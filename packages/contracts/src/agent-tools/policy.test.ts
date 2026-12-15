@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 49,
-    hash: "8c7eef81ab0206a0a301fbf614b936814a016db6e15ed6752d0b57e7eddb01f6",
+    version: 58,
+    hash: "99a6eb1f5e8d1dc70e810cde90c1d453b235745fd368fc32c3d75c24e3daf4bd",
   });
 });
 
@@ -62,6 +62,13 @@ test("a session reads each update it missed once, oldest first", () => {
     ),
   );
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
+});
+
+test("existing watches receive both the follow-up routing exception and the report default", () => {
+  const update = policyChangesSince(51)[0]!;
+  expect(update).toContain("reply once in the triggering thread");
+  expect(update).toContain("reply.to.threadId");
+  expect(update).toContain("reports once to the saved destination without to");
 });
 
 test("open sessions receive the complete hybrid tool rules", () => {

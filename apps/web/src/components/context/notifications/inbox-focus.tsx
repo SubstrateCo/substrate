@@ -1,3 +1,6 @@
+import { permissionLabels, permissionVerbs } from "@substrate/contracts/access/levels";
+import type { AccessDecision } from "@substrate/contracts/attention";
+
 import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -89,6 +92,7 @@ export function InboxFocus({
   messages,
   work,
   invitations,
+  accessRequests = [],
   today,
   selectedId,
   onSelect,
@@ -105,6 +109,7 @@ export function InboxFocus({
   messages: Notification[];
   work: FocusWork[];
   invitations: FocusInvitation[];
+  accessRequests?: Extract<FocusItem, { kind: "access" }>["request"][];
   today: string;
   selectedId?: string;
   onSelect: (item: FocusItem) => void;
@@ -117,7 +122,7 @@ export function InboxFocus({
   organizationId: string;
 }) {
   if (loading) return <LoadingState label="Loading your next actions" variant="compact" />;
-  const decisions = entries.length + routines.length;
+  const decisions = entries.length + routines.length + accessRequests.length;
   const empty = !decisions && !messages.length && !work.length && !invitations.length;
   if (empty && error) return <ErrorState title="Couldn't load your focus" onRetry={onRetry} />;
   function row(item: FocusItem, Icon: LucideIcon, subject: string, context: ReactNode) {
@@ -183,6 +188,14 @@ export function InboxFocus({
                     Repeat,
                     routine.name,
                     `${routine.agent.name} · Routine approval needed`,
+                  ),
+                )}
+                {accessRequests.map((request) =>
+                  row(
+                    { kind: "access", request },
+                    Hand,
+                    request.title,
+                    `${request.requesterName} · Access request · ${permissionLabels[request.level]}`,
                   ),
                 )}
               </ul>
@@ -264,13 +277,51 @@ export function FocusDetail({
   completing,
   onComplete,
   onBack,
+  decidingAccess,
+  onAccessDecision,
 }: {
   item: FocusItem;
   organizationId: string;
   completing: boolean;
   onComplete: (work: FocusWork) => void;
   onBack: () => void;
+  decidingAccess?: boolean;
+  onAccessDecision?: (id: string, decision: AccessDecision) => void;
 }) {
+  if (item.kind === "access") {
+    const request = item.request;
+    return (
+      <InboxDetail
+        title={request.title}
+        label="Access request"
+        context={request.requesterName}
+        onBack={onBack}
+      >
+        <p className="text-sm">
+          Allow {request.requesterName} to {permissionVerbs[request.level]} this resource? Their
+          agents will use the same access.
+        </p>
+        <p className="text-sm whitespace-pre-wrap text-muted-foreground">{request.reason}</p>
+        <div className="flex flex-wrap gap-2">
+          <PendingButton
+            size="sm"
+            pending={decidingAccess ?? false}
+            onClick={() => onAccessDecision?.(request.id, "approve")}
+          >
+            Approve access
+          </PendingButton>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={decidingAccess}
+            onClick={() => onAccessDecision?.(request.id, "deny")}
+          >
+            Deny access
+          </Button>
+        </div>
+      </InboxDetail>
+    );
+  }
   if (item.kind === "work") {
     const work = item.work;
     const task = work.entityType === "task";

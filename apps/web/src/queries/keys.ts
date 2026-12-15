@@ -39,6 +39,8 @@ export const queryKeys = {
   presenceSnapshot: workspaceKey("presence", "snapshot"),
   connections: workspaceKey("connections"),
   fileLibrary: workspaceKey("file-library"),
+  attachmentTextPreview: (organizationId: string, href: string) =>
+    [...organization(organizationId), "attachment-text-preview", href] as const,
   /** No hint covers it: other people's uploads change it. */
   fileStorage: workspaceKey("file-storage"),
   managedResources: workspaceKey("managed-resources"),

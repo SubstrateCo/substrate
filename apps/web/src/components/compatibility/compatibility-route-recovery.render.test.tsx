@@ -1,4 +1,5 @@
 import "@/components/test-support";
+import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibility";
 import {
   createMemoryHistory,
   createRootRoute,
@@ -26,9 +27,9 @@ test.each(["incompatible", "offline"])(
     const controller = createCompatibilityController(
       Object.assign(
         async () => {
-          if (recovering) return Response.json({ supportedProtocols: [1] });
+          if (recovering) return Response.json(compatibilityPolicy);
           if (failure === "offline") throw new Error("offline");
-          return Response.json({ supportedProtocols: [2] });
+          return Response.json({ supportedProtocols: [apiProtocol + 1] });
         },
         { preconnect: globalThis.fetch.preconnect },
       ),

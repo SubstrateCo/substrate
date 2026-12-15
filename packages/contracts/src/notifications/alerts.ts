@@ -7,8 +7,27 @@ import type {
   WorkspaceNotificationPreferences,
 } from "./preferences.ts";
 
-export const notificationKinds = ["assignment", "mention", "reply", "message", "update"] as const;
+export const accessNotificationKinds = [
+  "access_granted",
+  "access_changed",
+  "access_removed",
+  "access_requested",
+  "access_denied",
+] as const;
+export type AccessNotificationKind = (typeof accessNotificationKinds)[number];
+export const notificationKinds = [
+  "assignment",
+  "mention",
+  "reply",
+  "message",
+  "update",
+  ...accessNotificationKinds,
+] as const;
 export type NotificationKind = (typeof notificationKinds)[number];
+
+export function isAccessNotification(kind: NotificationKind): kind is AccessNotificationKind {
+  return accessNotificationKinds.some((value) => value === kind);
+}
 
 /** A mute that lasts until the user turns it off. */
 export const mutedIndefinitely = "9999-12-31T00:00:00.000Z";
@@ -81,7 +100,7 @@ export function shouldAlert(input: {
   now: Date;
 }) {
   const { workspace, conversation, now } = input;
-  if (input.kind === "update") return false;
+  if (input.kind === "update" || isAccessNotification(input.kind)) return false;
   if (!alertsAllowed(input)) return false;
   if (input.kind === "assignment") return workspace.assignments;
   if (!input.conversationKind) return false;

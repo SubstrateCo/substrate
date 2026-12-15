@@ -40,6 +40,7 @@ export const catalogAgent: AgentConfiguration = {
   enabled: true,
   disabledApps: [],
   substrateGuide: true,
+  isDefault: false,
   maxConcurrentTurns: 3,
   executionLimits: defaultExecutionLimits,
   avatar: "100000",
@@ -94,6 +95,11 @@ export function fixture(
         requests.push("session");
         return Response.json(session);
       }
+      if (new URL(url).pathname === "/api/auth/organization/list")
+        return Response.json([
+          { id: "org-1", name: "Acme" },
+          { id: "org-2", name: "Other workspace" },
+        ]);
       if (url.includes("get-active-member-role")) {
         requests.push("membership");
         return membership ? Response.json({ role: "member" }) : new Response(null, { status: 403 });

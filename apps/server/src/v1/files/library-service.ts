@@ -15,12 +15,9 @@ import type { ObjectStorage } from "../../storage/types";
 import { storageFileReader } from "./agent-file-reader";
 import type { ImageCodec } from "./images/codec";
 import { mediaContent, type PlaybackRequest } from "./media-content";
+import { textPreview } from "./text-preview";
 import type { z } from "zod";
 
-const previewCharacters = 100_000;
-// A UTF-16 code unit takes at most 3 UTF-8 bytes. The 3 more bytes cover a sequence cut at the
-// end, so a longer object always gives more than `previewCharacters` code units.
-const previewBytes = previewCharacters * 3 + 3;
 export function createLibraryService(deps: {
   publish: CommittedPublisher;
   storage: ObjectStorage;
@@ -100,16 +97,7 @@ export function createLibraryService(deps: {
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
         const kind = filePreviewKind(file.contentType, file.name);
-        if (kind === "text") {
-          const head = await deps.storage.readHead(file.objectKey, previewBytes);
-          const whole = head.bytes.length >= head.size;
-          const text = new TextDecoder().decode(head.bytes, { stream: !whole });
-          return {
-            text: text.slice(0, previewCharacters),
-            truncated: !whole || text.length > previewCharacters,
-            image: false,
-          };
-        }
+        if (kind === "text") return textPreview(deps.storage, file.objectKey);
         return { text: null, truncated: false, image: kind === "image" };
       }),
     image: (scope: WorkspaceScope, recordId: string) =>

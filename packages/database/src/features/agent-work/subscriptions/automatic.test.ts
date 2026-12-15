@@ -37,7 +37,6 @@ test("an owner mention follows its root once and teammate replies queue work in 
     scopeThreadId: root.id,
     destinationConversationId: x.channel.id,
     destinationThreadId: root.id,
-    includeAgents: false,
   });
   expect(follow!.expiresAt!.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
   expect(await x.items()).toEqual([]);
@@ -47,6 +46,20 @@ test("an owner mention follows its root once and teammate replies queue work in 
   ]);
   await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] also check this`, root.id);
   expect((await x.follows()).map((row) => row.id)).toEqual([follow!.id]);
+});
+
+test("deleting an automatically followed thread drops its queued work even when the channel is archived", async () => {
+  const x = await fixture();
+  const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] investigate`);
+  const [follow] = await x.follows();
+  await x.post({ userId: "bob" }, "Please check", root.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["pending"]);
+
+  await f.messaging("alice").deleteMessage(root.id);
+  await f.messaging("alice").setChannelArchived(x.channel.id, true);
+
+  expect((await x.follows()).map((row) => row.id)).not.toContain(follow!.id);
+  expect((await x.items()).map((item) => item.status)).toEqual(["dropped"]);
 });
 
 test("a named teammate reply expedites only an active follow, never an owner request", async () => {

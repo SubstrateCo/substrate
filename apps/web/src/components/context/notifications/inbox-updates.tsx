@@ -1,3 +1,6 @@
+import { permissionLabels } from "@substrate/contracts/access/levels";
+import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
+
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -27,6 +30,7 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Pressable } from "@/components/ui/pressable";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel } from "@/lib/format/date";
@@ -147,7 +151,9 @@ export function InboxUpdateRow({
   const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
   const unread = item.unreadCount ?? (item.read ? 0 : 1);
   const count = item.count ?? 1;
-  const label = [summary.people, summary.action, summary.place && place].filter(Boolean).join(" ");
+  const label = [summary.people, summary.action, summary.place && place, summary.suffix]
+    .filter(Boolean)
+    .join(" ");
   return (
     <li className="min-w-0">
       <SwipeUpdate
@@ -170,8 +176,9 @@ export function InboxUpdateRow({
             {/* Inline text, so narrow screens wrap the sentence instead of cutting the name. */}
             <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
               {/* Stretch the link over the row, so expand and read controls stay separate buttons. */}
-              <Link
-                {...item.link}
+              <Pressable
+                asChild={!!item.link}
+                focus="stretched"
                 data-inbox-row
                 aria-label={`${label}${item.read ? "" : ", unread"}`}
                 onClick={onOpen}
@@ -184,12 +191,13 @@ export function InboxUpdateRow({
                   }
                 }}
                 className={cn(
-                  "font-medium text-foreground outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring/50",
+                  "text-left font-medium text-foreground",
+                  // oxlint-disable-next-line shadcn/require-static-classes -- Unread emphasis uses the shared semantic variant.
                   !item.read && emphasisVariants({ reason: "unread" }),
                 )}
               >
-                {summary.people}
-              </Link>{" "}
+                {item.link ? <Link {...item.link}>{summary.people}</Link> : summary.people}
+              </Pressable>{" "}
               {summary.action}
               {summary.place && (
                 <>
@@ -219,11 +227,15 @@ export function InboxUpdateRow({
                   </CountBadge>
                 </>
               )}
+              {summary.suffix && <> {summary.suffix}</>}
               <span className="text-xs sm:hidden">
                 {" · "}
                 <Timestamp value={item.createdAt} format="relative" />
               </span>
             </p>
+            {item.accessLevel && (
+              <p className="text-xs text-muted-foreground">{permissionLabels[item.accessLevel]}</p>
+            )}
             {item.excerpt && (
               <p
                 className={cn(
@@ -389,13 +401,26 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
                           <span>{view.actorName}</span>
                           <Timestamp value={view.createdAt} format="relative" />
                         </div>
-                        <Link
-                          {...view.link}
-                          onClick={onOpen}
-                          className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
-                        >
-                          {view.excerpt || view.title}
-                        </Link>
+                        {view.link ? (
+                          <Link
+                            {...view.link}
+                            onClick={onOpen}
+                            className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
+                          >
+                            {isAccessNotification(view.kind)
+                              ? `${updateSummary(view).action} ${view.title} ${updateSummary(view).suffix ?? ""}`
+                              : view.excerpt || view.title}
+                          </Link>
+                        ) : (
+                          <p className="text-sm leading-relaxed wrap-anywhere">
+                            {updateSummary(view).action} {view.title} {updateSummary(view).suffix}
+                          </p>
+                        )}
+                        {view.accessLevel && (
+                          <p className="text-xs text-muted-foreground">
+                            {permissionLabels[view.accessLevel]}
+                          </p>
+                        )}
                       </ItemContent>
                     </Item>
                   </li>

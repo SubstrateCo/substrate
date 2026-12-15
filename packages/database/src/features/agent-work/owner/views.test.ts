@@ -561,7 +561,11 @@ test("work in a place the owner cannot open keeps its state but hides its place 
   });
   await f.db
     .update(agentTurns)
-    .set({ activity: "Reading the secret plan", error: "Quoted: secret plan" })
+    .set({
+      activity: "Reading the secret plan",
+      error: "Quoted: secret plan",
+      quotaFailure: { poolId: "secret allowance", meterId: "weekly" },
+    })
     .where(eq(agentTurns.id, turn.id));
   await recordTurnSources(f.db, { id: turn.id, organizationId: f.orgA }, [
     { conversationId: hidden.id, messageId: root.id },
@@ -576,6 +580,7 @@ test("work in a place the owner cannot open keeps its state but hides its place 
       status: "running",
       activity: null,
       error: null,
+      quotaFailure: null,
       sourceMessages: [],
       wakeReasons: [],
       placeVisible: false,

@@ -7,13 +7,11 @@ import { Heading } from "@/components/ui/heading";
 export function AuthFrame({
   title,
   description,
-  actions,
   footer,
   children,
 }: {
   title: string;
   description?: ReactNode;
-  actions?: ReactNode;
   footer?: ReactNode;
   children?: ReactNode;
 }) {
@@ -51,14 +49,6 @@ export function AuthFrame({
               </svg>
               <span className="truncate">Substrate</span>
             </span>
-            {actions && (
-              <nav
-                aria-label="Account"
-                className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 whitespace-nowrap *:text-muted-foreground *:hover:text-foreground"
-              >
-                {actions}
-              </nav>
-            )}
           </div>
           <Card>
             <CardHeader className="px-4 sm:px-6">

@@ -199,6 +199,7 @@ export function fakeAgentAppV2(
       await send(client, sessionId, { sessionUpdate: "tool_call_update", ...entry.toolUpdate });
     else if ("usage" in entry)
       await send(client, sessionId, { sessionUpdate: "usage_update", ...entry.usage });
+    else if ("quota" in entry) await client.notify("quota/status_update", entry.quota);
     else if ("compaction" in entry)
       await send(client, sessionId, {
         sessionUpdate: "compaction_update",
@@ -370,6 +371,10 @@ export function fakeAgentAppV2(
         accounts: script.authAccounts,
       };
     })
+    .onRequest("quota/status", ({ params }) => {
+      log("quota/status", params);
+      return script.quota ?? { pools: [] };
+    })
     .onRequest("session/new", ({ params }) => {
       log("session/new", params);
       requireAuth();
@@ -416,6 +421,10 @@ export function fakeAgentAppV2(
       log("session/options", params);
       return { configOptions, availableCommands: availableCommands() };
     })
+    .onRequest("session/set_title", ({ params }) => {
+      log("session/set_title", params);
+      return { title: params.title };
+    })
     .onRequest("session/close", async ({ params }) => {
       log("session/close", params);
       dropHeld();
@@ -439,6 +448,8 @@ export function fakeAgentAppV2(
     })
     .onRequest("session/prompt", async ({ params, client, signal }) => {
       log("session/prompt", params);
+      if (script.promptQuotaFailure)
+        throw new RequestError(-32003, "Usage limit reached", script.promptQuotaFailure);
       const text = promptText(params.prompt);
       const sessionId = params.sessionId;
       const key = params.idempotencyKey && JSON.stringify([sessionId, params.idempotencyKey]);

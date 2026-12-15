@@ -166,9 +166,9 @@ test.each(["connection loss", "forced interruption"])(
   },
 );
 
-const startPrompt = Effect.fnUntraced(function* (turns: SessionTurns) {
+const startPrompt = Effect.fnUntraced(function* (turns: SessionTurns, awaitFollowUp = false) {
   const done = yield* turns
-    .runPrompt(async () => ({ messageId: "u1" }))
+    .runPrompt(async () => ({ messageId: "u1" }), false, awaitFollowUp)
     .pipe(Effect.forkChild({ startImmediately: true }));
   turns.onUserMessage("u1");
   yield* Effect.yieldNow;
@@ -194,6 +194,63 @@ test("mirrored child activity cancels a pending finish until the last child is q
       turns.onSubagent({ sessionId: "two", state: { state: "idle", background: [] } });
       yield* TestClock.adjust(quietGraceMs);
       expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("an expected parent follow-up can resume after three seconds and finish on its own idle", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      let ended = false;
+      const turns = new SessionTurns(() => (ended = true));
+      const done = yield* startPrompt(turns, true);
+      turns.onState({ state: "running" });
+      turns.onState({
+        state: "idle",
+        stopReason: "end_turn",
+        background: [{ type: "subagent", sessionId: "review" }],
+      });
+      turns.onState({ state: "idle", stopReason: "end_turn", background: [] });
+      yield* TestClock.adjust(3_000);
+      expect(ended).toBe(false);
+      turns.onState({ state: "running", background: [] });
+      yield* TestClock.adjust(30_000);
+      expect(ended).toBe(false);
+      turns.onState({ state: "idle", stopReason: "max_tokens", background: [] });
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "max_tokens" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("a missing parent follow-up returns control to the host within thirty seconds", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      let ended = false;
+      const turns = new SessionTurns(() => (ended = true));
+      const done = yield* startPrompt(turns, true);
+      turns.onState({ state: "running" });
+      turns.onSubagent({ sessionId: "review", state: { state: "running" } });
+      turns.onState({ state: "idle", stopReason: "end_turn" });
+      turns.onSubagent({ sessionId: "review", state: { state: "idle", background: [] } });
+      yield* TestClock.adjust(29_999);
+      expect(ended).toBe(false);
+      yield* TestClock.adjust(1);
+      expect(ended).toBe(true);
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "end_turn" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
+
+test("cancelling during the extended follow-up wait retires the delegated turn", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurns(() => {});
+      const done = yield* startPrompt(turns, true);
+      turns.onState({ state: "running" });
+      turns.onSubagent({ sessionId: "review", state: { state: "running" } });
+      turns.onState({ state: "idle", stopReason: "end_turn" });
+      turns.onSubagent({ sessionId: "review", state: { state: "idle", background: [] } });
+      yield* TestClock.adjust(3_000);
+      turns.beginCancel();
+      turns.cancel();
+      expect(yield* Effect.flip(Fiber.join(done))).toMatchObject({ code: "request-cancelled" });
     }).pipe(Effect.provide(TestClock.layer())),
   ));
 

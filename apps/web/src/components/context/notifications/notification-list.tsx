@@ -16,7 +16,7 @@ import { InboxUpdates } from "./inbox-updates";
 import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-console-layout";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SegmentedControl } from "@/components/forms/segmented-control";
+import { FilterBar, type FilterField } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { ControlTarget } from "@/components/ui/control-target";
@@ -28,6 +28,7 @@ import { attentionEntries } from "@/lib/agent-work/attention/inbox";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { useAccessRequestDecision } from "@/queries/attention/access-requests";
 import { attentionOptions, focusOptions } from "@/queries/attention/options";
 import {
   notificationGroupsOptions,
@@ -42,25 +43,40 @@ import { queryKeys } from "@/queries/keys";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
-import { CheckCheck } from "lucide-react";
+import { CheckCheck, ListFilter, Mail } from "lucide-react";
 import { toast } from "sonner";
 
 const unreadFilters: NotificationFilters = { status: { operator: "is", values: ["unread"] } };
 
-const statuses = [
-  { value: "unread", label: "Unread" },
-  { value: "all", label: "All" },
-  { value: "read", label: "Read" },
-] as const;
-
-const types = [
-  { value: "all", label: "Everything" },
-  { value: "mention", label: "Mentions" },
-  { value: "reply", label: "Replies" },
-  { value: "assignment", label: "Assignments" },
-  { value: "update", label: "Record updates" },
-  { value: "message", label: "Messages" },
-] as const;
+const updateFields: readonly FilterField<"status" | "type">[] = [
+  {
+    id: "status",
+    label: "Status",
+    icon: Mail,
+    kind: "option",
+    operators: ["is"],
+    options: [
+      { value: "unread", label: "Unread" },
+      { value: "read", label: "Read" },
+    ],
+  },
+  {
+    id: "type",
+    label: "Type",
+    icon: ListFilter,
+    kind: "option",
+    operators: ["is"],
+    multiple: true,
+    options: [
+      { value: "mention", label: "Mentions" },
+      { value: "reply", label: "Replies" },
+      { value: "assignment", label: "Assignments" },
+      { value: "update", label: "Record updates" },
+      { value: "access", label: "Access changes" },
+      { value: "message", label: "Messages" },
+    ],
+  },
+];
 
 type InboxSection = "focus" | "updates" | "assigned";
 
@@ -79,6 +95,7 @@ export function NotificationList() {
   const live = useRealtimeLive(organizationId);
   const needsYou = useQuery(needsYouOptions(userId, organizationId, live));
   const focus = useQuery(focusOptions(userId, organizationId, live));
+  const accessDecision = useAccessRequestDecision(userId, organizationId);
   const attention = useQuery(attentionOptions(userId, organizationId, live));
   // Only the day is shown, so the clock moves at midnight (hourly as a backstop), not each minute.
   const now = new Date(useChangeClock().now);
@@ -107,6 +124,10 @@ export function NotificationList() {
     }));
   const items = present(groups);
   const focusItems: FocusItem[] = [
+    ...(focusState.data?.accessRequests ?? []).map((request) => ({
+      kind: "access" as const,
+      request,
+    })),
     ...entries.map((entry) => ({ kind: "decision" as const, entry })),
     ...(focusState.data?.routines ?? []).map((routine) => ({ kind: "routine" as const, routine })),
     ...(focusState.data?.work ?? []).map((work) => ({ kind: "work" as const, work })),
@@ -184,6 +205,7 @@ export function NotificationList() {
         messages={present(focusGroups)}
         work={focusState.data?.work ?? []}
         invitations={focusState.data?.invitations ?? []}
+        accessRequests={focusState.data?.accessRequests ?? []}
         today={today}
         selectedId={selectedId}
         onSelect={(item) => setSelectedId(focusItemId(item))}
@@ -214,10 +236,9 @@ export function NotificationList() {
             label="Inbox queue"
             header={
               <>
-                <div className="flex shrink-0 items-center gap-2 border-b max-md:flex-col max-md:items-stretch max-md:gap-0">
-                  <PageHeader variant="pane" bordered={false} title="Inbox" mobileSearch />
+                <PageHeader variant="pane" title="Inbox" mobileSearch />
+                <div className="shrink-0 border-b px-3">
                   <Tabs
-                    className="max-md:mx-3"
                     value={section}
                     onValueChange={(value) => {
                       if (value === "focus" || value === "updates" || value === "assigned") {
@@ -245,30 +266,14 @@ export function NotificationList() {
                   </Tabs>
                 </div>
                 {section === "updates" && (
-                  <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 md:px-6">
-                    <SegmentedControl
-                      aria-label="Update status"
-                      value={filters.status?.values[0] ?? "all"}
-                      options={statuses}
-                      onValueChange={(value) =>
-                        onFilters({
-                          ...filters,
-                          status: value === "all" ? undefined : { operator: "is", values: [value] },
-                        })
-                      }
-                    />
-                    {/* Narrow screens put the type filter on its own scrolling row, below status and Read all. */}
-                    <div className="order-last w-full overflow-x-auto md:order-none md:w-auto">
-                      <SegmentedControl
-                        aria-label="Update type"
-                        value={filters.type?.values[0] ?? "all"}
-                        options={types}
-                        onValueChange={(value) =>
-                          onFilters({
-                            ...filters,
-                            type: value === "all" ? undefined : { operator: "is", values: [value] },
-                          })
-                        }
+                  <div className="flex items-start gap-2 border-b px-3 py-2">
+                    <div className="min-w-0 flex-1">
+                      <FilterBar
+                        aria-label="Update filters"
+                        fields={updateFields}
+                        value={filters}
+                        onValueChange={onFilters}
+                        clearable={false}
                       />
                     </div>
                     <PendingButton
@@ -318,6 +323,22 @@ export function NotificationList() {
                     )
                   }
                   onBack={back}
+                  decidingAccess={accessDecision.isPending}
+                  onAccessDecision={(accessRequestId, decision) =>
+                    accessDecision.mutate(
+                      { accessRequestId, decision },
+                      {
+                        onSuccess: () =>
+                          setSelectedId((current) =>
+                            current === `access:${accessRequestId}` ? undefined : current,
+                          ),
+                        onError: (error) =>
+                          toast.error(
+                            actionErrorMessage(error, "Couldn’t decide this access request."),
+                          ),
+                      },
+                    )
+                  }
                 />
               )
             }

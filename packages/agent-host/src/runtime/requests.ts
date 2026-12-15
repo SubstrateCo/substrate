@@ -150,13 +150,6 @@ export function createRequestBridge(
         timer: () => {},
         expiresAt: context.now() + blockingRequestTimeoutMs,
       };
-      if (live.kind === "unattended") {
-        yield* respond(request, fallbackResponse(payload)).pipe(Effect.ignore);
-        yield* append(live, [
-          { kind: "note", data: { text: "Denied a prompt: background work cannot ask." } },
-        ]);
-        return;
-      }
       const entry = key(live.turnId, event.requestId);
       open.set(entry, request);
       request.timer = context.later(() => {

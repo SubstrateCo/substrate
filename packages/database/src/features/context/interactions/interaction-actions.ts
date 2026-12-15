@@ -46,6 +46,7 @@ export function contextInteractionActions(context: RepositoryContext) {
         );
       return context.transaction(async (ctx) => {
         const checked = await requireInteraction(ctx, entityId);
+        await ctx.claimRoot(checked.access);
         const { interaction: previous } = checked;
         const changed = supplied.filter((field) =>
           field === "summary" || field === "kind"

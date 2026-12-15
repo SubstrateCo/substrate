@@ -24,6 +24,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
+import { IntentLink } from "@/components/layout/intent-link";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
 import {
   CollectionToolbar,
@@ -43,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { preferences, usePreference } from "@/lib/device-preferences";
+import { recordIntent } from "@/lib/navigation/record-links";
 import {
   fileLibraryOptions,
   fileRecordOptions,
@@ -338,8 +340,9 @@ export function FilesWorkspace({
                           <Icon aria-hidden="true" />
                         </ItemMedia>
                       </FileVideoLink>
-                      <Link
+                      <IntentLink
                         {...fileLink(organizationId, item)}
+                        intent={recordIntent(organizationId, item)}
                         aria-label={item.name}
                         className="flex min-w-0 flex-1 items-center gap-2"
                       >
@@ -351,7 +354,7 @@ export function FilesWorkspace({
                           </ItemDescription>
                         </ItemContent>
                         <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
-                      </Link>
+                      </IntentLink>
                     </Item>
                   );
                 }}
@@ -399,9 +402,13 @@ function fileColumns(organizationId: string) {
                 <Icon aria-hidden="true" className="size-4" />
               </span>
             </FileVideoLink>
-            <Link {...fileLink(organizationId, row.original)} className={`${tableLink} flex-1`}>
+            <IntentLink
+              {...fileLink(organizationId, row.original)}
+              intent={recordIntent(organizationId, row.original)}
+              className={`${tableLink} flex-1`}
+            >
               {row.original.name}
-            </Link>
+            </IntentLink>
           </div>
         );
       },

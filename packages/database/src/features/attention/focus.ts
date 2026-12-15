@@ -6,6 +6,7 @@ import { pendingWorkspaceInvitations } from "../../core/organizations/user-invit
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError } from "../../errors";
+import { accessRequestRepository } from "../access-requests/repository";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
 import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { overdueDeals } from "../crm/deals/owned";
@@ -33,45 +34,47 @@ export function createFocusRepository(
     async list() {
       if (identity.actorEntityId) throw new AccessDeniedError();
       const today = localToday(identity.userId);
-      const [updates, tasks, deals, routines, sharing, workspaces] = await Promise.all([
-        createFeedRepository(ctx, identity).groups({
-          filter: "unread",
-          direct: true,
-          limit: listLimit,
-        }),
-        listDueTasks(ctx, today, listLimit),
-        overdueDeals(ctx, today, {
-          entityId: crmDeals.entityId,
-          title: dealHeader.title,
-          dueDate: crmDeals.expectedCloseDate,
-        })
-          .orderBy(asc(crmDeals.expectedCloseDate), asc(crmDeals.entityId))
-          .limit(listLimit),
-        routinesAwaitingApproval(db, identity.userId, [identity.organizationId], {
-          id: agentRoutines.id,
-          name: agentRoutines.name,
-          agent: { id: userAgents.id, name: userAgents.name },
-        })
-          .orderBy(desc(agentRoutines.updatedAt), desc(agentRoutines.id))
-          .limit(listLimit),
-        admin
-          ? incomingConnectionRequests(db, identity, {
-              id: connectionInvitations.id,
-              organizationName: organization.name,
-              expiresAt: connectionInvitations.expiresAt,
-            })
-              .orderBy(desc(connectionInvitations.createdAt))
-              .limit(listLimit)
-          : [],
-        pendingWorkspaceInvitations(db, identity.userId, {
-          id: invitation.id,
-          organizationId: invitation.organizationId,
-          organizationName: organization.name,
-          expiresAt: invitation.expiresAt,
-        })
-          .orderBy(desc(invitation.createdAt))
-          .limit(listLimit),
-      ]);
+      const [updates, tasks, deals, routines, sharing, workspaces, accessRequests] =
+        await Promise.all([
+          createFeedRepository(ctx, identity).groups({
+            filter: "unread",
+            direct: true,
+            limit: listLimit,
+          }),
+          listDueTasks(ctx, today, listLimit),
+          overdueDeals(ctx, today, {
+            entityId: crmDeals.entityId,
+            title: dealHeader.title,
+            dueDate: crmDeals.expectedCloseDate,
+          })
+            .orderBy(asc(crmDeals.expectedCloseDate), asc(crmDeals.entityId))
+            .limit(listLimit),
+          routinesAwaitingApproval(db, identity.userId, [identity.organizationId], {
+            id: agentRoutines.id,
+            name: agentRoutines.name,
+            agent: { id: userAgents.id, name: userAgents.name },
+          })
+            .orderBy(desc(agentRoutines.updatedAt), desc(agentRoutines.id))
+            .limit(listLimit),
+          admin
+            ? incomingConnectionRequests(db, identity, {
+                id: connectionInvitations.id,
+                organizationName: organization.name,
+                expiresAt: connectionInvitations.expiresAt,
+              })
+                .orderBy(desc(connectionInvitations.createdAt))
+                .limit(listLimit)
+            : [],
+          pendingWorkspaceInvitations(db, identity.userId, {
+            id: invitation.id,
+            organizationId: invitation.organizationId,
+            organizationName: organization.name,
+            expiresAt: invitation.expiresAt,
+          })
+            .orderBy(desc(invitation.createdAt))
+            .limit(listLimit),
+          accessRequestRepository(ctx).list(),
+        ]);
       const work = [
         ...tasks.map((task) => ({
           entityType: "task" as const,
@@ -96,6 +99,7 @@ export function createFocusRepository(
         updates: updates.items.filter((item) => !due.has(item.groupKey)),
         work,
         routines,
+        accessRequests,
         invitations: [
           ...sharing.map((row) => ({ kind: "sharing" as const, organizationId: null, ...row })),
           ...workspaces.map((row) => ({ kind: "workspace" as const, ...row })),

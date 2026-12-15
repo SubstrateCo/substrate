@@ -326,7 +326,7 @@ test("a screen-only first publication survives stop and restart without replacin
   await assertContinuous(guest, guestBefore);
 });
 
-test("starting a local share while the first received screen owns the transport does not disconnect it", async ({
+test("simultaneous shares keep both screens live without disconnecting the first received transport", async ({
   actors,
   client,
 }) => {
@@ -337,9 +337,27 @@ test("starting a local share while the first received screen owns the transport 
   await host.getByRole("button", { name: "Share screen", exact: true }).click();
   await connected(guest);
   const before = await readMediaDiagnostics(guest);
-  // Local sharing withdraws the existing screen reception. That reception is the BUNDLE tag.
+  // The first received screen is the BUNDLE tag and must survive starting another share.
   await guest.getByRole("button", { name: "Share screen", exact: true }).click();
   await expect(guest.getByRole("button", { name: "Stop sharing", exact: true })).toBeVisible();
+  for (const page of [host, guest]) {
+    for (const name of [actors.sender.name, actors.member.name]) {
+      const video = page
+        .getByRole("group", { name: `${name}'s shared screen`, exact: true })
+        .locator("video");
+      await expect(video).toHaveCount(1);
+      const baseline = await video.evaluate((element: HTMLVideoElement) => element.currentTime);
+      await expect
+        .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+        .toBeGreaterThan(baseline);
+    }
+  }
+  await assertContinuous(guest, before);
+  await guest
+    .getByRole("button", { name: `Focus ${actors.sender.name}'s screen`, exact: true })
+    .click();
+  await expectVideoProgress(guest);
+  await guest.getByRole("button", { name: "Show all shares", exact: true }).click();
   await host.getByRole("button", { name: "Stop sharing", exact: true }).click();
   await connected(host);
   await expect(host.getByText(`${actors.member.name} is sharing`, { exact: true })).toBeVisible();
@@ -356,7 +374,6 @@ test("starting a local share while the first received screen owns the transport 
     )
     .toBe(true);
   await expectVideoProgress(host);
-  await assertContinuous(guest, before);
 });
 
 test("muting while the first publication answer is delayed cannot deadlock capture replacement", async ({

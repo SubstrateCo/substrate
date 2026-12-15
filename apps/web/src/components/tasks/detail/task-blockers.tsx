@@ -1,8 +1,7 @@
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
 
-import { Link } from "@tanstack/react-router";
-
 import { taskRelations } from "../links/task-relations";
+import { IntentLink } from "@/components/layout/intent-link";
 import { recordLink } from "@/lib/navigation/record-links";
 import { Ban } from "lucide-react";
 
@@ -27,7 +26,8 @@ export function TaskBlockers({
         {blockers.map(({ id, other }) => (
           <li key={id} className="min-w-0 text-sm wrap-anywhere">
             {other ? (
-              <Link
+              <IntentLink
+                intent={{ organizationId, kind: "record", id: other.entityId }}
                 {...recordLink(organizationId, {
                   entityType: "task",
                   entityId: other.entityId,
@@ -36,7 +36,7 @@ export function TaskBlockers({
                 className="hover:underline"
               >
                 {other.title}
-              </Link>
+              </IntentLink>
             ) : (
               <span className="text-muted-foreground">A task you can’t open</span>
             )}

@@ -1,10 +1,6 @@
 import type { NativeSessionRow } from "@substrate/client-storage/agent-work";
-import {
-  memoryTodoPrefix,
-  type EnvelopeItem,
-  type MemoryEntry,
-} from "@substrate/contracts/agent-work";
-import type { HostItem } from "@substrate/contracts/agent-work/control";
+import type { EnvelopeItem, MemoryEntry } from "@substrate/contracts/agent-work";
+import type { HostItem, HostSession } from "@substrate/contracts/agent-work/control";
 
 import { memoryLine, scopedMemoryBlock } from "../../turns/envelope.ts";
 import type { RuntimeContext } from "../context.ts";
@@ -18,6 +14,12 @@ export type MemoryContext = Pick<RuntimeContext, "organizationId" | "now"> & {
 };
 
 type MemorySession = Pick<NativeSessionRow, "userAgentId" | "memoryCursor" | "prefix">;
+
+export function excludePrivateMemory(
+  session: Pick<HostSession, "kind" | "origin" | "destination">,
+) {
+  return !!session.destination || (session.kind !== "dm" && !!session.origin);
+}
 
 export function memoryChanges(
   context: MemoryContext,
@@ -44,6 +46,7 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
   profileAndNotes?: RuntimeTask<MemoryEntry[]>,
   budget?: MemoryBudget,
   query = "",
+  excludePrivate = false,
 ) {
   const org = context.organizationId;
   const now = context.now();
@@ -74,16 +77,27 @@ export const prepareMemoryChanges = Effect.fnUntraced(function* (
       runtimeCall(() => context.store.memories.list(org, native.userAgentId, scopes, now))
     );
     const relevance = memoryRelevance(available, query);
-    const changed = new Set(delta.entries.map((entry) => entry.id));
+    const changed = new Set([...delta.entries.map((entry) => entry.id), ...delta.removedIds]);
     for (const entry of available) {
-      const ordinaryNote = entry.scope.kind === "notes" && !entry.text.startsWith(memoryTodoPrefix);
-      if (!ordinaryNote || changed.has(entry.id) || !relevance.get(entry.id)) continue;
+      if (entry.scope.kind !== "notes" || changed.has(entry.id) || !relevance.get(entry.id)) continue;
       recalled.add(entry.id);
       delta.entries.push(entry);
     }
   }
   return yield* Effect.try({
-    try: () => selectMemory(native, delta, budget, query, recalled),
+    try: () =>
+      selectMemory(
+        native,
+        {
+          ...delta,
+          entries: excludePrivate
+            ? delta.entries.filter((entry) => !entry.originPrivate)
+            : delta.entries,
+        },
+        budget,
+        query,
+        recalled,
+      ),
     catch: (cause) => new RuntimeWorkError({ cause }),
   });
 });
@@ -110,8 +124,6 @@ function selectMemory(
       .filter((entry) => entry.scope.kind === "notes")
       .sort(
         (a, b) =>
-          Number(b.text.startsWith(memoryTodoPrefix)) -
-            Number(a.text.startsWith(memoryTodoPrefix)) ||
           Number(recalled.has(a.id)) - Number(recalled.has(b.id)) ||
           (relevance.get(b.id) ?? 0) - (relevance.get(a.id) ?? 0) ||
           b.updatedAt - a.updatedAt ||
@@ -138,14 +150,9 @@ function renderMemoryChanges(
   removedIds: string[],
   recalled: Set<string>,
 ) {
-  // Work that a memory review set stands apart from what the agent only has to know.
-  const todo = entries.filter(
-    (entry) => entry.scope.kind === "notes" && entry.text.startsWith(memoryTodoPrefix),
-  );
-  const known = entries.filter((entry) => !todo.includes(entry));
-  const relevant = known.filter((entry) => recalled.has(entry.id));
+  const relevant = entries.filter((entry) => recalled.has(entry.id));
   const lines = [
-    ...known.flatMap((entry) => (recalled.has(entry.id) ? [] : [memoryLine(entry)])),
+    ...entries.flatMap((entry) => (recalled.has(entry.id) ? [] : [memoryLine(entry)])),
     ...removedIds.map((id) => `- [${id}]`),
   ];
   // The first turn of a session restates the owner's rules in the turn itself. The prefix holds
@@ -159,11 +166,6 @@ function renderMemoryChanges(
       : []),
     ...(lines.length ? [`Memory changed:\n${lines.join("\n")}`] : []),
     ...(relevant.length ? [`Relevant memory:\n${relevant.map(memoryLine).join("\n")}`] : []),
-    ...(todo.length
-      ? [
-          `Your memory review set this work for you. In a turn of your owner's direct conversation, do each one, say what you did in your reply, then forget its note:\n${todo.map((entry) => `- [${entry.id}] ${entry.text.slice(memoryTodoPrefix.length).trim()}`).join("\n")}`,
-        ]
-      : []),
   ];
   return blocks.length ? blocks.join("\n") : null;
 }

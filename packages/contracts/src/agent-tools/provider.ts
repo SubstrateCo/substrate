@@ -22,46 +22,72 @@ const server = {
     "Use execute {name, input} (JSON, not JavaScript). Operations are not native tool names. For records use execute {name: 'search', input}. See substrate-* skills for workflows.",
 };
 
-// oxlint-disable-next-line deslop/prefer-literal-union -- Workspace errors use an open string code; unknown codes need the default hint.
+const fileHint =
+  "Nothing was uploaded. Correct the file or its path as the message says, then call upload_file again.";
+const errorHints = new Map<string, string>([
+  [
+    "NOT_FOUND",
+    "The record does not exist or you cannot access it. Find IDs with search or a list tool; do not guess IDs.",
+  ],
+  [
+    "INVALID_INPUT",
+    "Retry only for correctable input errors. Respect scope and permission refusals.",
+  ],
+  ["FILE_NOT_FOUND", fileHint],
+  ["FILE_OUTSIDE_FOLDERS", fileHint],
+  ["FILE_TOO_LARGE", fileHint],
+  ["FILE_EMPTY", fileHint],
+  ["FILE_NOT_REGULAR", fileHint],
+  ["FILE_CHANGED", fileHint],
+  ["FILE_NAME_REJECTED", fileHint],
+  [
+    "CONFLICT",
+    "Read the error message. If a record or schema version is stale, read it again and reconcile your changes before retrying. If requestId was reused with different input, use a new requestId. A corrected action needs a new requestId; an identical retry keeps the original.",
+  ],
+  [
+    "UNAUTHENTICATED",
+    "Stop. Tell your owner to sign in to Substrate in this workspace and start a new run.",
+  ],
+  [
+    "FORBIDDEN",
+    "This operation is not allowed in the current scope. Follow the error message. Do not retry or use another tool to bypass the restriction. Continue with permitted work.",
+  ],
+  ["NO_TURN", "Do not retry. Substrate tools work only while a turn is running."],
+  [
+    "APP_DISABLED",
+    "Stop this workflow. Do not retry or use another tool to bypass the disabled app. Tell your owner the app must be enabled first.",
+  ],
+  [
+    "DECLINED",
+    "Do not retry this call or work around it. Continue with other work or tell your owner what you could not do.",
+  ],
+  [
+    "FAILED",
+    "Your owner approved this call, but it failed as the message says. Do not retry it on your own; tell your owner.",
+  ],
+  [
+    "RESULT_UNAVAILABLE",
+    "The call ran. Do not retry it. Read the record again before you continue.",
+  ],
+  [
+    "STORAGE_QUOTA_EXCEEDED",
+    "Nothing was uploaded. Do not retry. Tell your owner the workspace is out of file storage: files must be deleted or members added first.",
+  ],
+  [
+    "BILLING_REQUIRED",
+    "Stop. Do not retry any tool. Tell your owner the workspace is locked until its subscription is paid.",
+  ],
+  [
+    approvalPendingCode,
+    "Do not retry or work around it. Your owner approves or declines this exact call; the result arrives as a new item in a later turn. Continue with other work or end your turn.",
+  ],
+]);
+
 function errorHint(code: string) {
-  switch (code) {
-    case "NOT_FOUND":
-      return "The record does not exist or you cannot access it. Find IDs with search or a list tool; do not guess IDs.";
-    case "INVALID_INPUT":
-      return "Retry only for correctable input errors. Respect scope and permission refusals.";
-    case "FILE_NOT_FOUND":
-    case "FILE_OUTSIDE_FOLDERS":
-    case "FILE_TOO_LARGE":
-    case "FILE_EMPTY":
-    case "FILE_NOT_REGULAR":
-    case "FILE_CHANGED":
-    case "FILE_NAME_REJECTED":
-      return "Nothing was uploaded. Correct the file or its path as the message says, then call upload_file again.";
-    case "CONFLICT":
-      return "Read the error message. If a record or schema version is stale, read it again and reconcile your changes before retrying. If requestId was reused with different input, use a new requestId. A corrected action needs a new requestId; an identical retry keeps the original.";
-    case "UNAUTHENTICATED":
-      return "Stop. Tell your owner to sign in to Substrate in this workspace and start a new run.";
-    case "FORBIDDEN":
-      return "This operation is not allowed in the current scope. Follow the error message. Do not retry or use another tool to bypass the restriction. Continue with permitted work.";
-    case "NO_TURN":
-      return "Do not retry. Substrate tools work only while a turn is running.";
-    case "APP_DISABLED":
-      return "Stop this workflow. Do not retry or use another tool to bypass the disabled app. Tell your owner the app must be enabled first.";
-    case "DECLINED":
-      return "Do not retry this call or work around it. Continue with other work or tell your owner what you could not do.";
-    case "FAILED":
-      return "Your owner approved this call, but it failed as the message says. Do not retry it on your own; tell your owner.";
-    case "RESULT_UNAVAILABLE":
-      return "The call ran. Do not retry it. Read the record again before you continue.";
-    case "STORAGE_QUOTA_EXCEEDED":
-      return "Nothing was uploaded. Do not retry. Tell your owner the workspace is out of file storage: files must be deleted or members added first.";
-    case "BILLING_REQUIRED":
-      return "Stop. Do not retry any tool. Tell your owner the workspace is locked until its subscription is paid.";
-    case approvalPendingCode:
-      return "Do not retry or work around it. Your owner approves or declines this exact call; the result arrives as a new item in a later turn. Continue with other work or end your turn.";
-    default:
-      return "Retry once. If it fails again, stop and report the error to your owner.";
-  }
+  return (
+    errorHints.get(code) ??
+    "Retry once. If it fails again, stop and report the error to your owner."
+  );
 }
 
 /** A refused upload as the agent reads it: the cause, the path it gave, and where files may be. */

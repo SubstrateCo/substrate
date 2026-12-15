@@ -1,11 +1,9 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
-import { Link } from "@tanstack/react-router";
-
-import { CalendarColorDot } from "../calendar-color";
 import type { CalendarGridProps } from "./calendar-week";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { IntentLink } from "@/components/layout/intent-link";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Heading } from "@/components/ui/heading";
@@ -28,6 +26,7 @@ export function CalendarAgenda({
 }: CalendarGridProps & { keep?: Date }) {
   const { now } = row;
   const groups = groupEventsByDay(events, days, keep);
+  const showCalendar = new Set(events.map((event) => event.calendarEntityId)).size > 1;
   if (!groups.length)
     return (
       <ContentNotice
@@ -58,7 +57,13 @@ export function CalendarAgenda({
               ) : (
                 <SettingsList>
                   {events.map((event) => (
-                    <EventRow key={event.entityId} event={event} day={group.day} {...row} />
+                    <EventRow
+                      key={event.entityId}
+                      event={event}
+                      day={group.day}
+                      showCalendar={showCalendar}
+                      {...row}
+                    />
                   ))}
                 </SettingsList>
               )}
@@ -74,6 +79,7 @@ export function EventRow({
   event,
   day,
   compact,
+  showCalendar,
   now,
   selectedEventId,
   eventLink,
@@ -81,6 +87,7 @@ export function EventRow({
   event: CalendarEventSummary;
   day: Date;
   compact?: boolean;
+  showCalendar?: boolean;
 }) {
   const selected = event.entityId === selectedEventId;
   const cancelled = event.status === "cancelled";
@@ -90,15 +97,15 @@ export function EventRow({
   if (compact)
     return (
       <li>
-        <Link
+        <IntentLink
           {...eventLink(event)}
           aria-current={selected ? "true" : undefined}
           aria-label={`${title}, ${time}`}
           title={`${title} · ${time}`}
           style={{ "--calendar-color": event.color ?? "var(--primary)" }}
           className={cn(
-            "flex items-center gap-1 rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/15 px-1.5 py-0.5 text-xs hover:bg-(--calendar-color)/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            ended && !selected && "bg-(--calendar-color)/8 text-muted-foreground",
+            "flex items-center gap-1 rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/25 px-1.5 py-1 text-xs hover:bg-(--calendar-color)/35 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            ended && !selected && "bg-(--calendar-color)/15",
             selected && "ring-2 ring-inset ring-ring",
             cancelled && "line-through opacity-60",
           )}
@@ -107,7 +114,7 @@ export function EventRow({
           <span className="hidden shrink-0 text-muted-foreground tabular-nums @min-[72rem]:block">
             {time}
           </span>
-        </Link>
+        </IntentLink>
       </li>
     );
   let state: "read" | "closed" | "canceled" = "read";
@@ -116,7 +123,7 @@ export function EventRow({
   return (
     <li>
       <Item asChild>
-        <Link
+        <IntentLink
           {...eventLink(event)}
           aria-current={selected ? "true" : undefined}
           className={cn(
@@ -125,12 +132,14 @@ export function EventRow({
               "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
           )}
         >
-          <ItemMedia className="basis-full justify-start @min-[32rem]:w-36 @min-[32rem]:basis-auto">
+          <ItemMedia className="w-20 justify-start @min-[32rem]:w-36">
             <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
           </ItemMedia>
-          <ItemMedia>
-            <CalendarColorDot color={event.color} className="mt-1.5" />
-          </ItemMedia>
+          <span
+            aria-hidden
+            style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+            className="w-1 self-stretch rounded-full bg-(--calendar-color)"
+          />
           <ItemContent className="min-w-0">
             <ItemTitle className="max-w-full flex-wrap">
               <span
@@ -144,7 +153,7 @@ export function EventRow({
               {cancelled && <Tag>Cancelled</Tag>}
             </ItemTitle>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-              <span className="truncate">{event.calendarName}</span>
+              {showCalendar && <span className="truncate">{event.calendarName}</span>}
               {event.location && (
                 <span className="inline-flex max-w-full min-w-0 items-center gap-1">
                   <MapPin aria-hidden className="size-3 shrink-0" />
@@ -165,7 +174,7 @@ export function EventRow({
               )}
             </span>
           </ItemContent>
-        </Link>
+        </IntentLink>
       </Item>
     </li>
   );

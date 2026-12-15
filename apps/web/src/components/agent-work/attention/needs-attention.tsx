@@ -1,5 +1,6 @@
 import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
+import { QuotaLimit } from "../quota/quota-limit";
 import { TechnicalDetails } from "../work-ui";
 import { DecisionActions } from "./decision-actions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -39,7 +40,11 @@ export function NeedsAttention({
   agentName,
   uncertainItemIds = [],
 }: {
-  turn: Pick<AgentWorkTurnView, "id" | "attentionReason"> & { error?: string | null };
+  turn: Pick<AgentWorkTurnView, "id" | "attentionReason"> & {
+    userAgentId?: string;
+    quotaFailure?: AgentWorkTurnView["quotaFailure"];
+    error?: string | null;
+  };
   agentName: string;
   uncertainItemIds?: readonly string[];
 }) {
@@ -51,10 +56,14 @@ export function NeedsAttention({
     : undefined;
   const uncertain = turn.attentionReason === "uncertain_input" && uncertainItemIds.length > 0;
   const error = turn.error ?? null;
+  const quota = turn.quotaFailure;
   return (
     <>
+      {quota && turn.userAgentId && <QuotaLimit agentId={turn.userAgentId} failure={quota} />}
       <p className="text-sm wrap-anywhere">
-        {attentionReasonText(turn.attentionReason, agentName)}
+        {quota
+          ? `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`
+          : attentionReasonText(turn.attentionReason, agentName)}
       </p>
       {error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
       <DecisionActions>
@@ -65,7 +74,10 @@ export function NeedsAttention({
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          {(uncertain ? uncertainActions : stoppedActions).map(({ action, label, variant }) => (
+          {(uncertain
+            ? uncertainActions
+            : stoppedActions.filter((entry) => !quota || entry.action !== "startFresh")
+          ).map(({ action, label, variant }) => (
             <PendingButton
               key={action}
               type="button"

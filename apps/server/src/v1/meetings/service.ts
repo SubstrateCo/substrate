@@ -160,7 +160,7 @@ export function createMeetingService({
       throw error;
     }
   }
-  async function cleanupTurn(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanupTurn(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     if (ice.canRevoke) {
       const processed = new Set<string>();
       for (let batch = 0; batch < 5; batch++) {
@@ -182,7 +182,7 @@ export function createMeetingService({
       }
     }
   }
-  async function cleanupSfu(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanupSfu(scope?: Parameters<typeof meetingCleanupWork>[1]) {
     if (!sfu.available) return;
     const processed = new Set<string>();
     for (let batch = 0; batch < 5; batch++) {
@@ -228,7 +228,7 @@ export function createMeetingService({
       if (work.length < 50) break;
     }
   }
-  async function cleanup(scope?: string | { endpointId?: string; callId?: string }) {
+  async function cleanup(scope?: Parameters<typeof meetingTurnCleanupWork>[1]) {
     const results = await Promise.allSettled([cleanupTurn(scope), cleanupSfu(scope)]);
     const failed = results.find((result) => result.status === "rejected");
     if (failed?.status === "rejected") throw failed.reason;
@@ -348,7 +348,7 @@ export function createMeetingService({
     discard(this: void, scope: WorkspaceScope, input: z.output<typeof meetingConnectionInput>) {
       return serviceResult(async () => {
         await scope.repositories.meetings.discard(input).then(publish);
-        await cleanup(input.connectionId);
+        await cleanupSfu({ connectionId: input.connectionId });
         return {
           ...(await scope.repositories.meetings.closure(input).then(publish)),
           canReopen: true,
@@ -385,7 +385,7 @@ export function createMeetingService({
     close(this: void, scope: WorkspaceScope, input: z.output<typeof meetingCloseInput>) {
       return serviceResult(async () => {
         await scope.repositories.meetings.close(input).then(publish);
-        await cleanup(input.connectionId);
+        await cleanupSfu({ connectionId: input.connectionId });
         const result = await scope.repositories.meetings.closure(input).then(publish);
         return { ...result, canReopen: result.status === "closed" };
       });

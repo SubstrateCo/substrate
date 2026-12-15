@@ -334,14 +334,23 @@ export function createHarnessController(options: {
         // Each organization with agents homed here, and the active one, which the window shows.
         const homed = homedAgentsByOrganization(await authority.catalog());
         if (!homed.has(auth.organizationId)) homed.set(auth.organizationId, []);
+        const organizationNames = [...homed.values()].some((agents) => agents.length)
+          ? await authority.organizationNames()
+          : [];
         const configurations = await Promise.all(
-          [...homed].map(async ([organizationId, agents]) =>
-            harnessConfiguration({
+          [...homed].map(async ([organizationId, agents]) => {
+            const organizationName = organizationNames.find(
+              (entry) => entry.id === organizationId,
+            )?.name;
+            if (agents.length && !organizationName)
+              throw new Error("Agent workspace name unavailable.");
+            return harnessConfiguration({
               agents,
               enabledApps: (await authority.appSettings(organizationId)).enabledApps,
               organizationId,
-            }),
-          ),
+              organizationName,
+            });
+          }),
         );
         // An organization without agents here any more closes its sessions and stops serving.
         const retired = [...configured].filter((organizationId) => !homed.has(organizationId));

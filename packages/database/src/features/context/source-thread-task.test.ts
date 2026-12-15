@@ -47,12 +47,17 @@ test("human creation binds the selected reply's root atomically and keeps it thr
       .from(messagingConversations)
       .where(eq(messagingConversations.subjectEntityId, task.entityId)),
   ).toEqual([]);
-  const destination = await chat.createConversation({ kind: "channel", name: "triage" });
+  const destination = await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   await chat.moveThread(root.id, destination.id);
   expect(await session.context.findDiscussion(task.entityId)).toMatchObject({
     conversationId: destination.id,
     threadId: root.id,
   });
+  const target = await chat.sendMessage(destination.id, "Another topic");
+  expect(await rejection(chat.moveThread(root.id, destination.id, target.id))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await session.context.findDiscussion(task.entityId)).toMatchObject({ threadId: root.id });
 });
 
 test("an invalid human discussion source rolls back the task, provenance and creation request", async () => {

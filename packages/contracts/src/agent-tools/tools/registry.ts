@@ -1,6 +1,7 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
+import { agentTools } from "./agents.ts";
 import { calendarTools } from "./calendar.ts";
 import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
@@ -34,6 +35,7 @@ const serverTools = {
   ...fileTools,
   ...fileLibraryTools,
   ...agentWorkTools,
+  ...agentTools,
 } as const satisfies Record<string, ToolDefinition>;
 
 function required<T extends Record<string, ToolDefinition>>(tools: T, apps: readonly AppId[]) {
@@ -71,10 +73,7 @@ export function toolCallPolicy(
   caller: "agent" | "interface",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
-  if (
-    caller === "interface" &&
-    (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
-  )
+  if (caller === "interface" && (tool.scope !== "server" || tool.agentOnly || tool.ownWork))
     return "deny";
   if (!tool.ownWork && tool.approval === "owner") return caller === "agent" ? "approval" : "deny";
   return "allow";

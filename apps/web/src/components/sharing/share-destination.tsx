@@ -1,3 +1,5 @@
+import { conversationName } from "@substrate/contracts/messaging/conversations";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
@@ -12,7 +14,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { Button } from "@/components/ui/button";
-import { conversationLabel, conversationTextLabel } from "@/lib/messaging/conversations";
+import { conversationLabel } from "@/lib/messaging/conversations";
 import { shareDrafts } from "@/lib/sharing/browser-store";
 import { shareDestinationURL, type ShareSelection } from "@/lib/sharing/destination";
 import type { ShareDraft } from "@/lib/sharing/store";
@@ -44,14 +46,16 @@ export function ShareDestination({
       activeOrganizationId ??
       "",
   );
-  const [selectedConversation, setConversation] = useState(initialSelection?.conversationId ?? "");
+  const [selectedConversation, setConversation] = useState<string | null>(
+    initialSelection?.conversationId ?? null,
+  );
   const [editedBody, setBody] = useState(draft.body);
   const [cancelling, setCancelling] = useState(false);
   const workspaceId =
     draft.submission?.organizationId ||
     selectedWorkspace ||
     (organizations.data?.length === 1 ? organizations.data[0]!.id : "");
-  const conversationId = draft.submission?.conversationId ?? selectedConversation;
+  const conversationId = draft.submission?.conversationId ?? selectedConversation ?? "";
   const body = draft.submission?.body ?? editedBody;
   const locked = !!draft.submission;
   const member = organizations.data?.some((organization) => organization.id === workspaceId);
@@ -63,6 +67,15 @@ export function ShareDestination({
   const choices = (member && !needsSwitch ? (conversations.data ?? []) : []).filter(
     (conversation) => conversation.canPost && conversation.joined,
   );
+  const suggestedConversation = recent.data?.find(
+    (channel) =>
+      channel.organizationId === workspaceId &&
+      choices.some((conversation) => conversation.id === channel.conversationId),
+  )?.conversationId;
+  const suggestionReady = !needsSwitch && conversations.isSuccess && !recent.isPending;
+  // Resolve the initial suggestion once. Refreshes must not change the send destination.
+  if (selectedConversation === null && !locked && suggestionReady)
+    setConversation(recent.isError ? "" : (suggestedConversation ?? ""));
   const send = useMutation(shareMessageMutationOptions(client, userId, draft.id));
   const activate = useActivateOrganization(
     shareDestinationURL(draft.id, {
@@ -160,7 +173,7 @@ export function ShareDestination({
         }))}
         conversations={choices.map((conversation) => ({
           value: conversation.id,
-          label: `${conversationTextLabel(conversation)}${conversation.partner ? " (External)" : ""}`,
+          label: `${conversationName(conversation)}${conversation.partner ? " (External)" : ""}`,
           icon: <ConversationKindIcon kind={conversation.kind} private={conversation.private} />,
         }))}
         needsSwitch={needsSwitch}

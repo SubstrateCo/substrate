@@ -1,13 +1,63 @@
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { RepositoryContext } from "../../../core/repository-context";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../../testing/locks";
 import { rejection } from "../../../testing/rejection";
 import { messagingMessages } from "../../messaging/schema";
 import { messageEntityReferences } from "../schema";
+import { publishInteraction } from "./interaction-publication";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+for (const publisher of ["alice", "bob"] as const) {
+  test(`competing publication by ${publisher} returns the same interaction`, async () => {
+    const { repos, reply, chat, conversation } = await contextConversation(f);
+    await chat.addMembers(conversation.id, ["bob@example.com"]);
+    const contact = await repos.contacts.create({ displayName: "Customer" });
+    const input = {
+      participants: [contact.entityId],
+      kind: "message" as const,
+      summary: "Approved summary",
+      occurredAt: "2026-11-12T12:00:00.000Z",
+      messageId: reply.id,
+      consentToContactAudience: true as const,
+    };
+    const inserted = Promise.withResolvers<{ pid: number; entityId: string }>();
+    const release = Promise.withResolvers<void>();
+    const first = f.db.transaction(async (tx) => {
+      const result = await publishInteraction(
+        new RepositoryContext(tx, {
+          organizationId: f.orgA,
+          actorEntityId: f.alice,
+          userId: "alice",
+        }),
+        input,
+      );
+      inserted.resolve({ pid: await backendOf(tx), entityId: result.entityId });
+      await release.promise;
+    });
+    const { pid, entityId } = await inserted.promise;
+    const competing = publishInteraction(
+      new RepositoryContext(f.db, {
+        organizationId: f.orgA,
+        actorEntityId: publisher === "alice" ? f.alice : f.bob,
+        userId: publisher,
+      }),
+      input,
+    );
+    try {
+      await untilBlockedBy(pid, competing);
+    } finally {
+      release.resolve();
+    }
+    await first;
+    expect((await competing).entityId).toBe(entityId);
+    expect(await f.db.select().from(contactInteractions)).toHaveLength(1);
+  });
+}
 test("publication is consented, idempotent, organization-visible, and cannot revive a deletion", async () => {
   const { repos, reply } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Customer" });

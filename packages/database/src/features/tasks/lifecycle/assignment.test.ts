@@ -34,7 +34,7 @@ test("assignee validation checks the candidate's project access in one statement
   );
 });
 
-test("only an agent's owner can assign it, and existing assignments keep their access checks", async () => {
+test("an agent's owner or same-owner delegates can assign it, with current access checks", async () => {
   await f.db.update(user).set({ emailVerified: true }).where(eq(user.id, "bob"));
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
@@ -70,12 +70,10 @@ test("only an agent's owner can assign it, and existing assignments keep their a
     }),
   ).toMatchObject({ assigneeActorEntityId: agent.entityId });
   expect(
-    await rejection(
-      f.forActor(agent.entityId).tasks.update(task.entityId, {
-        assigneeActorEntityId: agent.entityId,
-      }),
-    ),
-  ).toBeInstanceOf(AccessDeniedError);
+    await f.forActor(agent.entityId).tasks.update(task.entityId, {
+      assigneeActorEntityId: agent.entityId,
+    }),
+  ).toMatchObject({ assigneeActorEntityId: agent.entityId });
   await f.forActor(f.bob).tasks.update(task.entityId, { assigneeActorEntityId: agent.entityId });
   expect(
     await alice.tasks.update(task.entityId, {

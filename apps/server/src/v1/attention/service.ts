@@ -1,7 +1,11 @@
+import type { accessRequestDecision } from "@substrate/contracts/attention";
+
+import type { CommittedPublisher } from "../../shared/committed";
 import type { UserScope, WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
+import type { z } from "zod";
 
-export function createAttentionService() {
+export function createAttentionService(deps: { publish: CommittedPublisher }) {
   return {
     summary(scope: UserScope) {
       return serviceResult(() => scope.owner.attention());
@@ -13,6 +17,13 @@ export function createAttentionService() {
     /** The workspace's Focus rows other than agent work, which Needs you lists. */
     focus(scope: WorkspaceScope) {
       return serviceResult(() => scope.repositories.focus.list());
+    },
+    decideAccess(scope: WorkspaceScope, input: z.output<typeof accessRequestDecision>) {
+      return serviceResult(async () =>
+        deps.publish(
+          await scope.repositories.accessRequests.decide(input.accessRequestId, input.decision),
+        ),
+      );
     },
   };
 }

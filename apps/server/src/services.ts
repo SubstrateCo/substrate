@@ -12,6 +12,7 @@ import type { RateLimiter } from "./shared/rate-limit/types";
 import type { ObjectStorage } from "./storage/types";
 import { createDeviceService } from "./v1/agent-work/device-service";
 import { createHostService } from "./v1/agent-work/host-service";
+import { createQuotaStore } from "./v1/agent-work/quota-store";
 import { createAgentWorkService } from "./v1/agent-work/service";
 import { createWorkService } from "./v1/agent-work/work-service";
 import { createAgentService } from "./v1/agents/service";
@@ -74,9 +75,10 @@ export function createServices(deps: {
 }) {
   const repository = createStorageRepository(deps.db);
   const stripeWork = deps.stripe?.work;
+  const quotas = createQuotaStore();
   return {
     operator: createOperatorService(deps),
-    attention: createAttentionService(),
+    attention: createAttentionService(deps),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
@@ -120,9 +122,9 @@ export function createServices(deps: {
     context: createContextService(deps),
     agents: createAgentService(deps),
     skillCatalog: createSkillCatalogService({ origin: deps.skillCatalogURL }),
-    agentWork: createAgentWorkService(deps),
+    agentWork: createAgentWorkService({ ...deps, quotas }),
     devices: createDeviceService(deps),
-    host: createHostService(deps),
+    host: createHostService({ ...deps, quotas }),
     work: createWorkService(deps),
     mcp: createMcpService(deps),
     organizations: createOrganizationService(deps),

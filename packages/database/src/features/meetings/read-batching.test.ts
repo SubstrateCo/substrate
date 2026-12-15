@@ -292,7 +292,7 @@ test("cleanup batches tracks without mixing connections or including closed trac
   }
   expect(recorded.queries).toHaveLength(2);
   recorded.queries.length = 0;
-  const single = await meetingCleanupWork(recorded.db, connections[0]!.id);
+  const single = await meetingCleanupWork(recorded.db, { connectionId: connections[0]!.id });
   expect(single).toHaveLength(1);
   expect(single[0]?.tracks).toMatchObject([{ connectionId: connections[0]!.id, state: "closing" }]);
   expect(recorded.queries).toHaveLength(2);

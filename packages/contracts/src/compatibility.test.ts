@@ -18,6 +18,7 @@ test("admission accepts only an explicitly supported protocol, not missing or co
     null,
     "",
     "0",
+    "1",
     String(apiProtocol + 1),
     `0${apiProtocol}`,
     `${apiProtocol}.0`,

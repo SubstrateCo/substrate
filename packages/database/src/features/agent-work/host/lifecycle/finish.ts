@@ -5,7 +5,7 @@ import {
   type TurnOutcome,
 } from "@substrate/contracts/agent-work";
 import type { HostFinishInput, HostFinishResult } from "@substrate/contracts/agent-work/control";
-import type { Usage } from "@substrate/contracts/harness-runtime";
+import type { QuotaFailure, Usage } from "@substrate/contracts/harness-runtime";
 
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
@@ -33,6 +33,7 @@ export interface FinishTurnInput {
   status: HostFinishInput["status"];
   outcome?: TurnOutcome | null;
   error?: string | null;
+  quotaFailure?: QuotaFailure | null;
   attentionReason?: TurnAttentionReason | null;
   interruption?: TurnInterruption | null;
   consumedItemIds?: string[];
@@ -216,6 +217,7 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
         status,
         outcome: input.outcome ?? null,
         error: input.error ?? null,
+        quotaFailure: input.quotaFailure ?? null,
         attentionReason:
           settle.uncertain.length && !keep ? "uncertain_input" : (input.attentionReason ?? null),
         interruption: input.interruption ?? turn.interruption,

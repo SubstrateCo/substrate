@@ -42,6 +42,7 @@ const covered = [
   queryKeys.related("org", "record"),
   queryKeys.activity("org", "record"),
   queryKeys.recordDiscussion("org", "record"),
+  [...queryKeys.searchPages("org"), { query: "release", kind: "all" }],
   queryKeys.organizationSummary("org"),
   queryKeys.organizationApps("org", "user"),
   [...queryKeys.interfaces("org"), "list"],
@@ -105,5 +106,6 @@ describe("realtime stale time", () => {
   test("discussion previews retain the normal short message-history lifetime", () => {
     expect(realtimeGcTime(queryKeys.discussionPreview("org", "conversation"))).toBeUndefined();
     expect(realtimeGcTime(queryKeys.messages("org", "conversation"))).toBeUndefined();
+    expect(realtimeGcTime(queryKeys.searchPages("org"))).toBeUndefined();
   });
 });

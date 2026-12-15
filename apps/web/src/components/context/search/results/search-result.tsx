@@ -2,19 +2,19 @@ import { contextEntityTypes, type ContextSearchKind } from "@substrate/contracts
 import type { ChannelMembership, ConversationKind } from "@substrate/contracts/messaging/input";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
-import { Link } from "@tanstack/react-router";
-
 import { useRef, type ReactNode } from "react";
 
 import { entityKinds } from "../../entity-kinds";
 import { searchRowClass, SearchRowFrame } from "./search-row";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { IntentLink } from "@/components/layout/intent-link";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { CommandItem } from "@/components/ui/command";
 import { formatFullTimestamp, formatRelativeTime } from "@/lib/format/date";
 import { conversationLabel } from "@/lib/messaging/conversations";
+import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { CornerDownLeft, LockKeyhole, type LucideIcon } from "lucide-react";
 
@@ -23,6 +23,7 @@ export type SearchResultItem = {
   kind: ContextSearchKind;
   title: string;
   link: RecordLink;
+  intent?: NavigationIntent;
   /** The title of a child record's container, such as a task's project. */
   locationTitle?: string;
   status?: TaskStatus;
@@ -131,11 +132,13 @@ export function SearchResult({
   query,
   joining,
   onJoin,
+  selected = false,
 }: {
   item: SearchResultItem;
   query: string;
   joining: boolean;
   onJoin: () => void;
+  selected?: boolean;
 }) {
   const link = useRef<HTMLAnchorElement>(null);
   const { icon, title, kind, detail } = describe(item);
@@ -153,8 +156,10 @@ export function SearchResult({
           detail={detail}
           action={channel && <ChannelAction item={item} joining={joining} onJoin={onJoin} />}
         >
-          <Link
+          <IntentLink
             ref={link}
+            intent={item.intent}
+            active={selected}
             className={
               channel
                 ? "block truncate outline-none focus-visible:underline max-sm:wrap-anywhere max-sm:whitespace-normal"
@@ -165,7 +170,7 @@ export function SearchResult({
             onClick={(event) => event.stopPropagation()}
           >
             {channel ? title : <Highlight text={title} query={query} />}
-          </Link>
+          </IntentLink>
         </SearchResultContent>
       </CommandItem>
     </SearchRowFrame>

@@ -81,27 +81,34 @@ export function Composer({
     () => drafts.get(draftKey) ?? "",
   );
   const setDraft = (value: string) => drafts.set(draftKey, value);
-  const [pendingCaret, setPendingCaret] = useState<number | null>(null);
+  const [focusRequest, requestFocus] = useState<{ caret: number } | null>(null);
+  const appliedFocus = useRef(focusRequest);
   const [initialFocus] = useState(edit ? draft.length : null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const composing = useRef(false);
+  const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(
+    () => () => {
+      clearTimeout(finishingInput.current);
+      finishingInput.current = undefined;
+    },
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Switching drafts must cancel a deferred send.
+    [draftKey],
+  );
   useLayoutEffect(() => {
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
     selection.current = null;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Restore the selection after the editor applies the new draft.
-  }, [draft]);
+  });
   useEffect(() => {
     if (initialFocus !== null) editor.current?.focusAt(initialFocus);
   }, [initialFocus]);
   useEffect(() => {
-    if (pendingCaret === null || pending) return;
-    editor.current?.focusAt(pendingCaret);
-    // oxlint-disable-next-line react/set-state-in-effect -- The request is spent only after the editor has the committed draft and is enabled; one extra render clears it.
-    setPendingCaret(null);
-  }, [pendingCaret, pending]);
-  const requestFocus = (caret = 0) => setPendingCaret(caret);
+    if (!focusRequest || appliedFocus.current === focusRequest || pending) return;
+    editor.current?.focusAt(focusRequest.caret);
+    appliedFocus.current = focusRequest;
+  }, [focusRequest, pending]);
   const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
@@ -109,11 +116,33 @@ export function Composer({
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
   const submit = () => {
-    if (!canSend || pending || (composing.current && !phone)) return;
-    const sent = drafts.capture(draftKey);
-    onSend(draft.trim(), () => {
-      if (drafts.clear(draftKey, sent) && !phone) requestFocus();
-    });
+    const blocked = !canSend || pending || finishingInput.current !== undefined;
+    if (blocked || (composing.current && !phone)) return;
+    const send = () => {
+      finishingInput.current = undefined;
+      const sent = drafts.capture(draftKey);
+      const body = sent.text?.trim() ?? "";
+      if (
+        (!body && !hasAttachments) ||
+        body === edit?.original ||
+        (sent.text?.length ?? 0) > messageMaxLength
+      )
+        return;
+      // A blurred editor can still receive an IME commit through its retained selection.
+      const selection = window.getSelection();
+      if (phone && selection?.anchorNode && anchor.current?.contains(selection.anchorNode))
+        selection.removeAllRanges();
+      onSend(body, () => {
+        if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
+      });
+    };
+    const active = document.activeElement;
+    if (phone && active instanceof HTMLElement && anchor.current?.contains(active)) {
+      // Keyboard dictation has no stop API. End input and let its final commit reach the draft
+      // before capturing it. Keeping focus can restore the sent transcript when dictation stops.
+      active.blur();
+      finishingInput.current = setTimeout(send, 0);
+    } else send();
   };
   const insert = (prefix: string, suffix = "") => {
     const { start, end } = editor.current?.getSelection() ?? {
@@ -163,7 +192,7 @@ export function Composer({
     ];
     draftReferences.set(draftKey, nextReferences);
     const nextCaret = activeReference.start + token.length + 1;
-    requestFocus(nextCaret);
+    requestFocus({ caret: nextCaret });
     setCaret(nextCaret);
     setDraft(
       draft.slice(0, activeReference.start) + token + " " + draft.slice(activeReference.end),
@@ -208,7 +237,7 @@ export function Composer({
                     label={label}
                     value={draft}
                     references={resolvedReferences}
-                    // Keep the mobile keyboard open and allow the next draft while sending.
+                    // Allow the next draft while sending.
                     // Edits stay locked until the saved message is applied.
                     disabled={pending && !!edit}
                     onPasteFiles={pending ? undefined : onPasteFiles}
@@ -230,7 +259,10 @@ export function Composer({
                       if (event.isComposing || composing.current) return;
                       const modified = event.altKey || event.ctrlKey || event.metaKey;
                       if (pickerOpen && !modified) {
-                        if (event.key === "Tab") {
+                        if (
+                          event.key === "Tab" &&
+                          (activeReference.trigger === "#" || !event.shiftKey)
+                        ) {
                           event.preventDefault();
                           picker.current?.cycle(event.shiftKey ? -1 : 1);
                           return;
@@ -385,7 +417,7 @@ export function Composer({
                             event.preventDefault();
                         }}
                         onMouseDown={(event) => {
-                          // Keep the keyboard open without cancelling WebKit's touch-generated click.
+                          // Let submit end phone input without cancelling WebKit's touch-generated click.
                           if (phone && anchor.current?.contains(document.activeElement))
                             event.preventDefault();
                         }}

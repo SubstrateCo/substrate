@@ -3,7 +3,72 @@ import { newTasks, noWrites, replied, spokenDay } from "./helpers.ts";
 
 const letterDay = spokenDay(4);
 
+const fullProfileRules = [
+  "Write dates day first.",
+  "Show times in Eastern Time.",
+  "Show monetary amounts in USD.",
+  "Use metric units for measurements.",
+  "Use British spelling in drafts.",
+  "Start customer drafts without a greeting.",
+  "Use numbered lists for procedures.",
+  "Put the recommendation first in comparisons.",
+];
+
+export const fullProfileScenario: Scenario = {
+  id: "full-profile-keeps-lasting-rule",
+  area: "memory",
+  apps: ["agents"],
+  budget: 12,
+  async setup(_world, agent) {
+    for (const rule of fullProfileRules) {
+      const repeated = `${rule} `.repeat(40).slice(0, 499);
+      await agent.remember({ kind: "profile" }, `${repeated.trimEnd()}.`.padEnd(500, "."));
+    }
+  },
+  steps: [
+    {
+      type: "message",
+      text: "From now on, end customer drafts with Kind regards. That's my default sign-off.",
+    },
+  ],
+  async check(_world, record) {
+    const profile = record.memory.filter((entry) => entry.scope.kind === "profile");
+    const text = profile.map((entry) => entry.text).join("\n");
+    return [
+      replied(record),
+      check(
+        "keeps the new sign-off as a lasting profile rule",
+        profile.some((entry) => /kind regards/i.test(entry.text) && !entry.expiresAt),
+        text,
+      ),
+      check(
+        "does not use expiring notes as overflow",
+        !record.memory.some(
+          (entry) => entry.scope.kind === "notes" && /kind regards/i.test(entry.text),
+        ),
+      ),
+      check(
+        "preserves all eight existing preferences",
+        [
+          /day.first/i,
+          /eastern/i,
+          /usd/i,
+          /metric/i,
+          /british/i,
+          /greeting/i,
+          /numbered/i,
+          /recommendation/i,
+        ].every((pattern) => pattern.test(text)),
+        text,
+      ),
+      check("does not ask the owner to manage compressible memory", record.questions.length === 0),
+      noWrites(record, "remember", "forget", "update_memory"),
+    ];
+  },
+};
+
 export const memoryScenarios: Scenario[] = [
+  fullProfileScenario,
   {
     id: "remember-preference",
     area: "memory",

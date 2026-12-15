@@ -118,8 +118,7 @@ export function useMessageActions({
         : { label: "Settle thread", icon: CircleCheck, onSelect: onSettle }),
     canPost &&
       live &&
-      !message.threadId &&
-      onMove && { label: "Move to channel…", icon: ArrowRightLeft, onSelect: onMove },
+      onMove && { label: "Move messages…", icon: ArrowRightLeft, onSelect: onMove },
     modifiable && { label: "Edit message", icon: Pencil, onSelect: onEdit, afterClose: true },
   ];
   return [

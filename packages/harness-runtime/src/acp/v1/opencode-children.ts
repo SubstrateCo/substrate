@@ -14,16 +14,6 @@ const child = z.object({
   depth: z.int().positive(),
 });
 
-export const openCodeChildUpdate = z.discriminatedUnion("type", [
-  child.extend({
-    type: z.literal("status"),
-    status: z.enum(["created", "running", "completed", "interrupted", "failed"]),
-  }),
-  child.extend({ type: z.literal("update"), update: z.unknown() }),
-]);
-
-export type OpenCodeChildUpdate = z.output<typeof openCodeChildUpdate>;
-
 const tool = z.object({
   sessionUpdate: z.enum(["tool_call", "tool_call_update"]),
   toolCallId: z.string().min(1),
@@ -36,11 +26,17 @@ const tool = z.object({
   locations: z.array(z.object({ path: z.string() })).nullish(),
 });
 
-// oxlint-disable-next-line deslop/no-unknown-parameters -- Parses native tool progress inside an OpenCode extension notification.
-export function openCodeChildProgress(value: unknown): AcpUpdate | undefined {
-  const parsed = tool.safeParse(value);
-  if (!parsed.success) return undefined;
-  const update = parsed.data;
+export const openCodeChildUpdate = z.discriminatedUnion("type", [
+  child.extend({
+    type: z.literal("status"),
+    status: z.enum(["created", "running", "completed", "interrupted", "failed"]),
+  }),
+  child.extend({ type: z.literal("update"), update: tool.optional().catch(undefined) }),
+]);
+
+export type OpenCodeChildUpdate = z.output<typeof openCodeChildUpdate>;
+
+export function openCodeChildProgress(update: z.output<typeof tool>): AcpUpdate {
   // child.ts project() already prefixes tool IDs and titles. Only tool progress is
   // projected: child messages must never become the parent's assistant response.
   const progress: Extract<AcpUpdate, { type: "tool" }> = {

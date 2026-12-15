@@ -1,6 +1,14 @@
 import { requestPage } from "./page-request";
 import { expect, test } from "bun:test";
-import { createServer } from "node:http";
+import { createServer, type Server } from "node:http";
+import { z } from "zod";
+
+const tcpAddress = z.object({ port: z.int().positive() });
+
+async function listen(server: Server) {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return tcpAddress.parse(server.address());
+}
 
 test("metadata transport pins the checked address, sends no credentials, and bounds HTML", async () => {
   let headers: Record<string, string | string[] | undefined> = {};
@@ -9,11 +17,8 @@ test("metadata transport pins the checked address, sends no credentials, and bou
     response.writeHead(200, { "content-type": "text/html" });
     response.end(`<title>Public title</title>${"x".repeat(512 * 1024)}`);
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    const address = server.address();
-    // oxlint-disable-next-line deslop/no-runtime-typeof -- Node returns a path for pipe servers and AddressInfo for this TCP listener.
-    if (!address || typeof address === "string") throw new Error("Missing test port");
+    const address = await listen(server);
     const result = await requestPage(
       {
         url: new URL(`http://does-not-resolve.invalid:${address.port}/page`),
@@ -44,11 +49,8 @@ test("metadata transport reads JSON but rejects malformed and oversized metadata
       response.end(JSON.stringify({ title: "x".repeat(512 * 1024) }));
     else response.end("{invalid");
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   try {
-    const address = server.address();
-    // oxlint-disable-next-line deslop/no-runtime-typeof -- Node returns a path for pipe servers and AddressInfo for this TCP listener.
-    if (!address || typeof address === "string") throw new Error("Missing test port");
+    const address = await listen(server);
     for (const path of ["/valid", "/invalid", "/oversized"]) {
       const result = await requestPage(
         {

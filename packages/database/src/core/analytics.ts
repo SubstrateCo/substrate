@@ -49,7 +49,7 @@ export interface TurnAnalyticsProperties extends AgentProperties {
   turn_kind: TurnKind;
   is_handoff: boolean;
   harness: HarnessKind;
-  /** Native session model when reported, otherwise the agent configuration. */
+  /** Native session model when reported, otherwise unknown. */
   model: string | null;
 }
 
@@ -66,7 +66,7 @@ export interface AnalyticsEventProperties {
     source_message_ids: string[];
     candidate_actor_ids: string[];
     selected_actor_ids: string[];
-    disposition: "stale" | "quiet" | "admitted" | "needs_mention";
+    disposition: "stale" | "quiet" | "admitted";
     model: string;
     decision: "selected" | "multiple" | "none" | "uncertain" | "unavailable" | "timeout";
     duration_ms: number;

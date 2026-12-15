@@ -30,6 +30,7 @@ import {
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
 import type { ServerTurn } from "../execution/turn";
 import { newest, newestFirstPagination, olderThan, position } from "../pagination";
+import { hasOwnerRequest } from "./owner-request";
 import { listMyWork } from "./work-log";
 import { and, desc, eq } from "drizzle-orm";
 
@@ -49,6 +50,7 @@ function routineResult(row: RoutineRow): McpOutput<"create_routine"> {
     cron: row.cron,
     timezone: row.timezone,
     enabled: row.enabled,
+    pauseReason: row.pauseReason,
     expiresAt: iso(row.expiresAt),
     maxRuns: row.maxRuns,
     runsStarted: row.runsStarted,
@@ -92,11 +94,12 @@ function subscriptionResult(view: SubscriptionView): McpOutput<"update_subscript
       view.groups.includes(group) ? [] : [`${group}: ${eventGroupMeanings[group]}`],
     ),
     changedFields: view.changedFields,
-    includeAgents: view.includeAgents,
     paused: view.status === "paused",
     pauseReason: view.pauseReason,
     createdBy: view.createdBy,
     stopOnCompletion: view.stopOnCompletion ?? false,
+    standing: view.standing ?? false,
+    taskStatus: view.taskStatus ?? null,
     expiresAt: view.expiresAt ?? null,
     instructions: view.instructions,
     destination: view.destination,
@@ -152,7 +155,17 @@ export function mcpAgentWorkTools(
     },
     async updateRoutine(input: McpInput<"update_routine">) {
       const routine = await ownRoutine(input.routineId);
-      return routineResult(await updateRoutine(db, routine, input.changes, "agent"));
+      const authorized = await hasOwnerRequest(
+        db,
+        identity,
+        turn,
+        input.changes.enabled === true && routine.pauseReason === "owner"
+          ? routine.pausedAt
+          : undefined,
+      );
+      return routineResult(
+        await updateRoutine(db, routine, input.changes, "agent", new Date(), authorized),
+      );
     },
     async deleteRoutine(input: McpInput<"delete_routine">) {
       await deleteRoutine(db, await ownRoutine(input.routineId));
@@ -180,11 +193,7 @@ export function mcpAgentWorkTools(
     async cancelWake(input: McpInput<"cancel_wake">) {
       const cancelled = await cancelWake(
         db,
-        and(
-          eq(agentWorkItems.id, input.wakeId),
-          eq(agentWorkItems.userAgentId, turn.userAgentId),
-          turn.addressed ? undefined : eq(agentWorkItems.sessionId, turn.sessionId),
-        ),
+        and(eq(agentWorkItems.id, input.wakeId), eq(agentWorkItems.userAgentId, turn.userAgentId)),
       );
       if (!cancelled)
         throw new ValidationError(
@@ -207,7 +216,7 @@ export async function editableSubscription(
       throw error;
     },
   );
-  if (row.pauseReason === "owner" || row.standing || row.scope === "responsible")
+  if (row.scope === "responsible")
     throw new ValidationError("Only your owner can change this protected subscription.");
   return row;
 }
@@ -224,8 +233,6 @@ export function subscriptionTools(
     (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      if (turn && input.stopOnCompletion)
-        throw new ValidationError("Stopping on completion requires a reviewed private watch.");
       if ((!turn || turn.review) && input.destination)
         throw new ValidationError(
           "A review can only create watches that report privately to your owner. Leave destination out.",
@@ -239,24 +246,37 @@ export function subscriptionTools(
       });
     },
     async updateSubscription(input: McpInput<"update_subscription">) {
-      if ((!turn || turn.review) && (input.threadId !== undefined || input.paused === false))
+      if (
+        (!turn || turn.review) &&
+        (input.threadId !== undefined || input.destination !== undefined || input.paused === false)
+      )
         throw new ValidationError("A review cannot retarget or resume a subscription.");
       const { requestId: _, subscriptionId, events, ...rest } = input;
       const changes = { ...rest, groups: events };
       if (Object.values(changes).every((value) => value === undefined))
         throw new ValidationError(
-          "Supply at least one of instructions, events, changedFields, threadId and paused.",
+          "Supply at least one of instructions, events, changedFields, taskStatus, destination, threadId and paused.",
         );
-      const updated = await updateSubscription(
-        db,
-        await ownSubscription(subscriptionId),
-        changes,
-        "agent",
-      );
+      const row = await ownSubscription(subscriptionId);
+      const authorized =
+        !!turn &&
+        (await hasOwnerRequest(
+          db,
+          owner,
+          turn,
+          input.paused === false && row.pauseReason === "owner" ? row.pausedAt : undefined,
+        ));
+      const updated = await updateSubscription(db, row, changes, "agent", new Date(), authorized);
       return (await subscriptionResults([updated]))[0]!;
     },
     async unsubscribe(input: McpInput<"unsubscribe">) {
-      await deleteSubscription(db, await ownSubscription(input.subscriptionId));
+      const row = await ownSubscription(input.subscriptionId);
+      if (
+        row.pauseReason === "owner" &&
+        (!turn || !(await hasOwnerRequest(db, owner, turn, row.pausedAt)))
+      )
+        throw new ValidationError("Only your owner can remove an owner-paused subscription.");
+      await deleteSubscription(db, row);
       return { deleted: true as const };
     },
     async listSubscriptions(input: McpInput<"list_subscriptions">) {

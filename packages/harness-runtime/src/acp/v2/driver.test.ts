@@ -610,7 +610,6 @@ test("the adapter runs a v2 turn, a native steer and an interrupt end to end", a
           turns: { stop: [{ waitForCancel: true }] },
         })),
       cache: new Map<string, AcpProtocolVersion>(),
-      commandsWaitMs: 0,
     },
   );
   expect(adapter.capabilities).toMatchObject({ steer: true, steerEvidence: true });

@@ -5,7 +5,7 @@ import {
   type TurnOutcome,
   type TurnStatus,
 } from "@substrate/contracts/agent-work";
-import type { TurnKind, Usage } from "@substrate/contracts/harness-runtime";
+import type { QuotaFailure, TurnKind, Usage } from "@substrate/contracts/harness-runtime";
 
 import { desktopDevices } from "../../../core/devices/schema";
 import { idColumn } from "../../../core/ids";
@@ -46,8 +46,6 @@ export const agentTurns = pgTable(
     collaborationLimit: integer("collaboration_limit").notNull().default(10),
     collaborationDeliveries: integer("collaboration_deliveries").notNull().default(0),
     collaborationRevision: integer("collaboration_revision").notNull().default(0),
-    // Only the run or batch that opened the allowance has a non-null value.
-    reportSent: boolean("report_sent"),
     goalStarts: integer("goal_starts").notNull().default(0),
     goalToolCalls: integer("goal_tool_calls").notNull().default(0),
     goalProposals: integer("goal_proposals").notNull().default(0),
@@ -63,6 +61,7 @@ export const agentTurns = pgTable(
     handoff: boolean("handoff").notNull().default(false),
     resetGeneration: integer("reset_generation").notNull().default(0),
     error: text("error"),
+    quotaFailure: jsonb("quota_failure").$type<QuotaFailure>(),
     attentionReason: text("attention_reason").$type<TurnAttentionReason>(),
     interruption: text("interruption").$type<TurnInterruption>(),
     recoveries: integer("recoveries").notNull().default(0),

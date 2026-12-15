@@ -45,6 +45,7 @@ export function ThreadPane({
   contextMessageIds,
   targetMessage,
   canPost = true,
+  canMoveThreads = false,
 }: {
   conversationId: string;
   threadId: string;
@@ -52,6 +53,7 @@ export function ThreadPane({
   contextMessageIds: string[];
   targetMessage?: Message;
   canPost?: boolean;
+  canMoveThreads?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
   const readOnly = !root || !!root.deletedAt || !!root.settledAt;
@@ -81,7 +83,13 @@ export function ThreadPane({
   const rootMessage = root && (
     <>
       <div className="border-b pb-2">
-        <MessageItem threadRoot message={root} canPost={canPost} context={rootContext} />
+        <MessageItem
+          threadRoot
+          message={root}
+          canPost={canPost}
+          canMoveThread={canMoveThreads}
+          context={rootContext}
+        />
       </div>
       {/* Keep owner decisions beside the message they answer. */}
       <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
@@ -115,6 +123,7 @@ export function ThreadPane({
                 olderPage={history.hasPrevious}
                 sending={history.sending}
                 canPost={canPost}
+                canMoveThreads={canMoveThreads}
                 readOnly={readOnly}
                 previousDate={root?.createdAt}
                 onLatestVisibleChange={setLatestVisible}
@@ -290,6 +299,7 @@ function ThreadAside({
           root={thread.root}
           targetMessage={thread.message}
           canPost={conversation.canPost}
+          canMoveThreads={!conversation.partner && conversation.canPost}
         />
       ) : (
         <MessageLoading label="Loading replies" />

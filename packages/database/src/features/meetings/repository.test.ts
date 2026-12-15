@@ -738,7 +738,7 @@ test("discard and failed allocation retire only their connection generation, not
   const failed = await publication(a);
   await meetings().attachSession(a.connectionId, failed.operationId, "uncertain-sender", "test");
   await meetings().fail(a.connectionId, failed.operationId);
-  const work = await meetingCleanupWork(fixture.db, a.connectionId);
+  const work = await meetingCleanupWork(fixture.db, { connectionId: a.connectionId });
   expect(work[0]?.connection).toMatchObject({
     providerSessionId: "uncertain-sender",
     operationId: failed.operationId,

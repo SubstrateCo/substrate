@@ -34,6 +34,7 @@ export * from "../features/tasks/tasks.schema";
 export * from "../features/context/schema";
 export * from "../features/activity/schema";
 export * from "../features/notifications/schema";
+export * from "../features/access-requests/schema";
 export * from "../features/notifications/preferences/preferences.schema";
 export * from "../features/presence/schema";
 export * from "../features/notifications/push/push.schema";

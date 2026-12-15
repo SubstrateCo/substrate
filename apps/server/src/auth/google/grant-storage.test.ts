@@ -14,6 +14,7 @@ test("an unsupported Google grant cannot create or overwrite a server account, e
   const publish: CommittedPublisher = async (c) => c.result;
   const noMail = () => Effect.die(new Error("Unexpected email"));
   const auth = createAuth({
+    blockedEmailDomains: [],
     rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,

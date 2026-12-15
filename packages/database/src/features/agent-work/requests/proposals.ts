@@ -77,7 +77,7 @@ function proposableTool(tool: string): ServerToolName | null {
   const name = parsed.data;
   if (privateProposals.has(name)) return name;
   const definition: ToolDefinition = mcpTools[name];
-  return !definition.readOnly && !definition.liveTurnOnly && !definition.ownWork ? name : null;
+  return !definition.readOnly && !definition.ownWork ? name : null;
 }
 
 export function proposalInput(input: McpInput<ServerToolName>): ActionInput {
@@ -663,7 +663,13 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     ctx,
     identity,
     agent,
-    { kind: "proposal", id: proposal.id, turnId: proposal.turnId, userAgentId: source.userAgentId },
+    {
+      kind: "proposal",
+      id: proposal.id,
+      turnId: proposal.turnId,
+      userAgentId: source.userAgentId,
+      agentReview: action.agentReview,
+    },
     { bytes: noFileContent, preview: noFileContent },
   );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.

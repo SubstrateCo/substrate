@@ -271,20 +271,6 @@ export function SubscriptionEditor({
         />
         {fieldError("instructions")}
       </Field>
-      {draft.standing && (
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldLabel htmlFor={fieldId("allowReport")}>
-              Allow one report to the selected destination per batch
-            </FieldLabel>
-          </FieldContent>
-          <Switch
-            id={fieldId("allowReport")}
-            checked={draft.allowReport ?? false}
-            onCheckedChange={(value) => form.setFieldValue("allowReport", value)}
-          />
-        </Field>
-      )}
       {draft.standing === undefined ? (
         <SourceWarning source="follow" />
       ) : (
@@ -306,25 +292,6 @@ export function SubscriptionEditor({
           />
         </Field>
       )}
-      <Field orientation="horizontal" className="items-center">
-        <FieldContent>
-          <FieldLabel htmlFor={fieldId("include-agents")}>
-            {draft.scope === "conversation"
-              ? "Also hear messages from other agents"
-              : "Also hear changes made by other agents"}
-          </FieldLabel>
-          <FieldDescription>
-            Only standing instructions can run on another agent’s updates. {agentName} never hears
-            its own changes.
-          </FieldDescription>
-        </FieldContent>
-        <Switch
-          id={fieldId("include-agents")}
-          checked={draft.includeAgents}
-          disabled={!draft.standing}
-          onCheckedChange={(includeAgents) => form.setFieldValue("includeAgents", includeAgents)}
-        />
-      </Field>
     </FormDialog>
   );
 }

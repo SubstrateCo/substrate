@@ -43,17 +43,15 @@ function postMetadataUrl(url: URL) {
   return endpoint.href;
 }
 
-async function extractPost(post: z.infer<typeof postMetadata>): Promise<LinkMetadata | null> {
+function extractPost(post: z.infer<typeof postMetadata>): LinkMetadata | null {
   let text = "";
-  await new HTMLRewriter()
+  new HTMLRewriter()
     .on("p", {
       text(chunk) {
         text += chunk.text;
       },
     })
-    // oxlint-disable-next-line architecture/layer-syntax -- HTMLRewriter uses Response as parser input.
-    .transform(new Response(post.html))
-    .text();
+    .transform(post.html);
   const description = cleanText(text);
   if (!description) return null;
   const author = cleanText(post.author_name, 100);
@@ -90,12 +88,15 @@ function youtubeMetadataUrl(url: URL) {
   return endpoint.href;
 }
 
-function usableTitle(value: string) {
-  const title = decodeHTML(value)
-    // oxlint-disable-next-line eslint/no-control-regex -- Strip untrusted control and bidi characters from remote page labels.
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ")
+function normalizeText(value: string) {
+  return decodeHTML(value)
+    .replace(/[\p{Cc}\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function usableTitle(value: string) {
+  const title = normalizeText(value);
   if (
     !title ||
     /\b(?:sign[ -]?in|log[ -]?in|access denied|not found|just a moment|verify you are human|attention required)\b/i.test(
@@ -106,16 +107,16 @@ function usableTitle(value: string) {
   return title.length > 200 ? `${title.slice(0, 199)}…` : title;
 }
 
-export async function extractPageTitle(html: string): Promise<string | null> {
-  return (await extractPageMetadata(html)).title;
+export function extractPageTitle(html: string) {
+  return extractPageMetadata(html).title;
 }
 
-export async function extractPageMetadata(html: string, base?: string): Promise<LinkMetadata> {
+export function extractPageMetadata(html: string, base?: string): LinkMetadata {
   let openGraph = "",
     twitter = "",
     title = "";
   const values = new Map<string, string>();
-  await new HTMLRewriter()
+  new HTMLRewriter()
     .on("meta", {
       element(element) {
         const key = (
@@ -134,9 +135,7 @@ export async function extractPageMetadata(html: string, base?: string): Promise<
         title += chunk.text;
       },
     })
-    // oxlint-disable-next-line architecture/layer-syntax -- HTMLRewriter uses Response as its parser input, not as an HTTP route response.
-    .transform(new Response(html))
-    .text();
+    .transform(html);
   return {
     title: [openGraph, twitter, title].map(usableTitle).find(Boolean) ?? null,
     description: cleanText(
@@ -155,11 +154,7 @@ export async function extractPageMetadata(html: string, base?: string): Promise<
 
 function cleanText(value: string | undefined, limit = 320) {
   if (!value) return undefined;
-  const text = decodeHTML(value)
-    // oxlint-disable-next-line eslint/no-control-regex -- Remote metadata must not contain control or bidi characters.
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const text = normalizeText(value);
   if (!text) return undefined;
   return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
 }
@@ -235,7 +230,7 @@ export async function readPublicPageMetadata(
         if (response.status < 200 || response.status >= 300) return null;
         if (embed === "X") {
           const post = postMetadata.safeParse(response.json);
-          return post.success ? await extractPost(post.data) : null;
+          return post.success ? extractPost(post.data) : null;
         }
         if (embed) {
           const metadata = titledEmbed.safeParse(response.json);
@@ -251,7 +246,7 @@ export async function readPublicPageMetadata(
             : null;
         }
         if (!response.html) return null;
-        return await extractPageMetadata(response.html, target.url.href);
+        return extractPageMetadata(response.html, target.url.href);
       }
     } catch {
       return null;

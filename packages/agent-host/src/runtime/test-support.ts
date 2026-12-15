@@ -318,6 +318,10 @@ function fakeControlPlane(clock: () => number) {
       input: HostReconcileInput["turns"][number],
     ): Promise<HostSteerResult>;
   } = {
+    async quota(_organization, input) {
+      reachable();
+      calls.push({ method: "quota", body: input });
+    },
     async submitReflect(_organization, input) {
       reachable();
       calls.push({ method: "submitReflect", body: input });

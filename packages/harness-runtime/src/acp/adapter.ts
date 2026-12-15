@@ -24,16 +24,16 @@ import type {
   AcpDriverHandlers,
   AcpMcpRegistration,
   AcpMcpServer,
-  AcpMcpServerAcp,
   AcpSessionSetup,
   AcpOutput,
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
+import { quotaFailure } from "./quota.ts";
 import { AcpTranscript } from "./transcript.ts";
 import { Deferred, Effect, Result, type Scope } from "effect";
+import { randomUUID } from "node:crypto";
 
 export interface AcpAdapterDeps extends AcpConnectDeps {
-  commandsWaitMs?: number;
   setupTimeoutMs?: number;
 }
 
@@ -70,17 +70,10 @@ const pairs = (values: Record<string, string>) =>
 function acpMcpServers(
   context: AdapterContext,
   capabilities: AcpPeerCapabilities["mcp"],
-  host?: AcpMcpServerAcp,
+  host?: AcpMcpServer,
 ): AcpMcpServer[] {
   const servers: AcpMcpServer[] = [];
   if (host) servers.push(host);
-  else if (context.lease)
-    servers.push({
-      type: "http",
-      name: context.lease.server,
-      url: context.lease.url,
-      headers: [{ name: "Authorization", value: `Bearer ${context.lease.token}` }],
-    });
   for (const server of context.mcpServers ?? []) {
     if (!capabilities[server.transport]) {
       context.emit(
@@ -114,6 +107,7 @@ function acpMcpServers(
 }
 
 class AcpAdapter {
+  private readonly connectionId = randomUUID();
   private readonly requests = new PendingRequests();
   private readonly transcript: AcpTranscript;
   readonly client = new AcpClient((update) => this.update(update));
@@ -131,6 +125,13 @@ class AcpAdapter {
 
   readonly handlers: Omit<AcpDriverHandlers, "update"> = {
     authStatus: () => this.context.authChanged?.(),
+    quotaStatus: (snapshot) => {
+      if (!this.closed)
+        this.context.emit(
+          { type: "quota.updated", connectionId: this.connectionId, snapshot },
+          "session",
+        );
+    },
     request: (request, signal) => this.request(request, signal),
   };
 
@@ -167,12 +168,7 @@ class AcpAdapter {
 
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
-    if (
-      !this.client.owns(request.sessionId) ||
-      !this.turnState ||
-      this.turnState.mode === "unattended"
-    )
-      return request.deny();
+    if (!this.client.owns(request.sessionId) || !this.turnState) return request.deny();
     this.flush();
     let requestId: string | undefined;
     try {
@@ -188,18 +184,25 @@ class AcpAdapter {
         signal,
       );
     } catch {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- disconnect() sets closed while the request waits; the narrowing from the early return is stale.
-      if (requestId && !this.closed)
-        this.context.emit({ type: "request.closed", requestId }, this.scope());
+      if (requestId) this.closeRequest(requestId);
       return request.cancelled();
     }
   }
 
-  setup(options: AcpConnectOptions, deps: AcpAdapterDeps) {
+  private closeRequest(requestId: string) {
+    if (!this.closed) this.context.emit({ type: "request.closed", requestId }, this.scope());
+  }
+
+  setup(options: AcpConnectOptions) {
     return Effect.gen({ self: this }, function* () {
       const cleanup = yield* Effect.cached(Effect.suspend(() => this.releaseTools()));
       yield* Effect.addFinalizer(() => {
         this.closed = true;
+        if (this.connection.capabilities.quota)
+          this.context.emit(
+            { type: "quota.updated", connectionId: this.connectionId, snapshot: null },
+            "session",
+          );
         this.requests.cancel();
         return cleanup;
       });
@@ -225,12 +228,20 @@ class AcpAdapter {
             `Installed ${options.launch.harness} does not advertise ACP HTTP MCP support.`,
           ),
         );
-      const mcpServers = acpMcpServers(
-        context,
-        capabilities.mcp,
-        this.tools?.registration?.declaration,
-      );
-      const setup: AcpSessionSetup = { cwd: context.directory, mcpServers };
+      let host: AcpMcpServer | undefined = this.tools?.registration?.declaration;
+      if (!host && context.lease) {
+        const { url, token } = yield* context.lease.http();
+        host = {
+          type: "http",
+          name: context.lease.server,
+          url,
+          headers: [{ name: "Authorization", value: `Bearer ${token}` }],
+        };
+      }
+      const setup: AcpSessionSetup = {
+        cwd: context.directory,
+        mcpServers: acpMcpServers(context, capabilities.mcp, host),
+      };
       if (context.managedDirectory) {
         if (!capabilities.additionalDirectories)
           return yield* Effect.fail(
@@ -256,8 +267,17 @@ class AcpAdapter {
         resumeId: options.resumeId,
         replayFrom: options.replayFrom,
         model: context.model,
-        commandsWaitMs: deps.commandsWaitMs,
+        title: context.sessionTitle,
       });
+      // A missing quota source must not fail session setup.
+      yield* this.client.quotaStatus().pipe(
+        Effect.tap((snapshot) =>
+          Effect.sync(() => {
+            if (snapshot) this.handlers.quotaStatus?.(snapshot);
+          }),
+        ),
+        Effect.ignore,
+      );
       yield* Effect.promise(() => connection.closed).pipe(
         Effect.andThen(Effect.sync(() => this.lost())),
         Effect.andThen(Effect.uninterruptible(cleanup)),
@@ -340,7 +360,12 @@ class AcpAdapter {
         }),
       );
       const outcome = yield* Effect.result(
-        this.connection.prompt(this.client.sessionId, input.text, input.submissionId),
+        this.connection.prompt(
+          this.client.sessionId,
+          input.text,
+          input.submissionId,
+          input.awaitFollowUp,
+        ),
       );
       this.flush();
       if (Result.isFailure(outcome)) {
@@ -361,9 +386,11 @@ class AcpAdapter {
           (error instanceof HarnessError && error.code === "request-cancelled")
         )
           return { status: "interrupted", consumedInputIds: turn.consumed };
+        const quota = quotaFailure(error);
         return {
           status: "failed",
           error: error instanceof Error ? error.message : "ACP turn failed.",
+          ...(quota !== undefined && { quotaFailure: quota }),
         };
       }
       const response = outcome.success;
@@ -541,7 +568,7 @@ export function createAcpAdapter(
               : error,
           ),
         );
-      yield* session.setup(options, deps);
+      yield* session.setup(options);
       return session.adapter(disconnect);
     }),
   );

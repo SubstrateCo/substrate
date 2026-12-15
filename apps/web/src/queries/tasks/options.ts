@@ -25,6 +25,14 @@ export const archivedProjectsQueryOptions = (organizationId: string) =>
       listProjects({ data: { organizationId, archived: "archived" }, signal }),
     retry: false,
   });
+export function taskNeedsLocation(
+  taskId: string | undefined,
+  projectId: string | undefined,
+  tasks: readonly { entityId: string }[] | undefined,
+) {
+  return !!taskId && (!projectId || !tasks?.some((task) => task.entityId === taskId));
+}
+
 export const taskLocationQueryOptions = (organizationId: string, taskEntityId?: string) =>
   queryOptions({
     queryKey: queryKeys.taskLocation(organizationId, taskEntityId ?? ""),

@@ -96,7 +96,7 @@ export function OrganizationLookup() {
               maxLength={200}
             />
             <PendingButton type="submit" pending={result.isFetching}>
-              <Search aria-hidden="true" />
+              <Search aria-hidden="true" data-icon="inline-start" />
               Look up
             </PendingButton>
           </div>

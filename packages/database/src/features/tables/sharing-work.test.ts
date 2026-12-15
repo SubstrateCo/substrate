@@ -70,7 +70,8 @@ test("table sharing reads before-members without reloading access, metadata or c
     metadataReads: metadataReads.length,
     columnReads: columnReads.length,
   });
-  expect(work.statements).toBe(11);
+  // The recipient-checked Inbox insert adds one write; access and metadata reads stay bounded.
+  expect(work.statements).toBe(12);
   expect(selects).toHaveLength(4);
   expect(accessReads).toHaveLength(1);
   expect(metadataReads).toHaveLength(0);

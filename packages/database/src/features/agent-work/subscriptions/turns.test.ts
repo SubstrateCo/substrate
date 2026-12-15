@@ -1,7 +1,7 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
-import { ConflictError, ValidationError } from "../../../errors";
+import { ConflictError } from "../../../errors";
 import {
   agentRequests,
   desktopDevices,
@@ -156,7 +156,7 @@ async function subscriptionTurn() {
   return { ...x, execute, projectTasks };
 }
 
-test("a saved watch can report privately and file a task", async () => {
+test("a saved watch can report privately, publish in an accessible channel and file a task", async () => {
   const x = await subscriptionTurn();
   const alice = f.messaging("alice");
   const channel = await alice.createConversation({ kind: "channel", name: "launch" });
@@ -167,17 +167,25 @@ test("a saved watch can report privately and file a task", async () => {
       .from(messagingMessages)
       .where(eq(messagingMessages.authorActorEntityId, x.agent.actorId)),
   ).toEqual([{ conversationId: x.dm.id, body: "Draft." }]);
+  const published = await x.execute("reply", {
+    requestId: crypto.randomUUID(),
+    body: "Channel report.",
+    to: { conversationId: channel.id },
+    topLevel: true,
+  });
+  expect(published).toMatchObject({
+    output: { conversationId: channel.id, threadId: null },
+  });
   expect(
-    await rejection(
-      x.execute("reply", {
-        requestId: crypto.randomUUID(),
-        body: "Draft.",
-        to: { conversationId: channel.id },
-        topLevel: true,
-      }),
-    ),
-  ).toBeInstanceOf(ValidationError);
-  expect(await alice.listMessages(channel.id)).toEqual([]);
+    await f.db
+      .select({
+        body: messagingMessages.body,
+        authorActorEntityId: messagingMessages.authorActorEntityId,
+        threadId: messagingMessages.threadId,
+      })
+      .from(messagingMessages)
+      .where(eq(messagingMessages.conversationId, channel.id)),
+  ).toEqual([{ body: "Channel report.", authorActorEntityId: x.agent.actorId, threadId: null }]);
   const result = await x.execute("create_task", {
     requestId: crypto.randomUUID(),
     projectId: x.project.entityId,

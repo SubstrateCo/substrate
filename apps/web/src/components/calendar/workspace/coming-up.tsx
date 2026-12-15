@@ -1,7 +1,6 @@
-import { Link } from "@tanstack/react-router";
-
 import { CalendarColorDot } from "../calendar-color";
 import type { CalendarGridProps } from "./calendar-week";
+import { IntentLink } from "@/components/layout/intent-link";
 import { PageSidebarGroupTitle } from "@/components/layout/page-layout";
 import { Item, ItemContent, ItemTitle } from "@/components/ui/item";
 import { addDays, eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
@@ -24,7 +23,7 @@ export function ComingUp({ days, events, now, eventLink, selectedEventId }: Cale
       <PageSidebarGroupTitle>Coming up</PageSidebarGroupTitle>
       {next.map((event) => (
         <Item key={event.entityId} asChild size="xs" variant="outline">
-          <Link
+          <IntentLink
             {...eventLink(event)}
             className={event.entityId === selectedEventId ? "bg-row-selected" : "bg-card"}
           >
@@ -58,7 +57,7 @@ export function ComingUp({ days, events, now, eventLink, selectedEventId }: Cale
                 )}
               </span>
             </ItemContent>
-          </Link>
+          </IntentLink>
         </Item>
       ))}
     </section>

@@ -21,7 +21,7 @@ export function getRouter(queryClient = createAppQueryClient()) {
     routeTree,
     context: { queryClient, loadCompatibility: createCompatibilityLoader(compatibility) },
     scrollRestoration: true,
-    defaultPreload: "intent",
+    defaultPreload: false,
     defaultPendingComponent: PageLoading,
     defaultViewTransition:
       typeof window !== "undefined" &&

@@ -1,8 +1,10 @@
 import type { McpInput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
+import type { ProposalAction } from "@substrate/contracts/agent-work";
 
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { ValidationError } from "../../errors";
+import { accessRequestRepository } from "../access-requests/repository";
 import { agentActions } from "../agent-work/actions";
 import { responsibleRecords } from "../context/records/responsible";
 import { libraryRepository } from "../files/library/library";
@@ -10,6 +12,7 @@ import { renameChannel } from "../messaging/conversations/channel-names";
 import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
 import { mcpAgentWorkTools, subscriptionTools } from "./agent-work/agent-work";
+import { mcpAgentTools } from "./agents";
 import { mcpCalendarTools } from "./calendar";
 import { mcpContextQueries } from "./context";
 import { mcpCompanyTools } from "./crm/companies";
@@ -41,10 +44,17 @@ export type ToolHandlers = {
 /** Who runs the tool: an agent's live turn, an approved proposal, or a person's interface. */
 export type ToolRun =
   | { kind: "turn"; turn: ServerTurn }
-  | { kind: "proposal"; id: string; turnId: string; userAgentId: string }
+  | {
+      kind: "proposal";
+      id: string;
+      turnId: string;
+      userAgentId: string;
+      agentReview?: ProposalAction["agentReview"];
+    }
   | { kind: "interface" };
 
-export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
+const needsLiveTurn =
+  "This tool needs an agent execution context. It cannot run from a proposal or interface.";
 
 export function serverToolHandlers(
   ctx: RepositoryContext,
@@ -105,6 +115,7 @@ export function serverToolHandlers(
     };
   }
   return {
+    request_access: (input) => accessRequestRepository(ctx).request(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);
       const ids = [...new Set(value.attachments.map((item) => item.messageId))];
@@ -193,6 +204,7 @@ export function serverToolHandlers(
     reply,
     edit_message: (value) => editOwnMessage(ctx, identity, agent, value),
     list_routines: () => own().listRoutines(),
+    ...mcpAgentTools(ctx, identity, run),
     list_my_work: (value) => own().listMyWork(value),
     create_routine: (value) => own().createRoutine(value),
     update_routine: (value) => own().updateRoutine(value),

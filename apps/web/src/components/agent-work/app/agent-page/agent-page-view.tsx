@@ -100,7 +100,14 @@ export function AgentPage({
       title={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
           <span className="max-w-full truncate">{name}</span>
-          {header && <AgentHeaderStatus status={header} conversations={conversations} />}
+          {header && (
+            <AgentHeaderStatus
+              status={header}
+              conversations={conversations}
+              agentId={agentId}
+              quota={status?.quota}
+            />
+          )}
         </span>
       }
       icon={

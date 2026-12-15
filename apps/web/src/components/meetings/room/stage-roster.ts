@@ -20,8 +20,9 @@ export function updateStageRoster(
   participants: StageParticipant[],
   limit: number,
   focusedId: string | null,
-  now: number,
 ): StageRoster {
+  // Only the order of speech starts matters. Simultaneous speakers share a rank.
+  const rank = Math.max(0, ...Object.values(previous.activity)) + 1;
   const activity: Record<string, number> = {};
   const speaking = participants.flatMap((participant) =>
     participant.speaking ? [participant.id] : [],
@@ -29,7 +30,7 @@ export function updateStageRoster(
   for (const participant of participants)
     activity[participant.id] =
       participant.speaking && !previous.speaking.includes(participant.id)
-        ? now
+        ? rank
         : (previous.activity[participant.id] ?? 0);
   const ranked = [...participants].sort((a, b) => {
     if (a.id === focusedId) return -1;

@@ -22,6 +22,7 @@ import { tasks } from "../../../tasks/tasks.schema";
 import { admitEffect, type SubscriptionTrigger } from "../../admission/admission";
 import { ownerDirectMessageEffect } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
+import { hintQueuedConversation } from "../../presence/queued-presence";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
@@ -84,13 +85,7 @@ export function subscriptionColumns(activity: typeof entityActivity) {
 
 type Subscription = Pick<
   SubscriptionRow,
-  | "scope"
-  | "scopeEntityId"
-  | "entityTypes"
-  | "agentActorEntityId"
-  | "groups"
-  | "changedFields"
-  | "includeAgents"
+  "scope" | "scopeEntityId" | "entityTypes" | "agentActorEntityId" | "groups" | "changedFields"
 >;
 
 export function subscriptionCovers(subscription: Subscription, target: EventTarget) {
@@ -108,16 +103,12 @@ export function subscriptionCovers(subscription: Subscription, target: EventTarg
   }
 }
 
-/**
- * The loop rule: an agent never hears its own changes, and hears other agents' changes only when
- * its owner included them in a standing instruction.
- */
+/** Suppress the subscriber's own changes to prevent self-triggered loops. */
 export function writerHeard(
-  subscription: Subscription & Pick<SubscriptionRow, "standing">,
+  subscription: Pick<SubscriptionRow, "agentActorEntityId">,
   writer: EventWriter,
 ) {
-  if (writer.actorEntityId === subscription.agentActorEntityId) return false;
-  return writer.kind === "human" || (subscription.includeAgents && subscription.standing);
+  return writer.actorEntityId !== subscription.agentActorEntityId;
 }
 
 /** Whether the subscription's filter takes an event of this group and these changed fields. */
@@ -577,6 +568,9 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
       ),
     );
     yield* countMatches(db, triggers, admitted, now);
+    for (const { subscription } of deliveries)
+      if (admitted.has(subscription.id) && subscription.scopeConversationId)
+        hintQueuedConversation(db, subscription.scopeConversationId);
     return hints;
   },
 );

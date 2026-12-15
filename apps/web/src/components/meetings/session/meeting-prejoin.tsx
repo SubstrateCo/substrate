@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
+import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import {
   MeetingControls,
   type MeetingControlsProps,
@@ -18,12 +19,14 @@ export function MeetingEnded({
   timedOut,
   endsAt,
   onClose,
+  accessibility,
 }: {
   removed: boolean;
   idle?: boolean;
   timedOut?: boolean;
   endsAt?: string;
   onClose: () => void;
+  accessibility: MeetingSessionAccessibility;
 }) {
   const endedAt = useNow(false);
   let title = removed ? "You were removed from this meeting" : "This meeting has ended";
@@ -42,6 +45,7 @@ export function MeetingEnded({
   }
   return (
     <ContentNotice
+      {...accessibility}
       icon={VideoOff}
       title={title}
       description={description}
@@ -64,6 +68,7 @@ export function MeetingPrejoin({
   cameraStatus,
   joinDisabled,
   durationMinutes,
+  accessibility,
 }: {
   preview: ReactNode;
   controls: MeetingControlsProps;
@@ -74,13 +79,18 @@ export function MeetingPrejoin({
   cameraStatus: "off" | "starting" | "blocked" | "unavailable";
   joinDisabled: boolean;
   durationMinutes?: number;
+  accessibility: MeetingSessionAccessibility;
 }) {
   let cameraLabel = "Your camera is off";
   if (cameraStatus === "starting") cameraLabel = "Starting your camera…";
   if (cameraStatus === "blocked") cameraLabel = "Camera access is blocked";
   if (cameraStatus === "unavailable") cameraLabel = "Your camera is unavailable";
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6">
+    <div
+      role="region"
+      {...accessibility}
+      className="flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-auto p-4 sm:p-6"
+    >
       <div className="flex w-full max-w-3xl flex-col gap-6">
         <div className="space-y-2">
           <Heading level={2} variant="record">

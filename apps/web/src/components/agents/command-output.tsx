@@ -47,8 +47,8 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
   const following = useRef(true);
   useLayoutEffect(() => {
     const element = log.current;
+    if (!output) following.current = true;
     if (element && following.current) element.scrollTop = element.scrollHeight;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Follow the end of the log after new output renders.
   }, [output]);
   return (
     <CodeBlock size="sm">

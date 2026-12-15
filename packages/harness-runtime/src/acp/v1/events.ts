@@ -87,6 +87,7 @@ export function updateV1(update: SessionUpdate): AcpUpdate | undefined {
       return noticeUpdate(update);
     case "current_mode_update":
     case "session_info_update":
+    case "session_rewound":
     case "compaction_summary_chunk":
     case "prompt_suggestions_update":
     case "cursor_update":

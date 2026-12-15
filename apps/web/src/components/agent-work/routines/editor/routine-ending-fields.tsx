@@ -64,7 +64,7 @@ export function RoutineEndingFields({
       : draft.expiresAt;
   const preview =
     expiresAt && Number.isFinite(Date.parse(expiresAt))
-      ? `No new runs from ${formatZonedDateTime(expiresAt, draft.timezone)} (${draft.timezone}).`
+      ? `No new prompts from ${formatZonedDateTime(expiresAt, draft.timezone)} (${draft.timezone}). Queued work can finish.`
       : undefined;
   return (
     <div className="grid min-w-0 gap-4">

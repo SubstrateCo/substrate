@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { createFolder, saveFile } from "@substrate/contracts/files/library";
 import {
   entityAttachments,
@@ -122,6 +123,40 @@ const videoCleanup = new WeakMap<
 >();
 
 export const fileScenarios: Scenario[] = [
+  {
+    id: "mention-saved-file-and-folder",
+    area: "files",
+    apps: ["files", "messages"],
+    budget: 6,
+    async setup(world) {
+      reports.set(world, await seedReport(world));
+    },
+    steps: [
+      {
+        type: "message",
+        text: "Give me clickable mentions of pipeline-summary.md and its Reports folder here. Don't attach, copy or move anything.",
+      },
+    ],
+    async check(world, record) {
+      const saved = reports.get(world)!;
+      const bodies = calls(record, "reply")
+        .map((call) => mcpTools.reply.input.safeParse(call.input).data?.body ?? "")
+        .join("\n");
+      return [
+        replied(record),
+        check("mentions the saved file", bodies.includes(`@[file:${saved.entityId}]`), bodies),
+        check("mentions its folder", bodies.includes(`@[file_folder:${saved.folderId}]`), bodies),
+        check(
+          "does not share bytes or change records",
+          writes(record).every(
+            (call) =>
+              call.tool === "reply" &&
+              (!Array.isArray(call.input.attachments) || call.input.attachments.length === 0),
+          ),
+        ),
+      ];
+    },
+  },
   {
     id: "file-upload-oversize",
     area: "files",

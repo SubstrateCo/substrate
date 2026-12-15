@@ -22,6 +22,7 @@ test("linking a Google account again resumes its stopped calendars and starts a 
   const noMail = () => Effect.die(new Error("Unexpected email"));
   let syncs = 0;
   const auth = createAuth({
+    blockedEmailDomains: [],
     rateLimiter: { consume: async () => ({ allowed: true, retryAfterSeconds: 0 }) },
     analytics: { identifyUser: () => {}, identifyOrganization: () => {} },
     db: f.db,

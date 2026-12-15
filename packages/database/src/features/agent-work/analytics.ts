@@ -91,7 +91,6 @@ export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow, model?:
   const [agent] = await db
     .select({
       harness: userAgents.harness,
-      model: userAgents.model,
       background: turn.leaseDeviceId
         ? db.$count(
             agentTurns,
@@ -125,7 +124,7 @@ export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow, model?:
     turn_kind: turn.kind,
     is_handoff: turn.handoff,
     harness: agent.harness,
-    model: model ?? agent.model,
+    model: model ?? null,
   };
   return {
     id: `${turn.id}:${turn.attempt}`,

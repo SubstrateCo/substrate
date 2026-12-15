@@ -145,6 +145,7 @@ export async function statusViews(
   const agents = await db
     .select({
       userAgentId: userAgents.id,
+      harness: userAgents.harness,
       agent: { actorId: actors.entityId, name: userAgents.name },
       device: { id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline },
       openRequests: sql<number>`coalesce(${requests.count}, 0)`.mapWith(Number),
@@ -250,6 +251,7 @@ export async function statusViews(
       needsAttentionTurns,
       pendingItems,
       nextDueAt,
+      harness,
     }) => {
       const turns = live.filter(
         ({ turn, session }) => turn.userAgentId === userAgentId && session.kind !== "memory",
@@ -262,6 +264,7 @@ export async function statusViews(
       return {
         userAgentId,
         agent,
+        harness,
         state: agentStatusState({
           openRequests,
           needsAttentionTurns,

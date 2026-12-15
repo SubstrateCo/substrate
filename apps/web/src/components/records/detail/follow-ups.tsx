@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
@@ -7,6 +6,7 @@ import { CrmResourceBoundary } from "../record-resource-state";
 import { FollowUpEditor } from "./follow-up-editor";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { IntentLink } from "@/components/layout/intent-link";
 import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
@@ -56,7 +56,10 @@ export function FollowUps({ entityId, canCreate }: { entityId: string; canCreate
                 {data.tasks.map((task) => (
                   <li key={task.entityId}>
                     <Item asChild size="xs">
-                      <Link {...workLink(organizationId, task.projectEntityId, task.entityId)}>
+                      <IntentLink
+                        {...workLink(organizationId, task.projectEntityId, task.entityId)}
+                        intent={{ organizationId, kind: "task", id: task.entityId }}
+                      >
                         <ItemMedia>
                           <TaskStatusIcon status={task.status} />
                         </ItemMedia>
@@ -70,7 +73,7 @@ export function FollowUps({ entityId, canCreate }: { entityId: string; canCreate
                             <span className="text-xs text-muted-foreground">Unscheduled</span>
                           )}
                         </ItemActions>
-                      </Link>
+                      </IntentLink>
                     </Item>
                   </li>
                 ))}

@@ -20,7 +20,7 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     origin: "server",
     principal: "agent",
     lane: "background",
-    turnMode: "unattended",
+    turnMode: "interactive",
     steerable: false,
     canStartTurn: true,
     recheck: "owner_source",

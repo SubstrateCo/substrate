@@ -9,6 +9,7 @@ import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
+import { accessRequests } from "../features/access-requests/schema";
 import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
 import { createMeetingRepository } from "../features/meetings/repository";
@@ -81,13 +82,25 @@ async function fillRecordDetails(
   const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
-    WHERE r.organization_id = ${org} LIMIT 1`);
+     WHERE r.organization_id = ${org} LIMIT 1`);
+  await db.insert(accessRequests).values({
+    organizationId: org,
+    resourceEntityId: project,
+    requesterActorEntityId: f.bob,
+    level: "view",
+    reason: "Review this project.",
+  });
   const turn = await insertTurn(db, x.agent, dmTurn(x.hostedByA));
   await db
     .update(agentTurns)
-    .set({ collaborationRootTurnId: turn.id, collaborationState: "active" })
+    .set({
+      collaborationRootTurnId: turn.id,
+      collaborationState: "active",
+      quotaFailure: { poolId: "plan", meterId: "weekly", resetsAt: "2026-12-18T09:00:00Z" },
+    })
     .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
+  await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   await db.execute(sql`
     WITH contact_address AS (

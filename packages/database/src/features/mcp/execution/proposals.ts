@@ -13,6 +13,7 @@ import { AccessDeniedError } from "../../../errors";
 import { createAsyncRequestEffect } from "../../agent-work/requests/async-requests";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
 import { failWork, runWorkflow, step } from "../../agent-work/workflow";
+import { reviewAgentChange } from "../agents";
 import { turnPlace, type ServerTurn } from "./turn";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
@@ -26,8 +27,9 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
   identity: SessionIdentity,
   agent: { entityId: string; userAgentId: string },
   turn: ServerTurn,
-  action: { tool: ServerToolName; input: ProposalAction["input"] },
+  call: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
+  const action: ProposalAction & { tool: ServerToolName } = { ...call };
   const targetBasis = yield* checkProposalAccess(
     ctx,
     identity,
@@ -37,6 +39,15 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
   );
   if (turn.sourceRevision != null) targetBasis.sourceRevision = turn.sourceRevision;
   let summary: string = mcpTools[action.tool].title;
+  if (action.tool === "create_agent" || action.tool === "update_agent") {
+    const review = yield* step(() => reviewAgentChange(ctx, identity, agent.userAgentId, action));
+    action.agentReview = review;
+    const name =
+      review.kind === "create"
+        ? mcpTools.create_agent.input.shape.name.parse(action.input.name)
+        : review.name;
+    summary = `${summary}: ${name}`;
+  }
   if (action.tool === "share_record") {
     const { recordId, actorId, level } = mcpTools.share_record.input.parse({
       ...action.input,

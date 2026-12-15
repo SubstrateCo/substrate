@@ -191,7 +191,6 @@ export function SubscriptionRow({
                 {subscription.scope === "conversation"
                   ? "New messages"
                   : describeEventGroups(subscription.groups)}
-                {subscription.includeAgents && " · Includes other agents"}
                 {subscription.expiresAt && " · Automatic thread follow"}
               </p>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -257,9 +256,6 @@ export function SubscriptionRow({
                     <span>{subscriptionCreatorLabel(subscription.createdBy, agentName)}</span>
                     <span>
                       Added <Timestamp value={subscription.createdAt} format="date" />
-                    </span>
-                    <span>
-                      {subscription.includeAgents ? "People and other agents" : "People only"}
                     </span>
                     <span>
                       {subscription.figures.eventsMatched.toLocaleString()} matched events

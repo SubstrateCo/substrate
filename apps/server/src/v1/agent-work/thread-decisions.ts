@@ -35,15 +35,25 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
   const tokens = usage?.totalTokens ?? (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0);
   const committed = yield* persist(() =>
     claim.complete(
-      result?.decision === "timeout" || result?.decision === "unavailable"
-        ? "unavailable"
-        : (result?.target ?? null),
+      result?.target ?? null,
       new Date(finished),
       result ? { tokens, elapsedMs } : undefined,
       result && "continuation" in result ? result.continuation : false,
     ),
   );
+  if (committed.result === "quiet" && result?.decision !== "none") {
+    // Railway diagnostics must never include message text, candidate names or provider payloads.
+    console.info("Thread routing decision", {
+      messageId: claim.messageId,
+      decision: result?.decision ?? "ineligible",
+      disposition: committed.result,
+      candidates: claim.candidateIds.length,
+      elapsedMs,
+      ...(result && "failure" in result && { failure: result.failure }),
+    });
+  }
   if (result) {
+    const indices = result.target;
     committed.analytics = [
       ...(committed.analytics ?? []),
       {
@@ -56,9 +66,7 @@ export const resolveThreadReply = Effect.fn("resolveThreadReply")(function* ({
           source_message_ids: claim.sourceIds,
           candidate_actor_ids: claim.candidateIds,
           selected_actor_ids: claim.candidateIds.filter((_, index) =>
-            result.target === "multiple"
-              ? claim.packet?.named?.includes(index)
-              : result.target === index,
+            Array.isArray(indices) ? indices.includes(index) : indices === index,
           ),
           disposition: committed.result,
           decision: result.decision,

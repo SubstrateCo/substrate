@@ -11,6 +11,10 @@ const managedSkillSchema = harnessSkillSchema.extend({ installed: z.boolean() })
 /** One agent as the runtime runs it. The host computes its instructions, skills and tools. */
 const harnessAgentSchema = z.object({
   id: z.string(),
+  /** Suggested folder name, assigned only when the agent has no managed folder yet. */
+  directoryName: z.string().optional(),
+  /** Initial native session title; never applied to resumed or legacy sessions. */
+  sessionTitle: z.string().optional(),
   harness: z.enum(harnessKinds),
   model: z.string().optional(),
   memoryModel: z.string().optional(),

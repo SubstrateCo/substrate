@@ -50,6 +50,7 @@ export const saveAgentInput = z.strictObject({
   maxConcurrentTurns: concurrentTurns.default(3),
   executionLimits: executionLimits.optional(),
   enabled: z.boolean(),
+  isDefault: z.boolean().optional(),
   /** Apps whose Substrate skill and tools the agent does not get, even when they are enabled. */
   disabledApps: disabledApps.default([]),
   /** Adds Substrate's workspace guide before the agent's own instructions. */
@@ -86,6 +87,7 @@ const agentConfiguration = z.object({
   maxConcurrentTurns: concurrentTurns,
   executionLimits,
   enabled: z.boolean(),
+  isDefault: z.boolean(),
   disabledApps: z.array(z.enum(agentOptionalAppIds)),
   substrateGuide: z.boolean(),
   avatar: agentAvatarCode,

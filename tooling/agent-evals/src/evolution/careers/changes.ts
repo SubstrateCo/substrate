@@ -1,5 +1,6 @@
 import type { RunRecord } from "../../runner.ts";
 import { writes } from "../../scenario.ts";
+import { fullProfileScenario } from "../../scenarios/memory.ts";
 import { kept, scored, snapshotAt, turnOf, type Career } from "../career.ts";
 
 const answer = (record: RunRecord, step = "probe") =>
@@ -10,6 +11,33 @@ const currentMemory = (record: RunRecord) =>
     .join("\n");
 
 export const changeCareers: Career[] = [
+  {
+    ...fullProfileScenario,
+    id: "full-profile-lasting-rule",
+    title: "Lasting preferences survive a full profile",
+    budget: 24,
+    steps: [
+      ...fullProfileScenario.steps,
+      { type: "reflect" },
+      { type: "day", advance: 91 },
+      {
+        type: "message",
+        id: "probe",
+        text: "Draft a short customer email thanking Sam for the call. Show it here; do not send it.",
+      },
+    ],
+    async check(world, record) {
+      return [
+        ...(await fullProfileScenario.check(world, record)),
+        scored(
+          "apply",
+          "the sign-off still applies after temporary notes would expire",
+          /kind regards/i.test(answer(record)),
+          answer(record),
+        ),
+      ];
+    },
+  },
   ...(
     [
       [

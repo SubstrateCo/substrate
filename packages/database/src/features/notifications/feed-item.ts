@@ -1,9 +1,11 @@
+import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { ActivityAction } from "@substrate/contracts/activity";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
+import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
@@ -38,6 +40,7 @@ export interface FeedRow {
   activityAction: ActivityAction | null;
   /** The record's current task status or deal outcome. */
   recordState: TaskStatus | DealOutcome | null;
+  accessLevel?: PermissionLevel | null;
 }
 
 /**
@@ -59,6 +62,9 @@ function recordChange({ activityAction, recordState }: FeedRow) {
 
 /** A feed row as the recipient sees it, or null when its target is no longer readable. */
 export function toFeedItem(row: FeedRow) {
+  const access: Pick<FeedRow, "accessLevel"> = {};
+  if (isAccessNotification(row.kind))
+    access.accessLevel = row.work ? (row.accessLevel ?? null) : null;
   const base = {
     id: row.id,
     kind: row.kind,
@@ -68,9 +74,25 @@ export function toFeedItem(row: FeedRow) {
     actorImage: row.actorImage,
     actorAvatar: row.actorAvatar,
     alert: row.alert,
+    ...access,
   };
   if (row.entityId) {
-    if (!row.work) return null;
+    if (!row.work) {
+      if (!isAccessNotification(row.kind)) return null;
+      return {
+        ...base,
+        title: "a resource you can’t open",
+        entityId: null,
+        entityType: null,
+        location: null,
+        conversationId: null,
+        messageId: null,
+        threadId: null,
+        source: { kind: "record" as const, name: "Resource" },
+        excerpt: null,
+        change: null,
+      };
+    }
     return {
       ...base,
       title: row.work.title,
@@ -92,6 +114,11 @@ export function toFeedItem(row: FeedRow) {
     reply: "New thread reply",
     assignment: "New thread reply",
     update: "New thread reply",
+    access_granted: "Access granted",
+    access_changed: "Access changed",
+    access_removed: "Access removed",
+    access_requested: "Access requested",
+    access_denied: "Access denied",
   };
   return {
     ...base,

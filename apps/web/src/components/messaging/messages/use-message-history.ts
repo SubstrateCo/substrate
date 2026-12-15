@@ -1,6 +1,6 @@
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import type { Message } from "@/api/messaging/requests";
 import type { HistoryEdge } from "@/components/messaging/messages/message-history";
@@ -16,6 +16,7 @@ import { useSendingMessage } from "@/queries/messaging/messages/messages";
 import { messagesQueryOptions } from "@/queries/messaging/options";
 
 type HistoryWindow = {
+  sending: boolean;
   target?: string;
   pages: HistoryCursor[];
   /** The window shown until a page of `pages` loads. */
@@ -47,6 +48,7 @@ export function useMessageHistory({
 }) {
   const client = useQueryClient();
   const [current, setWindow] = useState<HistoryWindow>(() => ({
+    sending: false,
     target: aroundMessageId,
     pages: aroundMessageId ? [{ aroundMessageId }] : [],
   }));
@@ -88,18 +90,15 @@ export function useMessageHistory({
         previous: current.pages,
       };
   }
+  const sending = useSendingMessage(organizationId, conversationId, threadId);
+  if (sending !== current.sending) {
+    next = { ...next, sending };
+    if (sending && !live) next = { ...next, pages: [], previous: current.pages };
+  }
   if (next !== current) setWindow(next);
 
   const move = (pages: HistoryCursor[]) => setWindow({ ...current, pages, previous: undefined });
   const onLatest = () => setWindow({ ...current, pages: [], previous: current.pages });
-  const sending = useSendingMessage(organizationId, conversationId, threadId);
-  const followSend = useEffectEvent(() => {
-    if (!live) onLatest();
-  });
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- A send starts in the mutation cache; the history follows it to the latest page.
-    if (sending) followSend();
-  }, [sending]);
 
   const settled = rows !== undefined && !placeholder;
   const first = opening[0]!;

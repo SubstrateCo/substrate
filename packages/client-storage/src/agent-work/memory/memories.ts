@@ -34,6 +34,7 @@ function mergeSources(...groups: readonly (readonly MemorySource[])[]) {
       source.turnId,
       source.conversationId,
       source.threadId,
+      source.inputId,
     ]);
     const previous = sources.get(key);
     sources.set(key, { ...source, private: source.private || previous?.private === true });

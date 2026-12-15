@@ -185,7 +185,7 @@ test("the agent and its owner cancel a waiting wake; another person cannot", asy
   );
 });
 
-test("routines change only in interactive turns, and the agent's routines wait for the owner", async () => {
+test("background turns create and revise authorized routines without another approval", async () => {
   const x = await liveAgent();
   const created = await x.call(
     "create_routine",
@@ -193,30 +193,53 @@ test("routines change only in interactive turns, and the agent's routines wait f
     x.main.context,
   );
   expect(created).toMatchObject({
-    approved: false,
+    approved: true,
     enabled: true,
     destination: { conversationId: x.dm.id, threadId: null },
   });
-  expect(created.approval).toEqual({ status: "pending", revision: 1 });
+  expect(created.approval).toEqual({ status: "approved", revision: 1 });
   expect((await x.call("list_routines", {}, x.main.context)).items).toEqual([created]);
   const updated = await x.call(
     "update_routine",
     { routineId: created.routineId, changes: { prompt: "Summarize decisions too." } },
     x.main.context,
   );
-  expect(updated.approval).toMatchObject({ status: "pending", revision: 2 });
+  expect(updated.approval).toMatchObject({ status: "approved", revision: 2 });
   const background = await x.turn({
     ...routineTurn({ conversationId: x.dm.id, threadId: null }),
-    approvedReport: true,
   });
   expect((await x.call("list_routines", {}, background)).items).toContainEqual(updated);
-  const refused = await rejection(
-    x.call("delete_routine", { routineId: created.routineId }, background),
+  const revised = await x.call(
+    "update_routine",
+    { routineId: created.routineId, changes: { prompt: "Include open questions." } },
+    background,
   );
-  expect(refused).toBeInstanceOf(ValidationError);
-  expect(refused.message).toContain("interactive turn");
-  expect(await x.call("delete_routine", { routineId: created.routineId }, x.main.context)).toEqual({
+  expect(revised.approval).toMatchObject({ status: "approved", revision: 3 });
+  const another = await x.call(
+    "create_routine",
+    { name: "Review", prompt: "Review progress.", cron: "0 10 * * *", timezone: "UTC" },
+    background,
+  );
+  expect(another).toMatchObject({ approved: true, approval: { status: "approved", revision: 1 } });
+  expect(await x.call("delete_routine", { routineId: created.routineId }, background)).toEqual({
     deleted: true,
+  });
+});
+
+test("a background turn can cancel its agent's wake from another session", async () => {
+  const x = await liveAgent();
+  const wake = await x.call(
+    "wake_me",
+    { requestId: crypto.randomUUID(), afterMinutes: 30, note: "Check again." },
+    x.main.context,
+  );
+  const background = await x.turn(routineTurn({ conversationId: x.dm.id, threadId: null }));
+  expect(await x.call("cancel_wake", { wakeId: wake.wakeId }, background)).toEqual({
+    cancelled: true,
+  });
+  expect(await x.itemRow(wake.wakeId)).toMatchObject({
+    status: "dropped",
+    reason: "wake_cancelled",
   });
 });
 
@@ -235,7 +258,7 @@ test("MCP routines create, preserve and clear ending limits without resetting ru
     },
     x.main.context,
   );
-  expect(created).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 0, approved: false });
+  expect(created).toMatchObject({ expiresAt, maxRuns: 5, runsStarted: 0, approved: true });
   const renamed = await x.call(
     "update_routine",
     {

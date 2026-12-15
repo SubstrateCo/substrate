@@ -88,6 +88,7 @@ export interface LiveTurn {
   conversationId: string | null;
   threadId: string | null;
   sourceMessages: TurnSourceMessage[];
+  ownerInputSources: Map<string, MemorySource[]>;
   outputs: TurnOutput[];
   answeredInPlace: boolean;
   nudged: boolean;

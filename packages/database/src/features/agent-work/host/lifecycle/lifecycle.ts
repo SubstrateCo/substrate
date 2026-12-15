@@ -21,10 +21,11 @@ import { currentTaskScope } from "../../admission/task-scope";
 import { turnAnalytics } from "../../analytics";
 import { inStates } from "../../machine-sql";
 import { hintPresence, hintTurnPresence, isPresent } from "../../presence/presence";
+import { hintQueuedSources } from "../../presence/queued-presence";
 import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
-import { reserveRoutineRun } from "../../routines/limits";
+import { recordRoutineStart } from "../../routines/limits";
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
@@ -53,13 +54,6 @@ class UnreservedCollaboration extends Schema.TaggedError<
   UnreservedCollaboration,
   { readonly brand: unique symbol }
 >()("UnreservedCollaboration", {}) {}
-class UnreservedTick extends Schema.TaggedError<
-  UnreservedTick,
-  { readonly brand: unique symbol }
->()("UnreservedTick", {
-  itemId: Schema.String,
-  reason: Schema.Literals(["defer", "expired"]),
-}) {}
 
 // Roll back the device reservation and turn transition together on either conflict.
 // Handle only these two outcomes; a database failure must abort the outer transaction.
@@ -69,7 +63,7 @@ function reserveStart(
   turn: TurnRow,
   now: Date,
   run: (tx: DatabaseExecutor) => Promise<TurnRow["status"] | null>,
-  tick?: Pick<typeof agentWorkItems.$inferSelect, "id" | "sourceRef">,
+  tick?: Pick<typeof agentWorkItems.$inferSelect, "sourceRef">,
   automatic = true,
 ) {
   return Effect.tryPromise({
@@ -81,24 +75,13 @@ function reserveStart(
         if (!status) throw new ConcurrentStart();
         if (!(await chargeCollaborationStart(tx, turn))) throw new UnreservedCollaboration();
         const ref = tick?.sourceRef;
-        if (tick && ref?.source === "routine") {
-          const reserved = await reserveRoutineRun(
-            tx,
-            ref.routineId,
-            turn.userAgentId,
-            ref.revision,
-            ref.scheduledAt,
-            now,
-          );
-          if (reserved !== "reserved")
-            throw new UnreservedTick({ itemId: tick.id, reason: reserved });
+        if (ref?.source === "routine") {
+          await recordRoutineStart(tx, ref.routineId, turn.userAgentId, now);
         }
         return { kind: "started", status } as const;
       }),
     catch: (cause) =>
-      cause instanceof ConcurrentStart ||
-      cause instanceof UnreservedTick ||
-      cause instanceof UnreservedCollaboration
+      cause instanceof ConcurrentStart || cause instanceof UnreservedCollaboration
         ? cause
         : new WorkFailure({ cause }),
   }).pipe(
@@ -106,7 +89,6 @@ function reserveStart(
     Effect.catchTags({
       ConcurrentStart: () => Effect.succeed({ kind: "lost" } as const),
       UnreservedCollaboration: () => Effect.succeed({ kind: "defer" } as const),
-      UnreservedTick: ({ itemId, reason }) => Effect.succeed({ kind: reason, itemId } as const),
     }),
   );
 }
@@ -285,11 +267,6 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       fire(tx, identity, turn, now, "run", {
         startedAt: now,
         usage: null,
-        reportSent:
-          turn.attempt === 1 &&
-          inputs.some(({ source }) => source === "routine" || source === "subscription_event")
-            ? false
-            : undefined,
         leaseExpiresAt: leaseUntil(now),
       });
     const collaborationCharge =
@@ -315,17 +292,6 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
           status = reservation.status;
           scheduledRun = !!tick;
           break;
-        case "expired":
-          status = yield* step(() =>
-            fire(db, identity, turn, now, "cancel", { finishedAt: now, ...noLease }),
-          );
-          if (status) {
-            yield* setItemStatusEffect(db, [reservation.itemId], "drop", {
-              reason: "routine_ended",
-            });
-            yield* step(() => setSessionStatus(db, turn.sessionId, "rest", now));
-          }
-          break;
       }
     } else status = yield* step(() => run(db));
     if (!status)
@@ -346,6 +312,12 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
     yield* chargeStartEffect(db, turn.sessionId, turn.attempt, inputs, session, turn.id);
     const queued = requested.length ? requested : inputs;
     hintPresence(db, [session]);
+    yield* step(() =>
+      hintQueuedSources(
+        db,
+        inputs.map((item) => item.sourceRef),
+      ),
+    );
     const common = yield* step(() => turnAnalytics(db, turn));
     effectsFor(db).track({
       ...common,
@@ -515,7 +487,10 @@ const finishHeldTurnEffect = Effect.fn("AgentWork.finishHeldTurn")(function* (
   );
   yield* receiveInlineEffect(db, turn, input.decidedRequestIds);
   const result = yield* finishTurnEffect(db, turn, input, identity.deviceId, now, { session });
-  if (result && isPresent(turn.status)) hintPresence(db, [session]);
+  if (result && isPresent(turn.status)) {
+    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
+    else hintPresence(db, [session]);
+  }
   changed(db, turn, "host-attention");
   if (!result)
     return {
@@ -564,7 +539,10 @@ const recoverHeldTurnEffect = Effect.fn("AgentWork.recoverHeldTurn")(function* (
     requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
   const decision = yield* recoverTurnEffect(db, turn, input, identity.deviceId, now);
-  if (isPresent(turn.status)) hintPresence(db, [session]);
+  if (isPresent(turn.status)) {
+    if (session?.kind === "subscription") yield* step(() => hintTurnPresence(db, [turn]));
+    else hintPresence(db, [session]);
+  }
   changed(db, turn, "host-attention");
   return decision;
 });

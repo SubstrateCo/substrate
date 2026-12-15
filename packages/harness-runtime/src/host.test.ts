@@ -17,6 +17,7 @@ import { HarnessError } from "./errors.ts";
 import { createHarnessHost } from "./host.ts";
 import type { ConnectNative, HarnessHostOptions, HostClock } from "./host/types.ts";
 import { runtimeLimits } from "./limits.ts";
+import { runLifecycle } from "./native.ts";
 import { startFakeAgent } from "./testing/fake-agent.ts";
 import { testToolProvider, type TestBinding } from "./testing/tool-provider.ts";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -217,6 +218,104 @@ const open = {
   mcpServers: [],
 };
 
+test("each harness uses the named folder for sessions and local skills, across host restarts", async () => {
+  for (const harness of ["opencode", "codex", "claude"] as const) {
+    const id = `${harness}-agent`;
+    const configured = agent({
+      id,
+      harness,
+      directoryName: `Acme--${harness} helper`,
+      sessionTitle: `Acme · ${harness} helper`,
+    });
+    const directory = join(
+      await realpath(root),
+      "orgs",
+      "org-a",
+      "_agents",
+      `acme--${harness}-helper`,
+    );
+    const f = await host();
+    try {
+      await f.host.configure({ organizationId: "org-a", agents: [configured] });
+      await f.host.saveSkill({
+        organizationId: "org-a",
+        agentId: id,
+        harness,
+        skill: { id: "notes", name: "notes", description: "Local notes", content: "Keep these" },
+      });
+      await f.host.execute({ ...open, agentId: id });
+      expect(f.native.state.context).toMatchObject({
+        directory,
+        sessionTitle: `Acme · ${harness} helper`,
+      });
+      await f.host.execute({ ...open, agentId: id, sessionId: "keeper", folder: { keeper: true } });
+      expect(f.native.state.context?.directory).toBe(
+        join(await realpath(root), "orgs", "org-a", "_memory", id),
+      );
+      expect(f.native.state.context?.sessionTitle).toBeUndefined();
+    } finally {
+      await f.host.dispose();
+    }
+    const restarted = await host();
+    try {
+      await restarted.host.configure({
+        organizationId: "org-a",
+        agents: [{ ...configured, directoryName: "Renamed--Helper" }],
+      });
+      const skills = await restarted.host.scanConfiguration({
+        organizationId: "org-a",
+        agentId: id,
+        harness,
+      });
+      expect(skills.skills.map((skill) => skill.id)).toContain("notes");
+      await restarted.host.execute({ ...open, agentId: id, nativeSessionId: "native-new" });
+      expect(restarted.native.state.context?.directory).toBe(directory);
+      expect(restarted.native.state.resumes).toEqual(["native-new"]);
+    } finally {
+      await restarted.host.dispose();
+    }
+  }
+});
+
+test("legacy folders do not receive native titles when new labels are configured", async () => {
+  const f = await host();
+  try {
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ directoryName: "Acme--Research", sessionTitle: "Acme · Research" })],
+    });
+    await f.host.execute(open);
+    expect(f.native.state.context?.directory).toBe(
+      join(await realpath(root), "orgs", "org-a", agentId),
+    );
+    expect(f.native.state.context?.sessionTitle).toBeUndefined();
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a named agent in a user workspace leaves its project files untouched", async () => {
+  const project = await mkdtemp(join(tmpdir(), "opencode", "named-workspace-"));
+  const f = await host();
+  try {
+    const id = "named-agent";
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent({ id, directoryName: "Acme--Research", sessionTitle: "Acme · Research" })],
+    });
+    await f.host.execute({ ...open, agentId: id, workspace: project });
+    expect(f.native.state.context).toMatchObject({
+      directory: await realpath(project),
+      managedDirectory: join(await realpath(root), "orgs", "org-a", "_agents", "acme--research"),
+      sessionTitle: "Acme · Research",
+    });
+    expect(await readdir(project)).toEqual([]);
+  } finally {
+    await f.host.dispose();
+    await rm(project, { recursive: true, force: true });
+  }
+});
+
 test("old prefix files go at start and when their last session closes", async () => {
   const folder = join(root, "orgs", "org-a", agentId);
   const prefixes = join(folder, ".substrate", "prefixes");
@@ -387,6 +486,7 @@ test("the host can stop one listed terminal without interrupting its parent or a
         },
       },
       { state: { state: "running", background: [{ type: "terminal", terminalId: "logs" }] } },
+      { usage: { used: 10, size: 100 } },
       { waitForRelease: true },
       { state: { state: "running", background: [] } },
       { text: "Finished normally" },
@@ -401,15 +501,16 @@ test("the host can stop one listed terminal without interrupting its parent or a
           prefix: "",
           context: adapterContext,
         },
-        { spawn: () => peer, cache: new Map<string, AcpProtocolVersion>(), commandsWaitMs: 0 },
+        { spawn: () => peer, cache: new Map<string, AcpProtocolVersion>() },
       ),
   });
   const scope = { organizationId: turn.organizationId, sessionId: turn.sessionId };
   const command = { type: "cancel-work" as const, ...scope, turnId, target };
   try {
     await f.host.execute(open);
+    const received = nextEvent(f, (event) => event.type === "usage.updated");
     await f.host.execute(turn);
-    await peer.until((record) => record.waits.includes("waitForRelease"));
+    await received;
     const inspect = { type: "inspect-session" as const, ...scope };
     expect(await f.host.execute(inspect)).toMatchObject({ turnId, cancellable: [target] });
     await rejects(f.host.execute({ ...command, organizationId: "org-b" }), {
@@ -495,12 +596,33 @@ test("explicit replay requires an existing native session and never creates a su
   }
 });
 
+test("reusing a session reports the latest command capabilities", async () => {
+  const native = fakeNative();
+  let compact = false;
+  const f = await host({
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      get capabilities() {
+        return { ...capabilities, compact };
+      },
+    }),
+  });
+  try {
+    expect((await f.host.execute(open)).capabilities.compact).toBe(false);
+    compact = true;
+    expect((await f.host.execute(open)).capabilities.compact).toBe(true);
+    expect(native.state.resumes).toHaveLength(1);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("MCP calls are accepted only while a turn is bound to the session", async () => {
   const f = await host();
   const client = new Client({ name: "host-test", version: "1" });
   try {
     await f.host.execute(open);
-    const lease = f.native.state.context!.lease!;
+    const lease = await runLifecycle(f.native.state.context!.lease!.http());
     await client.connect(
       new StreamableHTTPClientTransport(new URL(lease.url), {
         requestInit: { headers: { Authorization: `Bearer ${lease.token}` } },
@@ -728,6 +850,11 @@ test("a session with a working folder works there and keeps its own folder as an
   const f = await host();
   const project = await mkdtemp(join(tmpdir(), "opencode", "harness-project-"));
   try {
+    const instructions = join(await realpath(root), "orgs", "org-a", agentId, "AGENTS.md");
+    await writeFile(
+      instructions,
+      `${await readFile(instructions, "utf8")}\nKeep custom workspace rules.\n`,
+    );
     await f.host.execute({ ...open, workspace: project });
     const folder = join(await realpath(root), "orgs", "org-a", agentId);
     expect(f.native.state.context).toMatchObject({
@@ -736,7 +863,8 @@ test("a session with a working folder works there and keeps its own folder as an
     });
     await rejects(readFile(join(project, "AGENTS.md"), "utf8"), { code: "ENOENT" });
     expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain("Work locally");
-    expect(f.native.state.prefix).toBe("# Managed policy\n\nWork locally");
+    expect(f.native.state.prefix).toContain("Work locally");
+    expect(f.native.state.prefix).toContain("Keep custom workspace rules.");
   } finally {
     await f.host.dispose();
     await rm(project, { recursive: true, force: true });
@@ -1188,8 +1316,8 @@ test("close cancels a pending open and revokes its MCP lease", async () => {
     const opened = f.host.execute(open);
     const outcome = opened.catch((error: Error) => error);
     const adapterContext = await connecting.promise;
+    const lease = await runLifecycle(adapterContext.lease!.http());
     const closing = f.host.execute({ ...open, type: "close" });
-    const lease = adapterContext.lease!;
     const response = await fetch(lease.url, {
       method: "POST",
       headers: { Authorization: `Bearer ${lease.token}` },
@@ -1297,7 +1425,7 @@ test("a failed disconnect still ends its turn, revokes MCP and allows a fresh op
   try {
     await f.host.execute(open);
     await f.host.execute(turn);
-    const lease = native.state.context!.lease!;
+    const lease = await runLifecycle(native.state.context!.lease!.http());
     await rejects(f.host.execute({ ...open, type: "close" }), /disconnect failed/);
     expect(f.events.map((event) => event.type)).toEqual([
       "turn.started",
@@ -1500,7 +1628,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
     try {
       await f.host.execute(open);
       await f.host.execute(turn);
-      const lease = native.state.context!.lease!;
+      const lease = await runLifecycle(native.state.context!.lease!.http());
       let closing: Promise<void>;
       if (action === "close") closing = f.host.execute({ ...open, type: "close" });
       else if (action === "organization") closing = f.host.closeOrganization("org-a");
@@ -1760,6 +1888,7 @@ for (const action of ["close", "organization", "dispose"] as const) {
     try {
       const opened = f.host.execute(open).catch((error: Error) => error);
       const adapterContext = await connecting.promise;
+      const lease = await runLifecycle(adapterContext.lease!.http());
       let closing: Promise<void>;
       if (action === "close") closing = f.host.execute({ ...open, type: "close" });
       else if (action === "organization") closing = f.host.closeOrganization("org-a");
@@ -1778,7 +1907,6 @@ for (const action of ["close", "organization", "dispose"] as const) {
       expect(await outcome).toMatchObject({ code: "request-timeout" });
       expect(disconnected).toBe(false);
       if (action !== "dispose") {
-        const lease = adapterContext.lease!;
         const response = await fetch(lease.url, {
           method: "POST",
           headers: { Authorization: `Bearer ${lease.token}` },

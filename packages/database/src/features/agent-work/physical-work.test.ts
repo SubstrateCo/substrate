@@ -327,7 +327,7 @@ test("owner views check each conversation's visibility and read turn sources onc
     queries.filter(
       (query) =>
         query.startsWith('select "id" from "messaging_conversations"') ||
-        (query.startsWith("select to_json(array") &&
+        (query.startsWith("select array_to_json(array") &&
           query.includes('from "messaging_conversations"')),
     );
   const sourceReads = (queries: string[]) =>

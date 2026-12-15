@@ -48,7 +48,7 @@ test("admitted work links source messages; starts and final usage count once per
         background_concurrency: 0,
         queue_wait_ms: expect.any(Number),
         harness: "codex",
-        model: "test-model",
+        model: null,
       },
     },
   ]);
@@ -90,14 +90,14 @@ test("admitted work links source messages; starts and final usage count once per
       event: "agent_turn_finished",
       properties: {
         harness: "codex",
-        model: "test-model",
+        model: null,
         turn_messages: 0,
         turn_records: 0,
         turn_owner_requests: 0,
         needs_owner_attention: false,
       },
     },
-    { event: "agent_usage_recorded", properties: { harness: "codex", model: "test-model" } },
+    { event: "agent_usage_recorded", properties: { harness: "codex", model: null } },
   ]);
   expect(finished.analytics?.find((event) => event.event === "agent_usage_recorded")).toMatchObject(
     {
@@ -136,6 +136,34 @@ test("admitted work links source messages; starts and final usage count once per
   );
   expect(replayed.analytics).toBeUndefined();
 });
+
+for (const model of ["acp-model", "default"]) {
+  test(`turn analytics preserve the reported model ${model} instead of the saved selection`, async () => {
+    const x = await hostFixture(f);
+    await f.db
+      .update(userAgents)
+      .set({ model: "saved-model" })
+      .where(eq(userAgents.id, x.agent.agentId));
+    await x.alice.sendMessage(x.dm.id, "work");
+    const [claimed] = await x.claim();
+    const id = claimed!.turn.id;
+    const host = await hostWork(f.db, x.agent.identity);
+    await host.start(id, { attempt: 1, droppedItemIds: [] });
+    await host.progress(id, {
+      attempt: 1,
+      consumedItemIds: [],
+      usage: { model, contextUsed: 100, contextWindow: 1000 },
+    });
+    const turn = await x.turnRow(id);
+    const ended = await commit(f.db, (tx) =>
+      finishTurn(tx, turn, { status: "completed" }, x.identity.deviceId, new Date()),
+    );
+    expect(ended.analytics).toMatchObject([
+      { event: "agent_turn_finished", properties: { model } },
+      { event: "agent_usage_recorded", properties: { model } },
+    ]);
+  });
+}
 
 test("device concurrency counts quiet background starts, excluding claims and finished turns", async () => {
   const x = await hostFixture(f);

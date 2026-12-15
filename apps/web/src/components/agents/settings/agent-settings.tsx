@@ -72,6 +72,7 @@ function AgentGeneralSettings({
 }) {
   const { userId } = useWorkspaceScope();
   const { save, remove } = useAgentMutations(userId);
+  const defaultId = useId();
   const pending = save.isPending || remove.isPending;
   return (
     <div className="grid min-w-0 gap-6">
@@ -84,6 +85,26 @@ function AgentGeneralSettings({
         onResetError={() => save.reset()}
         onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
       />
+      <SettingsSection title="Default agent">
+        <SettingsCard>
+          <SettingsToggle
+            id={defaultId}
+            label="Default agent"
+            description="Make this your default agent across workspaces. This replaces your current default."
+            checked={
+              save.isPending && save.variables.id === agent.id
+                ? (save.variables.isDefault ?? agent.isDefault)
+                : agent.isDefault
+            }
+            disabled={pending}
+            onCheckedChange={(isDefault) =>
+              save.mutate(savedAgentInput(agent, { isDefault }), {
+                onError: () => toast.error("We couldn’t change your default agent. Try again."),
+              })
+            }
+          />
+        </SettingsCard>
+      </SettingsSection>
       <DangerZoneCard
         title="Delete agent"
         actionLabel={`Delete ${agent.name}`}

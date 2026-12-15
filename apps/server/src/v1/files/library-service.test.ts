@@ -50,6 +50,14 @@ test("a generic MP4 upload streams a seekable video range from Files", async () 
   expect(await new Response(result.data.body).text()).toBe("234");
 });
 
+test("a Markdown file uploaded with a generic type still has a text preview", async () => {
+  const file = fixture("# Notes\n\nHello", "README.md", "application/octet-stream");
+  expect(await file.preview()).toMatchObject({
+    success: true,
+    data: { text: "# Notes\n\nHello", truncated: false },
+  });
+});
+
 test("a text preview reads only the start of a long file and never splits a character", async () => {
   const preview = fixture(`a${"€".repeat(400_000)}`);
   const result = await preview.preview();

@@ -215,18 +215,6 @@ export function RoutineEditor({
         </FieldSet>
         <Field orientation="horizontal" className="items-center">
           <FieldContent>
-            <FieldLabel htmlFor={`${id}-report`}>
-              Allow one report to the selected destination per run
-            </FieldLabel>
-          </FieldContent>
-          <Switch
-            id={`${id}-report`}
-            checked={draft.allowReport ?? false}
-            onCheckedChange={(checked) => form.setFieldValue("allowReport", checked)}
-          />
-        </Field>
-        <Field orientation="horizontal" className="items-center">
-          <FieldContent>
             <FieldLabel htmlFor={`${id}-enabled`}>Active</FieldLabel>
             {draft.enabled && <SourceWarning source="schedule" />}
           </FieldContent>

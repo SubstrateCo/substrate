@@ -28,7 +28,6 @@ import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-dra
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody, PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
-import { SettingsContent } from "@/components/layout/settings-page";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -195,19 +194,28 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               value="settings"
               forceMount
               hidden={tab !== "settings"}
-              className="min-h-0"
+              className="flex min-h-0 flex-col"
             >
-              <PageBody width="reading">
-                <SettingsContent>
-                  {capabilities.canEdit && <ProjectForm project={detail.project} />}
-                  {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
-                  {capabilities.canArchive &&
-                    (detail.project.archivedAt ? (
-                      <ProjectDelete project={detail.project} />
-                    ) : (
-                      <ProjectArchive project={detail.project} />
-                    ))}
-                </SettingsContent>
+              <PageBody
+                width="reading"
+                scroll="content"
+                header={
+                  capabilities.canEdit && (
+                    <div className="@container/content">
+                      <ProjectForm project={detail.project} />
+                    </div>
+                  )
+                }
+                footer={
+                  capabilities.canArchive &&
+                  (detail.project.archivedAt ? (
+                    <ProjectDelete project={detail.project} />
+                  ) : (
+                    <ProjectArchive project={detail.project} />
+                  ))
+                }
+              >
+                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
               </PageBody>
             </TabsContent>
           </PageBody>

@@ -3,12 +3,13 @@ import type { HostItem, HostReconcileResult } from "@substrate/contracts/agent-w
 import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
 
 import type { SteerReport } from "../ports.ts";
+import { ownerInputSources } from "../tools/memory-sources.ts";
 import { envelopeItems, localTime, renderEnvelope } from "../turns/envelope.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { classifyFailure } from "./failures.ts";
 import type { InputReceipts } from "./input-receipts.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
-import { prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
+import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { memoryQuery } from "./memory/relevance.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
 import type { TurnExecutor } from "./turn-executor.ts";
@@ -122,12 +123,8 @@ export function createSteering(
         continue;
       }
       const budget = new MemoryBudget(native?.prefix ?? "");
-      const scopedMemory = yield* scopedSnapshot(
-        context,
-        state.userAgentId,
-        budget,
-        state.isolated && !!state.session.destination,
-      );
+      const excludePrivate = excludePrivateMemory(state.session);
+      const scopedMemory = yield* scopedSnapshot(context, state.userAgentId, budget, excludePrivate);
       const rendered = hidden.has(item.id)
         ? []
         : envelopeItems(item, { sessionKind: state.session.kind, messages });
@@ -136,8 +133,8 @@ export function createSteering(
         continue;
       }
       const recalled = yield* Effect.result(
-        native && !state.isolated
-          ? prepareMemoryChanges(context, native, undefined, budget, memoryQuery(rendered))
+        native && !state.isolated && state.session.kind !== "memory"
+          ? prepareMemoryChanges(context, native, undefined, budget, memoryQuery(rendered), excludePrivate)
           : Effect.succeed(null),
       );
       if (Result.isFailure(recalled)) {
@@ -164,7 +161,13 @@ export function createSteering(
         items: enriched,
       });
       const reviewText = renderEnvelope({ ...input, changes: [], items: rendered });
-      if (yield* steerInput(state, item.id, text, reviewText))
+      if (yield* steerInput(state, item.id, text, reviewText)) {
+        for (const [key, sources] of ownerInputSources(
+          reviewText,
+          state.turnId,
+          state.session.kind === "dm",
+        ))
+          state.ownerInputSources.set(key, sources);
         yield* sawThreadMessages(
           state,
           rendered.flatMap((entry) => {
@@ -172,6 +175,7 @@ export function createSteering(
             return message ? [message] : [];
           }),
         );
+      }
     }
   });
 

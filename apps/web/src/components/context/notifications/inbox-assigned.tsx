@@ -15,12 +15,13 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { SegmentedControl } from "@/components/forms/segmented-control";
+import { IntentLink } from "@/components/layout/intent-link";
 import { dealAmount } from "@/components/records/record-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink, recordLink } from "@/lib/navigation/record-links";
@@ -88,16 +89,20 @@ export function AssignedWork({ today }: { today: string }) {
     >
       {error && <StaleNotice title="Some assigned work may be missing." onRetry={onRetry} />}
       {tasks && deals && work.length > 0 && (
-        <SegmentedControl
-          aria-label="Assigned work type"
-          value={filter}
-          options={[
-            { value: "all", label: "All" },
-            { value: "task", label: "Tasks" },
-            { value: "deal", label: "Deals" },
-          ]}
-          onValueChange={setFilter}
-        />
+        <div className="border-b">
+          <Tabs
+            value={filter}
+            onValueChange={(value) => {
+              if (value === "all" || value === "task" || value === "deal") setFilter(value);
+            }}
+          >
+            <TabsList variant="line" aria-label="Assigned work type" className="max-md:w-full">
+              <TabsTrigger value="all">All</TabsTrigger>
+              <TabsTrigger value="task">Tasks</TabsTrigger>
+              <TabsTrigger value="deal">Deals</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
       )}
       {groups.length ? (
         <InboxGroups label="Assigned work" groups={groups} counted>
@@ -149,7 +154,11 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
   return (
     <li className="min-w-0">
       <Item size="xs" asChild className="flex-nowrap">
-        <Link {...link} data-inbox-row>
+        <IntentLink
+          {...link}
+          intent={{ organizationId, kind: "record", id: item.record.entityId }}
+          data-inbox-row
+        >
           <ItemMedia>
             {task ? (
               <TaskStatusIcon status={item.record.status} />
@@ -183,7 +192,7 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
               className="text-xs"
             />
           </span>
-        </Link>
+        </IntentLink>
       </Item>
     </li>
   );

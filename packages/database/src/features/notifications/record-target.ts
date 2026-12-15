@@ -1,11 +1,13 @@
 import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { accessNotificationKinds } from "@substrate/contracts/notifications/alerts";
 
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
-import { and, eq, exists, inArray, type SQLWrapper } from "drizzle-orm";
+import { notifications } from "./schema";
+import { and, eq, exists, inArray, or, type SQLWrapper } from "drizzle-orm";
 
 /** Feed reads and attention counts must agree on which record types can be presented. */
-export function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper) {
+function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper) {
   return and(
     ctx.readable(entityId),
     exists(
@@ -20,5 +22,13 @@ export function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper
           ),
         ),
     ),
+  )!;
+}
+
+/** Access notices remain as safe placeholders after access is lost. Other record notices do not. */
+export function visibleNotificationRecord(ctx: RepositoryContext) {
+  return or(
+    inArray(notifications.kind, accessNotificationKinds),
+    visibleRecordTarget(ctx, notifications.entityId),
   )!;
 }

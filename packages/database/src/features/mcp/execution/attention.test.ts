@@ -1,4 +1,4 @@
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { AccessDeniedError } from "../../../errors";
 import { createRepositories } from "../../../repositories";
 import { entityGrants, messagingMessages } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
@@ -76,14 +76,15 @@ test("an agent-created Bugs watch can read, file and reply in the triggering thr
       },
       turn,
     );
-  expect(await rejection(reply(other.id))).toBeInstanceOf(ValidationError);
+  expect((await reply(other.id)).result).toHaveProperty("output");
   await reply(root.id);
   expect(await posts()).toMatchObject([
+    { conversationId: x.channel.id, threadId: other.id, body: "Filed" },
     { conversationId: x.channel.id, threadId: root.id, body: "Filed" },
   ]);
 });
 
-test("explicitly targeting the same followed thread cannot bypass a pending approval", async () => {
+test("a followed thread can receive replies without another approval", async () => {
   const x = await conversationSubscriptionFixture(f);
   await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
   const root = await x.post({ userId: "alice" }, "Check tasks");
@@ -95,10 +96,12 @@ test("explicitly targeting the same followed thread cannot bypass a pending appr
     const to = { conversationId: x.channel.id, threadId: root.id };
     return executeUserAgentTool(f.db, caller, "reply", explicit ? { ...input, to } : input, turn);
   };
-  const pending = await reply(false);
-  expect(pending.result).toHaveProperty("pending");
-  expect((await reply(true)).result).toEqual(pending.result);
-  expect(await posts()).toEqual([]);
+  expect((await reply(false)).result).toHaveProperty("output");
+  expect((await reply(true)).result).toHaveProperty("output");
+  expect(await posts()).toMatchObject([
+    { conversationId: x.channel.id, threadId: root.id, body: "Twelve" },
+    { conversationId: x.channel.id, threadId: root.id, body: "Twelve" },
+  ]);
 });
 
 test("ordinary writes, reads and replies work with proactive assistance off", async () => {
@@ -190,8 +193,8 @@ test("a watch can investigate and update accessible records and rechecks source 
   expect((await update()).result).toHaveProperty("output");
   expect((await x.alice.tasks.get(x.task.entityId)).status).toBe("completed");
   expect(
-    await rejection(
-      executeUserAgentTool(
+    (
+      await executeUserAgentTool(
         f.db,
         caller,
         "reply",
@@ -202,16 +205,53 @@ test("a watch can investigate and update accessible records and rechecks source 
           topLevel: true,
         },
         turn,
-      ),
-    ),
-  ).toBeInstanceOf(ValidationError);
+      )
+    ).result,
+  ).toHaveProperty("output");
   await draft();
   await f.db.delete(entityGrants).where(eq(entityGrants.entityId, x.project.entityId));
   expect(await rejection(read(x.task.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(update())).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(draft())).toBeInstanceOf(AccessDeniedError);
-  expect(await posts()).toMatchObject([{ conversationId: x.dm.id, body: "Private draft" }]);
+  expect(await posts()).toMatchObject([
+    { conversationId: channel.id, body: "Publish" },
+    { conversationId: x.dm.id, body: "Private draft" },
+  ]);
 });
+
+for (const edited of [false, true])
+  test(`an ordinary watch reports without approval and rechecks its revision, edited: ${edited}`, async () => {
+    const x = await subscriptionFixture(f);
+    const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
+    await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
+    const owner = await ownerAgentWork(f.db, x.owner);
+    const { result: watch } = await owner.createSubscription({
+      userAgentId: x.agent.agentId,
+      scope: "type",
+      recordTypes: ["task"],
+      events: ["content"],
+      instructions: "Report task changes.",
+    });
+    if (edited)
+      await owner.updateSubscription(watch.id, { instructions: "Report launch task changes." });
+    await x.alice.tasks.update(x.task.entityId, { title: "Launch ready" });
+    const { caller, turn, posts } = await start(x, new Date(Date.now() + 600_000));
+    const send = (requestId: string) =>
+      executeUserAgentTool(f.db, caller, "reply", { requestId, body: "Launch ready" }, turn);
+    const id = crypto.randomUUID();
+    const first = await send(id);
+    expect(first.result).toHaveProperty("output");
+    expect((await send(id)).result).toEqual(first.result);
+    expect((await send(crypto.randomUUID())).result).toHaveProperty("output");
+    const published = await posts();
+    expect(published).toMatchObject([
+      { conversationId: x.dm.id, body: "Launch ready" },
+      { conversationId: x.dm.id, body: "Launch ready" },
+    ]);
+    expect(published.map((row) => row.threadId)).toEqual([null, published[0]!.id]);
+    await owner.updateSubscription(watch.id, { instructions: "Report only completed tasks." });
+    expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
+  });
 
 test("a type-wide watch loses its send when access to the matched task is revoked", async () => {
   const x = await subscriptionFixture(f);
@@ -222,8 +262,6 @@ test("a type-wide watch loses its send when access to the matched task is revoke
     recordTypes: ["task"],
     events: ["content"],
     instructions: "Report task changes.",
-    standing: true,
-    allowReport: true,
   });
   await x.alice.tasks.update(x.task.entityId, { title: "Private launch" });
   const { caller, turn, posts } = await start(x, new Date(Date.now() + 600_000));
@@ -239,8 +277,8 @@ test("a type-wide watch loses its send when access to the matched task is revoke
   expect(await posts()).toEqual([]);
 });
 
-for (const approved of [true, false]) {
-  test(`the scheduler binds a due shared report to the saved thread, approval: ${approved}`, async () => {
+for (const edited of [true, false]) {
+  test(`the scheduler binds a report to the saved thread without another approval, edited: ${edited}`, async () => {
     const x = await hostFixture(f);
     const { agents } = await createRepositories(f.db).forOwnerSession(x.owner);
     await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
@@ -248,30 +286,30 @@ for (const approved of [true, false]) {
     const channel = await x.alice.createConversation({ kind: "channel", name: "launch" });
     const root = await x.alice.sendMessage(channel.id, "Daily reports");
     const destination = { conversationId: channel.id, threadId: root.id };
-    const { result } = await owner.createRoutine(x.agent.agentId, {
+    const created = await owner.createRoutine(x.agent.agentId, {
       name: "Launch",
-      prompt: approved ? "Send the daily launch report." : "Check readiness.",
+      prompt: "Send the daily launch report.",
       cron: "0 9 * * *",
       timezone: "UTC",
       enabled: true,
       destination,
-      ...(approved && { allowReport: true }),
     });
+    const { result } = edited
+      ? await owner.updateRoutine(created.result.id, { prompt: "Check readiness." })
+      : created;
     const due = new Date(Date.parse(result.nextFireAt!) + 1000);
     await x.run((tx) => fireDueRoutines(tx, due));
     const { caller, turn, posts } = await start(x, due);
-    const send = (requestId: string, topLevel = false) =>
-      executeUserAgentTool(f.db, caller, "reply", { requestId, body: "Ready", topLevel }, turn);
-    expect(await rejection(send(crypto.randomUUID(), true))).toBeInstanceOf(ValidationError);
+    const send = (requestId: string) =>
+      executeUserAgentTool(f.db, caller, "reply", { requestId, body: "Ready" }, turn);
     const id = crypto.randomUUID();
     const first = await send(id);
     expect((await send(id)).result).toEqual(first.result);
-    if (approved) {
-      expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(ValidationError);
-      expect(await posts()).toMatchObject([{ ...destination, body: "Ready" }]);
-    } else {
-      expect(first.result).toHaveProperty("pending");
-      expect(await posts()).toEqual([]);
-    }
+    expect(first.result).toHaveProperty("output");
+    expect((await send(crypto.randomUUID())).result).toHaveProperty("output");
+    expect(await posts()).toMatchObject([
+      { ...destination, body: "Ready" },
+      { ...destination, body: "Ready" },
+    ]);
   });
 }

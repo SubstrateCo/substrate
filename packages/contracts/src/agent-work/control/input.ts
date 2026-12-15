@@ -1,3 +1,5 @@
+import { harnessKinds } from "../../harness-runtime/kinds.ts";
+import { quotaFailureSchema, quotaSnapshotSchema } from "../../harness-runtime/quota.ts";
 import { organizationId } from "../../workspace.ts";
 import {
   turnAttentionReasons,
@@ -16,6 +18,15 @@ export type HostCommandBody<T> = Omit<T, keyof typeof device>;
 const attempt = z.number().int().min(1).max(1000);
 const itemIds = (max: number) => z.array(id).max(max).default([]);
 const decidedRequestIds = z.array(id).max(100).optional();
+export const hostQuotaInput = z.strictObject({
+  ...device,
+  userAgentId: id,
+  harness: z.enum(harnessKinds),
+  connectionId: id,
+  snapshot: quotaSnapshotSchema.nullable(),
+  receivedAt: z.iso.datetime({ offset: true }),
+});
+export type HostQuotaInput = z.output<typeof hostQuotaInput>;
 export const memoryScopeRef = z.strictObject({
   userAgentId: id,
   kind: z.enum(["routine", "subscription"]),
@@ -77,6 +88,7 @@ export const hostFinishInput = z.strictObject({
   status: z.enum(["completed", "cancelled", "interrupted", "needs_attention", "failed"]),
   outcome: z.enum(turnOutcomes).nullable().default(null),
   error: z.string().max(2000).nullable().default(null),
+  quotaFailure: quotaFailureSchema.nullable().optional(),
   attentionReason: z.enum(turnAttentionReasons).nullable().default(null),
   /** Who ended the turn early, when it ended early. */
   interruption: z.enum(turnInterruptions).nullable().default(null),

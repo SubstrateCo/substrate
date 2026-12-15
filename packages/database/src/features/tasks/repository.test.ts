@@ -300,7 +300,12 @@ test("task create checks the project once and update batches activity with one a
   );
   const assigned = activity.find((event) => event.action === "assignee_changed")!;
   expect(
-    (await fixture.db.select().from(schema.notifications)).map((row) => ({
+    (
+      await fixture.db
+        .select()
+        .from(schema.notifications)
+        .where(eq(schema.notifications.entityId, task.entityId))
+    ).map((row) => ({
       recipient: row.recipientActorEntityId,
       kind: row.kind,
       eventKey: row.eventKey,

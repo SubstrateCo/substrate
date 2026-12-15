@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 const holdMs = 450;
 const moveTolerance = 12;
@@ -83,18 +90,18 @@ export function useMessageTouch({
   const [distance, setDistance] = useState(0);
   const enabled = !!(onLongPress || onReply);
 
-  const clearTimers = () => {
+  const clearTimers = useCallback(() => {
     clearTimeout(hold.current);
     clearTimeout(feedback.current);
-  };
-  const cancel = () => {
+  }, []);
+  const cancel = useCallback(() => {
     clearTimers();
     stopWatching.current?.();
     stopWatching.current = undefined;
     gesture.current = null;
     setPressing(false);
     setDistance(0);
-  };
+  }, [clearTimers]);
   const openActions = () => {
     if (!gesture.current || hasSelection()) {
       cancel();
@@ -118,8 +125,7 @@ export function useMessageTouch({
       cancel();
       stopTracking();
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Register shared timestamp tracking once; pointer handlers own active gesture callbacks.
-  }, [enabled]);
+  }, [enabled, cancel]);
 
   return {
     distance,

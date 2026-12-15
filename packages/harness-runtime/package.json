@@ -15,9 +15,9 @@
     "test": "bun test src"
   },
   "dependencies": {
-    "@agentclientprotocol/claude-agent-acp": "0.109.0",
-    "@agentclientprotocol/codex-acp": "2.8.0",
-    "@agentclientprotocol/sdk": "^2.8.0",
+    "@agentclientprotocol/claude-agent-acp": "0.117.1",
+    "@agentclientprotocol/codex-acp": "2.14.1",
+    "@agentclientprotocol/sdk": "^2.15.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@modelcontextprotocol/server": "^2.4.0",
     "@substrate/contracts": "workspace:*",

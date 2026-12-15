@@ -1,3 +1,4 @@
+import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../core/actors/access";
@@ -8,7 +9,11 @@ import { readableCondition } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { visibleConversations } from "../messaging/access";
 import { recordFollowers } from "../messaging/record-following";
-import { messagingConversations, messagingMessages, messagingParticipants } from "../messaging/schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../messaging/schema";
 import { notifications } from "./schema";
 import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
@@ -113,8 +118,13 @@ export async function notify(
   const readAt = seenBy.length
     ? sql<Date | null>`CASE WHEN ${inArray(actors.entityId, seenBy)} THEN now() END`
     : sql<Date | null>`NULL::timestamptz`;
-  const pushDueAt = sql<Date | null>`CASE WHEN ${readAt} IS NULL
-    AND (${kind}) IS DISTINCT FROM 'update' THEN now() END`;
+  const silent = groups.every(
+    (group) => group.kind === "update" || isAccessNotification(group.kind),
+  );
+  const pushDueAt = silent
+    ? sql<Date | null>`NULL::timestamptz`
+    : sql<Date | null>`CASE WHEN ${readAt} IS NULL
+    AND (${kind}) NOT IN ('update', 'access_granted', 'access_changed', 'access_removed') THEN now() END`;
   const candidates = ctx.db
     .select({
       id: sql<string>`uuidv7()`.as("id"),
@@ -157,9 +167,15 @@ export async function notify(
               actorIds.length
                 ? and(
                     inArray(actors.entityId, actorIds),
-                    readableCondition(
-                      { organizationId: ctx.scope.organizationId, actorEntityId: actors.entityId },
-                      sql`${target.entityId}::uuid`,
+                    or(
+                      sql`(${kind}) IN ('access_removed', 'access_denied')`,
+                      readableCondition(
+                        {
+                          organizationId: ctx.scope.organizationId,
+                          actorEntityId: actors.entityId,
+                        },
+                        sql`${target.entityId}::uuid`,
+                      ),
                     ),
                   )
                 : sql`false`,

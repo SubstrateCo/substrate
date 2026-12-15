@@ -351,13 +351,16 @@ export function createAgentWorkRuntime(
       if (!stopped && event.organizationId === org) executor.onEvent(event);
     },
     /**
-     * A held call waits on requestId in its live interactive turn. Until the returned function
+     * A held call waits on requestId in its live turn. Until the returned function
      * runs, the request's approval_result item does not steer into that turn: the call itself
      * may still bring the decision. Null for any other call, which does not wait.
      */
     awaitApproval(request: WorkspaceApiRequest, requestId: string) {
       const state = executor.live.get(request.turn.turnId);
-      if (state?.attempt !== request.turn.attempt || state.kind !== "interactive") return null;
+      if (!state) return null;
+      const current = state.attempt === request.turn.attempt && !state.released && !state.stopping;
+      const sameAgent = state.userAgentId === request.agentId && request.organizationId === org;
+      if (!current || !sameAgent) return null;
       if (!state.approvals.has(requestId)) state.approvals.set(requestId, "waiting");
       return () => {
         if (state.approvals.get(requestId) === "waiting") state.approvals.delete(requestId);

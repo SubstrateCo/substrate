@@ -11,7 +11,8 @@
  *
  * Idle ends foreground work only. Track active children from background snapshots and
  * mirrored subagent_update states (types.gen.d.ts:4035, :5748). After the last child
- * finishes, allow quietGraceMs for an automatic follow-up to join this turn.
+ * finishes, allow quietGraceMs for an automatic follow-up to join this turn. Opted-in
+ * normal completions with children still active at foreground idle get followUpGraceMs.
  */
 import { HarnessError } from "../../errors.ts";
 import { runtimeLimits } from "../../limits.ts";
@@ -34,7 +35,7 @@ import {
 import { Deferred, Effect, FiberSet, Result, Fiber } from "effect";
 import { z } from "zod";
 
-const { insertionGraceMs, quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
+const { insertionGraceMs, quietGraceMs, followUpGraceMs, subagentWaitMs } = runtimeLimits.acp;
 
 const cancelledCode = -32800;
 const errorCode = z.object({ code: z.number() });
@@ -71,6 +72,9 @@ interface Turn {
   childDeadline?: Fiber.Fiber<void>;
   /** Whether a subagent was listed during the turn: its end may start a follow-up. */
   heldForSubagents: boolean;
+  awaitFollowUp: boolean;
+  /** Children were still active when this foreground run ended normally. */
+  followUpPending: boolean;
   /** Whether session/cancel was sent during the turn. */
   cancelled: boolean;
   cancelling?: boolean;
@@ -125,6 +129,7 @@ export class SessionTurns {
         this.snapshot(turn, update.background);
         turn.active = true;
         turn.idle = undefined;
+        turn.followUpPending = false;
         if (turn.quiet) {
           this.log("acp.turn.wait-cancelled", { level: "info", reason: "background-follow-up" });
           turn.quiet.interruptUnsafe();
@@ -153,6 +158,8 @@ export class SessionTurns {
       }
       turn.active = false;
       turn.idle = update;
+      turn.followUpPending =
+        turn.awaitFollowUp && update.stopReason === "end_turn" && turn.subagents.size > 0;
       for (const submission of turn.submissions) {
         if (submission.acked) submission.idleAfterAck = true;
         if (submission.steer && !submission.acked) submission.withdraw.abort();
@@ -222,7 +229,7 @@ export class SessionTurns {
     this.resumed = true;
   }
 
-  runPrompt(send: SendPrompt, keyed = false) {
+  runPrompt(send: SendPrompt, keyed = false, awaitFollowUp = false) {
     return Effect.gen({ self: this }, function* () {
       if (this.turn)
         return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
@@ -241,6 +248,8 @@ export class SessionTurns {
         subagents: new Set(),
         background: new Set(),
         heldForSubagents: false,
+        awaitFollowUp,
+        followUpPending: false,
         cancelled: false,
         submissions: [],
         done,
@@ -459,12 +468,13 @@ export class SessionTurns {
       turn.childDeadline = undefined;
       if (turn.heldForSubagents) {
         if (turn.quiet) return;
+        const graceMs = turn.followUpPending ? followUpGraceMs : quietGraceMs;
         this.log("acp.turn.waiting", {
           level: "info",
           reason: "background-follow-up",
-          deadlineMs: quietGraceMs,
+          deadlineMs: graceMs,
         });
-        turn.quiet = turn.deadline(quietGraceMs, () => {
+        turn.quiet = turn.deadline(graceMs, () => {
           turn.quiet = undefined;
           this.log("acp.turn.wait-expired", { level: "info", reason: "background-follow-up" });
           if (turn.subagents.size || turn.submissions.some((entry) => !entry.settled)) return;

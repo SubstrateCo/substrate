@@ -2,11 +2,7 @@ import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { createRepositories } from "../../../../repositories";
 import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../../schema";
-import {
-  agentWorkFixture,
-  hostWork,
-  ownerAgentWork,
-} from "../../../../testing/agent-work/agent-work";
+import { agentWorkFixture, hostWork } from "../../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { threadTurn } from "../../../../testing/agent-work/turns";
@@ -34,15 +30,126 @@ async function council(size = 2) {
       }).sendMessage(channel.id, "Ready", root.id),
     );
   }
-  const owner = await ownerAgentWork(f.db, x.owner);
   return {
     ...x,
+    channel,
+    root,
     target: messages[1]!,
     send: (body: string, target?: string) =>
       x.alice.sendMessage(channel.id, body, root.id, crypto.randomUUID(), [], target),
-    prompts: async () => (await owner.conversationWork(channel.id)).needsMentionMessageIds,
   };
 }
+
+test("a prior author does not steal an established owner exchange or require another mention", async () => {
+  const x = await council();
+  const engineer = await ownedAgent(f, "alice", "Substrate Engineer");
+  await x.alice.addAgent(x.channel.id, engineer.agentId);
+  const service = createMessagingService(f.db, {
+    ...x.agentIdentity,
+    actorEntityId: engineer.actorId,
+  });
+  await x.send(`@[agent:${engineer.actorId}] review this`);
+  const extra = await x.send("Also include regression tests.");
+  await service.sendMessage(x.channel.id, "Review complete", x.root.id);
+  const implement = await x.send("ok in a new worktree implement minimal fixes");
+  await service.sendMessage(x.channel.id, "PR #95 is ready", x.root.id);
+  const follow = await x.send("can we just add it in this pr substrate?");
+  for (const input of [extra, implement, follow])
+    expect((await ownerMessages(input.id)).map((item) => item.userAgentId)).toEqual([
+      engineer.agentId,
+    ]);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  await x.send("Research, find more examples");
+  expect((await claimThreadReply(f.db))?.packet?.agents).toContain("Research");
+});
+
+test("acknowledgments do not wake the sole participating agent", async () => {
+  const x = await council(1);
+  await x.send(`@[agent:${x.agent.actorId}] investigate`);
+  const reply = await x.send("Thanks!");
+  expect(await messageWakes(reply.id)).toEqual([]);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+});
+
+test("person mentions leave mixed addressing to inference instead of vetoing the agent", async () => {
+  const x = await council(1);
+  const input = await x.send(`@[person:${f.bob}] Research, assign this to me`);
+  expect(await messageWakes(input.id)).toEqual([]);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.reply).toBe(input.body);
+  expect(claim?.packet?.agents).toEqual(["Research"]);
+  await claim!.complete(0);
+  expect(await ownerMessages(input.id)).toMatchObject([{ userAgentId: x.agent.agentId }]);
+});
+
+test("a person-only request can stay quiet even with a sole participating agent", async () => {
+  const x = await council(1);
+  await x.send(`@[agent:${x.agent.actorId}] investigate`);
+  const reply = await x.send(`@[person:${f.bob}] can you review this?`);
+  expect(await messageWakes(reply.id)).toEqual([]);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.reply).toBe(reply.body);
+  expect((await claim!.complete("none")).result).toBe("quiet");
+  expect(await messageWakes(reply.id)).toEqual([]);
+});
+
+test("an unrelated unhomed agent does not block a named recipient or become its substitute", async () => {
+  const x = await council();
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: null })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const input = await x.send("Editor 1, can you check this?");
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.unavailable).toEqual([claim!.packet!.agents.indexOf("Research")]);
+  await claim!.complete(claim!.packet!.agents.indexOf("Editor 1"));
+  expect(await ownerMessages(input.id)).toMatchObject([
+    { agentActorEntityId: x.target.authorActorEntityId },
+  ]);
+  const unavailable = await x.send("Research, can you review?");
+  const next = await claimThreadReply(f.db);
+  await next!.complete(next!.packet!.agents.indexOf("Research"));
+  expect(await messageWakes(unavailable.id)).toEqual([]);
+});
+
+test("an explicit mention after an uncertain reply wakes only the named agent once", async () => {
+  const x = await council();
+  const input = await x.send("Can you do it?");
+  const result = await (await claimThreadReply(f.db))!.complete(null);
+  expect(result.result).toBe("quiet");
+  expect(result.hints).toEqual([]);
+  const mention = await x.send(`@[agent:${x.agent.actorId}]`);
+  expect(await messageWakes(input.id)).toEqual([]);
+  expect(await messageWakes(mention.id)).toMatchObject([{ userAgentId: x.agent.agentId }]);
+});
+
+test("a correction can withdraw a pending request before a decision returns", async () => {
+  const x = await council();
+  const input = await x.send("Can you edit it?");
+  const claim = await claimThreadReply(f.db);
+  const cancel = await x.send("Actually, don't.");
+  expect((await claim!.complete(0)).result).toBe("stale");
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  expect(await messageWakes(input.id)).toEqual([]);
+  expect(await messageWakes(cancel.id)).toEqual([]);
+});
+
+test("joint focus survives replies by both assignees and preserves the end of a long question", async () => {
+  const x = await council();
+  await x.send(`@[agent:${x.agent.actorId}] @[agent:${x.target.authorActorEntityId}] review`);
+  for (const actorEntityId of [x.agent.actorId, x.target.authorActorEntityId])
+    await createMessagingService(f.db, { ...x.agentIdentity, actorEntityId }).sendMessage(
+      x.channel.id,
+      `${"Report ".repeat(100)}Continue with PR 95?`,
+      x.root.id,
+    );
+  const input = await x.send("Can both of you continue?");
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.focused).toEqual([0, 1]);
+  expect(claim?.packet?.context.at(-1)?.text).toEndWith("Continue with PR 95?");
+  await claim!.complete([0, 1], new Date(), undefined, true);
+  expect(await ownerMessages(input.id)).toHaveLength(2);
+});
 
 test("disabling proactive assistance drops only inferred replies and rechecks in-flight decisions", async () => {
   const x = await council();
@@ -62,10 +169,9 @@ test("disabling proactive assistance drops only inferred replies and rechecks in
   expect(await messageWakes(first.id)).toMatchObject([{ status: "dropped" }]);
   expect(await messageWakes(direct.id)).toMatchObject([{ status: "pending" }]);
   expect(await messageWakes(next.id)).toEqual([]);
-  expect(await x.prompts()).toContain(next.id);
 });
 
-test("a decision that ages out in flight prompts once without delivery or another assessment", async () => {
+test("a decision that ages out in flight stays quiet without another assessment", async () => {
   const x = await council();
   const reply = await x.send("Revise");
   const start = Date.now();
@@ -74,7 +180,6 @@ test("a decision that ages out in flight prompts once without delivery or anothe
   const finished = new Date(start + 301_000);
   await claim!.complete(0, finished);
   expect(await messageWakes(reply.id)).toEqual([]);
-  expect(await x.prompts()).toEqual([reply.id]);
   expect(await claimThreadReply(f.db, new Date(start + 330_000))).toBeUndefined();
 });
 
@@ -131,6 +236,24 @@ test("a burst of fragments makes one decision and retains each source with one c
   expect(await claimThreadReply(f.db)).toBeUndefined();
 });
 
+test("two separately addressed requests from the same person keep their own recipients", async () => {
+  const x = await council();
+  const research = await x.send("Research, find the tasks");
+  const edit = await x.send("Editor 1, review the brief");
+  for (const [source, name] of [
+    [research, "Research"],
+    [edit, "Editor 1"],
+  ] as const) {
+    const claim = await claimThreadReply(f.db);
+    expect(claim?.sourceIds).toEqual([source.id]);
+    await claim!.complete(claim!.packet!.agents.indexOf(name));
+  }
+  expect(await ownerMessages(research.id)).toMatchObject([{ agentActorEntityId: x.agent.actorId }]);
+  expect(await ownerMessages(edit.id)).toMatchObject([
+    { agentActorEntityId: x.target.authorActorEntityId },
+  ]);
+});
+
 test("a fragment arriving during inference supersedes the lease but keeps the original request", async () => {
   const x = await council();
   const first = await x.send("Research, list the tasks");
@@ -156,16 +279,15 @@ test("a large thread counts authors outside the bounded evidence window", async 
   expect(await messageWakes(reply.id)).toHaveLength(1);
 });
 
-test("blocked participants prompt before scheduling and when eligibility changes before claim", async () => {
+test("blocked participants stay quiet before scheduling and when eligibility changes before claim", async () => {
   const x = await council();
   const pending = await x.send("Revise");
   await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));
   const claim = await claimThreadReply(f.db);
   expect(claim?.packet).toBeUndefined();
   await claim!.complete(null);
-  expect(await x.prompts()).toEqual([pending.id]);
+  expect(await messageWakes(pending.id)).toEqual([]);
   const blocked = await x.send("Revise again");
-  expect(await x.prompts()).toEqual([blocked.id]);
   expect(await claimThreadReply(f.db)).toBeUndefined();
   expect(await messageWakes(blocked.id)).toEqual([]);
 });
@@ -220,7 +342,7 @@ test("only resolved decisions steer a live turn and each charges the goal once w
     .update(agentTurns)
     .set({ goalElapsedMs: defaultExecutionLimits.minutes * 60_000 - 1 })
     .where(eq(agentTurns.id, id));
-  const last = await x.alice.sendMessage(channel.id, "And the subtitle", root.id);
+  const last = await x.alice.sendMessage(channel.id, "The subtitle too?", root.id);
   const blocked = await claimThreadReply(f.db);
   await blocked!.complete(blocked!.packet!.agents.indexOf("Research"), new Date(), {
     tokens: 42,
@@ -272,18 +394,16 @@ test("two agent authors: one decision for the reply, no early work, no stale or 
     .where(eq(userAgents.id, second.agentId));
   await oldHome!.complete(oldHome!.packet!.agents.indexOf("Editor"));
   expect(await messageWakes(moved.id)).toEqual([]);
-  const owner = await ownerAgentWork(f.db, x.owner);
-  expect((await owner.conversationWork(channel.id)).needsMentionMessageIds).toEqual([moved.id]);
   await f.db
     .update(userAgents)
     .set({ homeDeviceId: second.device.id })
     .where(eq(userAgents.id, second.agentId));
-  const stale = await x.alice.sendMessage(channel.id, "Edit again", root.id);
+  const independent = await x.alice.sendMessage(channel.id, "Edit again", root.id);
   const pending = await claimThreadReply(f.db);
   expect(pending?.packet?.reply).toBe("Edit again");
   await x.bob.sendMessage(channel.id, "I can help", root.id);
   await pending!.complete(0);
-  expect(await messageWakes(stale.id)).toEqual([]);
+  expect(await ownerMessages(independent.id)).toHaveLength(1);
 });
 const messageWakes = async (id: string) =>
   (await f.db.select().from(agentWorkItems)).filter(

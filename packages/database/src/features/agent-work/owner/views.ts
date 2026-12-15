@@ -47,7 +47,6 @@ import {
   inArray,
   isNull,
   not,
-  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -288,6 +287,7 @@ async function turnViews(
       resumesTurnId: shown ? turn.resumesTurnId : null,
       activity: shown ? turn.activity : null,
       error: shown ? turn.error : null,
+      quotaFailure: shown ? turn.quotaFailure : null,
       attentionReason: shown ? turn.attentionReason : null,
       interruption: shown ? turn.interruption : null,
       usage: shown ? turn.usage : null,
@@ -656,34 +656,9 @@ export async function conversationWork(
   conversationId: string,
 ): Promise<AgentConversationWorkView> {
   const { db } = ctx;
-  const prompts = db
-    .select({ id: messagingMessages.id })
-    .from(messagingMessages)
-    .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
-    .where(
-      and(
-        eq(messagingMessages.conversationId, conversationId),
-        eq(actors.userId, identity.userId),
-        eq(messagingMessages.authorOrganizationId, identity.organizationId),
-        eq(messagingMessages.needsMention, true),
-        isNull(messagingMessages.deletedAt),
-        isNull(messagingMessages.editedAt),
-        notExists(
-          db
-            .select({ id: sql`1` })
-            .from(sql`${messagingMessages} newer`)
-            .where(
-              sql`newer.thread_id=coalesce(${messagingMessages.threadId},${messagingMessages.id}) and newer.deleted_at is null and (newer.created_at,newer.id)>(${messagingMessages.createdAt},${messagingMessages.id})`,
-            ),
-        ),
-      ),
-    )
-    .orderBy(desc(messagingMessages.createdAt))
-    .limit(20);
   const held = heldReplies(db, conversationId).as("held_replies");
   const [conversation] = await db
     .select({
-      needsMentionMessageIds: sql<string[]>`to_json(array${prompts})`,
       held: sql<
         Awaited<ReturnType<typeof heldReplies>>
       >`array_to_json(array(select row_to_json(held_replies) from ${held}))`,
@@ -691,7 +666,6 @@ export async function conversationWork(
     .from(messagingConversations)
     .where(and(eq(messagingConversations.id, conversationId), visibleConversations(db, identity)));
   if (!conversation) throw new AccessDeniedError();
-  const { needsMentionMessageIds } = conversation;
   const executionLimits = conversation.held.length
     ? executionWarnings(identity, conversation.held)
     : undefined;
@@ -715,7 +689,6 @@ export async function conversationWork(
   if (!ids.length)
     return {
       conversationId,
-      needsMentionMessageIds,
       executionLimits,
       sessions: [],
       turns: [],
@@ -764,7 +737,6 @@ export async function conversationWork(
   const visible = await sourceFacts(db, identity, rows, [...items, ...inputs], opened);
   return {
     conversationId,
-    needsMentionMessageIds,
     executionLimits,
     sessions: rows.map((session) => sessionView(session, visible(session))),
     turns: await turnViews(ctx, identity, turns, sessions, visible, inputs),

@@ -148,7 +148,6 @@ export const subscriptionFields = {
   groups,
   changedFields,
   entityTypes: recordTypes,
-  includeAgents: z.boolean(),
   instructions,
 };
 
@@ -191,9 +190,7 @@ export interface SubscriptionView {
   changedFields: ActivityField[];
   taskStatus?: TaskStatus | null;
   stopOnCompletion?: boolean;
-  includeAgents: boolean;
   standing?: boolean;
-  allowReport?: boolean;
   status: SubscriptionStatus;
   pauseReason: SubscriptionPauseReason | null;
   createdBy: SubscriptionCreator;
@@ -232,7 +229,6 @@ function checkTarget(
     changedFields?: ActivityField[];
     taskStatus?: TaskStatus;
     standing?: boolean;
-    allowReport?: boolean;
   },
   context: z.core.$RefinementCtx,
 ) {
@@ -251,12 +247,6 @@ function checkTarget(
         value.scope === "type" ? "Name the record types." : "Leave recordTypes out for this scope.",
     });
   const conversation = value.scope === "conversation";
-  if (value.allowReport && !value.standing)
-    context.addIssue({
-      code: "custom",
-      path: ["allowReport"],
-      message: "A report requires a standing instruction.",
-    });
   const message = subscriptionConditionError({
     ...value,
     groups: value.events,
@@ -303,9 +293,7 @@ export const ownerCreateSubscriptionInput = z
     events: groups.optional(),
     changedFields: changedFields.optional(),
     taskStatus: z.enum(taskStatusValues).optional(),
-    includeAgents: z.boolean().optional(),
     standing: z.boolean().optional(),
-    allowReport: z.boolean().optional(),
     instructions,
   })
   .superRefine(checkTarget);
@@ -319,9 +307,7 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
       taskStatus: z.enum(taskStatusValues).nullable(),
       instructions,
       paused: z.boolean(),
-      includeAgents: z.boolean(),
       standing: z.boolean(),
-      allowReport: z.boolean(),
       threadId: id.nullable(),
     })
     .partial()

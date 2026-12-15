@@ -11,7 +11,6 @@ import {
   notifications,
   userAgents,
 } from "../../../schema";
-import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../testing/agent-work/agents";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeUserAgentTool } from "../../../testing/agent-work/tool-execution";
@@ -109,7 +108,7 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   ).toHaveLength(0);
   await x.finish(x.turnId);
   const [claim] = await x.claim();
-  expect(claim?.turn.kind).toBe("unattended");
+  expect(claim?.turn.kind).toBe("interactive");
   await x.run((tx) =>
     startTurn(tx, x.identity, claim!.turn.id, { attempt: 1, droppedItemIds: [] }),
   );
@@ -119,13 +118,14 @@ test("a same-owner handoff and callback wake exactly their targets without anoth
   expect((await x.turnRow(x.turnId)).collaborationSteps).toBe(1);
   const peerTurn = await x.turnRow(claim!.turn.id);
   expect(peerTurn.goalTurnId).toBeNull();
-  await x.run((tx) => chargeTool(tx, peerTurn.sessionId, false, false, x.turnId));
+  await x.run((tx) => chargeTool(tx, peerTurn.sessionId, false, x.turnId));
   expect((await x.turnRow(peerTurn.id)).goalToolCalls).toBe(1);
   expect((await x.turnRow(x.turnId)).goalToolCalls).toBe(1);
   await x.send(x.peer.actorId, claim!.turn.id, `@[agent:${x.agent.actorId}] Review complete`);
   await x.finish(claim!.turn.id);
   const [callback] = await x.claim();
   expect(callback?.turn.userAgentId).toBe(x.agent.agentId);
+  expect(callback?.turn.kind).toBe("interactive");
   expect((await x.turnRow(callback!.turn.id)).collaborationRootTurnId).toBe(x.turnId);
 });
 
@@ -160,7 +160,7 @@ test("JEV routes a completed peer's question once and keeps both replies on the 
       },
     },
   ]);
-  expect(callback!.turn.kind).toBe("unattended");
+  expect(callback!.turn.kind).toBe("interactive");
   await x.run((tx) =>
     startTurn(tx, x.identity, callback!.turn.id, { attempt: 1, droppedItemIds: [] }),
   );
@@ -218,19 +218,23 @@ test("JEV cannot wake a removed teammate or a foreign agent, or route back to th
   expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
 });
 
-test("JEV keeps a peer acknowledgment quiet and holds the last callback until Continue", async () => {
+test("a peer acknowledgment is subscription data, and the last callback waits for Continue", async () => {
   const x = await exchange();
-  await x.send(x.peer.actorId, x.peerId, "Thanks!");
+  const thanks = await x.send(x.peer.actorId, x.peerId, "Thanks!");
   const quiet = await claimThreadReply(f.db);
   await quiet!.complete("none");
-  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(1);
+  expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
+  expect((await x.items()).filter((item) => item.source === "subscription_event")).toMatchObject([
+    { sourceRef: { messageIds: [thanks.id] } },
+  ]);
+  expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(2);
   await f.db.update(agentTurns).set({ collaborationSteps: 10 }).where(eq(agentTurns.id, x.turnId));
   await x.send(x.peer.actorId, x.peerId, "Here are my findings.");
   await x.finish(x.peerId);
   await (await claimThreadReply(f.db))!.complete(0);
   expect(await x.claim()).toHaveLength(0);
   expect((await queryNeedsYou(f.db, x.owner)).collaborations).toMatchObject([
-    { id: x.turnId, pending: 1 },
+    { id: x.turnId, pending: 2 },
   ]);
   await x.run((tx) => decideCollaboration(tx, x.owner, x.turnId, 0, "continue"));
   expect((await x.claim())[0]?.turn.userAgentId).toBe(x.agent.agentId);
@@ -278,7 +282,7 @@ test("peer tools respect the root agent's current limit and roll back rejected c
       .update(userAgents)
       .set({ executionLimits: { ...defaultExecutionLimits, tools } })
       .where(eq(userAgents.id, x.agent.agentId));
-  const charge = () => x.run((tx) => chargeTool(tx, peer.sessionId, false, false, x.turnId));
+  const charge = () => x.run((tx) => chargeTool(tx, peer.sessionId, false, x.turnId));
   await setTools(1);
   await charge();
   expect(await rejection(charge())).toBeInstanceOf(ConflictError);
@@ -311,6 +315,39 @@ async function followedPeer() {
   return { ...x, chief, device, follow, ask };
 }
 
+test("a peer can clarify a received request without a new mention, using the reverse follow", async () => {
+  const x = await followedPeer();
+  await x.ask();
+  await x.finish(x.turnId);
+  const [claim] = await x.claim({}, undefined, x.device);
+  const id = claim!.turn.id;
+  await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
+  const reply = await x.send(x.chief.actorId, id, "Which environment?", x.root.id, x.device);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
+  await decision!.complete(0, new Date(), undefined, true);
+  const [callback] = await x.claim();
+  expect(await x.itemRow(callback!.items[0]!.id)).toMatchObject({
+    agentHops: 2,
+    ownerUserId: "alice",
+    source: "subscription_event",
+    sourceRef: { messageIds: [reply.id] },
+  });
+});
+
+test("an established peer exchange cannot authorize new unmentioned work across owners", async () => {
+  const x = await followedPeer();
+  await x.ask();
+  await x.finish(x.turnId);
+  const [claim] = await x.claim({}, undefined, x.device);
+  const id = claim!.turn.id;
+  await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
+  await x.send(x.chief.actorId, id, "Start a different project.", x.root.id, x.device);
+  const decision = await claimThreadReply(f.db);
+  expect((await decision!.complete(0)).result).toBe("quiet");
+  expect(await x.claim()).toEqual([]);
+});
+
 test("a cross-owner mention and callback use each recipient's own thread follow and budget", async () => {
   const x = await followedPeer();
   const message = await x.ask();
@@ -337,11 +374,8 @@ test("a cross-owner mention and callback use each recipient's own thread follow 
     { requestId: crypto.randomUUID(), body: `@[agent:${x.agent.actorId}] Here are my findings` },
     { turnId: id, attempt: 1 },
   );
-  if (!("pending" in result)) throw new Error("Expected Chief's owner to review the reply");
+  expect(result).toHaveProperty("output");
   await x.finish(id, x.device);
-  expect(await x.claim()).toEqual([]);
-  const work = await ownerAgentWork(f.db, x.device);
-  await work.approveProposal(result.pending.requestId);
   const [answer] = await f.db
     .select()
     .from(messagingMessages)
@@ -399,19 +433,29 @@ test("a queued peer follow cannot start after proactive assistance is revoked", 
   expect(await x.claim({}, undefined, x.device)).toEqual([]);
 });
 
-test("a peer follow requires a live explicit mention and proactive permission", async () => {
+test("a peer mention needs proactive permission, while its subscription still hears agent posts", async () => {
   const x = await followedPeer();
   await x.send(x.agent.actorId, undefined, `@[agent:${x.chief.actorId}] Missing turn`);
-  await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
-  await x.send(x.agent.actorId, x.turnId, "Chief, review this");
+  const quoted = await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
+  const plain = await x.send(x.agent.actorId, x.turnId, "Chief, review this");
   await f.db
     .update(userAgents)
     .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.chief.agentId));
-  await x.ask();
-  expect(
-    await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.userAgentId, x.chief.agentId)),
-  ).toEqual([]);
+  const mention = await x.ask();
+  const observed = await f.db
+    .select()
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.userAgentId, x.chief.agentId),
+        eq(agentWorkItems.source, "subscription_event"),
+      ),
+    );
+  expect(observed).toMatchObject([
+    { sourceRef: { messageIds: [quoted.id, plain.id, mention.id] } },
+  ]);
+  expect(await x.claim({}, undefined, x.device)).toEqual([]);
 });
 
 test("missing provenance, foreign owners and quoted mentions cannot delegate work", async () => {

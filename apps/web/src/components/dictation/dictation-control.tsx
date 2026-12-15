@@ -73,16 +73,14 @@ function ConnectedDictationControl({
     },
     [bridge],
   );
+  const ended = status.data?.phase === "idle" && (status.data.error || localPhase === "recording");
+  if (localPhase !== "idle" && status.data && (!status.data.enabled || ended))
+    setLocalPhase("idle");
   useEffect(() => {
-    if (!operation.current || !status.data) return;
-    const ended = status.data.phase === "idle" && (status.data.error || localPhase === "recording");
-    if (!status.data.enabled || ended) {
-      operation.current = null;
-      // oxlint-disable-next-line react/set-state-in-effect -- Main can end a recording after a lost lease or a preference change.
-      setLocalPhase("idle");
-      if (status.data.error) toast.error(status.data.error);
-    }
-  }, [status.data, localPhase]);
+    if (localPhase !== "idle" || !operation.current) return;
+    operation.current = null;
+    if (status.data?.error) toast.error(status.data.error);
+  });
   if (!status.data?.enabled) return null;
   async function start() {
     if (operation.current) return;

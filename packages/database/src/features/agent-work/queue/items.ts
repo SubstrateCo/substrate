@@ -299,7 +299,8 @@ const inheritedGoal = Effect.fn("inheritedGoal")(function* (
   item: NewWorkItem,
 ) {
   const { session, followThreadId, sourceRef: ref } = item;
-  if (ref.source === "agent_message") return null;
+  if (ref.source === "agent_message" || (ref.source === "record_event" && item.parentTurnId))
+    return null;
   const taskUpdate = session.kind === "task" && ref.source === "subscription_event";
   // The peer is evidence, not a new budget for an existing assignment.
   const parentTurnId = taskUpdate ? undefined : item.parentTurnId;

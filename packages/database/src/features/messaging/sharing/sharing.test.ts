@@ -231,9 +231,9 @@ test("channel readers see the host and all active partner organizations, but not
   await host().addMembers(c.id, ["carol@example.com"]);
   const [row] = await partner().listConversations();
   expect(row!.organizations).toEqual([
-    { id: f.orgA, name: "A", host: true, own: false },
-    { id: f.orgB, name: "B", host: false, own: true },
-    { id: "org-c", name: "C", host: false, own: false },
+    { id: f.orgA, name: "A", logo: null, host: true, own: false },
+    { id: f.orgB, name: "B", logo: null, host: false, own: true },
+    { id: "org-c", name: "C", logo: null, host: false, own: false },
   ]);
   expect(await partner().listMembers(c.id)).toEqual(
     expect.arrayContaining([expect.objectContaining({ userId: "carol", organizationId: "org-c" })]),
@@ -245,6 +245,24 @@ test("channel readers see the host and all active partner organizations, but not
   ]);
   await sharing().disconnect(c.id, f.orgB);
   expect(await partner().listConversations()).toEqual([]);
+});
+
+test("shared channel lists include the opposing organization's logo for each workspace", async () => {
+  const c = await sharedChannel();
+  await f.db
+    .update(schema.organization)
+    .set({ logo: "/substrate.png" })
+    .where(eq(schema.organization.id, f.orgA));
+  await f.db
+    .update(schema.organization)
+    .set({ logo: "/linear.png" })
+    .where(eq(schema.organization.id, f.orgB));
+  const opposing = async (service: ReturnType<typeof host>) =>
+    (await service.listConversations())
+      .find((row) => row.id === c.id)!
+      .organizations.filter((org) => !org.own);
+  expect(await opposing(host())).toMatchObject([{ id: f.orgB, logo: "/linear.png" }]);
+  expect(await opposing(partner())).toMatchObject([{ id: f.orgA, logo: "/substrate.png" }]);
 });
 
 test("a public shared channel reaches the partner workspace before anyone joins, until sharing stops", async () => {

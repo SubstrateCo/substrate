@@ -47,8 +47,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
       (firstChoice.current ?? creationHeading.current)?.focus();
     }
     retryOrigin.current = null;
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Move focus once a retried load has rendered its result.
-  }, [loading, error, data]);
+  });
 
   const listed = data ?? [];
   const hasInvitations = pending.some((invitation) => !invitation.expired);

@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/agent-tools/tools";
 import { approvalPendingCode } from "@substrate/contracts/agent-work";
 import type { HostFinishInput } from "@substrate/contracts/agent-work/control";
+import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { post, type Actor } from "../fixtures";
 import { expect } from "@playwright/test";
@@ -13,7 +14,11 @@ import { z } from "zod";
 
 export type HomedAgent = { id: string; name: string; installationId: string };
 
-export async function createAgent(owner: Actor, name = `Research ${crypto.randomUUID()}`) {
+export async function createAgent(
+  owner: Actor,
+  name = `Research ${crypto.randomUUID()}`,
+  harness: HarnessKind = "opencode",
+) {
   const installationId = crypto.randomUUID();
   const registered = await owner.request.post("/api/v1/agent-work/device/register", {
     data: { installationId, name: "Laptop", platform: "win32" },
@@ -21,7 +26,7 @@ export async function createAgent(owner: Actor, name = `Research ${crypto.random
   expect(registered.ok(), await registered.text()).toBe(true);
   const saved = await owner.request.post("/api/v1/agents/actors/save", {
     headers: { "x-substrate-installation": installationId },
-    data: { name, instructions: "Help with work", harness: "opencode", enabled: true },
+    data: { name, instructions: "Help with work", harness, enabled: true },
   });
   expect(saved.ok(), await saved.text()).toBe(true);
   const { data } = savedAgent.parse(await saved.json());
@@ -62,7 +67,7 @@ export async function agentMention(owner: Actor, conversationId: string, agentId
 type HostBody = Partial<
   Pick<
     HostFinishInput,
-    "attempt" | "status" | "outcome" | "interruption" | "attentionReason" | "error"
+    "attempt" | "status" | "outcome" | "interruption" | "attentionReason" | "error" | "quotaFailure"
   >
 > & {
   sourceMessages?: {

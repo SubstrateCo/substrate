@@ -1,4 +1,5 @@
 import type { TurnPlace } from "../../agent-tools/turn-context.ts";
+import type { QuotaFailure } from "../../harness-runtime/quota.ts";
 import { agentRequestResponse, type AgentRequestResponse } from "../../harness-runtime/requests.ts";
 import type { AgentRoutineView } from "../routines/routines.ts";
 import type { InboxSource, TurnAttentionReason } from "../sessions/turns.ts";
@@ -94,6 +95,7 @@ export interface AgentAttentionTurnView {
   agent: AgentStatusView["agent"];
   sessionId: string;
   attentionReason: TurnAttentionReason | null;
+  quotaFailure?: QuotaFailure | null;
   place: AgentWorkPlace;
   createdAt: string;
   finishedAt: string | null;

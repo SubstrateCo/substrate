@@ -26,7 +26,7 @@ import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
 import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
-import { changePermission, containerGrants } from "../../core/permissions/repository";
+import { containerGrants } from "../../core/permissions/repository";
 import {
   RepositoryContext,
   type AuthorizedAccess,
@@ -34,9 +34,10 @@ import {
 } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { recordActivities, type CheckedEntity } from "../activity/activity";
+import { recordActivity, recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSource } from "../context/source";
+import { changeResourceAccess } from "../notifications/access-changes";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
 import { compileQuery } from "./query/query";
 import {
@@ -319,7 +320,6 @@ function tableOperations(ctx: RepositoryContext) {
     const input = shareTable.parse(raw);
     return ctx.transaction(async (tx) => {
       const access = await tx.requireStructuralAccess(input.tableId, "owner", { type: "table" });
-      const repo = tableOperations(tx);
       const previous = await previousRequest(
         tx,
         "table_access",
@@ -328,19 +328,25 @@ function tableOperations(ctx: RepositoryContext) {
       );
       if (previous) return { tableId: previous };
       const before = await containerGrants(tx.db, scope.organizationId, input.tableId);
-      await changePermission(tx, access, {
-        actorEntityId: input.actorEntityId,
-        level: input.level ?? undefined,
-      });
-      await repo.audit(
-        input.tableId,
-        input.requestId,
-        input.level ? "shared" : "unshared",
-        before,
+      await changeResourceAccess(
+        tx,
+        access,
         {
           actorEntityId: input.actorEntityId,
-          level: input.level,
+          level: input.level ?? undefined,
         },
+        () =>
+          recordActivity(
+            tx,
+            auditInput(
+              input.tableId,
+              input.requestId,
+              input.level ? "shared" : "unshared",
+              before,
+              { actorEntityId: input.actorEntityId, level: input.level },
+            ),
+            access,
+          ),
       );
       await recordRequest(tx, "table_access", input.requestId, input.tableId);
       return { tableId: input.tableId };

@@ -300,7 +300,7 @@ export function conversationOperations(
         ];
         const organizations = organizationIds.length
           ? await tx
-              .select({ id: organization.id, name: organization.name })
+              .select({ id: organization.id, name: organization.name, logo: organization.logo })
               .from(organization)
               .where(inArray(organization.id, organizationIds))
               .orderBy(asc(organization.name), asc(organization.id))

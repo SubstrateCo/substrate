@@ -1,4 +1,4 @@
-import type { CacheDomain } from "@substrate/contracts/workspace-cache";
+import { cacheDomains, type CacheDomain } from "@substrate/contracts/workspace-cache";
 
 import { openLocalDatabase, serialTransactions, type LocalTransaction } from "../database.ts";
 import { workspaceResponses } from "../schema/workspace-cache.ts";
@@ -7,7 +7,20 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-type Value = { etag: string; body: string };
+import { z } from "zod";
+
+function boundedText(max: number) {
+  return z
+    .string()
+    .min(1)
+    .refine((value) => Buffer.byteLength(value) <= max && !value.includes("\0"));
+}
+
+const cacheKey = boundedText(4096);
+const organization = boundedText(256);
+const cacheDomain = z.enum(cacheDomains);
+const cacheValue = z.object({ etag: boundedText(1024), body: z.string() });
+type Value = z.infer<typeof cacheValue>;
 
 export interface WorkspaceCache {
   get(key: string): Promise<Value | undefined>;
@@ -30,19 +43,6 @@ const migrations = existsSync(sourceMigrations)
 
 function digest(parts: unknown[]) {
   return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
-}
-
-function text(value: string, max: number) {
-  // This exported store is also an IPC input boundary.
-  // eslint-disable-next-line deslop/no-runtime-typeof
-  if (typeof value !== "string") throw new Error("Invalid workspace cache input");
-  if (!value || Buffer.byteLength(value) > max || value.includes("\0"))
-    throw new Error("Invalid workspace cache input");
-}
-
-function domainInput(domain: CacheDomain | undefined) {
-  if (domain !== undefined && !["messaging", "projects"].includes(domain))
-    throw new Error("Invalid workspace cache domain");
 }
 
 function corrupt(error: Error): boolean {
@@ -118,7 +118,7 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
   return {
     get(key) {
       return run(async (tx) => {
-        text(key, 4096);
+        cacheKey.parse(key);
         const row = await tx
           .select({
             ...getTableColumns(workspaceResponses),
@@ -147,14 +147,12 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
         return { etag: row.etag, body: row.body };
       });
     },
-    put(key, organizationId, domain, value) {
+    put(key, organizationId, domain, input) {
       return run(async (tx) => {
-        text(key, 4096);
-        text(organizationId, 256);
-        domainInput(domain);
-        text(value.etag, 1024);
-        // eslint-disable-next-line deslop/no-runtime-typeof
-        if (typeof value.body !== "string") throw new Error("Invalid workspace cache body");
+        cacheKey.parse(key);
+        organization.parse(organizationId);
+        cacheDomain.parse(domain);
+        const value = cacheValue.parse(input);
         const bytes =
           Buffer.byteLength(key + organizationId + domain + value.etag + value.body) + 128;
         await expire(tx);
@@ -194,14 +192,14 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
     },
     remove(key) {
       return run(async (tx) => {
-        text(key, 4096);
+        cacheKey.parse(key);
         await tx.run(sql`DELETE FROM workspace_responses WHERE key = ${key}`);
       });
     },
     clear(organizationId, domain) {
       return run(async (tx) => {
-        if (organizationId !== undefined) text(organizationId, 256);
-        domainInput(domain);
+        if (organizationId !== undefined) organization.parse(organizationId);
+        if (domain !== undefined) cacheDomain.parse(domain);
         const org =
           organizationId === undefined ? sql`1` : sql`organization_id = ${organizationId}`;
         const area = domain === undefined ? sql`1` : sql`domain = ${domain}`;
@@ -210,7 +208,7 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
     },
     stats(organizationId) {
       return run(async (tx) => {
-        text(organizationId, 256);
+        organization.parse(organizationId);
         await expire(tx);
         const rows = await tx
           .select({

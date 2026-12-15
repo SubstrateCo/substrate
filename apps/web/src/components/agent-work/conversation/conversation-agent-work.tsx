@@ -5,8 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
+import { QuotaLimit } from "../quota/quota-limit";
 import { TurnStatus } from "../turns/turn-work";
-import { WorkIndicator } from "../work-ui";
 import {
   AgentWorkContext,
   AgentWorkHeaderContext,
@@ -104,7 +104,14 @@ export function ConversationAgentWork({
     );
     // Working agents already appear in the workspace's top bar.
     if (dmHeader?.tone === "working" && !dmHeader.elsewhereConversationId) return null;
-    return dmHeader ? <AgentHeaderStatus status={dmHeader} conversations={conversations} /> : null;
+    return dmHeader ? (
+      <AgentHeaderStatus
+        status={dmHeader}
+        conversations={conversations}
+        agentId={dmAgent.agentId}
+        quota={statusByAgent.get(dmAgent.agentId)?.quota}
+      />
+    ) : null;
   };
   function forMessages(
     messageIds?: ReadonlySet<string>,
@@ -115,13 +122,23 @@ export function ConversationAgentWork({
       outputs.has(messageId) ? placements.get(messageId)?.at(-1) : undefined;
 
     return {
-      work: (message) =>
-        (limits.get(message.id) ?? []).map((warning, index) => (
+      work: (message) => [
+        ...(limits.get(message.id) ?? []).map((warning, index) => (
           <ExecutionLimit
             key={warning.owner?.itemId ?? `${warning.name}:${index}`}
             warning={{ name: warning.name }}
           />
         )),
+        ...(placements.get(message.id) ?? []).flatMap((turn) =>
+          turn.quotaFailure && (turn.status === "needs_attention" || turn.status === "failed")
+            ? [
+                <div key={turn.id} className="min-w-0 px-4 py-1 sm:pl-16">
+                  <QuotaLimit agentId={turn.userAgentId} failure={turn.quotaFailure} />
+                </div>,
+              ]
+            : [],
+        ),
+      ],
       status: (messageId) =>
         placements
           .get(messageId)
@@ -134,12 +151,6 @@ export function ConversationAgentWork({
               onTranscript={onTranscript}
             />
           )),
-      // oxlint-disable-next-line react/no-unstable-nested-components -- The slot calls this render callback directly; React never mounts it as a component.
-      badge: (messageId) => {
-        const turn = replyTurn(messageId);
-        if (!turn) return null;
-        return <WorkIndicator tone={turnTone(turn, openRequest(turn.id))} />;
-      },
       pendingKey: [...limits.keys()].sort().join("\n"),
       // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
       // whose values did not change keeps its slots as they are.
@@ -154,7 +165,7 @@ export function ConversationAgentWork({
             onTranscript,
             ...placed.flatMap((entry) => [entry, openRequest(entry.id)]),
           ],
-          work: [organizationId, ...(limits.get(messageId) ?? [])],
+          work: [organizationId, ...(limits.get(messageId) ?? []), ...placed],
         };
       },
     };
@@ -164,7 +175,7 @@ export function ConversationAgentWork({
   useLayoutEffect(() => store.set(value), [store, value]);
   return (
     <AgentWorkHeaderContext.Provider value={header}>
-      <WorkspacePresence presence={work.data?.presence} members={conversation.members} />
+      <WorkspacePresence presence={work.data?.presence} conversation={conversation} />
       <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>
     </AgentWorkHeaderContext.Provider>
   );

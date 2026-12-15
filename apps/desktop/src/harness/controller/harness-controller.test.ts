@@ -52,6 +52,14 @@ describe("desktop harness authority", () => {
       ["org-1", ["agent-1"]],
       ["org-2", ["agent-2"]],
     ]);
+    expect(configured[0]?.agents[0]).toMatchObject({
+      directoryName: "Acme--Agent",
+      sessionTitle: "Acme · Agent",
+    });
+    expect(configured[1]?.agents[0]).toMatchObject({
+      directoryName: "Other workspace--Agent",
+      sessionTitle: "Other workspace · Agent",
+    });
     expect(
       await f.controller.execute({ ...open, organizationId: "org-2", agentId: "agent-2" }),
     ).toMatchObject({ id: "session-1" });
