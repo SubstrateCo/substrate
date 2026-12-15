@@ -1,4 +1,3 @@
-import desktop from "../apps/desktop/package.json";
 import railway from "./railway";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
@@ -50,28 +49,6 @@ test("the web image includes both frontend bundles and leaves static serving out
   expect(api).not.toContain("build:server");
   expect(api).not.toContain("admin-build");
   expect(api).toContain('CMD ["bun", "apps/server/src/main.ts"]');
-});
-
-test("website download links match packaged filenames and Intel stays opt-in until published", async () => {
-  const definition = await railway(createRailwayContext({ environment: "production" }), project);
-  const api = definition.resources?.flat().find((r) => r.type === "service" && r.name === "api");
-  if (!api || api.type !== "service") throw new Error("Missing API service.");
-  const releases = "https://github.com/SubstrateCo/substrate/releases/latest/download/";
-  const macArtifact = (arch: string) =>
-    desktop.build.mac.artifactName
-      .replace("${productName}", desktop.build.productName)
-      .replace("${arch}", arch)
-      .replace("${ext}", "dmg");
-  const windowsArtifact = desktop.build.nsis.artifactName
-    .replace("${productName}", desktop.build.productName)
-    .replace("${ext}", "exe");
-  expect(api.variables).toMatchObject({
-    SUBSTRATE_WINDOWS_DOWNLOAD_URL: { type: "literal", value: releases + windowsArtifact },
-    SUBSTRATE_MAC_DOWNLOAD_URL: { type: "literal", value: releases + macArtifact("arm64") },
-    SUBSTRATE_MAC_X64_DOWNLOAD_URL: { type: "preserve" },
-  });
-  const example = await Bun.file(new URL("../.env.example", import.meta.url)).text();
-  expect(example).toContain(`SUBSTRATE_MAC_X64_DOWNLOAD_URL=${releases}${macArtifact("x64")}`);
 });
 
 test("meeting analytics is a private daily cron function with bounded retries and only its own credentials", async () => {

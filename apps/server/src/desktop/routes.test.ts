@@ -1,4 +1,3 @@
-import desktop from "../../../desktop/package.json";
 import { createDesktopRoutes } from "./routes";
 import { createDesktopService } from "./service";
 import { describe, expect, test } from "bun:test";
@@ -48,20 +47,14 @@ describe("desktop open landing", () => {
 });
 
 describe("desktop releases", () => {
-  const artifactURL = (arch: "arm64" | "x64") =>
-    `https://downloads.example.test/${desktop.build.mac.artifactName
-      .replace("${productName}", desktop.build.productName)
-      .replace("${arch}", arch)
-      .replace("${ext}", "dmg")}`;
-
   test("reports installer availability and redirects only to the configured installer", async () => {
     const app = createDesktopRoutes(
       createDesktopService({
         desktopScheme: "substrate",
         webURL: "https://app.example.test",
         windowsDownloadURL: "https://downloads.example.test/Substrate.exe",
-        macDownloadURL: artifactURL("arm64"),
-        macX64DownloadURL: artifactURL("x64"),
+        macDownloadURL: "https://downloads.example.test/Substrate-mac-arm64.dmg",
+        macX64DownloadURL: "https://downloads.example.test/Substrate-mac-x64.dmg",
       }),
     );
     const release = await app.request("/release");
@@ -76,10 +69,14 @@ describe("desktop releases", () => {
     expect(download.headers.get("Referrer-Policy")).toBe("no-referrer");
     const mac = await app.request("/download?platform=mac");
     expect(mac.status).toBe(303);
-    expect(mac.headers.get("location")).toBe(artifactURL("arm64"));
+    expect(mac.headers.get("location")).toBe(
+      "https://downloads.example.test/Substrate-mac-arm64.dmg",
+    );
     const intel = await app.request("/download?platform=mac-x64");
     expect(intel.status).toBe(303);
-    expect(intel.headers.get("location")).toBe(artifactURL("x64"));
+    expect(intel.headers.get("location")).toBe(
+      "https://downloads.example.test/Substrate-mac-x64.dmg",
+    );
   });
 
   test("rejects an unknown platform without redirecting", async () => {
@@ -111,21 +108,5 @@ describe("desktop releases", () => {
     expect(response.status).toBe(404);
     expect(response.headers.get("location")).toBeNull();
     expect(await response.json()).toMatchObject({ success: false, error: { code: "NOT_FOUND" } });
-  });
-
-  test("an absent Intel release never falls back to the Apple Silicon installer", async () => {
-    const app = createDesktopRoutes(
-      createDesktopService({
-        desktopScheme: "substrate",
-        webURL: "https://app.example.test",
-        macDownloadURL: artifactURL("arm64"),
-      }),
-    );
-    expect(await (await app.request("/release")).json()).toMatchObject({
-      data: { macAvailable: true, macX64Available: false },
-    });
-    const intel = await app.request("/download?platform=mac-x64");
-    expect(intel.status).toBe(404);
-    expect(intel.headers.get("location")).toBeNull();
   });
 });

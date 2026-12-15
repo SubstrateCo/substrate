@@ -8,20 +8,16 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 
-import { useEffect, useState } from "react";
-
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { safeRedirect } from "@/lib/auth/navigation";
 import {
-  browserInstallerArchitecture,
   browserInstallerPlatform,
   chooseInstallers,
   type InstallMode,
   installMode,
-  isMacBrowser,
 } from "@/lib/browser/installer";
 import { isMobileBrowser } from "@/lib/browser/platform";
 import { desktop } from "@/lib/desktop/identity";
@@ -47,11 +43,7 @@ export function DesktopInstall({
     retryOnMount: false,
   });
   const path = desktopPath.safeParse(safeRedirect(destination));
-  const [architecture, setArchitecture] = useState<"x64" | "arm64">();
-  useEffect(() => {
-    void browserInstallerArchitecture(navigator).then(setArchitecture);
-  }, []);
-  const platform = browserInstallerPlatform(navigator, architecture);
+  const platform = browserInstallerPlatform(navigator);
   const installers = chooseInstallers(
     {
       windows: release.data?.windowsAvailable ?? false,
@@ -59,23 +51,21 @@ export function DesktopInstall({
       "mac-x64": release.data?.macX64Available ?? false,
     },
     platform,
-    isMacBrowser(navigator),
   );
   const mode: InstallMode = mobile
     ? { kind: "browser" }
-    : installMode(resourceState(release).status, installers.primary, installers.macChoices);
+    : installMode(resourceState(release).status, installers.primary);
   const others = mobile ? [] : installers.others;
   const onRetry = () => void release.refetch();
   const loading = mode.kind === "loading";
   const phone = useMediaQuery("(max-width: 767px)") || mobile;
-  const { title, description } =
-    phone && mode.kind !== "choose"
-      ? {
-          title: "Continue in your browser",
-          description:
-            "Use Substrate on this device. The desktop app is also available for your computer.",
-        }
-      : installCopy(platform, mode);
+  const { title, description } = phone
+    ? {
+        title: "Continue in your browser",
+        description:
+          "Use Substrate on this device. The desktop app is also available for your computer.",
+      }
+    : installCopy(platform, mode);
 
   const summary = <p className="text-sm text-muted-foreground">{description}</p>;
 
@@ -112,7 +102,7 @@ export function DesktopInstall({
             <Link {...browserLink}>Continue in browser</Link>
           </Button>
         )}
-        {(!phone || mode.kind === "download" || mode.kind === "choose") && (
+        {(!phone || mode.kind === "download") && (
           <InstallPrimaryAction mode={mode} browserLink={browserLink} secondary={phone} />
         )}
         {!mobile && (
@@ -139,16 +129,16 @@ export function DesktopInstall({
 
 function installCopy(platform: InstallerPlatform | undefined, mode: InstallMode) {
   const title = "Get the desktop app";
-  if (mode.kind === "choose")
+  if (mode.kind === "download" && platform === "mac")
     return {
-      title: "Choose your Mac download",
+      title,
       description:
-        "In Apple menu → About This Mac, check Chip (Apple Silicon) or Processor (Intel), then choose below.",
+        "Check Apple menu → About This Mac for an Apple chip or Intel processor, then choose the matching download.",
     };
   if (mode.kind === "download")
     return {
       title,
-      description: `Install Substrate for ${installerPlatformNames[mode.platform]}, then sign in with the same account.`,
+      description: "Install Substrate for Windows, then sign in with the same account.",
     };
   if (mode.kind === "browser")
     return {
@@ -179,22 +169,15 @@ function InstallPrimaryAction({
   browserLink: LinkProps;
   secondary?: boolean;
 }) {
-  if (mode.kind === "download" || mode.kind === "choose") {
-    const platforms = mode.kind === "download" ? [mode.platform] : mode.platforms;
-    return platforms.map((platform) => (
-      <Button
-        key={platform}
-        asChild
-        size="lg"
-        variant={secondary || mode.kind === "choose" ? "outline" : "default"}
-      >
+  if (mode.kind === "download")
+    return mode.platforms.map((platform) => (
+      <Button key={platform} asChild size="lg" variant={secondary ? "outline" : "default"}>
         <a href={downloadHref(platform)} rel="noreferrer">
           <Download aria-hidden="true" />
           Download for {installerPlatformNames[platform]}
         </a>
       </Button>
     ));
-  }
   if (mode.kind === "browser")
     return (
       <Button asChild size="lg">
@@ -215,7 +198,7 @@ function InstallSecondaryLinks({
   browserLink: LinkProps;
   hideBrowser: boolean;
 }) {
-  const browser = mode.kind === "download" || mode.kind === "error" || mode.kind === "choose";
+  const browser = mode.kind === "download" || mode.kind === "error";
   return (
     <div className="flex flex-wrap justify-center gap-x-4">
       {others.map((other) => (

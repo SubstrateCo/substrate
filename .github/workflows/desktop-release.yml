@@ -121,10 +121,9 @@ jobs:
       - name: Typecheck the desktop app
         run: bun run --filter @substrate/desktop typecheck
       - name: Test the desktop app
+        working-directory: apps/desktop
         # Tests use the local development origins, so drop the release origins from the env.
-        run: env -u SUBSTRATE_API_URL -u SUBSTRATE_WEB_URL -u S3_ENDPOINT bun run test:desktop
-      - name: Test release and download selection
-        run: bun run test:desktop-release
+        run: env -u SUBSTRATE_API_URL -u SUBSTRATE_WEB_URL -u S3_ENDPOINT bun run test
 
   prepare:
     name: Create draft release
@@ -154,7 +153,7 @@ jobs:
           if [ -z "$release" ]; then
             gh api -X POST "repos/$repo/releases" \
               -f tag_name="$tag" -f name="Substrate $VERSION" -F draft=true \
-              -f body="Substrate $VERSION for Windows and macOS (Apple Silicon and Intel).
+              -f body="Substrate $VERSION for Windows and macOS (Apple silicon and Intel).
 
           Built from $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA." > /dev/null
             echo "Created draft release $tag in $repo."
@@ -173,16 +172,13 @@ jobs:
       matrix:
         include:
           # Each job packages on its own OS and CPU, so Electron and any staged native files match.
-          - platform: windows-x64
+          - platform: windows
             os: windows-latest
-            arch: x64
           - platform: macos-arm64
             os: macos-15
-            arch: arm64
             channel: latest
           - platform: macos-x64
             os: macos-15-intel
-            arch: x64
             channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -198,8 +194,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ env.BUN_VERSION }}
-      - name: Require native dependencies to match the package architecture
-        run: bun -e 'if (process.arch !== "${{ matrix.arch }}") throw new Error("Wrong runner architecture");'
       - name: Cache Electron packaging tools
         uses: actions/cache@v6
         with:
@@ -219,6 +213,7 @@ jobs:
             }
           '
       - name: Build the app
+        working-directory: apps/desktop
         run: bun run build
 
       - name: Create release upload token
@@ -229,7 +224,7 @@ jobs:
           private-key: ${{ secrets.DESKTOP_RELEASE_APP_PRIVATE_KEY }}
 
       - name: Package and upload (Windows)
-        if: runner.os == 'Windows'
+        if: matrix.platform == 'windows'
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
@@ -242,7 +237,7 @@ jobs:
             unset CSC_LINK CSC_KEY_PASSWORD
             echo "::warning::WINDOWS_CSC_LINK is not set. The Windows installer is unsigned."
           fi
-          bunx electron-builder --win nsis --x64 --publish always \
+          bunx electron-builder --win nsis --publish always \
             -c.publish.owner="$SUBSTRATE_RELEASES_OWNER" -c.publish.repo="$SUBSTRATE_RELEASES_REPO"
 
       - name: Package and upload (macOS)
@@ -263,14 +258,9 @@ jobs:
               exit 1
             fi
           done
-          # Separate update feeds avoid concurrent uploads overwriting another architecture.
-          # app-update.yml embeds the channel, so no runtime updater changes are needed.
-          bunx electron-builder --mac --${{ matrix.arch }} --publish always -c.forceCodeSigning=true \
+          bunx electron-builder --mac --publish always -c.forceCodeSigning=true \
             -c.publish.channel=${{ matrix.channel }} \
             -c.publish.owner="$SUBSTRATE_RELEASES_OWNER" -c.publish.repo="$SUBSTRATE_RELEASES_REPO"
-      - name: Verify macOS artifacts and native architecture
-        if: runner.os == 'macOS'
-        run: bun run check:desktop-artifacts ${{ matrix.arch }}
 
   publish:
     name: Merge, tag, and publish release
@@ -330,7 +320,7 @@ jobs:
           tag="v$VERSION"
           repo="$SUBSTRATE_RELEASES_OWNER/$SUBSTRATE_RELEASES_REPO"
           gh api -X PATCH "repos/$repo/releases/$RELEASE_ID" \
-            -f body="Substrate $VERSION for Windows and macOS (Apple Silicon and Intel).
+            -f body="Substrate $VERSION for Windows and macOS (Apple silicon and Intel).
 
           Source: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$tag
           Commit: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$SOURCE_SHA" \

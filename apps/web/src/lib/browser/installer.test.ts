@@ -1,11 +1,4 @@
-import { installerPlatformNames } from "@substrate/contracts/desktop/links";
-
-import {
-  browserInstallerArchitecture,
-  browserInstallerPlatform,
-  chooseInstallers,
-  installMode,
-} from "./installer";
+import { browserInstallerPlatform, chooseInstallers, installMode } from "./installer";
 import { describe, expect, test } from "bun:test";
 
 const agents = {
@@ -23,144 +16,64 @@ const agents = {
 describe("browser installer platform", () => {
   test.each([
     ["windows", agents.windows, 0, "windows"],
-    ["Mac without CPU hints", agents.mac, 0, undefined],
+    ["mac", agents.mac, 0, "mac"],
     ["iPad, which reports a Mac user agent", agents.mac, 5, undefined],
     ["iPhone", agents.iphone, 5, undefined],
     ["linux", agents.linux, 0, undefined],
   ] as const)("detects %s", (_, userAgent, maxTouchPoints, expected) => {
     expect(browserInstallerPlatform({ userAgent, maxTouchPoints })).toBe(expected);
   });
-
-  test.each([
-    ["x86", "64", "x64", "mac-x64"],
-    ["arm", "64", "arm64", "mac"],
-    ["x86", undefined, undefined, undefined],
-    ["x86", "32", undefined, undefined],
-    ["", "", undefined, undefined],
-    ["unknown", "64", undefined, undefined],
-  ] as const)(
-    "selects only a confirmed %s/%s Mac",
-    async (architecture, bitness, expectedArchitecture, expectedPlatform) => {
-      const browser = {
-        userAgent: agents.mac,
-        platform: "MacIntel",
-        maxTouchPoints: 0,
-        userAgentData: {
-          getHighEntropyValues: async () => ({ architecture, bitness }),
-        },
-      };
-      const detected = await browserInstallerArchitecture(browser);
-      expect(detected).toBe(expectedArchitecture);
-      expect(browserInstallerPlatform(browser, detected)).toBe(expectedPlatform);
-    },
-  );
-
-  test("missing or denied CPU hints never turn a MacIntel user agent into an Intel download", async () => {
-    const browser = { userAgent: agents.mac, platform: "MacIntel", maxTouchPoints: 0 };
-    expect(await browserInstallerArchitecture(browser)).toBeUndefined();
-    expect(browserInstallerPlatform(browser)).toBeUndefined();
-    expect(
-      await browserInstallerArchitecture({
-        ...browser,
-        userAgentData: {
-          getHighEntropyValues: async () => {
-            throw new Error("Hints denied");
-          },
-        },
-      }),
-    ).toBeUndefined();
-  });
-
-  test("CPU hints cannot make iPads or other unsupported systems eligible", () => {
-    expect(
-      browserInstallerPlatform({ userAgent: agents.mac, maxTouchPoints: 5 }, "arm64"),
-    ).toBeUndefined();
-    expect(
-      browserInstallerPlatform({ userAgent: agents.linux, maxTouchPoints: 0 }, "x64"),
-    ).toBeUndefined();
-    expect(
-      browserInstallerPlatform({ userAgent: agents.android, maxTouchPoints: 5 }, "arm64"),
-    ).toBeUndefined();
-  });
 });
 
 describe("installer choice", () => {
-  const all = { windows: true, mac: true, "mac-x64": true };
+  const both = { windows: true, mac: true, "mac-x64": false };
 
-  test("offers the confirmed architecture first and always keeps a manual choice", () => {
-    expect(chooseInstallers(all, "mac")).toEqual({
-      primary: "mac",
-      others: ["windows", "mac-x64"],
-    });
-    expect(chooseInstallers(all, "mac-x64")).toEqual({
-      primary: "mac-x64",
-      others: ["windows", "mac"],
-    });
-    expect(chooseInstallers(all, "windows")).toEqual({
-      primary: "windows",
-      others: ["mac", "mac-x64"],
+  test("offers the browser's OS first and the rest second", () => {
+    expect(chooseInstallers(both, "mac")).toEqual({ primary: ["mac"], others: ["windows"] });
+    expect(chooseInstallers(both, "windows")).toEqual({ primary: ["windows"], others: ["mac"] });
+  });
+
+  test("offers both published Mac builds without guessing the CPU", () => {
+    expect(chooseInstallers({ ...both, "mac-x64": true }, "mac")).toEqual({
+      primary: ["mac", "mac-x64"],
+      others: ["windows"],
     });
   });
 
   test("does not offer another OS's installer first when the browser's OS has none", () => {
-    expect(chooseInstallers({ ...all, mac: false }, "mac")).toEqual({
-      primary: undefined,
-      others: ["windows", "mac-x64"],
-    });
-    expect(chooseInstallers({ ...all, "mac-x64": false }, "mac-x64")).toEqual({
-      primary: undefined,
-      others: ["windows", "mac"],
+    expect(chooseInstallers({ ...both, mac: false }, "mac")).toEqual({
+      primary: [],
+      others: ["windows"],
     });
   });
 
   test("keeps other OS downloads secondary when the viewer's platform is unsupported", () => {
-    expect(chooseInstallers(all, undefined)).toEqual({
-      primary: undefined,
-      others: ["windows", "mac", "mac-x64"],
+    expect(chooseInstallers(both, undefined)).toEqual({
+      primary: [],
+      others: ["windows", "mac"],
     });
-    expect(chooseInstallers({ windows: false, mac: true, "mac-x64": false }, undefined)).toEqual({
-      primary: undefined,
+    expect(chooseInstallers({ ...both, windows: false }, undefined)).toEqual({
+      primary: [],
       others: ["mac"],
     });
-    expect(chooseInstallers({ windows: false, mac: false, "mac-x64": false }, undefined)).toEqual({
-      primary: undefined,
+    expect(chooseInstallers({ ...both, windows: false, mac: false }, undefined)).toEqual({
+      primary: [],
       others: [],
     });
-  });
-
-  test("Mac downloads are explicitly labeled even without detection", () => {
-    expect(installerPlatformNames.mac).toBe("macOS (Apple Silicon)");
-    expect(installerPlatformNames["mac-x64"]).toBe("macOS (Intel)");
   });
 });
 
 describe("installMode", () => {
   test("the viewer's installer is primary, and stays primary after a failed refresh", () => {
-    expect(installMode("ready", "mac")).toEqual({ kind: "download", platform: "mac" });
-    expect(installMode("stale", "mac")).toEqual({ kind: "download", platform: "mac" });
-    expect(installMode("ready", "mac-x64")).toEqual({ kind: "download", platform: "mac-x64" });
-  });
-  test("an unknown Mac offers a choice instead of guessing a CPU or claiming macOS is unsupported", () => {
-    const { primary, macChoices, others } = chooseInstallers(
-      { windows: true, mac: true, "mac-x64": true },
-      undefined,
-      true,
-    );
-    expect(others).toEqual(["windows"]);
-    expect(installMode("ready", primary, macChoices)).toEqual({
-      kind: "choose",
-      platforms: ["mac", "mac-x64"],
-    });
-    expect(installMode("stale", primary, ["mac"])).toEqual({ kind: "choose", platforms: ["mac"] });
-    expect(installMode("loading", primary, macChoices)).toEqual({ kind: "loading" });
-    expect(installMode("error", primary, macChoices)).toEqual({ kind: "error" });
+    expect(installMode("ready", ["mac"])).toEqual({ kind: "download", platforms: ["mac"] });
+    expect(installMode("stale", ["mac"])).toEqual({ kind: "download", platforms: ["mac"] });
   });
   test("a checked release without the viewer's installer makes the browser primary", () => {
-    expect(installMode("ready", undefined)).toEqual({ kind: "browser" });
-    expect(installMode("stale", undefined)).toEqual({ kind: "browser" });
+    expect(installMode("ready", [])).toEqual({ kind: "browser" });
+    expect(installMode("stale", [])).toEqual({ kind: "browser" });
   });
   test("a failed first check offers neither the installer nor the browser as primary", () => {
-    expect(installMode("error", undefined)).toEqual({ kind: "error" });
-    expect(installMode("loading", undefined)).toEqual({ kind: "loading" });
+    expect(installMode("error", [])).toEqual({ kind: "error" });
+    expect(installMode("loading", [])).toEqual({ kind: "loading" });
   });
 });

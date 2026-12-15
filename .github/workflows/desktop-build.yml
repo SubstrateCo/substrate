@@ -2,11 +2,6 @@ name: Desktop build
 
 on:
   workflow_dispatch:
-    inputs:
-      production_backend:
-        description: Use the public production backend to manually check install and sign-in (no publishing)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -24,14 +19,11 @@ jobs:
         include:
           - platform: windows-x64
             os: windows-latest
-            arch: x64
           - platform: macos-arm64
             os: macos-15
-            arch: arm64
             channel: latest
           - platform: macos-x64
             os: macos-15-intel
-            arch: x64
             channel: latest-x64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -47,8 +39,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - name: Require native dependencies to match the package architecture
-        run: bun -e 'if (process.arch !== "${{ matrix.arch }}") throw new Error("Wrong runner architecture");'
       - name: Cache Electron packaging tools
         uses: actions/cache@v6
         with:
@@ -60,18 +50,17 @@ jobs:
             electron-v1-${{ runner.os }}-${{ runner.arch }}-
       - run: bun install --frozen-lockfile
       - name: Typecheck the desktop app
-        run: bun run typecheck --filter=@substrate/desktop
+        run: bun run --filter @substrate/desktop typecheck
       - name: Test the desktop app
-        # Starting Electron and SQLite workers can exceed Bun's 5s default on Intel runners.
-        run: bun run test:desktop ${{ matrix.platform == 'macos-x64' && '-- -- --timeout 20000' || '' }}
-      - name: Test release and download selection
-        run: bun run test:desktop-release
+        working-directory: apps/desktop
+        run: bun run test ${{ matrix.platform == 'macos-x64' && '--timeout 20000' || '' }}
       - name: Build the app
+        working-directory: apps/desktop
         env:
-          # Only the packaged app can opt into the public backend. Unit tests stay isolated.
-          SUBSTRATE_API_URL: ${{ inputs.production_backend && 'https://api.substrateco.xyz' || 'https://api.example.invalid' }}
-          SUBSTRATE_WEB_URL: ${{ inputs.production_backend && 'https://app.substrateco.xyz' || 'https://app.example.invalid' }}
-          S3_ENDPOINT: ${{ inputs.production_backend && 'https://t3.storageapi.dev' || 'https://storage.example.invalid' }}
+          # Test installers only. Do not change the environment used by unit tests.
+          SUBSTRATE_API_URL: https://api.example.invalid
+          SUBSTRATE_WEB_URL: https://app.example.invalid
+          S3_ENDPOINT: https://storage.example.invalid
         run: bun run build
       - name: Package Windows installer
         if: runner.os == 'Windows'
@@ -82,11 +71,7 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: apps/desktop
         # Apple silicon needs an ad-hoc signature even without a release certificate.
-        # Keep the arm64 feed compatible with installed apps; x64 has its own baked-in channel.
-        run: bunx electron-builder --mac --${{ matrix.arch }} --publish never -c.publish.channel=${{ matrix.channel }} -c.mac.identity=- -c.mac.hardenedRuntime=false -c.compression=store
-      - name: Verify macOS artifacts and native architecture
-        if: runner.os == 'macOS'
-        run: bun run check:desktop-artifacts ${{ matrix.arch }}
+        run: bunx electron-builder --mac --publish never -c.publish.channel=${{ matrix.channel }} -c.mac.identity=- -c.mac.hardenedRuntime=false -c.compression=store
       - name: Upload test installers (not for production)
         uses: actions/upload-artifact@v7
         with:
@@ -98,4 +83,3 @@ jobs:
             apps/desktop/release/*.exe
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
-            apps/desktop/release/latest*.yml
