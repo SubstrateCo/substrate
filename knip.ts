@@ -1,5 +1,15 @@
 import type { KnipConfig } from "knip";
 
+function productionSources(pattern: string): string[] {
+  return [
+    `${pattern}!`,
+    "!src/**/*.{test,spec,tear,stories}.{js,ts,tsx}!",
+    "!src/**/*.test-helper.{js,ts,tsx}!",
+    "!src/**/{__tests__,__fixtures__,__mocks__,testing,test-support}/**!",
+    "!src/**/*test-support*.{ts,tsx}!",
+  ];
+}
+
 export default {
   workspaces: {
     ".": {
@@ -12,12 +22,17 @@ export default {
       // Bun's custom bundlers and Electron load these outside the import graph.
       entry: [
         "src/**/*.tear.ts",
-        "src/preload.ts",
-        "src/overlay-preload.ts",
-        "src/meeting-preload.ts",
-        "src/harness/worker/harness-worker.ts",
+        "src/main.ts!",
+        "src/preload.ts!",
+        "src/overlay-preload.ts!",
+        "src/meeting-preload.ts!",
+        "src/media-preload.ts!",
+        "src/cache/workspace-cache-worker.ts!",
+        "src/harness/worker/harness-worker.ts!",
+        "scripts/build.ts!",
+        "scripts/packaging/after-pack.mjs!",
       ],
-      project: ["src/**/*.{js,ts}", "scripts/**/*.{js,ts}"],
+      project: [...productionSources("src/**/*.{js,ts}"), "scripts/**/*.{js,ts}"],
       ignoreDependencies: ["sdk"],
     },
     "apps/server": {
@@ -30,7 +45,7 @@ export default {
         "playwright.work-budget.config.ts",
       ],
       project: [
-        "src/**/*.{ts,tsx}",
+        ...productionSources("src/**/*.{ts,tsx}"),
         "scripts/**/*.ts",
         "integration/**/*.ts",
         "sandbox/**/*.ts",
@@ -45,32 +60,42 @@ export default {
         "src/**/*.tear.ts",
         "e2e/test-support/screenshots.ts",
       ],
-      project: ["src/**/*.{ts,tsx,css}", "e2e/**/*.ts", "scripts/**/*.ts", "*.config.ts"],
+      project: [
+        ...productionSources("src/**/*.{ts,tsx,css}"),
+        "e2e/**/*.ts",
+        "scripts/**/*.ts",
+        "*.config.ts",
+      ],
     },
     "apps/admin": {
-      project: ["src/**/*.{ts,tsx,css}", "*.config.ts"],
+      project: [...productionSources("src/**/*.{ts,tsx,css}"), "*.config.ts"],
     },
     // Package entry points come from each package.json exports map.
     "packages/agent-avatars": {
       entry: ["src/**/*.tear.ts"],
-      project: ["src/**/*.{ts,tsx}", "playground/**/*.{ts,tsx}"],
+      project: [
+        ...productionSources("src/**/*.{ts,tsx}"),
+        "!src/motion/characters/contract.ts!",
+        "playground/**/*.{ts,tsx}",
+      ],
+      vite: { config: ["playground/vite.config.ts"] },
     },
     "packages/agent-host": {
       entry: [],
-      project: ["src/**/*.ts"],
+      project: productionSources("src/**/*.ts"),
     },
     "packages/client-storage": {
       entry: ["src/**/*.tear.ts"],
-      project: ["src/**/*.ts", "*.config.ts"],
+      project: [...productionSources("src/**/*.ts"), "*.config.ts"],
       drizzle: { config: ["drizzle.config.ts", "workspace-cache.drizzle.config.ts"] },
     },
     "packages/contracts": {
       entry: [],
-      project: ["src/**/*.{js,ts}"],
+      project: productionSources("src/**/*.{js,ts}"),
     },
     "packages/database": {
-      entry: ["src/**/*.{test,tear}.ts"],
-      project: ["src/**/*.ts", "*.config.ts"],
+      entry: ["src/**/*.{test,tear}.ts", "src/migrate.ts!"],
+      project: [...productionSources("src/**/*.ts"), "*.config.ts"],
       bun: true,
     },
     "tooling/architecture-lint": {
@@ -83,11 +108,17 @@ export default {
     },
     "packages/harness-runtime": {
       entry: [],
-      project: ["src/**/*.ts"],
+      project: productionSources("src/**/*.ts"),
       ignoreDependencies: [
         "@agentclientprotocol/claude-agent-acp",
         "@agentclientprotocol/codex-acp",
       ],
+    },
+    "packages/realtime-client": {
+      project: productionSources("src/**/*.ts"),
+    },
+    "packages/design-tokens": {
+      project: productionSources("src/**/*.ts"),
     },
   },
 } satisfies KnipConfig;

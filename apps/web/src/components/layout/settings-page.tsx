@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/layout/page-header";
 
-export function SettingsContent({ children }: { children?: ReactNode }) {
+function SettingsContent({ children }: { children?: ReactNode }) {
   return (
     <div
       data-slot="settings-content"

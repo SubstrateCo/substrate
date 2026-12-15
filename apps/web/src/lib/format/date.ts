@@ -9,8 +9,6 @@ const units: [string, number][] = [
 ];
 
 const shortDate = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
-const shortMonth = new Intl.DateTimeFormat(locale, { month: "short" });
-export const formatShortMonth = (date: Date) => shortMonth.format(date);
 const shortDateWithYear = new Intl.DateTimeFormat(locale, {
   month: "short",
   day: "numeric",
