@@ -1,4 +1,4 @@
-import type { CompatibilityPolicy } from "@substrate/contracts/compatibility";
+import { apiProtocol, type CompatibilityPolicy } from "@substrate/contracts/compatibility";
 
 import {
   createMemoryHistory,
@@ -11,7 +11,7 @@ import { createCompatibilityController } from "./controller";
 import { createCompatibilityLoader } from "./route";
 import { expect, mock, test } from "bun:test";
 
-const supported = { supportedProtocols: [1] };
+const supported = { supportedProtocols: [apiProtocol] };
 
 function fixture(fetcher: () => Promise<Response>) {
   const controller = createCompatibilityController(
@@ -53,7 +53,7 @@ test.each(["incompatible", "offline"])(
     const f = fixture(async () => {
       if (recovering) return Response.json(supported);
       if (failure === "offline") throw new Error("offline");
-      return Response.json({ supportedProtocols: [2] });
+      return Response.json({ supportedProtocols: [apiProtocol + 1] });
     });
     await f.router.load();
     expect(f.loadData).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ test.each(["incompatible", "offline"])(
 test("a runtime block does not turn an open route into a startup error during revalidation", async () => {
   const f = fixture(async () => Response.json(supported));
   await f.router.load();
-  f.controller.block({ supportedProtocols: [2] });
+  f.controller.block({ supportedProtocols: [apiProtocol + 1] });
   await f.router.invalidate();
   expect(f.controller.getSnapshot().status).toBe("incompatible");
   expect(f.router.state.matches.every((match) => match.status === "success")).toBe(true);

@@ -286,11 +286,6 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       fire(tx, identity, turn, now, "run", {
         startedAt: now,
         usage: null,
-        reportSent:
-          turn.attempt === 1 &&
-          inputs.some(({ source }) => source === "routine" || source === "subscription_event")
-            ? false
-            : undefined,
         leaseExpiresAt: leaseUntil(now),
       });
     const collaborationCharge =

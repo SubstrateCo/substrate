@@ -162,15 +162,31 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   }));
 });
 
-/** The responsible agent, and its owner's DM when its owner made the change. */
+/** The responsible agent and its private destination, with verified delegation when needed. */
 export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
   db: DatabaseExecutor,
   trigger: RecordTrigger,
 ): Effect.fn.Return<Extract<AdmissionInput, { type: "record" }>[], WorkFailure> {
   const { changedBy, responsible: agent } = trigger;
   const byOwner = changedBy.kind === "human" && changedBy.userId === agent.ownerUserId;
-  let conversationId = byOwner ? yield* ownerDirectMessageEffect(db, agent) : null;
-  if (byOwner && !conversationId && trigger.entity.type === "task") {
+  const now = changedBy.kind === "agent" ? new Date(yield* Clock.currentTimeMillis) : null;
+  const delegation =
+    changedBy.kind === "agent" &&
+    changedBy.actorEntityId !== agent.actorId &&
+    trigger.entity.type === "task"
+      ? yield* step(() =>
+          delegationOrigin(
+            db,
+            trigger.organizationId,
+            changedBy.actorEntityId,
+            trigger.originTurnId,
+            now!,
+          ),
+        )
+      : null;
+  const authorized = byOwner || delegation?.ownerUserId === agent.ownerUserId;
+  let conversationId = authorized ? yield* ownerDirectMessageEffect(db, agent) : null;
+  if (authorized && !conversationId && trigger.entity.type === "task") {
     const dm = yield* step(() =>
       createMessagingService(db, {
         userId: agent.ownerUserId,
@@ -180,7 +196,7 @@ export const recordInputsEffect = Effect.fn("recordInputsEffect")(function* (
     conversationId = dm.id;
   }
   const place = conversationId ? { conversationId, threadId: null } : null;
-  return [{ type: "record", trigger, facts: { agent, place } }];
+  return [{ type: "record", trigger, facts: { agent, place, delegation } }];
 });
 
 /**

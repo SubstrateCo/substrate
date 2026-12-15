@@ -2,7 +2,7 @@ import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 import type { McpOutput, ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentSubscriptions, userAgents } from "../../../schema";
+import { agentSubscriptions, storedFiles, userAgents } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
 import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { executeAgentTool, unexpectedFileReader } from "../../../testing/agent-work/tool-execution";
@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("a weekly DM review can maintain watches and send one private digest with proactive assistance off", async () => {
+test("a weekly review can ask its owner a question without gaining broader tools", async () => {
   const x = await subscriptionFixture(f);
   const watch = await x.subscribe({
     scope: "record",
@@ -59,9 +59,31 @@ test("a weekly DM review can maintain watches and send one private digest with p
   const sent = await call("reply", digest);
   expect(sent.result).toMatchObject({ output: { conversationId: x.dm.id } });
   expect((await call("reply", digest)).result).toEqual(sent.result);
-  expect(
-    await rejection(call("reply", { ...digest, requestId: crypto.randomUUID() })),
-  ).toBeInstanceOf(ValidationError);
+  const fileId = crypto.randomUUID();
+  await f.db.insert(storedFiles).values({
+    id: fileId,
+    organizationId: f.orgA,
+    uploadedByActorEntityId: x.agent.actorId,
+    purpose: "file",
+    filename: "watch-evidence.txt",
+    contentType: "text/plain",
+    size: 6,
+    objectKey: crypto.randomUUID(),
+    sha256: "a".repeat(64),
+  });
+  const question = await call("reply", {
+    requestId: crypto.randomUUID(),
+    body: "Should I keep this watch?",
+    ask: { question: "Keep watching?", options: [{ label: "Keep" }, { label: "Remove" }] },
+    attachments: [{ type: "uploaded_file", fileId }],
+  });
+  expect(question.result).toMatchObject({
+    output: {
+      conversationId: x.dm.id,
+      questionId: expect.any(String),
+      attachments: [{ filename: "watch-evidence.txt" }],
+    },
+  });
 });
 
 async function subscriber() {
@@ -241,6 +263,62 @@ test("update_subscription changes only the supplied fields", async () => {
   expect(await update({ paused: true })).toMatchObject({ paused: true, pauseReason: "agent" });
 });
 
+test("an agent can apply an owner's requested standing-watch changes", async () => {
+  const x = await subscriber();
+  const created = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  await f.db
+    .update(agentSubscriptions)
+    .set({ standing: true })
+    .where(eq(agentSubscriptions.id, created.subscriptionId));
+  const update = (changes: WorkspaceApiRequest["input"]) =>
+    x.call(
+      "update_subscription",
+      { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, ...changes },
+      x.main,
+    );
+  expect(await update({ events: ["content"], changedFields: ["title"] })).toMatchObject({
+    events: ["content"],
+    changedFields: ["title"],
+  });
+  expect(await update({ paused: true })).toMatchObject({ paused: true, pauseReason: "agent" });
+  expect(await update({ instructions: "Report only new risks." })).toMatchObject({
+    instructions: "Report only new risks.",
+  });
+});
+
+test("an agent can safely edit an owner-paused watch without resuming or removing it", async () => {
+  const x = await subscriber();
+  const created = await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  await f.db
+    .update(agentSubscriptions)
+    .set({ status: "paused", pauseReason: "owner", pausedAt: new Date() })
+    .where(eq(agentSubscriptions.id, created.subscriptionId));
+  const update = (changes: WorkspaceApiRequest["input"]) =>
+    x.call(
+      "update_subscription",
+      { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId, ...changes },
+      x.main,
+    );
+  expect(await update({ events: ["progress"] })).toMatchObject({
+    events: ["progress"],
+    paused: true,
+    pauseReason: "owner",
+  });
+  expect(await rejection(update({ paused: false }))).toBeInstanceOf(ValidationError);
+  expect(
+    await rejection(
+      x.call(
+        "unsubscribe",
+        { requestId: crypto.randomUUID(), subscriptionId: created.subscriptionId },
+        x.main,
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await x.call("list_subscriptions", {}, x.main)).items).toMatchObject([
+    { subscriptionId: created.subscriptionId, paused: true, pauseReason: "owner" },
+  ]);
+});
+
 test("an agent manages only its own subscriptions, and unsubscribing deletes one", async () => {
   const x = await subscriber();
   const own = await x.subscribe({ scope: "record", recordId: x.task.entityId });
@@ -322,7 +400,7 @@ test("a subscription created from a DM replies in its explicit destination threa
   expect(created).toMatchObject({ destination });
   await f.db
     .update(agentSubscriptions)
-    .set({ standing: true, allowReport: true })
+    .set({ standing: true })
     .where(eq(agentSubscriptions.id, created.subscriptionId));
   await x.host.finish(x.main.turnId, {
     attempt: 1,
@@ -339,14 +417,17 @@ test("a subscription created from a DM replies in its explicit destination threa
   const [claimed] = await x.claim({}, new Date(Date.now() + 10 * 60_000));
   await x.host.start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
   expect(
-    await rejection(
-      x.call(
-        "reply",
-        { requestId: crypto.randomUUID(), body: "Shared report", to: { conversationId: x.dm.id } },
-        { turnId: claimed!.turn.id, attempt: 1 },
-      ),
+    await x.call(
+      "reply",
+      {
+        requestId: crypto.randomUUID(),
+        body: "Shared report",
+        to: { conversationId: x.dm.id },
+        topLevel: true,
+      },
+      { turnId: claimed!.turn.id, attempt: 1 },
     ),
-  ).toBeInstanceOf(ValidationError);
+  ).toMatchObject({ conversationId: x.dm.id });
   await f.db
     .update(userAgents)
     .set({ proactiveEnabled: false })

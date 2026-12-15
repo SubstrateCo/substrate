@@ -54,3 +54,19 @@ test("attachment approval requires a real agent upload and the original audience
     { entityId: x.task.entityId, fileId: x.fileId },
   ]);
 });
+
+test("a background turn can attach an agent upload and a retry attaches it only once", async () => {
+  const x = await fixture();
+  const turn = dmTurn(x.dm.id, "unattended");
+  const input = {
+    requestId: crypto.randomUUID(),
+    recordId: x.task.entityId,
+    file: { type: "uploaded_file", fileId: x.fileId },
+  };
+  const attached = await x.call("attach_file", input, turn);
+  expect(attached).toMatchObject({ filename: "checks.csv", changed: true });
+  expect(await x.call("attach_file", input, turn)).toEqual(attached);
+  expect(await f.db.select().from(entityAttachments)).toMatchObject([
+    { entityId: x.task.entityId, fileId: x.fileId },
+  ]);
+});

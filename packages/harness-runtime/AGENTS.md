@@ -9,6 +9,6 @@
 - Set adapter capability flags only from evidence in the installed SDK or protocol types, and cite it in a `file:line` comment beside the flags. Leave anything unproven false.
 - Adapters emit only canonical `HarnessEvent`s. Keep raw native payloads inside the adapter. Native output outside one of our turns carries a null `turnId`.
 - Deliver the managed policy prefix through each adapter's own channel, and keep it byte-stable within an epoch.
-- Unattended turns run with the no-ask profile: every native permission or question is denied.
+- Native permissions and questions use the same host request path in interactive and unattended turns. Reject requests outside a live turn.
 - A turn command's context is opaque to the runtime. The tool provider validates it with `bind` for the turn; the runtime binds the result to the session's MCP endpoint for the duration of one turn and passes it back unchanged on each call. Reject MCP calls outside a live turn.
 - An interrupt must always end in a terminal event or `session.closed`. When the worker exits, main emits `session.closed` for every open session.

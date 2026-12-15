@@ -78,10 +78,9 @@ const replyResult = z.object({
 export const messagingTools = {
   create_channel: {
     agentOnly: true,
-    liveTurnOnly: true,
     title: "Create channel",
     description:
-      "Create an empty channel on request (interactive only). First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
+      "Create an empty channel on request. First search type conversation, match name. Your owner owns and joins it. Public by default; private restricts reading to members. Add named workspace humans via memberActorIds from list_assignees. Mention @[channel:<conversationId>]. Only if asked, post with reply, to.conversationId and topLevel.",
     readOnly: false,
     idempotent: true,
     input: z.strictObject({
@@ -294,7 +293,6 @@ export const messagingTools = {
   },
   move_messages: {
     agentOnly: true,
-    approval: "owner",
     targets: [
       { field: "messageIds[]", access: "message" },
       { field: "threadId", access: "message" },
@@ -302,7 +300,7 @@ export const messagingTools = {
     ],
     title: "Move messages",
     description:
-      'Move messages or whole threads with owner approval, within this workspace only. Use "top_level" and conversationId for a channel, DM or group; omit conversationId to stay in place. Use "thread" and its root threadId to move into an existing thread, or "new_thread" (earliest selected starts it). Selected roots take all their replies; select a reply alone to move just it. Ordinary threads can merge, but roots anchoring agent work or a fixed record discussion must stay roots: move them whole instead. Neither end may be shared with a partner. Moves keep IDs, authors, times, reactions and files, grant no membership and use the destination audience. Never repost as a substitute.',
+      'Move authorized messages or whole threads within this workspace, including any audience change. Use "top_level" and conversationId for a channel, DM or group; omit conversationId to stay in place. Use "thread" and its root threadId to move into an existing thread, or "new_thread" (earliest selected starts it). Selected roots take all their replies; select a reply alone to move just it. Ordinary threads can merge, but roots anchoring agent work or a fixed record discussion must stay roots: move them whole instead. Neither end may be shared with a partner. Moves keep IDs, authors, times, reactions and files, grant no membership and use the destination audience. Never repost as a substitute.',
     readOnly: false,
     idempotent: true,
     input: z
@@ -380,7 +378,7 @@ export const messagingTools = {
     ],
     title: "Reply",
     description:
-      "Answer watched requests and follow-ups once with to.conversationId and to.threadId (triggering root). Omit to and topLevel for ordinary answers, assignments and background reports. One owner question: set ask, then stop. New topic: set topLevel. Elsewhere use to.conversationId or to.recordId plus to.threadId (root) or topLevel. Fixed channel discussions require to.recordId alone; channel audience applies. Record posts need comment access. Separate discussions reach all record readers; cite the source thread as @[thread:<root id>]. Attach files only in interactive turns on explicit request for this audience: all readers can open them.",
+      "Answer watched requests and follow-ups once with to.conversationId and to.threadId (triggering root). Omit to and topLevel for ordinary answers, assignments and background reports. One owner question: set ask, then stop. New topic: set topLevel. Elsewhere use to.conversationId or to.recordId plus to.threadId (root) or topLevel. Fixed channel discussions require to.recordId alone; channel audience applies. Record posts need comment access. Separate discussions reach all record readers; cite the source thread as @[thread:<root id>]. Attach files on explicit request for this audience: all readers can open them.",
     readOnly: false,
     idempotent: true,
     input: z

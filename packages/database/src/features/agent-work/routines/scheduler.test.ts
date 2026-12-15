@@ -97,6 +97,10 @@ test("missed ticks collapse into the latest, which supersedes the tick no turn t
 
 test("unapproved, paused, and disabled agents' routines do not fire", async () => {
   const unapproved = await scheduled({}, "agent");
+  await f.db
+    .update(agentRoutines)
+    .set({ approvedRevision: null })
+    .where(eq(agentRoutines.id, unapproved.routine.id));
   expect(await unapproved.fire(at("2026-03-07T21:00:05Z"))).toBe(0);
   await f.db
     .update(agentRoutines)

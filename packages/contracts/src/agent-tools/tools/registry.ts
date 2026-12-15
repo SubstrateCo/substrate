@@ -73,10 +73,7 @@ export function toolCallPolicy(
   caller: "agent" | "interface",
 ): "allow" | "approval" | "deny" {
   const tool: ToolDefinition & { scope: ToolScope } = mcpTools[name];
-  if (
-    caller === "interface" &&
-    (tool.scope !== "server" || tool.agentOnly || tool.ownWork || tool.liveTurnOnly)
-  )
+  if (caller === "interface" && (tool.scope !== "server" || tool.agentOnly || tool.ownWork))
     return "deny";
   if (!tool.ownWork && tool.approval === "owner") return caller === "agent" ? "approval" : "deny";
   return "allow";

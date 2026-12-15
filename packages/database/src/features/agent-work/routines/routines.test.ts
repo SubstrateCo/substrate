@@ -2,7 +2,13 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { commit } from "../../../core/effects";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentSessions, desktopDevices, userAgents, messagingMessages } from "../../../schema";
+import {
+  agentRoutines,
+  agentSessions,
+  desktopDevices,
+  userAgents,
+  messagingMessages,
+} from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
@@ -56,65 +62,51 @@ test("the owner's routine is approved as saved and posts to the owner's DM with 
   expect(await x.repository.listRoutines(x.agent.agentId)).toEqual([result]);
 });
 
-for (const permission of ["approved", "ask", "revoked"]) {
-  test(`scheduled reports with proactive assistance off: ${permission}`, async () => {
-    const allowReport = permission === "approved";
+for (const edited of [false, true]) {
+  test(`scheduled reports need no extra approval with proactive assistance off, edited: ${edited}`, async () => {
     const x = await routines();
     await f.db
       .update(userAgents)
       .set({ proactiveEnabled: false })
       .where(eq(userAgents.id, x.agent.agentId));
-    const { result } = await x.repository.createRoutine(x.agent.agentId, { ...daily, allowReport });
+    const created = await x.repository.createRoutine(x.agent.agentId, daily);
+    const { result } = edited
+      ? await x.repository.updateRoutine(created.result.id, { prompt: "Summarize the queue." })
+      : created;
     const due = new Date(Date.parse(result.nextFireAt!) + 1000);
     await x.run((tx) => fireDueRoutines(tx, due));
     const [claim] = await x.claim({}, due);
     const turnId = claim!.turn.id;
     await x.run((tx) => startTurn(tx, x.identity, turnId, { attempt: 1, droppedItemIds: [] }, due));
-    const send = (requestId: string, topLevel = false) =>
+    const send = (requestId: string) =>
       executeAgentTool(
         f.db,
         { ...x.agentIdentity, installationId: x.agent.identity.installationId },
         "reply",
-        { requestId, body: "Daily digest", topLevel },
+        { requestId, body: "Daily digest" },
         { turnId, attempt: 1 },
       );
-    expect(await rejection(send(crypto.randomUUID(), true))).toBeInstanceOf(ValidationError);
     const id = crypto.randomUUID();
     const first = await send(id);
     expect((await send(id)).result).toEqual(first.result);
-    if (allowReport) {
-      expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(ValidationError);
-    }
+    expect(first.result).toHaveProperty("output");
+    expect((await send(crypto.randomUUID())).result).toHaveProperty("output");
     const posts = await f.db
       .select()
       .from(messagingMessages)
       .where(eq(messagingMessages.originTurnId, turnId));
-    expect(posts.map((row) => row.conversationId)).toEqual(allowReport ? [x.dm.id] : []);
-    if (!allowReport) {
-      if (!("pending" in first.result)) throw new Error("Missing send proposal");
-      if (permission === "revoked") {
-        await x.repository.updateRoutine(result.id, { prompt: "Check only the queue." });
-        expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
-      }
-      const approval = await x.repository.approveProposal(first.result.pending.requestId);
-      expect(approval.result.outcome.status).toBe(permission === "revoked" ? "failed" : "executed");
-      const sent = await f.db
-        .select()
-        .from(messagingMessages)
-        .where(eq(messagingMessages.originTurnId, turnId));
-      expect(sent.map((row) => [row.body, row.conversationId])).toEqual(
-        permission === "revoked" ? [] : [["Daily digest", x.dm.id]],
-      );
-    }
+    expect(posts.map((row) => row.conversationId)).toEqual([x.dm.id, x.dm.id]);
+    expect(posts.map((row) => row.threadId)).toEqual([null, posts[0]!.id]);
+    await x.repository.updateRoutine(result.id, { prompt: "Check only the queue." });
+    expect(await rejection(send(crypto.randomUUID()))).toBeInstanceOf(AccessDeniedError);
   });
 }
 
 for (const sent of [true, false])
-  test(`a delayed timer cannot publish after a newer run (previous report sent: ${sent})`, async () => {
+  test(`a delayed timer can reply while its routine remains live (previous report sent: ${sent})`, async () => {
     const x = await routines();
     const { result } = await x.repository.createRoutine(x.agent.agentId, {
       ...daily,
-      allowReport: true,
     });
     const start = async (now: Date) => {
       const [claim] = await x.claim({}, now);
@@ -171,15 +163,19 @@ for (const sent of [true, false])
     const subsequent = await start(next);
     await finish(subsequent, next);
     const wake = await start(at);
-    expect(await rejection(send(wake))).toBeInstanceOf(ValidationError);
-    expect((await x.turnRow(subsequent)).reportSent).toBe(false);
+    expect((await send(wake)).result).toHaveProperty("output");
+    expect(
+      await f.db
+        .select({ body: messagingMessages.body, conversationId: messagingMessages.conversationId })
+        .from(messagingMessages)
+        .where(eq(messagingMessages.originTurnId, wake)),
+    ).toEqual([{ body: "Daily digest", conversationId: x.dm.id }]);
   });
 
-test("a routine the agent creates or revises waits for the owner; pausing keeps the approval", async () => {
+test("authorized routine creation and revision need no second approval; agents resume their own pauses", async () => {
   const x = await routines();
   const created = await x.agentCreate();
-  expect(created.approvedRevision).toBeNull();
-  await x.repository.approveRoutine(created.id, 1);
+  expect(created.approvedRevision).toBe(1);
   const paused = await x.run(async (tx) =>
     updateRoutine(tx, await x.row(created.id), { enabled: false }, "agent"),
   );
@@ -187,7 +183,9 @@ test("a routine the agent creates or revises waits for the owner; pausing keeps 
   const revised = await x.run(async (tx) =>
     updateRoutine(tx, await x.row(created.id), { prompt: "Summarize the week." }, "agent"),
   );
-  expect(revised).toMatchObject({ revision: 2, approvedRevision: 1 });
+  expect(revised).toMatchObject({ revision: 2, approvedRevision: 2 });
+  const resumed = await x.run((tx) => updateRoutine(tx, revised, { enabled: true }, "agent"));
+  expect(resumed).toMatchObject({ enabled: true, pauseReason: null, pausedAt: null });
   const { result } = await x.repository.updateRoutine(created.id, { cron: "0 10 * * *" });
   expect(result).toMatchObject({ revision: 3, approvedRevision: 3 });
 });
@@ -195,6 +193,10 @@ test("a routine the agent creates or revises waits for the owner; pausing keeps 
 test("pausing an unapproved routine neither approves it nor lets the agent restart it", async () => {
   const x = await routines();
   const created = await x.agentCreate();
+  await f.db
+    .update(agentRoutines)
+    .set({ approvedRevision: null })
+    .where(eq(agentRoutines.id, created.id));
   const { result } = await x.repository.updateRoutine(created.id, { enabled: false });
   expect(result.approvedRevision).toBeNull();
   const paused = await x.row(created.id);
@@ -418,7 +420,7 @@ test("run limits count starts, not scheduling or claims, and survive edits and p
   expect(await x.run((tx) => fireDueRoutines(tx, new Date(due.getTime() + 60_000)))).toBe(0);
 });
 
-test("changing a routine's limits requires a new approval", async () => {
+test("authorized routine limit changes take effect without reapproval", async () => {
   const x = await routines();
   const created = await x.agentCreate();
   await x.repository.approveRoutine(created.id, 1);
@@ -433,7 +435,7 @@ test("changing a routine's limits requires a new approval", async () => {
       "agent",
     ),
   );
-  expect(updated).toMatchObject({ revision: 2, approvedRevision: 1, maxRuns: 5 });
+  expect(updated).toMatchObject({ revision: 2, approvedRevision: 2, maxRuns: 5 });
 });
 
 test("routine limits reject past deadlines and invalid run counts", async () => {
@@ -485,7 +487,6 @@ test("a newer tick supersedes an unstarted claim without spending a run or devic
     ...daily,
     cron: "* * * * *",
     maxRuns: 1,
-    allowReport: true,
   });
   const first = new Date(result.nextFireAt!);
   const second = new Date(+first + 60_000);

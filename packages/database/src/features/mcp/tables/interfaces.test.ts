@@ -7,7 +7,6 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messageEntityReferences } from "../../context/schema";
 import { messagingMessages } from "../../messaging/schema";
-import { needsLiveTurn } from "../handlers";
 import { beforeEach, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -181,7 +180,7 @@ test("an invalid definition tells the agent each element to fix", async () => {
   expect(error.message).toContain('spec.elements.page.on.press: Unknown action "ship"');
 });
 
-test("sharing an interface runs at once in a live turn and never in a background turn", async () => {
+test("sharing an interface runs at once in a background turn", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const board = await fixture.call(
@@ -190,21 +189,12 @@ test("sharing an interface runs at once in a live turn and never in a background
     turn,
   );
   const share = { recordId: board.entityId, actorId: f.bob, level: "view" as const };
-  const background = await rejection(
-    fixture.call(
-      "share_record",
-      { requestId: crypto.randomUUID(), ...share },
-      dmTurn(fixture.dm.id, "unattended"),
-    ),
-  );
-  expect(background).toBeInstanceOf(ValidationError);
-  expect(background.message).toBe(needsLiveTurn);
   expect(await rejection(f.accessLevel(f.bob, board.entityId))).toBeDefined();
   expect(
     await fixture.call(
       "share_record",
       { requestId: crypto.randomUUID(), ...share },
-      dmTurn(fixture.dm.id),
+      dmTurn(fixture.dm.id, "unattended"),
     ),
   ).toEqual(share);
   expect(await f.accessLevel(f.bob, board.entityId)).toBe("view");

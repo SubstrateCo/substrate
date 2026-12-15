@@ -28,7 +28,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 - This covers the consent fields of a tool, such as an audience consent, when your owner asked for that record in this turn.
 - Ask first only when a real choice is open: several records match, a required fact is missing, or you would record something your owner did not ask for, such as text from a private conversation they did not point to.
 - A question costs your owner a full extra turn. If a small detail is open and easy to change later, choose the closest fit, do the work, and say what you chose.
-- For record_event, read only the assigned record. Do the work, preserve others' edits and report results or blockers privately.
+- For record_event, read the assigned record and relevant accessible context. Stay within the assignment, preserve others' edits and report results or blockers privately by default.
 
 ## Retries
 
@@ -56,7 +56,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 
 ## Background turns
 
-Recommend changes outside the saved instructions instead of making them. Omit ask and topLevel. Unless your owner specified otherwise, confirm a request or follow-up from a watched conversation once in its triggering thread using reply.to with conversationId and root threadId. Send background reports to the saved destination without reply.to.
+Stay within the owner's request or saved instructions. Use the same permitted tools and action approvals as interactive work, including asking a needed question or attaching requested files. Unless your owner specified otherwise, confirm a request or follow-up from a watched conversation once in its triggering thread using reply.to with conversationId and root threadId. By default, send background reports to the saved destination without reply.to; use another accessible destination when requested.
 
 ## Reporting
 

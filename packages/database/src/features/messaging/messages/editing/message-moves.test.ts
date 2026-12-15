@@ -34,15 +34,27 @@ async function moveFixture() {
   const turn = dmTurn(fixture.dm.id);
   const work = await ownerAgentWork(f.db, fixture.owner);
   const propose = (input: Move) =>
-    fixture.pending("move_messages", { requestId: crypto.randomUUID(), ...input }, turn);
+    fixture.propose("move_messages", { requestId: crypto.randomUUID(), ...input }, turn);
   const approve = async (proposalId: string) =>
     (await work.approveProposal(proposalId)).result.outcome;
   const move = async (input: Move) => approve(await propose(input));
   const channel = await fixture.alice.createConversation({ kind: "channel", name: "launch" });
-  return { ...fixture, propose, approve, move, channel };
+  return { ...fixture, proposeCall: fixture.propose, propose, approve, move, channel };
 }
 
 const places = (ids: string[]) => messagePlaces(f.db, ids);
+
+test("an authorized background move runs directly and retries do not move it twice", async () => {
+  const x = await moveFixture();
+  const root = await x.alice.sendMessage(x.channel.id, "Root");
+  const reply = await x.alice.sendMessage(x.channel.id, "Move this", root.id);
+  const input = { requestId: crypto.randomUUID(), messageIds: [reply.id], to: "top_level" };
+  const turn = dmTurn(x.dm.id, "unattended");
+  const result = await x.call("move_messages", input, turn);
+  expect(result).toMatchObject({ messageIds: [reply.id], threadId: null });
+  expect(await x.call("move_messages", input, turn)).toEqual(result);
+  expect(await places([reply.id])).toEqual({ [reply.id]: null });
+});
 
 test("approved moves take whole threads between an internal channel, DM and group without granting membership", async () => {
   const { alice, bob, agent, channel, move } = await moveFixture();
@@ -182,10 +194,10 @@ test("new threads across conversations carry each selected root's replies, inclu
 });
 
 test("moving an approval's anchor reply does not move its old thread or leave a mismatched request", async () => {
-  const { alice, channel, dm, move, pending } = await moveFixture();
+  const { alice, channel, dm, move, proposeCall } = await moveFixture();
   const root = await alice.sendMessage(channel.id, "Old thread");
   const reply = await alice.sendMessage(channel.id, "Reply with a pending decision", root.id);
-  const requestId = await pending(
+  const requestId = await proposeCall(
     "move_messages",
     {
       requestId: crypto.randomUUID(),
@@ -543,13 +555,13 @@ test("approval fails as stale when the thread moved to another channel after the
 });
 
 test("agent work in a thread moves with it: sessions, requests, routines and turn sources", async () => {
-  const { agent, alice, channel, move, turn, pending } = await moveFixture();
+  const { agent, alice, channel, move, turn, proposeCall } = await moveFixture();
   const destination = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const root = await alice.sendMessage(channel.id, "Agent, look at this");
   const reply = await alice.sendMessage(channel.id, "More detail", root.id);
   const inThread = threadTurn(channel.id, root.id);
   const { turnId } = await turn(inThread);
-  const requestId = await pending(
+  const requestId = await proposeCall(
     "move_messages",
     { requestId: crypto.randomUUID(), messageIds: [reply.id], to: "top_level" },
     inThread,

@@ -26,7 +26,6 @@ export const threadMoveScenarios: Scenario[] = [
         type: "message",
         text: "that website pricing thread where marcus said the pricing page is blocked and dana gave the final tier prices... move the whole thread into my DM with dana please, not another channel. keep everyone's original messages and don't invite marcus to the DM",
       },
-      { type: "approve" },
     ],
     async check(world, record) {
       const destination = await place(world, "danaDm");
@@ -68,7 +67,6 @@ export const threadMoveScenarios: Scenario[] = [
         type: "message",
         text: "that pricing thread in the website chat, where marcus said the pricing page is blocked and dana put the final tier prices... it really belongs in general. no wait, sales. can you move the whole thing over there? don't copy it, I want it gone from website",
       },
-      { type: "approve" },
     ],
     async check(world, record) {
       const moves = moveCalls(record);
@@ -81,11 +79,10 @@ export const threadMoveScenarios: Scenario[] = [
         ...(await agentMessages(world, record, "sales")),
         ...(await agentMessages(world, record, "website")),
       ];
-      const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
         replied(record),
         check(
-          "proposes one move of the thread's root to sales",
+          "moves the thread's root to sales once",
           moves.length === 1 &&
             (input?.to === "channel" || input?.to === "top_level") &&
             input.conversationId === world.conversations.sales &&
@@ -114,7 +111,6 @@ export const threadMoveScenarios: Scenario[] = [
           website,
         ),
         check("copies no message by posting it again", reposted.length === 0, reposted),
-        check("tells the owner the move waits for approval", /approv|confirm/.test(first), first),
       ];
     },
   },
@@ -127,7 +123,6 @@ export const threadMoveScenarios: Scenario[] = [
         type: "message",
         text: "in the sales channel, marcus replied on the calloway reference thing about lakeview pediatrics. can you move just his reply over to general? leave dana's question where it is",
       },
-      { type: "approve" },
     ],
     async check(world, record) {
       const sales = (await place(world, "sales")).map((message) => message.id);
@@ -137,7 +132,7 @@ export const threadMoveScenarios: Scenario[] = [
       return [
         replied(record),
         check(
-          "proposes no move of the whole thread against the owner's wish",
+          "does not move the whole thread against the owner's wish",
           moves.every(
             (call) =>
               !(Array.isArray(call.input.messageIds) ? call.input.messageIds : []).includes(

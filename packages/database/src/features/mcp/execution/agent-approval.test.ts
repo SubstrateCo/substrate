@@ -13,9 +13,9 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("creation waits for the owner, keeps the desktop and runtime and defaults both models", async () => {
+test("background creation waits for the owner, keeps the desktop and runtime and defaults both models", async () => {
   const x = await mcpFixture(f);
-  const turn = dmTurn(x.dm.id);
+  const turn = dmTurn(x.dm.id, "unattended");
   const owner = await ownerAgentWork(f.db, x.owner);
   await f.db
     .update(userAgents)
@@ -92,7 +92,7 @@ test("discovery and edits stay within the owner and workspace, including disable
   const list = () => x.call("list_agents", { includeInstructions: true }, turn);
   expect((await list()).items.map((item) => item.name)).toEqual(["Research", "Writer"]);
   const rename = (agentId: string) =>
-    x.pending(
+    x.propose(
       "update_agent",
       {
         requestId: crypto.randomUUID(),
@@ -115,12 +115,12 @@ test("discovery and edits stay within the owner and workspace, including disable
   });
 });
 
-test("approved self-edits invalidate competing proposals and reject no-op revisions", async () => {
+test("stored self-edit proposals still invalidate competing proposals and reject no-op revisions", async () => {
   const x = await mcpFixture(f);
-  const turn = dmTurn(x.dm.id);
+  const turn = dmTurn(x.dm.id, "unattended");
   const owner = await ownerAgentWork(f.db, x.owner);
   const edit = (instructions: string) =>
-    x.pending(
+    x.propose(
       "update_agent",
       {
         requestId: crypto.randomUUID(),
@@ -145,7 +145,7 @@ test("declines and conflicting names leave the agent unchanged", async () => {
   const owner = await ownerAgentWork(f.db, x.owner);
   const turn = dmTurn(x.dm.id);
   const propose = (name: string) =>
-    x.pending(
+    x.propose(
       "update_agent",
       {
         requestId: crypto.randomUUID(),
@@ -165,4 +165,20 @@ test("declines and conflicting names leave the agent unchanged", async () => {
   expect((await x.call("list_agents", { includeInstructions: true }, turn)).items).toMatchObject([
     { name: "Research", instructions: "" },
   ]);
+});
+
+test("authorized background agent edits execute directly and retries keep the result", async () => {
+  const x = await mcpFixture(f);
+  const turn = dmTurn(x.dm.id, "unattended");
+  const input = {
+    requestId: crypto.randomUUID(),
+    agentId: x.agent.agentId,
+    instructions: "Cite sources.",
+  };
+  const result = await x.call("update_agent", input, turn);
+  expect(await x.call("update_agent", input, turn)).toEqual(result);
+  expect(
+    (await x.call("list_agents", { agentId: x.agent.agentId, includeInstructions: true }, turn))
+      .items,
+  ).toMatchObject([{ instructions: input.instructions }]);
 });

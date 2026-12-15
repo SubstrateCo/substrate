@@ -18,7 +18,6 @@ export interface TurnSpec {
   handoff?: boolean;
   installationId?: string;
   leaseDeviceId?: string;
-  approvedReport?: boolean;
 }
 
 export const dmTurn = (conversationId: string, kind: TurnKind = "interactive"): TurnSpec => ({
@@ -79,7 +78,7 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
         .set({ sourceRevision: source.revision })
         .where(eq(agentSessions.id, session.id));
   }
-  if (spec.approvedReport && spec.destination) {
+  if (kind === "routine" && spec.destination) {
     await db
       .insert(agentRoutines)
       .values({
@@ -90,7 +89,6 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
         cron: "0 9 * * *",
         timezone: "UTC",
         approvedRevision: 1,
-        allowReport: true,
         destinationConversationId: spec.destination.conversationId,
         destinationThreadId: spec.destination.threadId,
       })
@@ -115,7 +113,6 @@ export async function insertTurn(db: DatabaseExecutor, agent: Agent, spec: TurnS
     .values({
       ...ref,
       sessionId: session.id,
-      reportSent: spec.approvedReport || kind === "subscription" ? false : null,
       executionSlot: (await availableAgentSlots(db, agent.agentId))[0] ?? 0,
       folderKey: `test:${crypto.randomUUID()}`,
       kind: spec.kind,

@@ -1,4 +1,4 @@
-import { compatibilityPolicy } from "@substrate/contracts/compatibility";
+import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibility";
 import { realtimeSilenceMs, type RealtimeUpdate } from "@substrate/contracts/realtime";
 
 import { createBrowserRealtime, type BrowserRealtimeSocket } from "./browser";
@@ -9,7 +9,7 @@ const ready = JSON.stringify({ version: 1, type: "ready", compatibility: compati
 
 function fixture() {
   const compatibility = createCompatibilityController(
-    Object.assign(async () => Response.json({ supportedProtocols: [1] }), {
+    Object.assign(async () => Response.json(compatibilityPolicy), {
       preconnect: globalThis.fetch.preconnect,
     }),
   );
@@ -78,7 +78,7 @@ test("an incompatible ready frame stops reconnects without declaring the session
     JSON.stringify({
       version: 1,
       type: "ready",
-      compatibility: { supportedProtocols: [2] },
+      compatibility: { supportedProtocols: [apiProtocol + 1] },
     }),
   );
   expect(f.compatibility.getSnapshot().status).toBe("incompatible");
@@ -114,7 +114,7 @@ test("connects to the same-origin realtime endpoint and delivers text frames", a
   const f = fixture();
   await f.api.connect({ organizationId: "org" });
   expect(f.urls).toEqual([
-    "wss://app.example.test/api/v1/realtime?apiProtocol=1&organizationId=org&presence=1",
+    `wss://app.example.test/api/v1/realtime?apiProtocol=${apiProtocol}&organizationId=org&presence=1`,
   ]);
   f.message(ready);
   expect(f.updates.slice(-2)).toEqual([

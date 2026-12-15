@@ -35,7 +35,7 @@ Queries filter, sort and paginate on the server. Filters are ANDed, one per colu
 
 Prepare data before schema changes. Keep column and option UUIDs. Use mutate_table_rows directly: new schema version 1, update_table increments by one. Keep row versions for updates. Send only changed cells in set; remove with clear. A stale version rejects the batch. Reread and reconcile before retrying.
 
-update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Use delete_table_rows for rows. To delete the entire table and its rows permanently, use delete_records with recordType table and its ID. Sharing a table with share_record includes all rows. Sharing and deletion require owner approval.
+update_table patches metadata. A supplied columns or views list replaces that list; preserve existing IDs. Types and existing options cannot be removed. Add a new typed column instead of a destructive conversion. Use delete_table_rows for rows. To delete the entire table and its rows permanently, use delete_records with recordType table and its ID. Sharing a table with share_record includes all rows and uses the owner's requested access. Deletion requires owner approval.
 
 Use list_activity with the table ID to inspect who changed values; each change names its row in relatedEntityId and the cell values it changed, before and after. get_record on a row returns linked messages and contextual records in detail.linked; use list_related to page through all context, and sourceMessageId when creating a row from a message. Assignment does not grant access, send a notification, or start an agent turn.`,
   },

@@ -26,7 +26,6 @@ test("the dock lists the server's questions, routine revisions and held replies 
           destination: { conversationId: "conversation", threadId: null },
           catchUp: "latest",
           enabled: true,
-          allowReport: false,
           expiresAt: null,
           maxRuns: null,
           runsStarted: 0,

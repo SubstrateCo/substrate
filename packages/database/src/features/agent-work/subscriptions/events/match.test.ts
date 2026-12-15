@@ -236,7 +236,6 @@ test("distinct standing filters keep their own obligations even with identical a
     ...common,
     scope: "container",
     groups: ["content"],
-    allowReport: true,
   });
   await x.alice.tasks.update(x.task.entityId, { priority: "high" });
   expect((await x.reload(narrow)).eventsMatched).toBe(0);

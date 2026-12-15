@@ -32,7 +32,9 @@ const taskFields = {
   assigneeActorId: z
     .union([id, z.literal("owner")])
     .nullable()
-    .describe('"owner" or an ID from list_assignees. Null removes the assignee.'),
+    .describe(
+      '"owner", a person ID from list_assignees, or your owner\'s agent actorId from list_agents. Null removes the assignee.',
+    ),
   dueDate: z.iso.date().nullable().describe("YYYY-MM-DD. Null removes the due date."),
 };
 const taskChanges = z

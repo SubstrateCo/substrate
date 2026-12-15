@@ -18,6 +18,7 @@ const places = async (conversationId: string) =>
       .select({ body: messagingMessages.body, threadId: messagingMessages.threadId })
       .from(messagingMessages)
       .where(eq(messagingMessages.conversationId, conversationId))
+      .orderBy(messagingMessages.createdAt, messagingMessages.id)
   ).map((row) => [row.body, row.threadId]);
 
 test("a reply elsewhere needs a thread or topLevel, and topLevel posts at the top level", async () => {
@@ -115,18 +116,19 @@ test("each routine run posts a new top-level message, in a channel or the direct
   const x = await mcpFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "Reports" });
   for (const conversationId of [channel.id, x.dm.id]) {
-    const firstRun = { ...routineTurn({ conversationId, threadId: null }), approvedReport: true };
+    const firstRun = routineTurn({ conversationId, threadId: null });
     const report = await x.call(
       "reply",
       { requestId: crypto.randomUUID(), body: "Monday" },
       firstRun,
     );
     expect(report).toMatchObject({ conversationId, threadId: null });
-    // A new request ID cannot spend the same report permission twice.
-    const more = await rejection(
-      x.call("reply", { requestId: crypto.randomUUID(), body: "Detail" }, firstRun),
+    const more = await x.call(
+      "reply",
+      { requestId: crypto.randomUUID(), body: "Detail" },
+      firstRun,
     );
-    expect(more).toBeInstanceOf(ValidationError);
+    expect(more).toMatchObject({ conversationId, threadId: report.messageId });
     // The next run of the same routine session is a new turn, with a new top-level report.
     const nextRun = { ...firstRun };
     const next = await x.call(
@@ -137,6 +139,7 @@ test("each routine run posts a new top-level message, in a channel or the direct
     expect(next).toMatchObject({ conversationId, threadId: null });
     expect(await places(conversationId)).toEqual([
       ["Monday", null],
+      ["Detail", report.messageId],
       ["Tuesday", null],
     ]);
   }

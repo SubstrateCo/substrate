@@ -48,7 +48,6 @@ export interface NewSubscription {
   taskStatus?: TaskStatus;
   stopOnCompletion?: boolean;
   standing?: boolean;
-  allowReport?: boolean;
   scope: CreatedSubscriptionScope;
   /** The record of a record scope. For a container scope, a container or any record in it. */
   recordId?: string;
@@ -68,7 +67,6 @@ export interface NewSubscription {
 export interface SubscriptionChanges {
   taskStatus?: TaskStatus | null;
   standing?: boolean;
-  allowReport?: boolean;
   /** Left out: unchanged. Null: the whole conversation. */
   threadId?: string | null;
   groups?: EventGroup[];
@@ -266,10 +264,8 @@ export async function createSubscription(
 ): Promise<{ subscription: SubscriptionRow; created: boolean }> {
   checkText(input);
   checkFilter({ groups: input.groups, entityTypes: input.recordTypes });
-  if (caller !== "owner" && (input.standing || input.allowReport))
+  if (caller !== "owner" && input.standing)
     throw new ValidationError("Only the owner can authorize a standing instruction.");
-  if (input.allowReport && !input.standing)
-    throw new ValidationError("A report requires a standing instruction.");
   const error = subscriptionConditionError({ ...input, entityTypes: input.recordTypes });
   if (error) throw new ValidationError(error);
   if (input.standing && !input.instructions.trim())
@@ -296,8 +292,8 @@ export async function createSubscription(
     throw new ValidationError("Only a conversation subscription can have a threadId.");
   const target = await targetOf(db, agent, input);
   if (input.stopOnCompletion) {
-    if (caller !== "agent" || input.scope !== "record" || input.destination)
-      throw new ValidationError("Only a private single-task watch can stop on completion.");
+    if (input.scope !== "record" || input.standing)
+      throw new ValidationError("Only a non-standing single-task watch can stop on completion.");
     if (input.groups && !input.groups.includes("progress"))
       throw new ValidationError("Include progress to receive task completion.");
   }
@@ -326,8 +322,6 @@ export async function createSubscription(
       {
         instructions: input.instructions,
         standing: caller === "owner" && input.standing === true,
-        allowReport:
-          caller === "owner" ? input.standing === true && input.allowReport === true : undefined,
         destination: input.destination,
       },
       caller,
@@ -366,7 +360,6 @@ export async function createSubscription(
       taskStatus: input.taskStatus,
       stopOnCompletion: input.stopOnCompletion ?? false,
       standing: caller === "owner" && input.standing === true,
-      allowReport: caller === "owner" && input.standing === true && input.allowReport === true,
       status: "active",
       createdBy: caller,
       instructions: input.instructions,
@@ -460,6 +453,7 @@ export async function updateSubscription(
   changes: SubscriptionChanges,
   caller: AgentWorkCaller,
   now = new Date(),
+  ownerAuthorized = false,
 ) {
   checkText(changes);
   checkFilter(changes);
@@ -471,15 +465,18 @@ export async function updateSubscription(
   )
     throw new ValidationError(conversationFilterRefused);
   const { paused, destination, threadId, ...fields } = changes;
-  if (caller !== "owner" && fields.allowReport !== undefined)
-    throw new ValidationError("Only the owner can authorize a report.");
-  if (fields.allowReport && !(fields.standing ?? row.standing))
-    throw new ValidationError("A report requires a standing instruction.");
   if (
     caller !== "owner" &&
-    (fields.standing ||
+    !ownerAuthorized &&
+    ((fields.standing !== undefined && fields.standing !== row.standing) ||
       (row.standing &&
-        Object.values({ ...fields, destination, threadId }).some((value) => value !== undefined)))
+        Object.values({
+          instructions: fields.instructions,
+          entityTypes: fields.entityTypes,
+          taskStatus: fields.taskStatus,
+          destination,
+          threadId,
+        }).some((value) => value !== undefined)))
   )
     throw new ValidationError("Only the owner can change a standing instruction.");
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
@@ -517,20 +514,24 @@ export async function updateSubscription(
     event = "pause";
     values.status = subscriptionMachine.events.pause.to;
     values.pauseReason = caller;
+    values.pausedAt = now;
+  }
+  if (paused === true && row.status === "paused" && caller === "owner") {
+    values.pauseReason = "owner";
+    values.pausedAt = now;
   }
   if (paused === false && row.status === "paused") {
-    if (caller === "agent" && row.pauseReason === "owner")
+    if (caller === "agent" && row.pauseReason === "owner" && !ownerAuthorized)
       throw new ValidationError(ownerPauseRefused);
     event = "resume";
     values.status = subscriptionMachine.events.resume.to;
     values.pauseReason = null;
+    values.pausedAt = null;
   }
-  if (fields.standing === false) values.allowReport = false;
   const next = {
     ...row,
     ...values,
     standing: values.standing ?? row.standing,
-    allowReport: values.allowReport ?? row.allowReport,
     instructions: values.instructions ?? row.instructions,
     groups: values.groups ?? row.groups,
     changedFields: values.changedFields ?? row.changedFields,
@@ -555,8 +556,7 @@ export async function updateSubscription(
     !sameSet(next.changedFields, row.changedFields) ||
     !sameSet(next.entityTypes, row.entityTypes);
   const revised = instructionChanged || placeChanged || filterChanged;
-  if (revised && fields.allowReport === undefined) values.allowReport = false;
-  if (revised || next.allowReport !== row.allowReport) {
+  if (revised) {
     values.revision = row.revision + 1;
     values.stopOnCompletion = false;
   }
@@ -567,6 +567,7 @@ export async function updateSubscription(
       and(
         eq(agentSubscriptions.id, row.id),
         eq(agentSubscriptions.revision, row.revision),
+        sql`${agentSubscriptions.pausedAt} is not distinct from ${row.pausedAt?.toISOString() ?? null}::timestamptz`,
         event ? inStates(agentSubscriptions.status, subscriptionMachine.from(event)) : undefined,
       ),
     )
@@ -637,7 +638,6 @@ export async function retireReportedWatch(
         eq(s.stopOnCompletion, true),
         eq(s.revision, source.revision),
         eq(s.status, "active"),
-        eq(s.createdBy, "agent"),
         eq(s.scope, "record"),
         eq(s.standing, false),
         sql`exists (
@@ -645,6 +645,8 @@ export async function retireReportedWatch(
             where m.origin_turn_id=${turnId} and m.deleted_at is null
               and m.author_actor_entity_id=${s.agentActorEntityId}
               and m.conversation_id=${s.destinationConversationId}
+              and (m.thread_id is not distinct from ${s.destinationThreadId}
+                or m.id=${s.destinationThreadId})
           )`,
         sql`exists (
             select 1 from ${tasks} t

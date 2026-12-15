@@ -1179,7 +1179,6 @@ export async function runScenario(
           cron: "* * * * *",
           timezone: "UTC",
           enabled: true,
-          allowReport: true,
           destination: { conversationId: dm.id, threadId: null },
         });
         await db

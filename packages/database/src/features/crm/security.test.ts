@@ -65,17 +65,25 @@ test("deal edits retain deleted participants and change primary contacts without
     { contact: { entityId: visible.entityId }, isPrimary: true },
   ]);
 });
-test("an admin owner's agent may change CRM settings but not configure stages", async () => {
+test("an admin owner's agent may configure stages without gaining private deal access", async () => {
   const agent = await ownedAgent(f, "alice", "Pipeline assistant");
   const agentRepos = f.forActor(agent.actorId);
   const stages = await f.forActor(f.alice).crm.ensurePipeline();
   await agentRepos.crm.updateSettings({ defaultCurrency: "USD" });
-  expect(
-    await rejection(
-      agentRepos.crm.configureStages(stages.map((stage) => ({ id: stage.id, name: "Renamed" }))),
-    ),
-  ).toMatchObject({ name: "AccessDeniedError" });
-  expect(await f.forActor(f.alice).crm.pipeline()).toEqual(stages);
+  await agentRepos.crm.configureStages(stages.map((stage) => ({ id: stage.id, name: "Renamed" })));
+  expect((await f.forActor(f.alice).crm.pipeline()).map((stage) => stage.name)).toEqual(
+    stages.map(() => "Renamed"),
+  );
+  const bob = f.forActor(f.bob);
+  const company = await bob.companies.createCompany({ name: "Private client" });
+  const deal = await bob.crm.createDeal({
+    title: "Private deal",
+    stageId: stages[0]!.id,
+    companyEntityId: company.entityId,
+  });
+  expect(await rejection(agentRepos.crm.getDeal(deal.entityId))).toMatchObject({
+    name: "AccessDeniedError",
+  });
 });
 
 test("transition results and retries do not reveal a deleted company", async () => {

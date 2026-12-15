@@ -57,7 +57,7 @@ test("a new subscription must name its target, its events and its instructions",
 
 test("an edit keeps its target, and unchanged empty instructions don't block it", () => {
   const builtIn = subscription({ scope: "responsible", scopeRecord: null, instructions: "" });
-  const draft = { ...subscriptionDraft(builtIn), allowReport: false };
+  const draft = subscriptionDraft(builtIn);
   expect(subscriptionDraftErrors(draft, builtIn)).toEqual({});
   const cleared = subscription();
   expect(

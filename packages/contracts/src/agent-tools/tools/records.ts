@@ -217,10 +217,10 @@ export const recordTools = {
   share_record: {
     targets: [{ field: "recordId", access: "owner", type: shareableTypes, replay: false }],
     title: "Share a record or remove access",
-    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access. Interactive turns only.`,
+    description: `Give a person view, comment, edit or owner access to a record, change their level, or remove their direct access with level null. Works for ${shareableTypes.join(", ")}; everyone in the workspace already reads contacts and companies. Share only with people, never with agents: agents use their owner's access. Find a person's actor ID with list_assignees. Removing access keeps the last owner, and a person assigned to a task keeps access to its project until reassigned. Needs owner access.`,
     readOnly: false,
     idempotent: true,
-    liveTurnOnly: true,
+    agentOnly: true,
     input: z.strictObject({
       requestId,
       recordId: id,

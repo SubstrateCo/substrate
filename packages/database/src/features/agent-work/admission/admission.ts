@@ -124,6 +124,7 @@ export type RecordTrigger = {
   entity: { id: string; type: EntityType };
   activityId: string;
   changedBy: { kind: "human"; userId: string } | { kind: "agent"; actorEntityId: string };
+  originTurnId?: string;
   /** The agent the record now names as responsible. */
   responsible: AdmissionAgent;
 };
@@ -227,7 +228,11 @@ export type AdmissionInput = { locked?: boolean } & (
       type: "record";
       trigger: RecordTrigger;
       /** The agent now responsible for the record, and its DM with its owner. */
-      facts: { agent: AdmissionAgent; place: TurnPlace | null };
+      facts: {
+        agent: AdmissionAgent;
+        place: TurnPlace | null;
+        delegation?: MessageFacts["delegation"];
+      };
     }
 );
 
@@ -385,20 +390,27 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
 }
 
 /**
- * Only the owner wakes their agent: a person makes it responsible for a record, and that person
- * is its owner. The work runs in the owner's DM with the agent.
+ * Owner assignments and live same-owner delegation start work. Agent assignments remain in the
+ * shared collaboration chain; the assignee reports in its owner's DM.
  */
 function decideRecord(
   trigger: RecordTrigger,
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
   const { changedBy, entity } = trigger;
-  if (changedBy.kind === "agent")
+  if (changedBy.kind === "agent" && changedBy.actorEntityId === facts.agent.actorId)
+    return { type: "deny", reason: "own_change" };
+  const delegated =
+    changedBy.kind === "agent" &&
+    entity.type === "task" &&
+    facts.delegation?.ownerUserId === facts.agent.ownerUserId;
+  if (changedBy.kind === "agent" && !delegated)
     return {
       type: "deny",
-      reason: changedBy.actorEntityId === facts.agent.actorId ? "own_change" : "agent_author",
+      reason: "agent_author",
     };
-  if (changedBy.userId !== facts.agent.ownerUserId) return { type: "deny", reason: "not_owner" };
+  if (changedBy.kind === "human" && changedBy.userId !== facts.agent.ownerUserId)
+    return { type: "deny", reason: "not_owner" };
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
@@ -416,7 +428,7 @@ function decideRecord(
           }
         : { key: sessionKeys.dm(facts.place.conversationId), kind: "dm", origin: facts.place },
     dedupeKey: wakeDedupeKeys.recordEvent(entity.id, trigger.activityId),
-    body: `Your owner made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
+    body: `${delegated ? "An agent of your owner" : "Your owner"} made you the ${role} of ${record.label.toLowerCase()} ${entity.id}.`,
   };
 }
 
@@ -768,6 +780,7 @@ function continuationThread(trigger: AdmissionTrigger) {
 }
 
 function parentOf(trigger: AdmissionTrigger) {
+  if (trigger.type === "record") return trigger.originTurnId;
   if (trigger.type === "request") return trigger.request.turnId;
   if (trigger.type === "subscription") return trigger.originTurnId;
   if (trigger.type === "host" && trigger.source === "recovery") return trigger.turn.id;
@@ -804,6 +817,8 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
       if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
       if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
+        yield* step(() => openCollaboration(db, input.facts.delegation!));
+      if (input.type === "record" && input.facts.delegation)
         yield* step(() => openCollaboration(db, input.facts.delegation!));
       const item = yield* enqueueEffect(
         db,

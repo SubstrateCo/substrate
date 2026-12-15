@@ -1,9 +1,11 @@
+import { apiProtocol } from "@substrate/contracts/compatibility";
+
 import { readDesktopPolicy, reportDesktopIncompatibility } from "./native";
 import { expect, mock, test } from "bun:test";
 
 test("an ambient wake cannot ask main to release its process-wide block", async () => {
-  const blocked = { supportedProtocols: [2] };
-  const supported = { supportedProtocols: [1] };
+  const blocked = { supportedProtocols: [apiProtocol + 1] };
+  const supported = { supportedProtocols: [apiProtocol] };
   const bridge = {
     get: mock(async () => ({ status: "blocked" as const, policy: blocked })),
     check: mock(async () => ({ status: "compatible" as const, policy: supported })),
@@ -17,12 +19,12 @@ test("an ambient wake cannot ask main to release its process-wide block", async 
 });
 
 test("reporting a renderer mismatch blocks main without checking or releasing its latch", async () => {
-  const policy = { supportedProtocols: [2] };
+  const policy = { supportedProtocols: [apiProtocol + 1] };
   const bridge = {
     reportIncompatible: mock(async () => ({ status: "blocked" as const, policy })),
     check: mock(async () => ({
       status: "compatible" as const,
-      policy: { supportedProtocols: [1] },
+      policy: { supportedProtocols: [apiProtocol] },
     })),
   };
   expect(await reportDesktopIncompatibility(bridge, policy)).toEqual({ status: "blocked", policy });

@@ -686,12 +686,21 @@ test.each([1, 2])(
       await f.adapter.respond(request.requestId, "allow");
       expect(await done).toMatchObject({ status: "completed" });
       await f.adapter.turn({ inputIds: ["b"], text: "later" }, { mode: "interactive" });
-      await f.adapter.turn({ inputIds: ["c"], text: "automatic" }, { mode: "unattended" });
+      const backgroundRequest = f.next("request.opened");
+      const background = f.adapter.turn(
+        { inputIds: ["c"], text: "automatic" },
+        { mode: "unattended" },
+      );
+      const permission = await Promise.race([backgroundRequest, background.then(() => undefined)]);
+      if (permission?.type !== "request.opened")
+        throw new Error("Background child permission never reached the owner");
+      await f.adapter.respond(permission.requestId, "allow");
+      await background;
       expect(f.agent.record.permissions.map(({ outcome }) => outcome)).toEqual([
         { outcome: "selected", optionId: "reject" },
         { outcome: "selected", optionId: "allow" },
         { outcome: "selected", optionId: "reject" },
-        { outcome: "selected", optionId: "reject" },
+        { outcome: "selected", optionId: "allow" },
       ]);
     } finally {
       await f.adapter.disconnect();
@@ -714,19 +723,29 @@ test("a null permission response cancels the native request", async () => {
 
 const schema = { type: "object" as const, properties: { name: { type: "string" as const } } };
 
-test("unattended turns deny permissions and decline elicitations without asking the host", async () => {
+test("unattended permissions and questions use the host request path", async () => {
   const f = await open({
     defaultTurn: [
       { permission: { toolCallId: "t1" } },
       { elicitation: { message: "Name?", requestedSchema: schema } },
     ],
   });
-  await f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "unattended" });
+  const opened = f.next("request.opened");
+  const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "unattended" });
+  const permission = await Promise.race([opened, done.then(() => undefined)]);
+  if (permission?.type !== "request.opened")
+    throw new Error("Background permission never reached the host");
+  const questionOpened = f.next("request.opened");
+  await f.adapter.respond(permission.requestId, "allow");
+  const question = await questionOpened;
+  if (question.type !== "request.opened") throw new Error("unreachable");
+  expect(question.kind).toBe("input");
+  await f.adapter.respond(question.requestId, { action: "accept", content: { name: "Ada" } });
+  await done;
   expect(f.agent.record.permissions).toEqual([
-    { outcome: { outcome: "selected", optionId: "reject" } },
+    { outcome: { outcome: "selected", optionId: "allow" } },
   ]);
-  expect(f.agent.record.elicitations).toEqual([{ action: "decline" }]);
-  expect(f.events.some((event) => event.body.type === "request.opened")).toBe(false);
+  expect(f.agent.record.elicitations).toEqual([{ action: "accept", content: { name: "Ada" } }]);
   await f.adapter.disconnect();
 });
 

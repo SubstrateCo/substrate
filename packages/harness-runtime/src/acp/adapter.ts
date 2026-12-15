@@ -168,12 +168,7 @@ class AcpAdapter {
 
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
-    if (
-      !this.client.owns(request.sessionId) ||
-      !this.turnState ||
-      this.turnState.mode === "unattended"
-    )
-      return request.deny();
+    if (!this.client.owns(request.sessionId) || !this.turnState) return request.deny();
     this.flush();
     let requestId: string | undefined;
     try {

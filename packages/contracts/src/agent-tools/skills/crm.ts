@@ -43,7 +43,7 @@ Follow substrate-records. Resolve project, assignee and existing follow-ups befo
 
 - For a NEW deal with a known amount and no stated currency, call \`get_crm_setup\` to read the organization's CRM settings and use its configured defaultCurrency. A deal without an amount needs no settings read. An explicit currency override wins. A null defaultCurrency means unset: ask your owner when a known amount needs a currency; never silently assume USD or infer currency from locale. If the amount is unknown, keep both amount and currency null.
 - Organization defaults do not supply an amount or expected close date. Keep those unknown until supplied. Changing defaults never authorizes converting amounts or updating the currencies of existing deals; preserve their current values unless your owner explicitly requests a specific change.
-- If staleDealDays is returned, use that configured threshold for stale-deal review, not as a reminder schedule or proof of customer inactivity. Use \`update_crm_settings\` only on an explicit interactive request with the real organization-admin capability; do not alter settings just to complete a deal.
+- If staleDealDays is returned, use that configured threshold for stale-deal review, not as a reminder schedule or proof of customer inactivity. Use \`update_crm_settings\` only on an explicit request with the real organization-admin capability; do not alter settings just to complete a deal.
 - Call \`update_crm_deal\` with stageId or outcome for progress or outcomes, together with any other field changes in the same call. To mark a deal won or lost, set outcome and leave stageId out: the deal keeps its stage and no pipeline read is needed. To move a deal, call \`get_crm_setup\` for the stage ID. An empty pipeline needs initialization in CRM; do not invent stage IDs.
 - Use stable stage IDs, the current expected version from a deal read or list, and an explicit open, won or lost outcome. Do not infer an outcome from a stage label.
 - On a version conflict, read the deal again and compare the changes with your owner's request. Do not blindly overwrite another person's change.
@@ -66,7 +66,7 @@ Follow substrate-records. Resolve project, assignee and existing follow-ups befo
 
 ## Archiving, owners and sharing
 
-- Archive or restore a deal, company or contact with \`archive_record\`, change a deal's owner with \`assign_crm_owner\`, and share or unshare a deal with \`share_record\` (level null removes access). Companies and contacts are shared with the whole workspace. These run only in interactive turns.
+- Archive or restore a deal, company or contact with \`archive_record\`, change a deal's owner with \`assign_crm_owner\`, and share or unshare a deal with \`share_record\` (level null removes access). Companies and contacts are shared with the whole workspace. These use the same access rules in either work mode.
 - Do not create an automatic wake or send outreach from a CRM change.
 - Name any unsupported source capture, publication, follow-up, import or automation. CSV import is not supported.
 `,

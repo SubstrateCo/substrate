@@ -42,7 +42,7 @@ export const localTools = {
   remember: {
     title: "Remember",
     description:
-      "Save one lasting owner rule and when it applies in profile (interactive only). For profile, sources must cite the supporting owner message or answer's item ID as {kind: 'input', id}. Use replaces for corrections, forget for withdrawals. If full, shorten entries or merge overlapping rules without losing any, then retry. Never use notes as overflow. Notes hold temporary state (14 days by default, 90 max). Keep routine or subscription learning in its scope; unattended or isolated turns can write only to those scopes named in their input. The host records this turn. For copies or merges, cite each source as {kind: 'memory', id}.",
+      "Save one lasting owner rule and when it applies in profile, in any mode. For profile, sources must cite the supporting owner message or answer's item ID as {kind: 'input', id}. Use replaces for corrections, forget for withdrawals. If full, shorten entries or merge overlapping rules without losing any, then retry. Never use notes as overflow. Notes hold temporary state (14 days by default, 90 max). Unattended or isolated turns maintain notes only for their current routine/subscription or those named in delivered items. The host records this turn. For copies or merges, cite each source as {kind: 'memory', id}.",
     readOnly: false,
     idempotent: false,
     input: z.strictObject({

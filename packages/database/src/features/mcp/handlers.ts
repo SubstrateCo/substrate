@@ -53,7 +53,8 @@ export type ToolRun =
     }
   | { kind: "interface" };
 
-export const needsLiveTurn = "This tool needs a live turn. It cannot run in a background turn.";
+export const needsLiveTurn =
+  "This tool needs an agent execution context. It cannot run from a proposal or interface.";
 
 export function serverToolHandlers(
   ctx: RepositoryContext,

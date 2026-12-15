@@ -12,15 +12,15 @@ const input = {
   standing: true,
 };
 
-test("standing records need a specific trigger, and reports need an instruction", () => {
+test("standing records need a specific trigger", () => {
   const record = { ...input, scope: "record", recordId: crypto.randomUUID() };
   const valid = (fields: Partial<OwnerCreateSubscriptionInput>) =>
     ownerCreateSubscriptionInput.safeParse({ ...record, ...fields }).success;
   expect(valid({})).toBe(false);
   expect(valid({ events: [...eventGroups] })).toBe(false);
   expect(valid({ events: ["progress"], changedFields: ["title"] })).toBe(false);
-  expect(valid({ events: ["content"], changedFields: ["title"], allowReport: true })).toBe(true);
-  expect(valid({ standing: false, allowReport: true })).toBe(false);
+  expect(valid({ events: ["content"], changedFields: ["title"] })).toBe(true);
+  expect(valid({ standing: false })).toBe(true);
 });
 
 test("standing conversation conditions accept every message or replies to one root", () => {

@@ -282,6 +282,12 @@ test("a fresh owner retry keeps the workspace and memory access but rejects the 
   const workspace = await mkdtemp(join(tmpdir(), "agent-retry-"));
   try {
     await f.store.workspaces.set(organizationId, agentId, workspace, 0);
+    await f.store.mcpConnections.save(
+      organizationId,
+      { id: "files", name: "Files", transport: "stdio", command: "files-mcp" },
+      5,
+    );
+    await f.store.mcpConnections.setAgent(organizationId, agentId, "files", true, 7);
     await f.store.memories.apply(
       organizationId,
       agentId,
@@ -299,8 +305,13 @@ test("a fresh owner retry keeps the workspace and memory access but rejects the 
       turn: { turnId, attempt: 1 },
     };
     await f.emit(turnId, { type: "session.closed", reason: "worker_exited" });
-    expect(opens(f).at(-1)).toMatchObject({ workspace, requireResume: false });
-    expect(f.turns().at(-1)?.context.localTools).toEqual(["search_memory"]);
+    expect(opens(f).at(-1)).toMatchObject({
+      workspace,
+      requireResume: false,
+      mcpServers: [{ id: "files", command: "files-mcp", revision: 5 }],
+    });
+    expect(opens(f).at(-1)?.nativeSessionId).toBeUndefined();
+    expect(f.turns().at(-1)?.context.localTools).toEqual(["search_memory", "remember", "forget"]);
     expect(await f.runtime.handleLocalTool(request)).toMatchObject({
       success: false,
       error: { code: "FORBIDDEN" },
@@ -315,14 +326,21 @@ test("a fresh owner retry keeps the workspace and memory access but rejects the 
         tool: "remember",
         input: { scope: { kind: "profile" }, text: "Do not persist this" },
       }),
-    ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+    ).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
 });
 
-test("an owner message mixed with a subscription cannot grant memory search on recovery", async () => {
+test("mixed-source recovery can search memory without gaining private owner context", async () => {
   const f = await started();
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [{ op: "add", scope: { kind: "notes" }, text: "Private owner context" }],
+    { turnId: null, conversationId: null, threadId: null, private: true },
+    f.now(),
+  );
   const { session, item } = f.ownerItem();
   const event = f.control.item(
     session.id,
@@ -338,7 +356,10 @@ test("an owner message mixed with a subscription cannot grant memory search on r
   const { turn } = f.control.queueTurn({ session, items: [item, event] });
   await f.hint();
   await f.emit(turn.id, { type: "session.closed", reason: "worker_exited" });
-  expect(f.turnCommand(turn.id).context).toMatchObject({ attempt: 2, localTools: ["remember"] });
+  expect(f.turnCommand(turn.id).context).toMatchObject({
+    attempt: 2,
+    localTools: ["search_memory", "remember", "forget"],
+  });
   expect(
     await f.runtime.handleLocalTool({
       organizationId,
@@ -348,7 +369,7 @@ test("an owner message mixed with a subscription cannot grant memory search on r
       tool: "search_memory",
       input: {},
     }),
-  ).toMatchObject({ success: false, error: { code: "FORBIDDEN" } });
+  ).toMatchObject({ success: true, data: { entries: [] } });
 });
 
 test("a worker exit during a tool call reports the unfinished tool, and the turn needs the owner", async () => {
@@ -582,10 +603,20 @@ test("a workspace rotation omits the workspace from the handoff and opens the ne
   const after = await mkdtemp(join(tmpdir(), "opencode", "agent-project-"));
   try {
     const f = await started();
+    await f.store.mcpConnections.save(
+      organizationId,
+      { id: "files", name: "Files", transport: "stdio", command: "files-mcp" },
+      0,
+    );
+    await f.store.mcpConnections.setAgent(organizationId, agentId, "files", true, 0);
     await f.store.workspaces.set(organizationId, agentId, before, 0);
     const sent = await f.message();
     const first = f.turns()[0]!;
-    expect(opens(f).at(-1)).toMatchObject({ epoch: 0, workspace: before });
+    expect(opens(f).at(-1)).toMatchObject({
+      epoch: 0,
+      workspace: before,
+      mcpServers: [{ id: "files" }],
+    });
     await f.completeWithReply(first.turnId);
 
     await f.store.workspaces.set(organizationId, agentId, after, 1);

@@ -1,6 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { agentRoutines, agentTurns, messagingMessages, userAgents } from "../../../schema";
 import { hostWork } from "../../../testing/agent-work/agent-work";
@@ -86,7 +86,6 @@ test("disabling the originating routine blocks further calls on a running peer t
   const channel = await x.alice.createConversation({ kind: "channel", name: "reports" });
   const root = await insertTurn(f.db, origin, {
     ...routineTurn({ conversationId: channel.id, threadId: null }),
-    approvedReport: true,
   });
   const peer = dmTurn(x.dm.id, "unattended");
   const context = await x.turn(peer);
@@ -152,29 +151,43 @@ test("a turn that ended, or continued as a newer attempt, runs no more calls", a
   ).toEqual(["Please help", "Resumed"]);
 });
 
-test("the server turn decides the session, places, mode and handoff, not the host", async () => {
+test("the server supplies the default report place and explicit destinations still need access", async () => {
   const x = await mcpFixture(f);
   const channel = await x.alice.createConversation({ kind: "channel", name: "general" });
   const root = await x.alice.sendMessage(channel.id, "Reports here");
   const question = await x.alice.sendMessage(x.dm.id, "Please help");
   const routine = {
     ...routineTurn({ conversationId: channel.id, threadId: root.id }),
-    approvedReport: true,
   };
   const sent = await x.call("reply", { requestId: crypto.randomUUID(), body: "Weekly" }, routine);
   expect(sent.conversationId).toBe(channel.id);
-  const elsewhere = await rejection(
-    x.call(
-      "reply",
-      {
-        requestId: crypto.randomUUID(),
-        body: "Elsewhere",
-        to: { conversationId: x.dm.id, threadId: question.id },
-      },
-      routine,
-    ),
+  const elsewhere = await x.call(
+    "reply",
+    {
+      requestId: crypto.randomUUID(),
+      body: "Elsewhere",
+      to: { conversationId: x.dm.id, threadId: question.id },
+    },
+    routine,
   );
-  expect(elsewhere).toBeInstanceOf(ValidationError);
+  expect(elsewhere).toMatchObject({ conversationId: x.dm.id, threadId: question.id });
+  const hidden = await f
+    .messaging("bob")
+    .createConversation({ kind: "channel", name: "Private", private: true });
+  expect(
+    await rejection(
+      x.call(
+        "reply",
+        {
+          requestId: crypto.randomUUID(),
+          body: "Forbidden",
+          to: { conversationId: hidden.id },
+          topLevel: true,
+        },
+        routine,
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
 });
 
 test("an owner's agent call resolves its agent, workspace and turn in one read", async () => {

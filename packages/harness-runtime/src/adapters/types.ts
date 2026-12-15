@@ -69,7 +69,7 @@ export interface AdapterContext {
   emit(event: HarnessEventBody, scope?: EventScope): void;
 }
 
-/** Per-turn options. unattended turns use the no-ask profile: every native prompt is denied. */
+/** Per-turn options. Native prompts are routed through the host for each live turn. */
 export interface TurnOptions {
   mode: TurnKind;
 }

@@ -30,10 +30,8 @@ import { accessRequests } from "../../access-requests/schema";
 import { chargeTool } from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
-import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { step, failWork, type WorkFailure } from "../../agent-work/workflow";
 import { loadConversation, requireMessage } from "../../messaging/access";
-import { messagingMessages } from "../../messaging/schema";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
 import type { FileContentReader } from "../files";
@@ -44,7 +42,6 @@ import { decideToolCall } from "./tool-policy";
 import {
   requireTurnPlaces,
   resolveAgentCallEffect,
-  turnPlace,
   type AgentCall,
   type AgentCaller,
 } from "./turn";
@@ -146,13 +143,8 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     tool,
     replyInput,
     instruction?.tool === tool && instruction.input === input,
-    tool === "subscribe" && "stopOnCompletion" in input && input.stopOnCompletion,
   );
   if (decision.type === "refuse") return yield* failWork(new ValidationError(decision.message));
-  if (decision.type !== "execute" && (replyInput?.ask || replyInput?.attachments?.length))
-    return yield* failWork(
-      new ValidationError("Send only the text report, without a question or attachments."),
-    );
   if (live.sessionKind === "memory" || !definition.readOnly) {
     yield* requireTurnPlaces(tx, identity, live);
   }
@@ -168,46 +160,20 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const existing = key ? yield* claimToolCall(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
-  const proposeReport = decision.type === "report" && live.needsReportApproval;
-  const propose = decision.type === "propose" || !!proposeReport;
+  const propose = decision.type === "propose";
   if (!existing)
     yield* step(() =>
       chargeTool(
         tx,
         live.sessionId,
         propose,
-        decision.type === "report" && !propose,
         live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
           ? live.collaborationRootTurnId
           : undefined,
       ),
     );
-  if (!existing && decision.type === "digest") {
-    // chargeTool serializes calls on the same goal, including recovery turns.
-    const [digest] = yield* step(() =>
-      tx
-        .select({ id: messagingMessages.id })
-        .from(messagingMessages)
-        .innerJoin(agentTurns, eq(agentTurns.id, messagingMessages.originTurnId))
-        .where(sql`coalesce(${agentTurns.goalTurnId}, ${agentTurns.id}) =
-        (select coalesce(goal_turn_id, id) from ${agentTurns} where id=${live.turnId})`)
-        .limit(1),
-    );
-    if (digest) return yield* failWork(new ValidationError("This review already sent its digest."));
-  }
   if (!existing && propose) {
     const action = proposalInput(input);
-    if (proposeReport && replyInput?.to && replyInput.topLevel)
-      return yield* failWork(new ValidationError("Set to.threadId or topLevel, not both."));
-    if (replyInput && (!replyInput.to || proposeReport)) {
-      const place = proposeReport ? live.destination : turnPlace(live);
-      if (!place) return yield* failWork(new ValidationError("Choose a report destination first."));
-      const threadId = replyInput.topLevel ? null : place.threadId;
-      action.to = threadId
-        ? { conversationId: place.conversationId, threadId }
-        : { conversationId: place.conversationId };
-      action.topLevel = !threadId;
-    }
     const proposalId = yield* proposeToolCallEffect(
       ctx,
       identity,
