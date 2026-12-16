@@ -126,7 +126,14 @@
     "export | ItemTitle",
     "module"
   ],
-  "apps/admin/src/components/ui/label.tsx": ["export | Label", "module"],
+  "apps/admin/src/components/ui/label.tsx": [
+    "cva | labelVariants",
+    "cva | labelVariants | variant",
+    "cva | labelVariants | variant | default",
+    "cva | labelVariants | variant | field",
+    "export | Label",
+    "module"
+  ],
   "apps/admin/src/components/ui/spinner.tsx": ["export | Spinner", "module"],
   "apps/admin/src/components/ui/textarea.tsx": ["export | Textarea", "module"],
   "apps/web/src/components/ui/alert.tsx": [
@@ -489,6 +496,7 @@
     "cva | labelVariants | variant",
     "cva | labelVariants | variant | caption",
     "cva | labelVariants | variant | default",
+    "cva | labelVariants | variant | field",
     "cva | labelVariants | variant | row",
     "export | Label",
     "module"

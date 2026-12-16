@@ -210,9 +210,9 @@ export function AgentForm({
                 {modelFields.map(({ key, title, description, suffix }) => (
                   <SettingsDetail key={key} title={title} description={description}>
                     <Field>
-                      <FieldLabel htmlFor={`${formId}-${suffix}`} className="sr-only">
-                        {title}
-                      </FieldLabel>
+                      <div className="sr-only">
+                        <FieldLabel htmlFor={`${formId}-${suffix}`}>{title}</FieldLabel>
+                      </div>
                       <form.Subscribe
                         selector={({ values }) => [values.harness, values[key]] as const}
                       >

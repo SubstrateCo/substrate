@@ -400,19 +400,21 @@ export function TablePane({
                 )}
                 {table.columns.map((column) => (
                   <div key={column.id} className="flex items-center justify-between gap-2">
-                    <Label className="min-w-0">
-                      <Checkbox
-                        checked={visible.includes(column.id)}
-                        onCheckedChange={(checked) =>
-                          changeQuery({
-                            visible: checked
-                              ? [...visible, column.id]
-                              : visible.filter((id) => id !== column.id),
-                          })
-                        }
-                      />
-                      <span className="truncate">{column.name}</span>
-                    </Label>
+                    <div className="min-w-0">
+                      <Label>
+                        <Checkbox
+                          checked={visible.includes(column.id)}
+                          onCheckedChange={(checked) =>
+                            changeQuery({
+                              visible: checked
+                                ? [...visible, column.id]
+                                : visible.filter((id) => id !== column.id),
+                            })
+                          }
+                        />
+                        <span className="truncate">{column.name}</span>
+                      </Label>
+                    </div>
                     {editable && (
                       <Button
                         size="sm"

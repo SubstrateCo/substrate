@@ -178,8 +178,8 @@ export function ManagedToolsDialog({
                   }
                 />
                 <FieldContent>
-                  <FieldLabel className="wrap-anywhere" htmlFor={`${id}-${index}`}>
-                    {tool}
+                  <FieldLabel htmlFor={`${id}-${index}`}>
+                    <span className="wrap-anywhere">{tool}</span>
                   </FieldLabel>
                   {descriptions[tool] && (
                     <FieldDescription className="wrap-anywhere">

@@ -36,9 +36,13 @@ export function SelectField<T extends string>({
   const known = options.some((option) => option.value === value);
   return (
     <Field className="min-w-0" data-invalid={invalid}>
-      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
-        {label}
-      </FieldLabel>
+      {hideLabel ? (
+        <div className="sr-only">
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        </div>
+      ) : (
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      )}
       <OptionSelect
         value={known ? value || empty : ""}
         disabled={disabled}
@@ -76,7 +80,13 @@ export function SelectFieldLoading({
 }) {
   return (
     <Field aria-hidden>
-      <FieldLabel className={hideLabel ? "sr-only" : undefined}>{label}</FieldLabel>
+      {hideLabel ? (
+        <div className="sr-only">
+          <FieldLabel>{label}</FieldLabel>
+        </div>
+      ) : (
+        <FieldLabel>{label}</FieldLabel>
+      )}
       <Skeleton className="h-8 w-full" />
     </Field>
   );

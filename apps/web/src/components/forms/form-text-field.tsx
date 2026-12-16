@@ -65,9 +65,13 @@ export function FormTextField({
   const onChange = (value: string) => changeField(field, value);
   return (
     <Field data-invalid={invalid} className={fieldClassName}>
-      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
-        {label}
-      </FieldLabel>
+      {hideLabel ? (
+        <div className="sr-only">
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        </div>
+      ) : (
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      )}
       {multiline ? (
         <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
       ) : (
