@@ -17,21 +17,12 @@ import {
 import { DateTimeCell } from "./columns/date-time-cell";
 import { NumberCell } from "./columns/number-cell";
 import { SortHeader } from "./columns/sort-header";
+// oxlint-disable-next-line no-restricted-imports -- Share only the width type; raw table rendering stays in AppTable.
+import type { TableColumnWidth } from "@/components/ui/table";
 
 export type AppColumnMeta = {
   align?: "start" | "end";
-  width?:
-    | "fit"
-    | "fill"
-    | "w-20"
-    | "w-24"
-    | "w-25"
-    | "w-28"
-    | "w-36"
-    | "w-44"
-    | "w-56"
-    | "w-[15%]"
-    | "w-32 @min-[1081px]:w-64";
+  width?: TableColumnWidth;
   hideBelow?: "@3xl" | "@4xl";
   controls?: boolean;
 };

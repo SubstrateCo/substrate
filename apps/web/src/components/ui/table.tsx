@@ -5,6 +5,33 @@ import { cn } from "cn";
 const tableColumnClasses =
   "data-[align=end]:text-right data-[align=end]:tabular-nums data-[hide-below=3xl]:hidden data-[hide-below=3xl]:@3xl:table-cell data-[hide-below=4xl]:hidden data-[hide-below=4xl]:@4xl:table-cell";
 
+export type TableColumnWidth =
+  | "fit"
+  | "fill"
+  | "w-20"
+  | "w-24"
+  | "w-25"
+  | "w-28"
+  | "w-36"
+  | "w-44"
+  | "w-56"
+  | "w-[15%]"
+  | "w-32 @min-[1081px]:w-64";
+
+const tableColumnWidths: Record<TableColumnWidth, string> = {
+  fit: "w-px",
+  fill: "w-full",
+  "w-20": "w-20",
+  "w-24": "w-24",
+  "w-25": "w-25",
+  "w-28": "w-28",
+  "w-36": "w-36",
+  "w-44": "w-44",
+  "w-56": "w-56",
+  "w-[15%]": "w-[15%]",
+  "w-32 @min-[1081px]:w-64": "w-32 @min-[1081px]:w-64",
+};
+
 function Table({
   className,
   layout = "default",
@@ -73,16 +100,25 @@ function TableRow({ onClick, ...props }: Omit<React.ComponentProps<"tr">, "class
   );
 }
 
-function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({
+  columnWidth,
+  pinnedEnd,
+  ...props
+}: Omit<React.ComponentProps<"th">, "className" | "style"> & {
+  columnWidth?: TableColumnWidth;
+  pinnedEnd?: boolean;
+}) {
   return (
     <th
+      {...props}
       data-slot="table-head"
       className={cn(
         "h-9 px-3 text-left align-middle text-xs font-medium whitespace-nowrap text-muted-foreground has-[[role=checkbox]]:pr-0",
         tableColumnClasses,
-        className,
+        columnWidth && tableColumnWidths[columnWidth],
+        pinnedEnd && "sticky end-0 z-10 border-s bg-background",
       )}
-      {...props}
+      style={undefined}
     />
   );
 }

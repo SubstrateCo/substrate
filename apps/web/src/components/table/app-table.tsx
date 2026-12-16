@@ -50,17 +50,17 @@ function columnData(
   head = false,
 ) {
   const meta = column.columnDef.meta;
-  let width: AppColumnMeta["width"] | "w-px" | "w-full" = meta?.width;
-  if (width === "fit") width = "w-px";
-  if (width === "fill") width = "w-full";
   return {
     "data-align": meta?.align,
     "data-hide-below": meta?.hideBelow?.slice(1),
     "data-controls": meta?.controls && !head ? "" : undefined,
-    className: cn(
-      head && width,
-      column.getIsPinned() === "end" && "sticky end-0 z-10 border-s bg-background",
-    ),
+  };
+}
+
+function cellData(column: Parameters<typeof columnData>[0]) {
+  return {
+    ...columnData(column),
+    className: cn(column.getIsPinned() === "end" && "sticky end-0 z-10 border-s bg-background"),
   };
 }
 
@@ -381,7 +381,7 @@ const AppTableRow = memo(
           ...row.getCenterVisibleCells(),
           ...row.getEndVisibleCells(),
         ].map((cell) => (
-          <TableCell key={cell.id} {...columnData(cell.column)}>
+          <TableCell key={cell.id} {...cellData(cell.column)}>
             <table.AppCell cell={cell}>{(boundCell) => <boundCell.FlexRender />}</table.AppCell>
           </TableCell>
         ))}
@@ -479,6 +479,8 @@ function AppTableHeader<TData extends RowData>({
                 key={header.id}
                 colSpan={header.colSpan}
                 {...columnData(header.column, true)}
+                columnWidth={header.column.columnDef.meta?.width}
+                pinnedEnd={header.column.getIsPinned() === "end"}
                 aria-sort={canSort ? ariaSort[sorting || "none"] : undefined}
               >
                 {!header.isPlaceholder &&
@@ -506,7 +508,7 @@ function SkeletonRows<TData extends RowData>({ table }: { table: AppTableInstanc
         ...table.getCenterVisibleLeafColumns(),
         ...table.getEndVisibleLeafColumns(),
       ].map((column) => (
-        <TableCell key={column.id} {...columnData(column)} data-controls={undefined}>
+        <TableCell key={column.id} {...cellData(column)} data-controls={undefined}>
           {column.id !== rowActionsColumn && <SkeletonText width="70%" />}
         </TableCell>
       ))}
