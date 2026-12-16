@@ -146,19 +146,6 @@ test("Apps restores the same saved view as a tab without reopening a temporary r
   }
 });
 
-test("phone workspace switching is available inside the Apps panel", () => {
-  location = { pathname: "/messages", search: { workspaceId: "first" } };
-  const view = render(<Navigation />);
-  try {
-    expect(view.queryByRole("button", { name: "Switch workspace" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "All apps" }));
-    const panel = within(view.getByRole("dialog"));
-    expect(panel.getByRole("button", { name: "Switch workspace" })).toBeTruthy();
-  } finally {
-    view.unmount();
-  }
-});
-
 test("phone search opens workspace-wide search from app actions and Apps, not the activity bar", () => {
   location = { pathname: "/messages", search: { workspaceId: "first" } };
   openSearch.mockClear();

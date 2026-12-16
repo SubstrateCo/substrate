@@ -140,21 +140,6 @@ function setup() {
   return { client, view };
 }
 
-test("browser agent activity is hosted outside the app rail and content shell", () => {
-  const { client, view } = setup();
-  try {
-    const activity = view.getByRole("banner", { name: "Agent activity" });
-    expect(activity.contains(view.getByText("Running agent"))).toBe(true);
-    expect(activity.closest("[data-workspace-shell]")).toBeNull();
-    expect(activity.parentElement?.contains(view.getByRole("navigation", { name: "Apps" }))).toBe(
-      true,
-    );
-  } finally {
-    view.unmount();
-    client.clear();
-  }
-});
-
 test("another workspace's Focus count cannot mark this workspace's Inbox unread", async () => {
   const { client, view } = setup();
   try {

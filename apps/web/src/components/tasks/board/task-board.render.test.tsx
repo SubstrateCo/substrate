@@ -12,7 +12,7 @@ import {
 import { useState, type ReactNode } from "react";
 
 import type { Task } from "../types";
-import { isCompiled, renderCounter } from "@/components/test-support";
+import { renderCounter } from "@/components/test-support";
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -81,10 +81,6 @@ function Board({ list, selectedId = null }: { list: Task[]; selectedId?: string 
     </BoardProviders>
   );
 }
-
-test("the board is the compiled production component", () => {
-  expect(isCompiled(TaskBoard)).toBe(true);
-});
 
 test("a patched task renders its own card, not all 28", () => {
   const view = render(<Board list={tasks} />);

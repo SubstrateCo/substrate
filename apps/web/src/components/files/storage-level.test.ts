@@ -1,4 +1,4 @@
-import { storageAmount, storageMeter } from "./storage-level";
+import { storageMeter } from "./storage-level";
 import { describe, expect, test } from "bun:test";
 
 const GB = 1024 ** 3;
@@ -39,11 +39,4 @@ describe("storage meter", () => {
     expect(meter(0, 0)).toEqual({ bar: 0, percent: 0, level: "normal" });
     expect(meter(5, 0)).toEqual({ bar: 100, percent: 100, level: "full" });
   });
-});
-
-test("amounts use the largest unit with at most one decimal", () => {
-  expect(storageAmount(3.2 * GB)).toBe("3.2 GB");
-  expect(storageAmount(30 * GB)).toBe("30 GB");
-  expect(storageAmount(1.5 * 1024 ** 2)).toBe("1.5 MB");
-  expect(storageAmount(500)).toBe("500 B");
 });

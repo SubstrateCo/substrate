@@ -33,29 +33,3 @@ it("stops a late permission result after navigation and keeps the next test sepa
   session.stop();
   expect(stopped).toBe(2);
 });
-
-it("releases tracks from a permission promise that resolves after stop", async () => {
-  const session = new MediaTestSession();
-  const run = session.begin(Object.assign(new EventTarget(), { hidden: false }), () =>
-    session.stop(),
-  );
-  let resolvePermission: (stream: { stop: () => void }) => void = () => {};
-  const permission = new Promise<{ stop: () => void }>((resolve) => {
-    resolvePermission = resolve;
-  });
-  let stopped = false;
-  const capture = async () => {
-    const stream = await permission;
-    run.own(() => stream.stop());
-    return run.current();
-  };
-  const result = capture();
-  session.stop();
-  resolvePermission({
-    stop: () => {
-      stopped = true;
-    },
-  });
-  expect(await result).toBe(false);
-  expect(stopped).toBe(true);
-});

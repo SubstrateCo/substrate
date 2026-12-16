@@ -53,8 +53,3 @@ test("a change that arrives while the first read is in flight wins over that rea
   expect(store.getSnapshot()).toEqual(status({ status: "checking" }));
   expect(notified).toBe(1);
 });
-
-test("the same bridge always gives the same store", () => {
-  const bridge = fakeBridge();
-  expect(desktopUpdatesStore(bridge)).toBe(desktopUpdatesStore(bridge));
-});

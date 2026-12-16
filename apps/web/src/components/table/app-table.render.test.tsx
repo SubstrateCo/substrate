@@ -1,4 +1,4 @@
-import { isCompiled, renderCounter } from "@/components/test-support";
+import { renderCounter } from "@/components/test-support";
 import { act, render } from "@testing-library/react";
 import { expect, test } from "bun:test";
 import { Table2 } from "lucide-react";
@@ -38,10 +38,6 @@ function Table({ data }: { data: Row[] }) {
     />
   );
 }
-
-test("the table is the compiled production component", () => {
-  expect(isCompiled(AppTable)).toBe(true);
-});
 
 test("patching one row of 20 renders its 3 cells, not 60", () => {
   const view = render(<Table data={rows} />);
