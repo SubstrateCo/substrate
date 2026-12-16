@@ -1,5 +1,5 @@
 import { needsYouCount } from "@substrate/contracts/agent-work";
-import { isOptionalApp } from "@substrate/contracts/apps";
+import { isOptionalApp, type AppId } from "@substrate/contracts/apps";
 import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
@@ -63,7 +63,7 @@ import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
-import { Search } from "lucide-react";
+import { FlaskConical, Search } from "lucide-react";
 
 export function WorkspaceFrame({
   userId,
@@ -197,12 +197,7 @@ export function WorkspaceFrame({
                     {switcher}
                     <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
                       {visibleApps.map(({ id, ...app }) => (
-                        <WorkspaceAppButton
-                          key={id}
-                          {...app}
-                          {...badges[id]}
-                          experimental={isExperimentalApp(id)}
-                        />
+                        <WorkspaceAppButton key={id} {...app} {...badges[id]} id={id} />
                       ))}
                       <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
                         {showSearch && <WorkspaceSearchButton />}
@@ -298,25 +293,26 @@ export function WorkspaceFrame({
 }
 
 function WorkspaceAppButton({
+  id,
   label,
   icon: Icon,
   to,
   shortcut,
-  experimental = false,
   unread = false,
   unreadLabel = "unread notifications",
   dotTone = "primary",
 }: {
+  id?: AppId;
   label: string;
   icon: LucideIcon;
   to: NonNullable<LinkProps["to"]>;
   shortcut: ShortcutId;
-  experimental?: boolean;
   unread?: boolean;
   unreadLabel?: string;
   dotTone?: AppBadge["dotTone"];
 }) {
   const hotkey = useShortcut(shortcut);
+  const experimental = id !== undefined && isExperimentalApp(id);
   const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   return (
     <ActionTooltip
@@ -337,6 +333,9 @@ function WorkspaceAppButton({
           aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
         >
           <Icon className="size-4" />
+          {experimental && (
+            <FlaskConical aria-hidden="true" className="absolute right-0.5 bottom-0.5 size-2.5" />
+          )}
           {unread && (
             <span
               aria-hidden="true"
