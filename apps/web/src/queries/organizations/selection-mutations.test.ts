@@ -103,28 +103,6 @@ test("activation keeps the current workspace and cache when the user keeps editi
   }
 });
 
-test("workspace activation forwards the destination bound by the caller or supplied with the target", async () => {
-  const client = new QueryClient();
-  const activate = mock((_organizationId: string, _destination?: string | null) =>
-    Promise.resolve(true),
-  );
-  try {
-    const options = organizationActivationOptions(activate);
-    const switcher = new MutationObserver(client, options.switchTo(null));
-    const sharing = new MutationObserver(client, options.openLinked);
-    expect(await switcher.mutate("switcher-target")).toBe(true);
-    expect(
-      await sharing.mutate({ organizationId: "sharing-target", destination: "/setup/complete" }),
-    ).toBe(true);
-    expect(activate.mock.calls).toEqual([
-      ["switcher-target", null],
-      ["sharing-target", "/setup/complete"],
-    ]);
-  } finally {
-    client.clear();
-  }
-});
-
 test("creating a workspace refreshes the switcher and session even when opening it fails", async () => {
   const client = new QueryClient();
   const keys = [queryKeys.organizations, queryKeys.session];

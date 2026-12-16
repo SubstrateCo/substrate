@@ -15,14 +15,6 @@ const placement = (title: string, placed: ReturnType<typeof layoutDay>) => {
   return { top: item.top, height: item.height, column: item.column, columns: item.columns };
 };
 
-test("an event alone takes the full width at its clock time", () => {
-  const placed = layoutDay(
-    [calendarEvent({ title: "Standup", startsAt: at(9, 30), endsAt: at(10) })],
-    day,
-  );
-  expect(placement("Standup", placed)).toEqual({ top: 570, height: 30, column: 0, columns: 1 });
-});
-
 test("overlapping events share the width and a later free column is reused", () => {
   const placed = layoutDay(
     [

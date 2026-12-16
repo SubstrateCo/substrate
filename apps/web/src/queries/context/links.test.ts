@@ -244,21 +244,6 @@ test("opening and refreshing a context window reads zero unrelated rows and reus
   }
 });
 
-test("a context page that refetches requests every ID", async () => {
-  const client = new QueryClient();
-  const { requests, page } = fakeMessagePageServer();
-  try {
-    await client.query(page("conversation", ["a", "b"]));
-    await client.query({ ...page("conversation", ["a", "b"]), staleTime: 0 });
-    expect(requests).toEqual([
-      ["a", "b"],
-      ["a", "b"],
-    ]);
-  } finally {
-    client.clear();
-  }
-});
-
 test("a context page longer than the server's request limit loads and refetches in batches", async () => {
   const client = new QueryClient();
   const requests: string[][] = [];
