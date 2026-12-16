@@ -45,22 +45,21 @@ function ToggleGroup({
 }
 
 function ToggleGroupItem({
-  className,
   children,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
+}: Omit<React.ComponentProps<typeof ToggleGroupPrimitive.Item>, "className" | "style">) {
   const { variant } = React.useContext(ToggleGroupContext);
 
   return (
     <ToggleGroupPrimitive.Item
+      {...props}
       data-slot="toggle-group-item"
       data-variant={variant}
       className={cn(
         "shrink-0 focus:z-10 focus-visible:z-10",
         toggleVariants({ variant }),
-        className,
       )}
-      {...props}
+      style={undefined}
     >
       {children}
     </ToggleGroupPrimitive.Item>
