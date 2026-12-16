@@ -17,15 +17,14 @@ const controlTargetVariants = cva("", {
 function ControlTarget({
   asChild = false,
   mode,
-  className,
   ...props
-}: ComponentProps<"div"> &
+}: Omit<ComponentProps<"div">, "className" | "style"> &
   VariantProps<typeof controlTargetVariants> & {
     asChild?: boolean;
     mode: NonNullable<VariantProps<typeof controlTargetVariants>["mode"]>;
   }) {
   const Comp = asChild ? Slot.Root : "div";
-  return <Comp className={cn(controlTargetVariants({ mode }), className)} {...props} />;
+  return <Comp {...props} className={cn(controlTargetVariants({ mode }))} style={undefined} />;
 }
 
 export { ControlTarget };
