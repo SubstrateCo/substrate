@@ -11,7 +11,7 @@ import {
 
 import type { LocalTransaction, RunTransaction } from "../database.ts";
 import { agentMcpConnections, mcpConnections, mcpSecrets } from "../schema/index.ts";
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 
 /** Vault names that belong to the OAuth sign-in, not to a header or variable. */
 export const oauthStateKey = "oauth:state";
@@ -47,6 +47,20 @@ const connectionWhere = (organizationId: string, id: string) =>
 const secretsWhere = (organizationId: string, id: string) =>
   and(eq(mcpSecrets.organizationId, organizationId), eq(mcpSecrets.connectionId, id));
 
+// Read raw JSON so one corrupt SQLite value cannot abort the other connections.
+const connectionColumns = {
+  ...getTableColumns(mcpConnections),
+  config: sql<string>`${mcpConnections.config}`,
+};
+function readConnection(row: { id: string; config: string }) {
+  try {
+    const parsed = mcpConnectionSchema.safeParse(JSON.parse(row.config));
+    return parsed.success && parsed.data.id === row.id ? parsed.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function removeConnectionRows(tx: LocalTransaction, organizationId: string, id: string) {
   // The local database does not enforce foreign keys, so dependent rows go first.
   await tx.delete(mcpSecrets).where(secretsWhere(organizationId, id));
@@ -67,7 +81,7 @@ export function mcpConnectionRepository(run: RunTransaction) {
     list: (organizationId: string) =>
       run(async (tx) => {
         const rows = await tx
-          .select()
+          .select(connectionColumns)
           .from(mcpConnections)
           .where(eq(mcpConnections.organizationId, organizationId))
           .orderBy(asc(mcpConnections.createdAt), asc(mcpConnections.id))
@@ -83,25 +97,34 @@ export function mcpConnectionRepository(run: RunTransaction) {
           .from(mcpSecrets)
           .where(eq(mcpSecrets.organizationId, organizationId))
           .all();
-        return rows.map((row): StoredMcpConnection => ({
-          connection: mcpConnectionSchema.parse(row.config),
-          secrets: secrets.filter((secret) => secret.id === row.id).map((secret) => secret.name),
-          agentIds: uses.filter((use) => use.id === row.id).map((use) => use.agentId),
-          icon: row.icon,
-          createdAt: row.createdAt,
-          updatedAt: row.updatedAt,
-        }));
+        return rows.flatMap((row): StoredMcpConnection[] => {
+          const connection = readConnection(row);
+          return connection
+            ? [
+                {
+                  connection,
+                  secrets: secrets
+                    .filter((secret) => secret.id === row.id)
+                    .map((secret) => secret.name),
+                  agentIds: uses.filter((use) => use.id === row.id).map((use) => use.agentId),
+                  icon: row.icon,
+                  createdAt: row.createdAt,
+                  updatedAt: row.updatedAt,
+                },
+              ]
+            : [];
+        });
       }),
     get: (organizationId: string, id: string) =>
       run(async (tx) => {
         const row = await tx
-          .select()
+          .select(connectionColumns)
           .from(mcpConnections)
           .where(connectionWhere(organizationId, id))
           .get();
-        return row
-          ? { connection: mcpConnectionSchema.parse(row.config), updatedAt: row.updatedAt }
-          : undefined;
+        if (!row) return undefined;
+        const connection = readConnection(row);
+        return connection ? { connection, updatedAt: row.updatedAt } : undefined;
       }),
     /**
      * Adds a connection or replaces the one with the same ID, and applies secret changes in the
@@ -189,13 +212,12 @@ export function mcpConnectionRepository(run: RunTransaction) {
           await tx.delete(agentMcpConnections).where(one);
           return;
         }
-        if (
-          !(await tx
-            .select()
-            .from(mcpConnections)
-            .where(connectionWhere(organizationId, connectionId))
-            .get())
-        )
+        const connection = await tx
+          .select(connectionColumns)
+          .from(mcpConnections)
+          .where(connectionWhere(organizationId, connectionId))
+          .get();
+        if (!connection || !readConnection(connection))
           throw new Error("MCP connection not found.");
         if (await tx.select().from(agentMcpConnections).where(one).get()) return;
         const row = await tx
@@ -213,7 +235,11 @@ export function mcpConnectionRepository(run: RunTransaction) {
     forAgent: (organizationId: string, agentId: string) =>
       run(async (tx): Promise<HarnessMcpServer[]> => {
         const rows = await tx
-          .select({ config: mcpConnections.config, updatedAt: mcpConnections.updatedAt })
+          .select({
+            id: mcpConnections.id,
+            config: sql<string>`${mcpConnections.config}`,
+            updatedAt: mcpConnections.updatedAt,
+          })
           .from(agentMcpConnections)
           .innerJoin(
             mcpConnections,
@@ -230,9 +256,10 @@ export function mcpConnectionRepository(run: RunTransaction) {
           )
           .orderBy(asc(agentMcpConnections.createdAt), asc(agentMcpConnections.connectionId))
           .all();
-        return rows.map((row) =>
-          harnessMcpServer(mcpConnectionSchema.parse(row.config), row.updatedAt),
-        );
+        return rows.flatMap((row) => {
+          const connection = readConnection(row);
+          return connection ? [harnessMcpServer(connection, row.updatedAt)] : [];
+        });
       }),
     /** Encrypted values by name. */
     secrets: (organizationId: string, id: string) =>
