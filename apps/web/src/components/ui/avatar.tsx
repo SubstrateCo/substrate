@@ -65,15 +65,13 @@ function AvatarFallback({
   );
 }
 
-function AvatarGroup({ className, ...props }: React.ComponentProps<"span">) {
+function AvatarGroup(props: Omit<React.ComponentProps<"span">, "className" | "style">) {
   return (
     <span
-      data-slot="avatar-group"
-      className={cn(
-        "group/avatar-group flex items-center -space-x-1 *:rounded-full *:bg-rail *:ring-1 *:ring-rail",
-        className,
-      )}
       {...props}
+      data-slot="avatar-group"
+      className="group/avatar-group flex items-center -space-x-1 *:rounded-full *:bg-rail *:ring-1 *:ring-rail"
+      style={undefined}
     />
   );
 }

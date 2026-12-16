@@ -40,12 +40,14 @@ export function ConversationCallPreview({ summary }: { summary: ConversationCall
   const label = `Call running · ${names}${others > 0 ? ` and ${others} ${others === 1 ? "other" : "others"}` : ""}`;
   return (
     <ActionTooltip label={label}>
-      <AvatarGroup role="img" aria-label={label} className="shrink-0 md:mr-6">
-        {participants.map((person) => (
-          <PersonAvatar key={person.actorId} name={person.name} image={person.image} size="xs" />
-        ))}
-        {others > 0 && <AvatarGroupCount>+{others}</AvatarGroupCount>}
-      </AvatarGroup>
+      <span className="shrink-0 md:mr-6">
+        <AvatarGroup role="img" aria-label={label}>
+          {participants.map((person) => (
+            <PersonAvatar key={person.actorId} name={person.name} image={person.image} size="xs" />
+          ))}
+          {others > 0 && <AvatarGroupCount>+{others}</AvatarGroupCount>}
+        </AvatarGroup>
+      </span>
     </ActionTooltip>
   );
 }
