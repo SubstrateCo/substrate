@@ -69,12 +69,9 @@ export function OptionEditor({
                   onSelect={() => choose(option)}
                 >
                   {field.multiple && (
-                    <Checkbox
-                      checked={checked}
-                      tabIndex={-1}
-                      aria-hidden="true"
-                      className="pointer-events-none"
-                    />
+                    <span className="pointer-events-none inline-flex shrink-0">
+                      <Checkbox checked={checked} tabIndex={-1} aria-hidden="true" />
+                    </span>
                   )}
                   {option.icon}
                   {option.detail ? (
