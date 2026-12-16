@@ -228,7 +228,9 @@ export function MessageActionSheet({
           chosen.after?.();
         }}
       >
-        <SheetTitle className="sr-only">Message actions</SheetTitle>
+        <div className="sr-only">
+          <SheetTitle>Message actions</SheetTitle>
+        </div>
         <div className="flex shrink-0 items-center gap-3 py-3 pr-14 pl-4">
           <ActorAvatar actor={messageAuthor(message)} size="lg" />
           <div className="min-w-0 flex-1">

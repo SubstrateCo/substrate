@@ -129,7 +129,9 @@ export function PageSheet({
               outside.current = true;
             }}
           >
-            <SheetTitle className="sr-only">{label}</SheetTitle>
+            <div className="sr-only">
+              <SheetTitle>{label}</SheetTitle>
+            </div>
             {back && (
               <div className="shrink-0 border-b px-4 py-2">
                 <Button variant="link" size="sm" onClick={back}>

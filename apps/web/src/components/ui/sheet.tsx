@@ -79,15 +79,13 @@ function SheetContent({
   );
 }
 
-function SheetTitle({ className, ...props }: React.ComponentProps<typeof Dialog.Title>) {
+function SheetTitle(props: Omit<React.ComponentProps<typeof Dialog.Title>, "className" | "style">) {
   return (
     <Dialog.Title
-      data-slot="sheet-title"
-      className={cn(
-        "font-heading text-base font-medium wrap-anywhere text-foreground max-sm:pr-12",
-        className,
-      )}
       {...props}
+      data-slot="sheet-title"
+      className="font-heading text-base font-medium wrap-anywhere text-foreground max-sm:pr-12"
+      style={undefined}
     />
   );
 }
