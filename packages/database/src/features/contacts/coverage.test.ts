@@ -7,8 +7,7 @@ import { beforeEach, expect, test } from "bun:test";
  * The web keeps contact and company reads fresh while realtime is live
  * (`queries/realtime/stale-time.ts`). Every write below hints the readers of what it changes. The
  * core detail writes are reached only through hinting writes: `mutateContactDetail`, and calendar
- * completion right after `createContact` in one transaction. A new write method fails the first
- * tests until its hints are checked here.
+ * completion right after `createContact` in one transaction.
  */
 const f = setupDatabase();
 

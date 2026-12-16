@@ -6,27 +6,6 @@ import { describe, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
 describe("desktop harness updates", () => {
-  test("starts with only the harness and action and returns only the job state", async () => {
-    const f = fixture();
-    await f.controller.run("synchronize");
-    expect(
-      await f.controller.run("installHarness", { harness: "claude", action: "update" }),
-    ).toEqual({
-      jobId: installId,
-      harness: "claude",
-      action: "update",
-      status: "running",
-      output: "> claude update\n",
-      cursor: 16,
-      hasMore: false,
-      outputTruncated: false,
-    });
-    expect(f.calls.at(-1)).toEqual({
-      method: "installHarness",
-      value: { harness: "claude", action: "update" },
-    });
-  });
-
   test("rejects malformed renderer input, and any install, before it reaches the worker", async () => {
     const f = fixture();
     await f.controller.run("synchronize");

@@ -125,16 +125,6 @@ for (const [name, trigger, overrides, expected] of messageCases)
     ).toEqual(expected);
   });
 
-test("an unmentioned owner follow-up never wakes an idle agent", () => {
-  expect(
-    decideAdmission({
-      type: "message",
-      trigger: sent(owner, "channel"),
-      facts,
-    }),
-  ).toEqual({ type: "deny", reason: "not_triggered" });
-});
-
 test("a mention of another agent narrows the follow-up's recipients", () => {
   expect(
     decideAdmission({

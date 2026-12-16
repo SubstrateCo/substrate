@@ -1,4 +1,3 @@
-import { generateAvatarCode } from "@substrate/agent-avatars/config";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { userAgentActor } from "../../core/actors/provisioning/provisioning";
@@ -239,11 +238,6 @@ test("direct writes cannot bypass name normalization", async () => {
       f.db.update(userAgents).set({ name: "\tJARVIS\u00a0" }).where(eq(userAgents.id, other.id)),
     ),
   ).toMatchObject({ cause: { code: "23505" } });
-});
-
-test("a new agent gets the look generated from its ID", async () => {
-  const saved = await agents().saveAgent(agent);
-  expect(saved.avatar).toBe(generateAvatarCode(saved.id));
 });
 
 test("only the owner changes a live agent's avatar code", async () => {

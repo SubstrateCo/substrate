@@ -8,8 +8,7 @@ import { beforeEach, expect, test } from "bun:test";
 /**
  * The web keeps CRM reads fresh while realtime is live, except the deal and company timelines
  * (`queries/realtime/stale-time.ts`): interaction writes hint their contacts, not the deals and
- * companies whose timelines list them. Every write below hints the readers of what it changes. A
- * new write method fails the first test until its hints are checked here.
+ * companies whose timelines list them. Every write below hints the readers of what it changes.
  */
 const f = setupDatabase();
 

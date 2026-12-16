@@ -9,8 +9,7 @@ import { beforeEach, expect, test } from "bun:test";
 /**
  * The web keeps file library reads fresh while realtime is live (`queries/realtime/stale-time.ts`).
  * Every write below hints the readers of what it changes; sharing goes through the permission
- * writes, which send access hints, and previews never change. A new write method fails the first
- * test until its hints are checked here.
+ * writes, which send access hints, and previews never change.
  */
 const f = setupDatabase();
 

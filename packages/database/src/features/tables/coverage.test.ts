@@ -13,8 +13,7 @@ import { beforeEach, expect, test } from "bun:test";
 
 /**
  * The web keeps table reads fresh while realtime is live (`queries/realtime/stale-time.ts`),
- * trusting that every write below hints the table's readers with the aspects its views read. A
- * new write method fails the first test until its hints are checked here and the list grows.
+ * trusting that every write below hints the table's readers with the aspects its views read.
  */
 const f = setupDatabase();
 

@@ -7,8 +7,7 @@ import { beforeEach, expect, test } from "bun:test";
 
 /**
  * The web keeps interface reads fresh while realtime is live (`queries/realtime/stale-time.ts`),
- * trusting that every write below hints the interface's readers. A new write method fails the
- * first test until its hint is checked here and the list grows.
+ * trusting that every write below hints the interface's readers.
  */
 const f = setupDatabase();
 

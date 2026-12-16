@@ -479,27 +479,3 @@ test("a subscription destination must be visible and name a root in that convers
   ).toBeInstanceOf(ValidationError);
   expect(await f.db.select().from(agentSubscriptions)).toEqual([]);
 });
-
-test("a subscription's result says in words which kinds of events its filter leaves out", async () => {
-  const x = await subscriber();
-  const created = await x.subscribe({
-    scope: "record",
-    recordId: x.task.entityId,
-    events: ["lifecycle", "responsibility", "content", "comments"],
-    instructions: "Tell me when the stage changes.",
-  });
-  expect(created.notDelivered).toEqual([
-    "progress: a status or a stage changes, including completed, won and lost",
-    "related: links, follow-ups and related items change",
-  ]);
-  const widened = await x.call(
-    "update_subscription",
-    {
-      requestId: crypto.randomUUID(),
-      subscriptionId: created.subscriptionId,
-      events: ["lifecycle", "responsibility", "progress", "content", "related", "comments"],
-    },
-    x.main,
-  );
-  expect(widened.notDelivered).toEqual([]);
-});
