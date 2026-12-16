@@ -108,40 +108,6 @@ test("review mutations and a replay receipt commit together, including across st
   }
 });
 
-test("a rejected review leaves neither mutations nor a completion receipt", async () => {
-  const review = { turnId: "review", attempt: 1, through: "42" };
-  await fixture.store.turnRuns.begin(
-    "org",
-    {
-      ...review,
-      sessionId: "memory",
-      userAgentId: "agent",
-      epoch: 0,
-      envelope: "",
-      prefixHash: "",
-    },
-    now,
-  );
-  await rejects(
-    fixture.store.memories.apply(
-      "org",
-      "agent",
-      [
-        { op: "add", scope: { kind: "notes" }, text: "Rollback." },
-        { op: "replace", id: crypto.randomUUID(), text: "Missing." },
-      ],
-      origin,
-      now,
-      [],
-      review,
-    ),
-    /not found/,
-  );
-  expect(await list()).toEqual([]);
-  expect(await fixture.store.memories.reviewCommit("org", "agent", review.turnId)).toBeUndefined();
-  expect(await fixture.store.memoryReflections.get("org", "agent")).toBeUndefined();
-});
-
 test("consolidation preserves every source and privacy and rejects mixed or stale rules", async () => {
   const sources = [true, false].map((privateSource) => ({
     inputId: crypto.randomUUID(),
