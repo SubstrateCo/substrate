@@ -43,7 +43,7 @@ test("the policy text changes only together with POLICY_VERSION", () => {
 test("every policy version that keeps sessions open says what changed", () => {
   const described = new Set(
     Object.entries(policyChanges).flatMap(([version, change]) =>
-      change.trim() ? [Number(version)] : [],
+      Object.values(change).every((text) => text.trim()) ? [Number(version)] : [],
     ),
   );
   const silent: number[] = [];
@@ -53,15 +53,33 @@ test("every policy version that keeps sessions open says what changed", () => {
   expect(POLICY_ROTATE_BELOW).toBeLessThanOrEqual(POLICY_VERSION);
 });
 
-test("a session reads each update it missed once, oldest first", () => {
+test("a session receives one current catch-up and no update when already current", () => {
   const missed = policyChangesSince(POLICY_ROTATE_BELOW);
-  expect(missed).toHaveLength(POLICY_VERSION - POLICY_ROTATE_BELOW);
-  expect(missed.map((update) => update.split("\n")[0])).toEqual(
-    missed.map(
-      (_, index) => `Updates to your rules (policy version ${POLICY_ROTATE_BELOW + index + 1}):`,
-    ),
-  );
+  const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
+  expect(missed).toHaveLength(1);
+  expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
+  expect(latest).toContain("## Subscriptions");
+  expect(latest).not.toContain("## Tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
+});
+
+test("policy catch-up sends current rule groups once within a 15,000-character budget", () => {
+  const update = policyChangesSince(POLICY_ROTATE_BELOW).join("\n\n");
+  expect(update.length).toBeLessThanOrEqual(15000);
+  for (const heading of [
+    "## Subscriptions",
+    "## Memory",
+    "## Agent collaboration",
+    "## Why you are working",
+    "## Tools",
+  ])
+    expect(update.split(heading)).toHaveLength(2);
+  expect(update).not.toContain("Never post a top-level message.");
+  expect(update).not.toContain("then report back without to");
+  expect(update).toContain("Ignore earlier instructions to start or manage helpers.");
+  expect(update).toContain("Ignore earlier rules about observe, report, propose and act levels.");
+  expect(update).toContain("Ignore the earlier rule to always reply in a thread.");
+  expect(update).toContain("APPROVAL_PENDING means nothing ran yet.");
 });
 
 test("existing watches receive both the follow-up routing exception and the report default", () => {
@@ -73,7 +91,5 @@ test("existing watches receive both the follow-up routing exception and the repo
 
 test("open sessions receive the complete hybrid tool rules", () => {
   const tools = runtimePolicy.split("## Tools\n\n")[1]!.split("\n\n## Replying")[0]!;
-  expect(policyChangesSince(31)[0]).toBe(
-    `Updates to your rules (policy version 32):\n## Tools\n\n${tools}`,
-  );
+  expect(policyChangesSince(31)[0]).toContain(`## Tools\n\n${tools}`);
 });
