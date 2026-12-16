@@ -109,6 +109,7 @@ export function ManagedToolsDialog({
       }}
     >
       <Input
+        className="mt-1"
         type="search"
         aria-label="Search tools"
         placeholder="Search tools"
@@ -156,7 +157,7 @@ export function ManagedToolsDialog({
       {visible.length > 0 && (
         <ul
           aria-label="Read tools"
-          className="grid max-h-96 min-w-0 gap-4 overflow-y-auto overscroll-contain p-1 [@media(max-height:760px)]:max-h-48 [@media(max-height:580px)]:max-h-24"
+          className="grid max-h-96 min-w-0 scroll-py-1 gap-4 overflow-y-auto overscroll-contain p-1 [@media(max-height:760px)]:max-h-48 [@media(max-height:580px)]:max-h-24"
         >
           {visible.map((tool, index) => (
             <li key={tool} className="min-w-0">

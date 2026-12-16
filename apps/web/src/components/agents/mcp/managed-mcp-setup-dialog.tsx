@@ -99,7 +99,7 @@ export function ManagedMcpSetupDialog({
         }}
       >
         {mutations.connect.data ? (
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="mt-1">
             <TextLink variant="quiet" href={mutations.connect.data.url}>
               Continue in your browser
             </TextLink>

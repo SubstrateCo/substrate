@@ -58,8 +58,8 @@ export function ManagedCatalogDialog({
             {tier === "workspace" ? "Workspace connections" : "Personal connections"}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody>
-          <div className="grid min-w-0 gap-4">
+        <DialogBody className="scroll-py-1">
+          <div className="grid min-w-0 gap-4 pt-1">
             {onTierChange && canPublish && (
               <SegmentedControl
                 aria-label="Connection scope"

@@ -306,7 +306,7 @@ export function McpConnectionEditor({
       />
       <FieldSet className="min-w-0">
         <FieldLegend>Connection type</FieldLegend>
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto p-1">
           <SegmentedControl
             aria-label="Connection type"
             value={draft.transport}

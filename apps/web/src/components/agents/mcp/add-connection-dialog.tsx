@@ -235,8 +235,8 @@ export function AddConnection({
         </DialogDescription>
       </DialogHeader>
       {!entry && (
-        <DialogBody>
-          <div className="grid min-w-0 gap-4">
+        <DialogBody className="scroll-py-1">
+          <div className="grid min-w-0 gap-4 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="search"
@@ -325,7 +325,7 @@ export function AddConnection({
                 {entry.auth.length > 1 && (
                   <FieldSet className="min-w-0">
                     <FieldLegend>How to connect</FieldLegend>
-                    <div className="max-w-full overflow-x-auto">
+                    <div className="max-w-full overflow-x-auto p-1">
                       <SegmentedControl
                         aria-label="How to connect"
                         value={String(values.method)}
