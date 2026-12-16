@@ -375,10 +375,7 @@ const AppTableRow = memo(
     onRowClick,
   }: AppTableRowProps<TData>) {
     return (
-      <TableRow
-        className={cn("group/row", onRowClick && "cursor-pointer")}
-        onClick={onRowClick && (() => onRowClick(record))}
-      >
+      <TableRow onClick={onRowClick && (() => onRowClick(record))}>
         {[
           ...row.getStartVisibleCells(),
           ...row.getCenterVisibleCells(),

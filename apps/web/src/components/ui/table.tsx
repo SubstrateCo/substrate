@@ -58,15 +58,17 @@ function TableBody(props: Omit<React.ComponentProps<"tbody">, "className" | "sty
   );
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+function TableRow({ onClick, ...props }: Omit<React.ComponentProps<"tr">, "className" | "style">) {
   return (
     <tr
+      {...props}
       data-slot="table-row"
       className={cn(
-        "border-b transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-row-selected",
-        className,
+        "group/row border-b transition-colors hover:bg-row-hover has-aria-expanded:bg-row-hover data-[state=selected]:bg-row-selected",
+        onClick && "cursor-pointer",
       )}
-      {...props}
+      style={undefined}
+      onClick={onClick}
     />
   );
 }
