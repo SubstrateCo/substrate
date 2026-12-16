@@ -86,7 +86,7 @@ export function ServerCredentials({
         onChange={setSecret}
         maxLength={basic ? 4000 : 19993}
       />
-      <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={onBack}>
+      <Button type="button" variant="outline" size="sm" className="w-fit" onClick={onBack}>
         Back to server settings
       </Button>
     </FormDialog>

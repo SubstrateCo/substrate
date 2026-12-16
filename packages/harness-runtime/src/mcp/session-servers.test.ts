@@ -97,9 +97,11 @@ test("a proxy that failed to start is started again for the next session", async
     ],
   };
   try {
-    await rejects(runLifecycle(Effect.scoped(servers.resolve(proxied, () => {}))), {
-      message: "listen failed",
-    });
+    const notices: unknown[] = [];
+    expect(
+      await runLifecycle(Effect.scoped(servers.resolve(proxied, (body) => notices.push(body)))),
+    ).toEqual([]);
+    expect(notices).toMatchObject([{ code: "mcp-unavailable" }]);
     const resolved = await runLifecycle(Effect.scoped(servers.resolve(proxied, () => {})));
     expect(starts).toBe(2);
     expect(resolved).toHaveLength(1);
@@ -112,4 +114,92 @@ test("a proxy that failed to start is started again for the next session", async
   } finally {
     await runLifecycle(servers.close());
   }
+});
+
+test("a failed proxy leaves direct local tools available and never discloses its error", async () => {
+  const servers = createSessionServers(
+    async () => ({ status: "ready", headers: {}, environment: {} }),
+    () => Effect.die(new Error("private proxy configuration")),
+  );
+  const notices: unknown[] = [];
+  try {
+    const resolved = await runLifecycle(
+      Effect.scoped(
+        servers.resolve(
+          {
+            ...open,
+            mcpServers: [
+              {
+                id: "remote",
+                name: "Remote",
+                transport: "http",
+                url: "https://example.com/mcp",
+                credentials: true,
+              },
+              { id: "local", name: "Local", transport: "stdio", command: "tools" },
+            ],
+          },
+          (body) => notices.push(body),
+        ),
+      ),
+    );
+    expect(resolved).toEqual([
+      { name: "Local", transport: "stdio", command: "tools", args: [], environment: {} },
+    ]);
+    expect(notices).toMatchObject([{ code: "mcp-unavailable" }]);
+    expect(JSON.stringify(notices)).not.toContain("private proxy configuration");
+  } finally {
+    await runLifecycle(servers.close());
+  }
+});
+
+test("malformed and reserved native server entries are left out independently", async () => {
+  const servers = createSessionServers();
+  const notices: unknown[] = [];
+  const resolved = await runLifecycle(
+    Effect.scoped(
+      servers.resolve(
+        {
+          ...open,
+          mcpServers: [
+            { id: "reserved", name: " SUBSTRATE ", transport: "stdio", command: "tools" },
+            { id: "invalid", name: "Invalid", transport: "stdio", command: "" },
+            { id: "local", name: "Local", transport: "stdio", command: "tools" },
+          ],
+        },
+        (body) => notices.push(body),
+      ),
+    ),
+  );
+  expect(resolved.map((server) => server.name)).toEqual(["Local"]);
+  expect(notices).toHaveLength(2);
+});
+
+test("an unavailable vault leaves unrelated local servers usable", async () => {
+  const servers = createSessionServers(async () => {
+    throw new Error("vault unavailable");
+  });
+  const notices: unknown[] = [];
+  const resolved = await runLifecycle(
+    Effect.scoped(
+      servers.resolve(
+        {
+          ...open,
+          mcpServers: [
+            {
+              id: "secret",
+              name: "Secret",
+              transport: "stdio",
+              command: "tools",
+              credentials: true,
+            },
+            { id: "local", name: "Local", transport: "stdio", command: "tools" },
+          ],
+        },
+        (body) => notices.push(body),
+      ),
+    ),
+  );
+  expect(resolved.map((server) => server.name)).toEqual(["Local"]);
+  expect(notices).toMatchObject([{ code: "mcp-unavailable" }]);
 });

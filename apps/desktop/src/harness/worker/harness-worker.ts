@@ -15,9 +15,11 @@ import {
 } from "./protocol.ts";
 import {
   createCredentialProxy,
+  createGatewayProxy,
   createLocalToolProxy,
   createWorkspaceProxy,
   type CredentialResponse,
+  type GatewayResponse,
   type LocalToolResponse,
   type WorkspaceApiResponse,
 } from "./workspace-proxy.ts";
@@ -58,6 +60,7 @@ let log: ReturnType<typeof createDiagnosticLog> = () => {};
 const workspaceProxy = createWorkspaceProxy((message) => port.postMessage(message));
 const localToolProxy = createLocalToolProxy((message) => port.postMessage(message));
 const credentialProxy = createCredentialProxy((message) => port.postMessage(message));
+const gatewayProxy = createGatewayProxy((message) => port.postMessage(message));
 
 function reply(request: HarnessWorkerRequest, task: () => Promise<HarnessWorkerResult>) {
   return diagnosticContext.run(
@@ -101,8 +104,17 @@ port.on(
   ({
     data,
   }: {
-    data: HarnessWorkerRequest | WorkspaceApiResponse | LocalToolResponse | CredentialResponse;
+    data:
+      | HarnessWorkerRequest
+      | WorkspaceApiResponse
+      | LocalToolResponse
+      | CredentialResponse
+      | GatewayResponse;
   }) => {
+    if ("gatewayResponse" in data) {
+      gatewayProxy.receive(data);
+      return;
+    }
     if ("apiResponse" in data) {
       workspaceProxy.receive(data);
       return;
@@ -119,6 +131,7 @@ port.on(
       workspaceProxy.dispose();
       localToolProxy.dispose();
       credentialProxy.dispose();
+      gatewayProxy.dispose();
       void reply(data, async () => host?.dispose());
       return;
     }
@@ -185,6 +198,7 @@ port.on(
             tools: agentToolProvider({
               workspace: workspaceProxy.request,
               local: localToolProxy.request,
+              managed: gatewayProxy.request,
             }),
             credentials: credentialProxy.request,
           });

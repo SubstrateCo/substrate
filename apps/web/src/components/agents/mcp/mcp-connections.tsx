@@ -59,18 +59,7 @@ import {
   mcpConnectionsOptions,
   useMcpConnectionMutations,
 } from "@/queries/agents/mcp-connections";
-import {
-  Blocks,
-  Ellipsis,
-  Info,
-  LogIn,
-  LogOut,
-  Pencil,
-  PlugZap,
-  Plus,
-  Trash2,
-  Unplug,
-} from "lucide-react";
+import { Blocks, Ellipsis, Info, LogIn, LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type McpDialog =
@@ -205,22 +194,20 @@ export function McpConnections({
                 Sign in
               </Button>
             )}
-            {!isUsed && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`Use ${connection.name}`}
-                disabled={busy || full}
-                onClick={() => setAgent(view, true)}
-              >
-                Use
-              </Button>
-            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`${isUsed ? "Detach" : "Attach"} ${connection.name}`}
+              disabled={busy || (!isUsed && full)}
+              onClick={() => setAgent(view, !isUsed)}
+            >
+              {isUsed ? "Detach" : "Attach"}
+            </Button>
             <DropdownMenu>
               <ActionTooltip label={menuLabel}>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={menuLabel}>
+                  <Button variant="outline" size="icon-sm" disabled={busy} aria-label={menuLabel}>
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>
@@ -255,12 +242,6 @@ export function McpConnections({
                   </DropdownMenuItem>
                 )}
                 <DropdownMenuSeparator />
-                {isUsed && (
-                  <DropdownMenuItem onSelect={() => setAgent(view, false)}>
-                    <Unplug />
-                    Stop using with this agent
-                  </DropdownMenuItem>
-                )}
                 <DropdownMenuItem
                   variant="destructive"
                   onSelect={() => open({ kind: "delete", view })}
@@ -321,10 +302,7 @@ export function McpConnections({
           )}
         </SettingsSection>
         {shownViews && hasOthers && (
-          <SettingsList
-            title="Other connections on this desktop"
-            description="Other agents use these. Use one here without setting it up again."
-          >
+          <SettingsList title="Other connections on this desktop">
             {others.length ? (
               others.map((view) => row(view, false))
             ) : (

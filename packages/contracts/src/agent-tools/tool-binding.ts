@@ -5,5 +5,6 @@ import { z } from "zod";
 /** Host-only tool capabilities; server calls receive only the strict turn identity. */
 export const toolBindingSchema = turnContextSchema.extend({
   localTools: z.array(localToolCall.shape.tool).optional(),
+  managedTools: z.boolean().optional(),
 });
 export type ToolBinding = z.infer<typeof toolBindingSchema>;

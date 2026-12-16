@@ -1,8 +1,12 @@
 import "@/components/test-support";
 import type { SaveAgentInput, SetAgentAvatarInput } from "@substrate/contracts/agents";
-import { marketplaceTemplates } from "@substrate/contracts/agents/marketplace";
+import {
+  marketplaceTemplates,
+  type MarketplaceTemplate,
+} from "@substrate/contracts/agents/marketplace";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
+import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
@@ -11,6 +15,26 @@ const saveAgent = mock(async (_input: SaveAgentInput): Promise<{ id: string }> =
   throw new Error("Agent creation was not configured.");
 });
 const setAgentAvatar = mock(async (_input: SetAgentAvatarInput) => {});
+const listManagedMcp = mock(
+  async (): Promise<{ connections: ManagedConnection[]; canPublish: boolean }> => ({
+    connections: [],
+    canPublish: true,
+  }),
+);
+const assign = mock(async (_agentId: string, _enabled: boolean) => {});
+const assignedConnections: string[] = [];
+await mock.module("@/api/agents/managed-mcp", () => ({
+  listManagedMcp,
+  createManagedMcp: async () => {
+    throw new Error("Unexpected connection creation.");
+  },
+  managedMcpConnection: (id: string) => ({
+    assign: async (agentId: string, enabled: boolean) => {
+      assignedConnections.push(id);
+      await assign(agentId, enabled);
+    },
+  }),
+}));
 const unusedRequest = async () => {
   throw new Error("Unexpected agent request.");
 };
@@ -35,6 +59,10 @@ const { MarketplaceInstallDialog } = await import("./install-dialog");
 afterEach(() => {
   cleanup();
   Reflect.deleteProperty(window, "substrateHarness");
+  listManagedMcp.mockReset();
+  listManagedMcp.mockImplementation(async () => ({ connections: [], canPublish: true }));
+  assign.mockClear();
+  assignedConnections.length = 0;
 });
 
 for (const failure of ["avatar", "skill"] as const)
@@ -156,3 +184,179 @@ for (const failure of ["avatar", "skill"] as const)
       });
     }
   });
+
+function capabilityBridge() {
+  return {
+    synchronize: async () => ({ connected: true, organizationId: "org" }),
+    status: async () => ({
+      connected: true,
+      organizationId: "org",
+      harnesses: (["opencode", "claude", "codex"] as const).map((harness) => ({
+        harness,
+        available: true,
+        docsUrl: "https://example.test/setup",
+      })),
+    }),
+    listModels: async ({ harness }: { harness: HarnessKind }) => ({
+      harness,
+      status: "ready",
+      models: [{ id: "model", name: "Model", isDefault: true }],
+    }),
+    resetDefaults: mock(async () => {}),
+    scanConfiguration: async () => ({ skills: [], mcpServers: [], workspace: null }),
+    saveSkill: mock(async () => {}),
+    mcp: { list: async () => [], setAgent: mock(async () => {}) },
+  };
+}
+
+function managedConnection(
+  id: string,
+  tier: ManagedConnection["tier"],
+  connected = true,
+): ManagedConnection {
+  return {
+    id,
+    name: `${tier} Exa`,
+    tier,
+    endpoint: "https://mcp.exa.ai/mcp",
+    auth: "oauth",
+    tools: ["web_search_exa", "web_fetch_exa"],
+    agentIds: [],
+    connected,
+    canManage: true,
+  };
+}
+
+function renderCapabilities(template: MarketplaceTemplate) {
+  const bridge = capabilityBridge();
+  Object.defineProperty(window, "substrateHarness", { configurable: true, value: bridge });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  const installed = mock((_id: string) => {});
+  const view = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <MarketplaceInstallDialog
+          template={template}
+          onClose={() => {}}
+          onRestoreFocus={() => {}}
+          onInstalled={installed}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  return { ...view, client, bridge, installed };
+}
+
+test("waits for connection loads, then suggests a compatible workspace connection without attaching it", async () => {
+  const template = marketplaceTemplates.find((entry) => entry.id === "research-analyst")!;
+  const personal = managedConnection("personal", "personal");
+  const workspace = managedConnection("workspace", "workspace");
+  let finish!: (value: { connections: ManagedConnection[]; canPublish: boolean }) => void;
+  listManagedMcp.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  saveAgent.mockImplementation(async () => ({ id: "agent-workspace" }));
+  setAgentAvatar.mockImplementation(async () => {});
+  const view = renderCapabilities(template);
+  try {
+    await waitFor(() => expect(finish).toBeDefined());
+    expect(view.getByRole("button", { name: "Add agent" })).toHaveProperty("disabled", true);
+    await act(async () => finish({ connections: [personal, workspace], canPublish: true }));
+    const picker = view.getByRole("combobox", { name: /Public web research with Exa/ });
+    await waitFor(() => expect(picker.textContent).toContain("workspace Exa · Workspace"));
+    expect(view.getByRole("button", { name: "Add agent" })).toHaveProperty("disabled", false);
+    expect(assign).not.toHaveBeenCalled();
+    expect(view.bridge.mcp.setAgent).not.toHaveBeenCalled();
+    listManagedMcp.mockImplementation(async () => ({
+      connections: [personal, workspace],
+      canPublish: true,
+    }));
+    await act(async () => {
+      fireEvent.submit(view.getByRole("button", { name: "Add agent" }).closest("form")!);
+    });
+    await waitFor(() => expect(view.installed).toHaveBeenCalledWith("agent-workspace"));
+    expect(assign).toHaveBeenCalledWith("agent-workspace", true);
+    expect(assignedConnections).toEqual(["workspace"]);
+  } finally {
+    cleanup();
+    view.client.clear();
+  }
+});
+
+test("keeps an explicit skip on refresh and installs without attaching the suggested connection", async () => {
+  const template = marketplaceTemplates.find((entry) => entry.id === "research-analyst")!;
+  listManagedMcp.mockImplementation(async () => ({
+    connections: [managedConnection("workspace", "workspace")],
+    canPublish: true,
+  }));
+  saveAgent.mockImplementation(async () => ({ id: "agent-skipped" }));
+  setAgentAvatar.mockImplementation(async () => {});
+  const view = renderCapabilities(template);
+  try {
+    const picker = view.getByRole("combobox", { name: /Public web research with Exa/ });
+    await waitFor(() => expect(picker.textContent).toContain("workspace Exa · Workspace"));
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.click(await view.findByRole("option", { name: "Skip for now" }));
+    await act(async () => {
+      await view.client.invalidateQueries({
+        queryKey: queryKeys.managedMcpConnections("user", "org"),
+      });
+    });
+    await waitFor(() => expect(picker.textContent).toContain("Skip for now"));
+    await waitFor(() =>
+      expect(view.getByRole("button", { name: "Add agent" })).toHaveProperty("disabled", false),
+    );
+    await act(async () => {
+      fireEvent.submit(view.getByRole("button", { name: "Add agent" }).closest("form")!);
+    });
+    await waitFor(() => expect(view.installed).toHaveBeenCalledWith("agent-skipped"));
+    expect(assign).not.toHaveBeenCalled();
+    expect(view.bridge.mcp.setAgent).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    view.client.clear();
+  }
+});
+
+test("does not suggest disconnected workspace connections and requires a compatible choice for required capabilities", async () => {
+  const research = marketplaceTemplates.find((entry) => entry.id === "research-analyst")!;
+  const template = {
+    ...research,
+    requirements: research.requirements.map((requirement) => ({
+      ...requirement,
+      optional: false,
+      localOption: undefined,
+    })),
+  };
+  listManagedMcp.mockImplementation(async () => ({
+    connections: [managedConnection("workspace", "workspace", false)],
+    canPublish: true,
+  }));
+  const view = renderCapabilities(template);
+  try {
+    const picker = view.getByRole("combobox", { name: /Public web research with Exa/ });
+    await waitFor(() => expect(picker).toHaveProperty("disabled", false));
+    expect(picker.textContent).toContain("Choose connection");
+    expect(view.getByRole("button", { name: "Add agent" })).toHaveProperty("disabled", true);
+    await act(async () => {
+      view.client.setQueryData(queryKeys.managedMcpConnections("user", "org"), {
+        connections: [
+          managedConnection("workspace", "workspace", false),
+          managedConnection("personal", "personal"),
+        ],
+        canPublish: true,
+      });
+    });
+    await waitFor(() => expect(picker.textContent).toContain("personal Exa · Personal"));
+    expect(view.getByRole("button", { name: "Add agent" })).toHaveProperty("disabled", false);
+    expect(assign).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    view.client.clear();
+  }
+});

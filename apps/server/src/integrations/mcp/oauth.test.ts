@@ -1,0 +1,451 @@
+import { createExcelOAuthPreset } from "@substrate/contracts/mcp-connections/excel";
+import type { Database } from "@substrate/database";
+
+import { createManagedOAuth } from "./oauth";
+import { openSecret, sealSecret } from "./vault";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+// SAFETY: The injected repository never reads the database; no real database method is called.
+const db = {} as Database;
+const identity = { organizationId: "org", userId: "maya", connectionId: "sheets" };
+const browser = {
+  ...identity,
+  sessionId: "session",
+  redirectUri: "https://app.example.com/api/v1/mcp-connections/oauth/callback",
+};
+const oldKey = process.env.MCP_ENCRYPTION_KEY;
+beforeEach(() => {
+  process.env.MCP_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString("base64");
+});
+afterEach(() => {
+  if (oldKey === undefined) delete process.env.MCP_ENCRYPTION_KEY;
+  else process.env.MCP_ENCRYPTION_KEY = oldKey;
+});
+
+const tenantId = "11111111-1111-4111-8111-111111111111";
+const excelPreset = () =>
+  createExcelOAuthPreset({
+    tenantId,
+    clientId: "22222222-2222-4222-8222-222222222222",
+    name: "Excel",
+    tier: "workspace",
+  });
+
+function fixture(excel = false) {
+  type Repository = Parameters<typeof createManagedOAuth>[0];
+  type Connection = Awaited<ReturnType<NonNullable<Repository>["resolve"]>>;
+  const connection: Connection = {
+    id: identity.connectionId,
+    name: "Sheets",
+    headerName: undefined,
+    encryptedSecret: undefined,
+    encryptedGrant: undefined,
+    tier: "workspace",
+    endpoint: "https://sheetsmcp.googleapis.com/mcp/v1",
+    auth: "oauth",
+    tools: ["read"],
+    agentIds: [],
+    connected: false,
+    canManage: false,
+    revision: 1,
+    grantVersion: 0,
+    oauth: {
+      clientId: "registered-google-client",
+      authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+      tokenUrl: "https://oauth2.googleapis.com/token",
+      scopes: ["sheets.read"],
+    },
+  };
+  if (excel) {
+    Object.assign(connection, excelPreset());
+    connection.encryptedSecret = sealSecret("org", "sheets", "credential", "entra-client-secret");
+  }
+  let pending: { stateHash: string; connectionId: string; encryptedState: string } | undefined;
+  let leased = false;
+  let calls = 0;
+  let invalidated = 0;
+  let exchangeBody = new URLSearchParams();
+  let exchangeUrl = "";
+  const requested = Promise.withResolvers<void>();
+  let response = () =>
+    Promise.resolve(
+      Response.json({
+        access_token: "access-secret",
+        refresh_token: "rotated-secret",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope: excel ? "Files.ReadWrite" : "sheets.read",
+      }),
+    );
+  const repository: NonNullable<Repository> = {
+    resolve: async () => ({ ...connection }),
+    createOAuthState: async (_, input) => {
+      pending = { ...input };
+    },
+    consumeOAuthState: async (_, input) => {
+      if (!pending || input.stateHash !== pending.stateHash) return undefined;
+      const row = pending;
+      pending = undefined;
+      return row;
+    },
+    saveGrant: async (_, input) => {
+      if (
+        input.revision !== connection.revision ||
+        input.grantVersion !== connection.grantVersion
+      ) {
+        throw new Error("stale grant");
+      }
+      connection.encryptedGrant = input.encryptedGrant;
+      connection.grantVersion++;
+    },
+    claimGrantRefresh: async () => {
+      if (leased) return false;
+      leased = true;
+      return true;
+    },
+    releaseGrantRefresh: async () => {
+      leased = false;
+    },
+    invalidateGrant: async () => {
+      invalidated++;
+      connection.encryptedGrant = undefined;
+    },
+  };
+  const client = createManagedOAuth(repository, async (url, init) => {
+    calls++;
+    exchangeUrl = url;
+    exchangeBody = new URLSearchParams(z.string().parse(init.body));
+    requested.resolve();
+    return response();
+  });
+  function expired() {
+    connection.grantVersion = 1;
+    connection.encryptedGrant = sealSecret(
+      identity.organizationId,
+      JSON.stringify([identity.connectionId, identity.userId]),
+      "grant",
+      JSON.stringify({
+        userId: identity.userId,
+        accessToken: "expired-secret",
+        refreshToken: "old-refresh-secret",
+        expiresAt: 0,
+        scopes: excel ? ["https://graph.microsoft.com/Files.ReadWrite"] : ["sheets.read"],
+      }),
+    );
+  }
+  return {
+    client,
+    connection,
+    expired,
+    requested: requested.promise,
+    get calls() {
+      return calls;
+    },
+    get invalidated() {
+      return invalidated;
+    },
+    get exchangeBody() {
+      return exchangeBody;
+    },
+    get exchangeUrl() {
+      return exchangeUrl;
+    },
+    get encryptedState() {
+      return pending?.encryptedState ?? "";
+    },
+    expireState() {
+      if (!pending) throw new Error("No pending state");
+      const value = JSON.parse(openSecret("org", "sheets", "state", pending.encryptedState));
+      pending.encryptedState = sealSecret(
+        "org",
+        "sheets",
+        "state",
+        JSON.stringify({
+          ...value,
+          expiresAt: 0,
+        }),
+      );
+    },
+    respond: (value: typeof response) => {
+      response = value;
+    },
+  };
+}
+
+async function failure(operation: Promise<unknown>): Promise<Error> {
+  try {
+    await operation;
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw new Error("Expected an Error failure");
+  }
+  throw new Error("Expected OAuth to fail");
+}
+
+test("Google registered-client consent uses PKCE and one session-bound state, without resource", async () => {
+  const f = fixture();
+  const { url } = await f.client.startOAuth(db, browser);
+  const params = new URL(url).searchParams;
+  expect(params.get("client_id")).toBe("registered-google-client");
+  expect(params.get("access_type")).toBe("offline");
+  expect(params.get("prompt")).toBe("consent");
+  expect(params.has("resource")).toBe(false);
+  const state = params.get("state")!;
+  expect(f.encryptedState).not.toContain(browser.sessionId);
+  await f.client.completeOAuth(db, { ...browser, state, code: "code-secret" });
+  expect(f.exchangeBody.get("code_verifier")).toBeTruthy();
+  expect(
+    createHash("sha256").update(f.exchangeBody.get("code_verifier")!).digest("base64url"),
+  ).toBe(params.get("code_challenge")!);
+  expect(f.exchangeBody.get("resource")).toBeNull();
+  expect(f.connection.encryptedGrant).not.toContain("access-secret");
+  expect(await f.client.oauthHeaders(db, identity)).toEqual({
+    headers: { Authorization: "Bearer access-secret" },
+    grantVersion: 1,
+  });
+  expect(
+    await failure(f.client.completeOAuth(db, { ...browser, state, code: "replay" })),
+  ).toMatchObject({ code: "invalid_oauth_state" });
+  expect(f.calls).toBe(1);
+});
+
+test("callback rejects wrong session, issuer, and changed registration before token exchange", async () => {
+  for (const scenario of ["session", "issuer", "revision"]) {
+    const f = fixture();
+    const { url } = await f.client.startOAuth(db, browser);
+    if (scenario === "revision") f.connection.revision++;
+    const input: Parameters<typeof f.client.completeOAuth>[1] = {
+      ...browser,
+      state: new URL(url).searchParams.get("state")!,
+      code: "secret",
+    };
+    if (scenario === "session") input.sessionId = "other-session";
+    if (scenario === "issuer") input.issuer = "https://attacker.example.com";
+    expect(await failure(f.client.completeOAuth(db, input))).toMatchObject({
+      code: "invalid_oauth_state",
+    });
+    expect(f.calls).toBe(0);
+  }
+});
+
+test("expired consent state is consumed without exchanging the authorization code", async () => {
+  const f = fixture();
+  const { url } = await f.client.startOAuth(db, browser);
+  f.expireState();
+  expect(
+    await failure(
+      f.client.completeOAuth(db, {
+        ...browser,
+        state: new URL(url).searchParams.get("state")!,
+        code: "secret",
+      }),
+    ),
+  ).toMatchObject({ code: "invalid_oauth_state" });
+  expect(f.calls).toBe(0);
+});
+
+test("concurrent refresh sends one request and persists the rotated refresh token", async () => {
+  const f = fixture();
+  f.expired();
+  const gate = Promise.withResolvers<Response>();
+  f.respond(() => gate.promise);
+  const first = f.client.oauthHeaders(db, identity);
+  await f.requested;
+  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+    code: "oauth_unavailable",
+  });
+  gate.resolve(
+    Response.json({
+      access_token: "fresh",
+      refresh_token: "rotated",
+      token_type: "Bearer",
+      expires_in: 3600,
+    }),
+  );
+  expect(await first).toEqual({ headers: { Authorization: "Bearer fresh" }, grantVersion: 2 });
+  const saved = JSON.parse(
+    openSecret("org", JSON.stringify(["sheets", "maya"]), "grant", f.connection.encryptedGrant!),
+  );
+  expect(saved.refreshToken).toBe("rotated");
+  expect(saved.scopes).toEqual(["sheets.read"]);
+  expect(f.calls).toBe(1);
+});
+
+test("transient failures preserve consent, but explicit invalid_grant requires reconnect", async () => {
+  for (const status of [503, 400]) {
+    const f = fixture();
+    f.expired();
+    f.respond(async () =>
+      Response.json(
+        {
+          error: "invalid_grant",
+          error_description: "provider-secret",
+        },
+        { status },
+      ),
+    );
+    expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+      code: status === 400 ? "reconnect_required" : "oauth_unavailable",
+    });
+    expect(f.invalidated).toBe(status === 400 ? 1 : 0);
+  }
+});
+
+test("disconnect during refresh cannot resurrect or return the refreshed grant", async () => {
+  const f = fixture();
+  f.expired();
+  f.respond(async () => {
+    f.connection.grantVersion++;
+    f.connection.encryptedGrant = undefined;
+    return Response.json({ access_token: "late-secret", token_type: "Bearer", expires_in: 3600 });
+  });
+  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+    message: "stale grant",
+  });
+  expect(f.connection.encryptedGrant).toBeUndefined();
+});
+
+test("reduced scopes and another user's encrypted grant are never used", async () => {
+  const f = fixture();
+  f.expired();
+  f.respond(async () =>
+    Response.json({
+      access_token: "secret",
+      token_type: "Bearer",
+      expires_in: 3600,
+      scope: "unrelated",
+    }),
+  );
+  expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+    code: "insufficient_scope",
+  });
+  expect(
+    await failure(f.client.oauthHeaders(db, { ...identity, userId: "another-user" })),
+  ).toMatchObject({ code: "reconnect_required" });
+  expect(f.calls).toBe(1);
+});
+
+test("Entra v2 uses a tenant-specific confidential client and PKCE without MCP resource", async () => {
+  const f = fixture(true);
+  const { url } = await f.client.startOAuth(db, browser);
+  const authorization = new URL(url);
+  expect(`${authorization.origin}${authorization.pathname}`).toBe(
+    excelPreset().oauth!.authorizationUrl,
+  );
+  expect(authorization.searchParams.get("scope")).toBe(
+    "https://graph.microsoft.com/Files.ReadWrite offline_access",
+  );
+  expect(authorization.searchParams.has("resource")).toBe(false);
+  expect(authorization.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(authorization.searchParams.has("client_secret")).toBe(false);
+  await f.client.completeOAuth(db, {
+    ...browser,
+    state: authorization.searchParams.get("state")!,
+    code: "entra-code",
+    issuer: `https://login.microsoftonline.com/${tenantId}/v2.0`,
+  });
+  expect(f.exchangeUrl).toBe(excelPreset().oauth!.tokenUrl);
+  expect(f.exchangeBody.get("client_secret")).toBe("entra-client-secret");
+  expect(f.exchangeBody.get("scope")).toBe(
+    "https://graph.microsoft.com/Files.ReadWrite offline_access",
+  );
+  expect(f.exchangeBody.has("resource")).toBe(false);
+  expect(
+    createHash("sha256").update(f.exchangeBody.get("code_verifier")!).digest("base64url"),
+  ).toBe(authorization.searchParams.get("code_challenge")!);
+  // Entra omits offline_access and can return unqualified Graph scopes.
+  expect(await f.client.oauthHeaders(db, identity)).toEqual({
+    headers: { Authorization: "Bearer access-secret" },
+    grantVersion: 1,
+  });
+});
+
+test("Entra refresh stays on the pinned tenant token endpoint and preserves omitted scopes", async () => {
+  const f = fixture(true);
+  f.expired();
+  f.respond(async () =>
+    Response.json({
+      access_token: "fresh-graph",
+      refresh_token: "rotated-graph",
+      token_type: "Bearer",
+      expires_in: 3600,
+    }),
+  );
+  expect(await f.client.oauthHeaders(db, identity)).toEqual({
+    headers: { Authorization: "Bearer fresh-graph" },
+    grantVersion: 2,
+  });
+  expect(f.exchangeUrl).toBe(excelPreset().oauth!.tokenUrl);
+  expect(f.exchangeBody.get("grant_type")).toBe("refresh_token");
+  expect(f.exchangeBody.get("scope")).toBe(
+    "https://graph.microsoft.com/Files.ReadWrite offline_access",
+  );
+  expect(f.exchangeBody.has("resource")).toBe(false);
+  const saved = JSON.parse(
+    openSecret("org", JSON.stringify(["sheets", "maya"]), "grant", f.connection.encryptedGrant!),
+  );
+  expect(saved.refreshToken).toBe("rotated-graph");
+  expect(saved.scopes).toEqual(["https://graph.microsoft.com/Files.ReadWrite"]);
+  expect(f.calls).toBe(1);
+});
+
+test("Entra callback rejects another tenant issuer before exchanging the code", async () => {
+  const f = fixture(true);
+  const { url } = await f.client.startOAuth(db, browser);
+  expect(
+    await failure(
+      f.client.completeOAuth(db, {
+        ...browser,
+        state: new URL(url).searchParams.get("state")!,
+        code: "entra-code",
+        issuer: "https://login.microsoftonline.com/33333333-3333-4333-8333-333333333333/v2.0",
+      }),
+    ),
+  ).toMatchObject({ code: "invalid_oauth_state" });
+  expect(f.calls).toBe(0);
+});
+
+test("Graph grants cannot be redirected to MCP endpoints or mismatched token authorities", async () => {
+  for (const scenario of ["resource", "token", "common", "secret"]) {
+    const f = fixture(true);
+    f.expired();
+    if (scenario === "resource") f.connection.endpoint = "https://mcp.example.com/mcp";
+    if (scenario === "token") f.connection.oauth!.tokenUrl = "https://attacker.example.com/token";
+    if (scenario === "common")
+      f.connection.oauth!.authorizationUrl =
+        "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
+    if (scenario === "secret") f.connection.encryptedSecret = undefined;
+    expect(await failure(f.client.startOAuth(db, browser))).toMatchObject({
+      code: "oauth_unavailable",
+    });
+    expect(await failure(f.client.oauthHeaders(db, identity))).toMatchObject({
+      code: "oauth_unavailable",
+    });
+    expect(f.calls).toBe(0);
+  }
+});
+
+test("Entra accepts qualified Graph read-write scope but rejects an unrelated audience or reduced scope", async () => {
+  for (const scope of [
+    "https://graph.microsoft.com/Files.ReadWrite",
+    "Files.Read",
+    "https://workiq.svc.cloud.microsoft/Files.ReadWrite",
+  ]) {
+    const f = fixture(true);
+    f.expired();
+    f.respond(async () =>
+      Response.json({
+        access_token: "graph",
+        token_type: "Bearer",
+        expires_in: 3600,
+        scope,
+      }),
+    );
+    const result = f.client.oauthHeaders(db, identity);
+    if (scope === "https://graph.microsoft.com/Files.ReadWrite")
+      expect(await result).toEqual({ headers: { Authorization: "Bearer graph" }, grantVersion: 2 });
+    else expect(await failure(result)).toMatchObject({ code: "insufficient_scope" });
+  }
+});

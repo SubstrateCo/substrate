@@ -1,4 +1,5 @@
 import { harnessConfiguration, toolBindingSchema } from "@substrate/contracts/agent-tools";
+import type { ManagedGatewayPort } from "@substrate/contracts/agent-tools/gateway";
 import {
   workspaceApiResult,
   type LocalToolProxy,
@@ -49,6 +50,7 @@ import {
   DesktopSessionAuthority,
   HarnessAccessDenied,
 } from "../../session/desktop-session-authority.ts";
+import { createManagedGatewayProxy } from "../mcp/managed-gateway-proxy.ts";
 import { createMcpApiProxy } from "../mcp/mcp-api-proxy.ts";
 import { HarnessWorkerError, type HarnessWorker } from "../worker/protocol.ts";
 import {
@@ -97,6 +99,7 @@ const skillScanBackstopMs = 60 * 60_000;
 const skillUpdateCheckIntervalMs = 60_000;
 
 export function createHarnessController(options: {
+  installationId?: string;
   backend: string;
   accountsDirectory: string;
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
@@ -117,6 +120,7 @@ export function createHarnessController(options: {
     localTools: LocalToolProxy,
     onAuthChange: (harness: HarnessKind) => void,
     onStatusChange: (harness: HarnessKind) => void,
+    gateway?: ManagedGatewayPort,
   ) => HarnessWorker;
 }) {
   const authority = options.authority;
@@ -378,6 +382,15 @@ export function createHarnessController(options: {
             for (const organizationId of configured.size ? configured : [auth.organizationId])
               options.onStatusChange?.({ organizationId, harness });
           },
+          options.installationId
+            ? createManagedGatewayProxy({
+                backend: options.backend,
+                installationId: options.installationId,
+                isActive: () => sync.current === generation,
+                confirmAccount: () => authority.confirm(auth),
+                fetchAPI: options.fetchAPI,
+              })
+            : undefined,
         );
         identity = auth.identity;
         for (const configuration of configurations) {

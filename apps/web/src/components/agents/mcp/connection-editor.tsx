@@ -183,7 +183,7 @@ function ValueRows({
       )}
       <Button
         type="button"
-        variant="ghost"
+        variant="outline"
         size="sm"
         className="w-fit"
         onClick={() => onChange([...rows, create()])}
@@ -306,7 +306,7 @@ export function McpConnectionEditor({
       />
       <FieldSet className="min-w-0">
         <FieldLegend>Connection type</FieldLegend>
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto p-1">
           <SegmentedControl
             aria-label="Connection type"
             value={draft.transport}
@@ -347,7 +347,7 @@ export function McpConnectionEditor({
       ) : (
         <Collapsible defaultOpen={draft.auth !== "auto" || !!draft.headers.length}>
           <CollapsibleTrigger asChild>
-            <Button type="button" variant="ghost" size="sm" className="group">
+            <Button type="button" variant="outline" size="sm" className="group">
               <ChevronRight className="group-data-[state=open]:rotate-90" /> Advanced settings
             </Button>
           </CollapsibleTrigger>
@@ -373,7 +373,7 @@ export function McpConnectionEditor({
               {draft.auth === "oauth" && (
                 <Collapsible defaultOpen={hasClient || !!draft.scopes || !!draft.callbackPort}>
                   <CollapsibleTrigger asChild>
-                    <Button type="button" variant="ghost" size="sm" className="group">
+                    <Button type="button" variant="outline" size="sm" className="group">
                       <ChevronRight className="group-data-[state=open]:rotate-90" /> Custom OAuth
                       app (optional)
                     </Button>

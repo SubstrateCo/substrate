@@ -6,6 +6,7 @@ import {
 
 import type { GoogleLinkTickets } from "./auth/google/link";
 import { createDesktopService, type DesktopConfig } from "./desktop/service";
+import type { McpBrowserHandoff } from "./integrations/mcp/browser-handoff";
 import type { StripeBilling } from "./integrations/stripe/types";
 import type { CommittedPublisher } from "./shared/committed";
 import type { RateLimiter } from "./shared/rate-limit/types";
@@ -36,6 +37,8 @@ import { createFileService } from "./v1/files/service";
 import { createIntegrationService } from "./v1/integrations/service";
 import { createInterfacesService } from "./v1/interfaces/service";
 import { createLinkMetadataService } from "./v1/links/service";
+import { createManagedConnectionService } from "./v1/mcp-connections/service";
+import { createManagedGatewayService } from "./v1/mcp-gateway/service";
 import { createMcpService } from "./v1/mcp/service";
 import type { MeetingIce } from "./v1/meetings/ice/turn";
 import { createMeetingRingService } from "./v1/meetings/rings-service";
@@ -64,6 +67,7 @@ export function createServices(deps: {
   desktop: DesktopConfig;
   calendar: CalendarServiceDependencies;
   googleLink: GoogleLinkTickets;
+  mcpBrowserHandoff?: McpBrowserHandoff;
   pushPublicKey?: string;
   meetingSfu: MeetingSfu;
   meetingIce: MeetingIce;
@@ -127,6 +131,8 @@ export function createServices(deps: {
     host: createHostService({ ...deps, quotas }),
     work: createWorkService(deps),
     mcp: createMcpService(deps),
+    managedMcp: createManagedConnectionService(deps),
+    managedGateway: createManagedGatewayService(deps),
     organizations: createOrganizationService(deps),
     organizationPurge: createOrganizationPurgeService({
       db: deps.db,

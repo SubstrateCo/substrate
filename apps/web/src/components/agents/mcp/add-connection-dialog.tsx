@@ -16,7 +16,6 @@ import { ConnectionBadge } from "./connection-badge";
 import { mcpErrorMessage } from "./connection-labels";
 import { RedirectUri, TextField } from "./form-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { Tag } from "@/components/feedback/badges/tag";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { OptionSelect } from "@/components/forms/option-select";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -56,7 +55,7 @@ const methodLabels = {
   token: "API key",
 };
 
-function CatalogCard({
+export function CatalogCard({
   entry,
   logo,
   added,
@@ -67,7 +66,6 @@ function CatalogCard({
   added: boolean;
   onSelect: () => void;
 }) {
-  const tags = [...new Set(entry.auth.map((auth) => methodLabels[auth.type]))];
   return (
     <li className="min-w-0">
       <Pressable
@@ -84,25 +82,8 @@ function CatalogCard({
             )}
           </span>
           <span className="line-clamp-2 text-muted-foreground">{entry.description}</span>
-          <span className="flex flex-wrap gap-1 pt-0.5">
-            {added ? (
-              <Tag tone="success" size="sm" icon={<Check aria-hidden="true" className="size-3" />}>
-                Added
-              </Tag>
-            ) : (
-              tags.map((tag) => (
-                <Tag key={tag} size="sm">
-                  {tag}
-                </Tag>
-              ))
-            )}
-            {entry.preview && (
-              <Tag tone="warning" size="sm">
-                Preview
-              </Tag>
-            )}
-          </span>
         </span>
+        {added && <Check aria-label="Added" className="size-4" />}
       </Pressable>
     </li>
   );
@@ -254,8 +235,8 @@ export function AddConnection({
         </DialogDescription>
       </DialogHeader>
       {!entry && (
-        <DialogBody>
-          <div className="grid min-w-0 gap-4">
+        <DialogBody className="scroll-py-1">
+          <div className="grid min-w-0 gap-4 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <Input
                 type="search"
@@ -344,7 +325,7 @@ export function AddConnection({
                 {entry.auth.length > 1 && (
                   <FieldSet className="min-w-0">
                     <FieldLegend>How to connect</FieldLegend>
-                    <div className="max-w-full overflow-x-auto">
+                    <div className="max-w-full overflow-x-auto p-1">
                       <SegmentedControl
                         aria-label="How to connect"
                         value={String(values.method)}
@@ -376,7 +357,7 @@ export function AddConnection({
           <DialogFooter className="sm:justify-between">
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               disabled={saving}
               onClick={() => {
                 onResetSave();

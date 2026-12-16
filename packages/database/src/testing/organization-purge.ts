@@ -18,6 +18,12 @@ import { fileUploads, organizationStorage, storedFiles } from "../core/storage/s
 import { accessRequests } from "../features/access-requests/schema";
 import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
+import {
+  managedMcpConnections,
+  managedMcpGrants,
+  managedMcpAssignments,
+  managedMcpOAuthStates,
+} from "../features/mcp-connections/schema";
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
 import { projects } from "../features/projects/schema";
@@ -106,6 +112,40 @@ async function fillRecordDetails(
     })
     .where(eq(agentTurns.id, turn.id));
   const { agentId, actorId } = x.agent;
+  const connectionId = crypto.randomUUID();
+  await db.insert(managedMcpConnections).values({
+    organizationId: org,
+    id: connectionId,
+    ownerUserId: "alice",
+    name: "Purge connector",
+    tier: "personal",
+    endpoint: "https://mcp.example.com",
+    auth: "oauth",
+    tools: ["search"],
+    encryptedSecret: "encrypted-client",
+  });
+  await db.insert(managedMcpGrants).values({
+    organizationId: org,
+    connectionId,
+    userId: "alice",
+    encryptedGrant: "encrypted-grant",
+  });
+  await db.insert(managedMcpAssignments).values({
+    organizationId: org,
+    connectionId,
+    userId: "alice",
+    agentId,
+  });
+  await db.insert(managedMcpOAuthStates).values({
+    organizationId: org,
+    connectionId,
+    userId: "alice",
+    stateHash: crypto.randomUUID(),
+    encryptedState: "encrypted-state",
+    expiresAt: new Date(Date.now() + 60_000),
+    revision: 1,
+    grantVersion: 1,
+  });
   await db.execute(sql`UPDATE user_agents SET is_default = true WHERE id = ${agentId}`);
   const day = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
   await db.execute(sql`

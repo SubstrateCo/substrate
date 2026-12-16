@@ -8,8 +8,20 @@ import { z } from "zod";
  */
 
 export const substrateMcpServerId = "substrate";
-export const mcpConnectionIdSchema = harnessIdSchema.refine((id) => id !== substrateMcpServerId);
-const name = z.string().trim().min(1).max(200);
+const reservedMcpName = (value: string) =>
+  ["substrate", "substrate-managed"].includes(
+    value
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-"),
+  );
+export const mcpConnectionIdSchema = harnessIdSchema.refine((id) => !reservedMcpName(id));
+const name = z
+  .string()
+  .trim()
+  .min(1)
+  .max(200)
+  .refine((value) => !reservedMcpName(value));
 
 const secretPattern =
   /token|secret|password|credential|api.?key|authorization|cookie|private.?key|bearer\s|-----BEGIN|\b(?:sk-|ghp_|github_pat_|AKIA)[A-Za-z0-9_-]{8,}/i;

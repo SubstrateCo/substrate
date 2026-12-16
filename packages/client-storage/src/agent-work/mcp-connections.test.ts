@@ -138,9 +138,50 @@ test("credentials in plain settings and the reserved Substrate ID are rejected",
     { ...linear, url: "https://user:password@mcp.linear.app/mcp" },
     { ...local, secretEnvironment: ["LOG_LEVEL"] },
     { ...local, id: "substrate" },
+    { ...local, id: "Substrate" },
+    { ...local, name: " SUBSTRATE " },
+    { ...local, name: "Substrate managed" },
   ])
     await rejects(store.mcpConnections.save("org-1", connection, 1));
   expect(await store.mcpConnections.list("org-1")).toEqual([]);
+});
+
+test("corrupt, stale and reserved local rows cannot hide healthy connections", async () => {
+  const { store, path } = fixture;
+  const broken = [
+    ["bad-json", "{"],
+    ["unsupported", JSON.stringify({ ...local, id: "unsupported", transport: "websocket" })],
+    ["stale", JSON.stringify({ ...local, id: "another-id" })],
+    ["reserved", JSON.stringify({ ...local, id: "reserved", name: " SUBSTRATE " })],
+  ] as const;
+  await store.mcpConnections.save("org-1", local, 1);
+  await store.mcpConnections.setAgent("org-1", "agent-1", local.id, true, 1);
+  for (const [id] of broken) {
+    await store.mcpConnections.save("org-1", { ...local, id }, 2);
+    await store.mcpConnections.setAgent("org-1", "agent-1", id, true, 2);
+  }
+  const raw = await openLocalDatabase(path);
+  try {
+    for (const [id, config] of broken)
+      await raw.database.run(sql`UPDATE mcp_connections SET config = ${config}
+        WHERE organization_id = 'org-1' AND id = ${id}`);
+    expect((await store.mcpConnections.list("org-1")).map((entry) => entry.connection.id)).toEqual([
+      local.id,
+    ]);
+    expect(
+      (await store.mcpConnections.forAgent("org-1", "agent-1")).map((entry) => entry.id),
+    ).toEqual([local.id]);
+    for (const [id] of broken) {
+      expect(await store.mcpConnections.get("org-1", id)).toBeUndefined();
+      await rejects(store.mcpConnections.setAgent("org-1", "agent-2", id, true, 3));
+      await store.mcpConnections.delete("org-1", id);
+    }
+    expect((await store.mcpConnections.list("org-1")).map((entry) => entry.connection.id)).toEqual([
+      local.id,
+    ]);
+  } finally {
+    raw.close();
+  }
 });
 
 test("an agent uses at most the maximum number of connections", async () => {

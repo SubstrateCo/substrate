@@ -18,6 +18,7 @@ export function navigationTarget(value: string, appURL = applicationURL) {
   if (url.username || url.password || !["http:", "https:"].includes(url.protocol)) {
     return "blocked";
   }
+  if (url.pathname === "/api/v1/mcp-connections/oauth/browser-start") return "external";
   return url.origin === appURL ? "internal" : "external";
 }
 

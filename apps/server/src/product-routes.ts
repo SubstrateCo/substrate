@@ -21,6 +21,8 @@ import { createFilesRoutes } from "./v1/files/routes";
 import { createIntegrationRoutes } from "./v1/integrations/routes";
 import { createInterfacesRoutes } from "./v1/interfaces/routes";
 import { createLinkMetadataRoutes } from "./v1/links/routes";
+import { createManagedConnectionRoutes } from "./v1/mcp-connections/routes";
+import { createManagedGatewayRoutes } from "./v1/mcp-gateway/routes";
 import { createMcpRoutes } from "./v1/mcp/routes";
 import { createMeetingRingRoutes } from "./v1/meetings/rings-routes";
 import { createMeetingRoutes } from "./v1/meetings/routes";
@@ -75,6 +77,8 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/messaging/sidebar", createSidebarRoutes(services.messagingSidebar, scopes))
     .route("/connections", createConnectionRoutes(services.connections, scopes))
     .route("/mcp", createMcpRoutes(services.mcp, scopes))
+    .route("/mcp-connections", createManagedConnectionRoutes(services.managedMcp, scopes))
+    .route("/mcp-gateway", createManagedGatewayRoutes(services.managedGateway, scopes))
     .route("/context", createContextRoutes(services.context, scopes))
     .route("/agents", createAgentsRoutes(services.agents, scopes, services.skillCatalog))
     .route(

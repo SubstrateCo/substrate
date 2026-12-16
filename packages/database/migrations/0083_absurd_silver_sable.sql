@@ -1,0 +1,1 @@
+ALTER TABLE "managed_mcp_assignments" ADD COLUMN "enabled" boolean DEFAULT true NOT NULL;

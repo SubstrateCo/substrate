@@ -1,10 +1,11 @@
 import type { HarnessCommand, HarnessEventBody } from "@substrate/contracts/harness-runtime";
+import { harnessMcpServerSchema } from "@substrate/contracts/harness-runtime";
 
 import type { ResolvedMcpServer } from "../adapters/types.ts";
 import { HarnessError } from "../errors.ts";
 import { nativeCall, type Lifecycle } from "../native.ts";
 import { createMcpProxy, type McpCredentialSource, type McpProxy } from "./mcp-proxy.ts";
-import { Effect } from "effect";
+import { Cause, Effect } from "effect";
 
 /** Native agents get local environments or proxy tokens, never remote server credentials. */
 export function createSessionServers(
@@ -31,7 +32,13 @@ export function createSessionServers(
           code: "mcp-unavailable",
           message: `${name} was left out: ${reason}`,
         });
-      for (const server of command.mcpServers) {
+      for (const candidate of command.mcpServers) {
+        const parsed = harnessMcpServerSchema.safeParse(candidate);
+        if (!parsed.success) {
+          leftOut("A local MCP connection", "its configuration is invalid. Repair or remove it.");
+          continue;
+        }
+        const server = parsed.data;
         if (server.credentials && !credentials) {
           leftOut(server.name, "its credentials are not available here.");
           continue;
@@ -67,27 +74,34 @@ export function createSessionServers(
             headers: server.headers ?? {},
           });
         } else {
-          if (!proxy) {
-            proxy = yield* Effect.cached(
-              startProxy(credentials!).pipe(
-                Effect.onError(() =>
-                  Effect.sync(() => {
-                    proxy = undefined;
-                  }),
-                ),
-              ),
+          let current: McpProxy | undefined;
+          const route = yield* Effect.gen(function* () {
+            if (!proxy) {
+              proxy = yield* Effect.cached(startProxy(credentials!));
+            }
+            current = yield* proxy;
+            yield* assertOpen();
+            const ready = current;
+            return yield* Effect.sync(() =>
+              ready.issue({
+                organizationId: command.organizationId,
+                connectionId: server.id,
+                name: server.name,
+                transport: server.transport,
+                url: server.url,
+                headers: server.headers ?? {},
+              }),
             );
-          }
-          const current = yield* proxy;
+          }).pipe(
+            Effect.catchCause((cause) => {
+              if (Cause.hasInterrupts(cause) || closed) return Effect.failCause(cause);
+              if (!current) proxy = undefined;
+              leftOut(server.name, "its local credential proxy is unavailable. Try again.");
+              return Effect.succeed(undefined);
+            }),
+          );
           yield* assertOpen();
-          const route = current.issue({
-            organizationId: command.organizationId,
-            connectionId: server.id,
-            name: server.name,
-            transport: server.transport,
-            url: server.url,
-            headers: server.headers ?? {},
-          });
+          if (!route) continue;
           yield* Effect.addFinalizer(() => Effect.sync(() => route.revoke()));
           resolved.push({
             name: server.name,

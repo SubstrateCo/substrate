@@ -63,6 +63,9 @@ test("main folders can publish and keeper folders only update memory", () => {
   const { tools } = runtimeAgent();
   expect(tools?.main).toContain("reply");
   expect(tools?.main).toContain("save_handoff");
+  expect(tools?.main).toContain("gateway_list");
+  expect(tools?.main).toContain("gateway_describe");
+  expect(tools?.main).toContain("gateway_call");
   expect(tools?.keeper).toEqual(["update_memory"]);
 });
 
