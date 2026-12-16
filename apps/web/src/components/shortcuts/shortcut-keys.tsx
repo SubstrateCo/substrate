@@ -16,14 +16,15 @@ export function ShortcutKeys({
   const format = useFormatForDisplay();
   const label = useShortcutLabel();
   return (
-    <KbdGroup
-      className={cn("shrink-0 whitespace-nowrap max-md:hidden", className)}
-      aria-hidden={labelled ? undefined : "true"}
-      aria-label={labelled ? label(hotkey) : undefined}
-    >
-      {hotkeySteps(hotkey).map((step, index) => (
-        <Kbd key={index}>{format(step)}</Kbd>
-      ))}
-    </KbdGroup>
+    <span className={cn("inline-flex shrink-0 whitespace-nowrap max-md:hidden", className)}>
+      <KbdGroup
+        aria-hidden={labelled ? undefined : "true"}
+        aria-label={labelled ? label(hotkey) : undefined}
+      >
+        {hotkeySteps(hotkey).map((step, index) => (
+          <Kbd key={index}>{format(step)}</Kbd>
+        ))}
+      </KbdGroup>
+    </span>
   );
 }

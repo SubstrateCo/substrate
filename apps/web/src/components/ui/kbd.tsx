@@ -1,5 +1,3 @@
-import { cn } from "cn";
-
 function Kbd(props: Omit<React.ComponentProps<"kbd">, "className" | "style">) {
   return (
     <kbd
@@ -11,12 +9,13 @@ function Kbd(props: Omit<React.ComponentProps<"kbd">, "className" | "style">) {
   );
 }
 
-function KbdGroup({ className, ...props }: React.ComponentProps<"div">) {
+function KbdGroup(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <kbd
-      data-slot="kbd-group"
-      className={cn("inline-flex items-center gap-1", className)}
       {...props}
+      data-slot="kbd-group"
+      className="inline-flex items-center gap-1"
+      style={undefined}
     />
   );
 }
