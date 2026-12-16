@@ -13,6 +13,12 @@ export function exposeMediaBridge() {
       ipcRenderer.on(mediaIPC.screenCaptureRequestChannel, listener);
       return () => ipcRenderer.removeListener(mediaIPC.screenCaptureRequestChannel, listener);
     },
+    onScreenCaptureEnded: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, requestId: string) =>
+        callback(requestId);
+      ipcRenderer.on(mediaIPC.screenCaptureEndedChannel, listener);
+      return () => ipcRenderer.removeListener(mediaIPC.screenCaptureEndedChannel, listener);
+    },
   };
   contextBridge.exposeInMainWorld("substrateMedia", media);
 }

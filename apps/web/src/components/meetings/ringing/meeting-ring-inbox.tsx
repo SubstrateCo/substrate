@@ -100,8 +100,8 @@ function PendingMeetingRing({
     if (!canOpen || attemptedOpen.current) return;
     // Open once per notice. Closing the preview must not make the same ring reopen it.
     attemptedOpen.current = true;
-    workspace.openMeeting(organizationId, channel, ring.threadId, ring.callId);
-  }, [channel, organizationId, ring.callId, ring.threadId, workspace]);
+    workspace.openMeeting(organizationId, channel, ring.threadId, ring.callId, undefined, ring.id);
+  }, [channel, organizationId, ring.callId, ring.id, ring.threadId, workspace]);
   const respond = useMutation({
     mutationFn: () =>
       respondMeetingRing({ data: { organizationId, ringId: ring.id, response: "declined" } }),

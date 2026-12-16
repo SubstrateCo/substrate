@@ -28,25 +28,28 @@ export function MeetingWorkspaceProvider({
   const [selection, setSelection] = useState<MessageLocation | null>(null);
   const meetingWindow = useRef<Window | null>(null);
   const lastAnnounced = useRef(0);
+  const activeWindowId = useRef<string | null>(null);
   const closeWatched = useRef<() => void>(undefined);
   const sounds = useMeetingSounds(userId);
   const router = useRouter();
   useEffect(() => {
     const closed = () => {
       meetingWindow.current = null;
+      activeWindowId.current = null;
       lastAnnounced.current = 0;
       setSelection(null);
       sounds.stopAll();
     };
     const channel = openMeetingWindowChannel((message) => {
       if (message.type === "active") {
+        activeWindowId.current = message.windowId;
         lastAnnounced.current = Date.now();
         // A repeated announcement keeps the same selection, so consumers do not render again.
         setSelection((current) =>
           current && sameMeetingScope(current, message.scope) ? current : message.scope,
         );
       }
-      if (message.type === "closed") closed();
+      if (message.type === "closed" && message.windowId === activeWindowId.current) closed();
       // Links opened in the call window open here, in the workspace.
       if (
         message.type === "navigate" &&
@@ -85,7 +88,7 @@ export function MeetingWorkspaceProvider({
         userId,
         selection,
         sounds,
-        openMeeting: (organizationId, conversation, threadId, callId, durationMinutes) => {
+        openMeeting: (organizationId, conversation, threadId, callId, durationMinutes, ringId) => {
           const scope = { organizationId, conversationId: conversation.id, threadId };
           // Keep a live call until the person explicitly leaves it.
           if (selection && !sameMeetingScope(selection, scope)) return;
@@ -94,12 +97,15 @@ export function MeetingWorkspaceProvider({
             (meetingWindow.current ?? window.open("", meetingWindowName))?.focus();
             return;
           }
-          const opened = openMeetingWindow(meetingWindowURL({ ...scope, callId, durationMinutes }));
+          const opened = openMeetingWindow(
+            meetingWindowURL({ ...scope, callId, durationMinutes, ringId }),
+          );
           if (!opened) {
             toast.error("Couldn’t open the meeting window. Allow pop-up windows and try again.");
             return;
           }
           meetingWindow.current = opened;
+          activeWindowId.current = null;
           setSelection(scope);
         },
       }}

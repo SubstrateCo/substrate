@@ -113,6 +113,7 @@ export function createShellWindow(options: {
     else openExternal(url);
     return { action: "deny" };
   });
+  let meetingWindow: BrowserWindow | undefined;
   window.webContents.on("did-create-window", (child) => {
     // The child shows only the meeting route. It never becomes another app or an auth context.
     // Electron reports the first load of the opened URL here too, so the meeting route must pass.
@@ -134,6 +135,7 @@ export function createShellWindow(options: {
       openExternal(url);
       return { action: "deny" };
     });
+    meetingWindow = child;
     options.onMeetingWindow(child);
     const close = () => {
       if (!child.isDestroyed()) child.destroy();
@@ -141,7 +143,10 @@ export function createShellWindow(options: {
     window.once("closed", close);
     child.once("closed", () => {
       window.removeListener("closed", close);
-      options.onMeetingWindow(undefined);
+      if (meetingWindow === child) {
+        meetingWindow = undefined;
+        options.onMeetingWindow(undefined);
+      }
     });
   });
   window.webContents.on("will-attach-webview", (event) => event.preventDefault());

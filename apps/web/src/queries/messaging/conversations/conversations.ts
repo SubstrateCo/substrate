@@ -27,11 +27,13 @@ type ConversationInput = Omit<
 export function useConversationMembers(
   organizationId: string,
   conversation: Pick<Conversation, "id" | "kind" | "members">,
+  enabled = true,
 ) {
   const channel = conversation.kind === "channel";
   const members = useQuery({
     ...conversationMembersOptions(organizationId, conversation.id),
-    enabled: channel,
+    enabled: channel && enabled,
+    subscribed: enabled,
   });
   return channel ? members.data : conversation.members;
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-export function useMediaDevices() {
+export function useMediaDevices(enabled = true) {
   const [state, setState] = useState<{ devices: MediaDeviceInfo[]; error: boolean }>({
     devices: [],
     error: false,
@@ -18,11 +18,11 @@ export function useMediaDevices() {
   // Insecure contexts and some embedded environments have no media devices.
   const supported = typeof navigator !== "undefined" && Boolean(navigator.mediaDevices);
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || !enabled) return;
     const scan = () => void refresh().catch(() => {});
     scan();
     navigator.mediaDevices.addEventListener("devicechange", scan);
     return () => navigator.mediaDevices.removeEventListener("devicechange", scan);
-  }, [refresh, supported]);
+  }, [enabled, refresh, supported]);
   return { ...state, refresh };
 }

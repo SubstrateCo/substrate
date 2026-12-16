@@ -68,6 +68,13 @@ const meeting = new Window();
 workspace.webContents.emit("did-create-window", meeting);
 
 switch (process.argv[2]) {
+  case "replace": {
+    const replacement = new Window();
+    workspace.webContents.emit("did-create-window", replacement);
+    meeting.destroy();
+    console.log(JSON.stringify({ registered: registered === replacement }));
+    break;
+  }
   case "tray": {
     const options = windows[0]!.options;
     const meetingOptions = windows[0]!.webContents.openHandler?.({

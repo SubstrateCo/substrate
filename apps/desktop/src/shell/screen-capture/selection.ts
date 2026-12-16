@@ -35,6 +35,7 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
   function cancel(failure: ScreenCaptureFailure = "interrupted") {
     const request = pending;
     pending = undefined;
+    if (request) request.sources.length = 0;
     request?.complete(undefined, failure);
   }
   return {
@@ -54,6 +55,7 @@ export function createScreenCaptureSelection<Frame, Source extends { id: string 
       const request = pending;
       if (!request || request.requestId !== requestId || request.frame !== frame) return false;
       const source = request.sources.find((entry) => entry.id === sourceId);
+      request.sources.length = 0;
       pending = undefined;
       if (!request.current() || (sourceId !== null && !source)) {
         request.complete(undefined, request.current() ? "invalid-source" : "interrupted");

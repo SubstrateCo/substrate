@@ -13,6 +13,7 @@ export type MeetingWorkspaceContextValue = {
     threadId?: string,
     callId?: string,
     durationMinutes?: MeetingDurationMinutes,
+    ringId?: string,
   ) => void;
   /** The meeting open in the meeting window, as the workspace window sees it. */
   selection: MessageLocation | null;
