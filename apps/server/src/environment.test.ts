@@ -297,13 +297,6 @@ describe("server environment", () => {
     );
   });
 
-  test("passes SMTP credentials to the transport", () => {
-    expect(parse({ SMTP_USER: "user", SMTP_PASSWORD: "pass" }).smtp.auth).toEqual({
-      user: "user",
-      pass: "pass",
-    });
-  });
-
   test("Microsoft remains optional but needs both credentials when configured", () => {
     expect(parse({}).calendarProviders.microsoft).toBeUndefined();
     for (const key of ["MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET"])

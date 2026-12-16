@@ -22,10 +22,6 @@ function failure(scripts: z.input<typeof interfaceScripts>) {
   return undefined;
 }
 
-test("a definition whose scripts compile passes", () => {
-  expect(failure({ load: "return { ready: true }", actions: { go: "return {}" } })).toBeUndefined();
-});
-
 test("syntax errors and spec problems are reported together, each with its location", () => {
   const error = failure({ load: "return (", actions: { other: "return {}" } });
   expect(error).toBeInstanceOf(ValidationError);

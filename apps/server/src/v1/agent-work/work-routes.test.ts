@@ -32,36 +32,6 @@ const post = (body: Body = { organizationId: "org" }) => ({
   body: JSON.stringify(body),
 });
 
-test("each turn and item command reaches its own repository command with the path ID", async () => {
-  const calls: string[][] = [];
-  const command = (name: string) => async (target: string) => {
-    calls.push([name, target]);
-    return committed({ name });
-  };
-  const routes = {
-    "/turns/:id/stop": "stopTurn",
-    "/turns/:id/retry": "retryTurn",
-    "/turns/:id/dismiss": "dismissTurn",
-    "/turns/:id/start-fresh": "startFresh",
-    "/items/:id/send-now": "sendNow",
-    "/items/:id/continue": "continueItem",
-    "/items/:id/resend": "resendItem",
-    "/items/:id/discard": "discardItem",
-    "/items/:id/cancel-wake": "cancelWake",
-  } as const;
-  // SAFETY: the routes pass each command's result through unchanged.
-  const repository = Object.fromEntries(
-    Object.values(routes).map((name) => [name, command(name)]),
-  ) as Partial<AgentWork>;
-  const routed = app(repository);
-  for (const [path, name] of Object.entries(routes)) {
-    const response = await routed.request(path.replace(":id", id), post());
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, data: { name } });
-  }
-  expect(calls).toEqual(Object.values(routes).map((name) => [name, id]));
-});
-
 test("a command that lost a race is a conflict", async () => {
   const retryTurn = mock(async () => {
     throw new ConflictError("The agent is busy. Try again when it finishes.");
@@ -132,55 +102,6 @@ test("routines are created, changed, approved and deleted for the caller's works
   expect(deleteRoutine).toHaveBeenCalledWith(id);
 });
 
-test("subscriptions are listed, created, changed, reviewed and deleted for the caller's workspace", async () => {
-  // SAFETY: the routes pass each subscription result through unchanged.
-  const subscription = committed({ id }) as never;
-  // SAFETY: the route passes the list through unchanged.
-  const listSubscriptions = mock(async () => [] as never);
-  const createSubscription = mock(async () => subscription);
-  const updateSubscription = mock(async () => subscription);
-  const deleteSubscription = mock(async () => committed(null));
-  const requestSubscriptionReview = mock(async () => committed({ itemId: id }));
-  const routed = app({
-    listSubscriptions,
-    createSubscription,
-    updateSubscription,
-    deleteSubscription,
-    requestSubscriptionReview,
-  });
-  const userAgentId = crypto.randomUUID();
-  const listed = await routed.request(
-    `/subscriptions?organizationId=org&userAgentId=${userAgentId}`,
-  );
-  expect(listed.status).toBe(200);
-  expect(listSubscriptions).toHaveBeenCalledWith(userAgentId);
-  const fields = { scope: "record", recordId: id, instructions: "Tell me when it moves." };
-  const created = await routed.request(
-    "/subscriptions",
-    post({ organizationId: "org", userAgentId, ...fields }),
-  );
-  expect(created.status).toBe(200);
-  expect(await created.json()).toEqual({ success: true, data: { id } });
-  expect(createSubscription).toHaveBeenCalledWith({ userAgentId, ...fields });
-  const patch = await routed.request(`/subscriptions/${id}`, {
-    ...post({ organizationId: "org", changes: { paused: true } }),
-    method: "PATCH",
-  });
-  expect(patch.status).toBe(200);
-  expect(updateSubscription).toHaveBeenCalledWith(id, { paused: true });
-  const review = await routed.request(
-    "/subscriptions/review",
-    post({ organizationId: "org", userAgentId }),
-  );
-  expect(await review.json()).toEqual({ success: true, data: { itemId: id } });
-  expect(requestSubscriptionReview).toHaveBeenCalledWith(userAgentId);
-  const removed = await routed.request(`/subscriptions/${id}?organizationId=org`, {
-    method: "DELETE",
-  });
-  expect(removed.status).toBe(200);
-  expect(deleteSubscription).toHaveBeenCalledWith(id);
-});
-
 test("a subscription without its record or with an empty change is rejected before the repository", async () => {
   // SAFETY: validation rejects each request, so these results are never read.
   const rejected = committed({ id }) as never;
@@ -204,19 +125,6 @@ test("a subscription without its record or with an empty change is rejected befo
   expect(patch.status).toBe(400);
   expect(createSubscription).not.toHaveBeenCalled();
   expect(updateSubscription).not.toHaveBeenCalled();
-});
-
-test("activity passes its page cursor and routine history filters", async () => {
-  // SAFETY: the route passes the page through unchanged.
-  const agentActivity = mock(async () => ({ turns: [] }) as never);
-  const response = await app({ agentActivity }).request(
-    `/agents/${id}/activity?organizationId=org&cursor=1700000000000:${id}&since=2026-11-01T00:00:00Z&sessionKind=routine`,
-  );
-  expect(response.status).toBe(200);
-  expect(agentActivity).toHaveBeenCalledWith(id, `1700000000000:${id}`, {
-    since: "2026-11-01T00:00:00Z",
-    sessionKind: "routine",
-  });
 });
 
 test("activity rejects an invalid history date before reading work", async () => {

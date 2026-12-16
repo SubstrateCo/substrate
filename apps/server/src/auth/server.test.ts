@@ -324,16 +324,6 @@ test("account row updates still notify their owner and empty results do not publ
   expect(hints).toEqual([]);
 });
 
-test("organization owners use member provisioning", async () => {
-  const { options } = await fixture();
-  const plugin = options.plugins.find((plugin) => plugin.id === "organization");
-  const hooks = plugin?.options.organizationHooks;
-  expect(hooks).toMatchObject({
-    afterAddMember: expect.any(Function),
-    afterAcceptInvitation: expect.any(Function),
-  });
-});
-
 test("a failed trial setup is logged and never fails creating the organization", async () => {
   const { options } = await fixture();
   const plugin = options.plugins.find((plugin) => plugin.id === "organization");

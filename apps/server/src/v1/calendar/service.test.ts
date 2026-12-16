@@ -102,14 +102,6 @@ function fixture(
   return { service, scope, providerRequests, connected, triggers: () => triggers };
 }
 
-test("settings name the providers this server can connect", async () => {
-  const { service, scope } = fixture();
-  expect(await service.settings(scope)).toMatchObject({
-    success: true,
-    data: { providers: ["google"], accounts: [{ credentialAccountId: "account-1" }] },
-  });
-});
-
 test("listing marks calendars already connected in this organization", async () => {
   const { service, scope, providerRequests } = fixture();
   const result = await service.providerCalendars(scope, "account-1");

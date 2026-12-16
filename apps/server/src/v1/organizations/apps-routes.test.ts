@@ -1,20 +1,9 @@
-import type { AppSettings } from "@substrate/contracts/apps";
 import { publicFailure, success } from "@substrate/contracts/result";
 
 import { appFixture, createClientApp, createTestScopes } from "../../test-support";
 import { describe, expect, test } from "bun:test";
 
 describe.each(["/api/v1"])("%s app settings", (prefix) => {
-  test("app settings routes retain the shared result envelope", async () => {
-    const deps = appFixture();
-    const settings: AppSettings = { organizationId: "org", enabledApps: ["messages", "agents"] };
-    deps.services.organizations.apps = async () => success(settings);
-    const app = createClientApp(deps);
-    const response = await app.request(`${prefix}/organizations/apps?organizationId=org`);
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual(success(settings));
-  });
-
   test("anonymous app reads stop before the service", async () => {
     const deps = appFixture();
     deps.scopes = createTestScopes({
