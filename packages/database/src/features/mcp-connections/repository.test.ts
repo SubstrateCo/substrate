@@ -18,7 +18,7 @@ const f = setupDatabase();
 const owner = () => ({ organizationId: f.orgA, userId: "alice" });
 const bob = () => ({ organizationId: f.orgA, userId: "bob" });
 async function create(
-  tier: "personal" | "workspace" = "workspace",
+  tier: CreateManagedConnection["tier"] = "workspace",
   auth: "bearer" | "oauth" = "bearer",
 ) {
   const id = crypto.randomUUID();
