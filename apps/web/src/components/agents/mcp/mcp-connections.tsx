@@ -169,7 +169,7 @@ export function McpConnections({
               icon={view.icon ?? logo}
             />
           </ItemMedia>
-          <ItemContent className="min-w-0 basis-48">
+          <ItemContent className="min-w-0 basis-48 wrap-anywhere">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <ItemTitle className="max-w-full wrap-anywhere">{connection.name}</ItemTitle>
               {status && (
@@ -178,7 +178,7 @@ export function McpConnections({
                 </Tag>
               )}
             </div>
-            <ItemDescription className="wrap-anywhere">
+            <ItemDescription>
               {detail.kind} · <code className="text-xs">{detail.target}</code>
             </ItemDescription>
           </ItemContent>

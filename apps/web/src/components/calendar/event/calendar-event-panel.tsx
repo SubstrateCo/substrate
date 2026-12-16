@@ -304,7 +304,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                         <PersonAvatar name={name} />
                       )}
                     </ItemMedia>
-                    <ItemContent className="min-w-0">
+                    <ItemContent className="min-w-0 wrap-anywhere">
                       <ItemTitle className="max-w-full">
                         {attendee.role === "contact" && attendee.contact ? (
                           <Link
@@ -325,9 +325,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                         )}
                       </ItemTitle>
                       {name !== attendee.email && (
-                        <ItemDescription className="wrap-anywhere">
-                          {attendee.email}
-                        </ItemDescription>
+                        <ItemDescription>{attendee.email}</ItemDescription>
                       )}
                     </ItemContent>
                     <ItemActions className="flex-wrap justify-end @max-[24rem]:ml-8 @max-[24rem]:basis-full @max-[24rem]:justify-start">

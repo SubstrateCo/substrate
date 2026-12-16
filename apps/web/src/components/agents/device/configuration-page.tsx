@@ -103,11 +103,11 @@ export function CatalogRow({
     <li>
       <Item className="group/row flex-nowrap max-sm:flex-wrap">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
-        <ItemContent className="min-w-0 max-sm:basis-48">
+        <ItemContent className="min-w-0 wrap-anywhere max-sm:basis-48">
           <ItemTitle className="max-w-full wrap-anywhere">
             {mono ? <code>{name}</code> : name}
           </ItemTitle>
-          <ItemDescription className="wrap-anywhere">{detail}</ItemDescription>
+          <ItemDescription>{detail}</ItemDescription>
         </ItemContent>
         {actions && (
           <ItemActions className="max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">

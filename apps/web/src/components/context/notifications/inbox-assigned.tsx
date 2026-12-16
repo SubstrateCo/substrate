@@ -174,9 +174,11 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
                 {place}
               </span>
             </ItemTitle>
-            <ItemDescription className="md:hidden">
-              {place} · {state}
-            </ItemDescription>
+            <div className="md:hidden">
+              <ItemDescription>
+                {place} · {state}
+              </ItemDescription>
+            </div>
           </ItemContent>
           <span className="w-32 shrink-0 max-md:hidden">
             {task ? (
