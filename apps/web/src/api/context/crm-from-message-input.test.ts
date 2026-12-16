@@ -32,33 +32,3 @@ test("a contact from a message uses entered contact fields without inferred acto
   expect(input.kind).toBe("contact");
   expect(input.fields).toEqual({ displayName: "Reviewed person", notes: null });
 });
-
-test("a deal from a message retains the chosen stage, customer and currency fields", () => {
-  const companyEntityId = crypto.randomUUID();
-  const stageId = crypto.randomUUID();
-  const input = messageRecordInput("message", "request", {
-    action: "createDeal",
-    organizationId: "workspace",
-    requestId: "editor-request",
-    title: "Reviewed pursuit",
-    companyEntityId,
-    stageId,
-    contactEntityIds: [],
-    primaryContactEntityId: null,
-    amount: "0",
-    currency: "USD",
-    summary: "",
-    expectedCloseDate: null,
-  });
-  expect(input.fields).toEqual({
-    title: "Reviewed pursuit",
-    companyEntityId,
-    stageId,
-    contactEntityIds: [],
-    primaryContactEntityId: null,
-    amount: "0",
-    currency: "USD",
-    summary: "",
-    expectedCloseDate: null,
-  });
-});

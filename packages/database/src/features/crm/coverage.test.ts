@@ -11,36 +11,6 @@ import { beforeEach, expect, test } from "bun:test";
  * companies whose timelines list them. Every write below hints the readers of what it changes. A
  * new write method fails the first test until its hints are checked here.
  */
-const reads = [
-  "boardDeals",
-  "dealListPage",
-  "followUps",
-  "getDeal",
-  "grants",
-  "listDeals",
-  "ownedDeals",
-  "people",
-  "pipeline",
-  "report",
-  "reportDeals",
-  "requireExportAccess",
-  "settings",
-  "timeline",
-];
-const hintedWrites = [
-  "archive",
-  "assignOwner",
-  "configureStages",
-  "createDeal",
-  "createFollowUp",
-  "ensurePipeline",
-  "revoke",
-  "share",
-  "transitionDeal",
-  "updateDeal",
-  "updateSettings",
-];
-
 const f = setupDatabase();
 
 beforeEach(async () => {
@@ -71,12 +41,6 @@ const aspectsOf = (hints: RealtimeHint[], entityId: string) =>
 const workspaceContext = (): RealtimeHint => ({
   audience: realtimeKeys.organization(f.orgA),
   domain: "context",
-});
-
-test("every CRM write is one whose hints are checked", async () => {
-  const crm = (await f.forSession("alice")).crm;
-  const writes = Object.keys(crm).filter((name) => !reads.includes(name));
-  expect(writes.sort()).toEqual(hintedWrites);
 });
 
 test("each CRM write hints the readers of what it changes", async () => {

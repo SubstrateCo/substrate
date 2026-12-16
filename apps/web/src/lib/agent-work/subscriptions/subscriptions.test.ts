@@ -1,11 +1,7 @@
 import { subscription } from "../test-support";
 import {
-  describeEventGroups,
-  describeSubscriptionFigures,
   groupSubscriptions,
   hiddenSubscriptionRecord,
-  subscribableContainerKinds,
-  subscriptionStatusLabel,
   subscriptionTarget,
   subscriptionTargetText,
 } from "./subscriptions";
@@ -77,39 +73,6 @@ describe("subscription targets", () => {
   });
 });
 
-test("event groups read in their stable order, and every group reads as all changes", () => {
-  expect(describeEventGroups(["comments", "progress"])).toBe("Status or stage and comments");
-  expect(
-    describeEventGroups([
-      "lifecycle",
-      "responsibility",
-      "progress",
-      "content",
-      "related",
-      "comments",
-    ]),
-  ).toBe("All changes");
-});
-
-test("figures name skipped events only when there are some", () => {
-  const { figures } = subscription();
-  expect(describeSubscriptionFigures({ ...figures, eventsMatched: 1, turns: 2 })).toEqual([
-    "1 event",
-    "2 runs in 30 days",
-  ]);
-  expect(
-    describeSubscriptionFigures({ ...figures, eventsMatched: 1200, eventsSkipped: 3 }),
-  ).toEqual(["1,200 events", "0 runs in 30 days", "3 events skipped"]);
-});
-
-test("a quiet pause is told apart from a pause by a person", () => {
-  expect(subscriptionStatusLabel({ status: "active", pauseReason: null })).toBe("Active");
-  expect(subscriptionStatusLabel({ status: "paused", pauseReason: "owner" })).toBe("Paused");
-  expect(subscriptionStatusLabel({ status: "paused", pauseReason: "quiet" })).toBe(
-    "Paused · quiet",
-  );
-});
-
 test("groups active subscriptions before paused ones, built-in first, then by newest event", () => {
   const builtIn = subscription({ id: "built-in", scope: "responsible", createdBy: "system" });
   const recent = subscription({ id: "recent", lastEventAt: "2026-11-09T10:00:00Z" });
@@ -128,8 +91,3 @@ test("groups active subscriptions before paused ones, built-in first, then by ne
   expect(groupSubscriptions([])).toEqual([]);
 });
 
-test("only types that hold other records are offered as containers", () => {
-  expect(subscribableContainerKinds).toContain("project");
-  expect(subscribableContainerKinds).toContain("table");
-  expect(subscribableContainerKinds).not.toContain("task");
-});

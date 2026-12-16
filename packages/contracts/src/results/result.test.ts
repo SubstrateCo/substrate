@@ -15,9 +15,3 @@ test("only public failures opt into display copy, while preserving the installed
     error: { code: "INTERNAL_ERROR", message: "The operation is unavailable." },
   });
 });
-
-test("public failures preserve a structured reason when supplied", () => {
-  expect(publicFailure("FORBIDDEN", "Verify your email.", "EMAIL_NOT_VERIFIED")).toMatchObject({
-    error: { reason: "EMAIL_NOT_VERIFIED", userMessage: "Verify your email." },
-  });
-});

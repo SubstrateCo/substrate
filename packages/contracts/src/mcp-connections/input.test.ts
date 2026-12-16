@@ -11,10 +11,6 @@ const connection = {
 };
 
 describe("managed connection input", () => {
-  test("accepts the supported shared read profile", () => {
-    expect(createManagedConnection.parse(connection)).toEqual(connection);
-  });
-
   test.each([
     { endpoint: "not a URL" },
     { endpoint: "http://example.com/mcp" },

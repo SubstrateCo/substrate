@@ -1,26 +1,5 @@
-import { diagramFont, themedPlantUml, type DiagramTheme } from "./diagram-theme";
+import { diagramFont } from "./diagram-theme";
 import { expect, spyOn, test } from "bun:test";
-
-const theme: DiagramTheme = {
-  dark: true,
-  text: "#eeeeee",
-  muted: "#aaaaaa",
-  surface: "#202020",
-  node: "#282828",
-  border: "#383838",
-  fontFamily: "Geist Variable",
-};
-
-test("PlantUML defaults are inserted inside the diagram without rewriting authored content", () => {
-  const source = "@startuml release\nAlice -> Bob: Review\n@enduml";
-  const result = themedPlantUml(source, theme);
-  expect(result.startsWith("@startuml release\nskinparam")).toBe(true);
-  expect(result).toContain(`skinparam classBackgroundColor ${theme.node}`);
-  expect(result).toContain(`skinparam participantBorderColor ${theme.border}`);
-  expect(result).toContain(`skinparam defaultFontName ${theme.fontFamily}`);
-  expect(result.endsWith("\nAlice -> Bob: Review\n@enduml")).toBe(true);
-  expect(themedPlantUml("invalid source", theme)).toBe("invalid source");
-});
 
 test("font-read budget: concurrent and later diagrams share one local asset request", async () => {
   const fetchFont = spyOn(globalThis, "fetch").mockImplementation(

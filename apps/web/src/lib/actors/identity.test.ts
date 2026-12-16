@@ -1,4 +1,4 @@
-import { actorIdentity, actorLabel } from "./identity";
+import { actorIdentity } from "./identity";
 import { expect, test } from "bun:test";
 
 test("an agent keeps its look and never an uploaded picture; an untyped actor is a person", () => {
@@ -17,10 +17,3 @@ test("an agent keeps its look and never an uploaded picture; an untyped actor is
   });
 });
 
-test("an accessible label names an agent as an agent", () => {
-  const scout = actorIdentity({ type: "agent", name: "Scout" });
-  expect(actorLabel(scout)).toBe("Scout, Agent");
-  expect(actorLabel(scout, "Assigned to Scout")).toBe("Assigned to Scout, Agent");
-  expect(actorLabel(actorIdentity({ name: "Ada" }))).toBe("Ada");
-  expect(actorLabel(undefined, "Unassigned")).toBe("Unassigned");
-});

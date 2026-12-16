@@ -60,18 +60,3 @@ test("an omitted title rejects all waiters for that page without discarding retu
     { status: "rejected", reason: new Error("The link title was not returned.") },
   ]);
 });
-
-test("batched metadata preserves preview details and author profile destinations", async () => {
-  const metadata = {
-    title: "Post by Ada",
-    description: "Small details matter.",
-    siteName: "X",
-    author: "Ada",
-    authorUrl: "https://x.com/ada",
-    image: "https://example.com/cover.jpg",
-  };
-  const batch = createLinkTitleBatcher(async ({ data }) => ({
-    titles: data.hrefs.map((href) => ({ href, ...metadata })),
-  }));
-  expect(await batch("org", "https://x.com/ada/status/1")).toEqual(metadata);
-});

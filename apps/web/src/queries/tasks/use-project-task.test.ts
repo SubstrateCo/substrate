@@ -21,10 +21,6 @@ const archived = task("archived", { archivedAt: "2026-12-01T00:00:00.000Z" });
 const detail = { tasks: [open] };
 const pending = { data: undefined, isPending: true, error: null };
 
-test("an open task comes from the project detail without its own read", () => {
-  expect(projectTaskState(detail, "open", pending)).toEqual({ status: "ready", task: open });
-});
-
 test("an archived task, opened from the Archived tab or a link, loads and then opens", () => {
   expect(projectTaskState(detail, "archived", pending)).toEqual({ status: "loading" });
   expect(

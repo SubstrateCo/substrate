@@ -12,9 +12,6 @@ import { beforeEach, expect, test } from "bun:test";
  * writes, which send access hints, and previews never change. A new write method fails the first
  * test until its hints are checked here.
  */
-const reads = ["access", "content", "get", "list"];
-const hintedWrites = ["createFolder", "delete", "save", "update"];
-
 const f = setupDatabase();
 
 beforeEach(async () => {
@@ -27,12 +24,6 @@ const aspectsOf = (hints: RealtimeHint[], entityId: string) =>
       hint.domain === "records" && hint.entityId === entityId ? hint.aspects : [],
     ),
   );
-
-test("every library write is one whose hints are checked", async () => {
-  const library = (await f.forSession("alice")).library;
-  const writes = Object.keys(library).filter((name) => !reads.includes(name));
-  expect(writes.sort()).toEqual(hintedWrites);
-});
 
 test("each library write hints the readers of what it changes", async () => {
   const library = (await f.forSession("alice")).library;

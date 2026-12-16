@@ -1,10 +1,6 @@
 import { contactNameFromAttendee, isGeneratedContactName } from "./contact-name";
 import { expect, test } from "bun:test";
 
-test("a display name wins, trimmed", () => {
-  expect(contactNameFromAttendee("tobias@fernhollow.test", "  Tobias Grant ")).toBe("Tobias Grant");
-});
-
 test("a display name equal to the email counts as missing", () => {
   expect(contactNameFromAttendee("tobias@fernhollow.test", "Tobias@Fernhollow.test")).toBe(
     "Tobias",

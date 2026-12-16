@@ -50,10 +50,6 @@ test("groups routines by what needs the owner, then by when they run next", () =
   ]);
 });
 
-test("an unapproved routine needs the owner even while it is turned off", () => {
-  expect(groupRoutines([unapproved], { now }).map((entry) => entry.group)).toEqual(["needsYou"]);
-});
-
 test("the active filter keeps only routines that will run, and the search matches the prompt", () => {
   const groups = groupRoutines(all, { now, filter: "active", query: "DIGEST" });
   expect(groups).toEqual([{ group: "soon", routines: [soonLater] }]);

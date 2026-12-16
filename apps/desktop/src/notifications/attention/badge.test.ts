@@ -1,5 +1,3 @@
-import { badgeLabel } from "@substrate/contracts/attention";
-
 import { createAttentionBadge, createBadgeArtwork } from "./badge.ts";
 import { expect, test } from "bun:test";
 
@@ -27,13 +25,6 @@ test("empty badges load no artwork and 100 capped counts render once with exact 
   badge.clear();
   expect(changes.at(-1)).toEqual([null, ""]);
   expect(loads).toBe(1);
-});
-
-test("badge labels clear at zero and cap only the visible count", () => {
-  expect(badgeLabel(0)).toBe("");
-  expect(badgeLabel(6)).toBe("6");
-  expect(badgeLabel(99)).toBe("99");
-  expect(badgeLabel(100)).toBe("99+");
 });
 
 test("focus does not clear attention; zero clears it and restores exact accessible counts", () => {

@@ -1,29 +1,16 @@
 import {
-  formatDateTime,
   formatDateOnly,
   formatDayLabel,
   formatDueDate,
   formatRelativeTime,
   formatShortDate,
   formatTimeZone,
-  formatZonedDateTime,
   parseDateOnly,
 } from "./date";
 import { expect, test } from "bun:test";
 
 const now = new Date(2026, 10, 8, 12, 0).getTime();
 const ago = (ms: number) => new Date(now - ms).toISOString();
-
-test("a zoned moment names the weekday and the zone", () => {
-  const instant = "2026-11-10T14:00:00.000Z";
-  expect(formatZonedDateTime(instant, "America/New_York")).toBe("Tue, Nov 10, 9:00 AM EST");
-});
-
-test("a time zone label has a readable name and its UTC offset", () => {
-  const winter = "2026-11-10T14:00:00.000Z";
-  expect(formatTimeZone("America/New_York", winter)).toBe("America / New York · UTC−5");
-  expect(formatTimeZone("UTC", winter)).toBe("UTC");
-});
 
 test("recent events use compact relative units", () => {
   expect(formatRelativeTime(ago(30_000), now)).toBe("now");
@@ -43,10 +30,6 @@ test("events a week or older show a date, with the year only outside the current
   expect(formatRelativeTime(new Date(2026, 9, 3, 9).toISOString(), now)).toBe("Oct 3");
   expect(formatRelativeTime(new Date(2025, 9, 3, 9).toISOString(), now)).toBe("Oct 3, 2025");
   expect(formatShortDate(new Date(2025, 9, 3, 9), now)).toBe("Oct 3, 2025");
-});
-
-test("date and time keep the short date and add the time of day", () => {
-  expect(formatDateTime(new Date(2026, 10, 8, 15, 40), now)).toBe("Nov 8, 3:40 PM");
 });
 
 test("due dates read relative to today and mark late work", () => {

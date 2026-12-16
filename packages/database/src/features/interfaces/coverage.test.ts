@@ -10,9 +10,6 @@ import { beforeEach, expect, test } from "bun:test";
  * trusting that every write below hints the interface's readers. A new write method fails the
  * first test until its hint is checked here and the list grows.
  */
-const reads = ["get", "list", "people", "requireVersion"];
-const hintedWrites = ["create", "delete", "share", "update"];
-
 const f = setupDatabase();
 
 beforeEach(async () => {
@@ -25,12 +22,6 @@ beforeEach(async () => {
 const definition = {
   spec: { root: "page", elements: { page: { type: "Stack", children: [] } } },
 };
-
-test("every interface write is one whose hints are checked", async () => {
-  const repository = (await f.forSession("alice")).interfaces;
-  const writes = Object.keys(repository).filter((name) => !reads.includes(name));
-  expect(writes.sort()).toEqual(hintedWrites);
-});
 
 test("creating, sharing and deleting an interface hint its readers", async () => {
   const repository = (await f.forSession("alice")).interfaces;

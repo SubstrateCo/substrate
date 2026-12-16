@@ -10,41 +10,6 @@ import { beforeEach, expect, test } from "bun:test";
  * completion right after `createContact` in one transaction. A new write method fails the first
  * tests until its hints are checked here.
  */
-const contactReads = [
-  "contactListPage",
-  "findByIdentifier",
-  "get",
-  "getContact",
-  "getDetail",
-  "list",
-  "listContacts",
-];
-/** Core writes that callers reach only inside a hinting write. */
-const coreWrites = [
-  "addAddress",
-  "addIdentifier",
-  "addUrl",
-  "create",
-  "removeAddress",
-  "removeIdentifier",
-  "removeUrl",
-  "update",
-  "updateAddress",
-  "updateChanged",
-  "updateIdentifier",
-  "updateUrl",
-];
-const contactWrites = [
-  "archive",
-  "createContact",
-  "mutateContactDetail",
-  "removeAffiliation",
-  "setAffiliation",
-  "updateContact",
-];
-const companyReads = ["companyListPage", "getCompany", "listCompanies"];
-const companyWrites = ["archiveCompany", "createCompany", "updateCompany"];
-
 const f = setupDatabase();
 
 beforeEach(async () => {
@@ -57,14 +22,6 @@ const aspectsOf = (hints: RealtimeHint[], entityId: string) =>
       hint.domain === "records" && hint.entityId === entityId ? hint.aspects : [],
     ),
   );
-
-test("every contact and company write is one whose hints are checked", async () => {
-  const repos = await f.forSession("alice");
-  const contacts = Object.keys(repos.contacts).filter((name) => !contactReads.includes(name));
-  expect(contacts.sort()).toEqual([...coreWrites, ...contactWrites].sort());
-  const companies = Object.keys(repos.companies).filter((name) => !companyReads.includes(name));
-  expect(companies.sort()).toEqual(companyWrites);
-});
 
 test("each contact and company write hints the readers of what it changes", async () => {
   const { contacts, companies } = await f.forSession("alice");

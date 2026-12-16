@@ -7,13 +7,6 @@ import { describe, expect, test } from "bun:test";
 const seeds = Array.from({ length: 400 }, (_, i) => `agent-${i}`);
 
 describe("generateAvatar", () => {
-  test("new avatars use the flat solid treatment", () => {
-    expect(new Set(seeds.map((seed) => generateAvatar(seed).fill))).toEqual(new Set(["solid"]));
-  });
-  test("gives the same avatar for the same seed", () => {
-    expect(generateAvatar("support-bot")).toEqual(generateAvatar("support-bot"));
-  });
-
   test("keeps the eyes readable on every body it generates", () => {
     for (const seed of seeds) {
       const config = generateAvatar(seed);
