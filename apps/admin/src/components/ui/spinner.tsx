@@ -1,14 +1,15 @@
 import { cn } from "cn";
 import { Loader2Icon } from "lucide-react";
 
-function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+function Spinner(props: Omit<React.ComponentProps<"svg">, "className" | "style">) {
   return (
     <Loader2Icon
-      data-slot="spinner"
       role="status"
       aria-label="Loading"
-      className={cn("size-4 animate-spin motion-reduce:animate-none", className)}
       {...props}
+      data-slot="spinner"
+      className={cn("size-4 animate-spin motion-reduce:animate-none")}
+      style={undefined}
     />
   );
 }

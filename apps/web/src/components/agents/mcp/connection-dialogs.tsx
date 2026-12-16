@@ -36,7 +36,9 @@ function SignInBody({
   if (!pending) return null;
   return (
     <div role="status" className="flex items-start gap-3 rounded-lg border px-4 py-3">
-      <Spinner aria-hidden="true" role="presentation" className="mt-0.5 shrink-0" />
+      <span className="mt-0.5 flex shrink-0">
+        <Spinner aria-hidden="true" role="presentation" />
+      </span>
       <div className="min-w-0 space-y-1">
         <p className="font-medium">Finish signing in in your browser.</p>
         <p className="text-muted-foreground">

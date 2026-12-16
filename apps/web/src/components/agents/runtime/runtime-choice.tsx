@@ -25,7 +25,7 @@ const readinessTags: Record<
 };
 
 function readinessIcon(readiness: HarnessReadiness) {
-  if (readiness === "checking") return <Spinner aria-hidden="true" className="size-3" />;
+  if (readiness === "checking") return <Spinner aria-hidden="true" />;
   if (readiness === "ready") return <Check aria-hidden="true" className="size-3" />;
   return undefined;
 }

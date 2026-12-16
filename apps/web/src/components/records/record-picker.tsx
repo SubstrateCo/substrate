@@ -123,7 +123,7 @@ export function RecordPicker(
           }}
         </ComboboxList>
         <ComboboxStatus>
-          {loading && <Spinner className="size-3.5" aria-label={`Searching ${noun}`} />}
+          {loading && <Spinner aria-label={`Searching ${noun}`} />}
           {!loading && state.error && "Couldn’t search records."}
           {!loading &&
             !state.error &&

@@ -42,7 +42,9 @@ export function EntityReference({
 function LoadingReference() {
   return (
     <span className={referenceClass} role="status" aria-label="Loading reference">
-      <Spinner aria-hidden="true" className="size-3.5 shrink-0 self-center" />
+      <span className="flex shrink-0 self-center">
+        <Spinner aria-hidden="true" />
+      </span>
       <span className="truncate">Loading reference</span>
     </span>
   );
