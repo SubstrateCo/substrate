@@ -7,8 +7,17 @@ function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.
   return <HoverCardPrimitive.Root data-slot="hover-card" {...props} />;
 }
 
-function HoverCardTrigger({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.Trigger>) {
-  return <HoverCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />;
+function HoverCardTrigger(
+  props: Omit<React.ComponentProps<typeof HoverCardPrimitive.Trigger>, "className" | "style">,
+) {
+  return (
+    <HoverCardPrimitive.Trigger
+      {...props}
+      data-slot="hover-card-trigger"
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function HoverCardContent({
