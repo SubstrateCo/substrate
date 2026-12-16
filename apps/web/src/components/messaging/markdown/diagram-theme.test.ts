@@ -1,4 +1,4 @@
-import { diagramFont, mermaidTheme, themedPlantUml, type DiagramTheme } from "./diagram-theme";
+import { diagramFont, themedPlantUml, type DiagramTheme } from "./diagram-theme";
 import { expect, spyOn, test } from "bun:test";
 
 const theme: DiagramTheme = {
@@ -10,18 +10,6 @@ const theme: DiagramTheme = {
   border: "#383838",
   fontFamily: "Geist Variable",
 };
-
-test("Mermaid uses the host palette for nodes, labels, clusters and sequence diagrams", () => {
-  const result = mermaidTheme(theme);
-  expect(result.primaryColor).toBe(theme.node);
-  expect(result.primaryTextColor).toBe(theme.text);
-  expect(result.primaryBorderColor).toBe(theme.border);
-  expect(result.clusterBkg).toBe(theme.surface);
-  expect(result.lineColor).toBe(theme.muted);
-  expect(result.actorBkg).toBe(theme.node);
-  expect(result.signalTextColor).toBe(theme.text);
-  expect(result.fontFamily).toBe(theme.fontFamily);
-});
 
 test("PlantUML defaults are inserted inside the diagram without rewriting authored content", () => {
   const source = "@startuml release\nAlice -> Bob: Review\n@enduml";

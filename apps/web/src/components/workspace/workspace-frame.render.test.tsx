@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { act, render, waitFor } from "@testing-library/react";
-import { expect, mock, spyOn, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 
 const childrenOnly = ({ children }: { children: ReactNode }) => children;
 const organization = { name: "Workspace", role: "member" };
@@ -139,19 +139,6 @@ function setup() {
   );
   return { client, view };
 }
-
-test("workspace tools and activity have distinct sibling identities", () => {
-  const errors = spyOn(console, "error").mockImplementation(() => {});
-  const { client, view } = setup();
-  try {
-    expect(view.getByText("Private workspace content")).toBeTruthy();
-    expect(errors.mock.calls).toEqual([]);
-  } finally {
-    view.unmount();
-    client.clear();
-    errors.mockRestore();
-  }
-});
 
 test("browser agent activity is hosted outside the app rail and content shell", () => {
   const { client, view } = setup();

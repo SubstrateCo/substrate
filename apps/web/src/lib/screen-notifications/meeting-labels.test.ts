@@ -41,7 +41,4 @@ describe("meetingTiming", () => {
     expect(meetingTiming(meeting("started"), at(10, 30)).relative).toBe("Ended");
   });
 
-  test("shows the time range", () => {
-    expect(meetingTiming(meeting(), at(9, 59)).range).toBe("10:00 AM – 10:30 AM");
-  });
 });

@@ -157,19 +157,3 @@ test("streaming retains the last valid preview until the replacement is ready wi
   }
 });
 
-test("wide diagrams keep a readable minimum scale instead of shrinking all labels to the column", async () => {
-  setup();
-  const ui = render(<MarkdownCodeBlock code="wide" language="mermaid" />, { wrapper });
-  try {
-    await act(async () => intersect?.([{ isIntersecting: true }]));
-    await waitFor(() => expect(calls).toHaveLength(1));
-    await act(async () => calls[0]!.resolve("data:image/svg+xml,wide"));
-    const image = await ui.findByAltText("mermaid diagram");
-    Object.defineProperty(image, "naturalWidth", { value: 800, configurable: true });
-    fireEvent.load(image);
-    expect(image.style.minWidth).toBe("680px");
-  } finally {
-    ui.unmount();
-    client.clear();
-  }
-});

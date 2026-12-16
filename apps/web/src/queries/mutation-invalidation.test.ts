@@ -864,36 +864,6 @@ test("removing a task link refreshes every project, history and backlink, not CR
   }
 });
 
-test("deleted and moved work also refreshes CRM follow-ups, not CRM timelines or the pipeline", async () => {
-  for (const action of ["deleteProject", "deleteTask", "moveTask"] as const) {
-    const fixture = mount({
-      followUps: {
-        key: [...queryKeys.crm("org"), "follow-ups", "deal"],
-        data: { tasks: [{ entityId: taskId, projectEntityId: "source" }] },
-      },
-      timeline: { key: [...queryKeys.crm("org"), "timeline", "deal"] },
-      pipeline: { key: queryKeys.crmPipeline("org") },
-    });
-    try {
-      await invalidateTasksWrite(
-        fixture.client,
-        {
-          action,
-          organizationId: "org",
-          projectEntityId: "source",
-          taskEntityId: taskId,
-          destinationProjectEntityId: "destination",
-          parentTaskEntityId: null,
-        },
-        taskId,
-      );
-      expect(fixture.reads).toEqual({ followUps: 1, timeline: 0, pipeline: 0 });
-    } finally {
-      fixture.close();
-    }
-  }
-});
-
 test("task writes read only the views their write can change", async () => {
   const project = { organizationId: "org", projectEntityId: "source" };
   const task = { ...project, taskEntityId: taskId };

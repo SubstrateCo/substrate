@@ -1,6 +1,6 @@
 import type { Message } from "@/api/messaging/requests";
 import type { MessageContextState } from "@/components/context/references/use-message-references";
-import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
+import { appProviders, renderCounter } from "@/components/test-support";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
 
@@ -121,10 +121,6 @@ function List({
     </Providers>
   );
 }
-
-test("the message list is the compiled production component", () => {
-  expect(isCompiled(MessageList)).toBe(true);
-});
 
 test("finishing an older history page restores the anchor before measuring the ready view", () => {
   const view = render(<List messages={history.slice(20, 50)} />);

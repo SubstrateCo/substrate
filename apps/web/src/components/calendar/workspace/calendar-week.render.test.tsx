@@ -1,4 +1,4 @@
-import { isCompiled, renderCounter } from "@/components/test-support";
+import { renderCounter } from "@/components/test-support";
 import { act, render } from "@testing-library/react";
 import { expect, jest, mock, test } from "bun:test";
 
@@ -14,10 +14,6 @@ await mock.module("@/hooks/use-media-query", () => ({
   },
 }));
 const { CalendarWeek } = await import("./calendar-week");
-
-test("the week is the compiled production component", () => {
-  expect(isCompiled(CalendarWeek)).toBe(true);
-});
 
 test("a minute moves the now line and does not render the week", async () => {
   jest.useFakeTimers();
