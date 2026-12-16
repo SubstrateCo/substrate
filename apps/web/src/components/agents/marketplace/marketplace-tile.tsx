@@ -1,4 +1,7 @@
-import type { MarketplaceTemplate } from "@substrate/contracts/agents/marketplace";
+import {
+  marketplaceSkill,
+  type MarketplaceTemplate,
+} from "@substrate/contracts/agents/marketplace";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,7 +38,9 @@ export function MarketplaceTile({
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
         <p className="text-sm text-muted-foreground">
-          {template.skills.map((skill) => skill.name.replaceAll("-", " ")).join(" · ")}
+          {template.skills
+            .map((reference) => marketplaceSkill(reference).name.replaceAll("-", " "))
+            .join(" · ")}
         </p>
         <div className="mt-auto hidden border-t pt-4 md:block">
           <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">

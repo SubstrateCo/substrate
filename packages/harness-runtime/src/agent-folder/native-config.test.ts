@@ -1,4 +1,3 @@
-import { marketplaceTemplate } from "@substrate/contracts/agents/marketplace";
 import type { HarnessConfiguration, ManagedSkill } from "@substrate/contracts/harness-runtime";
 
 import { createHarnessHost } from "../host.ts";
@@ -208,7 +207,14 @@ test("recreates the host and synchronizes edited actors without replacing local 
 
 test("a paused agent gets its folder on reset, then keeps the skills saved into it", async () => {
   const host = await createHarnessHost({ accountDirectory: root });
-  const skills = marketplaceTemplate("chief-bot")!.skills;
+  const skills = [
+    {
+      id: "local-review",
+      name: "local-review",
+      description: "Review work",
+      content: "Keep evidence.",
+    },
+  ];
   try {
     for (const harness of ["opencode", "claude", "codex"] as const) {
       const scope = { organizationId: "org-a", agentId: `paused-${harness}`, harness };

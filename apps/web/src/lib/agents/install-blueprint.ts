@@ -1,5 +1,6 @@
 import {
   marketplaceConnectionMatches,
+  marketplaceSkill,
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 
@@ -22,21 +23,30 @@ export interface BlueprintInstallOptions {
   managed?: BlueprintManagedConnectionsPort;
 }
 
+export type BlueprintLocalConfiguration = Pick<
+  LocalConfigurationController,
+  "resetDefaults" | "scan"
+> & {
+  installSkill(input: { source: string; name: string }): Promise<void>;
+};
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * Writes a blueprint's files for an agent on its home desktop: the agent folder, the included
  * skills, and the owner's explicitly selected connections. Safe to run again after a
  * failure: a skill that is already on disk is kept, so an edit is not replaced.
+ * Package installs retain their source and lock for the existing update flow.
  */
 export async function setUpBlueprint(
   template: MarketplaceTemplate,
   agentId: string,
-  local: LocalConfigurationController,
+  local: BlueprintLocalConfiguration,
   mcp: Pick<McpConnectionsController, "list" | "save" | "setAgent" | "test">,
   options?: BlueprintInstallOptions,
   pause = wait,
 ) {
+  const includedSkills = template.skills.map(marketplaceSkill);
   // Reject missing/invalid choices before writing files. Revalidate against live state below.
   for (const requirement of template.requirements) {
     const selection = options?.selections[requirement.id];
@@ -113,13 +123,9 @@ export async function setUpBlueprint(
     }
   }
   const { skills } = await local.scan();
-  for (const skill of template.skills) {
-    if (skills.some((entry) => entry.id === skill.id)) continue;
-    await local.saveSkill({
-      name: skill.name,
-      description: skill.description,
-      content: skill.content,
-    });
+  for (const skill of includedSkills) {
+    if (skills.some((entry) => entry.id === skill.name)) continue;
+    await local.installSkill(skill);
   }
   for (const assign of assignments) await assign();
 }

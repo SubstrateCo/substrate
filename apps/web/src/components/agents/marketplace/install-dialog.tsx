@@ -27,6 +27,7 @@ import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { invalidateAgents } from "@/queries/agents/mutations";
+import { skillPackageController } from "@/queries/agents/skill-catalog";
 
 const connectionTierLabels = {
   workspace: "Workspace",
@@ -79,9 +80,11 @@ export function MarketplaceInstallDialog({
         await setAgentAvatar({ id: saved.id, avatar: template.avatar });
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
+      const packages = skillPackageController(agent.id, agent.harness, true);
       const mcp = desktopMcpConnections(organizationId);
-      if (!local || !mcp) throw new Error("Finish setup on this agent's home desktop.");
-      await setUpBlueprint(template, agent.id, local, mcp, {
+      if (!local || !packages || !mcp)
+        throw new Error("Finish setup on this agent's home desktop.");
+      await setUpBlueprint(template, agent.id, { ...local, installSkill: packages.install }, mcp, {
         selections: connections.selections,
         managed: connections.managedPort,
       });

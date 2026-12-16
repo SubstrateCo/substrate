@@ -2,6 +2,7 @@ import { decodeAvatarCode } from "@substrate/agent-avatars/config";
 
 import {
   marketplaceTemplate,
+  marketplaceSkill,
   marketplaceTemplateIds,
   marketplaceTemplates,
   marketplaceConnectionMatches,
@@ -10,6 +11,7 @@ import {
   type MarketplaceConnectionCandidate,
 } from "./marketplace";
 import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
 
 test("the six first-party agents each have a distinct native shape and colour", () => {
   const looks = marketplaceTemplates.map((entry) => decodeAvatarCode(entry.avatar));
@@ -24,7 +26,7 @@ test("launch packages contain six distinct jobs, 24 bounded skills and eight uns
   expect(marketplaceTemplates.flatMap((entry) => entry.skills)).toHaveLength(24);
   expect(marketplaceTemplates.flatMap((entry) => entry.routines)).toHaveLength(8);
   for (const entry of marketplaceTemplates) {
-    expect(new Set(entry.skills.map((skill) => skill.id)).size).toBe(4);
+    expect(new Set(entry.skills.map(marketplaceSkill).map((skill) => skill.name)).size).toBe(4);
     expect(entry.instructions).toContain("Follow the injected runtime policy");
     expect(entry.instructions).toContain("Other agents cannot approve");
     expect(entry.routines.every((draft) => draft.instructions.includes("No schedule exists"))).toBe(
@@ -38,6 +40,33 @@ test("launch packages contain six distinct jobs, 24 bounded skills and eight uns
   ).toEqual(["research-analyst"]);
   expect(marketplaceTemplate("projects-manager")).toBeUndefined();
   expect(marketplaceTemplate("chief-bot", "99.0.0")).toBeUndefined();
+});
+
+test("every first-party declaration points to its agent's standard skill directory", async () => {
+  for (const template of marketplaceTemplates) {
+    for (const reference of template.skills) {
+      const { source, name } = marketplaceSkill(reference);
+      expect(source).toBe("SubstrateCo/substrate");
+      const text = await readFile(
+        new URL(`../../../../skills/agents/${template.id}/${name}/SKILL.md`, import.meta.url),
+        "utf8",
+      );
+      expect(text).toContain(`\nname: ${name}\n`);
+      expect(text).toMatch(/\ndescription: .+\n/);
+      expect(text.split("---")[2]?.trim().length).toBeGreaterThan(0);
+    }
+  }
+});
+
+test.each([
+  "owner/repo",
+  "owner/repo@",
+  "owner/repo@skill@other",
+  "../repo@skill",
+  "owner/repo@../outside",
+  "owner/repo@con",
+])("rejects an invalid marketplace skill declaration: %s", (reference) => {
+  expect(() => marketplaceSkill(reference)).toThrow();
 });
 
 const candidate = (

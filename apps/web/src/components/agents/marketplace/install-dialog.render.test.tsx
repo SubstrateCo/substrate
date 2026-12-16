@@ -106,12 +106,17 @@ for (const failure of ["avatar", "skill"] as const)
       }),
       resetDefaults: mock(async (_input: Parameters<HarnessAPI["resetDefaults"]>[0]) => {}),
       scanConfiguration: async () => ({ skills: [], mcpServers: [], workspace: null }),
-      saveSkill: mock(async (_input: Parameters<HarnessAPI["saveSkill"]>[0]) => {
-        if (failure === "skill" && !skillFailed) {
-          skillFailed = true;
-          throw new Error("Skill save failed.");
-        }
+      saveSkill: mock(async () => {
+        throw new Error("Marketplace skills must use the package installer.");
       }),
+      installSkillPackage: mock(
+        async (_input: Parameters<HarnessAPI["installSkillPackage"]>[0]) => {
+          if (failure === "skill" && !skillFailed) {
+            skillFailed = true;
+            throw new Error("Skill save failed.");
+          }
+        },
+      ),
       mcp: {
         list: async () => [],
         save: async () => ({ id: "exa" }),
@@ -174,8 +179,9 @@ for (const failure of ["avatar", "skill"] as const)
       expect(bridge.resetDefaults).toHaveBeenCalledTimes(failure === "skill" ? 2 : 1);
       for (const [input] of bridge.resetDefaults.mock.calls)
         expect(input).toEqual({ harness: "codex", agentId: "agent-1" });
-      expect(bridge.saveSkill.mock.calls.length).toBeGreaterThan(0);
-      for (const [input] of bridge.saveSkill.mock.calls)
+      expect(bridge.saveSkill).not.toHaveBeenCalled();
+      expect(bridge.installSkillPackage.mock.calls.length).toBeGreaterThan(0);
+      for (const [input] of bridge.installSkillPackage.mock.calls)
         expect(input).toMatchObject({ harness: "codex", agentId: "agent-1" });
     } finally {
       await act(async () => {
@@ -204,7 +210,7 @@ function capabilityBridge() {
     }),
     resetDefaults: mock(async () => {}),
     scanConfiguration: async () => ({ skills: [], mcpServers: [], workspace: null }),
-    saveSkill: mock(async () => {}),
+    installSkillPackage: mock(async () => {}),
     mcp: { list: async () => [], setAgent: mock(async () => {}) },
   };
 }

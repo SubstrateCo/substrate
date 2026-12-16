@@ -1,6 +1,7 @@
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import {
   marketplaceTemplates,
+  marketplaceSkill,
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 
@@ -61,11 +62,7 @@ export function AgentMarketplace({
   const shown = marketplaceTemplates.filter(
     (entry) =>
       (category === "All" || entry.category === category) &&
-      [
-        entry.name,
-        entry.summary,
-        ...entry.skills.map((skill) => `${skill.name} ${skill.description}`),
-      ]
+      [entry.name, entry.summary, ...entry.skills]
         .join(" ")
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -218,13 +215,16 @@ function MarketplaceDetail({
           <div className="grid gap-6 pt-6 @3xl/marketplace:grid-cols-2">
             <SettingsSection title="What this agent can do">
               <SettingsList label="Agent skills">
-                {template.skills.map((skill) => (
-                  <CatalogRow
-                    key={skill.id}
-                    name={skill.name.replaceAll("-", " ")}
-                    detail={skill.description}
-                  />
-                ))}
+                {template.skills.map((reference) => {
+                  const skill = marketplaceSkill(reference);
+                  return (
+                    <CatalogRow
+                      key={reference}
+                      name={skill.name.replaceAll("-", " ")}
+                      detail={skill.source}
+                    />
+                  );
+                })}
               </SettingsList>
             </SettingsSection>
             <div className="grid content-start gap-6">
@@ -249,9 +249,10 @@ function MarketplaceDetail({
               title={`${template.skills.length} included ${template.skills.length === 1 ? "skill" : "skills"}`}
             >
               <SettingsList label="Included skills">
-                {template.skills.map((skill) => (
-                  <CatalogRow key={skill.id} name={skill.name} detail={skill.description} />
-                ))}
+                {template.skills.map((reference) => {
+                  const skill = marketplaceSkill(reference);
+                  return <CatalogRow key={reference} name={skill.name} detail={skill.source} />;
+                })}
               </SettingsList>
             </SettingsSection>
             <SettingsSection
@@ -317,11 +318,17 @@ function MarketplaceDetail({
             <SettingsSection title="Role instructions">
               <p className="text-sm whitespace-pre-wrap">{template.instructions}</p>
             </SettingsSection>
-            {template.skills.map((skill) => (
-              <SettingsSection key={skill.id} title={skill.name}>
-                <p className="text-sm whitespace-pre-wrap">{skill.content}</p>
-              </SettingsSection>
-            ))}
+            <SettingsSection
+              title="Skill sources"
+              description="Skills are installed from these repositories. Review installed instructions in the agent's skill settings."
+            >
+              <SettingsList label="Skill sources">
+                {template.skills.map((reference) => {
+                  const skill = marketplaceSkill(reference);
+                  return <CatalogRow key={reference} name={skill.name} detail={skill.source} />;
+                })}
+              </SettingsList>
+            </SettingsSection>
           </div>
         </TabsContent>
       </Tabs>
