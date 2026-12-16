@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import { McpConnections } from "../mcp/mcp-connections";
+import { McpConnectionCatalogs } from "../mcp/connection-catalogs";
 import { CatalogSkills, type SkillCatalogView } from "./catalog-skills";
 import {
   BuiltInGroup,
@@ -207,7 +207,7 @@ export function AgentConfiguration(props: AgentConfigurationProps) {
   return props.section === "skills" ? (
     <AgentSkillsConfiguration {...props} />
   ) : (
-    <McpConnections agentId={props.agentId} homeDevice={props.homeDevice} />
+    <McpConnectionCatalogs agentId={props.agentId} homeDevice={props.homeDevice} />
   );
 }
 

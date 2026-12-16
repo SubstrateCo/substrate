@@ -127,6 +127,8 @@ export const queryKeys = {
     harness: string,
   ) => [...queryKeys.localAgentConfigurations(userId), organizationId, agentId, harness] as const,
   allMcpConnections: (userId: string) => [...queryKeys.user(userId), "mcp-connections"] as const,
+  managedMcpConnections: (userId: string, organizationId: string) =>
+    [...queryKeys.user(userId), "managed-mcp-connections", organizationId] as const,
   mcpConnections: (userId: string, organizationId: string) =>
     [...queryKeys.allMcpConnections(userId), organizationId] as const,
   mcpCatalogLogos: (userId: string) => [...queryKeys.user(userId), "mcp-catalog-logos"] as const,
