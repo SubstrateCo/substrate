@@ -47,12 +47,13 @@ function TableHeader(props: Omit<React.ComponentProps<"thead">, "className" | "s
   );
 }
 
-function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+function TableBody(props: Omit<React.ComponentProps<"tbody">, "className" | "style">) {
   return (
     <tbody
-      data-slot="table-body"
-      className={cn("[&_tr:last-child]:border-0", className)}
       {...props}
+      data-slot="table-body"
+      className="[&_tr:last-child]:border-0"
+      style={undefined}
     />
   );
 }
