@@ -1,0 +1,181 @@
+import { isPublicAddress as isPublicRoute } from "@substrate/contracts/urls/public-address";
+
+import type { LookupAddress } from "node:dns";
+import { lookup } from "node:dns/promises";
+import type { IncomingHttpHeaders } from "node:http";
+import { request, type RequestOptions } from "node:https";
+import { isIP } from "node:net";
+
+const MAX_BYTES = 2 * 1024 * 1024;
+const TIMEOUT_MS = 15_000;
+let activeRequests = 0;
+
+export class ManagedMcpTransportError extends Error {
+  constructor(readonly code: string) {
+    super(`Managed MCP request failed (${code}).`);
+    this.name = "ManagedMcpTransportError";
+  }
+}
+
+export function validateEndpoint(endpoint: string): URL {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw new ManagedMcpTransportError("endpoint");
+  }
+  const invalidAuthority = url.protocol !== "https:" || url.username || url.password;
+  const invalidLocation = url.hash || url.hostname.endsWith(".") || url.href.length > 4096;
+  if (invalidAuthority || invalidLocation) {
+    throw new ManagedMcpTransportError("endpoint");
+  }
+  return url;
+}
+
+// Use public IPv4 routes only. IPv6-only and operator-private routes are not supported.
+export function isPublicAddress(address: string): boolean {
+  return isIP(address) === 4 && isPublicRoute(address);
+}
+
+function outboundHeaders(input: HeadersInit | undefined): Record<string, string> {
+  const headers = new Headers(input);
+  for (const [name, value] of headers) {
+    if (
+      !/^(authorization|accept|content-type|mcp-protocol-version|mcp-session-id|x-api-key|x-goog-api-key|api-key)$/.test(
+        name,
+      ) ||
+      value.length > 8192
+    ) {
+      throw new ManagedMcpTransportError("header");
+    }
+  }
+  return Object.fromEntries(headers);
+}
+
+type EgressResponse = {
+  statusCode?: number;
+  headers: IncomingHttpHeaders;
+  destroy(): void;
+  on(event: "data", listener: (chunk: Buffer) => void): void;
+  on(event: "error" | "end", listener: () => void): void;
+};
+type EgressRequest = {
+  end(body?: string): void;
+  on(event: "error", listener: () => void): void;
+};
+type EgressDependencies = {
+  lookup(hostname: string, options: { all: true; family: 4 }): Promise<LookupAddress[]>;
+  request(
+    url: URL,
+    options: RequestOptions,
+    callback: (response: EgressResponse) => void,
+  ): EgressRequest;
+};
+
+export function createSafeFetch(dependencies: EgressDependencies) {
+  return async function fetchPinned(endpoint: string, init: RequestInit): Promise<Response> {
+    const url = validateEndpoint(endpoint);
+    const method = init.method ?? "GET";
+    if (!["GET", "POST", "DELETE"].includes(method)) {
+      throw new ManagedMcpTransportError("method");
+    }
+    const headers = outboundHeaders(init.headers);
+    let body: string | undefined;
+    if (init.body instanceof URLSearchParams) {
+      body = init.body.toString();
+      // oxlint-disable-next-line deslop/no-runtime-typeof -- RequestInit boundary supports only string or URLSearchParams bodies.
+    } else if (typeof init.body === "string") {
+      body = init.body;
+    }
+    if ((init.body != null && body === undefined) || Buffer.byteLength(body ?? "") > 128 * 1024) {
+      throw new ManagedMcpTransportError("request_size");
+    }
+    if (activeRequests >= 32) throw new ManagedMcpTransportError("concurrency");
+    activeRequests++;
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(TIMEOUT_MS),
+      ...(init.signal ? [init.signal] : []),
+    ]);
+    try {
+      const addresses = await Promise.race([
+        dependencies.lookup(url.hostname, { all: true, family: 4 }),
+        new Promise<never>((_, reject) => {
+          signal.addEventListener("abort", () => reject(new ManagedMcpTransportError("timeout")), {
+            once: true,
+          });
+          if (signal.aborted) reject(new ManagedMcpTransportError("timeout"));
+        }),
+      ]);
+      if (!addresses.length || addresses.some(({ address }) => !isPublicAddress(address))) {
+        throw new ManagedMcpTransportError("destination");
+      }
+      const pinnedAddress = addresses[0]!.address;
+      return await new Promise<Response>((resolve, reject) => {
+        const req = dependencies.request(
+          url,
+          {
+            method,
+            headers: { ...headers, "accept-encoding": "identity" },
+            agent: false,
+            family: 4,
+            signal,
+            // Keep the original hostname for Host, SNI and certificate verification.
+            lookup: (_hostname, _options, callback) => callback(null, pinnedAddress, 4),
+          },
+          (response) => {
+            const status = response.statusCode ?? 502;
+            if (status >= 300 && status < 400) {
+              response.destroy();
+              reject(new ManagedMcpTransportError("redirect"));
+              return;
+            }
+            if (
+              Number(response.headers["content-length"] ?? 0) > MAX_BYTES ||
+              (response.headers["content-encoding"] &&
+                response.headers["content-encoding"] !== "identity")
+            ) {
+              response.destroy();
+              reject(new ManagedMcpTransportError("response_size"));
+              return;
+            }
+            const chunks: Buffer[] = [];
+            let bytes = 0;
+            response.on("data", (chunk: Buffer) => {
+              bytes += chunk.length;
+              if (bytes > MAX_BYTES) {
+                response.destroy();
+                reject(new ManagedMcpTransportError("response_size"));
+              } else {
+                chunks.push(chunk);
+              }
+            });
+            response.on("error", () => reject(new ManagedMcpTransportError("network")));
+            response.on("end", () => {
+              const resultHeaders = new Headers();
+              for (const [name, value] of Object.entries(response.headers)) {
+                if (value !== undefined)
+                  resultHeaders.set(name, Array.isArray(value) ? value.join(", ") : value);
+              }
+              resolve(
+                new Response([204, 205, 304].includes(status) ? null : Buffer.concat(chunks), {
+                  status,
+                  headers: resultHeaders,
+                }),
+              );
+            });
+          },
+        );
+        req.on("error", () => reject(new ManagedMcpTransportError("network")));
+        req.end(body);
+      });
+    } catch (error) {
+      if (error instanceof ManagedMcpTransportError) throw error;
+      throw new ManagedMcpTransportError("network");
+    } finally {
+      activeRequests--;
+    }
+  };
+}
+
+/** No proxy, redirect, pooled socket, or second DNS resolution can change the approved hop. */
+export const safeFetch = createSafeFetch({ lookup, request });

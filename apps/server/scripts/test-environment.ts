@@ -1,4 +1,7 @@
+import { randomBytes } from "node:crypto";
+
 export const testEnvironment = {
+  MCP_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
   SERVER_PORT: "3001",
   AI_GATEWAY_API_KEY: "test-gateway-key",
   AGENT_DECISION_MODEL: "typesafe-ai/jev-1.14.0",
