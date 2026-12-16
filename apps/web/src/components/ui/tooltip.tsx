@@ -20,8 +20,17 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+function TooltipTrigger(
+  props: Omit<React.ComponentProps<typeof TooltipPrimitive.Trigger>, "className" | "style">,
+) {
+  return (
+    <TooltipPrimitive.Trigger
+      {...props}
+      data-slot="tooltip-trigger"
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function TooltipContent({
