@@ -5,6 +5,19 @@ import { expect } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+test("workspace opens when the browser lacks idle callbacks", async ({ actors, client }) => {
+  const channel = await conversation(actors.sender);
+  const { page } = await client(actors.sender);
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, "requestIdleCallback");
+    Reflect.deleteProperty(window, "cancelIdleCallback");
+  });
+  await page.goto("/messages");
+  await expect(
+    page.getByRole("complementary", { name: "Conversations", exact: true }),
+  ).toContainText(channel.name);
+});
+
 test("leaving Settings through a bottom app tab does not trap the app on a route error", async ({
   actors,
   client,

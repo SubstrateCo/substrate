@@ -60,6 +60,7 @@ export function WorkspaceTools({
   const closeAfterNavigation = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(closeAfterNavigation.current), []);
   useEffect(() => {
+    if (typeof window.requestIdleCallback !== "function") return;
     const idle = window.requestIdleCallback(() => {
       void loadWorkspaceSearch().catch(() => {});
     });
