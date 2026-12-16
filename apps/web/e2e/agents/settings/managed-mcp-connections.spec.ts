@@ -29,7 +29,6 @@ test("saved credentials are never returned to the renderer when rotated or delet
   await create.getByRole("combobox", { name: "Authentication", exact: true }).click();
   await page.getByRole("option", { name: "Bearer token", exact: true }).click();
   await create.getByLabel("Secret", { exact: true }).fill(original);
-  await create.getByLabel("Allowed tools", { exact: true }).fill("search");
   const creation = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.replace(/\/$/, "") === "/api/v1/mcp-connections" &&
@@ -45,6 +44,10 @@ test("saved credentials are never returned to the renderer when rotated or delet
   );
   if (!connection) throw new Error("The connection created in the UI was not saved.");
   expect(JSON.stringify(connection)).not.toContain(original);
+  const tools = page.getByRole("dialog", { name: `Read tools on ${name}`, exact: true });
+  await expect(tools.getByRole("checkbox", { name: "search", exact: true })).not.toBeChecked();
+  expect(connection.tools).toEqual([]);
+  await tools.getByRole("button", { name: "Cancel", exact: true }).click();
   const row = connectionRow(page, connection.name);
   await row
     .getByRole("button", { name: `Rotate credential for ${connection.name}`, exact: true })
@@ -94,7 +97,10 @@ test("workspace members cannot see or manage another member's personal connectio
 }) => {
   const ownerAgent = await createAgent(actors.sender);
   const memberAgent = await createAgent(actors.member);
-  const shared = await createManagedConnection(actors.sender, { tier: "workspace" });
+  const shared = await createManagedConnection(actors.sender, {
+    tier: "workspace",
+    tools: ["search"],
+  });
   const ownerPrivate = await createManagedConnection(actors.sender);
   const memberPrivate = await createManagedConnection(actors.member);
   const owner = await client(actors.sender);
@@ -120,13 +126,13 @@ test("workspace members cannot see or manage another member's personal connectio
   await expect(member.page.getByRole("button", { name: "Add custom", exact: true })).toHaveCount(0);
 });
 
-test("unassigning a managed connection does not remove another agent's assignment", async ({
+test("editing tools and unassigning a connection preserves other agents' assignments", async ({
   account,
   client,
 }) => {
   const first = await createAgent(account);
   const second = await createAgent(account);
-  const connection = await createManagedConnection(account);
+  const connection = await createManagedConnection(account, { tools: ["search"] });
   const firstClient = await client(account);
   const secondClient = await client(account);
   await visitManagedConnections(firstClient, first.id);
@@ -153,6 +159,26 @@ test("unassigning a managed connection does not remove another agent's assignmen
     .toEqual([first.id, second.id].toSorted());
   await firstClient.page.reload();
   await firstClient.page.getByRole("tab", { name: "Personal", exact: true }).click();
+  await connectionRow(firstClient.page, connection.name)
+    .getByRole("button", { name: `Tools for ${connection.name}`, exact: true })
+    .click();
+  const tools = firstClient.page.getByRole("dialog", {
+    name: `Read tools on ${connection.name}`,
+    exact: true,
+  });
+  await tools.getByRole("checkbox", { name: "read_record", exact: true }).check();
+  await tools.getByRole("button", { name: "Save", exact: true }).click();
+  const expansion = firstClient.page.getByRole("dialog", {
+    name: "Expand access for all attached agents?",
+    exact: true,
+  });
+  await expansion.getByRole("button", { name: "Allow tools", exact: true }).click();
+  await expect(expansion).toHaveCount(0);
+  const updated = (await managedConnections(account)).connections.find(
+    (entry) => entry.id === connection.id,
+  );
+  expect(updated?.tools.toSorted()).toEqual(["read_record", "search"]);
+  expect(updated?.agentIds.toSorted()).toEqual([first.id, second.id].toSorted());
   await connectionRow(firstClient.page, connection.name)
     .getByRole("button", { name: `Detach ${connection.name}`, exact: true })
     .click();

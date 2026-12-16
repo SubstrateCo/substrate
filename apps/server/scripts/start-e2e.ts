@@ -23,9 +23,10 @@ await resetDatabase(connectionString);
 // Every server uses the local catalog, and never looks up or fetches the public pages that
 // specs link to.
 const catalog = startSkillsCatalogStub();
+const provider = await recordingUpstream();
 const realtimeChannel = `${process.env.REALTIME_CHANNEL}:e2e:${crypto.randomUUID()}`;
 const servers = apiURLs.map((apiURL, index) =>
-  Bun.spawn(["bun", "src/main.ts"], {
+  Bun.spawn(["bun", "--preload", "./scripts/integration-mcp-egress.ts", "src/main.ts"], {
     cwd: `${import.meta.dir}/..`,
     env: {
       ...process.env,
@@ -37,6 +38,7 @@ const servers = apiURLs.map((apiURL, index) =>
       SUBSTRATE_CLIENT_IP_SOURCE: "railway",
       REALTIME_CHANNEL: realtimeChannel,
       SKILLS_CATALOG_URL: catalog.url.origin,
+      E2E_MCP_PORT: new URL(provider.origin).port,
       SUBSTRATE_FETCH_LINK_TITLES: "0",
     },
     stdout: "inherit",
@@ -45,3 +47,4 @@ const servers = apiURLs.map((apiURL, index) =>
 );
 await superviseServers(servers, apiURLs, "E2E");
 console.log(`E2E API ready on ${apiURLs.join(",")}`);
+import { recordingUpstream } from "../integration/mcp/recording-upstream";

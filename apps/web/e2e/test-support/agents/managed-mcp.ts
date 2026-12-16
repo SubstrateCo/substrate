@@ -29,7 +29,7 @@ export async function createManagedConnection(
     endpoint: "https://mcp.example.test/mcp",
     auth: "bearer",
     secret: `key-${crypto.randomUUID()}`,
-    tools: ["search"],
+    tools: [],
     ...input,
   };
   const response = await actor.request.post("/api/v1/mcp-connections", {
