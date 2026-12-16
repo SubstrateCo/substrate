@@ -45,7 +45,7 @@ describe("screen source selection", () => {
     const f = fixture();
     expect(f.result).toEqual([]);
     expect(f.selection.select(f.frame, f.id, "window:2")).toBe(true);
-    expect(f.result).toEqual([f.sources[1]]);
+    expect(f.result).toEqual([{ id: "window:2" }]);
     expect(f.selection.select(f.frame, f.id, "screen:1")).toBe(false);
     expect(f.result).toHaveLength(1);
   });
@@ -56,7 +56,7 @@ describe("screen source selection", () => {
     expect(f.selection.select(f.frame, "old-request", "screen:1")).toBe(false);
     expect(f.result).toEqual([]);
     expect(f.selection.select(f.frame, f.id, "screen:1")).toBe(true);
-    expect(f.result).toEqual([f.sources[0]]);
+    expect(f.result).toEqual([{ id: "screen:1" }]);
   });
 
   test("invalid and cancelled selections never fall back to the first source", () => {
@@ -89,6 +89,7 @@ describe("screen source selection", () => {
     (failure) => {
       const f = fixture();
       f.selection.cancel(failure);
+      expect(f.sources).toHaveLength(0);
       f.selection.cancel();
       expect(f.selection.select(f.frame, f.id, "screen:1")).toBe(false);
       expect(f.result).toEqual([undefined]);

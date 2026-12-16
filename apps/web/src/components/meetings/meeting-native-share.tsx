@@ -159,15 +159,34 @@ function MeetingSharePicker({
   );
 }
 
-export function MeetingNativeShare() {
+export function MeetingNativeShare({ active }: { active: boolean }) {
   const desktopWindow: Window & { substrateMedia?: DesktopMediaAPI } = window;
   const bridge = desktopWindow.substrateMedia;
   const [request, setRequest] = useState<ScreenCaptureRequest | null>(null);
   useEffect(() => {
     if (!bridge) return;
-    return bridge.onScreenCaptureRequest(setRequest);
-  }, [bridge]);
-  if (!request || !bridge) return null;
+    const unsubscribe = bridge.onScreenCaptureRequest((request) => {
+      if (active) setRequest(request);
+      else void bridge.selectScreenCapture({ requestId: request.requestId, sourceId: null });
+    });
+    const ended = bridge.onScreenCaptureEnded((requestId) =>
+      setRequest((current) => (current?.requestId === requestId ? null : current)),
+    );
+    return () => {
+      unsubscribe();
+      ended();
+    };
+  }, [active, bridge]);
+  useEffect(() => {
+    if (active || !request || !bridge) return;
+    void bridge
+      .selectScreenCapture({ requestId: request.requestId, sourceId: null })
+      .catch(() => {})
+      .then(() =>
+        setRequest((current) => (current?.requestId === request.requestId ? null : current)),
+      );
+  }, [active, bridge, request]);
+  if (!active || !request || !bridge) return null;
   return (
     <MeetingSharePicker
       key={request.requestId}

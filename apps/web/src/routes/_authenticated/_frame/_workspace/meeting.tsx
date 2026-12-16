@@ -10,6 +10,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/meeting"
     conversationId: z.uuid(),
     threadId: z.uuid().optional(),
     callId: z.uuid().optional(),
+    ringId: z.uuid().optional(),
     durationMinutes: z.preprocess(
       (value) => (value === undefined ? undefined : Number(value)),
       meetingDurationMinutes.optional(),
@@ -19,7 +20,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/meeting"
 
 function MeetingRoute() {
   const { organizationId, userId } = Route.useRouteContext();
-  const { conversationId, threadId, callId, durationMinutes } = Route.useSearch();
+  const { conversationId, threadId, callId, durationMinutes, ringId } = Route.useSearch();
   return (
     <MeetingWindow
       key={`${organizationId}:${conversationId}:${threadId ?? ""}`}
@@ -28,6 +29,7 @@ function MeetingRoute() {
       conversationId={conversationId}
       threadId={threadId}
       callId={callId}
+      ringId={ringId}
       durationMinutes={durationMinutes}
     />
   );

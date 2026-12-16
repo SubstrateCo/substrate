@@ -32,6 +32,7 @@ export function MeetingWindow({
   conversationId,
   threadId,
   callId,
+  ringId,
   durationMinutes,
 }: {
   userId: string;
@@ -39,25 +40,32 @@ export function MeetingWindow({
   conversationId: string;
   threadId?: string;
   callId?: string;
+  ringId?: string;
   durationMinutes?: MeetingDurationMinutes;
 }) {
   const router = useRouter();
-  const conversations = useQuery(conversationsQueryOptions(organizationId, conversationId));
+  const [ended, setEnded] = useState(false);
+  const conversations = useQuery({
+    ...conversationsQueryOptions(organizationId, conversationId),
+    enabled: !ended,
+    subscribed: !ended,
+  });
   const found = conversations.data?.find((item) => item.id === conversationId);
   // Keep the session once it loads. If channel access ends, the session shows that and leaves.
   const [conversation, setConversation] = useState(found);
   if (found && found !== conversation) setConversation(found);
   const sounds = useMeetingSounds(userId);
+  const [windowId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     const scope = { organizationId, conversationId, threadId };
     const channel = openMeetingWindowChannel((message) => {
-      if (message.type === "query") channel.post({ type: "active", scope });
+      if (message.type === "query") channel.post({ type: "active", scope, windowId });
     });
-    const announce = () => channel.post({ type: "active", scope });
+    const announce = () => channel.post({ type: "active", scope, windowId });
     announce();
     // The workspace treats a window that stops announcing itself as closed.
     const alive = setInterval(announce, meetingWindowHeartbeatMs);
-    const closed = () => channel.post({ type: "closed" });
+    const closed = () => channel.post({ type: "closed", windowId });
     window.addEventListener("pagehide", closed);
     const unblock = router.history.block({
       blockerFn: ({ nextLocation }) => {
@@ -73,7 +81,7 @@ export function MeetingWindow({
       window.removeEventListener("pagehide", closed);
       channel.close();
     };
-  }, [conversationId, organizationId, router, threadId]);
+  }, [conversationId, organizationId, router, threadId, windowId]);
   let content;
   if (conversation)
     content = (
@@ -84,8 +92,10 @@ export function MeetingWindow({
         conversation={conversation}
         threadId={threadId}
         callId={callId}
+        ringId={ringId}
         durationMinutes={durationMinutes}
         onClose={closeWindow}
+        onEnded={() => setEnded(true)}
       />
     );
   else if (conversations.isPending) content = <LoadingState label="Loading meeting" />;
@@ -108,7 +118,7 @@ export function MeetingWindow({
     );
   return (
     <main className="flex h-(--app-height) min-h-0 min-w-0 flex-col overflow-hidden bg-surface">
-      <MeetingNativeShare />
+      <MeetingNativeShare active={!ended} />
       {content}
     </main>
   );

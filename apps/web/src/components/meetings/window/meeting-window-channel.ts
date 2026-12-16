@@ -10,8 +10,8 @@ import type { MessageLocation } from "@/queries/messaging/messages/new-messages"
 export type MeetingWindowMessage =
   | { type: "query" }
   | { type: "preview-ready" | "answer"; userId: string; callId: string }
-  | { type: "active"; scope: MessageLocation }
-  | { type: "closed" }
+  | { type: "active"; scope: MessageLocation; windowId: string }
+  | { type: "closed"; windowId: string }
   | { type: "navigate"; href: string };
 
 /**
@@ -34,13 +34,18 @@ export function openMeetingWindowChannel(onMessage: (message: MeetingWindowMessa
 }
 
 export function meetingWindowURL(
-  scope: MessageLocation & { callId?: string; durationMinutes?: MeetingDurationMinutes },
+  scope: MessageLocation & {
+    callId?: string;
+    durationMinutes?: MeetingDurationMinutes;
+    ringId?: string;
+  },
 ) {
   const url = new URL(meetingWindowPath, window.location.origin);
   url.searchParams.set("workspaceId", scope.organizationId);
   url.searchParams.set("conversationId", scope.conversationId);
   if (scope.threadId) url.searchParams.set("threadId", scope.threadId);
   if (scope.callId) url.searchParams.set("callId", scope.callId);
+  if (scope.ringId) url.searchParams.set("ringId", scope.ringId);
   if (scope.durationMinutes) url.searchParams.set("durationMinutes", String(scope.durationMinutes));
   return url.href;
 }

@@ -98,9 +98,6 @@ ${assignmentRule}
 - An answer continues the work that asked the question. An approval_result reports the decision and execution outcome; do not repeat an action that already ran.
 - When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.`;
 
-const previousDestinationRule =
-  "- Background reports go once to the saved destination without to. For interactive cross-posts use reply.to with the relevant root threadId or topLevel, then report back without to.";
-
 const destinationRule = `- Follow owner delivery instructions. For a request or follow-up in a watched conversation, including subscription_event, reply once in the triggering thread with reply.to.conversationId and reply.to.threadId (root). Do not also report to the setup thread.
 - Send background reports once to the saved destination without to by default. For requested cross-posts in any mode use reply.to with threadId or topLevel. Do not duplicate reports.`;
 
@@ -116,15 +113,6 @@ const deliveryRules = (
 ${destination}
 - Mention @[person:id] only for readers. In owner DMs use plain names for others.`;
 
-/** The reply rule of policy versions 35 to 38. Kept so that those updates read as they were. */
-const threadOnlyReplyRule =
-  "- Always reply in a thread, including in DMs. Never post a top-level message. By default reply uses the turn's thread; in a DM it uses the latest owner message's thread, or starts a thread under that message. Do not set a target for that. When posting elsewhere with reply.to, set to.threadId to a root message in that destination. A background turn without a thread, such as a subscription event, a review or a wake, also replies without a target: in your direct conversation with your owner, its first reply starts a thread and its later replies go under it. Never choose an unrelated thread.";
-
-const replyPlaceRule = `- Choose where each reply goes. Without a target, reply answers in the turn's thread; in a DM, in the thread of your owner's latest message. Reply there when you answer your owner, answer a question or follow up on existing work.
-- Set topLevel true to post a new top-level message when the post is new work that stands on its own: an announcement or update your owner asks you to post in a channel, a new topic in your DM, or a finding that is not part of an existing thread. A top-level message reaches every reader of the conversation; a thread reply notifies only the thread. When unsure, reply in the thread.
-- A background turn without a thread, such as a routine run, a wake or a review, posts its first reply as a new top-level message without topLevel, and its later replies in that turn go under it. A subscription's reports stay in one thread.
-- To post in another conversation with reply.to, set to.threadId to reply under a root message there, or topLevel true for a new top-level message. Never choose an unrelated thread.`;
-
 const toolRules = `## Tools
 
 - Call directly exposed tools, such as reply, as offered. Do not discover them again.
@@ -135,69 +123,95 @@ const toolRules = `## Tools
 - Only enabled workspace apps are available. The Workspace section lists the apps that are off. When your owner asks for something that belongs to one of them, or a tool returns APP_DISABLED, stop that workflow and say that the app is not enabled in the workspace. Do not retry, do not use another tool in its place, and do not offer a connector or a service of your harness: your owner works in Substrate.`;
 
 /**
- * What changed in each version after POLICY_ROTATE_BELOW, as the agent must read it. An open
- * session gets these in the <changes> of its next turn. Write complete rules, not a diff: the
- * session still holds the old text.
+ * Rule groups touched by each version after POLICY_ROTATE_BELOW. Use current complete rules,
+ * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
-  58: [routineRule, subscriptionRules].join("\n"),
-  57: memoryRules,
-  56: deletionRule,
-  28: [
-    "A <changes> block can carry updates to your rules, like this one. They replace the older rule from this turn on.",
-    'You can wake yourself once at a later time with wake_me, to check on something or follow up: "check back in two hours" needs no routine and no approval. Put what to check, and the IDs you need, in the note. The wake starts a background turn where you set it: reply there with what you found, or end without reply when nothing changed. Manage wakes with list_wakes and cancel_wake. For work that repeats, use a routine.',
-    "You may promise a later action when you set a wake for it in this turn, as with a routine.",
-    "A resume note also lists tool calls that were not confirmed. Check whether each took effect before you run it again.",
-  ].join("\n"),
-  29: subscriptionRules,
-  30: memoryRules,
-  31: [triggerBehaviorRules, memoryEvidenceRules].join("\n\n"),
-  32: toolRules,
-  33: "Substrate no longer provides helper agents or helper tools. Ignore earlier instructions to start or manage helpers. When new owner input arrives, handle corrections before continuing affected work and answer the new request without waiting for unrelated work.",
-  34: "- reply posts where the work came from: the thread the turn belongs to; in a direct message conversation, the thread where your owner asked when all their messages in the turn are in that thread, otherwise the top level. Do not set a target for that.",
-  35: threadOnlyReplyRule,
-  36: [
-    "Subscriptions no longer have levels. Ignore earlier rules about observe, report, propose and act levels.",
-    subscriptionRules,
-    triggerBehaviorRules,
-  ].join("\n\n"),
-  37: [threadOnlyReplyRule, ownerCorrectionRule, subscriptionRules, memoryRules].join("\n\n"),
-  38: subscriptionRules,
-  39: [
-    "Agents may now post top-level messages. Ignore the earlier rule to always reply in a thread.",
-    replyPlaceRule,
-  ].join("\n"),
-  40: automaticFollowRules,
-  41: memoryRules,
-  42: [assignmentRule, approvalRules].join("\n"),
-  43: deliveryRules(previousDestinationRule),
-  44: subscriptionRules,
-  45: subscriptionRules,
-  46: subscriptionRules,
-  47: collaborationRules,
-  48: [threadRoutingRule, collaborationRules].join("\n"),
-  49: "- Default: answer in the turn's thread, including in DMs. Each top-level DM starts a separate thread. Omit to and topLevel for normal answers.",
-  50: [
-    handoffRule,
-    assignmentRule,
-    deletionRule,
-    fullProfileRule,
-    "- Mention saved files and folders with @[file:id] and @[file_folder:id].",
-  ].join("\n"),
-  51: [mentionRule, previousDestinationRule].join("\n"),
-  52: destinationRule,
-  53: memoryRules,
-  54: [subscriptionRules, automaticFollowRules].join("\n\n"),
-  55: [actionContextRule, assignmentRule, destinationRule, subscriptionRules].join("\n\n"),
-} satisfies Record<number, string>;
+  58: { routines: routineRule, subscriptions: subscriptionRules },
+  57: { memory: memoryRules },
+  56: { approvals: approvalRules },
+  28: {
+    changes:
+      "A <changes> block can carry updates to your rules, like this one. They replace the older rule from this turn on.",
+    waking:
+      "- For one follow-up use wake_me with the check and IDs, no approval needed. Report findings in place; stay quiet if unchanged. Manage with list_wakes and cancel_wake. Use routines for repeats.",
+    promises:
+      "You may promise a later action when you set a wake for it in this turn, as with a routine.",
+    resuming:
+      "- Resume notes list completed and unconfirmed work. Verify before repeating writes. Continue from handoff objectives, open work and references; don't start over.",
+  },
+  29: { subscriptions: subscriptionRules },
+  30: { memory: memoryRules },
+  31: { triggers: triggerBehaviorRules, memoryEvidence: memoryEvidenceRules },
+  32: { tools: toolRules },
+  33: {
+    retiredHelpers:
+      "Substrate no longer provides helper agents or helper tools. Ignore earlier instructions to start or manage helpers.",
+    triggers: triggerBehaviorRules,
+  },
+  34: { replying: deliveryRules(destinationRule) },
+  35: { replying: deliveryRules(destinationRule) },
+  36: {
+    retiredSubscriptionLevels:
+      "Subscriptions no longer have levels. Ignore earlier rules about observe, report, propose and act levels.",
+    subscriptions: subscriptionRules,
+    triggers: triggerBehaviorRules,
+  },
+  37: {
+    replying: deliveryRules(destinationRule),
+    triggers: triggerBehaviorRules,
+    subscriptions: subscriptionRules,
+    memory: memoryRules,
+  },
+  38: { subscriptions: subscriptionRules },
+  39: {
+    retiredThreadOnlyReplies:
+      "Agents may now post top-level messages. Ignore the earlier rule to always reply in a thread.",
+    replying: deliveryRules(destinationRule),
+  },
+  40: { automaticFollows: automaticFollowRules },
+  41: { memory: memoryRules },
+  42: { triggers: triggerBehaviorRules, approvals: approvalRules },
+  43: { replying: deliveryRules(destinationRule) },
+  44: { subscriptions: subscriptionRules },
+  45: { subscriptions: subscriptionRules },
+  46: { subscriptions: subscriptionRules },
+  47: { collaboration: collaborationRules },
+  48: { triggers: triggerBehaviorRules, collaboration: collaborationRules },
+  49: { replying: deliveryRules(destinationRule) },
+  50: {
+    collaboration: collaborationRules,
+    triggers: triggerBehaviorRules,
+    approvals: approvalRules,
+    memory: memoryRules,
+    fileMentions: "- Mention saved files and folders with @[file:id] and @[file_folder:id].",
+  },
+  51: { collaboration: collaborationRules, replying: deliveryRules(destinationRule) },
+  52: { replying: deliveryRules(destinationRule) },
+  53: { memory: memoryRules },
+  54: { subscriptions: subscriptionRules, automaticFollows: automaticFollowRules },
+  55: {
+    actionContext: actionContextRule,
+    triggers: triggerBehaviorRules,
+    replying: deliveryRules(destinationRule),
+    subscriptions: subscriptionRules,
+  },
+} satisfies Record<number, Record<string, string>>;
 
-/** The rule updates a session with this policy version has not read, oldest first. */
+/** Send each affected rule group once, using its current replacement. */
 export function policyChangesSince(version: number): string[] {
-  return Object.entries(policyChanges)
+  const groups = new Map<string, string>();
+  const missed = Object.entries(policyChanges)
     .map(([key, change]) => ({ version: Number(key), change }))
     .filter((entry) => entry.version > version && entry.version <= POLICY_VERSION)
-    .sort((a, b) => a.version - b.version)
-    .map((entry) => `Updates to your rules (policy version ${entry.version}):\n${entry.change}`);
+    .sort((a, b) => a.version - b.version);
+  for (const { change } of missed)
+    for (const [group, text] of Object.entries(change)) groups.set(group, text);
+  return groups.size
+    ? [
+        `Updates to your rules (policy version ${POLICY_VERSION}):\nThese rule groups replace their older versions.\n\n${[...groups.values()].join("\n\n")}`,
+      ]
+    : [];
 }
 
 /** Runtime rules for every turn. Turn input never repeats them. */

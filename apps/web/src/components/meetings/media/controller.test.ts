@@ -74,6 +74,25 @@ afterEach(async () => {
 const noDemand = { microphone: false, camera: false, screen: false };
 const videoDemand = { ...noDemand, camera: true };
 
+test("abandoning a preview releases existing and late microphone tracks without creating a peer", async () => {
+  const f = fixture(false);
+  await f.controller.setIntent("microphone", true);
+  const late = new Track("audio");
+  const capture = Promise.withResolvers<MediaStream>();
+  const started = Promise.withResolvers<void>();
+  f.devices.getUserMedia.mockImplementationOnce(() => {
+    started.resolve();
+    return capture.promise;
+  });
+  const pending = f.controller.setDevice("microphone", "another-mic");
+  await started.promise;
+  await f.controller.leave();
+  capture.resolve(stream(late));
+  await pending;
+  expect([...f.captures, late].filter((track) => track.readyState === "live")).toHaveLength(0);
+  expect(f.instances).toHaveLength(0);
+});
+
 function fixture(joined = true) {
   const captures: Track[] = [];
   const events = new EventTarget();

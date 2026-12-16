@@ -42,6 +42,9 @@ function createWebAudioOutput(): SoundOutput {
   let context: AudioContext | undefined;
   let status: MeetingAudioStatus = "inactive";
   let ringVolume = 80;
+  let idle = false;
+  let revision = 0;
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const voices = new Map<OscillatorNode, GainNode>();
   const routing = createOutputRouting(() => {
@@ -59,6 +62,8 @@ function createWebAudioOutput(): SoundOutput {
   }
 
   function stop() {
+    ++revision;
+    clearTimeout(idleTimer);
     for (const [oscillator, gain] of voices) {
       oscillator.onended = null;
       oscillator.stop();
@@ -66,6 +71,21 @@ function createWebAudioOutput(): SoundOutput {
       gain.disconnect();
     }
     voices.clear();
+    scheduleIdle();
+  }
+
+  function suspend() {
+    if (!context || isDisposed()) return;
+    idle = true;
+    updateStatus("inactive");
+    void context.suspend().catch(() => {});
+  }
+
+  function scheduleIdle() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!voices.size) suspend();
+    }, 0);
   }
 
   return {
@@ -89,12 +109,16 @@ function createWebAudioOutput(): SoundOutput {
         const creating = !context;
         context ??= new AudioContext();
         const activeContext = context;
+        const resumingIdle = idle;
+        idle = false;
         context.onstatechange = () => {
           if (status !== "disposed") {
-            updateStatus(context?.state === "running" ? "ready" : "blocked");
+            let next: MeetingAudioStatus = context?.state === "running" ? "ready" : "blocked";
+            if (idle) next = "inactive";
+            updateStatus(next);
           }
         };
-        if (context.state !== "running") updateStatus("blocked");
+        if (context.state !== "running" && !resumingIdle) updateStatus("blocked");
         // Call directly from a user gesture; do not await other work first.
         const resumed = context.resume();
         const routed = creating
@@ -107,6 +131,7 @@ function createWebAudioOutput(): SoundOutput {
         await Promise.all([resumed, routed]);
         if (!isDisposed()) {
           updateStatus(context.state === "running" ? "ready" : "blocked");
+          scheduleIdle();
         }
       } catch {
         if (!isDisposed()) updateStatus("blocked");
@@ -115,6 +140,14 @@ function createWebAudioOutput(): SoundOutput {
     },
     play(pattern) {
       if (status === "disposed" || status === "unavailable") return;
+      clearTimeout(idleTimer);
+      if (idle) {
+        const request = revision;
+        void this.activate().then((status) => {
+          if (status === "ready" && request === revision) this.play(pattern);
+        });
+        return;
+      }
       if (!context || context.state !== "running") {
         updateStatus("blocked");
         return;
@@ -146,6 +179,7 @@ function createWebAudioOutput(): SoundOutput {
           voices.delete(oscillator);
           oscillator.disconnect();
           gain.disconnect();
+          if (!voices.size) suspend();
         };
         oscillator.start(start);
         oscillator.stop(start + duration + 0.01);
@@ -154,6 +188,7 @@ function createWebAudioOutput(): SoundOutput {
     stop,
     dispose() {
       stop();
+      clearTimeout(idleTimer);
       routing.dispose();
       updateStatus("disposed");
       if (context) {

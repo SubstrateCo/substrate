@@ -41,3 +41,7 @@ test.concurrent("meeting refresh shortcuts are blocked without blocking other in
     allowed: ["R", "Control+C", "Alt+R"],
   });
 });
+
+test.concurrent("a late close from an older meeting cannot unregister its replacement", async () => {
+  expect(await scenario("replace")).toEqual({ registered: true });
+});

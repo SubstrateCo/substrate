@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const channel = "substrate:media";
 export const screenCaptureRequestChannel = "substrate:screen-capture-request";
+export const screenCaptureEndedChannel = "substrate:screen-capture-ended";
 const screenCaptureFailure = z.enum([
   "cancelled",
   "interrupted",
@@ -34,4 +35,5 @@ export const methods = {
 };
 export interface DesktopMediaAPI extends BridgeAPI<typeof methods> {
   onScreenCaptureRequest(callback: (request: ScreenCaptureRequest) => void): () => void;
+  onScreenCaptureEnded(callback: (requestId: string) => void): () => void;
 }

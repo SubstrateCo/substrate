@@ -122,7 +122,11 @@ function selectMemory(
     const relevance = memoryRelevance(entries, query);
     const required = entries.filter((entry) => entry.scope.kind === "profile");
     const notes = entries
-      .filter((entry) => entry.scope.kind === "notes")
+      .filter(
+        (entry) =>
+          entry.scope.kind === "notes" &&
+          (native.memoryCursor !== null || (relevance.get(entry.id) ?? 0) > 0),
+      )
       .sort(
         (a, b) =>
           Number(recalled.has(a.id)) - Number(recalled.has(b.id)) ||
