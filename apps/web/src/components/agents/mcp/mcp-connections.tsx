@@ -171,7 +171,7 @@ export function McpConnections({
           </ItemMedia>
           <ItemContent className="min-w-0 basis-48 wrap-anywhere">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <ItemTitle className="max-w-full wrap-anywhere">{connection.name}</ItemTitle>
+              <ItemTitle>{connection.name}</ItemTitle>
               {status && (
                 <Tag tone={status.tone} size="sm">
                   {status.label}

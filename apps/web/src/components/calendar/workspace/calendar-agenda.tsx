@@ -141,17 +141,21 @@ export function EventRow({
             className="w-1 self-stretch rounded-full bg-(--calendar-color)"
           />
           <ItemContent className="min-w-0">
-            <ItemTitle className="max-w-full flex-wrap">
-              <span
-                className={cn(
-                  "truncate text-sm font-medium",
-                  rowTitleVariants({ state, selected }),
-                )}
-              >
-                {title}
-              </span>
-              {cancelled && <Tag>Cancelled</Tag>}
-            </ItemTitle>
+            <div className="flex min-w-0">
+              <ItemTitle>
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "truncate text-sm font-medium",
+                      rowTitleVariants({ state, selected }),
+                    )}
+                  >
+                    {title}
+                  </span>
+                  {cancelled && <Tag>Cancelled</Tag>}
+                </span>
+              </ItemTitle>
+            </div>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
               {showCalendar && <span className="truncate">{event.calendarName}</span>}
               {event.location && (

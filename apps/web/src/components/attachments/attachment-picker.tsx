@@ -174,9 +174,11 @@ function DraftItem({
       <li>
         <AttachmentDraftMedia file={item.file} compact={compact} />
         <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">
-            <span className="truncate">{item.file.name}</span>
-          </ItemTitle>
+          <div className="flex min-w-0">
+            <ItemTitle>
+              <span className="truncate">{item.file.name}</span>
+            </ItemTitle>
+          </div>
           <ItemDescription role="status">
             {compact ? <span className="block truncate">{status}</span> : status}
           </ItemDescription>

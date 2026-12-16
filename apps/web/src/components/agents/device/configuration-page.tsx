@@ -104,9 +104,9 @@ export function CatalogRow({
       <Item className="group/row flex-nowrap max-sm:flex-wrap">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
         <ItemContent className="min-w-0 wrap-anywhere max-sm:basis-48">
-          <ItemTitle className="max-w-full wrap-anywhere">
-            {mono ? <code>{name}</code> : name}
-          </ItemTitle>
+          <div className="flex min-w-0">
+            <ItemTitle>{mono ? <code>{name}</code> : name}</ItemTitle>
+          </div>
           <ItemDescription>{detail}</ItemDescription>
         </ItemContent>
         {actions && (

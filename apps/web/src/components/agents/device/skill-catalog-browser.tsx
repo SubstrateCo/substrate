@@ -92,8 +92,8 @@ export function SkillCatalogBrowser({
               return (
                 <li key={skill.name}>
                   <Item>
-                    <ItemContent className="min-w-0">
-                      <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
+                    <ItemContent className="min-w-0 wrap-anywhere">
+                      <ItemTitle>{skill.name}</ItemTitle>
                       <p className="text-sm text-muted-foreground">{skill.description}</p>
                     </ItemContent>
                     <ItemActions>
@@ -172,7 +172,7 @@ export function SkillCatalogBrowser({
             <li key={`${skill.source}/${skill.name}`}>
               <Item>
                 <ItemContent className="min-w-0 wrap-anywhere">
-                  <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
+                  <ItemTitle>{skill.name}</ItemTitle>
                   <ItemDescription>{skill.source}</ItemDescription>
                   <p className="text-xs text-muted-foreground">
                     {skill.installs.toLocaleString()} installs

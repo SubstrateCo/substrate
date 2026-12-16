@@ -305,25 +305,27 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                       )}
                     </ItemMedia>
                     <ItemContent className="min-w-0 wrap-anywhere">
-                      <ItemTitle className="max-w-full">
-                        {attendee.role === "contact" && attendee.contact ? (
-                          <Link
-                            {...contactLink(organizationId, attendee.contact.entityId)}
-                            className="truncate underline-offset-4 hover:underline"
-                          >
-                            {name}
-                          </Link>
-                        ) : (
-                          <span
-                            className={cn(
-                              "truncate",
-                              declined && "text-muted-foreground line-through",
-                            )}
-                          >
-                            {name}
-                          </span>
-                        )}
-                      </ItemTitle>
+                      <div className="flex min-w-0">
+                        <ItemTitle>
+                          {attendee.role === "contact" && attendee.contact ? (
+                            <Link
+                              {...contactLink(organizationId, attendee.contact.entityId)}
+                              className="truncate underline-offset-4 hover:underline"
+                            >
+                              {name}
+                            </Link>
+                          ) : (
+                            <span
+                              className={cn(
+                                "truncate",
+                                declined && "text-muted-foreground line-through",
+                              )}
+                            >
+                              {name}
+                            </span>
+                          )}
+                        </ItemTitle>
+                      </div>
                       {name !== attendee.email && (
                         <ItemDescription>{attendee.email}</ItemDescription>
                       )}

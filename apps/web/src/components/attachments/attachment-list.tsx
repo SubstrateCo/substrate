@@ -120,9 +120,11 @@ export function AttachmentList({
                   )}
                 </ItemMedia>
                 <ItemContent className="min-w-0">
-                  <ItemTitle className="max-w-full">
-                    <span className="truncate">{attachment.filename}</span>
-                  </ItemTitle>
+                  <div className="flex min-w-0">
+                    <ItemTitle>
+                      <span className="truncate">{attachment.filename}</span>
+                    </ItemTitle>
+                  </div>
                   <ItemDescription>
                     {label}
                     {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}

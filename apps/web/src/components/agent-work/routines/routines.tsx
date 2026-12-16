@@ -103,17 +103,19 @@ function RoutineRow({
         <ItemContent className="min-w-0">
           <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
             <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
-              <ItemTitle className="max-w-full">
-                <Link
-                  {...agentLink(organizationId, routine.userAgentId, {
-                    view: "routines",
-                    routineId: routine.id,
-                  })}
-                  className="truncate hover:underline"
-                >
-                  {routine.name}
-                </Link>
-              </ItemTitle>
+              <div className="flex min-w-0">
+                <ItemTitle>
+                  <Link
+                    {...agentLink(organizationId, routine.userAgentId, {
+                      view: "routines",
+                      routineId: routine.id,
+                    })}
+                    className="truncate hover:underline"
+                  >
+                    {routine.name}
+                  </Link>
+                </ItemTitle>
+              </div>
               <ItemDescription>{routine.prompt}</ItemDescription>
               {!ended && <SourceWarning source="schedule" />}
               {(ended || approval) && (

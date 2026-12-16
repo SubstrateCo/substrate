@@ -167,13 +167,15 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
             )}
           </ItemMedia>
           <ItemContent className="min-w-0">
-            <ItemTitle className="max-w-full min-w-0">
-              <span className="truncate">{item.record.title}</span>
-              {/* Beside the title, so wide screens do not leave a gap before the columns. */}
-              <span className="max-w-64 shrink-0 truncate text-xs font-normal text-muted-foreground max-md:hidden">
-                {place}
-              </span>
-            </ItemTitle>
+            <div className="flex min-w-0">
+              <ItemTitle>
+                <span className="truncate">{item.record.title}</span>
+                {/* Beside the title, so wide screens do not leave a gap before the columns. */}
+                <span className="max-w-64 shrink-0 truncate text-xs font-normal text-muted-foreground max-md:hidden">
+                  {place}
+                </span>
+              </ItemTitle>
+            </div>
             <div className="md:hidden">
               <ItemDescription>
                 {place} · {state}

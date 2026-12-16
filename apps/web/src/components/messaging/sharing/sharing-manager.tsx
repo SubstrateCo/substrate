@@ -181,7 +181,9 @@ function Row({
       <li>
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">{title}</ItemTitle>
+          <div className="flex min-w-0">
+            <ItemTitle>{title}</ItemTitle>
+          </div>
           <ItemDescription>{status}</ItemDescription>
         </ItemContent>
         {actions && <ItemActions>{actions}</ItemActions>}

@@ -136,17 +136,19 @@ export function InboxFocus({
             <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
           </ItemMedia>
           <ItemContent className="min-w-0">
-            <ItemTitle className="max-w-full min-w-0">
-              <Pressable
-                data-inbox-row
-                focus="stretched"
-                onClick={() => onSelect(item)}
-                aria-pressed={selected}
-                className="min-w-0 truncate text-left"
-              >
-                {subject}
-              </Pressable>
-            </ItemTitle>
+            <div className="flex min-w-0">
+              <ItemTitle>
+                <Pressable
+                  data-inbox-row
+                  focus="stretched"
+                  onClick={() => onSelect(item)}
+                  aria-pressed={selected}
+                  className="min-w-0 truncate text-left"
+                >
+                  {subject}
+                </Pressable>
+              </ItemTitle>
+            </div>
             <ItemDescription>{context}</ItemDescription>
           </ItemContent>
         </Item>

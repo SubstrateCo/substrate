@@ -153,14 +153,16 @@ export function SubscriptionRow({
                 <SubscriptionIcon scope={subscription.scope} target={target} />
               </ItemMedia>
               <ItemContent className="min-w-0">
-                <ItemTitle className="max-w-full">
-                  <SubscriptionTargetName organizationId={organizationId} target={target} />
-                  {subscription.pauseReason === "quiet" && (
-                    <Tag icon={<Pause className="size-3" />}>
-                      {subscriptionStatusLabel(subscription)}
-                    </Tag>
-                  )}
-                </ItemTitle>
+                <div className="flex min-w-0">
+                  <ItemTitle>
+                    <SubscriptionTargetName organizationId={organizationId} target={target} />
+                    {subscription.pauseReason === "quiet" && (
+                      <Tag icon={<Pause className="size-3" />}>
+                        {subscriptionStatusLabel(subscription)}
+                      </Tag>
+                    )}
+                  </ItemTitle>
+                </div>
               </ItemContent>
               <ItemActions className="shrink-0">
                 <RowActions label={`Actions for ${name}`} alwaysVisible>

@@ -42,7 +42,7 @@ export function RelatedRecords({
               {/* One line: the icon names the kind, so the caption only adds the relation. */}
               <ItemContent className="min-w-0">
                 <div className="flex min-w-0 items-baseline gap-2">
-                  <ItemTitle className="min-w-0">
+                  <ItemTitle>
                     <IntentLink
                       intent={recordIntent(organizationId, record)}
                       {...recordLink(organizationId, record)}

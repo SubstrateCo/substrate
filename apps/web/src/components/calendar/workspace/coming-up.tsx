@@ -28,10 +28,12 @@ export function ComingUp({ days, events, now, eventLink, selectedEventId }: Cale
             className={event.entityId === selectedEventId ? "bg-row-selected" : "bg-card"}
           >
             <ItemContent className="min-w-0">
-              <ItemTitle className="max-w-full">
-                <CalendarColorDot color={event.color} />
-                <span className="truncate">{eventTitle(event.title)}</span>
-              </ItemTitle>
+              <div className="flex min-w-0">
+                <ItemTitle>
+                  <CalendarColorDot color={event.color} />
+                  <span className="truncate">{eventTitle(event.title)}</span>
+                </ItemTitle>
+              </div>
               <span className="text-xs text-muted-foreground tabular-nums">
                 {eventWhenLabel(event, now)}
               </span>

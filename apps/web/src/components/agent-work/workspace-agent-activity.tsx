@@ -31,11 +31,13 @@ export function WorkspaceAgentActivity({
           <ActorAvatar actor={{ kind: "agent", name, avatar }} size="xs" mood="working" />
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">
-            <span className="truncate" title={name}>
-              {name}
-            </span>
-          </ItemTitle>
+          <div className="flex min-w-0">
+            <ItemTitle>
+              <span className="truncate" title={name}>
+                {name}
+              </span>
+            </ItemTitle>
+          </div>
           {!runs.length && fallback}
         </ItemContent>
         {runs.length > 0 && (

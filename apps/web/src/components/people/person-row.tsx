@@ -49,11 +49,13 @@ export function PersonRow({
           <ActorAvatar actor={actor} presence={presence} mood={mood} />
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full min-w-0">
-            <span className="truncate" title={actorLabel(actor)}>
-              {name}
-            </span>
-          </ItemTitle>
+          <div className="flex min-w-0">
+            <ItemTitle>
+              <span className="truncate" title={actorLabel(actor)}>
+                {name}
+              </span>
+            </ItemTitle>
+          </div>
           {meta && (
             <ItemDescription>
               <span className="block truncate">{meta}</span>

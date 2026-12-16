@@ -129,16 +129,18 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
             <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
           )}
         </div>
-        <ItemTitle className="block max-w-full">
-          <TextLink
-            href={link.href}
-            title={link.href}
-            variant="quiet"
-            className="min-w-0 wrap-anywhere"
-          >
-            <span className="line-clamp-2">{post || title}</span>
-          </TextLink>
-        </ItemTitle>
+        <div className="flex min-w-0">
+          <ItemTitle>
+            <TextLink
+              href={link.href}
+              title={link.href}
+              variant="quiet"
+              className="min-w-0 wrap-anywhere"
+            >
+              <span className="line-clamp-2">{post || title}</span>
+            </TextLink>
+          </ItemTitle>
+        </div>
         {!post && metadata?.description && metadata.description !== title && (
           <ItemDescription>{metadata.description}</ItemDescription>
         )}
