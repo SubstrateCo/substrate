@@ -32,7 +32,7 @@ test("harness changes preserve stored memory and redeliver it in the same conver
   for (const harness of ["claude", "opencode", "codex", "claude"] as const) {
     f.catalog[0]!.harness = harness;
     await f.runtime.sync({ agentsChanged: true });
-    const message = await f.message({ threadId });
+    const message = await f.message({ threadId, body: "Start the draft." });
     const opened = f.commands.findLast(
       (command) => command.type === "open" && command.sessionId === message.sessionId,
     );
@@ -56,7 +56,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
     f.now(),
   );
   await f.runtime.start();
-  const first = await f.message();
+  const first = await f.message({ body: "Start the draft." });
   const opened = f.commands.find((command) => command.type === "open");
   expect(opened?.type === "open" && opened.prefix).toContain(
     "## What you remember\n\nYour owner gave you these rules. They hold in every conversation until your owner changes them.\n\n- Use short answers.",
@@ -80,14 +80,14 @@ test("a fresh session fits profile, standing rules and 50 notes into 4,000 refer
       ...Array.from({ length: 50 }, (_, index) => ({
         op: "add" as const,
         scope: { kind: "notes" as const },
-        text: `${index}: ${"<&".repeat(240)}`,
+        text: `Launch ${index}: ${"<&".repeat(240)}`,
       })),
     ],
     origin,
     f.now(),
   );
   await f.runtime.start();
-  const first = await f.message();
+  const first = await f.message({ body: "Review launch readiness." });
   const opened = f.commands.find((command) => command.type === "open");
   const prefix = opened?.type === "open" ? opened.prefix : "";
   const memoryPrefix = prefix.slice(prefix.indexOf("## What you remember"));
@@ -239,6 +239,59 @@ test("task recall prioritizes older matching notes over recent unrelated notes o
   await f.runtime.start();
   const first = await f.message({ body: "Draft the investor update." });
   expect(f.turnCommand(first.turnId).input.text).toContain(createdIds[0]!);
+});
+
+test("a fresh task injects only relevant optional notes even when all notes fit", async () => {
+  const { createdIds } = await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Use short answers." },
+      { op: "add", scope: { kind: "notes" }, text: "Mark's demo is pending." },
+      { op: "add", scope: { kind: "notes" }, text: "The release review awaits confirmation." },
+    ],
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message({ body: "Prepare Mark's demo." });
+  const text = f.turnCommand(first.turnId).input.text;
+  expect(text).toContain("Use short answers.");
+  expect(text).toContain("Mark's demo is pending.");
+  expect(text).not.toContain(createdIds[2]!);
+  expect(text.match(/\(notes, expires/g)).toHaveLength(1);
+  expect(
+    await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: first.sessionId,
+      turn: { turnId: first.turnId, attempt: 1 },
+      tool: "search_memory",
+      input: { id: createdIds[2] },
+    }),
+  ).toMatchObject({
+    success: true,
+    data: { entries: [{ id: createdIds[2], text: "The release review awaits confirmation." }] },
+  });
+});
+
+test("a fresh task with no matching notes leaves its optional memory budget empty", async () => {
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    [
+      { op: "add", scope: { kind: "profile" }, text: "Use short answers." },
+      { op: "add", scope: { kind: "notes" }, text: "The release review awaits confirmation." },
+    ],
+    origin,
+    f.now(),
+  );
+  await f.runtime.start();
+  const first = await f.message({ body: "Hello." });
+  const text = f.turnCommand(first.turnId).input.text;
+  expect(text).toContain("Use short answers.");
+  expect(text).not.toContain("(notes, expires");
+  expect(text).not.toContain("Memory changed:");
 });
 
 test("actual note changes take precedence over unchanged recall on continuing turns", async () => {
@@ -862,7 +915,7 @@ test("a failed native start leaves the cursor untouched and rebuilds memory on r
     return Promise.reject(new CodeError("not-connected"));
   };
   await f.runtime.start();
-  const first = await f.message();
+  const first = await f.message({ body: "Retry the request." });
   expect(
     (await f.store.nativeSessions.get(organizationId, first.sessionId))?.memoryCursor,
   ).toBeNull();
@@ -1099,7 +1152,7 @@ test("direct-conversation memories carry privacy markers and each local write no
   expect(f.changes.slice(beforeForget)).toEqual([{ userAgentId: agentId }]);
   await f.completeWithReply(first.turnId);
   await f.advance(1);
-  const next = await f.message();
+  const next = await f.message({ body: "Review private notes." });
   const opened = f.commands
     .filter((command) => command.type === "open" && command.sessionId === next.sessionId)
     .at(-1);
