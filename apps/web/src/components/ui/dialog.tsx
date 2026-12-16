@@ -162,15 +162,15 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
+function DialogTitle(
+  props: Omit<React.ComponentProps<typeof DialogPrimitive.Title>, "className" | "style">,
+) {
   return (
     <DialogPrimitive.Title
-      data-slot="dialog-title"
-      className={cn(
-        "pr-8 font-heading text-base leading-snug font-medium wrap-anywhere max-sm:pr-11",
-        className,
-      )}
       {...props}
+      data-slot="dialog-title"
+      className="pr-8 font-heading text-base leading-snug font-medium wrap-anywhere max-sm:pr-11"
+      style={undefined}
     />
   );
 }

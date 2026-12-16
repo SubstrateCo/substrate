@@ -50,7 +50,9 @@ export function AttachmentViewerHeader({
       <div className="flex min-w-0 items-center gap-3">
         {avatar}
         <div className="min-w-0">
-          <DialogTitle className="truncate">{filename}</DialogTitle>
+          <DialogTitle>
+            <span className="block truncate">{filename}</span>
+          </DialogTitle>
           {description}
         </div>
       </div>

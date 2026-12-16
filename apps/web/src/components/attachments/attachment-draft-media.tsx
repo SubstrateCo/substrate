@@ -60,7 +60,9 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
         </DialogTrigger>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
-            <DialogTitle className="truncate">{file.name}</DialogTitle>
+            <DialogTitle>
+              <span className="block truncate">{file.name}</span>
+            </DialogTitle>
           </DialogHeader>
           <Image
             src={src}

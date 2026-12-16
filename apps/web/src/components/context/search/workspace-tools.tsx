@@ -98,7 +98,9 @@ export function WorkspaceTools({
           closeAfterNavigation.current = setTimeout(() => setOpen(false));
         }}
       >
-        <DialogTitle className="sr-only">Search workspace</DialogTitle>
+        <div className="sr-only">
+          <DialogTitle>Search workspace</DialogTitle>
+        </div>
         <Command
           shouldFilter={false}
           label="Search workspace"

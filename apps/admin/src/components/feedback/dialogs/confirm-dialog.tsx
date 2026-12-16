@@ -52,7 +52,7 @@ export function ConfirmDialog({
     <Dialog {...modal.root}>
       <DialogContent {...modal.content}>
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {(children || error) && (
