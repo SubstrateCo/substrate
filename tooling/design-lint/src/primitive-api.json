@@ -455,8 +455,6 @@
     "export | InputOTPSeparator",
     "export | InputOTPSlot",
     "module",
-    "prop | InputOTP | containerClassName | optional",
-    "prop | InputOTP | containerClassName | optional | string",
     "prop | InputOTPSlot | index | required",
     "prop | InputOTPSlot | index | required | number"
   ],

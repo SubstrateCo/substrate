@@ -35,12 +35,13 @@ function NativeSelect({
   );
 }
 
-function NativeSelectOption({ className, ...props }: React.ComponentProps<"option">) {
+function NativeSelectOption(props: Omit<React.ComponentProps<"option">, "className" | "style">) {
   return (
     <option
       data-slot="native-select-option"
-      className={cn("bg-popover text-popover-foreground", className)}
       {...props}
+      className="bg-popover text-popover-foreground"
+      style={undefined}
     />
   );
 }

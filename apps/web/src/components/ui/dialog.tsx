@@ -125,15 +125,13 @@ function DialogContent({
   );
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+function DialogHeader(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn(
-        "flex shrink-0 flex-col gap-1.5 px-5 pt-5 pb-4 max-sm:px-4 max-sm:pt-4 max-sm:pb-3",
-        className,
-      )}
       {...props}
+      className="flex shrink-0 flex-col gap-1.5 px-5 pt-5 pb-4 max-sm:px-4 max-sm:pt-4 max-sm:pb-3"
+      style={undefined}
     />
   );
 }

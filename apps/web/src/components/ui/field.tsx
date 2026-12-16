@@ -17,12 +17,13 @@ function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
   );
 }
 
-function FieldLegend({ className, ...props }: React.ComponentProps<"legend">) {
+function FieldLegend(props: Omit<React.ComponentProps<"legend">, "className" | "style">) {
   return (
     <legend
       data-slot="field-legend"
-      className={cn("mb-1.5 text-sm font-medium", className)}
       {...props}
+      className="mb-1.5 text-sm font-medium"
+      style={undefined}
     />
   );
 }
@@ -96,11 +97,10 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
 }
 
 function FieldError({
-  className,
   children,
   errors,
   ...props
-}: React.ComponentProps<"div"> & {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> & {
   errors?: Array<{ message?: string } | undefined>;
 }) {
   const content = useMemo(() => {
@@ -135,8 +135,9 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-sm font-normal text-destructive", className)}
       {...props}
+      className="text-sm font-normal text-destructive"
+      style={undefined}
     >
       {content}
     </div>
