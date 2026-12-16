@@ -463,7 +463,6 @@
     }
     & :where(h1, h2, h3, h4, h5, h6) {
       text-wrap: balance;
-      letter-spacing: -0.015em;
     }
     & :where(h1) {
       font-size: var(--text-xl);

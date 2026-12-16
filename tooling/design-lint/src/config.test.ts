@@ -67,6 +67,22 @@ export const View = () => <Button className="h-12 bg-red-500">Save</Button>;
     "apps/admin/src/design-lint-test-2/view.tsx",
     `export const View = () => <button>Save</button>;\n`,
   ),
+  adminMissingPrimitive: fixture(
+    "apps/admin/src/design-lint-missing/view.tsx",
+    `export const View = () => <input type="checkbox" />;\n`,
+  ),
+  webNativeButton: fixture(
+    "apps/web/src/design-lint-native/view.tsx",
+    `export const View = () => <button>Save</button>;\n`,
+  ),
+  webPrimitive: fixture(
+    "apps/web/src/components/ui/design-lint-native.tsx",
+    `export const View = () => <button>Save</button>;\n`,
+  ),
+  otherNativeButton: fixture(
+    "design-lint-native/view.tsx",
+    `export const View = () => <button>Save</button>;\n`,
+  ),
   adminWrappedLibrary: fixture(
     "apps/admin/src/design-lint-test-3/view.tsx",
     `import { Popover } from "radix-ui";\nexport const part = Popover;\n`,
@@ -319,6 +335,7 @@ const sizingFixtures = [
 );
 const repository = {
   appTable: join(root, "apps/web/src/components/table/app-table.tsx"),
+  itemButton: join(root, "apps/web/src/components/layout/item-button.tsx"),
   pendingReply: join(root, "apps/web/src/components/agent-work/turns/turn-work.tsx"),
 };
 const [fixtureCodes, repositoryCodes] = await Promise.all([
@@ -363,6 +380,31 @@ void test("copied UI primitive types are allowed but feature types still need on
     1,
     "The primitive exception must not disable duplicate contract checks in application code.",
   );
+});
+
+void test("native element diagnostics use the owning app's inventory and stay scoped to renderers", () => {
+  const admin = fixtureCodes
+    .get(fixtures.adminNativeButton)!
+    .find(({ code }) => code === "design(no-native-element)");
+  assert.equal(admin?.severity, "error");
+  assert.ok(admin?.message.includes('Use <Button> from "@/components/ui/button"'));
+  assert.ok(!admin?.message.includes("Pressable"), "Admin has no Pressable primitive.");
+  const missing = fixtureCodes
+    .get(fixtures.adminMissingPrimitive)!
+    .find(({ code }) => code === "design(no-native-element)");
+  assert.equal(missing?.severity, "error");
+  assert.ok(missing?.message.includes("admin has no local Checkbox primitive"));
+  assert.ok(
+    !missing?.message.includes("@/components/ui/checkbox"),
+    "Do not recommend a missing import.",
+  );
+  const web = fixtureCodes
+    .get(fixtures.webNativeButton)!
+    .find(({ code }) => code === "design(no-native-element)");
+  assert.equal(web?.severity, "error");
+  assert.ok(web?.message.includes('Pressable> from "@/components/ui/pressable"'));
+  assert.deepEqual(codes(fixtures.webPrimitive), []);
+  assert.deepEqual(codes(fixtures.otherNativeButton), []);
 });
 
 void test("renderer design configuration protects shared components and raw table imports", () => {
@@ -501,6 +543,11 @@ void test("PageSidebar owns its mobile surface instead of caller recoloring", ()
 });
 
 void test("ItemButton owns control states while organization selection can set layout and weight", () => {
+  assert.deepEqual(
+    codes(repository.itemButton),
+    [],
+    "ItemButton must compose UI primitives without a native-control exemption.",
+  );
   assert.deepEqual(codes(fixtures.itemButtonOrganization), []);
   assert.equal(
     codes(fixtures.itemButtonRecolored).filter((code) => code === "shadcn(no-restyle)").length,

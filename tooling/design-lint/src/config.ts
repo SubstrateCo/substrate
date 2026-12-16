@@ -298,6 +298,10 @@ export const designConfig = {
       },
     },
     {
+      files: ["apps/admin/src/**"],
+      rules: { "design/no-native-element": ["error", { app: "admin" }] },
+    },
+    {
       files: [
         `${WEB}/components/people/actor-avatar.tsx`,
         `${WEB}/components/agents/**`,
