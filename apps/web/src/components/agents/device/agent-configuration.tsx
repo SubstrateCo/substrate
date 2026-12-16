@@ -165,13 +165,13 @@ function SkillEditor({
                 field={field}
                 id="skill-content"
                 label="Instructions"
+                fieldClassName="max-h-96"
                 description={contentHint(field.state.value.length)}
                 placeholder={
                   "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
                 }
                 multiline
                 rows={12}
-                className="field-sizing-fixed max-h-96 min-h-48 overflow-y-auto font-mono text-xs"
                 maxLength={contentLimit}
               />
             )}

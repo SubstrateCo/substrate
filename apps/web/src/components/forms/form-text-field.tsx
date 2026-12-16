@@ -17,8 +17,19 @@ type TextFieldApi = {
 
 type ControlProps = Omit<
   ComponentProps<typeof Input> & ComponentProps<typeof Textarea>,
-  "id" | "value" | "onChange" | "onBlur" | "aria-invalid" | "aria-describedby"
->;
+  | "id"
+  | "value"
+  | "onChange"
+  | "onBlur"
+  | "aria-invalid"
+  | "aria-describedby"
+  | "className"
+  | "style"
+> &
+  (
+    | { multiline: true; className?: never; style?: never }
+    | ({ multiline?: false } & Pick<ComponentProps<typeof Input>, "className" | "style">)
+  );
 
 export function FormTextField({
   field,
@@ -36,7 +47,6 @@ export function FormTextField({
   /** Keeps the label for assistive tech only, when a row title beside the control shows it. */
   hideLabel?: boolean;
   description?: ReactNode;
-  multiline?: boolean;
   fieldClassName?: string;
 }) {
   const invalid = !field.state.meta.isValid;

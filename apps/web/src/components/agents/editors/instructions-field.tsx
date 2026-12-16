@@ -99,25 +99,27 @@ export function InstructionsField({
         }
       >
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        <Textarea
-          id={id}
-          placeholder="For example: Review releases and summarize risks."
+        <div
           className={cn(
-            "max-h-128",
-            compact
-              ? "min-h-24 max-md:max-h-40 max-md:group-has-[textarea:focus]/agent-creator:field-sizing-fixed max-md:group-has-[textarea:focus]/agent-creator:max-h-none max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:resize-none"
-              : "min-h-32",
+            "grid grid-rows-1",
+            compact &&
+              "max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1",
           )}
-          maxLength={100000}
-          value={field.state.value}
-          onBlur={field.handleBlur}
-          onChange={(event) => {
-            field.handleChange(event.target.value);
-            if (!field.state.meta.isValid) field.validate("blur");
-          }}
-          aria-invalid={invalid}
-          aria-describedby={invalid ? `${id}-error` : undefined}
-        />
+        >
+          <Textarea
+            id={id}
+            placeholder="For example: Review releases and summarize risks."
+            maxLength={100000}
+            value={field.state.value}
+            onBlur={field.handleBlur}
+            onChange={(event) => {
+              field.handleChange(event.target.value);
+              if (!field.state.meta.isValid) field.validate("blur");
+            }}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? `${id}-error` : undefined}
+          />
+        </div>
         {invalid && <FieldError id={`${id}-error`} errors={field.state.meta.errors} />}
       </Field>
       {rules && (
