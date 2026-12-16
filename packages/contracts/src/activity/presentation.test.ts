@@ -20,5 +20,4 @@ describe("activity chronology", () => {
     expect(orderActivity(items).map((item) => item.id)).toEqual(["c", "b", "a"]);
     expect(orderActivity([...items].reverse()).map((item) => item.id)).toEqual(["c", "b", "a"]);
   });
-
 });

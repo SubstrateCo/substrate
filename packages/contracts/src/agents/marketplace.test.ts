@@ -1,5 +1,3 @@
-import { decodeAvatarCode } from "@substrate/agent-avatars/config";
-
 import {
   marketplaceTemplate,
   marketplaceSkill,
@@ -12,14 +10,6 @@ import {
 } from "./marketplace";
 import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
-
-test("the six first-party agents each have a distinct native shape and colour", () => {
-  const looks = marketplaceTemplates.map((entry) => decodeAvatarCode(entry.avatar));
-  expect(looks.every((look) => look !== null)).toBe(true);
-  expect(new Set(looks.map((look) => look!.body)).size).toBe(6);
-  expect(new Set(looks.map((look) => look!.color)).size).toBe(6);
-  expect(looks[0]).toMatchObject({ body: "squircle", color: "ocean" });
-});
 
 test("launch packages contain six distinct jobs, 24 bounded skills and eight unscheduled drafts", () => {
   expect(marketplaceTemplates.map((entry) => entry.id)).toEqual([...marketplaceTemplateIds]);

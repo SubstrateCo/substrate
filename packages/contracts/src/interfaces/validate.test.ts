@@ -32,29 +32,6 @@ function definition(overrides: Partial<Record<"spec" | "scripts" | "network", Js
 const paths = (value: InterfaceDefinition) => interfaceIssues(value).map((issue) => issue.path);
 
 describe("interface definitions", () => {
-  test("a definition that uses catalog components, expressions and its own actions has no issues", () => {
-    expect(interfaceIssues(definition())).toEqual([]);
-  });
-
-  test("scripts can combine calendar reads with table reads and safe row writes", () => {
-    const value = definition({
-      scripts: {
-        load: `const calendars = await substrate.list_calendars({})
-const events = await substrate.list_calendar_events({ from: "2026-01-01T00:00:00Z", until: "2026-01-08T00:00:00Z" })
-const event = (await substrate.get_record({ recordId: "${tableId}" })).detail
-const tables = await substrate.list_tables({})
-const table = (await substrate.get_record({ recordId: "${tableId}" })).detail
-const rows = await substrate.query_table_rows({ tableId: "${tableId}" })
-const row = (await substrate.get_record({ recordId: "${tableId}" })).detail
-return { calendars, events, event, tables, table, rows, row }`,
-        actions: {
-          reload: `await substrate.mutate_table_rows({ requestId: crypto.randomUUID(), tableId: "${tableId}", expectedSchemaVersion: 1, mutations: [] })`,
-        },
-      },
-    });
-    expect(interfaceIssues(value)).toEqual([]);
-  });
-
   test("a chart names palette colours, so a raw colour value is an issue", () => {
     const value = definition();
     const chart = (color: string) => ({

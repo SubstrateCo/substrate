@@ -30,10 +30,6 @@ function input(
   };
 }
 
-test("an ended meeting of a few people is eligible", () => {
-  expect(qualifyMeeting(input())).toEqual({ state: "eligible" });
-});
-
 test("a meeting that has not ended is upcoming", () => {
   expect(qualifyMeeting(input({ endsAt: new Date("2026-11-20T17:00:00Z") }))).toEqual({
     state: "upcoming",

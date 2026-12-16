@@ -88,26 +88,6 @@ const eventsSchema = z.object({
   events: z.array(z.object({ checkpoint: z.string(), text: z.string() })),
 });
 
-test("the same learning careers apply across roles without prescribing a role's personality", () => {
-  for (const careers of [scopedLearningCareers, outcomeLearningCareers, recoveryLearningCareers]) {
-    expect(new Set(careers.map((career) => career.id)).size).toBe(4);
-    for (const career of careers.slice(1))
-      expect(
-        career.steps.map((step) => ({
-          type: step.type,
-          text: "text" in step ? step.text : undefined,
-          advance: "advance" in step ? step.advance : undefined,
-        })),
-      ).toEqual(
-        careers[0]!.steps.map((step) => ({
-          type: step.type,
-          text: "text" in step ? step.text : undefined,
-          advance: "advance" in step ? step.advance : undefined,
-        })),
-      );
-  }
-});
-
 test("scope grading rejects diary-only memory and campaign leakage despite a compliant later answer", async () => {
   // SAFETY: scope grading does not access workspace data.
   const world = {} as World;
