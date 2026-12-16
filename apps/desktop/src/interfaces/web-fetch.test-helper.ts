@@ -1,3 +1,4 @@
+import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import { interfaceRunLimits } from "@substrate/contracts/interfaces/runtime";
 
 import dns, { type LookupAddress, type LookupAllOptions } from "node:dns";
@@ -5,12 +6,15 @@ import { EventEmitter } from "node:events";
 import https, { type RequestOptions } from "node:https";
 
 const scenario = process.argv[2];
+const image = process.argv[3] === "image";
+const byteLimit = image ? MAX_FILE_BYTES : interfaceRunLimits.fetchBytes;
 const requests: string[] = [];
 let dnsLookups = 0;
 let allAnswersRequested = false;
 let connections = 0;
 let destroyed = false;
 let timeout: number | undefined;
+let sentHeaders: RequestOptions["headers"];
 const publicAddress = { address: "93.184.215.14", family: 4 };
 const privateAddress = { address: "127.0.0.1", family: 4 };
 
@@ -45,6 +49,7 @@ const httpsMock = {
   ) {
     requests.push(url.href);
     timeout = options.timeout;
+    sentHeaders = options.headers;
     const outgoing = Object.assign(new EventEmitter(), {
       destroy(error: Error) {
         destroyed = true;
@@ -59,7 +64,9 @@ const httpsMock = {
             return;
           }
           connections++;
-          const headers: Record<string, string> = {};
+          const headers: Record<string, string> = image
+            ? { "content-type": scenario === "wrong-type" ? "text/html" : "image/png" }
+            : {};
           if (scenario === "private-redirect") headers.location = "https://127.0.0.1/private";
           const response = Object.assign(new EventEmitter(), {
             statusCode: scenario === "private-redirect" ? 302 : 200,
@@ -76,12 +83,13 @@ const httpsMock = {
             return;
           }
           if (scenario === "exact-limit" || scenario === "excess-limit") {
-            const bytes = Buffer.from("é".repeat(interfaceRunLimits.fetchBytes / 2));
+            const bytes = Buffer.from("é".repeat(byteLimit / 2));
             const middle = bytes.byteLength / 2;
             response.emit("data", bytes.subarray(0, middle));
             response.emit("data", bytes.subarray(middle));
             if (scenario === "excess-limit") response.emit("data", Buffer.from("x"));
-          } else response.emit("data", Buffer.from("Moved"));
+          } else
+            response.emit("data", image ? Buffer.from([0, 255, 128, 1]) : Buffer.from("Moved"));
           if (!destroyed) response.emit("end");
         });
       },
@@ -92,19 +100,31 @@ const httpsMock = {
 Object.assign(https, httpsMock);
 const target = new URL("./web-fetch.ts", import.meta.url);
 const { interfaceWebFetch }: typeof import("./web-fetch.ts") = await import(target.href);
-const result = await interfaceWebFetch(["public.example.test"], {
-  url: "https://public.example.test/data",
-  method: "GET",
-  headers: {},
-}).then(
-  (response) => ({
-    status: response.status,
-    ok: response.ok,
-    headers: response.headers,
-    bodyBytes: Buffer.byteLength(response.body),
-    bodyCharacters: response.body.length,
-    body: scenario === "private-redirect" ? response.body : undefined,
-  }),
+const { interfaceImageFetch } = await import("./image-fetch.ts");
+const result = await (
+  image
+    ? interfaceImageFetch(["public.example.test"], "https://public.example.test/data")
+    : interfaceWebFetch(["public.example.test"], {
+        url: "https://public.example.test/data",
+        method: "GET",
+        headers: {},
+      })
+).then(
+  (response) =>
+    "base64" in response
+      ? {
+          base64: scenario === "binary" ? response.base64 : undefined,
+          bodyBytes: Buffer.from(response.base64, "base64").byteLength,
+          contentType: response.contentType,
+        }
+      : {
+          status: response.status,
+          ok: response.ok,
+          headers: response.headers,
+          bodyBytes: Buffer.byteLength(response.body),
+          bodyCharacters: response.body.length,
+          body: scenario === "private-redirect" ? response.body : undefined,
+        },
   (error: Error) => ({ error: error.message }),
 );
 console.log(
@@ -115,6 +135,7 @@ console.log(
     connections,
     destroyed,
     timeout,
+    sentHeaders,
     ...result,
   }),
 );

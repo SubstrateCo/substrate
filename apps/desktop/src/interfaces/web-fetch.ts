@@ -39,6 +39,18 @@ export function interfaceWebFetch(
   hosts: readonly string[],
   input: InterfaceFetchRequest,
 ): Promise<InterfaceFetchResponse> {
+  return interfaceRequestBytes(hosts, input, interfaceRunLimits.fetchBytes).then((response) => ({
+    ...response,
+    body: response.body.toString("utf8"),
+  }));
+}
+
+/** Shared bounded transport for script text and image bytes; never follows redirects. */
+export function interfaceRequestBytes(
+  hosts: readonly string[],
+  input: InterfaceFetchRequest,
+  byteLimit: number,
+): Promise<Omit<InterfaceFetchResponse, "body"> & { body: Buffer }> {
   const url = new URL(input.url);
   if (url.protocol !== "https:" || !hostAllowed(hosts, url.hostname))
     return Promise.reject(new Error(`${url.hostname} is not in this interface's network hosts.`));
@@ -56,12 +68,8 @@ export function interfaceWebFetch(
         let size = 0;
         response.on("data", (chunk: Buffer) => {
           size += chunk.byteLength;
-          if (size > interfaceRunLimits.fetchBytes) {
-            outgoing.destroy(
-              new Error(
-                `The response is larger than ${interfaceRunLimits.fetchBytes / 1_000_000} MB.`,
-              ),
-            );
+          if (size > byteLimit) {
+            outgoing.destroy(new Error(`The response is larger than ${byteLimit / 1_000_000} MB.`));
             return;
           }
           chunks.push(chunk);
@@ -78,7 +86,7 @@ export function interfaceWebFetch(
                   : [[name, Array.isArray(value) ? value.join(", ") : value]],
               ),
             ),
-            body: Buffer.concat(chunks).toString("utf8"),
+            body: Buffer.concat(chunks),
           });
         });
         response.on("error", reject);

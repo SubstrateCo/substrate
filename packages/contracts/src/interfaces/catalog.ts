@@ -1,5 +1,6 @@
 import { numberValueFormats } from "../formatting.ts";
 import { recordTypesWith } from "../records/registry.ts";
+import { interfaceHost } from "./definition.ts";
 import { z } from "zod";
 
 /**
@@ -34,6 +35,16 @@ const fieldKey = z.string().min(1).max(100);
 const text = z.string().max(2000);
 const label = z.string().trim().min(1).max(200);
 const httpsUrl = z.url({ protocol: /^https$/ }).max(2000);
+const imageUrl = httpsUrl.refine((value) => {
+  try {
+    const url = new URL(value);
+    return (
+      !url.username && !url.password && !url.port && interfaceHost.safeParse(url.hostname).success
+    );
+  } catch {
+    return false;
+  }
+}, "Use an HTTPS image URL with a domain name, no credentials and the default port.");
 
 const recordLinkTypes = recordTypesWith("interfaceLink", true);
 
@@ -96,6 +107,21 @@ export const interfaceCatalog = {
       text,
       tone: z.enum(["default", "muted", "success", "warning", "danger"]).optional(),
       size: z.enum(["sm", "md"]).optional(),
+    }),
+    children: false,
+    events: [],
+  },
+  Image: {
+    description:
+      "A content image. source is { fileRecordId } for a saved file with the viewer's access, or { url } for an HTTPS image from network.hosts. URLs allow no redirects and load without credentials (CORS required outside desktop). alt describes the image (empty for decoration). size sets the height; fit defaults to contain.",
+    props: z.strictObject({
+      source: z.union([
+        z.strictObject({ fileRecordId: z.uuid() }),
+        z.strictObject({ url: imageUrl }),
+      ]),
+      alt: text,
+      size: z.enum(["sm", "md", "lg"]).optional(),
+      fit: z.enum(["contain", "cover"]).optional(),
     }),
     children: false,
     events: [],

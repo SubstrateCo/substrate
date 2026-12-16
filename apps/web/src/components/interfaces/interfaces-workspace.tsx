@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { interfaceRegistry } from "./catalog/registry";
+import { InterfaceNetworkContext } from "./network-context";
 import { useInterfaceRuntime } from "./use-interface-runtime";
 import {
   mutateInterfaces,
@@ -420,7 +421,9 @@ function InterfaceView({
         <VisibilityProvider>
           <ValidationProvider>
             <ActionProvider handlers={handlers}>
-              <Renderer spec={spec} registry={interfaceRegistry} loading={run.running > 0} />
+              <InterfaceNetworkContext value={detail.definition.network.hosts}>
+                <Renderer spec={spec} registry={interfaceRegistry} loading={run.running > 0} />
+              </InterfaceNetworkContext>
               <ActionConfirmation />
             </ActionProvider>
           </ValidationProvider>

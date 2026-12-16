@@ -3,6 +3,7 @@ import type { JsonValue } from "../harness-runtime/mcp/tools.ts";
 import { interfaceTools, isInterfaceTool } from "./calls.ts";
 import { builtInInterfaceActions, interfaceCatalog, isInterfaceComponent } from "./catalog.ts";
 import type { InterfaceDefinition } from "./definition.ts";
+import { hostAllowed } from "./runtime.ts";
 import { z } from "zod";
 
 interface InterfaceIssue {
@@ -99,6 +100,17 @@ function elementIssues(definition: InterfaceDefinition, issues: InterfaceIssue[]
       const parsed = field.safeParse(value);
       if (!parsed.success)
         issues.push({ path: `${path}.props.${prop}`, message: zodMessage(parsed.error) });
+      if (element.type === "Image" && prop === "source") {
+        const source = interfaceCatalog.Image.props.shape.source.safeParse(value);
+        if (source.success && "url" in source.data) {
+          const { hostname } = new URL(source.data.url);
+          if (!hostAllowed(definition.network.hosts, hostname))
+            issues.push({
+              path: `${path}.props.source`,
+              message: `List ${hostname} in network.hosts to load this image.`,
+            });
+        }
+      }
     }
     for (const [prop, field] of Object.entries(fields))
       if (!(prop in element.props) && !field.safeParse(undefined).success)

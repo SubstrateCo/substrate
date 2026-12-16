@@ -74,7 +74,7 @@ Interfaces run with each viewer's access and store no data. Keep data in records
 
 - spec.root is the key of the top element. spec.elements maps keys to elements: \`{ type, props, children?, visible?, on?, repeat?, watch? }\`. Each element has exactly one parent. spec.state is the initial state.
 - scripts.load runs when the interface opens. scripts.actions maps camelCase names to scripts that events run.
-- network.hosts lists every domain that scripts fetch, such as api.github.com or *.example.com. Viewers can see this list.
+- network.hosts lists every domain that scripts fetch or external images load, such as api.github.com or *.example.com. Viewers can see this list.
 
 ## Dynamic values
 
@@ -108,6 +108,12 @@ A script returns an object whose keys replace the same top-level state keys, or 
 ${interfaceCatalogReference()}
 
 Prefer TableView to show and edit a table; build custom rows only for a board, summary or filtered list. TableView has its own title and actions, so place it directly in a Stack, not inside a Card. TableView fires no events and takes no watch: a number computed from its rows does not follow the viewer's edits by itself. Put a Button next to the number with \`"on": { "press": { "action": "refresh" } }\`, which runs the load script again. Use RecordLink to open a task, project, row or CRM record.
+
+Use Image for content: \`{ "type": "Image", "props": { "source": { "fileRecordId": "<saved file record ID>" }, "alt": "Release diagram", "size": "md", "fit": "contain" } }\`. Read the real saved file record ID first; do not use an attachment ID or storage key. The current workspace and each viewer's file access determine its preview.
+
+For an external image, use \`"source": { "url": "https://images.example.com/diagram.png" }\` and list images.example.com in network.hosts. Use a direct public HTTPS PNG, JPEG, GIF or WebP image (at most 5 MiB), with no credentials, custom port or redirects. Requests send no cookies, authorization headers or referrer. External loading reveals the viewer's network address to that host; prefer saved workspace files for private content. Browser-only previews also require the image host to allow CORS; desktop uses its guarded network bridge. Data URLs, local paths and raw attachment sources are not supported.
+
+For dynamic data, return \`{ image: { fileRecordId: file.entityId } }\` or \`{ image: { url: imageUrl } }\` from a script and bind source with \`{ "$state": "/image" }\`; in repeated rows, bind source with \`{ "$item": "image" }\`. Resolved URLs must still match network.hosts. Missing, inaccessible, blocked or unsupported images show "Image unavailable". alt is required: describe the content, or use "" for decoration. size is sm, md (default) or lg; fit is contain (default, keeps the whole image) or cover (crops). Image takes no children and fires no events. There is no Avatar component; do not use Image as a person or agent identity substitute.
 
 Calendar data is read-only. Use the calendar app's read tools in scripts and show events with DataTable or repeated rows; there is no calendar component. Each viewer sees their own connected calendars, not the author's. The event list returns outOfDateCalendars: when it is not empty, show an Alert that names those calendars, and do not present an empty result as a free schedule. Event queries need from and until with an explicit UTC offset and a period of at most 42 days. Follow nextCursor for more events. Calendar and table tools each require their own app to be enabled.
 
