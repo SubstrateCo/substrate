@@ -39,7 +39,7 @@ await resetDatabase(connectionString);
 
 const realtimeChannel = `${process.env.REALTIME_CHANNEL}:integration:${crypto.randomUUID()}`;
 const servers = origins.map((origin) =>
-  Bun.spawn(["bun", "src/main.ts"], {
+  Bun.spawn(["bun", "--preload", "./scripts/integration-mcp-egress.ts", "src/main.ts"], {
     cwd: `${import.meta.dir}/..`,
     // Integration servers never call live third-party hosts.
     env: {

@@ -1,0 +1,104 @@
+import { appOrigin } from "../test-support/environment";
+import { test } from "../test-support/fixtures";
+import { dispatch, mutation, runningTurn } from "./managed-support";
+import { recordingUpstream } from "./recording-upstream";
+import { expect } from "@playwright/test";
+import { createHash } from "node:crypto";
+
+const base = "/api/v1/mcp-connections";
+const headers = { origin: appOrigin };
+
+test("one workspace client keeps employee grants separate across refresh, callback replay and disconnect", async ({
+  actors,
+  workspace,
+  playwright,
+}) => {
+  const [admin, employee] = await workspace(actors.owner, actors.member);
+  const provider = await recordingUpstream({
+    token(body) {
+      const code = body.get("code");
+      const subject = code ?? body.get("refresh_token")?.split(":")[1];
+      return {
+        token_type: "Bearer",
+        access_token: `${subject}-${code ? "initial" : "renewed"}`,
+        refresh_token: `refresh:${subject}`,
+        expires_in: code ? 1 : 3600,
+        scope: "read",
+      };
+    },
+  });
+  const { tokenRequests: exchanges, origin: issuer } = provider;
+  try {
+    const created = await admin.request.post(base, {
+      headers,
+      data: {
+        name: "Delegated search",
+        tier: "workspace",
+        auth: "oauth",
+        endpoint: provider.endpoint,
+        tools: ["read_record"],
+        secret: "confidential-registration",
+        oauth: {
+          clientId: "workspace-client",
+          authorizationUrl: `${issuer}/authorize`,
+          tokenUrl: `${issuer}/token`,
+          scopes: ["read"],
+        },
+      },
+    });
+    expect(created.ok(), await created.text()).toBe(true);
+    const catalog = await employee.request.get(base);
+    const id: string = (await catalog.json()).data.connections[0].id;
+    const path = `${base}/${id}`;
+    const probe = (actor: typeof admin) => actor.request.post(`${path}/probe`, { headers });
+
+    for (const [actor, subject] of [
+      [admin, "publisher"],
+      [employee, "employee"],
+    ] as const) {
+      const start = await actor.request.post(`${path}/connect`, { headers });
+      expect(start.ok(), await start.text()).toBe(true);
+      const browser = await playwright.request.newContext();
+      const ticket: string = (await start.json()).data.url;
+      const redirect = await browser.get(ticket, { maxRedirects: 0 });
+      expect(redirect.status()).toBe(302);
+      expect((await browser.get(ticket, { maxRedirects: 0 })).status()).toBe(400);
+      const auth = new URL(redirect.headers().location!);
+      expect(auth.href).not.toContain("confidential-registration");
+      const callback = new URL(auth.searchParams.get("redirect_uri")!);
+      callback.searchParams.set("state", auth.searchParams.get("state")!);
+      callback.searchParams.set("code", subject);
+      const completed = await browser.get(callback.href);
+      expect(completed.ok(), await completed.text()).toBe(true);
+      const exchange = exchanges.at(-1)!;
+      expect(exchange.get("client_secret")).toBe("confidential-registration");
+      expect(createHash("sha256").update(exchange.get("code_verifier")!).digest("base64url")).toBe(
+        auth.searchParams.get("code_challenge"),
+      );
+      expect((await browser.get(callback.href)).ok()).toBe(false);
+      await browser.dispose();
+      const { context } = await runningTurn(actor.request, actor.organizationId);
+      const assigned = await mutation(actor.request, id, "assign", {
+        agentId: context.agentId,
+        enabled: true,
+      });
+      expect(assigned.ok(), await assigned.text()).toBe(true);
+      const result = await dispatch(actor.request, context, "call", {
+        connectionId: id,
+        tool: "read_record",
+        arguments: { query: "Account" },
+      });
+      expect(result.ok(), `${subject}: ${await result.text()}`).toBe(true);
+      expect(provider.requests.at(-1)?.headers.authorization).toBe(`Bearer ${subject}-renewed`);
+      if (actor === admin) expect((await probe(employee)).ok()).toBe(false);
+    }
+    expect(exchanges).toHaveLength(4);
+    expect((await employee.request.post(`${path}/disconnect`, { headers })).ok()).toBe(true);
+    expect((await probe(employee)).ok()).toBe(false);
+    expect((await probe(admin)).ok()).toBe(true);
+    expect(provider.requests.at(-1)?.headers.authorization).toBe("Bearer publisher-renewed");
+    expect(exchanges).toHaveLength(4);
+  } finally {
+    await provider.close();
+  }
+});
