@@ -1,4 +1,8 @@
 import type {
+  ManagedGatewayPort,
+  ManagedGatewayRequest,
+} from "@substrate/contracts/agent-tools/gateway";
+import type {
   LocalToolProxy,
   LocalToolRequest,
   WorkspaceApiRequest,
@@ -79,7 +83,13 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   onEvent: (event: HarnessEvent) => void,
   proxy: WorkspaceApiProxy,
   localTools: LocalToolProxy,
-  options: { commandMs?: number; requestMs?: number; log?: DiagnosticLog; idleMs?: number } = {},
+  options: {
+    commandMs?: number;
+    requestMs?: number;
+    log?: DiagnosticLog;
+    idleMs?: number;
+    gateway?: ManagedGatewayPort;
+  } = {},
   credentials: (request: McpCredentialRequest) => Promise<McpCredentials> = async () => ({
     status: "sign-in-required",
   }),
@@ -188,7 +198,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     id: number,
     request: Request,
     handler: (request: Request) => Promise<Result>,
-    key: "apiResponse" | "localResponse" | "credentialResponse",
+    key: "apiResponse" | "localResponse" | "credentialResponse" | "gatewayResponse",
   ) {
     if (disposed) return;
     runSync(
@@ -242,9 +252,22 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     api?: WorkspaceApiRequest;
     local?: LocalToolRequest;
     credential?: McpCredentialRequest;
+    gateway?: ManagedGatewayRequest;
     authChanged?: HarnessKind;
     statusChanged?: HarnessKind;
   }) {
+    if (message.gateway) {
+      answer(
+        message.id,
+        message.gateway,
+        options.gateway ??
+          (async () => {
+            throw new Error("Managed gateway unavailable.");
+          }),
+        "gatewayResponse",
+      );
+      return;
+    }
     if (message.statusChanged) {
       if (!disposed && harnessKinds.includes(message.statusChanged))
         onStatusChange?.(message.statusChanged);

@@ -1,4 +1,5 @@
 import { FileReadError, type FileReadFailure } from "../harness-runtime/mcp/tools.ts";
+import type { ManagedGatewayRequest } from "./gateway.ts";
 import type { LocalToolRequest, WorkspaceApiRequest, WorkspaceApiResult } from "./mcp.ts";
 import { agentToolProvider } from "./provider.ts";
 import { expect, test } from "bun:test";
@@ -18,6 +19,83 @@ const fileLocator = {
   attachmentId: crypto.randomUUID(),
 } as const;
 const fileRef = { file: fileLocator, filename: "bug.png", contentType: "image/png", size: 9 };
+
+test("managed tools have their own port and bind turn identity outside model input", async () => {
+  const calls: ManagedGatewayRequest[] = [];
+  const tools = agentToolProvider({
+    managed: async (request) => {
+      calls.push(request);
+      return { success: true, data: { result: { items: [] } } };
+    },
+    workspace: async () => {
+      throw new Error("Must not route through product tools.");
+    },
+  });
+  expect(
+    await tools.call({
+      ...scope,
+      tool: "gateway_call",
+      input: {
+        connectionId: "remote",
+        tool: "search",
+        arguments: { query: "test" },
+        requestId: "request",
+      },
+    }),
+  ).toEqual({ success: true, data: { result: { items: [] } } });
+  expect(calls).toEqual([
+    {
+      operation: "call",
+      organizationId: scope.organizationId,
+      agentId: scope.agentId,
+      turn,
+      connectionId: "remote",
+      tool: "search",
+      arguments: { query: "test" },
+      requestId: "request",
+    },
+  ]);
+  expect(tools.replaySafe?.("gateway_call")).toBe(false);
+  expect(tools.replaySafe?.("execute")).toBe(true);
+  await rejects(
+    tools.call({
+      ...scope,
+      tool: "gateway_call",
+      input: {
+        connectionId: "remote",
+        tool: "search",
+        arguments: {},
+        requestId: "r",
+        turnId: "forged",
+      },
+    }),
+  );
+  expect(calls).toHaveLength(1);
+});
+
+test("managed failure does not disable built-in tools, and restricted turns cannot use managed tools", async () => {
+  const tools = agentToolProvider({
+    managed: async () => {
+      throw new Error("Gateway offline.");
+    },
+    workspace: async () => ({ success: true, data: { items: [], nextCursor: null } }),
+  });
+  await rejects(tools.call({ ...scope, tool: "gateway_list", input: {} }), /offline/);
+  expect(await tools.call({ ...scope, tool: "list_projects", input: {} })).toMatchObject({
+    success: true,
+    data: { items: [] },
+  });
+  expect(tools.available?.("gateway_list", { ...turn, managedTools: false })).toBe(false);
+  await rejects(
+    tools.call({
+      ...scope,
+      binding: { ...turn, managedTools: false },
+      tool: "gateway_list",
+      input: {},
+    }),
+    /unavailable in this turn/,
+  );
+});
 
 function provider(result: WorkspaceApiResult = { success: true, data: {} }) {
   const workspace: WorkspaceApiRequest[] = [];
@@ -117,7 +195,14 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
   expect(tools.discovery).toEqual({
     search: "search",
     execute: "execute",
-    direct: ["reply", "save_handoff", "update_memory"],
+    direct: [
+      "reply",
+      "save_handoff",
+      "update_memory",
+      "gateway_list",
+      "gateway_describe",
+      "gateway_call",
+    ],
   });
   for (const name of ["remember", "forget", "search", "get_record"])
     expect(tools.describe(name)?.preload).toBe(false);

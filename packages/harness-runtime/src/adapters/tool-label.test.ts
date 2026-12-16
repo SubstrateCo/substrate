@@ -37,6 +37,19 @@ test("only a name that carries the host's server is a host tool call", () => {
   expect(callsHostTool(call("mcp__substrate__create_task"))).toBe(false);
 });
 
+test("external host operations remain non-replayable even before their arguments arrive", () => {
+  const external: HostTools = { ...host, replaySafe: (tool) => tool !== "external_read" };
+  for (const name of [
+    "mcp__substrate__external_read",
+    "mcp.substrate.external_read",
+    "substrate_external_read",
+  ]) {
+    expect(callsHostTool({ name, input: {} }, external)).toBe(false);
+    expect(callsHostTool({ title: name, input: {} }, external)).toBe(false);
+  }
+  expect(callsHostTool({ name: "mcp__substrate__create_task", input: {} }, external)).toBe(true);
+});
+
 test("without host tools, the same names read as any other server's tools", () => {
   expect(toolLabel("mcp__substrate__list_projects")).toBe("substrate · List projects");
 });
