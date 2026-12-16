@@ -254,58 +254,60 @@ function InteractionChart({
     [counts, dateKey, selectedDay, tooltipOffset],
   );
   return (
-    <Card size="sm" className="min-w-0 shrink-0" {...chartInput}>
-      <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1">
-            <CardTitle>
-              <Heading level={2} variant="inherit">
-                Activity by interaction type
-              </Heading>
-            </CardTitle>
-            <CardDescription>
-              Select a bar to see that day’s interactions · your local time
-            </CardDescription>
+    <div className="min-w-0 shrink-0">
+      <Card size="sm" {...chartInput}>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle>
+                <Heading level={2} variant="inherit">
+                  Activity by interaction type
+                </Heading>
+              </CardTitle>
+              <CardDescription>
+                Select a bar to see that day’s interactions · your local time
+              </CardDescription>
+            </div>
+            <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+              <IconAction
+                label="Previous day"
+                disabled={selectedIndex <= 0}
+                onClick={() => onSelectDay(dates[selectedIndex - 1]!)}
+              >
+                <ChevronLeft aria-hidden />
+              </IconAction>
+              <time
+                dateTime={selectedDay}
+                className="w-14 shrink-0 text-center tabular-nums"
+                aria-label={`Selected day: ${formatDayLabel(selectedDate)}`}
+                aria-live="polite"
+              >
+                {formatShortDate(selectedDate, selectedDate)}
+              </time>
+              <IconAction
+                label="Next day"
+                disabled={selectedIndex >= dates.length - 1}
+                onClick={() => onSelectDay(dates[selectedIndex + 1]!)}
+              >
+                <ChevronRight aria-hidden />
+              </IconAction>
+            </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-            <IconAction
-              label="Previous day"
-              disabled={selectedIndex <= 0}
-              onClick={() => onSelectDay(dates[selectedIndex - 1]!)}
-            >
-              <ChevronLeft aria-hidden />
-            </IconAction>
-            <time
-              dateTime={selectedDay}
-              className="w-14 shrink-0 text-center tabular-nums"
-              aria-label={`Selected day: ${formatDayLabel(selectedDate)}`}
-              aria-live="polite"
-            >
-              {formatShortDate(selectedDate, selectedDate)}
-            </time>
-            <IconAction
-              label="Next day"
-              disabled={selectedIndex >= dates.length - 1}
-              onClick={() => onSelectDay(dates[selectedIndex + 1]!)}
-            >
-              <ChevronRight aria-hidden />
-            </IconAction>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <Chart
-          definition={definition}
-          height={130}
-          ariaLabel={`Daily interaction activity over ${dates.length} days`}
-          ariaDescription="Use arrow keys to explore days, then Enter or Space to select a day."
-          onSelect={(point) => {
-            if (point) onSelectDay(point.datum.day);
-          }}
-          onRender={({ scene }) => setTooltipOffset(scene.scales.x!.bandwidth / 2 + 12)}
-        />
-      </CardContent>
-    </Card>
+        </CardHeader>
+        <CardContent>
+          <Chart
+            definition={definition}
+            height={130}
+            ariaLabel={`Daily interaction activity over ${dates.length} days`}
+            ariaDescription="Use arrow keys to explore days, then Enter or Space to select a day."
+            onSelect={(point) => {
+              if (point) onSelectDay(point.datum.day);
+            }}
+            onRender={({ scene }) => setTooltipOffset(scene.scales.x!.bandwidth / 2 + 12)}
+          />
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

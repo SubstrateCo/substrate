@@ -16,53 +16,65 @@ export function MarketplaceTile({
   onSelect: () => void;
 }) {
   return (
-    <Card size="sm" className="relative h-full">
-      <CardHeader>
-        <div className="mb-2 flex items-center gap-3">
-          <AgentAvatarView avatar={template.avatar} size="xl" animated={false} />
-          <div className="min-w-0 flex-1">
-            <CardTitle>
-              <Pressable
-                focus="stretched"
-                className="text-left"
-                aria-label={`View ${template.name}`}
-                onClick={onSelect}
-              >
-                {template.name}
-              </Pressable>
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">{template.publisher}</p>
+    <div className="relative grid">
+      <Card size="sm">
+        <div className="flex flex-1 flex-col gap-4">
+          <CardHeader>
+            <div className="mb-2 flex items-center gap-3">
+              <AgentAvatarView avatar={template.avatar} size="xl" animated={false} />
+              <div className="min-w-0 flex-1">
+                <CardTitle>
+                  <Pressable
+                    focus="stretched"
+                    className="text-left"
+                    aria-label={`View ${template.name}`}
+                    onClick={onSelect}
+                  >
+                    {template.name}
+                  </Pressable>
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">{template.publisher}</p>
+              </div>
+            </div>
+            <CardDescription>{template.summary}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">
+              {template.skills
+                .map((reference) => marketplaceSkill(reference).name.replaceAll("-", " "))
+                .join(" · ")}
+            </p>
+          </CardContent>
+          <div className="md:mt-auto">
+            <CardContent>
+              <div className="flex flex-col gap-4">
+                <div className="hidden border-t pt-4 md:block">
+                  <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    <Repeat aria-hidden className="size-3.5" />
+                    {template.routines.length} routine drafts · Off until you review
+                  </p>
+                  <p className="text-sm">
+                    {template.routines.map((routine) => routine.name).join(" · ")}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    {template.requirements.length
+                      ? template.requirements
+                          .map(
+                            (requirement) =>
+                              `${requirement.name}${requirement.optional ? " (optional)" : " (required)"}`,
+                          )
+                          .join(" · ")
+                      : "No extra connections needed"}
+                  </span>
+                  <ArrowRight aria-hidden className="size-4 shrink-0" />
+                </div>
+              </div>
+            </CardContent>
           </div>
         </div>
-        <CardDescription>{template.summary}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-1 flex-col gap-4">
-        <p className="text-sm text-muted-foreground">
-          {template.skills
-            .map((reference) => marketplaceSkill(reference).name.replaceAll("-", " "))
-            .join(" · ")}
-        </p>
-        <div className="mt-auto hidden border-t pt-4 md:block">
-          <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <Repeat aria-hidden className="size-3.5" />
-            {template.routines.length} routine drafts · Off until you review
-          </p>
-          <p className="text-sm">{template.routines.map((routine) => routine.name).join(" · ")}</p>
-        </div>
-        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>
-            {template.requirements.length
-              ? template.requirements
-                  .map(
-                    (requirement) =>
-                      `${requirement.name}${requirement.optional ? " (optional)" : " (required)"}`,
-                  )
-                  .join(" · ")
-              : "No extra connections needed"}
-          </span>
-          <ArrowRight aria-hidden className="size-4 shrink-0" />
-        </div>
-      </CardContent>
-    </Card>
+      </Card>
+    </div>
   );
 }

@@ -99,15 +99,21 @@ export function GridView({ element, children }: CatalogProps<"Grid">) {
 export function CardView({ element, children }: CatalogProps<"Card">) {
   const { title, description } = element.props;
   return (
-    <Card size="sm" className="min-w-0">
-      {(title || description) && (
-        <CardHeader>
-          {title && <CardTitle>{title}</CardTitle>}
-          {description && <CardDescription>{description}</CardDescription>}
-        </CardHeader>
-      )}
-      {children && <CardContent className="flex flex-col gap-4">{children}</CardContent>}
-    </Card>
+    <div className="min-w-0">
+      <Card size="sm">
+        {(title || description) && (
+          <CardHeader>
+            {title && <CardTitle>{title}</CardTitle>}
+            {description && <CardDescription>{description}</CardDescription>}
+          </CardHeader>
+        )}
+        {children && (
+          <CardContent>
+            <div className="flex flex-col gap-4">{children}</div>
+          </CardContent>
+        )}
+      </Card>
+    </div>
   );
 }
 

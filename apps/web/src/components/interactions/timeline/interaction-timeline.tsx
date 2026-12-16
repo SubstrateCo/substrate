@@ -135,30 +135,32 @@ function TimelinePage({
     );
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Card size="sm" className="min-h-0 flex-1">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {items.length ? (
-            <ol aria-label="Interactions">
-              {items.map((row, index) => {
-                const month = formatMonthYear(row.occurredAt);
-                const sameMonth =
-                  index > 0 && formatMonthYear(items[index - 1].occurredAt) === month;
-                return (
-                  <InteractionTimelineRow
-                    key={row.entityId}
-                    row={row}
-                    source={sources[row.entityId]}
-                    month={sameMonth ? undefined : month}
-                    first={index === 0}
-                  />
-                );
-              })}
-            </ol>
-          ) : (
-            empty
-          )}
-        </div>
-      </Card>
+      <div className="grid min-h-0 flex-1 grid-rows-1">
+        <Card size="sm">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            {items.length ? (
+              <ol aria-label="Interactions">
+                {items.map((row, index) => {
+                  const month = formatMonthYear(row.occurredAt);
+                  const sameMonth =
+                    index > 0 && formatMonthYear(items[index - 1].occurredAt) === month;
+                  return (
+                    <InteractionTimelineRow
+                      key={row.entityId}
+                      row={row}
+                      source={sources[row.entityId]}
+                      month={sameMonth ? undefined : month}
+                      first={index === 0}
+                    />
+                  );
+                })}
+              </ol>
+            ) : (
+              empty
+            )}
+          </div>
+        </Card>
+      </div>
       {(pages.pageIndex > 0 || nextCursor) && (
         <Pager
           name="Interactions"
