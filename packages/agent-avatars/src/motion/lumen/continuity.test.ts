@@ -120,6 +120,17 @@ for (const from of ["lively", "subtle", "off"] as const) {
   }
 }
 
+test("repeated requested formations coalesce instead of resetting the active curve", () => {
+  const motion = createMotion(1);
+  for (let now = 0; now <= 4000; now += 16) motion.sample(now, "lively", true, true);
+  motion.play(4000);
+  const before = motion.sample(5000, "lively", true, true);
+  motion.play(5000);
+  expect(motion.sample(5000, "lively", true, true)).toEqual(before);
+  motion.play(5000);
+  expect(motion.sample(5000, "lively", true, true)).toEqual(before);
+});
+
 function hull(points: LumenFragment["vertices"]) {
   const sorted = points.toSorted((a, b) => a.x - b.x || a.y - b.y);
   const half = (vertices: typeof sorted) => {
