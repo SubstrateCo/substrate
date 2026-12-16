@@ -12,8 +12,17 @@ function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>)
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
-function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+function DialogTrigger(
+  props: Omit<React.ComponentProps<typeof DialogPrimitive.Trigger>, "className" | "style">,
+) {
+  return (
+    <DialogPrimitive.Trigger
+      {...props}
+      data-slot="dialog-trigger"
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
