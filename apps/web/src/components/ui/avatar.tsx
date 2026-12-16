@@ -49,18 +49,15 @@ function AvatarImage({ className, ...props }: React.ComponentProps<typeof Avatar
   );
 }
 
-function AvatarFallback({
-  className,
-  ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+function AvatarFallback(
+  props: Omit<React.ComponentProps<typeof AvatarPrimitive.Fallback>, "className" | "style">,
+) {
   return (
     <AvatarPrimitive.Fallback
-      data-slot="avatar-fallback"
-      className={cn(
-        "flex size-full items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground group-data-[size=sm]/avatar:text-xs group-data-[size=stage]/avatar:text-base group-data-[size=xs]/avatar:text-xs group-data-[size=stage]/avatar:@3xs:text-xl group-data-[size=stage]/avatar:@xs:text-2xl group-data-[size=stage]/avatar:@md:text-3xl group-data-[size=stage]/avatar:@2xl:text-5xl",
-        className,
-      )}
       {...props}
+      data-slot="avatar-fallback"
+      className="flex size-full items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground group-data-[size=sm]/avatar:text-xs group-data-[size=stage]/avatar:text-base group-data-[size=xs]/avatar:text-xs group-data-[size=stage]/avatar:@3xs:text-xl group-data-[size=stage]/avatar:@xs:text-2xl group-data-[size=stage]/avatar:@md:text-3xl group-data-[size=stage]/avatar:@2xl:text-5xl"
+      style={undefined}
     />
   );
 }
