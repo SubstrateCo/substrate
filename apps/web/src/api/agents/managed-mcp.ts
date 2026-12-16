@@ -12,7 +12,7 @@ export const listManagedMcp = (organizationId: string, signal?: AbortSignal) =>
   readResult(connections.$get({ query: { organizationId } }, { init: { signal } }));
 
 export const createManagedMcp = (organizationId: string, input: CreateManagedConnection) =>
-  readResult(connections.$post({ query: { organizationId }, json: input }));
+  readResult(connections.$post({ query: { organizationId }, json: { ...input, tools: [] } }));
 
 export function managedMcpConnection(connectionId: string) {
   const connection = connections[":connectionId"];

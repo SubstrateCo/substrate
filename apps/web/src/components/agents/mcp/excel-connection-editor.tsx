@@ -53,7 +53,7 @@ export function ExcelConnectionEditor({
             return;
           }
           setErrors({});
-          onSave({ ...input, secret });
+          onSave({ ...input, secret, tools: [] });
         } catch (failure) {
           if (!(failure instanceof z.ZodError)) throw failure;
           setErrors(

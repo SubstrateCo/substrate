@@ -15,10 +15,26 @@ export const managedMcpOptions = (userId: string, organizationId: string) =>
     meta: { refreshError: "Couldn't refresh remote connections." },
   });
 
+export const managedMcpProbeOptions = (
+  userId: string,
+  organizationId: string,
+  connectionId: string,
+) =>
+  queryOptions({
+    queryKey: [...queryKeys.managedMcpConnections(userId, organizationId), "tools", connectionId],
+    queryFn: () => managedMcpConnection(connectionId).probe(),
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 0,
+  });
+
 export function useManagedMcpMutations(userId: string, organizationId: string) {
   const client = useQueryClient();
   const onSettled = () =>
-    client.invalidateQueries({ queryKey: queryKeys.managedMcpConnections(userId, organizationId) });
+    client.invalidateQueries({
+      queryKey: queryKeys.managedMcpConnections(userId, organizationId),
+      exact: true,
+    });
   const create = useMutation({
     gcTime: 0,
     mutationFn: (input: CreateManagedConnection) => createManagedMcp(organizationId, input),
@@ -41,9 +57,6 @@ export function useManagedMcpMutations(userId: string, organizationId: string) {
     mutationFn: (id: string) => managedMcpConnection(id).connect(),
     onSettled,
   });
-  const probe = useMutation({
-    mutationFn: (id: string) => managedMcpConnection(id).probe(),
-  });
   const rotate = useMutation({
     gcTime: 0,
     mutationFn: (input: { id: string; secret: string }) =>
@@ -59,5 +72,5 @@ export function useManagedMcpMutations(userId: string, organizationId: string) {
       }),
     onSettled,
   });
-  return { create, assign, remove, disconnect, connect, probe, rotate, tools };
+  return { create, assign, remove, disconnect, connect, rotate, tools };
 }

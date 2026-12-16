@@ -4,6 +4,7 @@ export {
   managedConnectionParams,
   managedGatewayRequest,
   managedOAuth,
+  maxManagedTools,
   rotateManagedConnection,
   updateManagedConnectionTools,
   type CreateManagedConnection,

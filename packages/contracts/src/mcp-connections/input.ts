@@ -3,6 +3,7 @@ import { z } from "zod";
 
 const id = z.string().min(1).max(200);
 const toolName = z.string().min(1).max(200);
+export const maxManagedTools = 100;
 const httpsUrl = z
   .url()
   .max(2048)
@@ -43,7 +44,7 @@ export const createManagedConnection = z
       .regex(/^[A-Za-z0-9-]+$/)
       .max(100)
       .optional(),
-    tools: z.array(toolName).max(100),
+    tools: z.array(toolName).max(maxManagedTools),
     secret: z.string().min(1).max(16_384).optional(),
     oauth: managedOAuth.optional(),
   })
@@ -128,7 +129,7 @@ export const updateManagedConnectionTools = z
     revision: z.number().int().positive(),
     tools: z
       .array(toolName)
-      .max(100)
+      .max(maxManagedTools)
       .refine((tools) => new Set(tools).size === tools.length, "Choose each tool only once."),
     confirmExpansion: z.boolean(),
   })

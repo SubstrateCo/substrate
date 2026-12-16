@@ -6,9 +6,8 @@ import { useState } from "react";
 
 import { TextField } from "./form-fields";
 import { ManagedCatalogDialog } from "./managed-catalog-dialog";
-import { ManagedConnectionEditor } from "./managed-connection-editor";
 import { ManagedConnectionRow } from "./managed-connection-row";
-import { ManagedToolsDialog } from "./managed-tools-dialog";
+import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -16,7 +15,6 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
-import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
@@ -25,16 +23,8 @@ import { toast } from "sonner";
 
 type Dialog =
   | { kind: "catalog" }
-  | { kind: "create"; preset?: ManagedMcpPreset }
-  | { kind: "remove" | "disconnect" | "rotate"; connection: ManagedConnection }
-  | { kind: "connect"; name: string; url: string }
-  | {
-      kind: "probe";
-      connection: ManagedConnection;
-      tools: string[];
-      revision: number;
-      hasAssignedAgents: boolean;
-    };
+  | { kind: "setup"; preset?: ManagedMcpPreset; connectionId?: string }
+  | { kind: "remove" | "disconnect" | "rotate"; connection: ManagedConnection };
 
 export function ManagedMcpConnections({
   tier,
@@ -72,7 +62,7 @@ export function ManagedMcpConnections({
         actions={
           canCreate && (
             <>
-              <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "create" })}>
+              <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "setup" })}>
                 Add custom
               </Button>
               <Button size="sm" onClick={() => setDialog({ kind: "catalog" })}>
@@ -109,19 +99,8 @@ export function ManagedMcpConnections({
                     { onError },
                   )
                 }
-                onConnect={() =>
-                  mutations.connect.mutate(connection.id, {
-                    onError,
-                    onSuccess: ({ url }) =>
-                      setDialog({ kind: "connect", name: connection.name, url }),
-                  })
-                }
-                onProbe={() =>
-                  mutations.probe.mutate(connection.id, {
-                    onError,
-                    onSuccess: (result) => setDialog({ kind: "probe", connection, ...result }),
-                  })
-                }
+                onConnect={() => setDialog({ kind: "setup", connectionId: connection.id })}
+                onProbe={() => setDialog({ kind: "setup", connectionId: connection.id })}
                 onRemove={() => setDialog({ kind: "remove", connection })}
                 onDisconnect={() => setDialog({ kind: "disconnect", connection })}
                 onRotate={() => {
@@ -136,21 +115,19 @@ export function ManagedMcpConnections({
           <ContentNotice variant="compact" icon={Globe} title="No configured connections" />
         )}
       </SettingsSection>
-      {dialog?.kind === "create" && (
-        <ManagedConnectionEditor
+      {dialog?.kind === "setup" && (
+        <ManagedMcpSetupDialog
           tier={tier}
           preset={dialog.preset}
-          pending={mutations.create.isPending}
-          error={mutations.create.error}
+          connectionId={dialog.connectionId}
           onClose={close}
-          onSave={(input) => mutations.create.mutate(input, { onSuccess: close })}
         />
       )}
       {dialog?.kind === "catalog" && canCreate && (
         <ManagedCatalogDialog
           tier={tier}
           onClose={close}
-          onSelect={(preset) => setDialog({ kind: "create", preset })}
+          onSelect={(preset) => setDialog({ kind: "setup", preset })}
         />
       )}
       {(dialog?.kind === "remove" || dialog?.kind === "disconnect") && (
@@ -203,36 +180,6 @@ export function ManagedMcpConnections({
             onChange={setSecret}
           />
         </FormDialog>
-      )}
-      {dialog?.kind === "connect" && (
-        <ConfirmDialog
-          title={`Sign in to ${dialog.name}`}
-          description={<TextLink href={dialog.url}>Continue in your browser</TextLink>}
-          confirmLabel="Check sign-in"
-          cancelLabel="Close"
-          onClose={close}
-          onConfirm={() => {
-            void list.refetch();
-            close();
-          }}
-        />
-      )}
-      {dialog?.kind === "probe" && (
-        <ManagedToolsDialog
-          connection={dialog.connection}
-          tools={dialog.tools}
-          revision={dialog.revision}
-          hasAssignedAgents={dialog.hasAssignedAgents}
-          pending={mutations.tools.isPending}
-          error={mutations.tools.error}
-          onClose={close}
-          onSave={(input) =>
-            mutations.tools.mutate(
-              { connectionId: dialog.connection.id, ...input },
-              { onSuccess: close },
-            )
-          }
-        />
       )}
     </div>
   );

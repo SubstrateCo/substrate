@@ -59,7 +59,6 @@ function RemoteConnectionEditor({
   );
   const [tokenUrl, setTokenUrl] = useState(preset?.setup.oauth?.tokenUrl ?? "");
   const [scopes, setScopes] = useState(preset?.setup.oauth?.scopes.join(" ") ?? "");
-  const [tools, setTools] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const words = (value: string) => [...new Set(value.split(/[\s,]+/).filter(Boolean))];
   const registration = preset?.catalogEntry?.auth.find((method) => method.type === "oauth-client");
@@ -87,7 +86,7 @@ function RemoteConnectionEditor({
           tier,
           endpoint: endpoint.trim(),
           auth,
-          tools: words(tools),
+          tools: [],
         };
         if (auth === "header") input.headerName = headerName.trim();
         if (auth !== "none" && secret) input.secret = secret;
@@ -228,14 +227,6 @@ function RemoteConnectionEditor({
           }
         />
       )}
-      <TextField
-        id={`${id}-tools`}
-        label="Allowed tools"
-        value={tools}
-        onChange={setTools}
-        error={errors.tools}
-        description="Exact read-tool names, separated by spaces or commas. Empty blocks all tools; writes are blocked."
-      />
       <SettingsNote icon={<Info />}>
         {auth !== "none" && "Credentials are stored on your workspace server. "}
         {custody}

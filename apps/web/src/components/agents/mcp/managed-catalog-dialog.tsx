@@ -6,6 +6,7 @@ import { matchesSearch } from "../device/configuration-sections";
 import { CatalogCard } from "./add-connection-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { FilterBar, type FilterValue } from "@/components/filters";
+import { SegmentedControl } from "@/components/forms/segmented-control";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -25,11 +26,15 @@ import {
 import { Blocks } from "lucide-react";
 
 export function ManagedCatalogDialog({
-  tier,
+  tier = "personal",
+  canPublish = false,
+  onTierChange,
   onSelect,
   onClose,
 }: {
-  tier: "workspace" | "personal";
+  tier?: "workspace" | "personal";
+  canPublish?: boolean;
+  onTierChange?: (tier: "workspace" | "personal") => void;
   onSelect: (preset: ManagedMcpPreset) => void;
   onClose: () => void;
 }) {
@@ -55,6 +60,17 @@ export function ManagedCatalogDialog({
         </DialogHeader>
         <DialogBody>
           <div className="grid min-w-0 gap-4">
+            {onTierChange && canPublish && (
+              <SegmentedControl
+                aria-label="Connection scope"
+                value={tier}
+                options={[
+                  { value: "personal", label: "Personal" },
+                  { value: "workspace", label: "Workspace" },
+                ]}
+                onValueChange={onTierChange}
+              />
+            )}
             <Input
               type="search"
               aria-label="Search MCP servers"
