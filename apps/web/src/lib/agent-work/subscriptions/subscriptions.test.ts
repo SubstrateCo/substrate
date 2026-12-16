@@ -90,4 +90,3 @@ test("groups active subscriptions before paused ones, built-in first, then by ne
   ]);
   expect(groupSubscriptions([])).toEqual([]);
 });
-

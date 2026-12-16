@@ -35,4 +35,3 @@ test("a stopped turn explains its agent and holds its own uncertain items", () =
   expect(items.agents).toEqual([]);
   expect(needsYouCount(data, [stopped("a1")])).toBe(2);
 });
-

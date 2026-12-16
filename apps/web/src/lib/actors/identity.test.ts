@@ -16,4 +16,3 @@ test("an agent keeps its look and never an uploaded picture; an untyped actor is
     image: "/ada.png",
   });
 });
-
