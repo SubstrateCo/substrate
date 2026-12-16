@@ -11,7 +11,6 @@ import { MarketplaceInstallDialog } from "./install-dialog";
 import { MarketplaceTile } from "./marketplace-tile";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { CatalogRow } from "@/components/agents/device/configuration-page";
-import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -165,7 +164,7 @@ export function AgentMarketplace({
           actions={
             selected &&
             harnessBridge() && (
-              <Button size="sm" onClick={() => dialog.open(selected)}>
+              <Button variant="outline" size="sm" onClick={() => dialog.open(selected)}>
                 Add agent
               </Button>
             )
@@ -202,10 +201,9 @@ function MarketplaceDetail({
   return (
     <div className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-center gap-2">
-        <Tag>{template.category}</Tag>
-        <Tag>Substrate · {template.version}</Tag>
         <span className="text-xs text-muted-foreground">
-          {template.skills.length} skills · {template.routines.length} routine drafts
+          {template.publisher} · {template.version} · {template.skills.length} skills ·{" "}
+          {template.routines.length} routine drafts
         </span>
       </div>
       <Tabs defaultValue="overview">
@@ -298,14 +296,20 @@ function MarketplaceDetail({
                 ))}
               </SettingsList>
             </SettingsSection>
-            {template.exa && (
-              <SettingsSection title="Exa · Optional live research">
-                <p className="text-sm">
-                  {template.boundary} Search and fetch only; no paid Agent tools. Live connection
-                  health is checked in the agent’s MCP settings.
+            {template.requirements.map((requirement) => (
+              <SettingsSection
+                key={requirement.id}
+                title={`${requirement.name} · ${requirement.optional ? "Optional" : "Required"}`}
+                description="Choose a compatible Workspace, Personal or This desktop connection when you add this agent."
+              >
+                <p className="text-sm text-muted-foreground">
+                  {requirement.capabilities
+                    .map((capability) => capability.id.replaceAll("-", " "))
+                    .join(" · ")}
+                  {requirement.localOption && " · Keyless setup available"}
                 </p>
               </SettingsSection>
-            )}
+            ))}
           </div>
         </TabsContent>
         <TabsContent value="capabilities">

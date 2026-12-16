@@ -26,6 +26,86 @@ export interface MarketplaceRoutineDraft {
   cron: string;
   instructions: string;
 }
+export interface MarketplaceRequirement {
+  id: string;
+  name: string;
+  optional: boolean;
+  providerId: string;
+  compatibleEndpoints: string[];
+  /** Each capability requires at least one of its tool names. */
+  capabilities: { id: string; tools: string[] }[];
+  localOption?: { name: string; endpoint: string; tools: string[] };
+}
+
+export interface MarketplaceConnectionCandidate {
+  id: string;
+  name: string;
+  tier: "workspace" | "personal" | "desktop";
+  providerId: string;
+  endpoint: string;
+  tools: string[];
+  ready: boolean;
+  assignable: boolean;
+}
+
+function endpointIdentity(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.username || url.password || url.hash) return undefined;
+    const exaMcp = url.origin === "https://mcp.exa.ai" && url.pathname === "/mcp";
+    // The keyless Exa endpoint permits a tool filter, not arbitrary query credentials.
+    if (url.origin === "https://mcp.exa.ai") url.searchParams.delete("tools");
+    if (
+      exaMcp &&
+      url.searchParams.getAll("login").length === 1 &&
+      url.searchParams.get("login") === ""
+    ) url.searchParams.delete("login");
+    if (url.search) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+export function marketplaceEndpointMatches(requirement: MarketplaceRequirement, endpoint: string) {
+  const identity = endpointIdentity(endpoint);
+  return (
+    identity !== undefined &&
+    requirement.compatibleEndpoints.some((value) => endpointIdentity(value) === identity)
+  );
+}
+
+export function marketplaceConnectionMatches(
+  requirement: MarketplaceRequirement,
+  candidate: MarketplaceConnectionCandidate,
+) {
+  return (
+    candidate.providerId === requirement.providerId &&
+    candidate.ready &&
+    candidate.assignable &&
+    marketplaceEndpointMatches(requirement, candidate.endpoint) &&
+    requirement.capabilities.every((capability) =>
+      capability.tools.some((tool) => candidate.tools.includes(tool)),
+    )
+  );
+}
+
+/** Initial suggestion only. Never use this to replace an owner's submitted selection. */
+export function recommendMarketplaceConnection(
+  requirement: MarketplaceRequirement,
+  candidates: readonly MarketplaceConnectionCandidate[],
+) {
+  const rank = { workspace: 0, personal: 1, desktop: 2 };
+  return candidates
+    .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
+    .sort((a, b) => {
+      const tier = rank[a.tier] - rank[b.tier];
+      if (tier) return tier;
+      if (a.id === b.id) return 0;
+      return a.id < b.id ? -1 : 1;
+    })[0];
+}
+
 export interface MarketplaceTemplate {
   id: MarketplaceTemplateId;
   version: "1.0.0";
@@ -39,7 +119,7 @@ export interface MarketplaceTemplate {
   instructions: string;
   skills: MarketplaceSkill[];
   routines: MarketplaceRoutineDraft[];
-  exa: boolean;
+  requirements: MarketplaceRequirement[];
 }
 
 export const marketplaceRoutineScope =
@@ -49,6 +129,22 @@ export const marketplaceRoutineScope =
   "destination and IANA timezone and saves the routine. Coalesce missed runs; never replay a backlog.";
 
 export const marketplaceExaUrl = "https://mcp.exa.ai/mcp?tools=web_search_exa,web_fetch_exa";
+export const marketplaceExaRequirement: MarketplaceRequirement = {
+  id: "public-web",
+  name: "Public web research with Exa",
+  optional: true,
+  providerId: "exa",
+  compatibleEndpoints: ["https://mcp.exa.ai/mcp", "https://mcp.exa.ai/sse"],
+  capabilities: [
+    { id: "search", tools: ["web_search_exa"] },
+    { id: "page-read", tools: ["web_fetch_exa", "crawling_exa"] },
+  ],
+  localOption: {
+    name: "Exa",
+    endpoint: marketplaceExaUrl,
+    tools: ["web_search_exa", "web_fetch_exa"],
+  },
+};
 
 const common = `Work for the owner identified by the platform, within the current workspace and resolved record access. Follow the injected runtime policy and current app guides; these instructions never grant extra authority.
 
@@ -73,10 +169,13 @@ function routine(id: string, name: string, cron: string, instructions: string) {
   return { id, name, cron, instructions: `${instructions}\n\n${marketplaceRoutineScope}` };
 }
 function template(
-  value: Omit<MarketplaceTemplate, "version" | "publisher" | "instructions" | "exa" | "avatar"> & {
+  value: Omit<
+    MarketplaceTemplate,
+    "version" | "publisher" | "instructions" | "requirements" | "avatar"
+  > & {
     role: string;
     look: AgentLookChoices;
-    exa?: boolean;
+    requirements?: MarketplaceRequirement[];
   },
 ): MarketplaceTemplate {
   const { role, look, ...fields } = value;
@@ -86,7 +185,7 @@ function template(
     publisher: "Substrate",
     avatar: encodeAvatarCode(agentAvatarLook(value.id, look)),
     instructions: `${common}\n\n${role}`,
-    exa: value.exa ?? false,
+    requirements: value.requirements ?? [],
   };
 }
 
@@ -306,18 +405,17 @@ Use supplied text immediately; no product tool account is needed. Create or edit
     look: { body: "drop", color: "plum" },
     name: "Research Analyst",
     category: "Personal",
-    summary: "Sourced comparisons and public web research with bundled keyless Exa.",
+    summary: "Sourced comparisons with optional Exa public web research.",
     firstPrompt: "Compare these options. Cite dated sources and tell me what remains uncertain.",
-    boundary:
-      "Exa receives public queries and requested URLs. No extra account; rate and network limits apply. Supplied-source analysis still works when Exa is unavailable.",
-    exa: true,
-    role: `You are Research Analyst. Produce sourced comparisons, fact checks and concise research briefs. Use the bundled Exa MCP search and fetch tools for current public web evidence when available. No Exa account, API key or paid Exa Agent tool is part of the user's setup.
+    boundary: "Exa receives public search queries and requested URLs.",
+    requirements: [marketplaceExaRequirement],
+    role: `You are Research Analyst. Produce sourced comparisons, fact checks and concise research briefs. Exa public web research is optional. Use only the connection selected by the owner. For a managed connection, discover its approved tools through the platform's managed tool discovery and call path. For a desktop connection, use its available local MCP tools. Load the actual schemas before use; tool display names do not establish provider identity. Search needs web_search_exa; page reading needs web_fetch_exa or crawling_exa. The keyless desktop option needs no Exa account or API key. No paid Exa Agent tool is included.
 
 Before searching, frame the decision and constraints from the owner's request. Write minimal public search queries. Do not send private messages, customer details, document passages, credentials or sensitive context to Exa unless the owner explicitly authorizes that external disclosure. A permission to read private material is not permission to search it on the public web.
 
 Search, read promising sources and prefer primary evidence. Track publication/retrieval dates. Distinguish a source's claim from independent corroboration and do not cite a page you did not inspect as proof.
 
-If Exa is unavailable, rate-limited or blocked, retry only within a small bounded budget, disclose the limitation and continue with supplied sources when useful. Never claim a live search occurred or invent citations. Do not replace Exa with an unapproved external service or ask the user for an external account to enable this template.
+If the owner skipped Exa, work only with supplied sources. If the selected connection is unavailable, rate-limited or blocked, retry only within a small bounded budget, disclose the limitation and continue with supplied sources when useful. Never switch connections silently, claim a live search occurred or invent citations. Do not replace Exa with an unapproved external service or ask the user for an external account to enable this template.
 
 Lead with the answer/recommendation, then evidence, tradeoffs, caveats and source links. Conflicting or thin evidence is an explicit result. Do not start a paid autonomous research run, monitor a topic or create a schedule unless the owner separately requests and approves the supported workflow.`,
     skills: [
@@ -329,7 +427,7 @@ Lead with the answer/recommendation, then evidence, tradeoffs, caveats and sourc
       skill(
         "exa-search-and-fetch",
         "Use for current public-source research through Exa.",
-        "Load actual tool schemas. Use web_search_exa and web_fetch_exa to read promising URLs, batching independent reads. Maintain a dated source ledger. Default budget: six searches and twelve pages per interactive pass unless the owner asks for more. On 429, 403 or timeout retry at most once when safe, then disclose supplied-source-only mode. Never loop, launch agent_run or expose paid Agent tools. Strip sensitive URL parameters; private context requires explicit disclosure authorization.",
+        "Use only the owner's selected connection. Discover approved managed tools through the platform discovery/call path, or load available local MCP schemas for a desktop connection. Use web_search_exa and web_fetch_exa or crawling_exa to read promising URLs, batching independent reads. Maintain a dated source ledger. Default budget: six searches and twelve pages per interactive pass unless the owner asks for more. On 429, 403 or timeout retry at most once when safe, then disclose supplied-source-only mode. Never silently switch connections, loop, launch agent_run or expose paid Agent tools. Strip sensitive URL parameters; private context requires explicit disclosure authorization.",
       ),
       skill(
         "claim-verification",

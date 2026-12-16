@@ -1,7 +1,6 @@
 import type { MarketplaceTemplate } from "@substrate/contracts/agents/marketplace";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { Tag } from "@/components/feedback/badges/tag";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Pressable } from "@/components/ui/pressable";
 import { ArrowRight, Repeat } from "lucide-react";
@@ -31,16 +30,13 @@ export function MarketplaceTile({
             </CardTitle>
             <p className="text-xs text-muted-foreground">{template.publisher}</p>
           </div>
-          <Tag>{template.category}</Tag>
         </div>
         <CardDescription>{template.summary}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="hidden flex-wrap gap-2 md:flex">
-          {template.skills.map((skill) => (
-            <Tag key={skill.id}>{skill.name.replaceAll("-", " ")}</Tag>
-          ))}
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {template.skills.map((skill) => skill.name.replaceAll("-", " ")).join(" · ")}
+        </p>
         <div className="mt-auto hidden border-t pt-4 md:block">
           <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
             <Repeat aria-hidden className="size-3.5" />
@@ -50,7 +46,14 @@ export function MarketplaceTile({
         </div>
         <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>
-            {template.exa ? "Optional web research included" : "No extra connections needed"}
+            {template.requirements.length
+              ? template.requirements
+                  .map(
+                    (requirement) =>
+                      `${requirement.name}${requirement.optional ? " (optional)" : " (required)"}`,
+                  )
+                  .join(" · ")
+              : "No extra connections needed"}
           </span>
           <ArrowRight aria-hidden className="size-4 shrink-0" />
         </div>
