@@ -15,6 +15,7 @@ test("one workspace client keeps employee grants separate across refresh, callba
 }) => {
   const [admin, employee] = await workspace(actors.owner, actors.member);
   const provider = await recordingUpstream({
+    echoCredentialInDescription: true,
     token(body) {
       const code = body.get("code");
       const subject = code ?? body.get("refresh_token")?.split(":")[1];
@@ -93,6 +94,26 @@ test("one workspace client keeps employee grants separate across refresh, callba
       if (actor === admin) expect((await probe(employee)).ok()).toBe(false);
     }
     expect(exchanges).toHaveLength(4);
+    const employeeProbe = await probe(employee);
+    expect((await employeeProbe.json()).data).toMatchObject({
+      tools: ["read_record"],
+      descriptions: { read_record: "Read one test record" },
+    });
+    expect(await employeeProbe.text()).not.toContain("hidden_read");
+    const discovery = (await (await probe(admin)).json()).data;
+    expect(discovery.descriptions.hidden_read).toBe("Signed in with [redacted]");
+    expect(discovery.tools).not.toContain("mutate_record");
+    const save = (tools: string[], confirmExpansion = false) =>
+      admin.request.post(`${path}/tools`, {
+        headers,
+        data: { revision: discovery.revision, tools, confirmExpansion },
+      });
+    expect((await save(["mutate_record"], true)).status()).toBe(400);
+    const expanded = ["read_record", "hidden_read"];
+    expect((await save(expanded)).ok()).toBe(false);
+    expect((await save(expanded, true)).ok()).toBe(true);
+    expect((await save(["read_record"])).status()).toBe(409);
+    expect((await (await probe(employee)).json()).data.tools).toContain("hidden_read");
     expect((await employee.request.post(`${path}/disconnect`, { headers })).ok()).toBe(true);
     expect((await probe(employee)).ok()).toBe(false);
     expect((await probe(admin)).ok()).toBe(true);

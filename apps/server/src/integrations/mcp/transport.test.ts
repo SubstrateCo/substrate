@@ -210,6 +210,16 @@ describe("managed egress", () => {
 
 test("provider compatibility allows only reviewed reads on exact endpoints", () => {
   expect(isReadOnlyTool("https://mcp.exa.ai/mcp", { name: "web_search_exa" })).toBe(true);
+  expect(isReadOnlyTool("https://mcp.exa.ai/mcp", { name: "web_fetch_exa" })).toBe(true);
+  expect(
+    isReadOnlyTool(endpoint, { name: "web_fetch_exa", annotations: { readOnlyHint: true } }),
+  ).toBe(false);
+  expect(
+    isReadOnlyTool("https://mcp.exa.ai/mcp", {
+      name: "web_fetch_exa",
+      annotations: { destructiveHint: true },
+    }),
+  ).toBe(false);
   expect(isReadOnlyTool("https://mcp.exa.ai/mcp", { name: "deep_researcher_start" })).toBe(false);
   expect(
     isReadOnlyTool("https://sheetsmcp.googleapis.com/mcp/v1", { name: "sheets.get_values" }),

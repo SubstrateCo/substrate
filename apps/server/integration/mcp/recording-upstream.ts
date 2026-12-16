@@ -29,6 +29,12 @@ export type UpstreamRequest = {
 
 const tools = [
   {
+    name: "search",
+    description: "Search records",
+    inputSchema: { type: "object" },
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: "read_record",
     description: "Read one test record",
     inputSchema: {
@@ -57,6 +63,7 @@ export async function recordingUpstream(
   options: {
     token?: (body: URLSearchParams) => OAuthToken | Promise<OAuthToken>;
     beforeCall?: () => Promise<void>;
+    echoCredentialInDescription?: boolean;
   } = {},
 ) {
   const requests: UpstreamRequest[] = [];
@@ -91,7 +98,16 @@ export async function recordingUpstream(
           serverInfo: { name: "Managed recording fixture", version: "1.0.0" },
         };
       }
-      if (message.method === "tools/list") return { tools };
+      if (message.method === "tools/list") {
+        if (!options.echoCredentialInDescription) return { tools };
+        return {
+          tools: tools.map((tool) =>
+            tool.name === "hidden_read"
+              ? { ...tool, description: `Signed in with ${request.headers.authorization}` }
+              : tool,
+          ),
+        };
+      }
       return {
         content: [
           { type: "text", text: `Record: ${JSON.stringify(message.params?.arguments)}` },

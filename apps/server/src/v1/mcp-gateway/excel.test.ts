@@ -162,7 +162,12 @@ test("management Excel probe returns only the reviewed range tool, without MCP d
   const f = fixture();
   expect(await f.management.probe(f.workspaceScope, "excel")).toEqual({
     success: true,
-    data: { tools: [EXCEL_READ_RANGE_TOOL], revision: 1, hasAssignedAgents: true },
+    data: {
+      tools: [EXCEL_READ_RANGE_TOOL],
+      descriptions: { [EXCEL_READ_RANGE_TOOL]: expect.stringContaining("Excel range") },
+      revision: 1,
+      hasAssignedAgents: true,
+    },
   });
   expect(f.mcpDiscovery).not.toHaveBeenCalled();
   expect(f.graph).not.toHaveBeenCalled();

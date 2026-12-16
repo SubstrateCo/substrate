@@ -23,8 +23,8 @@ const providerReads = new Map([
     "https://mcp.exa.ai/mcp",
     new Set([
       "web_search_exa",
+      "web_fetch_exa",
       "web_search_advanced_exa",
-      "get_code_context_exa",
       "company_research_exa",
       "crawling_exa",
     ]),
@@ -42,16 +42,17 @@ export function isReadOnlyTool(
   if (tool.annotations?.destructiveHint === true || tool.annotations?.readOnlyHint === false) {
     return false;
   }
+  if (!tool.name || tool.name.length > 200) return false;
+  const reviewed = providerReads.get(endpoint);
+  if (reviewed) return reviewed.has(tool.name);
   // Generic dispatch and code execution cannot be classified by an outer read-only hint.
   if (
-    /(^|[_.-])(execute|eval|run|proxy|dispatch|request|batch|call|script|sql)([_.-]|$)/i.test(
+    /(^|[_./-])(execute|eval|run|proxy|dispatch|request|batch|call|script|sql|shell|code|http|fetch)([_./-]|$)/i.test(
       tool.name,
     )
   ) {
     return false;
   }
-  const reviewed = providerReads.get(endpoint);
-  if (reviewed) return reviewed.has(tool.name);
   return tool.annotations?.readOnlyHint === true;
 }
 

@@ -12,10 +12,8 @@ import { callTool, discoverTools } from "../../integrations/mcp/transport";
 import type { DeviceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { connectionHeaders, connectionView, upstream } from "../mcp-connections/service";
-import { redactRemoteResult } from "./redaction";
+import { headerSecrets, redactRemoteResult } from "./redaction";
 import { createHash } from "node:crypto";
-
-const unsafeTool = /(^|[_./-])(execute|eval|shell|proxy|script|code|http|fetch|request)([_./-]|$)/i;
 
 export function createManagedGatewayService({ db }: { db: Database }) {
   async function dispatch(
@@ -55,14 +53,8 @@ export function createManagedGatewayService({ db }: { db: Database }) {
         ? discoverExcelTools({ endpoint: connection.endpoint, headers })
         : discoverTools({ endpoint: connection.endpoint, headers }),
     );
-    const allowed = tools.filter(
-      (tool) =>
-        connection.tools.includes(tool.name) && tool.readOnly && !unsafeTool.test(tool.name),
-    );
-    const secrets = Object.values(headers).flatMap((value) => [
-      value,
-      value.replace(/^Bearer /i, ""),
-    ]);
+    const allowed = tools.filter((tool) => connection.tools.includes(tool.name) && tool.readOnly);
+    const secrets = headerSecrets(headers);
     if (operation === "list") {
       await assertCurrent();
       return { result: redactRemoteResult(allowed, secrets) };

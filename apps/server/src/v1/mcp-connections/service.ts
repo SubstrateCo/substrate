@@ -19,6 +19,7 @@ import { discoverTools } from "../../integrations/mcp/transport";
 import { openSecret, sealSecret } from "../../integrations/mcp/vault";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { ServiceError, serviceResult } from "../../shared/service-result";
+import { headerSecrets, redactText } from "../mcp-gateway/redaction";
 import { validateManagedDestination } from "./validation";
 
 export function connectionView(connection: ManagedConnection): ManagedConnection {
@@ -114,7 +115,13 @@ export function createManagedConnectionService({
         ? discoverExcelTools({ endpoint: connection.endpoint, headers })
         : discoverTools({ endpoint: connection.endpoint, headers }),
     );
-    return tools.filter((tool) => tool.readOnly).map((tool) => tool.name);
+    const secrets = headerSecrets(headers);
+    return tools
+      .filter((tool) => tool.readOnly && redactText(tool.name, secrets) === tool.name)
+      .map(({ name, description }) => ({
+        name,
+        description: redactText(description ?? "", secrets).slice(0, 512),
+      }));
   }
   return {
     list(scope: WorkspaceScope) {
@@ -138,7 +145,7 @@ export function createManagedConnectionService({
             ? sealSecret(scope.organizationId, id, "credential", secret)
             : undefined,
         });
-        return { ok: true as const };
+        return { ok: true as const, id };
       });
     },
     remove(scope: WorkspaceScope, connectionId: string) {
@@ -235,12 +242,15 @@ export function createManagedConnectionService({
         const connection = await managedMcp.resolve(db, { ...context, connectionId });
         if (!connection.canManage && connection.auth !== "oauth")
           throw new ServiceError("FORBIDDEN", "Only the connection manager can probe it.");
-        const tools = await readTools(scope, connection);
+        const tools = (await readTools(scope, connection)).filter(
+          (tool) => connection.canManage || connection.tools.includes(tool.name),
+        );
         const selection = connection.canManage
           ? await managedMcp.toolSelection(db, { ...context, connectionId })
           : undefined;
         return {
-          tools: tools.filter((tool) => connection.canManage || connection.tools.includes(tool)),
+          tools: tools.map((tool) => tool.name),
+          descriptions: Object.fromEntries(tools.map((tool) => [tool.name, tool.description])),
           revision: connection.revision,
           hasAssignedAgents: selection?.hasAssignedAgents ?? false,
         };
@@ -253,7 +263,7 @@ export function createManagedConnectionService({
         if (connection.revision !== input.revision)
           throw new ServiceError("CONFLICT", "Connection changed. Probe it again before saving.");
         const available = await readTools(scope, connection);
-        if (input.tools.some((tool) => !available.includes(tool)))
+        if (input.tools.some((tool) => !available.some(({ name }) => name === tool)))
           throw new ServiceError(
             "INVALID_INPUT",
             "Choose only available read tools. Probe this connection again.",
