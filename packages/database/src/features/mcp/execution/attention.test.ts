@@ -13,6 +13,7 @@ import {
 } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { claimThreadReply } from "../../agent-work/admission/messages/decision";
 import { startTurn } from "../../agent-work/host/lifecycle/lifecycle";
 import { fireDueRoutines } from "../../agent-work/routines/scheduler";
 import { ensureThreadFollow } from "../../agent-work/subscriptions/automatic";
@@ -90,6 +91,10 @@ test("a followed thread can receive replies without another approval", async () 
   const root = await x.post({ userId: "alice" }, "Check tasks");
   await x.run((tx) => ensureThreadFollow(tx, x.agentRef, x.channel.id, root.id, new Date()));
   await x.post({ userId: "bob" }, "How many are ready?", root.id);
+  expect(await x.claim()).toEqual([]);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
+  expect((await decision!.complete(0)).result).toBe("admitted");
   const { caller, turn, posts } = await start(x, new Date(Date.now() + 90_000));
   const reply = (explicit: boolean) => {
     const input = { requestId: crypto.randomUUID(), body: "Twelve" };

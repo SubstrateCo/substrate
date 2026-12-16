@@ -5,7 +5,6 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useState } from "react";
 
 import { workspaceSlug } from "./workspace-slug";
-import { requestBillingSetup } from "@/components/billing/billing-setup";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
@@ -27,8 +26,6 @@ export function CreateOrganizationForm({ destination = "/messages" }: { destinat
       if (!create.isPending)
         create.mutate(createOrganizationFormSchema.parse(value), {
           onSuccess: (created) => {
-            // The creator owns it: the workspace opens billing setup once when it loads.
-            requestBillingSetup(sessionStorage, created.id);
             activate.mutate(created.id);
           },
         });

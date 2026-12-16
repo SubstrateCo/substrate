@@ -1,3 +1,4 @@
+import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -11,10 +12,12 @@ import { messageEntityReferences } from "../../../context/schema";
 import { deliverMessageToExternal } from "../../../external-assistants/inbox/delivery";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import { hintPresence } from "../../presence/presence";
+import type { AgentRef } from "../../queue/sessions";
 import { respondToRequestInTransaction } from "../../requests/decisions";
 import { answerableBy, ownedRequests } from "../../requests/request-views";
 import { agentRequests } from "../../requests/requests.schema";
 import { conversationPairKey, visibleConversationPairs } from "../../subscriptions/access";
+import { ensureThreadFollowEffect } from "../../subscriptions/automatic";
 import {
   admitSubscriptionMatchesEffect,
   candidates,
@@ -257,7 +260,7 @@ type ConversationRoute =
       kind: "direct";
       actors: ReadonlySet<string>;
       continuation?: boolean;
-      peerMentions?: ReadonlySet<string>;
+      invited?: AgentRef[];
     };
 
 export const admitConversationMessages = Effect.fn("admitConversationMessages")(function* (
@@ -266,8 +269,23 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
   writer: EventWriter,
   addressedAgents: ReadonlySet<string>,
   route: ConversationRoute,
+  senderOwner: string,
 ) {
   const message = messages[0]!;
+  const invited = route.kind === "direct" ? route.invited : undefined;
+  const origin = invited
+    ? yield* eventAgentHopsEffect(db, writer, message.originTurnId)
+    : undefined;
+  if (invited && origin) {
+    if (origin.agentHops > subscriptionLimits.agentHops) return [];
+    for (const agent of invited)
+      yield* ensureThreadFollowEffect(
+        db,
+        agent,
+        message.conversationId,
+        message.threadId ?? message.id,
+      );
+  }
   const peerFollows = new Set<string>();
   const matches = (yield* step(() => conversationCandidates(db, message.conversationId)))
     .filter((subscription) => {
@@ -286,12 +304,12 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
         subscription.scopeThreadId !== (message.threadId ?? message.id)
       )
         return false;
-      if (
-        route.kind === "direct" &&
-        subscription.automaticSlot !== null &&
-        route.peerMentions?.has(subscription.agentActorEntityId)
-      ) {
-        peerFollows.add(subscription.id);
+      if (subscription.automaticSlot !== null && subscription.ownerUserId !== senderOwner) {
+        // Shared-workspace subscriptions remain independent. Jev only sees local members.
+        if (subscription.organizationId !== message.authorOrganizationId)
+          return route.kind === "observe" && hearsMessage(subscription, writer, addressedAgents);
+        if (!invited) return false;
+        if (writer.kind === "agent") peerFollows.add(subscription.id);
         return true;
       }
       return hearsMessage(subscription, writer, addressedAgents);
@@ -305,7 +323,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
       })),
     }));
   if (!matches.length) return [];
-  const hops = yield* eventAgentHopsEffect(db, writer, message.originTurnId);
+  const hops = origin ?? (yield* eventAgentHopsEffect(db, writer, message.originTurnId));
   const groups = new Map<string, typeof matches>();
   for (const match of matches) {
     const organizationId = match.subscription.organizationId;
@@ -321,7 +339,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
         peerFollows,
         directActors: route.kind === "direct" ? route.actors : undefined,
         newRequest: writer.kind === "human" && route.kind === "direct" && !route.continuation,
-        renewAutomatic: writer.kind === "human",
+        renewAutomatic: writer.kind === "human" && !invited,
       })),
     );
   if (hints.length && route.kind === "direct" && route.continuation)
@@ -374,7 +392,8 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   const address = checkAddress ? yield* threadAddressEffect(db, trigger, true) : undefined;
   const ambient =
     address?.kind === "ambient" ||
-    (!!message.replyToMessageId &&
+    (address?.kind !== "decide" &&
+      !!message.replyToMessageId &&
       !reply &&
       !mentionedAgents(message.body).size &&
       (conversationKind === "channel" || conversationKind === "group"));
@@ -382,12 +401,13 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     trigger.implicitActorId = address.agents[0]!.actorId;
     trigger.inferred = address.inferred;
     trigger.continuation = address.continuation;
-  } else if (address?.kind !== "human-only" && address?.kind !== "ambient")
+  } else if (address?.kind !== "human-only" && address?.kind !== "ambient") {
     trigger.addressing = address?.kind;
+    if (address?.kind === "decide") trigger.resolvedPeer = address.origin;
+  }
   const {
     hints,
     suppressFollows: addressed,
-    peerMentions,
     pendingAddress,
   } = yield* admitEffect(
     db,
@@ -451,8 +471,9 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
         writer,
         addressed,
         directActors.size
-          ? { kind: "direct", actors: directActors, peerMentions }
+          ? { kind: "direct", actors: directActors }
           : { kind: ambient ? "ambient" : "observe" },
+        scope.userId,
       )),
     );
   }

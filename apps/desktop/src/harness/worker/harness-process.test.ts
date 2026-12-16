@@ -248,11 +248,12 @@ test("a failed workspace call gives the worker its cause for the diagnostic log"
   });
 });
 
-test("worker keeps OS login identity and proxy without inheriting provider credentials", () => {
-  const keys = ["USER", "LOGNAME", "HTTPS_PROXY", "ANTHROPIC_API_KEY"] as const;
+test("worker keeps OS platform, login identity and proxy without inheriting provider credentials", () => {
+  const keys = ["OS", "USER", "LOGNAME", "HTTPS_PROXY", "ANTHROPIC_API_KEY"] as const;
   const previous = keys.map((key) => [key, process.env[key]] as const);
   const child = new FakeChild();
   let environment: ForkOptions["env"];
+  process.env.OS = "Windows_NT";
   process.env.USER = "mac-user";
   process.env.LOGNAME = "mac-login";
   process.env.HTTPS_PROXY = "http://proxy.example:8080";
@@ -273,6 +274,7 @@ test("worker keeps OS login identity and proxy without inheriting provider crede
     );
     child.answer("initialize");
     expect(environment).toMatchObject({
+      OS: "Windows_NT",
       USER: "mac-user",
       LOGNAME: "mac-login",
       HTTPS_PROXY: "http://proxy.example:8080",

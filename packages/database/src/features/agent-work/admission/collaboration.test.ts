@@ -206,15 +206,17 @@ test("parallel peer results do not supersede each other while JEV is deciding", 
   expect((await x.turnRow(x.turnId)).collaborationDeliveries).toBe(4);
 });
 
-test("JEV cannot wake a removed teammate or a foreign agent, or route back to the sender", async () => {
+test("Jev excludes the sender and rechecks membership across owners", async () => {
   const x = await exchange();
   const stranger = await ownedAgent(f, "bob", "Other owner");
   await x.bob.addAgent(x.channel.id, stranger.agentId);
   await x.send(x.peer.actorId, x.peerId, "Other owner, review this?");
   const decision = await claimThreadReply(f.db);
-  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
-  await x.alice.removeAgent(x.channel.id, x.agent.actorId);
-  await decision!.complete(0);
+  expect(decision?.candidateIds.sort()).toEqual([x.agent.actorId, stranger.actorId].sort());
+  await x.bob.removeAgent(x.channel.id, stranger.actorId);
+  expect((await decision!.complete(decision!.packet!.agents.indexOf("Other owner"))).result).toBe(
+    "quiet",
+  );
   expect((await x.items()).filter((item) => item.source === "agent_message")).toHaveLength(1);
 });
 
@@ -310,12 +312,40 @@ async function followedPeer() {
       x.root.id,
     ),
   );
-  const ask = () =>
-    x.send(x.agent.actorId, x.turnId, `@[agent:${chief.actorId}] Review these findings`);
+  const ask = async () => {
+    const message = await x.send(
+      x.agent.actorId,
+      x.turnId,
+      `@[agent:${chief.actorId}] Review these findings`,
+    );
+    expect(await x.claim({}, undefined, device)).toEqual([]);
+    const decision = await claimThreadReply(f.db);
+    expect(decision?.candidateIds).toEqual([chief.actorId]);
+    expect(decision?.packet?.reply).toBe("@agent_0 Review these findings");
+    await decision!.complete(0);
+    return message;
+  };
   return { ...x, chief, device, follow, ask };
 }
 
-test("a peer can clarify a received request without a new mention, using the reverse follow", async () => {
+test("Jev can invite another owner's agent without a mention, previous exchange or follow", async () => {
+  const x = await fixture();
+  const chief = await ownedAgent(f, "bob", "Security");
+  await x.bob.addAgent(x.channel.id, chief.agentId);
+  const message = await x.send(x.agent.actorId, x.turnId, "We need a security review.");
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([chief.actorId]);
+  await decision!.complete(0);
+  const [claim] = await x.claim({}, undefined, { ...chief.identity, deviceId: chief.device.id });
+  expect(await x.itemRow(claim!.items[0]!.id)).toMatchObject({
+    source: "subscription_event",
+    ownerUserId: "bob",
+    agentHops: 1,
+    sourceRef: { messageIds: [message.id] },
+  });
+});
+
+test("a peer can clarify a received request without a new mention", async () => {
   const x = await followedPeer();
   await x.ask();
   await x.finish(x.turnId);
@@ -324,8 +354,13 @@ test("a peer can clarify a received request without a new mention, using the rev
   await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
   const reply = await x.send(x.chief.actorId, id, "Which environment?", x.root.id, x.device);
   const decision = await claimThreadReply(f.db);
-  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
-  await decision!.complete(0, new Date(), undefined, true);
+  expect(decision?.candidateIds).toContain(x.agent.actorId);
+  await decision!.complete(
+    decision!.candidateIds.indexOf(x.agent.actorId),
+    new Date(),
+    undefined,
+    true,
+  );
   const [callback] = await x.claim();
   expect(await x.itemRow(callback!.items[0]!.id)).toMatchObject({
     agentHops: 2,
@@ -335,7 +370,7 @@ test("a peer can clarify a received request without a new mention, using the rev
   });
 });
 
-test("an established peer exchange cannot authorize new unmentioned work across owners", async () => {
+test("Jev can select a new request across owners", async () => {
   const x = await followedPeer();
   await x.ask();
   await x.finish(x.turnId);
@@ -344,8 +379,10 @@ test("an established peer exchange cannot authorize new unmentioned work across 
   await x.run((tx) => startTurn(tx, x.device, id, { attempt: 1, droppedItemIds: [] }));
   await x.send(x.chief.actorId, id, "Start a different project.", x.root.id, x.device);
   const decision = await claimThreadReply(f.db);
-  expect((await decision!.complete(0)).result).toBe("quiet");
-  expect(await x.claim()).toEqual([]);
+  expect((await decision!.complete(decision!.candidateIds.indexOf(x.agent.actorId))).result).toBe(
+    "admitted",
+  );
+  expect(await x.claim()).toHaveLength(1);
 });
 
 test("a cross-owner mention and callback use each recipient's own thread follow and budget", async () => {
@@ -376,6 +413,7 @@ test("a cross-owner mention and callback use each recipient's own thread follow 
   );
   expect(result).toHaveProperty("output");
   await x.finish(id, x.device);
+  await (await claimThreadReply(f.db))!.complete(0);
   const [answer] = await f.db
     .select()
     .from(messagingMessages)
@@ -405,6 +443,7 @@ test("an explicit callback cannot exceed the peer hop limit", async () => {
     .set({ agentHops: subscriptionLimits.agentHops })
     .where(eq(agentWorkItems.turnId, id));
   await x.send(x.chief.actorId, id, `@[agent:${x.agent.actorId}] Again`, x.root.id, x.device);
+  await (await claimThreadReply(f.db))!.complete(0);
   expect(await x.claim()).toEqual([]);
   // Passing the request to another agent of Bob's must not reset the chain.
   const editor = await ownedAgent(f, "bob", "Second reviewer");
@@ -420,6 +459,7 @@ test("an explicit callback cannot exceed the peer hop limit", async () => {
     x.root.id,
     device,
   );
+  await (await claimThreadReply(f.db))!.complete(0);
   expect(await x.claim()).toEqual([]);
 });
 
@@ -433,16 +473,18 @@ test("a queued peer follow cannot start after proactive assistance is revoked", 
   expect(await x.claim({}, undefined, x.device)).toEqual([]);
 });
 
-test("a peer mention needs proactive permission, while its subscription still hears agent posts", async () => {
+test("a peer follow cannot bypass a negative decision or disabled proactive assistance", async () => {
   const x = await followedPeer();
   await x.send(x.agent.actorId, undefined, `@[agent:${x.chief.actorId}] Missing turn`);
-  const quoted = await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
-  const plain = await x.send(x.agent.actorId, x.turnId, "Chief, review this");
+  await x.send(x.agent.actorId, x.turnId, `> @[agent:${x.chief.actorId}] Quoted`);
+  await x.send(x.agent.actorId, x.turnId, "Chief, review this");
+  await (await claimThreadReply(f.db))!.complete("none");
   await f.db
     .update(userAgents)
     .set({ proactiveEnabled: false })
     .where(eq(userAgents.id, x.chief.agentId));
-  const mention = await x.ask();
+  await x.send(x.agent.actorId, x.turnId, `@[agent:${x.chief.actorId}] Review`);
+  expect(await claimThreadReply(f.db)).toBeUndefined();
   const observed = await f.db
     .select()
     .from(agentWorkItems)
@@ -452,9 +494,7 @@ test("a peer mention needs proactive permission, while its subscription still he
         eq(agentWorkItems.source, "subscription_event"),
       ),
     );
-  expect(observed).toMatchObject([
-    { sourceRef: { messageIds: [quoted.id, plain.id, mention.id] } },
-  ]);
+  expect(observed).toEqual([]);
   expect(await x.claim({}, undefined, x.device)).toEqual([]);
 });
 

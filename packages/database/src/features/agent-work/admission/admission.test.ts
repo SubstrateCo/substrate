@@ -172,6 +172,27 @@ const passive: AdmissionDecision = {
   body: null,
 };
 
+for (const [addressing, reason] of [
+  ["decide", "pending_address"],
+  ["blocked", "blocked_address"],
+] as const)
+  test(`${addressing} addressing cannot admit an owner mention, delegation or passive context`, () => {
+    for (const author of [owner, { kind: "agent" as const, actorEntityId: "a2" }])
+      expect(
+        decideAdmission({
+          type: "message",
+          trigger: sent(author, "channel"),
+          facts: {
+            ...facts,
+            addressing,
+            mentioned: true,
+            delegation: { ownerUserId: "alice", rootId: "root", senderTurnId: "sender" },
+            threadTurn: liveTurn,
+          },
+        }),
+      ).toEqual({ type: "deny", reason });
+  });
+
 test("another person's or agent's thread message joins the live interactive thread turn as passive context", () => {
   for (const author of [
     { kind: "human" as const, userId: "bob" },

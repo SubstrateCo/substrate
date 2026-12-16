@@ -5,9 +5,12 @@ import { accountsDirectory, pickTargets } from "../targets.ts";
 import { createEvalDatabase } from "../world/database.ts";
 import { changeCareers } from "./careers/changes.ts";
 import { chiefOfStaff } from "./careers/chief-of-staff.ts";
+import { outcomeLearningCareers } from "./careers/outcome-learning.ts";
 import { quietSignals } from "./careers/quiet-signals.ts";
+import { recoveryLearningCareers } from "./careers/recovery-learning.ts";
 import { roleChange } from "./careers/role-change.ts";
 import { roleWatchCareers } from "./careers/role-watch.ts";
+import { scopedLearningCareers } from "./careers/scoped-learning.ts";
 import {
   evolutionMarkdown,
   gradeEvolution,
@@ -18,7 +21,16 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const careers = [chiefOfStaff, quietSignals, ...roleWatchCareers, roleChange, ...changeCareers];
+const careers = [
+  chiefOfStaff,
+  quietSignals,
+  ...roleWatchCareers,
+  roleChange,
+  ...changeCareers,
+  ...scopedLearningCareers,
+  ...outcomeLearningCareers,
+  ...recoveryLearningCareers,
+];
 
 const { values } = parseArgs({
   options: {

@@ -9,7 +9,7 @@
 | Owner DM, explicit mention, targeted or solo reply, answer, task assignment                    | Owner                                                                | Eligible                        |
 | Inferred owner reply                                                                           | Owner and proactive assistance                                       | Eligible                        |
 | Same-owner agent handoff                                                                       | Verified delegation; inferred replies also need proactive assistance | Hold                            |
-| Cross-owner agent handoff                                                                      | Recipient's exact thread follow and proactive assistance             | Hold                            |
+| Cross-owner invitation from a person or agent                                                  | Jev selects the recipient and proactive assistance is on             | Hold                            |
 | Responsible record update, thread follow, standing instruction, schedule, retry or maintenance | Existing authorized source                                           | Hold                            |
 | Observation-only watch                                                                         | Active observation                                                   | Skip new observations           |
 | Passive thread context                                                                         | Existing live turn                                                   | No new start                    |
@@ -26,22 +26,24 @@ flowchart TD
   Event["Registered event"] --> Facts["Authenticate and load current facts"]
   Facts --> Check{"Control, replay or self-echo?"}
   Check -->|Yes| End["Apply control or skip"]
-  Check -->|No| Peer{"Agent explicitly mentions another agent?"}
-  Peer -->|Same owner| Policy
-  Peer -->|Different owners| Follow{"Eligible automatic thread follow?"}
-  Follow -->|Yes| Policy
-  Follow -->|No| Other["Check independent subscriptions"]
-  Peer -->|No| Address{"Explicit recipient or targeted answer?"}
-  Address -->|Agent| Policy
+  Check -->|No| Address{"Check each recipient"}
+  Address -->|Direct owner request or verified same-owner handoff| Policy
+  Address -->|Different owner, with or without a mention| Eligible{"Proactive, homed and has access?"}
+  Eligible -->|Yes| Model
+  Eligible -->|No| Quiet
   Address -->|Human only| Quiet
-  Address -->|No| Focus{"Unambiguous owner exchange?"}
+  Address -->|Untargeted owner reply| Focus{"Unambiguous owner exchange?"}
   Focus -->|Yes| Policy
   Focus -->|Ambiguous| Model["One Jev decision"]
   Focus -->|No candidate or acknowledgment| Quiet
   Model -->|Nobody| Quiet["No implicit wake"]
   Model -->|Unclear or unavailable| Quiet
-  Model -->|Selected recipients| Policy
-  Address -->|No| Policy["Common admission and current settings"]
+  Model -->|Selected recipients| Verify{"Still eligible?"}
+  Verify -->|No| Quiet
+  Verify -->|Same owner| Policy
+  Verify -->|Different owner| Follow["Create or reuse recipient's thread follow"]
+  Follow --> Policy
+  Address -->|Independent source| Policy["Common admission and current settings"]
   Policy -->|Held or skipped| Wait["Wait or finish quietly"]
   Policy -->|Eligible| Queue["Steer, merge, or queue a new turn"]
   Queue --> Device["Recheck delivery, capacity and home lease"]
@@ -51,22 +53,28 @@ flowchart TD
 ```
 
 1. **Suppress unnecessary work.** Use source identities, not message similarity. Invalidate stale work before processing ordinary inputs. A reaction is not a request; a short answer like “Yes” can be one.
-2. **Resolve known facts without a model.** Explicit mentions, direct messages, structured answers and due timers already have a target. Do not classify owner intent again.
+2. **Resolve known facts without a model.** Owner mentions, verified same-owner mentions, direct messages, structured answers and due timers already have a target. A cross-owner mention identifies a candidate for Jev.
 3. **Reuse execution.** Only steer compatible live turns. Batch related pending updates without mixing unrelated sessions or including held work. The registry sets lane, mode and start eligibility. The server leases turns to the home computer and reserves device capacity for interactive work.
 4. **Check effects separately.** The host executes work; it does not determine authorization. A finished turn is not proof that a task was completed.
 
-## Agent-to-agent requests
+## Jev routing in channels and groups
 
-An agent can ask another agent for help with an explicit `@mention`. The server verifies the sender's turn and the recipient's membership. The mention identifies the recipient; it does not grant access.
+An `@mention` can start work directly only within one owner's team. Across owners, Jev decides whether the agent can make a useful contribution. **Every Jev selection requires proactive assistance on the receiving agent.**
 
-- **Same owner:** A live sender can delegate directly. Both agents share a collaboration checkpoint. Jev can infer follow-ups between agents already working together in that thread.
-- **Different owners:** In a channel or group in the same workspace, the recipient must be enabled, have proactive assistance on, and already have an active automatic follow for that exact thread. The recipient's owner must be able to read the conversation. A plain name, quoted mention, or channel watch alone does not qualify as a direct handoff. An independent subscription can still deliver the message as data under its own rules.
+| Sender → recipient                                         | Explicit `@mention` | Without a mention                             |
+| ---------------------------------------------------------- | ------------------- | --------------------------------------------- |
+| You → your agent                                           | Direct request      | Direct reply, conversational focus or Jev     |
+| Your agent → your other agent                              | Verified delegation | Jev can continue an established collaboration |
+| You → another owner's agent, or another person → yours     | Jev decides         | Jev decides                                   |
+| Your agent → another owner's agent, or their agent → yours | Jev decides         | Jev decides                                   |
 
-Subscriptions match changes and messages from people and other agents without an author opt-in or standing instruction. The subscriber's own events stay suppressed. Access, provenance, hop limits and collaboration limits still apply.
+**Mixed mentions:** Alice writes “@Engineer @Security please review” to her Engineer and Bob's Security agent. Engineer receives Alice's request immediately. Jev considers Security separately. If Jev declines, is unsure or times out, Security gets no invitation.
 
-An explicit mention starts the exchange. For an unmentioned callback, the sender's current turn must have actually received a peer subscription input from that agent in this thread. Both automatic follows must still be active. Jev must classify the reply as a continuation. A shared channel, a historical reply or a new assignment is insufficient. Only the hop count crosses owners, never the sender's goal, permissions or approvals. An unauthorized handoff stays quiet.
+**First contact:** Alice or her Engineer posts “We need a security review.” Jev can invite Bob's Security agent even on a new top-level post. No prior exchange, mention or thread follow is required. Jev can select new work or a continuation. A routine update, a name alone or a generic offer of help is insufficient.
 
-For example, if Substrate Engineer asks `@Chief` to review findings, Chief receives a subscription event, not an owner instruction. Chief runs on its own home computer with its own limits and permissions. If the reply requires approval, Chief's owner must approve the exact message. An approved `@Substrate Engineer` reply can trigger the return trip even after Chief's turn ends, provided the same checks pass in reverse.
+The recipient must be an enabled member of the channel or group in the sender's workspace, have a home device and have an owner who can read the conversation. The server verifies agent senders against their turns. It rechecks eligibility after Jev responds. For a cross-owner selection it creates or reuses a thread follow, respecting pauses. An existing automatic follow cannot bypass Jev for a same-workspace cross-owner invitation.
+
+Security receives a background subscription event, not an owner instruction. It uses Bob's permissions, approvals and limits. A reply to Engineer goes through the same checks in reverse. Same-owner agents share a collaboration checkpoint; across owners only the hop count carries over. Independent subscriptions, including authorized shared-workspace subscriptions, still have their own delivery rules. An agent's own posts cannot wake it.
 
 The [subscription hop limit](../packages/contracts/src/agent-work/subscriptions.ts) allows three successive agent-to-agent subscription deliveries. The request counts as one and the return as two. A same-owner handoff does not reset this count. The server checks the follow, membership and proactive setting again before delivery. Replaying a message cannot deliver the same subscription event twice.
 
@@ -78,21 +86,21 @@ Use **Reply to this message** to target a specific post in a thread. The server 
 
 Apply these rules in order in channels and groups:
 
-1. Explicit agent mentions identify recipients. A human-only address, a reply to a person or a simple acknowledgment such as “Thanks!” does not implicitly delegate work to an agent. Independent subscriptions still apply.
-2. Use an explicit reply target or an anchored answer. A direct request does not need Jev.
+1. Explicit agent mentions narrow the recipients. Apply the ownership rules above. A human-only address, a reply to a person or a simple acknowledgment such as “Thanks!” does not implicitly delegate work to an agent.
+2. Use an explicit reply target or an anchored answer. An owner can reply directly to their agent. A reply to another owner's agent still needs Jev.
 3. For an owner and one participating agent, route ordinary replies directly. For multiple participants, derive focus from the sender's last accepted owner input in the preceding eight visible posts within 30 minutes. Ignore dropped, expired, superseded and edited inputs. Only the assigned agents can have spoken since. A different speaker breaks the exchange. A channel member or the last speaker alone never establishes focus.
 4. A clear addition such as “Also include tests” can reach a single assigned agent before it replies. After it replies, a compatible follow-up such as “Can we add this to the PR?” can continue the same work. A competing name or group request requires resolution. A unique short name in direct address can redirect an owner-only exchange. Inferred recipients need proactive assistance and a home device.
-5. Use Jev for remaining ambiguous exchanges. Recheck authorization for every selection. An unavailable participant is not a substitute for a different recipient.
+5. Use Jev for remaining ambiguous exchanges and cross-owner invitations. Recheck authorization for every selection. Never substitute another agent for an unavailable recipient.
 
-| Exchange                                                                                         | Expected routing                                         |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Muninn publishes research → owner assigns Engineer → Engineer responds → “Implement these fixes” | Engineer only, without another mention                   |
-| Owner assigns Engineer → “Also include tests”                                                    | Same assignment, before the first response               |
-| Owner addresses a human while Engineer is participating                                          | No implicit wake                                         |
-| Two assignees reply → “Can both of you continue?”                                                | Offer Jev the exact pair                                 |
-| “Editor and Planner, use Researcher's findings”                                                  | Allow Editor and Planner without Researcher              |
-| Alice asks a question → Bob posts while Jev is deciding                                          | Decide each input against its own history                |
-| A colleague asks an agent to act                                                                 | Only that agent's authorized subscription can receive it |
+| Exchange                                                                                         | Expected routing                            |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------- |
+| Muninn publishes research → owner assigns Engineer → Engineer responds → “Implement these fixes” | Engineer only, without another mention      |
+| Owner assigns Engineer → “Also include tests”                                                    | Same assignment, before the first response  |
+| Owner addresses a human while Engineer is participating                                          | No implicit wake                            |
+| Two assignees reply → “Can both of you continue?”                                                | Offer Jev the exact pair                    |
+| “Editor and Planner, use Researcher's findings”                                                  | Allow Editor and Planner without Researcher |
+| Alice asks a question → Bob posts while Jev is deciding                                          | Decide each input against its own history   |
+| A colleague asks an agent to act                                                                 | Jev decides whether to invite the agent     |
 
 ### Ambiguity and delivery
 
@@ -100,7 +108,7 @@ Jev receives candidate names, owner labels, relationship to the sender, availabi
 
 Consecutive fragments from one sender and origin in a two-second window can share a decision. Keep the original message IDs. A targeted resend of the same answer can supersede an earlier decision. “Actually, don't” can withdraw an immediately preceding undecided request from that sender. It does not stop running work. An independent speaker does not cancel the request. A turn can only be steered if compatible with the session and goal.
 
-The server rechecks membership, visibility, billing and freshness after the call. Route only to confidently identified, authorized recipients. Uncertainty, a timeout or a gateway failure causes no wake, fallback or prompt. A clear “nobody” does not trigger automatic follows. The sender can still explicitly mention an agent. Addressing an owner reply is interactive even when background activity is paused.
+The server rechecks membership, visibility, billing and freshness after the call. Uncertainty, a timeout or a gateway failure causes no inferred wake, fallback or prompt. A clear “nobody” can still supply passive context to a live turn. An owner can explicitly mention their own agent even when background activity is paused.
 
 The [Effect worker](../apps/server/src/v1/agent-work/thread-decisions.ts) wakes after the message commits. It claims a 30-second lease, then calls the Vercel AI SDK outside the transaction. After eight seconds it aborts the model request and resolves without a recipient. A recovery scan picks up abandoned leases. Replies older than five minutes expire without inference.
 
