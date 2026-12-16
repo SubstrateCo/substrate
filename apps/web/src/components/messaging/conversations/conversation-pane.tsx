@@ -301,24 +301,25 @@ export function ConversationPane({
   const composer = (
     <>
       {!subject && canJoin(conversation) && (
-        <InlineNotice
-          icon={Hash}
-          className="mx-3 mb-1 w-auto"
-          error={
-            join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
-          }
-          action={
-            <PendingButton
-              size="sm"
-              pending={join.isPending}
-              onClick={() => join.mutate(conversation.id)}
-            >
-              Join channel
-            </PendingButton>
-          }
-        >
-          You’re not in this channel. Join it, or post a message, to add it to your sidebar.
-        </InlineNotice>
+        <div className="mx-3 mb-1">
+          <InlineNotice
+            icon={Hash}
+            error={
+              join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
+            }
+            action={
+              <PendingButton
+                size="sm"
+                pending={join.isPending}
+                onClick={() => join.mutate(conversation.id)}
+              >
+                Join channel
+              </PendingButton>
+            }
+          >
+            You’re not in this channel. Join it, or post a message, to add it to your sidebar.
+          </InlineNotice>
+        </div>
       )}
       {conversation.canPost ? (
         <Composer

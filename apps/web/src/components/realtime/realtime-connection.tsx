@@ -262,9 +262,11 @@ function RealtimeStatusNotice({
     <div
       className={`${container ? "absolute" : "fixed"} pointer-events-none inset-x-page-outlet bottom-safe-3 z-50 flex justify-center`}
     >
-      <Alert role="status" className="pointer-events-auto w-max max-w-full min-w-0">
-        <AlertDescription className="min-w-0 wrap-anywhere">{message}</AlertDescription>
-      </Alert>
+      <div className="pointer-events-auto w-max max-w-full min-w-0">
+        <Alert role="status">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
+      </div>
     </div>
   );
   if (!container) return notification;

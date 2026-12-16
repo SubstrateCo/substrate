@@ -14,7 +14,7 @@ export function FormMessage({
   return (
     <Alert variant="destructive" presentation="inline" role="alert">
       <CircleAlert className="text-destructive" />
-      <AlertDescription className="min-w-0 wrap-break-word">{content}</AlertDescription>
+      <AlertDescription>{content}</AlertDescription>
     </Alert>
   );
 }
