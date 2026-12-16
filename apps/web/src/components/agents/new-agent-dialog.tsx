@@ -64,9 +64,9 @@ export function NewAgentDialog({
         </DialogHeader>
         <form {...wizard.formProps}>
           <DialogBody className="max-md:has-[textarea:focus]:flex max-md:has-[textarea:focus]:flex-col">
-            <DialogDescription className="max-md:group-has-[textarea:focus]/agent-creator:sr-only">
-              {wizard.description}
-            </DialogDescription>
+            <div className="max-md:group-has-[textarea:focus]/agent-creator:sr-only">
+              <DialogDescription>{wizard.description}</DialogDescription>
+            </div>
             <div className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
               {wizard.stepList}
             </div>

@@ -139,18 +139,15 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   );
 }
 
-function DialogDescription({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
+function DialogDescription(
+  props: Omit<React.ComponentProps<typeof DialogPrimitive.Description>, "className" | "style">,
+) {
   return (
     <DialogPrimitive.Description
-      data-slot="dialog-description"
-      className={cn(
-        "text-sm wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
-        className,
-      )}
       {...props}
+      data-slot="dialog-description"
+      className="text-sm wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground"
+      style={undefined}
     />
   );
 }
