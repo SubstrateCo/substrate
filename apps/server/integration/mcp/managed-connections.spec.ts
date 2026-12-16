@@ -9,6 +9,22 @@ import {
 } from "./managed-support";
 import { expect } from "@playwright/test";
 
+test("only the owner can attach a workspace connection to a paused Marketplace agent", async ({
+  actors,
+  workspace,
+}) => {
+  const [admin, member] = await workspace(actors.owner, actors.member);
+  const shared = await createConnection(admin.request, { tier: "workspace" });
+  const agentId = await agent(member.request, crypto.randomUUID(), false);
+  const assignment = { agentId, enabled: true };
+  expect((await mutation(admin.request, shared.id, "assign", assignment)).status()).toBe(404);
+  const attached = await mutation(member.request, shared.id, "assign", assignment);
+  expect(attached.ok(), await attached.text()).toBe(true);
+  expect(
+    (await connections(member.request)).connections.find((row) => row.id === shared.id)?.agentIds,
+  ).toContain(agentId);
+});
+
 test("managed catalogs isolate personal owners and organizations without revealing service credentials", async ({
   actors,
   workspace,

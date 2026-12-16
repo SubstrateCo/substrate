@@ -285,6 +285,7 @@ export const managedMcp = {
         .where(and(connectionKey(input), eq(managedMcpConnections.revision, connection.revision)))
         .returning({ id: managedMcpConnections.id });
       if (!same) throw new ConflictError("Connection changed. Review its tools before assigning.");
+      // Marketplace configures paused agents. Dispatch still requires a live turn.
       const [agent] = await tx
         .select({ id: userAgents.id })
         .from(userAgents)
@@ -301,7 +302,6 @@ export const managedMcp = {
             eq(userAgents.id, input.agentId),
             eq(userAgents.userId, input.userId),
             eq(userAgents.organizationId, input.organizationId),
-            eq(userAgents.enabled, true),
             isNull(userAgents.deletedAt),
           ),
         );

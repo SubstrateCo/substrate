@@ -52,7 +52,7 @@ export async function mutation(
   return request.post(`${managementPath}/${connectionId}/${action}`, { headers, data });
 }
 
-export async function agent(request: APIRequestContext, installationId: string) {
+export async function agent(request: APIRequestContext, installationId: string, enabled = true) {
   await registerDevice(request, installationId);
   const response = await request.post("/api/v1/agents/actors/save", {
     headers: { ...headers, "x-substrate-installation": installationId },
@@ -60,7 +60,7 @@ export async function agent(request: APIRequestContext, installationId: string) 
       name: `Gateway ${crypto.randomUUID()}`,
       instructions: "Read the approved record.",
       harness: "opencode",
-      enabled: true,
+      enabled,
     },
   });
   expect(response.ok(), await response.text()).toBe(true);
