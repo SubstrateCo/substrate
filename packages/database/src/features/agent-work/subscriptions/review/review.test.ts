@@ -1,6 +1,7 @@
 import {
   agentSubscriptions,
   agentWorkItems,
+  agentTurns,
   desktopDevices,
   member,
   userAgents,
@@ -9,7 +10,7 @@ import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { createMessagingService } from "../../../messaging/service";
-import { startTurn } from "../../host/lifecycle/lifecycle";
+import { finishHeldTurn, startTurn } from "../../host/lifecycle/lifecycle";
 import { fireDueReviews, isoWeek } from "./review";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -190,4 +191,100 @@ test("a review period is the ISO week in UTC", () => {
   expect(isoWeek(new Date("2026-12-06T23:59:59Z"))).toBe("2026-W49");
   expect(isoWeek(new Date("2027-01-01T00:00:00Z"))).toBe("2026-W53");
   expect(isoWeek(new Date("2027-01-04T00:00:00Z"))).toBe("2027-W01");
+});
+
+test("failed weekly reviews retry in the same week without consuming their evidence window", async () => {
+  const x = await reviewed();
+  const now = new Date();
+  await x.heard(now);
+  expect(await x.fire(now)).toBe(1);
+  const [first] = await x.claim({}, new Date(now.getTime() + 1000));
+  await x.run((tx) =>
+    startTurn(
+      tx,
+      x.identity,
+      first!.turn.id,
+      { attempt: 1, droppedItemIds: [] },
+      new Date(now.getTime() + 1000),
+    ),
+  );
+  await x.run((tx) =>
+    finishHeldTurn(
+      tx,
+      x.identity,
+      first!.turn.id,
+      {
+        attempt: 1,
+        status: "failed",
+        outcome: null,
+        error: "Unavailable",
+        attentionReason: null,
+        interruption: null,
+        consumedItemIds: [],
+        stillQueuedItemIds: [],
+        usage: null,
+      },
+      new Date(now.getTime() + 2000),
+    ),
+  );
+  expect(await x.fire(new Date(now.getTime() + 10 * 60_000))).toBe(0);
+  const retryAt = new Date(now.getTime() + 31 * 60_000);
+  expect(await x.fire(retryAt)).toBe(1);
+  const [retry] = await x.claim({}, retryAt);
+  const before = first!.items[0]!.sourceRef;
+  const after = retry!.items[0]!.sourceRef;
+  expect(after.source === "subscription_review" && after.review?.since).toBe(
+    before.source === "subscription_review" ? before.review?.since : undefined,
+  );
+  expect(retry!.items[0]!.id).not.toBe(first!.items[0]!.id);
+});
+
+test("successful weekly review boundaries survive a long pause and failed later attempts", async () => {
+  const x = await reviewed();
+  const now = new Date();
+  await x.heard(now);
+  await x.fire(now);
+  const [first] = await x.claim({}, new Date(now.getTime() + 1000));
+  await x.run((tx) =>
+    startTurn(
+      tx,
+      x.identity,
+      first!.turn.id,
+      { attempt: 1, droppedItemIds: [] },
+      new Date(now.getTime() + 1000),
+    ),
+  );
+  await x.run((tx) =>
+    finishHeldTurn(
+      tx,
+      x.identity,
+      first!.turn.id,
+      {
+        attempt: 1,
+        status: "completed",
+        outcome: "replied",
+        error: null,
+        attentionReason: null,
+        interruption: null,
+        consumedItemIds: [],
+        stillQueuedItemIds: [],
+        usage: null,
+      },
+      new Date(now.getTime() + 2000),
+    ),
+  );
+  await x.heard(new Date(now.getTime() + day));
+  // The unreviewed event is now older than the former rolling seven-day window.
+  const resumed = new Date(now.getTime() + 12 * day);
+  expect(await x.fire(resumed)).toBe(1);
+  const [next] = await x.claim({}, resumed);
+  const ref = next!.items[0]!.sourceRef;
+  expect(ref.source === "subscription_review" && ref.review).toMatchObject({
+    since: now.toISOString(),
+    previousTurnId: first!.turn.id,
+  });
+  expect(next!.items[0]!.body).toContain("event counts are lifetime totals");
+  expect(
+    (await f.db.select().from(agentTurns).where(eq(agentTurns.id, first!.turn.id)))[0]!.status,
+  ).toBe("completed");
 });

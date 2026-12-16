@@ -106,6 +106,31 @@ export const companyWrite = z.discriminatedUnion("action", [
 ]);
 export type CompanyWrite = z.output<typeof companyWrite>;
 
+/** A bounded, source-backed replacement of the company's agent-maintained summary section. */
+export const companyKnowledge = z.strictObject({
+  expectedSummary: z.string().max(20000),
+  sources: z
+    .array(
+      z.strictObject({
+        interactionId: z.uuid(),
+        expectedSummary: z.string().min(1).max(10000),
+      }),
+    )
+    .min(1)
+    .max(20),
+  findings: z
+    .array(
+      z.strictObject({
+        text: z.string().trim().min(1).max(500),
+        status: z.enum(["current", "open", "resolved", "superseded"]),
+        sourceInteractionIds: z.array(z.uuid()).min(1).max(20),
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+export type CompanyKnowledge = z.output<typeof companyKnowledge>;
+
 /** A record created from a message keeps the message as its source. */
 export const messageRecordSource = workspaceInput.extend({
   messageId: z.uuid(),

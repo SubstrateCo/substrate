@@ -39,7 +39,13 @@ test("a subscription review runs once per period in the owner's DM with current 
   expect(turn!.items).toEqual([
     expect.objectContaining({
       source: "subscription_review",
-      sourceRef: { source: "subscription_review", reason: "weekly", period: review.period },
+      sourceRef: expect.objectContaining({
+        source: "subscription_review",
+        reason: "weekly",
+        period: review.period,
+        subscriptions: [subscription.id],
+        review: expect.objectContaining({ previousTurnId: null, messageIds: [], more: false }),
+      }),
       body: expect.stringContaining("events matched 2"),
       lane: "background",
     }),

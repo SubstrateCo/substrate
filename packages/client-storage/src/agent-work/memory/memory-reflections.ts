@@ -10,6 +10,9 @@ export function memoryReflectionRepository(run: RunTransaction) {
   const key = (organizationId: string, userAgentId: string) =>
     JSON.stringify([organizationId, userAgentId]);
   return {
+    invalidate: (organizationId: string, userAgentId: string) => {
+      known.delete(key(organizationId, userAgentId));
+    },
     get: async (organizationId: string, userAgentId: string) => {
       const entry = key(organizationId, userAgentId);
       if (known.has(entry)) return known.get(entry);

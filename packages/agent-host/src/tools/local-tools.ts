@@ -81,10 +81,21 @@ export function createLocalTools(
           context.now(),
         ),
       );
-      const entries =
-        excludePrivateMemory(live.session) || (restrictedMemory && !live.ownerRecovery)
-          ? stored.filter((entry) => !entry.originPrivate)
-          : stored;
+      const reviewed = live.items?.flatMap(({ sourceRef }) =>
+        sourceRef.source === "subscription_review" ? (sourceRef.subscriptions ?? []) : [],
+      );
+      const reviewing = live.items?.some(
+        ({ sourceRef }) => sourceRef.source === "subscription_review",
+      );
+      let entries = stored;
+      if (reviewing)
+        entries = stored.filter(
+          (entry) =>
+            (entry.scope.kind === "profile" && !entry.originPrivate) ||
+            (entry.scope.kind === "subscription" && reviewed?.includes(entry.scope.id)),
+        );
+      else if (excludePrivateMemory(live.session) || (restrictedMemory && !live.ownerRecovery))
+        entries = stored.filter((entry) => !entry.originPrivate);
       liveTurn(request);
       if (request.tool === "search_memory")
         return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
@@ -93,6 +104,10 @@ export function createLocalTools(
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
       const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
         operations.map((operation) => {
+          if (operation.op === "consolidate") {
+            if (!keeper) throw new Error("Only memory reviews can consolidate profile rules.");
+            return operation;
+          }
           const scope =
             operation.op === "add"
               ? operation.scope
@@ -135,6 +150,9 @@ export function createLocalTools(
               (scope?.kind === "subscription" &&
                 sourceRef.source === "subscription_event" &&
                 sourceRef.subscriptionId === scope.id) ||
+              (scope?.kind === "subscription" &&
+                sourceRef.source === "subscription_review" &&
+                sourceRef.subscriptions?.includes(scope.id)) ||
               (scope?.kind === "routine" &&
                 sourceRef.source === "routine" &&
                 sourceRef.routineId === scope.id),
@@ -154,6 +172,13 @@ export function createLocalTools(
             origin,
             context.now(),
             live.reflection?.entries,
+            live.reflection
+              ? {
+                  turnId: live.turnId,
+                  attempt: live.attempt,
+                  through: live.reflection.through,
+                }
+              : undefined,
           ),
         ).pipe(
           Effect.tap(() =>

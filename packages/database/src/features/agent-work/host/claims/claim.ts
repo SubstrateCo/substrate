@@ -38,6 +38,7 @@ import { hostTurns } from "../views";
 import { availableSlots } from "./execution-slots";
 import { and, eq, exists, inArray, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { isDeepStrictEqual } from "node:util";
 
 export function backgroundSlot(slot: number, limit: number | null) {
   return limit === null || slot < (limit >= 3 ? limit - 1 : limit);
@@ -423,7 +424,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     const first = batch[0]!.sourceRef;
     if (first.source === "subscription_review" && first.reason === "weekly") {
       const review = batch[0]!;
-      const body = yield* currentWeeklyBodyEffect(
+      const snapshot = yield* currentWeeklyBodyEffect(
         db,
         group.session,
         group.session.originConversationId,
@@ -431,13 +432,13 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         review.createdAt,
         now,
       );
-      if (body === null) {
+      if (snapshot === null) {
         yield* setItemStatusEffect(db, [review.id], "drop", { reason: "review_no_longer_due" });
         continue;
       }
-      if (body !== review.body)
+      if (snapshot.body !== review.body || !isDeepStrictEqual(snapshot.sourceRef, review.sourceRef))
         yield* step(() =>
-          db.update(agentWorkItems).set({ body }).where(eq(agentWorkItems.id, review.id)),
+          db.update(agentWorkItems).set(snapshot).where(eq(agentWorkItems.id, review.id)),
         );
     }
     for (const executionSlot of agentSlots) {
