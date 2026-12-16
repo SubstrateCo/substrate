@@ -123,16 +123,22 @@ function TableHead({
   );
 }
 
-function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+function TableCell({
+  pinnedEnd,
+  ...props
+}: Omit<React.ComponentProps<"td">, "className" | "style"> & {
+  pinnedEnd?: boolean;
+}) {
   return (
     <td
+      {...props}
       data-slot="table-cell"
       className={cn(
         "px-3 py-2 align-middle whitespace-nowrap has-[[role=checkbox]]:pr-0 data-controls:py-1",
         tableColumnClasses,
-        className,
+        pinnedEnd && "sticky end-0 z-10 border-s bg-background",
       )}
-      {...props}
+      style={undefined}
     />
   );
 }

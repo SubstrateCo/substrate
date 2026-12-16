@@ -57,13 +57,6 @@ function columnData(
   };
 }
 
-function cellData(column: Parameters<typeof columnData>[0]) {
-  return {
-    ...columnData(column),
-    className: cn(column.getIsPinned() === "end" && "sticky end-0 z-10 border-s bg-background"),
-  };
-}
-
 export type AppTablePagination =
   | { mode: "client"; pageSize?: number }
   /** `data` is one page that the server returned. */
@@ -381,7 +374,11 @@ const AppTableRow = memo(
           ...row.getCenterVisibleCells(),
           ...row.getEndVisibleCells(),
         ].map((cell) => (
-          <TableCell key={cell.id} {...cellData(cell.column)}>
+          <TableCell
+            key={cell.id}
+            {...columnData(cell.column)}
+            pinnedEnd={cell.column.getIsPinned() === "end"}
+          >
             <table.AppCell cell={cell}>{(boundCell) => <boundCell.FlexRender />}</table.AppCell>
           </TableCell>
         ))}
@@ -508,7 +505,12 @@ function SkeletonRows<TData extends RowData>({ table }: { table: AppTableInstanc
         ...table.getCenterVisibleLeafColumns(),
         ...table.getEndVisibleLeafColumns(),
       ].map((column) => (
-        <TableCell key={column.id} {...cellData(column)} data-controls={undefined}>
+        <TableCell
+          key={column.id}
+          {...columnData(column)}
+          pinnedEnd={column.getIsPinned() === "end"}
+          data-controls={undefined}
+        >
           {column.id !== rowActionsColumn && <SkeletonText width="70%" />}
         </TableCell>
       ))}
