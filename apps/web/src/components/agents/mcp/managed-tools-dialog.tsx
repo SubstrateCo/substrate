@@ -74,7 +74,7 @@ export function ManagedToolsDialog({
     return (
       <ConfirmDialog
         title="Expand access for all attached agents?"
-        description={`New tools on ${connection.name}: ${added.join(", ")}.`}
+        description={`${added.length} new ${added.length === 1 ? "tool" : "tools"} on ${connection.name}`}
         confirmLabel="Allow tools"
         pending={pending}
         error={
@@ -82,7 +82,13 @@ export function ManagedToolsDialog({
         }
         onClose={() => setConfirm(false)}
         onConfirm={() => save(true)}
-      />
+      >
+        <ul className="grid min-w-0 gap-2 wrap-anywhere">
+          {added.map((tool) => (
+            <li key={tool}>{tool}</li>
+          ))}
+        </ul>
+      </ConfirmDialog>
     );
 
   return (
@@ -147,27 +153,44 @@ export function ManagedToolsDialog({
       {tools.length > 0 && visible.length === 0 && (
         <p className="text-sm text-muted-foreground">No tools match these filters.</p>
       )}
-      {visible.map((tool, index) => (
-        <Field key={tool} orientation="horizontal">
-          <Checkbox
-            id={`${id}-${index}`}
-            checked={selected.includes(tool)}
-            disabled={
-              !connection.canManage ||
-              (selected.length >= maxManagedTools && !selected.includes(tool))
-            }
-            onCheckedChange={(checked) =>
-              setSelected((current) =>
-                checked === true ? [...current, tool] : current.filter((name) => name !== tool),
-              )
-            }
-          />
-          <FieldContent>
-            <FieldLabel htmlFor={`${id}-${index}`}>{tool}</FieldLabel>
-            {descriptions[tool] && <FieldDescription>{descriptions[tool]}</FieldDescription>}
-          </FieldContent>
-        </Field>
-      ))}
+      {visible.length > 0 && (
+        <ul
+          aria-label="Read tools"
+          className="grid max-h-96 min-w-0 gap-4 overflow-y-auto overscroll-contain p-1 [@media(max-height:760px)]:max-h-48 [@media(max-height:580px)]:max-h-24"
+        >
+          {visible.map((tool, index) => (
+            <li key={tool} className="min-w-0">
+              <Field orientation="horizontal">
+                <Checkbox
+                  id={`${id}-${index}`}
+                  checked={selected.includes(tool)}
+                  disabled={
+                    !connection.canManage ||
+                    (selected.length >= maxManagedTools && !selected.includes(tool))
+                  }
+                  onCheckedChange={(checked) =>
+                    setSelected((current) =>
+                      checked === true
+                        ? [...current, tool]
+                        : current.filter((name) => name !== tool),
+                    )
+                  }
+                />
+                <FieldContent>
+                  <FieldLabel className="wrap-anywhere" htmlFor={`${id}-${index}`}>
+                    {tool}
+                  </FieldLabel>
+                  {descriptions[tool] && (
+                    <FieldDescription className="wrap-anywhere">
+                      {descriptions[tool]}
+                    </FieldDescription>
+                  )}
+                </FieldContent>
+              </Field>
+            </li>
+          ))}
+        </ul>
+      )}
       {connection.tools.some((tool) => !tools.includes(tool)) && (
         <p className="text-sm text-muted-foreground">
           Previously approved tools that are no longer available will be removed when you save.
