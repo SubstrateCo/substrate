@@ -287,7 +287,11 @@ export function MessageActionSheet({
           )}
           {groups.map((group, index) => (
             <Fragment key={group[0]!.label}>
-              {index > 0 && <Separator className="my-1" />}
+              {index > 0 && (
+                <div className="my-1 shrink-0">
+                  <Separator />
+                </div>
+              )}
               {group.map((action) => {
                 const Icon = action.icon;
                 return (

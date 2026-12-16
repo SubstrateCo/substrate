@@ -301,7 +301,9 @@ export function ReferencePickerView({
       ) : (
         resultList
       )}
-      <Separator className="max-md:hidden" />
+      <div className="shrink-0 max-md:hidden">
+        <Separator />
+      </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
         <span className="flex items-center gap-1">
           <KbdGroup>
