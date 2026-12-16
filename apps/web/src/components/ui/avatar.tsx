@@ -73,15 +73,13 @@ function AvatarGroup(props: Omit<React.ComponentProps<"span">, "className" | "st
   );
 }
 
-function AvatarGroupCount({ className, ...props }: React.ComponentProps<"span">) {
+function AvatarGroupCount(props: Omit<React.ComponentProps<"span">, "className" | "style">) {
   return (
     <span
-      data-slot="avatar-group-count"
-      className={cn(
-        "relative flex size-5 min-w-fit shrink-0 items-center justify-center px-1 text-xs font-medium text-muted-foreground tabular-nums",
-        className,
-      )}
       {...props}
+      data-slot="avatar-group-count"
+      className="relative flex size-5 min-w-fit shrink-0 items-center justify-center px-1 text-xs font-medium text-muted-foreground tabular-nums"
+      style={undefined}
     />
   );
 }
