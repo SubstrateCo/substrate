@@ -169,19 +169,21 @@ export function McpConnections({
               icon={view.icon ?? logo}
             />
           </ItemMedia>
-          <ItemContent className="basis-48 wrap-anywhere">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <ItemTitle>{connection.name}</ItemTitle>
-              {status && (
-                <Tag tone={status.tone} size="sm">
-                  {status.label}
-                </Tag>
-              )}
-            </div>
-            <ItemDescription>
-              {detail.kind} · <code className="text-xs">{detail.target}</code>
-            </ItemDescription>
-          </ItemContent>
+          <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
+            <ItemContent>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <ItemTitle>{connection.name}</ItemTitle>
+                {status && (
+                  <Tag tone={status.tone} size="sm">
+                    {status.label}
+                  </Tag>
+                )}
+              </div>
+              <ItemDescription>
+                {detail.kind} · <code className="text-xs">{detail.target}</code>
+              </ItemDescription>
+            </ItemContent>
+          </div>
           <ItemActions className="ml-auto">
             {isUsed && signInNeeded && (
               <Button

@@ -92,10 +92,12 @@ export function SkillCatalogBrowser({
               return (
                 <li key={skill.name}>
                   <Item>
-                    <ItemContent className="wrap-anywhere">
-                      <ItemTitle>{skill.name}</ItemTitle>
-                      <p className="text-sm text-muted-foreground">{skill.description}</p>
-                    </ItemContent>
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <ItemContent>
+                        <ItemTitle>{skill.name}</ItemTitle>
+                        <p className="text-sm text-muted-foreground">{skill.description}</p>
+                      </ItemContent>
+                    </div>
                     <ItemActions>
                       <PendingButton
                         size="sm"
@@ -171,13 +173,15 @@ export function SkillCatalogBrowser({
           {results.map((skill) => (
             <li key={`${skill.source}/${skill.name}`}>
               <Item>
-                <ItemContent className="wrap-anywhere">
-                  <ItemTitle>{skill.name}</ItemTitle>
-                  <ItemDescription>{skill.source}</ItemDescription>
-                  <p className="text-xs text-muted-foreground">
-                    {skill.installs.toLocaleString()} installs
-                  </p>
-                </ItemContent>
+                <div className="min-w-0 flex-1 wrap-anywhere">
+                  <ItemContent>
+                    <ItemTitle>{skill.name}</ItemTitle>
+                    <ItemDescription>{skill.source}</ItemDescription>
+                    <p className="text-xs text-muted-foreground">
+                      {skill.installs.toLocaleString()} installs
+                    </p>
+                  </ItemContent>
+                </div>
                 <ItemActions>
                   <Button variant="outline" size="sm" onClick={() => onSelect(skill)}>
                     View <ArrowRight />

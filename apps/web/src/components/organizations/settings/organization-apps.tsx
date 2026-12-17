@@ -188,17 +188,19 @@ export function OrganizationApps({
                             <Icon className="size-5" aria-hidden />
                           </div>
                         </ItemMedia>
-                        <ItemContent className="basis-48">
-                          <ItemTitle>
-                            {optional && canManage ? (
-                              <Label htmlFor={controlId}>{label}</Label>
-                            ) : (
-                              label
-                            )}
-                            {isExperimentalApp(id) && <Tag>Experimental</Tag>}
-                          </ItemTitle>
-                          <p className="text-sm text-muted-foreground">{description}</p>
-                        </ItemContent>
+                        <div className="min-w-0 flex-1 basis-48">
+                          <ItemContent>
+                            <ItemTitle>
+                              {optional && canManage ? (
+                                <Label htmlFor={controlId}>{label}</Label>
+                              ) : (
+                                label
+                              )}
+                              {isExperimentalApp(id) && <Tag>Experimental</Tag>}
+                            </ItemTitle>
+                            <p className="text-sm text-muted-foreground">{description}</p>
+                          </ItemContent>
+                        </div>
                         <ItemActions className="ml-auto">
                           {skill && <AppAgentSupportFooter app={label} skill={skill} />}
                           <div className="flex w-20 justify-end">

@@ -156,14 +156,16 @@ export function SettingsRow({
 }) {
   return (
     <Item className="min-w-0">
-      <ItemContent className="basis-56 wrap-anywhere">
-        {htmlFor ? (
-          <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
-        ) : (
-          <p className="font-medium">{label}</p>
-        )}
-        {description && <p className="text-muted-foreground">{description}</p>}
-      </ItemContent>
+      <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
+        <ItemContent>
+          {htmlFor ? (
+            <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+          ) : (
+            <p className="font-medium">{label}</p>
+          )}
+          {description && <p className="text-muted-foreground">{description}</p>}
+        </ItemContent>
+      </div>
       <ItemActions className="max-w-full min-w-0 flex-wrap">{control}</ItemActions>
       {children && <div className="grid min-w-0 basis-full gap-2">{children}</div>}
     </Item>

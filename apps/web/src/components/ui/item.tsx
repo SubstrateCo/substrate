@@ -76,15 +76,12 @@ function ItemMedia({
   );
 }
 
-function ItemContent({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+function ItemContent(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
-      data-slot="item-content"
-      className={cn(
-        "flex min-w-0 flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none",
-        className,
-      )}
       {...props}
+      data-slot="item-content"
+      className="flex min-w-0 flex-1 flex-col gap-1 group-data-[size=xs]/item:gap-0 [&+[data-slot=item-content]]:flex-none"
       style={undefined}
     />
   );
