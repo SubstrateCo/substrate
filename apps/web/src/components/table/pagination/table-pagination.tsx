@@ -60,60 +60,62 @@ export function Pager({
           />
         </div>
       )}
-      <Pagination aria-label={`${name} pagination`} className="mx-0 w-auto">
-        <PaginationContent>
-          <PaginationItem>
-            <IconAction
-              type="button"
-              size="icon"
-              label="Previous page"
-              disabled={disabled || !canPrevious}
-              onClick={() => onPageChange(pageIndex - 1)}
-            >
-              <ChevronLeft aria-hidden="true" />
-            </IconAction>
-          </PaginationItem>
-          <PaginationItem className={known ? "@min-[28rem]:hidden" : undefined}>
-            <span className="px-2 text-xs text-muted-foreground tabular-nums">
-              Page {pageIndex + 1}
-              {known && ` of ${pageCount}`}
-            </span>
-          </PaginationItem>
-          {pages.map((page, index) => (
-            <Fragment key={page}>
-              {index > 0 && page - pages[index - 1] > 1 && (
+      <div className="w-auto">
+        <Pagination aria-label={`${name} pagination`}>
+          <PaginationContent>
+            <PaginationItem>
+              <IconAction
+                type="button"
+                size="icon"
+                label="Previous page"
+                disabled={disabled || !canPrevious}
+                onClick={() => onPageChange(pageIndex - 1)}
+              >
+                <ChevronLeft aria-hidden="true" />
+              </IconAction>
+            </PaginationItem>
+            <PaginationItem className={known ? "@min-[28rem]:hidden" : undefined}>
+              <span className="px-2 text-xs text-muted-foreground tabular-nums">
+                Page {pageIndex + 1}
+                {known && ` of ${pageCount}`}
+              </span>
+            </PaginationItem>
+            {pages.map((page, index) => (
+              <Fragment key={page}>
+                {index > 0 && page - pages[index - 1] > 1 && (
+                  <PaginationItem className="hidden @min-[28rem]:block">
+                    <PaginationEllipsis />
+                  </PaginationItem>
+                )}
                 <PaginationItem className="hidden @min-[28rem]:block">
-                  <PaginationEllipsis />
+                  <Button
+                    type="button"
+                    variant={page === pageIndex ? "outline" : "ghost"}
+                    size="icon"
+                    aria-label={`Go to page ${page + 1}`}
+                    aria-current={page === pageIndex ? "page" : undefined}
+                    disabled={disabled}
+                    onClick={() => onPageChange(page)}
+                  >
+                    {page + 1}
+                  </Button>
                 </PaginationItem>
-              )}
-              <PaginationItem className="hidden @min-[28rem]:block">
-                <Button
-                  type="button"
-                  variant={page === pageIndex ? "outline" : "ghost"}
-                  size="icon"
-                  aria-label={`Go to page ${page + 1}`}
-                  aria-current={page === pageIndex ? "page" : undefined}
-                  disabled={disabled}
-                  onClick={() => onPageChange(page)}
-                >
-                  {page + 1}
-                </Button>
-              </PaginationItem>
-            </Fragment>
-          ))}
-          <PaginationItem>
-            <IconAction
-              type="button"
-              size="icon"
-              label="Next page"
-              disabled={disabled || !canNext}
-              onClick={() => onPageChange(pageIndex + 1)}
-            >
-              <ChevronRight aria-hidden="true" />
-            </IconAction>
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
+              </Fragment>
+            ))}
+            <PaginationItem>
+              <IconAction
+                type="button"
+                size="icon"
+                label="Next page"
+                disabled={disabled || !canNext}
+                onClick={() => onPageChange(pageIndex + 1)}
+              >
+                <ChevronRight aria-hidden="true" />
+              </IconAction>
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      </div>
     </div>
   );
 }

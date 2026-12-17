@@ -3,13 +3,13 @@ import * as React from "react";
 import { cn } from "cn";
 import { MoreHorizontalIcon } from "lucide-react";
 
-function Pagination({ className, ...props }: Omit<React.ComponentProps<"nav">, "style">) {
+function Pagination({ ...props }: Omit<React.ComponentProps<"nav">, "className" | "style">) {
   return (
     <nav
       aria-label="pagination"
       data-slot="pagination"
-      className={cn("mx-auto flex w-full justify-center", className)}
       {...props}
+      className={cn("mx-auto flex w-full justify-center")}
       style={undefined}
     />
   );
