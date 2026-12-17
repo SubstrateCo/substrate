@@ -1078,6 +1078,172 @@ test("the agent's MCP servers reach the adapter, and a change reopens and resume
   }
 });
 
+test("an MCP reset revokes cached credentials and reconnects only affected sessions", async () => {
+  let token = "old-grant";
+  const remote = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request) => Response.json({ authorization: request.headers.get("authorization") }),
+  });
+  const f = await host({
+    credentials: async () => ({
+      status: "ready",
+      headers: { Authorization: `Bearer ${token}` },
+      environment: {},
+    }),
+  });
+  const server = {
+    id: "remote",
+    name: "Remote",
+    transport: "http" as const,
+    url: new URL("/mcp", remote.url).href,
+    credentials: true as const,
+  };
+  const post = (route: { url: string; headers: Record<string, string> }) =>
+    fetch(route.url, { method: "POST", headers: route.headers, body: "{}" });
+  try {
+    await f.host.execute({ ...open, mcpServers: [server] });
+    const oldRoute = f.native.state.context!.mcpServers![0]!;
+    if (oldRoute.transport !== "http") throw new Error("Expected HTTP route");
+    expect(await (await post(oldRoute)).json()).toEqual({ authorization: "Bearer old-grant" });
+    await f.host.execute({ ...open, sessionId: "unrelated" });
+    await f.host.configure({ organizationId: "org-b", agents: [agent()] });
+    await f.host.execute({
+      ...open,
+      organizationId: "org-b",
+      sessionId: "other-org",
+      mcpServers: [server],
+    });
+    const otherRoute = f.native.state.context!.mcpServers![0]!;
+    if (otherRoute.transport !== "http") throw new Error("Expected HTTP route");
+    token = "new-grant";
+    await f.host.resetMcpConnection({ organizationId: "org-a", connectionId: server.id });
+    expect((await post(oldRoute)).status).toBe(404);
+    expect((await post(otherRoute)).status).toBe(200);
+    expect(closedEvents(f.events)).toEqual([["session-a", "configuration"]]);
+    await f.host.execute({ ...open, nativeSessionId: "native-new", mcpServers: [server] });
+    const newRoute = f.native.state.context!.mcpServers![0]!;
+    if (newRoute.transport !== "http") throw new Error("Expected HTTP route");
+    expect(await (await post(newRoute)).json()).toEqual({ authorization: "Bearer new-grant" });
+    expect(f.native.state.resumes.at(-1)).toBe("native-new");
+  } finally {
+    await f.host.dispose();
+    await remote.stop(true);
+  }
+});
+
+test("an MCP reset revokes remote access during a turn without interrupting its work", async () => {
+  const f = await host({
+    credentials: async () => ({ status: "ready", headers: {}, environment: {} }),
+  });
+  try {
+    await f.host.execute({
+      ...open,
+      mcpServers: [
+        {
+          id: "remote",
+          name: "Remote",
+          transport: "http",
+          url: "https://tools.example/mcp",
+          credentials: true,
+        },
+      ],
+    });
+    const route = f.native.state.context!.mcpServers![0]!;
+    if (route.transport !== "http") throw new Error("Expected HTTP route");
+    await f.host.execute(turn);
+    await f.host.resetMcpConnection({ organizationId: "org-a", connectionId: "remote" });
+    expect(
+      (await fetch(route.url, { method: "POST", headers: route.headers, body: "{}" })).status,
+    ).toBe(404);
+    expect(closedEvents(f.events)).toEqual([]);
+    expect(f.events.some((event) => event.type === "turn.completed")).toBe(false);
+    expect(f.native.state.context!.lease!.endpoint!.touch()).toBe(true);
+    const closed = nextEvent(f, (event) => event.type === "session.closed");
+    f.native.state.finish?.({ status: "completed" });
+    await closed;
+    expect(closedEvents(f.events)).toEqual([["session-a", "configuration"]]);
+    expect(f.events).toContainEqual(
+      expect.objectContaining({
+        type: "turn.completed",
+        result: { status: "completed" },
+      }),
+    );
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("an agent-scoped MCP reset leaves other agents using the same connection alone", async () => {
+  const f = await host();
+  const server = {
+    id: "remote",
+    name: "Remote",
+    transport: "http" as const,
+    url: "https://tools.example/mcp",
+  };
+  try {
+    await f.host.configure({
+      organizationId: "org-a",
+      agents: [agent(), agent({ id: "other-agent" })],
+    });
+    await f.host.execute({ ...open, mcpServers: [server] });
+    await f.host.execute({
+      ...open,
+      sessionId: "other-session",
+      agentId: "other-agent",
+      mcpServers: [server],
+    });
+    await f.host.resetMcpConnection({
+      organizationId: "org-a",
+      connectionId: server.id,
+      agentId,
+    });
+    expect(closedEvents(f.events)).toEqual([["session-a", "configuration"]]);
+    await f.host.execute({ ...turn, sessionId: "other-session" });
+    expect(f.events.at(-1)).toMatchObject({ type: "turn.started", sessionId: "other-session" });
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("an MCP reset cancels a pending connection before its late adapter can be reused", async () => {
+  const native = fakeNative();
+  const connecting = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const f = await host({
+    connect: async (...args) => {
+      connecting.resolve();
+      await release.promise;
+      return native.connect(...args);
+    },
+  });
+  try {
+    const opened = f.host
+      .execute({
+        ...open,
+        mcpServers: [
+          {
+            id: "remote",
+            name: "Remote",
+            transport: "http",
+            url: "https://tools.example/mcp",
+          },
+        ],
+      })
+      .catch((error: Error) => error);
+    await connecting.promise;
+    const reset = f.host.resetMcpConnection({ organizationId: "org-a", connectionId: "remote" });
+    release.resolve();
+    expect(await opened).toMatchObject({ code: "not-connected" });
+    await reset;
+    await rejects(f.host.execute(turn), { code: "not-connected" });
+  } finally {
+    release.resolve();
+    await f.host.dispose();
+  }
+});
+
 test("configure closes changed idle sessions at once and live ones after their turn", async () => {
   const f = await host();
   try {

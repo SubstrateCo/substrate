@@ -146,6 +146,7 @@ export function createHarnessHost<Binding = unknown>(
         },
         closeOrganization: (organizationId) =>
           runLifecycle(sessions.closeOrganization(organizationId)),
+        resetMcpConnection: (input) => runLifecycle(sessions.resetMcpConnection(input)),
         async signIn(input) {
           assertOpen();
           if (!harnessKinds.includes(input.harness))
