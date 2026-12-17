@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { TablesWorkspace } from "@/components/tables/tables-workspace";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { z } from "zod";
@@ -19,13 +20,17 @@ function TablesRoute() {
   const { tableId, rowId, viewId, search, rows } = Route.useSearch();
   return (
     <AppAvailability app="tables">
-      <TablesWorkspace
-        tableId={tableId}
-        rowId={rowId}
-        viewId={viewId}
-        query={search ?? ""}
-        rows={rows}
-      />
+      <PageLayout id="tables" aria-label="Tables application">
+        <PageContent variant="page" scroll={tableId || rowId ? "content" : "page"}>
+          <TablesWorkspace
+            tableId={tableId}
+            rowId={rowId}
+            viewId={viewId}
+            query={search ?? ""}
+            rows={rows}
+          />
+        </PageContent>
+      </PageLayout>
     </AppAvailability>
   );
 }

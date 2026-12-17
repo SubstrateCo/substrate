@@ -19,12 +19,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
-import {
-  CollectionToolbar,
-  PageContent,
-  PageLayout,
-  PageSection,
-} from "@/components/layout/page-layout";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -84,42 +79,40 @@ export function InterfacesWorkspace({
     : interfacesQueryOptions(organizationId);
   const resource = useQuery<Awaited<ReturnType<typeof options.queryFn>>>(options);
   return (
-    <PageLayout id="interfaces" aria-label="Interfaces application">
-      <PageContent variant="page">
-        {interfaceId ? (
-          <div>
-            <BackLink>
-              <Link {...interfaceLink(organizationId)}>All interfaces</Link>
-            </BackLink>
-          </div>
-        ) : (
-          <PageHeader
-            mobileSearch
-            title="Interfaces"
-            description="Explore your dashboards, forms, and custom views."
-          />
-        )}
-        <PageSection>
-          <ResourceBoundary
-            state={resourceState(resource)}
-            name={interfaceId ? "interface" : "interfaces"}
-            onRetry={() => void resource.refetch()}
-          >
-            {(data) =>
-              "interface" in data ? (
-                <InterfacePane
-                  key={`${organizationId}:${data.interface.entityId}`}
-                  organizationId={organizationId}
-                  detail={data.interface}
-                />
-              ) : (
-                <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
-              )
-            }
-          </ResourceBoundary>
-        </PageSection>
-      </PageContent>
-    </PageLayout>
+    <>
+      {interfaceId ? (
+        <div>
+          <BackLink>
+            <Link {...interfaceLink(organizationId)}>All interfaces</Link>
+          </BackLink>
+        </div>
+      ) : (
+        <PageHeader
+          mobileSearch
+          title="Interfaces"
+          description="Explore your dashboards, forms, and custom views."
+        />
+      )}
+      <PageSection>
+        <ResourceBoundary
+          state={resourceState(resource)}
+          name={interfaceId ? "interface" : "interfaces"}
+          onRetry={() => void resource.refetch()}
+        >
+          {(data) =>
+            "interface" in data ? (
+              <InterfacePane
+                key={`${organizationId}:${data.interface.entityId}`}
+                organizationId={organizationId}
+                detail={data.interface}
+              />
+            ) : (
+              <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
+            )
+          }
+        </ResourceBoundary>
+      </PageSection>
+    </>
   );
 }
 

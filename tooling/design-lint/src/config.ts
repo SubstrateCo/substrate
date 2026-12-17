@@ -210,6 +210,10 @@ export const designConfig = {
   },
   overrides: [
     {
+      files: [`${WEB}/components/{contacts,crm,files,interfaces,tables}/**`],
+      rules: { "design/route-owned-page-frame": "error" },
+    },
+    {
       files: [`${BROWSER}/**`],
       rules: {
         "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],

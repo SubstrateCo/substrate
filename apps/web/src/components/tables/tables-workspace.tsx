@@ -19,12 +19,7 @@ import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
-import {
-  CollectionToolbar,
-  PageContent,
-  PageLayout,
-  PageSection,
-} from "@/components/layout/page-layout";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/table";
 import { Button } from "@/components/ui/button";
@@ -209,29 +204,27 @@ export function TablesWorkspace({
     );
   };
   return (
-    <PageLayout id="tables" aria-label="Tables application">
-      <PageContent variant="page" scroll={listing ? "page" : "content"}>
-        {listing ? (
-          <TableList query={query} rows={rows} onCreate={openCreate} />
-        ) : (
-          <SelectedTable {...selection} />
-        )}
-        {requestId && (
-          <NameDialog
-            title="New table"
-            description="A row name or title column is never required."
-            saveLabel="Create table"
-            field={{ id: "table-name", label: "Table name", maxLength: 200, autoFocus: true }}
-            schema={tableFormSchema}
-            requireName
-            pending={create.isPending}
-            error={create.error}
-            onClose={() => setRequestId(undefined)}
-            onSave={(name) => create.mutate({ name, requestId })}
-          />
-        )}
-      </PageContent>
-    </PageLayout>
+    <>
+      {listing ? (
+        <TableList query={query} rows={rows} onCreate={openCreate} />
+      ) : (
+        <SelectedTable {...selection} />
+      )}
+      {requestId && (
+        <NameDialog
+          title="New table"
+          description="A row name or title column is never required."
+          saveLabel="Create table"
+          field={{ id: "table-name", label: "Table name", maxLength: 200, autoFocus: true }}
+          schema={tableFormSchema}
+          requireName
+          pending={create.isPending}
+          error={create.error}
+          onClose={() => setRequestId(undefined)}
+          onSave={(name) => create.mutate({ name, requestId })}
+        />
+      )}
+    </>
   );
 }
 

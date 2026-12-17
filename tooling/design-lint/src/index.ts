@@ -9,6 +9,7 @@ import { noNativeDateInput } from "./rules/no-native-date-input.ts";
 import { noNativeElement } from "./rules/no-native-element.ts";
 import { noRawErrorMessage } from "./rules/no-raw-error-message.ts";
 import { noTooltipOnToggleItem } from "./rules/no-tooltip-on-toggle-item.ts";
+import { routeOwnedPageFrame } from "./rules/route-owned-page-frame.ts";
 import { scopedDisable } from "./suppressions.ts";
 
 export default {
@@ -26,5 +27,6 @@ export default {
     "no-native-element": noNativeElement,
     "no-raw-error-message": noRawErrorMessage,
     "no-tooltip-on-toggle-item": noTooltipOnToggleItem,
+    "route-owned-page-frame": routeOwnedPageFrame,
   },
 };
