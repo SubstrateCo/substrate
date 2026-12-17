@@ -221,8 +221,6 @@ export const designConfig = {
         "design/no-layout-overrides": "error",
         "design/no-native-date-input": "error",
         "design/no-native-element": "error",
-        "design/no-raw-error-message": "warn",
-        "design/no-tooltip-on-toggle-item": "error",
         "no-alert": "error",
         "no-restricted-imports": [
           "error",
@@ -309,7 +307,6 @@ export const designConfig = {
       rules: {
         "design/no-descendant-restyle": "off",
         "design/no-native-element": "off",
-        "design/no-raw-error-message": "off",
         "shadcn/no-inline-styles": "off",
       },
     },
