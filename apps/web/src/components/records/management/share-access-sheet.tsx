@@ -166,9 +166,11 @@ export function ShareAccessSheet({
           onRemove={canManage ? (person) => review({ people: [person], level: null }) : undefined}
         />
         {canManage && members.filter((member) => member.level === "owner").length === 1 && (
-          <FieldDescription className="shrink-0">
-            Add another {ownerNoun} before changing or removing the only {ownerNoun}.
-          </FieldDescription>
+          <div className="shrink-0">
+            <FieldDescription>
+              Add another {ownerNoun} before changing or removing the only {ownerNoun}.
+            </FieldDescription>
+          </div>
         )}
       </section>
     </div>

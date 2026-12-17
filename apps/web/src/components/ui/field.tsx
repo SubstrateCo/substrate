@@ -74,17 +74,16 @@ function FieldLabel(props: Omit<React.ComponentProps<typeof Label>, "variant">) 
   return <Label {...props} data-slot="field-label" variant="field" />;
 }
 
-function FieldDescription({ className, ...props }: Omit<React.ComponentProps<"p">, "style">) {
+function FieldDescription(props: Omit<React.ComponentProps<"p">, "className" | "style">) {
   return (
     <p
+      {...props}
       data-slot="field-description"
       className={cn(
         "text-left text-sm leading-normal font-normal text-muted-foreground group-has-data-horizontal/field:text-balance",
         "last:mt-0 nth-last-2:-mt-1",
         "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
-        className,
       )}
-      {...props}
       style={undefined}
     />
   );

@@ -314,12 +314,11 @@ function InvitationForm({
                   />
                 </Field>
                 {roleOption.description && (
-                  <FieldDescription
-                    id={`${id}-role-description`}
-                    className="@2xl:col-span-12 @2xl:row-start-4"
-                  >
-                    {roleOption.description}
-                  </FieldDescription>
+                  <div className="-mt-1 @2xl:col-span-12 @2xl:row-start-4">
+                    <FieldDescription id={`${id}-role-description`}>
+                      {roleOption.description}
+                    </FieldDescription>
+                  </div>
                 )}
               </>
             );

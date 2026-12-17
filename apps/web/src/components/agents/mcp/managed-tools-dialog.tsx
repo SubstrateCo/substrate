@@ -182,8 +182,8 @@ export function ManagedToolsDialog({
                     <span className="wrap-anywhere">{tool}</span>
                   </FieldLabel>
                   {descriptions[tool] && (
-                    <FieldDescription className="wrap-anywhere">
-                      {descriptions[tool]}
+                    <FieldDescription>
+                      <span className="wrap-anywhere">{descriptions[tool]}</span>
                     </FieldDescription>
                   )}
                 </FieldContent>
