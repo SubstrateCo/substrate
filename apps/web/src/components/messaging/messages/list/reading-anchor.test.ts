@@ -81,3 +81,41 @@ test("a replaced history window cannot reuse a detached reading anchor", () => {
     ),
   ).toEqual({ node: replacement[0]!, top: 0 });
 });
+
+test("fractional resize corrections do not accumulate rounding in the saved reading anchor", () => {
+  let documentTop = 3020.5;
+  let scrollTop = 3009;
+  const row: BoundedRow = {
+    getBoundingClientRect: () => ({
+      top: documentTop - scrollTop,
+      bottom: documentTop - scrollTop + 100,
+    }),
+  };
+  const viewport = { top: 0, bottom: 760 };
+  const originalTop = 11.5;
+  let anchor: ReadingAnchor<BoundedRow> | null = { node: row, top: originalTop };
+
+  // Captured thread reflows; its native scroll port rounded each correction to a whole pixel.
+  for (const nextTop of [3339, 3387, 3705.5, 4024, 4342.5, 4661, 4979.5, 5002.25]) {
+    documentTop = nextTop;
+    scrollTop = Math.round(documentTop - anchor!.top);
+    anchor = readAnchor(viewport, () => [row], anchor, anywhere);
+  }
+
+  expect(Math.abs(row.getBoundingClientRect().top - originalTop)).toBeLessThanOrEqual(0.5);
+  expect(anchor?.top).toBe(originalTop);
+});
+
+test("a user scroll beyond the rounding residual updates the saved reading offset", () => {
+  const row: BoundedRow = {
+    getBoundingClientRect: () => ({ top: 10.5, bottom: 110.5 }),
+  };
+  expect(
+    readAnchor(
+      { top: 0, bottom: 760 },
+      () => [row],
+      { node: row, top: 11.5 },
+      anywhere,
+    ),
+  ).toEqual({ node: row, top: 10.5 });
+});
