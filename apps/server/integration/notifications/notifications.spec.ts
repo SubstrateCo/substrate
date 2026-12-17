@@ -192,12 +192,31 @@ test("opening a record reads only the caller's alerts about it, from trusted ori
     assigneeActorEntityId: memberId,
   });
   const query = { organizationId: member.organizationId };
+  const events = async (entityId: string) =>
+    result<{
+      items: { id: string; entityId: string | null; kind: string; readAt: string | null }[];
+      nextCursor: string | null;
+    }>(
+      await member.request.get("/api/v1/context/notifications/events", {
+        params: { ...query, groupKey: `entity:${entityId}` },
+      }),
+    );
   const unread = async () =>
     (
       await result<{ unread: boolean }>(
         await member.request.get("/api/v1/context/notifications/unread", { params: query }),
       )
     ).unread;
+  const taskAlerts = await events(taskEntityId);
+  expect(taskAlerts.nextCursor).toBeNull();
+  expect(taskAlerts.items).toMatchObject([
+    { entityId: taskEntityId, kind: "assignment", readAt: null },
+  ]);
+  const projectAlerts = await events(projectEntityId);
+  expect(projectAlerts.nextCursor).toBeNull();
+  expect(projectAlerts.items).toMatchObject([
+    { entityId: projectEntityId, kind: "access_granted", readAt: null },
+  ]);
   expect(await unread()).toBe(true);
   const data = { ...query, entityId: taskEntityId };
   await concurrently(
@@ -236,11 +255,26 @@ test("opening a record reads only the caller's alerts about it, from trusted ori
       data: { organizationId: owner.organizationId, entityId: taskEntityId },
     }),
   );
+  expect(await events(taskEntityId)).toEqual(taskAlerts);
+  expect(await events(projectEntityId)).toEqual(projectAlerts);
   expect(await unread()).toBe(true);
   await result(
     await member.request.post("/api/v1/context/notifications/read-entity", {
       headers: { origin },
       data,
+    }),
+  );
+  const readTaskAlerts = await events(taskEntityId);
+  expect(readTaskAlerts.items.map((item) => item.id)).toEqual(
+    taskAlerts.items.map((item) => item.id),
+  );
+  expect(readTaskAlerts.items.every((item) => item.readAt !== null)).toBe(true);
+  expect(await events(projectEntityId)).toEqual(projectAlerts);
+  expect(await unread()).toBe(true);
+  await result(
+    await member.request.post("/api/v1/context/notifications/read-entity", {
+      headers: { origin },
+      data: { ...query, entityId: projectEntityId },
     }),
   );
   expect(await unread()).toBe(false);
