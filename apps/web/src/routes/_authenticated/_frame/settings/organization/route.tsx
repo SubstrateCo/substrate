@@ -2,14 +2,10 @@ import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
 
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { requireActiveOrganization } from "@/route-guards/organizations";
-
 export const Route = createFileRoute("/_authenticated/_frame/settings/organization")({
-  beforeLoad: async ({ context, location }) => {
-    const { organizationId, organization } = await requireActiveOrganization(
-      context.queryClient,
-      context.session.session.activeOrganizationId,
-    );
+  beforeLoad: ({ context, location }) => {
+    if (!context.activeOrganization) throw redirect({ to: "/organizations" });
+    const { organizationId, organization } = context.activeOrganization;
     const access = organizationSettingsAccess(organization.role);
     if (!access.allowed && location.pathname !== "/settings/organization/apps")
       throw redirect({ to: "/settings/organization/apps" });

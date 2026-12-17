@@ -1,5 +1,3 @@
-import { useSearch } from "@tanstack/react-router";
-
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
@@ -80,6 +78,7 @@ export function MessageItem({
   arriving = false,
   threadRoot = false,
   activeThread = false,
+  highlighted: highlightTarget = false,
   onThread,
   unreadReplies,
   context,
@@ -92,6 +91,7 @@ export function MessageItem({
   arriving?: boolean;
   threadRoot?: boolean;
   activeThread?: boolean;
+  highlighted?: boolean;
   onThread?: (id: string) => void;
   unreadReplies?: number;
   context: MessageContextState;
@@ -101,12 +101,7 @@ export function MessageItem({
   readOnly?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const linked = useSearch({
-    strict: false,
-    select: (search) =>
-      search.messageId === message.id && (search.messageView === "auto" || !!message.threadId),
-  });
-  const highlighted = linked && !threadRoot;
+  const highlighted = highlightTarget && !threadRoot;
   const linkedTarget = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });

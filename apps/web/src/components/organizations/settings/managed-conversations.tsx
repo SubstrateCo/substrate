@@ -8,12 +8,11 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
@@ -70,22 +69,21 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         View owners and members, or delete channels and group messages. Only resource owners can
         change membership.
       </p>
-      <PageToolbar>
-        <div className="flex w-full min-w-0 sm:w-72">
-          <Input
-            type="search"
-            aria-label="Search conversations"
-            placeholder="Search conversations or owners…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        {rows && (
-          <span className="ml-auto text-sm text-muted-foreground">
-            {rows.length} {rows.length === 1 ? "conversation" : "conversations"}
-          </span>
-        )}
-      </PageToolbar>
+      <CollectionToolbar
+        search={{
+          label: "Search conversations",
+          placeholder: "Search conversations or owners…",
+          value: search,
+          onChange: setSearch,
+        }}
+        actions={
+          rows && (
+            <span className="text-sm text-muted-foreground">
+              {rows.length} {rows.length === 1 ? "conversation" : "conversations"}
+            </span>
+          )
+        }
+      />
       <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
         {resource.status === "unavailable" && (
           <ErrorState

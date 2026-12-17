@@ -3,18 +3,13 @@ import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { appProviders } from "@/components/test-support";
 import { Button } from "@/components/ui/button";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { afterEach, expect, mock, test } from "bun:test";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 afterEach(() => {
   cleanup();
   touch = false;
 });
 
-const router = { ...(await import("@tanstack/react-router")) };
-await mock.module("@tanstack/react-router", () => ({
-  ...router,
-  useSearch: () => false,
-}));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org" }),
 }));
@@ -86,6 +81,39 @@ const message: Message = {
   originTurnId: null,
 };
 const context = { loading: false, error: null, onRetry: () => {} };
+
+test("a linked highlight scrolls into view only on selection and never for a thread root", () => {
+  const scroll = spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => {});
+  const content = (highlighted: boolean, threadRoot = false) => (
+    <Providers>
+      <MessageItem
+        message={message}
+        context={context}
+        highlighted={highlighted}
+        threadRoot={threadRoot}
+      />
+    </Providers>
+  );
+  const view = render(content(false));
+  try {
+    expect(scroll).not.toHaveBeenCalled();
+    view.rerender(content(true));
+    const target = view.getByLabelText("Linked message");
+    expect(target.tabIndex).toBe(-1);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    view.rerender(content(true));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    view.rerender(content(false));
+    expect(view.queryByLabelText("Linked message")).toBeNull();
+    view.rerender(content(true, true));
+    expect(view.queryByLabelText("Linked message")).toBeNull();
+    expect(scroll).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+    scroll.mockRestore();
+  }
+});
 
 test.each([false, true])(
   "settling an open message removes its actions and leaves only viewing and reopening (touch: %s)",

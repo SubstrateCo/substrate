@@ -119,6 +119,8 @@ export function ThreadPane({
             ) : (
               <MessageList
                 messages={replyRows}
+                linkedMessageId={targetMessage?.id}
+                highlightedMessageId={targetMessage?.threadId ? targetMessage.id : undefined}
                 conversationId={conversationId}
                 olderPage={history.hasPrevious}
                 sending={history.sending}

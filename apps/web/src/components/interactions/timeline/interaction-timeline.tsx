@@ -24,10 +24,9 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar } from "@/components/filters";
-import { PageToolbar } from "@/components/layout/page-layout";
+import { CollectionToolbar } from "@/components/layout/page-layout";
 import { Pager, useCursorPages } from "@/components/table";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { formatMonthYear } from "@/lib/format/date";
@@ -53,32 +52,30 @@ export function InteractionTimeline({
   const input = { ...period, search: debounced.query, kind, origin };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <PageToolbar>
-        <div className="flex w-72 max-w-full min-w-0">
-          <Input
-            type="search"
-            aria-label="Search interactions"
-            placeholder="Search contacts or summaries"
-            value={search}
-            maxLength={200}
-            onChange={(e) => setParams({ search: e.target.value || undefined })}
+      <CollectionToolbar
+        search={{
+          label: "Search interactions",
+          placeholder: "Search contacts or summaries",
+          value: search,
+          onChange: (value) => setParams({ search: value || undefined }),
+        }}
+        filters={
+          <FilterBar
+            aria-label="Interaction filters"
+            fields={[
+              periodField({ allTime: true }),
+              ...(loggedBy ? [loggedByField] : []),
+              typeField,
+              originField({ calendar: apps.enabled("calendar") }),
+              ...(scope ? [scopeField] : []),
+              ...calendarFields,
+            ]}
+            {...listFilters({ loggedBy, kind, origin, scope }, ({ kind, origin }) =>
+              setParams({ kind, origin }),
+            )}
           />
-        </div>
-        <FilterBar
-          aria-label="Interaction filters"
-          fields={[
-            periodField({ allTime: true }),
-            ...(loggedBy ? [loggedByField] : []),
-            typeField,
-            originField({ calendar: apps.enabled("calendar") }),
-            ...(scope ? [scopeField] : []),
-            ...calendarFields,
-          ]}
-          {...listFilters({ loggedBy, kind, origin, scope }, ({ kind, origin }) =>
-            setParams({ kind, origin }),
-          )}
-        />
-      </PageToolbar>
+        }
+      />
       <TimelinePage
         key={JSON.stringify(input)}
         input={input}

@@ -108,6 +108,8 @@ export function ConversationPane({
   const { subject } = conversation;
   const target = useConversationTarget(organizationId, conversation.id, messageId);
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
+  const highlightedMessageId =
+    messageView === "auto" || target.data?.message.threadId ? messageId : undefined;
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
   );
@@ -373,6 +375,8 @@ export function ConversationPane({
         }
         openingPosition={openingPosition}
         messages={timeline}
+        linkedMessageId={messageId}
+        highlightedMessageId={highlightedMessageId}
         activeThreadId={
           !turnId && threadMessageId ? (target.data?.root.id ?? threadMessageId) : undefined
         }

@@ -25,11 +25,10 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
+import { CollectionToolbar } from "@/components/layout/page-layout";
 import { SettingsList } from "@/components/layout/settings-section";
 import { Pager } from "@/components/table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -234,48 +233,45 @@ function RoutineList({
   return (
     <div className="@container/routines grid min-w-0 gap-4">
       {routines.length > 0 && (
-        <PageToolbar>
-          <div className="flex w-full min-w-0 flex-1 sm:w-72 sm:flex-none">
-            <Input
-              type="search"
-              aria-label="Search routines"
-              placeholder={`Search ${routines.length} routines`}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
+        <CollectionToolbar
+          search={{
+            label: "Search routines",
+            placeholder: `Search ${routines.length} routines`,
+            value: query,
+            onChange: (value) => {
+              setQuery(value);
+              setPageIndex(0);
+            },
+          }}
+          filters={
+            <FilterBar
+              aria-label="Routine filters"
+              value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
+              fields={[
+                {
+                  id: "status",
+                  label: "Status",
+                  icon: Repeat,
+                  kind: "option",
+                  operators: ["is"],
+                  options: [...filterOptions],
+                },
+              ]}
+              onValueChange={(value) => {
+                setFilter(
+                  filterOptions.find((option) => option.value === value.status?.values[0])?.value ??
+                    "all",
+                );
+                setPageIndex(0);
+              }}
+              onClear={() => {
+                setFilter("all");
                 setPageIndex(0);
               }}
             />
-          </div>
-          <FilterBar
-            aria-label="Routine filters"
-            value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
-            fields={[
-              {
-                id: "status",
-                label: "Status",
-                icon: Repeat,
-                kind: "option",
-                operators: ["is"],
-                options: [...filterOptions],
-              },
-            ]}
-            onValueChange={(value) => {
-              setFilter(
-                filterOptions.find((option) => option.value === value.status?.values[0])?.value ??
-                  "all",
-              );
-              setPageIndex(0);
-            }}
-            onClear={() => {
-              setFilter("all");
-              setPageIndex(0);
-            }}
-          />
-          <PageToolbarActions>
-            <NewRoutineButton onAdd={onAdd} />
-          </PageToolbarActions>
-        </PageToolbar>
+          }
+          actions={<NewRoutineButton onAdd={onAdd} />}
+        />
       )}
       <ListBody
         phase={listPhase({ items: routines, loading, error })}

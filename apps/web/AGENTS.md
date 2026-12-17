@@ -14,6 +14,8 @@
 ## Design
 
 - Follow `DESIGN.md`, the design contract for primitives, shared components, icons, dates, copy, spacing, and motion.
+- Compose pages with `PageLayout`, `PageContent`/`PageBody`, and `PageSection` from `@/components/layout/page-layout`. Shared layouts own width, insets, scrolling, and gaps; do not rebuild them per page.
+- Use `CollectionToolbar` from the same module for collection search, with `FilterBar` in `filters` and trailing controls in `actions`. It owns search width, wrapping, and control spacing.
 - Before adding or changing guidance in `DESIGN.md`, first check whether ShadCN lint configuration, a custom deterministic lint rule, types, a shared component, or a focused test can enforce it. Prefer enforcement over prose. Keep semantic guidance only when deterministic enforcement is not practical, and remove covered prose when enforcement is added.
 - Do not nest cards. A card inside a card, or inside a sheet, dialog, or panel that already frames it, adds borders without adding grouping. Inside a framed surface, lay out lists and groups flat: a title and description, then rows split by dividers, with spacing doing the grouping.
 - Do not add CSS files. Change `src/components/styles.css` only when shared components and existing tokens cannot serve the case, such as styling an external library.

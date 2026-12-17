@@ -14,14 +14,9 @@ import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { CatalogRow } from "@/components/agents/device/configuration-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { SegmentedControl } from "@/components/forms/segmented-control";
+import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
-import {
-  PageBody,
-  PageSection,
-  PageToolbar,
-  PageToolbarActions,
-} from "@/components/layout/page-layout";
+import { CollectionToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
@@ -31,10 +26,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { ArrowLeft, Search } from "lucide-react";
+import { ArrowLeft, Blocks, Search } from "lucide-react";
+
+const categoryFields: FilterField<"category">[] = [
+  {
+    id: "category",
+    label: "Category",
+    kind: "option",
+    icon: Blocks,
+    operators: ["is"],
+    options: ["Team", "Personal"].map((value) => ({ value, label: value })),
+  },
+];
 
 export function AgentMarketplace({
   agents,
@@ -47,7 +52,8 @@ export function AgentMarketplace({
   onUseRoutineDraft: (agentId: string, draft: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All");
+  const [filters, setFilters] = useState<FilterValue<"category">>({});
+  const category = filters.category?.values[0];
   const [selectedId, setSelectedId] = useState<string>();
   const region = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<MarketplaceTemplate>(region);
@@ -61,7 +67,7 @@ export function AgentMarketplace({
   }, [selected]);
   const shown = marketplaceTemplates.filter(
     (entry) =>
-      (category === "All" || entry.category === category) &&
+      (!category || entry.category === category) &&
       [entry.name, entry.summary, ...entry.skills]
         .join(" ")
         .toLowerCase()
@@ -80,29 +86,27 @@ export function AgentMarketplace({
   else
     content = (
       <PageSection>
-        <PageToolbar>
-          <div className="w-full sm:w-80">
-            <Input
-              type="search"
-              enterKeyHint="search"
-              aria-label="Search marketplace"
-              placeholder="Search agents or skills"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+        <CollectionToolbar
+          search={{
+            label: "Search marketplace",
+            placeholder: "Search agents or skills",
+            value: query,
+            onChange: setQuery,
+          }}
+          filters={
+            <FilterBar
+              aria-label="Agent category"
+              fields={categoryFields}
+              value={filters}
+              onValueChange={setFilters}
             />
-          </div>
-          <SegmentedControl
-            aria-label="Agent category"
-            value={category}
-            options={["All", "Team", "Personal"].map((value) => ({ value, label: value }))}
-            onValueChange={setCategory}
-          />
-          <PageToolbarActions>
+          }
+          actions={
             <span className="text-xs text-muted-foreground">
               {shown.length} {shown.length === 1 ? "agent" : "agents"}
             </span>
-          </PageToolbarActions>
-        </PageToolbar>
+          }
+        />
         {shown.length ? (
           <div className="grid min-w-0 gap-4 @2xl/marketplace:grid-cols-2 @5xl/marketplace:grid-cols-3">
             {shown.map((entry) => (
@@ -126,7 +130,7 @@ export function AgentMarketplace({
                 variant="outline"
                 onClick={() => {
                   setQuery("");
-                  setCategory("All");
+                  setFilters({});
                 }}
               >
                 Clear filters

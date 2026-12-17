@@ -12,7 +12,7 @@ import { WorkList, type WorkListGroup } from "./work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar, type FilterValue } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageBody, PageToolbar } from "@/components/layout/page-layout";
+import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
@@ -287,64 +286,65 @@ export function RoutinesOverview({
           <div className="flex min-h-0 min-w-0 flex-col gap-4 @3xl/routine-overview:col-span-2">
             {!nothingYet && (
               <div className="shrink-0 space-y-2 border-b pb-4">
-                <PageToolbar>
-                  <div className="flex w-60 max-w-full min-w-0 max-sm:w-full">
-                    <Input
-                      type="search"
-                      aria-label="Search routine history"
-                      placeholder="Search runs on this page…"
-                      value={search}
-                      onChange={(event) => setFilters({ query: event.target.value || undefined })}
-                    />
-                  </div>
-                  <FilterBar
-                    aria-label="Routine filters"
-                    value={filterValue}
-                    onValueChange={(value) => {
-                      const id = value.agent?.values[0] ?? "all";
-                      const nextRange: RoutineDateRange =
-                        routineDateRanges.find((range) => range.value === value.date?.values[0])
-                          ?.value ?? "all";
-                      setFilters({
-                        agentFilter: id === "all" ? undefined : id,
-                        dateRange: nextRange === "all" ? undefined : nextRange,
-                        page: undefined,
-                      });
-                    }}
-                    onClear={clearFilters}
-                    fields={[
-                      {
-                        id: "agent",
-                        label: "Agent",
-                        icon: Bot,
-                        kind: "option",
-                        operators: ["is"],
-                        options: agents.map((agent) => ({
-                          value: agent.id,
-                          label: agent.name,
-                          icon: (
-                            <span aria-hidden>
-                              <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
-                            </span>
-                          ),
-                        })),
-                      },
-                      {
-                        id: "date",
-                        label: "Date",
-                        icon: CalendarDays,
-                        kind: "option",
-                        operators: ["is"],
-                        options: routineDateRanges.filter((range) => range.value !== "all"),
-                      },
-                    ]}
-                  />
-                  {search.trim() && agentId === "all" && dateRange === "all" && (
-                    <Button variant="ghost" size="sm" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  )}
-                </PageToolbar>
+                <CollectionToolbar
+                  search={{
+                    label: "Search routine history",
+                    placeholder: "Search runs on this page…",
+                    value: search,
+                    onChange: (value) => setFilters({ query: value || undefined }),
+                  }}
+                  filters={
+                    <>
+                      <FilterBar
+                        aria-label="Routine filters"
+                        value={filterValue}
+                        onValueChange={(value) => {
+                          const id = value.agent?.values[0] ?? "all";
+                          const nextRange: RoutineDateRange =
+                            routineDateRanges.find((range) => range.value === value.date?.values[0])
+                              ?.value ?? "all";
+                          setFilters({
+                            agentFilter: id === "all" ? undefined : id,
+                            dateRange: nextRange === "all" ? undefined : nextRange,
+                            page: undefined,
+                          });
+                        }}
+                        onClear={clearFilters}
+                        fields={[
+                          {
+                            id: "agent",
+                            label: "Agent",
+                            icon: Bot,
+                            kind: "option",
+                            operators: ["is"],
+                            options: agents.map((agent) => ({
+                              value: agent.id,
+                              label: agent.name,
+                              icon: (
+                                <span aria-hidden>
+                                  <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
+                                </span>
+                              ),
+                            })),
+                          },
+                          {
+                            id: "date",
+                            label: "Date",
+                            icon: CalendarDays,
+                            kind: "option",
+                            operators: ["is"],
+                            options: routineDateRanges.filter((range) => range.value !== "all"),
+                          },
+                        ]}
+                      />
+                      {search.trim() && agentId === "all" && dateRange === "all" && (
+                        <Button variant="ghost" size="sm" onClick={clearFilters}>
+                          Clear filters
+                        </Button>
+                      )}
+                    </>
+                  }
+                />
                 <p className="text-xs text-muted-foreground">
                   Date filters apply to past runs only.
                 </p>
