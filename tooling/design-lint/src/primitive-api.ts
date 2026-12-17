@@ -43,7 +43,8 @@ function moduleTarget(from: string, target: string) {
 /** A conservative syntactic budget: all local handwritten prop declarations count,
  * including private helpers, so moving a public prop behind an alias cannot hide it. */
 export function inventoryPrimitiveApi(sources: PrimitiveSource[]): string[] {
-  const files = sources.map((source) => {
+  const implementations = sources.filter((source) => !/\.(test|spec)\.tsx?$/.test(source.path));
+  const files = implementations.map((source) => {
     const parsed = parseSync(source.path, source.text);
     if (parsed.errors.length)
       throw new Error(`${source.path}: ${parsed.errors.map((error) => error.message).join("; ")}`);

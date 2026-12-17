@@ -23,6 +23,17 @@ const buttonVariants = cva("", {
 export function Button({ tone, inset }: Props) { return <button /> }
 `;
 const inventory = (text: string, path = web) => inventoryPrimitiveApi([{ path, text }]);
+test("colocated tests do not consume the primitive API budget", () => {
+  assert.deepEqual(
+    inventoryPrimitiveApi([
+      { path: web, text: source },
+      { path: web.replace(".tsx", ".render.test.tsx"), text: source },
+      { path: web.replace(".tsx", ".spec.tsx"), text: source },
+    ]),
+    inventory(source),
+  );
+});
+
 function manifest(entries: string[]) {
   const groups: Record<string, string[]> = {};
   for (const entry of entries) {
