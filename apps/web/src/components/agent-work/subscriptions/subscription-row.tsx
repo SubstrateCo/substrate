@@ -146,131 +146,138 @@ export function SubscriptionRow({
   return (
     <Item asChild size="xs" className="group/row">
       <li>
-        <Collapsible defaultOpen={selected} className="w-full min-w-0">
-          <div className="grid min-w-0 gap-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <ItemMedia variant="icon">
-                <SubscriptionIcon scope={subscription.scope} target={target} />
-              </ItemMedia>
-              <ItemContent>
-                <div className="flex min-w-0">
-                  <ItemTitle>
-                    <SubscriptionTargetName organizationId={organizationId} target={target} />
-                    {subscription.pauseReason === "quiet" && (
-                      <Tag icon={<Pause className="size-3" />}>
-                        {subscriptionStatusLabel(subscription)}
-                      </Tag>
-                    )}
-                  </ItemTitle>
-                </div>
-              </ItemContent>
-              <ItemActions className="shrink-0">
-                <RowActions label={`Actions for ${name}`} alwaysVisible>
-                  <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
-                    <Pencil />
-                  </RowAction>
-                  {subscription.createdBy !== "system" && (
-                    <RowAction
-                      label={`Delete ${name}`}
-                      destructive
-                      onClick={() => onDelete(subscription)}
-                    >
-                      <Trash2 />
-                    </RowAction>
-                  )}
-                </RowActions>
-                <Switch
-                  aria-label={subscription.expiresAt ? `Follow ${name}` : `Listen to ${name}`}
-                  checked={!paused}
-                  disabled={togglingId === subscription.id}
-                  onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
-                />
-              </ItemActions>
-            </div>
-            <div className="grid min-w-0 gap-1 pl-6">
-              <SourceWarning source={subscriptionSource(subscription)} />
-              <p className="text-sm text-muted-foreground">
-                {subscription.scope === "conversation"
-                  ? "New messages"
-                  : describeEventGroups(subscription.groups)}
-                {subscription.expiresAt && " · Automatic thread follow"}
-              </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <dl className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <div className="flex min-w-0 gap-1">
-                    <dt>Added by</dt>
-                    <dd className="wrap-anywhere text-foreground">
-                      {creators[subscription.createdBy]}
-                    </dd>
-                  </div>
-                  <div className="flex gap-1">
-                    <dt>Last run</dt>
-                    <dd className="text-foreground">
-                      {subscription.lastFiredAt ? (
-                        <Timestamp value={subscription.lastFiredAt} />
-                      ) : (
-                        "Not yet"
+        <Collapsible defaultOpen={selected} asChild>
+          <div className="w-full min-w-0">
+            <div className="grid min-w-0 gap-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <ItemMedia variant="icon">
+                  <SubscriptionIcon scope={subscription.scope} target={target} />
+                </ItemMedia>
+                <ItemContent>
+                  <div className="flex min-w-0">
+                    <ItemTitle>
+                      <SubscriptionTargetName organizationId={organizationId} target={target} />
+                      {subscription.pauseReason === "quiet" && (
+                        <Tag icon={<Pause className="size-3" />}>
+                          {subscriptionStatusLabel(subscription)}
+                        </Tag>
                       )}
-                    </dd>
+                    </ItemTitle>
                   </div>
-                  <div className="flex gap-1">
-                    <dt>Runs (30d)</dt>
-                    <dd className="text-foreground tabular-nums">
-                      {subscription.figures.turns.toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
-                <CollapsibleTrigger asChild>
-                  <Button type="button" variant="disclosure" size="xs" className="group/disclosure">
-                    <ChevronRight className="group-data-[state=open]/disclosure:rotate-90" />
-                    Instructions & memory
-                    <span className="sr-only"> for {name}</span>
-                  </Button>
-                </CollapsibleTrigger>
-              </div>
-              {subscription.nextRun && (
-                <p className="text-xs text-muted-foreground">
-                  {describeNextRun(subscription.nextRun, agentName)}
-                </p>
-              )}
-              {subscription.pauseReason === "quiet" && (
-                <p className="text-xs text-muted-foreground">
-                  Paused because its recent runs had nothing to tell you. Turn it on to listen
-                  again.
-                </p>
-              )}
-              <CollapsibleContent>
-                <div className="mt-3 grid min-w-0 gap-4 border-t pt-4">
-                  <div className="space-y-1">
-                    <p className="text-xs text-muted-foreground">What {agentName} should do</p>
-                    <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
-                      {subscription.instructions || "No additional instructions."}
-                    </p>
-                  </div>
-                  {subscription.expiresAt && (
-                    <p className="text-xs text-muted-foreground">
-                      Expires <Timestamp value={subscription.expiresAt} /> unless someone replies.
-                      Turn following off to stop it. Mentions can still request individual work.
-                    </p>
-                  )}
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span>{scopeLabels[subscription.scope]}</span>
-                    <span>{subscriptionCreatorLabel(subscription.createdBy, agentName)}</span>
-                    <span>
-                      Added <Timestamp value={subscription.createdAt} format="date" />
-                    </span>
-                    <span>
-                      {subscription.figures.eventsMatched.toLocaleString()} matched events
-                    </span>
-                    {subscription.figures.eventsSkipped > 0 && (
-                      <span>
-                        {subscription.figures.eventsSkipped.toLocaleString()} skipped events
-                      </span>
+                </ItemContent>
+                <ItemActions className="shrink-0">
+                  <RowActions label={`Actions for ${name}`} alwaysVisible>
+                    <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
+                      <Pencil />
+                    </RowAction>
+                    {subscription.createdBy !== "system" && (
+                      <RowAction
+                        label={`Delete ${name}`}
+                        destructive
+                        onClick={() => onDelete(subscription)}
+                      >
+                        <Trash2 />
+                      </RowAction>
                     )}
-                  </div>
-                  {memory}
+                  </RowActions>
+                  <Switch
+                    aria-label={subscription.expiresAt ? `Follow ${name}` : `Listen to ${name}`}
+                    checked={!paused}
+                    disabled={togglingId === subscription.id}
+                    onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
+                  />
+                </ItemActions>
+              </div>
+              <div className="grid min-w-0 gap-1 pl-6">
+                <SourceWarning source={subscriptionSource(subscription)} />
+                <p className="text-sm text-muted-foreground">
+                  {subscription.scope === "conversation"
+                    ? "New messages"
+                    : describeEventGroups(subscription.groups)}
+                  {subscription.expiresAt && " · Automatic thread follow"}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <dl className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                    <div className="flex min-w-0 gap-1">
+                      <dt>Added by</dt>
+                      <dd className="wrap-anywhere text-foreground">
+                        {creators[subscription.createdBy]}
+                      </dd>
+                    </div>
+                    <div className="flex gap-1">
+                      <dt>Last run</dt>
+                      <dd className="text-foreground">
+                        {subscription.lastFiredAt ? (
+                          <Timestamp value={subscription.lastFiredAt} />
+                        ) : (
+                          "Not yet"
+                        )}
+                      </dd>
+                    </div>
+                    <div className="flex gap-1">
+                      <dt>Runs (30d)</dt>
+                      <dd className="text-foreground tabular-nums">
+                        {subscription.figures.turns.toLocaleString()}
+                      </dd>
+                    </div>
+                  </dl>
+                  <CollapsibleTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="disclosure"
+                      size="xs"
+                      className="group/disclosure"
+                    >
+                      <ChevronRight className="group-data-[state=open]/disclosure:rotate-90" />
+                      Instructions & memory
+                      <span className="sr-only"> for {name}</span>
+                    </Button>
+                  </CollapsibleTrigger>
                 </div>
-              </CollapsibleContent>
+                {subscription.nextRun && (
+                  <p className="text-xs text-muted-foreground">
+                    {describeNextRun(subscription.nextRun, agentName)}
+                  </p>
+                )}
+                {subscription.pauseReason === "quiet" && (
+                  <p className="text-xs text-muted-foreground">
+                    Paused because its recent runs had nothing to tell you. Turn it on to listen
+                    again.
+                  </p>
+                )}
+                <CollapsibleContent>
+                  <div className="mt-3 grid min-w-0 gap-4 border-t pt-4">
+                    <div className="space-y-1">
+                      <p className="text-xs text-muted-foreground">What {agentName} should do</p>
+                      <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+                        {subscription.instructions || "No additional instructions."}
+                      </p>
+                    </div>
+                    {subscription.expiresAt && (
+                      <p className="text-xs text-muted-foreground">
+                        Expires <Timestamp value={subscription.expiresAt} /> unless someone replies.
+                        Turn following off to stop it. Mentions can still request individual work.
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span>{scopeLabels[subscription.scope]}</span>
+                      <span>{subscriptionCreatorLabel(subscription.createdBy, agentName)}</span>
+                      <span>
+                        Added <Timestamp value={subscription.createdAt} format="date" />
+                      </span>
+                      <span>
+                        {subscription.figures.eventsMatched.toLocaleString()} matched events
+                      </span>
+                      {subscription.figures.eventsSkipped > 0 && (
+                        <span>
+                          {subscription.figures.eventsSkipped.toLocaleString()} skipped events
+                        </span>
+                      )}
+                    </div>
+                    {memory}
+                  </div>
+                </CollapsibleContent>
+              </div>
             </div>
           </div>
         </Collapsible>

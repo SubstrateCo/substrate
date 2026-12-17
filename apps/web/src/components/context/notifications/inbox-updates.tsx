@@ -247,23 +247,21 @@ export function InboxUpdateRow({
               </p>
             )}
             {count > 1 && (
-              <Collapsible
-                open={expanded}
-                onOpenChange={setExpanded}
-                className="group/events relative z-10 min-w-0"
-              >
-                <CollapsibleTrigger asChild>
-                  <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="transition-transform duration-150 ease-out group-data-[state=open]/events:rotate-90 motion-reduce:transition-none"
-                    />
-                    {expanded ? "Hide updates" : `Show all ${count} updates`}
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <NotificationGroupEvents groupKey={item.id} onOpen={onOpen} />
-                </CollapsibleContent>
+              <Collapsible open={expanded} onOpenChange={setExpanded} asChild>
+                <div className="group/events relative z-10 min-w-0">
+                  <CollapsibleTrigger asChild>
+                    <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="transition-transform duration-150 ease-out group-data-[state=open]/events:rotate-90 motion-reduce:transition-none"
+                      />
+                      {expanded ? "Hide updates" : `Show all ${count} updates`}
+                    </Button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <NotificationGroupEvents groupKey={item.id} onOpen={onOpen} />
+                  </CollapsibleContent>
+                </div>
               </Collapsible>
             )}
           </ItemContent>

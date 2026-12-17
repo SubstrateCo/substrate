@@ -73,6 +73,7 @@ function TraceDescription({ ...props }: Omit<React.ComponentProps<"span">, "clas
 }
 
 function TraceCollapsible({
+  children,
   ...props
 }: Omit<React.ComponentProps<typeof Collapsible>, "asChild" | "open" | "className" | "style"> &
   (
@@ -83,11 +84,9 @@ function TraceCollapsible({
       }
   )) {
   return (
-    <Collapsible
-      data-slot="trace-collapsible"
-      {...props}
-      className={cn("flex w-full min-w-0 flex-col")}
-    />
+    <Collapsible data-slot="trace-collapsible" {...props} asChild>
+      <div className="flex w-full min-w-0 flex-col">{children}</div>
+    </Collapsible>
   );
 }
 

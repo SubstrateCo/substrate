@@ -116,25 +116,27 @@ export function AttentionAgentAvatar({
 
 export function TechnicalDetails({ children }: { children: string }) {
   return (
-    <Collapsible className="group/details min-w-0">
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-          <ChevronRight
-            aria-hidden="true"
-            className="transition-transform duration-150 ease-out group-data-[state=open]/details:rotate-90 motion-reduce:transition-none"
-          />
-          Technical details
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="mt-1.5">
-          <CodeBlock size="sm" variant="muted">
-            <CodeBlockContent wrap viewport="compact">
-              {children}
-            </CodeBlockContent>
-          </CodeBlock>
-        </div>
-      </CollapsibleContent>
+    <Collapsible asChild>
+      <div className="group/details min-w-0">
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+            <ChevronRight
+              aria-hidden="true"
+              className="transition-transform duration-150 ease-out group-data-[state=open]/details:rotate-90 motion-reduce:transition-none"
+            />
+            Technical details
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <div className="mt-1.5">
+            <CodeBlock size="sm" variant="muted">
+              <CodeBlockContent wrap viewport="compact">
+                {children}
+              </CodeBlockContent>
+            </CodeBlock>
+          </div>
+        </CollapsibleContent>
+      </div>
     </Collapsible>
   );
 }

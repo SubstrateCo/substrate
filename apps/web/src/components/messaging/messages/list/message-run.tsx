@@ -56,66 +56,68 @@ export function MessageRun({
     description = `Deleted by ${actorNames(authors)}`;
   }
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange} className="group/run">
-      <article aria-label={title} className="flex w-full items-center gap-3 px-4 pt-2 pb-0.5">
-        <div className="min-w-9 shrink-0">
-          <div
-            className={cn(
-              // oxlint-disable-next-line shadcn/no-arbitrary-values -- A 1fr to 0fr column is the only CSS that animates an auto width, so the avatars and the rows move together.
-              "grid grid-cols-[1fr] transition-[grid-template-columns] group-data-[state=open]/run:grid-cols-[0fr]",
-              withRows,
-            )}
-          >
+    <Collapsible open={open} onOpenChange={onOpenChange} asChild>
+      <div className="group/run">
+        <article aria-label={title} className="flex w-full items-center gap-3 px-4 pt-2 pb-0.5">
+          <div className="min-w-9 shrink-0">
             <div
               className={cn(
-                "-m-0.5 min-w-0 overflow-hidden p-0.5 transition group-data-[state=open]/run:-translate-y-2 group-data-[state=open]/run:opacity-0",
+                // oxlint-disable-next-line shadcn/no-arbitrary-values -- A 1fr to 0fr column is the only CSS that animates an auto width, so the avatars and the rows move together.
+                "grid grid-cols-[1fr] transition-[grid-template-columns] group-data-[state=open]/run:grid-cols-[0fr]",
                 withRows,
               )}
             >
-              <ActorAvatarStack actors={authors} size="md" />
-            </div>
-          </div>
-        </div>
-        <div className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className={cn("shrink-0 text-sm", emphasisVariants({ reason: "author" }))}>
-            {title}
-          </span>
-          <Timestamp
-            value={rows[0]!.message.createdAt}
-            format="time"
-            className="shrink-0 text-xs text-muted-foreground"
-          />
-          <span className="min-w-0 truncate pr-0.5 text-sm text-muted-foreground italic">
-            {description}
-          </span>
-          {unread > 0 && (
-            <CountBadge aria-label={`${unread} new ${unread === 1 ? "reply" : "replies"}`}>
-              {`${unread} new`}
-            </CountBadge>
-          )}
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="disclosure"
-              size="xs"
-              aria-label={`${open ? "Hide" : "Show"} ${title}`}
-            >
-              {open ? "Hide" : "Show"}
-              <ChevronDown
-                aria-hidden="true"
+              <div
                 className={cn(
-                  "transition-transform group-data-[state=open]/run:rotate-180",
+                  "-m-0.5 min-w-0 overflow-hidden p-0.5 transition group-data-[state=open]/run:-translate-y-2 group-data-[state=open]/run:opacity-0",
                   withRows,
                 )}
-              />
-            </Button>
-          </CollapsibleTrigger>
-        </div>
-      </article>
-      <CollapsibleContent>
-        {/* Keep the first row's -top-5 toolbar inside the collapse clipping boundary. */}
-        <div className={cn("pt-5", enterMotion.rise)}>{children}</div>
-      </CollapsibleContent>
+              >
+                <ActorAvatarStack actors={authors} size="md" />
+              </div>
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-1 items-baseline gap-2">
+            <span className={cn("shrink-0 text-sm", emphasisVariants({ reason: "author" }))}>
+              {title}
+            </span>
+            <Timestamp
+              value={rows[0]!.message.createdAt}
+              format="time"
+              className="shrink-0 text-xs text-muted-foreground"
+            />
+            <span className="min-w-0 truncate pr-0.5 text-sm text-muted-foreground italic">
+              {description}
+            </span>
+            {unread > 0 && (
+              <CountBadge aria-label={`${unread} new ${unread === 1 ? "reply" : "replies"}`}>
+                {`${unread} new`}
+              </CountBadge>
+            )}
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="disclosure"
+                size="xs"
+                aria-label={`${open ? "Hide" : "Show"} ${title}`}
+              >
+                {open ? "Hide" : "Show"}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    "transition-transform group-data-[state=open]/run:rotate-180",
+                    withRows,
+                  )}
+                />
+              </Button>
+            </CollapsibleTrigger>
+          </div>
+        </article>
+        <CollapsibleContent>
+          {/* Keep the first row's -top-5 toolbar inside the collapse clipping boundary. */}
+          <div className={cn("pt-5", enterMotion.rise)}>{children}</div>
+        </CollapsibleContent>
+      </div>
     </Collapsible>
   );
 }
