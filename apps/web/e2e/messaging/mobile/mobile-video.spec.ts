@@ -67,7 +67,7 @@ test("phone videos open in a closable player without leaving the conversation", 
   await expect
     .poll(() => player.locator("video").evaluate((video: HTMLVideoElement) => video.readyState))
     .toBeGreaterThan(0);
-  const close = player.getByRole("button", { name: "Close", exact: true });
+  const close = player.getByRole("button", { name: "Close attachment viewer", exact: true });
   await expect(close).toBeInViewport();
   await captureScreenshot(page, "mobile-video-player", { fullPage: false });
   await close.click();
