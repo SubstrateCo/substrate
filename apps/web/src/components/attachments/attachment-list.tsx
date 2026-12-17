@@ -107,10 +107,7 @@ export function AttachmentList({
                 aria-label={`${action} ${attachment.filename}`}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
-                <ItemMedia
-                  variant="icon"
-                  className={media ? "translate-y-0! self-center!" : undefined}
-                >
+                <ItemMedia variant="icon" alignment={media ? "center" : "auto"}>
                   {media ? (
                     <span className="flex size-11 items-center justify-center rounded-lg bg-muted">
                       <Icon aria-hidden="true" className="size-5 fill-current" />

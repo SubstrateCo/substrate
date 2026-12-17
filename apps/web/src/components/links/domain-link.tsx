@@ -146,7 +146,7 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
         )}
       </ItemContent>
       {metadata?.image && (
-        <ItemMedia className="relative">
+        <ItemMedia>
           <Image
             src={metadata.image}
             alt=""

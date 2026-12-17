@@ -134,9 +134,11 @@ export function EventRow({
               "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
           )}
         >
-          <ItemMedia className="w-20 justify-start @min-[32rem]:w-36">
-            <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
-          </ItemMedia>
+          <div className="flex w-20 shrink-0 justify-start @min-[32rem]:w-36">
+            <ItemMedia>
+              <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
+            </ItemMedia>
+          </div>
           <span
             aria-hidden
             style={{ "--calendar-color": event.color ?? "var(--primary)" }}

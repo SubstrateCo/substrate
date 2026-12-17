@@ -479,6 +479,13 @@
   "apps/web/src/components/ui/input.tsx": ["export | Input", "module"],
   "apps/web/src/components/ui/item.tsx": [
     "cva | itemMediaVariants",
+    "cva | itemMediaVariants | alignment",
+    "cva | itemMediaVariants | alignment | auto",
+    "cva | itemMediaVariants | alignment | center",
+    "cva | itemMediaVariants | size",
+    "cva | itemMediaVariants | size | compact",
+    "cva | itemMediaVariants | size | default",
+    "cva | itemMediaVariants | size | preview",
     "cva | itemMediaVariants | variant",
     "cva | itemMediaVariants | variant | default",
     "cva | itemMediaVariants | variant | icon",

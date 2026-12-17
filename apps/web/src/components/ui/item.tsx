@@ -46,31 +46,46 @@ function Item({
 }
 
 const itemMediaVariants = cva(
-  "flex shrink-0 items-center justify-center gap-2 group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start [&_svg]:pointer-events-none",
+  "flex shrink-0 items-center justify-center gap-2 [&_svg]:pointer-events-none",
   {
     variants: {
       variant: {
         default: "bg-transparent",
         icon: "[&_svg:not([class*='size-'])]:size-4",
       },
+      size: {
+        default: "",
+        compact: "size-10",
+        preview: "h-20 w-28",
+      },
+      alignment: {
+        auto: "group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start",
+        center: "self-center",
+      },
     },
     defaultVariants: {
       variant: "default",
+      size: "default",
+      alignment: "auto",
     },
   },
 );
 
 function ItemMedia({
-  className,
   variant = "default",
+  size = "default",
+  alignment = "auto",
   ...props
-}: Omit<React.ComponentProps<"div">, "style"> & VariantProps<typeof itemMediaVariants>) {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> &
+  VariantProps<typeof itemMediaVariants>) {
   return (
     <div
+      {...props}
       data-slot="item-media"
       data-variant={variant}
-      className={cn(itemMediaVariants({ variant, className }))}
-      {...props}
+      data-size={size}
+      data-alignment={alignment}
+      className={itemMediaVariants({ variant, size, alignment })}
       style={undefined}
     />
   );

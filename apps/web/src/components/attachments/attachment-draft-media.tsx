@@ -32,7 +32,7 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
   if (src && fileMediaKind(file.type))
     return (
-      <ItemMedia variant="icon" className={compact ? "size-10" : undefined}>
+      <ItemMedia variant="icon" size={compact ? "compact" : "default"}>
         <MediaPreviewLink
           href={src}
           playbackHref={src}
@@ -73,11 +73,11 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
         </DialogContent>
       </Dialog>
     );
+  let size: "default" | "compact" | "preview" = "default";
+  if (compact) size = "compact";
+  else if (image) size = "preview";
   return (
-    <ItemMedia
-      variant="icon"
-      className={cn(compact ? "size-10" : image && "h-20 w-28")}
-    >
+    <ItemMedia variant="icon" size={size}>
       <Image
         src={src}
         alt={`Preview of ${file.name}`}
