@@ -105,10 +105,10 @@ export function QuestionsRequest({
           ) : (
             <RadioGroupItem id={optionId} value={option.label} />
           )}
-          <FieldContent className="min-w-0 wrap-anywhere">
-            <span>{option.label}</span>
+          <FieldContent>
+            <span className="wrap-anywhere">{option.label}</span>
             {option.description && (
-              <span className="text-xs font-normal text-muted-foreground">
+              <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
                 {option.description}
               </span>
             )}

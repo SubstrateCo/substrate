@@ -56,12 +56,12 @@ function Field({
   );
 }
 
-function FieldContent({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+function FieldContent(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="field-content"
-      className={cn("group/field-content flex flex-1 flex-col gap-0.5 leading-snug", className)}
       {...props}
+      className="group/field-content flex min-w-0 flex-1 flex-col gap-0.5 leading-snug"
       style={undefined}
     />
   );

@@ -68,7 +68,7 @@ export function RuntimeChoice({
         <FieldLabel key={option.value} htmlFor={`${id}-${option.value}`}>
           <Field orientation="horizontal" className="items-center">
             <HarnessIcon harness={option.value} />
-            <FieldContent className="min-w-0">
+            <FieldContent>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{option.label}</span>
                 <ReadinessTag readiness={readiness[option.value]} />
