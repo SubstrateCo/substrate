@@ -2,7 +2,6 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { PageSidebarGroupTitle } from "./page-sidebar";
 import { Button } from "@/components/ui/button";
-import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
 
 export type SidebarNavItem = {
@@ -17,12 +16,9 @@ type SidebarNavGroup = { label: string; items: readonly SidebarNavItem[] };
 
 export function SidebarNav({
   label,
-  listClassName,
   ...list
 }: {
   label: string;
-  /** Changes when the list turns from a row into a column, such as by a container's width. */
-  listClassName?: string;
 } & (
   | { items: readonly SidebarNavItem[]; groups?: never }
   | { groups: readonly SidebarNavGroup[]; items?: never }
@@ -35,25 +31,19 @@ export function SidebarNav({
             <PageSidebarGroupTitle>
               <span className="truncate">{group.label}</span>
             </PageSidebarGroupTitle>
-            <SidebarNavList items={group.items} className={listClassName} />
+            <SidebarNavList items={group.items} />
           </div>
         ))
       ) : (
-        <SidebarNavList items={list.items} className={listClassName} />
+        <SidebarNavList items={list.items} />
       )}
     </nav>
   );
 }
 
-function SidebarNavList({
-  items,
-  className,
-}: {
-  items: readonly SidebarNavItem[];
-  className?: string;
-}) {
+function SidebarNavList({ items }: { items: readonly SidebarNavItem[] }) {
   return (
-    <ul className={cn("flex gap-0.5 overflow-x-auto md:flex-col", className)}>
+    <ul className="flex gap-0.5 overflow-x-auto md:flex-col">
       {items.map(({ key, label, icon: Icon, link, current }) => (
         <li key={key} className="grid shrink-0 grid-cols-1">
           <Button asChild variant="sidebar">

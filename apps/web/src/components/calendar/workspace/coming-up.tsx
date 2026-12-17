@@ -1,7 +1,7 @@
 import { CalendarColorDot } from "../calendar-color";
 import type { CalendarGridProps } from "./calendar-week";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { PageSidebarGroupTitle } from "@/components/layout/page-layout";
+import { IntentLink } from "@/components/links/intent-link";
 import { Item, ItemContent, ItemTitle } from "@/components/ui/item";
 import { addDays, eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
 import { MapPin, Users, Video } from "lucide-react";

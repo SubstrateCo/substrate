@@ -24,13 +24,13 @@ import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { rowTitleVariants } from "@/components/layout/row-state";
+import { IntentLink } from "@/components/links/intent-link";
 import { SidebarCalls, SidebarCallPreview } from "@/components/meetings/conversation/sidebar-calls";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { useActorPresence } from "@/components/presence/use-presence";
@@ -220,7 +220,7 @@ export function ConversationSidebar({
         {showList && archived && (
           <PageSidebarContent
             onKeyDown={moveBetweenConversations}
-            className={cn(!loading && !conversations.length && "max-md:grid max-md:items-center")}
+            variant={!loading && !conversations.length ? "empty" : "list"}
           >
             <section aria-label="Archived channels">
               <div className="mt-1 flex flex-col gap-0.5">
@@ -264,7 +264,7 @@ export function ConversationSidebar({
           <PageSidebarContent
             ref={ref}
             onKeyDown={moveBetweenConversations}
-            className={cn(!loading && !results.length && "grid items-center")}
+            variant={!loading && !results.length ? "empty" : "list"}
           >
             {results.map((conversation) => (
               <ConversationSidebarItem
@@ -554,13 +554,11 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
               </IntentLink>
             </Button>
           </div>
-          <RowActions
-            label="Conversation actions"
-            alwaysVisible={mobile}
-            className="absolute inset-y-0 right-1 max-md:static"
-          >
-            {menuButton}
-          </RowActions>
+          <div className="absolute inset-y-0 right-1 flex items-center max-md:static">
+            <RowActions label="Conversation actions" alwaysVisible={mobile}>
+              {menuButton}
+            </RowActions>
+          </div>
           <RowDropEdge conversationId={conversation.id} />
         </div>
       )}

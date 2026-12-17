@@ -412,7 +412,6 @@ function withRowActions<TData extends RowData>(
         <RowActions
           label={rowActions.label(row.original)}
           alwaysVisible={rowActions.alwaysVisible || !!column.getIsPinned()}
-          className="justify-end"
         >
           {rowActions.render(row.original)}
         </RowActions>

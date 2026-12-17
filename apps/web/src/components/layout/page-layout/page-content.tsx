@@ -3,11 +3,18 @@ import type { ComponentProps } from "react";
 import { panelId, usePageLayout } from "./page-layout-context";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { ResizablePanel } from "@/components/ui/resizable";
-import { cn } from "cn";
+import { cva } from "class-variance-authority";
 
 const minWidth = 320;
 
-type PageContentProps = ComponentProps<"div"> &
+const contentVariants = cva("@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", {
+  variants: {
+    hasAside: { true: "lg:h-full", false: "md:h-full" },
+    mobileView: { sidebar: "max-md:hidden", content: "" },
+  },
+});
+
+type PageContentProps = Omit<ComponentProps<"div">, "className" | "style"> &
   (
     | ({ variant: NonNullable<ComponentProps<typeof PageBody>["variant"]> } & Omit<
         ComponentProps<typeof PageBody>,
@@ -22,7 +29,6 @@ export function PageContent({
   scroll,
   header,
   footer,
-  className,
   children,
   ...props
 }: PageContentProps) {
@@ -35,17 +41,13 @@ export function PageContent({
       minSize={minWidth}
     >
       <div
+        {...props}
         data-slot="page-content"
         data-page-outlet={layout.depth === 0 ? "" : undefined}
         inert={covered || undefined}
         aria-hidden={covered || undefined}
-        className={cn(
-          "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-          layout.hasAside ? "lg:h-full" : "md:h-full",
-          layout.mobileView === "sidebar" && "max-md:hidden",
-          className,
-        )}
-        {...props}
+        className={contentVariants({ hasAside: layout.hasAside, mobileView: layout.mobileView })}
+        style={undefined}
       >
         {variant !== "layout" ? (
           <PageBody variant={variant} width={width} scroll={scroll} header={header} footer={footer}>

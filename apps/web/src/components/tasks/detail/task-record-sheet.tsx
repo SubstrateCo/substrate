@@ -77,7 +77,7 @@ function TaskRecordState({ children }: { children: ReactNode }) {
   return (
     <>
       <PageSheetHeader title="Task" />
-      <PageSheetBody className="flex flex-col">{children}</PageSheetBody>
+      <PageSheetBody>{children}</PageSheetBody>
     </>
   );
 }

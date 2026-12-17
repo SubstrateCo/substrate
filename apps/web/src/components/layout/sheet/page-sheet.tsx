@@ -23,7 +23,6 @@ import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { useMinWidth } from "@/hooks/media/use-min-width";
-import { cn } from "cn";
 import { ArrowLeft, X } from "lucide-react";
 
 const emptyState: SheetState = {};
@@ -172,14 +171,12 @@ export function PageSheetHeader({ title, actions }: { title: ReactNode; actions?
   );
 }
 
-export function PageSheetBody({ className, ...props }: ComponentProps<"div">) {
+export function PageSheetBody(props: Omit<ComponentProps<"div">, "className" | "style">) {
   return (
     <div
-      className={cn(
-        "min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5",
-        className,
-      )}
       {...props}
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4 py-5"
+      style={undefined}
     />
   );
 }

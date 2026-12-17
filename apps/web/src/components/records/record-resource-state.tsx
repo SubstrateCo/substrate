@@ -65,7 +65,7 @@ export function RecordResourceFallback({
     return (
       <>
         <PageSheetHeader title={sheet.label} />
-        <PageSheetBody className="flex flex-col">{content}</PageSheetBody>
+        <PageSheetBody>{content}</PageSheetBody>
       </>
     );
   }

@@ -3,9 +3,53 @@ import { useContext, type ReactNode } from "react";
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { cn } from "cn";
+import { cva } from "class-variance-authority";
 import { ArrowLeft } from "lucide-react";
 import { Slot } from "radix-ui";
+
+const headerVariants = cva("flex shrink-0 justify-between", {
+  variants: {
+    variant: {
+      page: "flex-wrap items-start gap-x-4 gap-y-2",
+      pane: "h-12 items-center gap-2 px-4",
+    },
+    bordered: { true: "" },
+    desktopOnly: { true: "max-md:hidden" },
+  },
+  compoundVariants: [{ variant: "pane", bordered: true, class: "border-b" }],
+});
+
+const contentVariants = cva("min-w-0", {
+  variants: {
+    variant: {
+      // A short phone title keeps its actions beside it; a long one wraps them below.
+      page: "flex-1 basis-60 space-y-1 max-sm:basis-auto",
+      pane: "flex items-center gap-2",
+    },
+    leading: { true: "flex-1" },
+  },
+});
+
+const headingVariants = cva("min-w-0", {
+  variants: { variant: { page: "wrap-anywhere", pane: "" } },
+});
+
+const titleVariants = cva("min-w-0", {
+  variants: {
+    variant: { page: "", pane: "flex items-center gap-2 truncate" },
+    icon: { true: "flex items-center gap-2" },
+  },
+});
+
+const titleTextVariants = cva("", {
+  variants: { variant: { page: "min-w-0", pane: "truncate" } },
+});
+
+const actionsVariants = cva("flex items-center", {
+  variants: {
+    variant: { page: "max-w-full min-w-0 flex-wrap gap-2", pane: "shrink-0 gap-0.5" },
+  },
+});
 
 export function BackLink({ children }: { children: ReactNode }) {
   return (
@@ -26,7 +70,7 @@ export function PageHeader({
   mobileSearch,
   variant = "page",
   bordered = true,
-  className,
+  desktopOnly = false,
   leading,
 }: {
   title: ReactNode;
@@ -36,41 +80,20 @@ export function PageHeader({
   mobileSearch?: boolean;
   variant?: "page" | "pane";
   bordered?: boolean;
-  className?: string;
+  desktopOnly?: boolean;
   leading?: ReactNode;
 }) {
   const page = variant === "page";
   const search = useContext(MobileWorkspaceControls).search;
   return (
-    <header
-      data-slot="page-header"
-      className={cn(
-        "flex shrink-0 justify-between",
-        page ? "flex-wrap items-start gap-x-4 gap-y-2" : "h-12 items-center gap-2 px-4",
-        !page && bordered && "border-b",
-        className,
-      )}
-    >
+    <header data-slot="page-header" className={headerVariants({ variant, bordered, desktopOnly })}>
       {leading}
-      <div
-        className={cn(
-          "min-w-0",
-          // On phones a short title keeps its actions beside it; a long one still wraps them below.
-          page ? "flex-1 basis-60 space-y-1 max-sm:basis-auto" : "flex items-center gap-2",
-          leading && "flex-1",
-        )}
-      >
-        <div className={cn("min-w-0", page && "wrap-anywhere")}>
+      <div className={contentVariants({ variant, leading: Boolean(leading) })}>
+        <div className={headingVariants({ variant })}>
           <Heading level={1} variant={page ? "page" : "title"}>
-            <span
-              className={cn(
-                "min-w-0",
-                !page && "flex items-center gap-2 truncate",
-                page && Boolean(icon) && "flex items-center gap-2",
-              )}
-            >
+            <span className={titleVariants({ variant, icon: Boolean(icon) })}>
               {icon}
-              <span className={page ? "min-w-0" : "truncate"}>{title}</span>
+              <span className={titleTextVariants({ variant })}>{title}</span>
             </span>
           </Heading>
         </div>
@@ -79,12 +102,7 @@ export function PageHeader({
         )}
       </div>
       {(actions || (mobileSearch && search)) && (
-        <div
-          className={cn(
-            "flex items-center",
-            page ? "max-w-full min-w-0 flex-wrap gap-2" : "shrink-0 gap-0.5",
-          )}
-        >
+        <div className={actionsVariants({ variant })}>
           {mobileSearch && search}
           {actions}
         </div>

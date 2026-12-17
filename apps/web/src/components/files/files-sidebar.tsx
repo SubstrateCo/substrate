@@ -17,7 +17,7 @@ export function FilesSidebar({
 }) {
   return (
     <PageSidebar aria-label="Files">
-      <PageSidebarHeader title="Files" className="max-md:hidden" />
+      <PageSidebarHeader title="Files" desktopOnly />
       <PageSidebarContent>
         <SidebarNav
           label="File views"

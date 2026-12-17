@@ -4,7 +4,7 @@ import { Fragment, type ComponentProps, type ReactNode } from "react";
 
 import { participantNames } from "./interaction-types";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
+import { IntentLink } from "@/components/links/intent-link";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { UserRound } from "lucide-react";

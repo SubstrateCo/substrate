@@ -2,7 +2,15 @@ import { useId, type ReactNode } from "react";
 
 import { toneBorder } from "@/components/feedback/badges/tag-styles";
 import { Heading } from "@/components/ui/heading";
-import { cn } from "cn";
+import { cva } from "class-variance-authority";
+
+const cardVariants = cva("min-w-0 overflow-hidden rounded-xl border bg-card", {
+  variants: { tone: { default: "", destructive: toneBorder.destructive } },
+});
+
+const groupTitleVariants = cva("min-w-0 space-y-1 wrap-anywhere", {
+  variants: { actions: { true: "flex-1 basis-48" } },
+});
 
 export function SettingsCard({
   title,
@@ -10,7 +18,6 @@ export function SettingsCard({
   label,
   tone = "default",
   footer,
-  className,
   children,
 }: {
   title?: string;
@@ -18,7 +25,6 @@ export function SettingsCard({
   label?: string;
   tone?: "default" | "destructive";
   footer?: ReactNode;
-  className?: string;
   children: ReactNode;
 }) {
   const id = useId();
@@ -26,12 +32,9 @@ export function SettingsCard({
     <section
       aria-label={label}
       aria-labelledby={!label && title ? `${id}-title` : undefined}
-      className={cn(
-        "min-w-0 overflow-hidden rounded-xl border bg-card",
-        tone === "destructive" && toneBorder.destructive,
-      )}
+      className={cardVariants({ tone })}
     >
-      <div className={cn("grid min-w-0 grid-cols-1 gap-3 p-4 sm:gap-4 sm:p-5", className)}>
+      <div className="grid min-w-0 grid-cols-1 gap-3 p-4 sm:gap-4 sm:p-5">
         {(title || description) && (
           <GroupTitle id={`${id}-title`} title={title} description={description} />
         )}
@@ -54,7 +57,7 @@ export function GroupTitle({
   actions?: ReactNode;
 }) {
   const text = (
-    <div className={cn("min-w-0 space-y-1 wrap-anywhere", actions && "flex-1 basis-48")}>
+    <div className={groupTitleVariants({ actions: Boolean(actions) })}>
       {title && (
         <Heading level={3} id={id}>
           {title}

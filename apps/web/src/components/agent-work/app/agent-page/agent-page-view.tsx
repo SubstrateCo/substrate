@@ -18,7 +18,6 @@ import { useMinWidth } from "@/hooks/media/use-min-width";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { cn } from "cn";
 
 const viewOptions = [
   { value: "messages", label: "Messages" },
@@ -92,12 +91,6 @@ export function AgentPage({
       variant="pane"
       bordered={desktop}
       leading={<MobileBackButton label="Back to agents" />}
-      // Phones stack the name over its status at one fixed height, so no name or status moves the
-      // tabs. The name stays beside the back button, and any action sits at the far end.
-      className={cn(
-        "max-md:h-14 max-md:justify-start",
-        mobileActions && "max-md:[&>:last-child]:ml-auto",
-      )}
       title={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
           <span className="max-w-full truncate">{name}</span>

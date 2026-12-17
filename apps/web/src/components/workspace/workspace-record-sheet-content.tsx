@@ -9,8 +9,8 @@ import { DealDetail } from "@/components/crm/deals/deal-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FileDetail } from "@/components/files/file-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
+import { IntentLink } from "@/components/links/intent-link";
 import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { RowDetailsContent } from "@/components/tables/row-details";
 import { TaskRecordContent } from "@/components/tasks/detail/task-record-sheet";
@@ -63,7 +63,7 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
   return (
     <>
       <PageSheetHeader title={recordTypes[record.kind].label} />
-      <PageSheetBody className="flex flex-col">
+      <PageSheetBody>
         <ContentNotice
           title="Open this record in its app"
           action={

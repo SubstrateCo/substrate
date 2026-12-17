@@ -8,10 +8,10 @@ import { interactionOrigins, interactionTypes, participantNames } from "./intera
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
-import { RecordDiscussion } from "@/components/discussions/record-discussion";
-import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { FollowUps } from "@/components/crm-records/detail/follow-ups";
 import { useFollowUps } from "@/components/crm-records/detail/use-follow-ups";
+import { RecordDiscussion } from "@/components/discussions/record-discussion";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { Tag } from "@/components/feedback/badges/tag";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -73,7 +73,7 @@ export function InteractionDetail({
     return (
       <InteractionFrame>
         <PageSheetHeader title={title} />
-        <PageSheetBody className="flex flex-col">
+        <PageSheetBody>
           <ErrorState
             title="Couldn’t open this interaction"
             onRetry={state.status === "error" ? () => void query.refetch() : undefined}

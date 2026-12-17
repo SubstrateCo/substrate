@@ -15,7 +15,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
+import { IntentLink } from "@/components/links/intent-link";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";

@@ -48,7 +48,7 @@ function ContactsRoute() {
           current: section === value,
         }))}
       />
-      <PageContent key={section ?? "people"} variant="page" className="@container">
+      <PageContent key={section ?? "people"} variant="page">
         <ContactsWorkspace section={section} recordId={recordId} filters={{ search, archived }} />
       </PageContent>
     </PageLayout>

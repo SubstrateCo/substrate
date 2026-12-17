@@ -237,7 +237,7 @@ export function InteractionsWorkspace({
           <SidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent variant="page" className="@container">
+      <PageContent variant="page">
         {!showsProfile &&
           (mobile ? (
             <div className="sr-only">

@@ -90,8 +90,8 @@ export function SettingsShell({
           </div>
           <SettingsSectionMenu groups={navigation} />
         </div>
-        <PageSidebarHeader title="Settings" className="hidden md:flex" />
-        <PageSidebarContent className="hidden md:block">
+        <PageSidebarHeader title="Settings" desktopOnly />
+        <PageSidebarContent desktopOnly>
           <SidebarNav label="Settings sections" groups={navigation} />
         </PageSidebarContent>
       </PageSidebar>

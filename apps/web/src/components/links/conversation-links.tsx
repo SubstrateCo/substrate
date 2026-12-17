@@ -3,14 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 import { groupLinks } from "./group-links";
+import { Pager } from "@/components/data-table/pagination/table-pagination";
+import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { LinkPreview } from "@/components/links/domain-link";
-import { Pager } from "@/components/data-table/pagination/table-pagination";
-import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -83,7 +83,7 @@ export function ConversationLinksSheet({
   return (
     <PageSheet open={open} onOpenChange={setOpen} label="Shared links" transient>
       <PageSheetHeader title="Shared links" />
-      <PageSheetBody className="flex flex-col">
+      <PageSheetBody>
         {open && (
           <ConversationLinksContent
             key={conversationId}

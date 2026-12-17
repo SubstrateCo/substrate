@@ -23,6 +23,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordSection } from "@/components/layout/record-section";
 import { entityKinds } from "@/components/records/entity-kinds";
@@ -442,19 +443,17 @@ function InboxDetail({
           </IconAction>
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8">
-        <div className="mx-auto grid w-full max-w-2xl content-start gap-6">
-          <div className="space-y-2">
-            {title && (
-              <Heading level={2} variant="record">
-                {title}
-              </Heading>
-            )}
-            {context && <div className="text-xs text-muted-foreground">{context}</div>}
-          </div>
-          {children}
+      <PageBody width="reading">
+        <div className="space-y-2">
+          {title && (
+            <Heading level={2} variant="record">
+              {title}
+            </Heading>
+          )}
+          {context && <div className="text-xs text-muted-foreground">{context}</div>}
         </div>
-      </div>
+        {children}
+      </PageBody>
     </section>
   );
 }

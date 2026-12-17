@@ -15,11 +15,11 @@ import { WorkDetail } from "./work-detail";
 import { workEntryRow } from "./work-entry-row";
 import { WorkOverview } from "./work-overview";
 import { isAccessFailure } from "@/api/access-failure";
+import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
-import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
@@ -253,7 +253,7 @@ export function AgentActivity({
     detail = (
       <>
         <PageSheetHeader title="Work details" />
-        <PageSheetBody className="flex flex-col">{body}</PageSheetBody>
+        <PageSheetBody>{body}</PageSheetBody>
       </>
     );
   }

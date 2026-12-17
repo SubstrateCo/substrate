@@ -219,6 +219,7 @@ export const designConfig = {
       files: [`${BROWSER}/**`],
       rules: {
         "design/no-descendant-restyle": "error",
+        "design/no-layout-overrides": "error",
         "design/no-native-date-input": "error",
         "design/no-native-element": "error",
         "design/no-raw-error-message": "warn",

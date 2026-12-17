@@ -52,7 +52,7 @@ export function TaskBoard({
       <section
         aria-label="Task board"
         aria-busy={statusPending}
-        className="@container/task-board flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
+        className="@container/board flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-auto p-6"
       >
         {taskSwimlanes(tasks, swimlane, labels, actors).map((lane) => (
           <Collapsible
@@ -63,7 +63,7 @@ export function TaskBoard({
             <section
               aria-label={lane.name}
               className={cn(
-                "flex min-w-max flex-col gap-3 @2xl/task-board:min-w-0",
+                "flex min-w-max flex-col gap-3 @2xl/board:min-w-0",
                 swimlane === "none" && "min-h-0 flex-1",
               )}
             >
@@ -85,7 +85,7 @@ export function TaskBoard({
               )}
               <CollapsibleContent asChild>
                 <div className="flex min-h-0 flex-1">
-                  <Board aria-label={`${lane.name} by status`} className="overflow-visible">
+                  <Board aria-label={`${lane.name} by status`} scroll="parent">
                     {taskStatusGroups(lane.tasks, props, TaskBoardCard).map(({ status, rows }) => (
                       <TaskBoardColumn
                         key={status}
@@ -127,7 +127,6 @@ function TaskBoardColumn({
   return (
     <BoardColumn
       ref={setNodeRef}
-      className="@2xl/task-board:min-w-0"
       label={label}
       listLabel={`${label} tasks`}
       count={count}
@@ -162,13 +161,7 @@ const TaskBoardCard = memo(function TaskBoardCard({
     disabled: !onStatusChange || statusPending,
   });
   return (
-    <BoardCard
-      ref={setNodeRef}
-      size="sm"
-      selected={selected}
-      className={cn(isDragging && "opacity-40")}
-      {...listeners}
-    >
+    <BoardCard ref={setNodeRef} size="sm" selected={selected} dragging={isDragging} {...listeners}>
       <ActionTooltip label={task.title}>
         <TaskOpenLink
           task={task}

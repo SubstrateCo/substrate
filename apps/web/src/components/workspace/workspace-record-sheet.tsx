@@ -80,7 +80,7 @@ export function RecordUnavailable({ onRetry }: { onRetry?: () => void }) {
   return (
     <>
       <PageSheetHeader title="Record" />
-      <PageSheetBody className="flex flex-col">
+      <PageSheetBody>
         <ErrorState title="Record unavailable" onRetry={onRetry} />
       </PageSheetBody>
     </>

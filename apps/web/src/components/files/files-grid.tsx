@@ -10,7 +10,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { BoardCard, boardCardTarget } from "@/components/layout/board";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
+import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -106,7 +106,7 @@ function FileTile({
   const icon = (className: string) =>
     createElement(fileIcon(item), { "aria-hidden": true, className });
   return (
-    <BoardCard className="group/row">
+    <BoardCard>
       <div className="flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-inset text-muted-foreground">
         {hasThumbnail(item) ? (
           <Image
@@ -136,9 +136,11 @@ function FileTile({
         {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
         <Timestamp value={item.updatedAt} />
       </p>
-      <RowActions floating label={`Actions for ${item.name}`} className="absolute end-4 top-4 z-10">
-        {actions}
-      </RowActions>
+      <div className="absolute end-4 top-4 z-10">
+        <RowActions floating label={`Actions for ${item.name}`}>
+          {actions}
+        </RowActions>
+      </div>
     </BoardCard>
   );
 }

@@ -231,7 +231,7 @@ function CalendarFrame({
           {upcoming}
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent className="@container">{children}</PageContent>
+      <PageContent>{children}</PageContent>
       {aside}
     </PageLayout>
   );

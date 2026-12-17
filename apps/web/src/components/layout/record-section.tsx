@@ -4,7 +4,6 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
-import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 
 export const recordRows = "-mx-2.5 grid gap-px";
@@ -22,7 +21,6 @@ export function RecordSection({
   description,
   actions,
   collapsible,
-  className,
   children,
   ...section
 }: {
@@ -32,7 +30,7 @@ export function RecordSection({
   description?: ReactNode;
   actions?: ReactNode;
   collapsible?: SectionDisclosure;
-} & Omit<ComponentProps<"section">, "title">) {
+} & Omit<ComponentProps<"section">, "title" | "className" | "style">) {
   const counted = count !== undefined && <span className="font-normal tabular-nums">{count}</span>;
   const body = (
     <>
@@ -77,7 +75,7 @@ export function RecordSection({
   );
   if (!collapsible)
     return (
-      <section className={cn("grid min-w-0 content-start gap-2", className)} {...section}>
+      <section {...section} className="grid min-w-0 content-start gap-2" style={undefined}>
         {header}
         {body}
       </section>
@@ -85,8 +83,9 @@ export function RecordSection({
   return (
     <Collapsible asChild open={collapsible.open} onOpenChange={collapsible.onOpenChange}>
       <section
-        className={cn("group/record-section grid min-w-0 content-start gap-2", className)}
         {...section}
+        className="group/record-section grid min-w-0 content-start gap-2"
+        style={undefined}
       >
         {header}
         <CollapsibleContent>
@@ -101,7 +100,10 @@ export function RecordSectionAction({
   label,
   children,
   ...button
-}: { label: string } & Omit<ComponentProps<typeof Button>, "variant" | "size">) {
+}: { label: string } & Omit<
+  ComponentProps<typeof Button>,
+  "variant" | "size" | "className" | "style"
+>) {
   return (
     <IconAction type="button" label={label} {...button}>
       {children}
@@ -109,8 +111,8 @@ export function RecordSectionAction({
   );
 }
 
-export function PropertyList({ className, ...props }: ComponentProps<"dl">) {
-  return <dl className={cn("grid", className)} {...props} />;
+export function PropertyList(props: Omit<ComponentProps<"dl">, "className" | "style">) {
+  return <dl {...props} className="grid" style={undefined} />;
 }
 
 export function Property({ label, children }: { label: string; children: ReactNode }) {

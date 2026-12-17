@@ -57,7 +57,6 @@ function CrmRoute() {
           scroll={
             section !== "settings" && isPipelineView({ archived, dealView }) ? "content" : "page"
           }
-          className="@container"
         >
           <CrmWorkspace
             section={section}

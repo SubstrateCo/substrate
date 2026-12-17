@@ -13,13 +13,13 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
+import { IntentLink } from "@/components/links/intent-link";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -106,7 +106,7 @@ export function ProjectSidebar({
       />
       {phase.status === "error" ? null : (
         <PageSidebarContent
-          className={cn(phase.status === "empty" && !archivedProjects.length && "flex flex-col")}
+          variant={phase.status === "empty" && !archivedProjects.length ? "empty" : "list"}
         >
           <ListBody
             phase={phase}
@@ -223,7 +223,7 @@ function ArchivedProjects({
                   fill
                 />
                 {projectCapabilities({ level: project.level, archived: true }).canArchive && (
-                  <RowActions label={`Actions for ${project.name}`} className="mr-1">
+                  <RowActions label={`Actions for ${project.name}`}>
                     <RowAction
                       label={`Restore ${project.name}`}
                       disabled={restoringId === project.entityId}
