@@ -33,14 +33,15 @@ export function ConfigurationSearch({
   onChange: (value: string) => void;
 }) {
   return (
-    <Input
-      type="search"
-      aria-label={`Search ${label}`}
-      placeholder={`Search ${count} ${label}`}
-      className="flex-1 sm:w-72 sm:flex-none"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    />
+    <div className="flex w-full min-w-0 flex-1 sm:w-72 sm:flex-none">
+      <Input
+        type="search"
+        aria-label={`Search ${label}`}
+        placeholder={`Search ${count} ${label}`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   );
 }
 

@@ -125,14 +125,15 @@ export function ManagedResources({ organizationId }: { organizationId: string })
         Archive, restore or delete projects, CRM records, tables, interfaces and channels.
       </p>
       <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search resources"
-          placeholder="Search resources…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="sm:w-64"
-        />
+        <div className="flex w-full min-w-0 sm:w-64">
+          <Input
+            type="search"
+            aria-label="Search resources"
+            placeholder="Search resources…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
         <FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />
         {rows && (
           <span className="ml-auto text-sm text-muted-foreground">

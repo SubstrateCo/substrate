@@ -54,15 +54,16 @@ export function InteractionTimeline({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search interactions"
-          placeholder="Search contacts or summaries"
-          className="w-72 max-w-full"
-          value={search}
-          maxLength={200}
-          onChange={(e) => setParams({ search: e.target.value || undefined })}
-        />
+        <div className="flex w-72 max-w-full min-w-0">
+          <Input
+            type="search"
+            aria-label="Search interactions"
+            placeholder="Search contacts or summaries"
+            value={search}
+            maxLength={200}
+            onChange={(e) => setParams({ search: e.target.value || undefined })}
+          />
+        </div>
         <FilterBar
           aria-label="Interaction filters"
           fields={[

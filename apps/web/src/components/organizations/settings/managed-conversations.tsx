@@ -70,14 +70,15 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         change membership.
       </p>
       <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search conversations"
-          placeholder="Search conversations or owners…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="sm:w-72"
-        />
+        <div className="flex w-full min-w-0 sm:w-72">
+          <Input
+            type="search"
+            aria-label="Search conversations"
+            placeholder="Search conversations or owners…"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </div>
         {rows && (
           <span className="ml-auto text-sm text-muted-foreground">
             {rows.length} {rows.length === 1 ? "conversation" : "conversations"}

@@ -131,32 +131,38 @@ function ValueRows({
                   }
                 >
                   {named && (
+                    <div className="flex w-full min-w-0 flex-1 basis-32">
+                      <Input
+                        aria-label={`${label} name`}
+                        aria-invalid={!!error}
+                        aria-describedby={describedBy}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={field === "environment" ? "NAME" : "Authorization"}
+                        maxLength={200}
+                        value={named.key}
+                        onChange={(event) => set(withRowKey(named, event.target.value))}
+                      />
+                    </div>
+                  )}
+                  <div
+                    className={
+                      named ? "flex w-full min-w-0 flex-2 basis-40" : "flex w-full min-w-0 flex-1"
+                    }
+                  >
                     <Input
-                      aria-label={`${label} name`}
+                      aria-label={named ? `${label} value` : label}
                       aria-invalid={!!error}
                       aria-describedby={describedBy}
-                      autoComplete="off"
+                      type={named?.secret ? "password" : "text"}
+                      autoComplete={named?.secret ? "new-password" : "off"}
                       spellCheck={false}
-                      placeholder={field === "environment" ? "NAME" : "Authorization"}
-                      maxLength={200}
-                      className="flex-1 basis-32"
-                      value={named.key}
-                      onChange={(event) => set(withRowKey(named, event.target.value))}
+                      placeholder={valuePlaceholder(draft, named, index)}
+                      maxLength={named?.secret ? 20000 : 10000}
+                      value={row.value}
+                      onChange={(event) => set({ ...row, value: event.target.value })}
                     />
-                  )}
-                  <Input
-                    aria-label={named ? `${label} value` : label}
-                    aria-invalid={!!error}
-                    aria-describedby={describedBy}
-                    type={named?.secret ? "password" : "text"}
-                    autoComplete={named?.secret ? "new-password" : "off"}
-                    spellCheck={false}
-                    placeholder={valuePlaceholder(draft, named, index)}
-                    maxLength={named?.secret ? 20000 : 10000}
-                    className={named ? "min-w-0 flex-2 basis-40" : "min-w-0 flex-1"}
-                    value={row.value}
-                    onChange={(event) => set({ ...row, value: event.target.value })}
-                  />
+                  </div>
                   {named ? (
                     <div className="flex shrink-0 items-center gap-1">
                       <div className="flex items-center gap-2 px-1">

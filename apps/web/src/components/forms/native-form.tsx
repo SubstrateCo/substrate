@@ -53,12 +53,9 @@ export function NativeForm({
 
 type ControlProps = Omit<
   ComponentProps<typeof Input> & ComponentProps<typeof Textarea>,
-  "id" | "onChange" | "aria-invalid" | "aria-describedby" | "required" | "className" | "style"
+  "id" | "onChange" | "aria-invalid" | "aria-describedby" | "required"
 > &
-  (
-    | { multiline: true; className?: never; style?: never }
-    | ({ multiline?: false } & Pick<ComponentProps<typeof Input>, "className" | "style">)
-  );
+  ({ multiline: true } | { multiline?: false });
 
 type MissingValue =
   | { required: true; missingMessage: string }

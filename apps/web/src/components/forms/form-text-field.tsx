@@ -17,19 +17,9 @@ type TextFieldApi = {
 
 type ControlProps = Omit<
   ComponentProps<typeof Input> & ComponentProps<typeof Textarea>,
-  | "id"
-  | "value"
-  | "onChange"
-  | "onBlur"
-  | "aria-invalid"
-  | "aria-describedby"
-  | "className"
-  | "style"
+  "id" | "value" | "onChange" | "onBlur" | "aria-invalid" | "aria-describedby"
 > &
-  (
-    | { multiline: true; className?: never; style?: never }
-    | ({ multiline?: false } & Pick<ComponentProps<typeof Input>, "className" | "style">)
-  );
+  ({ multiline: true } | { multiline?: false });
 
 export function FormTextField({
   field,

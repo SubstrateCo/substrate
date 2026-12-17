@@ -108,14 +108,15 @@ export function ManagedToolsDialog({
         else save(false);
       }}
     >
-      <Input
-        className="mt-1"
-        type="search"
-        aria-label="Search tools"
-        placeholder="Search tools"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
+      <div className="mt-1 flex w-full min-w-0">
+        <Input
+          type="search"
+          aria-label="Search tools"
+          placeholder="Search tools"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
       <FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />
       <div className="flex flex-wrap gap-2">
         {connection.canManage && (

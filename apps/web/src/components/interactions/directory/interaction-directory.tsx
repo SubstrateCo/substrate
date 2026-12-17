@@ -113,15 +113,16 @@ export function InteractionDirectory({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Input
-          type="search"
-          aria-label={type === "people" ? "Search people" : "Search organizations"}
-          placeholder={type === "people" ? "Search people" : "Search organizations"}
-          className={mobile ? "min-w-0 flex-1" : "w-72 max-w-full"}
-          value={search}
-          maxLength={200}
-          onChange={(e) => setParams({ search: e.target.value || undefined })}
-        />
+        <div className={mobile ? "flex w-full min-w-0 flex-1" : "flex w-72 max-w-full min-w-0"}>
+          <Input
+            type="search"
+            aria-label={type === "people" ? "Search people" : "Search organizations"}
+            placeholder={type === "people" ? "Search people" : "Search organizations"}
+            value={search}
+            maxLength={200}
+            onChange={(e) => setParams({ search: e.target.value || undefined })}
+          />
+        </div>
         <div className="ml-auto">
           <SortControl
             options={sortOptions}

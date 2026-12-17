@@ -108,14 +108,15 @@ export function WorkOverview({
                 </span>
               </div>
               <PageToolbar>
-                <Input
-                  type="search"
-                  aria-label="Search work history"
-                  placeholder="Search activity on this page…"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="w-60 max-w-full max-sm:w-full"
-                />
+                <div className="flex w-60 max-w-full min-w-0 max-sm:w-full">
+                  <Input
+                    type="search"
+                    aria-label="Search work history"
+                    placeholder="Search activity on this page…"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                  />
+                </div>
                 <FilterBar
                   aria-label="Work history filters"
                   value={outcome ? { outcome: { operator: "is", values: [outcome] } } : {}}

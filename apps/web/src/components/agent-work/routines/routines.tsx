@@ -235,17 +235,18 @@ function RoutineList({
     <div className="@container/routines grid min-w-0 gap-4">
       {routines.length > 0 && (
         <PageToolbar>
-          <Input
-            type="search"
-            aria-label="Search routines"
-            placeholder={`Search ${routines.length} routines`}
-            className="flex-1 sm:w-72 sm:flex-none"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setPageIndex(0);
-            }}
-          />
+          <div className="flex w-full min-w-0 flex-1 sm:w-72 sm:flex-none">
+            <Input
+              type="search"
+              aria-label="Search routines"
+              placeholder={`Search ${routines.length} routines`}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPageIndex(0);
+              }}
+            />
+          </div>
           <FilterBar
             aria-label="Routine filters"
             value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}

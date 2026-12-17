@@ -110,22 +110,23 @@ export function TaskListToolbar({
           <Search aria-hidden="true" />
         </IconAction>
       ) : (
-        <Input
-          className="max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"
-          type="search"
-          aria-label="Search tasks"
-          placeholder="Search tasks"
-          value={filters.query}
-          autoFocus={mobile && searchOpen}
-          onChange={(event) => set({ query: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && (filters.query || mobile)) {
-              event.preventDefault();
-              set({ query: "" });
-              setSearchOpen(false);
-            }
-          }}
-        />
+        <div className="flex w-full max-w-full min-w-0 @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1">
+          <Input
+            type="search"
+            aria-label="Search tasks"
+            placeholder="Search tasks"
+            value={filters.query}
+            autoFocus={mobile && searchOpen}
+            onChange={(event) => set({ query: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && (filters.query || mobile)) {
+                event.preventDefault();
+                set({ query: "" });
+                setSearchOpen(false);
+              }
+            }}
+          />
+        </div>
       )}
       <div className="flex-1 py-0.5 @3xl:min-w-0 @3xl:flex-auto">
         <FilterBar

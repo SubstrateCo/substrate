@@ -288,14 +288,15 @@ export function RoutinesOverview({
             {!nothingYet && (
               <div className="shrink-0 space-y-2 border-b pb-4">
                 <PageToolbar>
-                  <Input
-                    type="search"
-                    aria-label="Search routine history"
-                    placeholder="Search runs on this page…"
-                    value={search}
-                    onChange={(event) => setFilters({ query: event.target.value || undefined })}
-                    className="w-60 max-w-full max-sm:w-full"
-                  />
+                  <div className="flex w-60 max-w-full min-w-0 max-sm:w-full">
+                    <Input
+                      type="search"
+                      aria-label="Search routine history"
+                      placeholder="Search runs on this page…"
+                      value={search}
+                      onChange={(event) => setFilters({ query: event.target.value || undefined })}
+                    />
+                  </div>
                   <FilterBar
                     aria-label="Routine filters"
                     value={filterValue}
