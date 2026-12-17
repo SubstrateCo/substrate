@@ -20,27 +20,23 @@ const toggleVariants = cva(
 type ToggleGroupStyle = Required<VariantProps<typeof toggleVariants>>;
 
 type ToggleGroupProps<T = React.ComponentProps<typeof ToggleGroupPrimitive.Root>> =
-  T extends unknown ? Omit<T, "style"> : never;
+  T extends unknown ? Omit<T, "className" | "style"> : never;
 
 const ToggleGroupContext = React.createContext<Partial<ToggleGroupStyle>>({});
 
-function ToggleGroup({
-  className,
-  variant,
-  children,
-  ...props
-}: ToggleGroupProps & ToggleGroupStyle) {
+function ToggleGroup({ variant, children, ...props }: ToggleGroupProps & ToggleGroupStyle) {
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
       data-variant={variant}
       data-orientation="horizontal"
+      {...props}
       className={cn(
         "group/toggle-group flex w-fit flex-row items-center rounded-lg",
-        variant === "segmented" ? "gap-0.5 bg-muted p-0.5" : "gap-2",
-        className,
+        variant === "segmented"
+          ? "gap-0.5 bg-muted p-0.5"
+          : "gap-2 grid grid-cols-6 @2xl/content:flex @2xl/content:flex-wrap",
       )}
-      {...props}
       style={undefined}
     >
       <ToggleGroupContext.Provider value={{ variant }}>{children}</ToggleGroupContext.Provider>

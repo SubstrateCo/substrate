@@ -58,8 +58,6 @@ function ChoiceGrid<T extends string>({
       <ToggleGroup
         type="single"
         variant="tile"
-        // A wide page shows each choice in one row; a phone wraps them into a grid.
-        className="grid grid-cols-6 @2xl/content:flex @2xl/content:flex-wrap"
         value={value ?? ""}
         onValueChange={(next) => {
           // A single toggle group clears its value when the chosen tile is pressed again.
