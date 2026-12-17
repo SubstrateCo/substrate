@@ -130,9 +130,9 @@ export function AgentPage({
       <div className="shrink-0 border-b">
         {pageHeader}
         <div className="mx-4 overflow-x-auto">
-          <Tabs value={current} onValueChange={changeView}>
+          <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
             <div className="grid min-h-12 w-max min-w-full md:min-w-0">
-              <TabsList variant="line" aria-label="Agent view" layout="fill">
+              <TabsList aria-label="Agent view">
                 {viewOptions.map((option) => (
                   <TabsTrigger key={option.value} value={option.value}>
                     {option.label}

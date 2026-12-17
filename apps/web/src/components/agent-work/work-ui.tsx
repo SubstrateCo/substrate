@@ -131,10 +131,8 @@ export function TechnicalDetails({ children }: { children: string }) {
         </span>
         <CollapsibleContent>
           <div className="mt-1.5">
-            <CodeBlock size="sm" variant="muted">
-              <CodeBlockContent wrap viewport="compact">
-                {children}
-              </CodeBlockContent>
+            <CodeBlock size="sm" variant="muted" wrap viewport="compact">
+              <CodeBlockContent>{children}</CodeBlockContent>
             </CodeBlock>
           </div>
         </CollapsibleContent>

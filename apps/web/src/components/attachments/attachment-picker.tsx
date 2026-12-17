@@ -1,3 +1,5 @@
+import { imagePreviewType } from "@substrate/contracts/files/media";
+
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
@@ -169,9 +171,12 @@ function DraftItem({
   compact,
 }: DraftListProps & { item: AttachmentDraft; compact: boolean }) {
   const status = uploadStatus(item);
+  let mediaSize: "default" | "compact" | "preview" = "default";
+  if (compact) mediaSize = "compact";
+  else if (imagePreviewType(item.file.type, item.file.name)) mediaSize = "preview";
   return (
     <li className={cn("min-w-0", compact && "w-64 max-w-full shrink-0")}>
-      <Item variant="outline" size="xs" wrap="never">
+      <Item variant="outline" size="xs" wrap="never" mediaSize={mediaSize}>
         <AttachmentDraftMedia file={item.file} compact={compact} />
         <ItemContent>
           <div className="flex min-w-0">

@@ -55,10 +55,8 @@ function StartupInstructions({
           and keeps the rest of the file.
         </p>
       </div>
-      <CodeBlock size="sm" variant="muted">
-        <CodeBlockContent wrap viewport="expanded">
-          {text}
-        </CodeBlockContent>
+      <CodeBlock size="sm" variant="muted" wrap viewport="expanded">
+        <CodeBlockContent>{text}</CodeBlockContent>
       </CodeBlock>
     </section>
   );

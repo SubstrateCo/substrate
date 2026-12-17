@@ -154,10 +154,8 @@ export function HarnessUpdater({
           </DialogHeader>
           <DialogBody>
             {command ? (
-              <CodeBlock size="sm">
-                <CodeBlockContent aria-label="Command Substrate runs" wrap>
-                  {command}
-                </CodeBlockContent>
+              <CodeBlock size="sm" wrap>
+                <CodeBlockContent aria-label="Command Substrate runs">{command}</CodeBlockContent>
               </CodeBlock>
             ) : (
               <p className="text-sm text-muted-foreground">

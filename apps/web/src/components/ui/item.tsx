@@ -39,10 +39,16 @@ function Item({
   size = "default",
   alignment = "center",
   wrap = "always",
+  mediaSize = "default",
+  mediaAlignment = "auto",
   asChild = false,
   ...props
 }: Omit<React.ComponentProps<"div">, "className" | "style"> &
-  VariantProps<typeof itemVariants> & { asChild?: boolean }) {
+  VariantProps<typeof itemVariants> & {
+    asChild?: boolean;
+    mediaSize?: "default" | "compact" | "preview";
+    mediaAlignment?: "auto" | "center";
+  }) {
   const Comp = asChild ? Slot.Root : "div";
   return (
     <Comp
@@ -50,6 +56,8 @@ function Item({
       data-variant={variant}
       data-size={size}
       {...props}
+      data-media-size={mediaSize}
+      data-media-alignment={mediaAlignment}
       className={itemVariants({ variant, size, alignment, wrap })}
       style={undefined}
     />
@@ -57,35 +65,22 @@ function Item({
 }
 
 const itemMediaVariants = cva(
-  "flex shrink-0 items-center justify-center gap-2 [&_svg]:pointer-events-none",
+  "flex shrink-0 items-center justify-center gap-2 group-data-[media-alignment=auto]/item:group-has-data-[slot=item-description]/item:translate-y-0.5 group-data-[media-alignment=auto]/item:group-has-data-[slot=item-description]/item:self-start group-data-[media-alignment=center]/item:self-center group-data-[media-size=compact]/item:size-10 group-data-[media-size=preview]/item:h-20 group-data-[media-size=preview]/item:w-28 [&_svg]:pointer-events-none",
   {
     variants: {
       variant: {
         default: "bg-transparent",
         icon: "[&_svg:not([class*='size-'])]:size-4",
       },
-      size: {
-        default: "",
-        compact: "size-10",
-        preview: "h-20 w-28",
-      },
-      alignment: {
-        auto: "group-has-data-[slot=item-description]/item:translate-y-0.5 group-has-data-[slot=item-description]/item:self-start",
-        center: "self-center",
-      },
     },
     defaultVariants: {
       variant: "default",
-      size: "default",
-      alignment: "auto",
     },
   },
 );
 
 function ItemMedia({
   variant = "default",
-  size = "default",
-  alignment = "auto",
   ...props
 }: Omit<React.ComponentProps<"div">, "className" | "style"> &
   VariantProps<typeof itemMediaVariants>) {
@@ -94,9 +89,7 @@ function ItemMedia({
       {...props}
       data-slot="item-media"
       data-variant={variant}
-      data-size={size}
-      data-alignment={alignment}
-      className={itemMediaVariants({ variant, size, alignment })}
+      className={itemMediaVariants({ variant })}
       style={undefined}
     />
   );

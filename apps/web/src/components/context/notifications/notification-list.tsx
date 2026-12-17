@@ -239,6 +239,8 @@ export function NotificationList() {
                 <PageHeader variant="pane" title="Inbox" mobileSearch />
                 <div className="shrink-0 border-b px-3">
                   <Tabs
+                    variant="line"
+                    listLayout="fill"
                     value={section}
                     onValueChange={(value) => {
                       if (value === "focus" || value === "updates" || value === "assigned") {
@@ -248,7 +250,7 @@ export function NotificationList() {
                     }}
                   >
                     <div className="grid h-8 w-full md:w-fit">
-                      <TabsList variant="line" aria-label="Inbox views" layout="fill">
+                      <TabsList aria-label="Inbox views">
                         <TabsTrigger value="focus">
                           Focus {count > 0 && <span className="tabular-nums">{count}</span>}
                         </TabsTrigger>

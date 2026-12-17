@@ -152,8 +152,8 @@ export function ReactionPeopleDialog({
         <DialogHeader>
           <DialogTitle>Reactions</DialogTitle>
           <div className="mt-2">
-            <Tabs value={emoji} onValueChange={setEmoji}>
-              <TabsList aria-label="Filter reactions" layout="scroll">
+            <Tabs value={emoji} onValueChange={setEmoji} listLayout="scroll">
+              <TabsList aria-label="Filter reactions">
                 <TabsTrigger value="">All</TabsTrigger>
                 {message.reactions.map((reaction) => (
                   <TabsTrigger

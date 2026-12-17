@@ -157,7 +157,6 @@ export function WorkspaceSearch({
             aria-busy={pendingId === match.item.id || undefined}
             disabled={!!pendingId}
             onSelect={() => openDirectMessage(match)}
-            touchTarget="medium"
           >
             <ActorAvatar actor={match.item.actor} />
             <span className="min-w-0 flex-1">
@@ -265,6 +264,10 @@ export function WorkspaceSearch({
       }}
     >
       <Tabs
+        listLayout="fill"
+        grow={false}
+        touchTarget="phone"
+        contentLayout="column"
         value={kind}
         onValueChange={(value) => {
           const next = kinds.find((type) => type === value);
@@ -274,25 +277,17 @@ export function WorkspaceSearch({
       >
         <div className="shrink-0 overflow-x-auto border-b p-2">
           <div className="grid min-h-14 w-fit sm:h-8 sm:min-h-0">
-            <TabsList layout="fill" aria-label="Search type" aria-keyshortcuts="Control+Tab">
+            <TabsList aria-label="Search type" aria-keyshortcuts="Control+Tab">
               {kinds.map((type) => (
-                <TabsTrigger
-                  key={type}
-                  value={type}
-                  data-search-kind={type}
-                  grow={false}
-                  touchTarget="phone"
-                >
+                <TabsTrigger key={type} value={type} data-search-kind={type}>
                   {kindLabels[type]}
                 </TabsTrigger>
               ))}
             </TabsList>
           </div>
         </div>
-        <TabsContent value={kind} layout="column">
-          <CommandList label="Search results" viewport="fill">
-            {list}
-          </CommandList>
+        <TabsContent value={kind}>
+          <CommandList label="Search results">{list}</CommandList>
         </TabsContent>
       </Tabs>
       <footer className="hidden shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground md:flex">

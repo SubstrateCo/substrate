@@ -78,9 +78,13 @@ function SelectContent({
   width = "default",
   position = "item-aligned",
   align = "center",
+  wrap = false,
+  touchTarget,
   ...props
 }: Omit<React.ComponentProps<typeof SelectPrimitive.Content>, "className" | "style"> & {
   width?: "default" | "trigger";
+  wrap?: boolean;
+  touchTarget?: "medium";
 }) {
   return (
     <SelectPrimitive.Portal>
@@ -90,8 +94,10 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        data-wrap={wrap || undefined}
+        data-touch-target={touchTarget}
         className={cn(
-          "relative z-50 max-h-(--radix-select-content-available-height) min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out data-[align-trigger=true]:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
+          "group/select-content relative z-50 max-h-(--radix-select-content-available-height) min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out data-[align-trigger=true]:animate-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           width === "trigger" && "w-(--radix-select-trigger-width) max-w-dvw",
@@ -113,21 +119,15 @@ function SelectContent({
 
 function SelectItem({
   children,
-  wrap = false,
-  touchTarget,
   ...props
-}: Omit<React.ComponentProps<typeof SelectPrimitive.Item>, "className" | "style"> & {
-  wrap?: boolean;
-  touchTarget?: "medium";
-}) {
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Item>, "className" | "style">) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
       {...props}
       className={cn(
         "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
-        wrap && "wrap-anywhere whitespace-normal",
-        touchTarget === "medium" && "max-md:min-h-11",
+        "group-data-wrap/select-content:wrap-anywhere group-data-wrap/select-content:whitespace-normal group-data-[touch-target=medium]/select-content:max-md:min-h-11",
       )}
       style={undefined}
     >

@@ -101,7 +101,13 @@ export function WorkspaceTools({
           <DialogTitle>Search workspace</DialogTitle>
         </div>
         <div className="grid min-h-0 max-md:h-128">
-          <Command shouldFilter={false} label="Search workspace" onValueChange={setSelectedId}>
+          <Command
+            shouldFilter={false}
+            label="Search workspace"
+            onValueChange={setSelectedId}
+            viewport="fill"
+            touchTarget="medium"
+          >
             <div className="flex shrink-0 items-center gap-1 border-b p-3">
               <div className="min-w-0 flex-1">
                 <CommandInput

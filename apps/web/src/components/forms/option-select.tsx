@@ -21,7 +21,6 @@ export function OptionSelect<T extends string>({
   trigger,
   content,
   placeholder,
-  item,
   value,
   defaultValue,
   ...select
@@ -32,7 +31,6 @@ export function OptionSelect<T extends string>({
   trigger?: ComponentProps<typeof SelectTrigger>;
   content?: ComponentProps<typeof SelectContent>;
   placeholder?: string;
-  item?: Pick<ComponentProps<typeof SelectItem>, "wrap" | "touchTarget">;
 }) {
   return (
     <Select
@@ -49,12 +47,7 @@ export function OptionSelect<T extends string>({
       </SelectTrigger>
       <SelectContent {...content}>
         {options.map((option) => (
-          <SelectItem
-            key={option.value}
-            value={`value:${option.value}`}
-            disabled={option.disabled}
-            {...item}
-          >
+          <SelectItem key={option.value} value={`value:${option.value}`} disabled={option.disabled}>
             {option.icon}
             {option.label}
           </SelectItem>

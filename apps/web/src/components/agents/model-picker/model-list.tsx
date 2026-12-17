@@ -141,7 +141,7 @@ export function ModelList({
       {state.kind === "sign-in" && <PickerSignIn label={name} />}
       {state.kind !== "sign-in" && state.kind !== "unavailable" && (
         <div className="grid min-h-0 flex-1">
-          <Command defaultValue={model ?? defaultValue} label={label}>
+          <Command defaultValue={model ?? defaultValue} label={label} viewport="fill">
             <div className="p-2">
               <CommandInput
                 placeholder={`Search ${name} models`}
@@ -153,7 +153,7 @@ export function ModelList({
             <div
               className={inline ? "flex h-64 flex-col" : "flex max-h-72 min-h-0 flex-1 flex-col"}
             >
-              <CommandList viewport="fill">
+              <CommandList>
                 <CommandEmpty>No models match “{query}”.</CommandEmpty>
                 <CommandGroup>
                   {!query && (memory || !choices.some((choice) => choice.id === "default")) && (

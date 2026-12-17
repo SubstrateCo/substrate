@@ -10,17 +10,17 @@ export function ResourcesSettings({ organizationId }: { organizationId: string }
         title="Resources"
         description="Clean up workspace resources without joining them or gaining access to private content."
       />
-      <Tabs defaultValue="resources" layout="fill">
+      <Tabs defaultValue="resources" layout="fill" variant="line" contentLayout="column">
         <div className="mb-2 shrink-0 border-b">
-          <TabsList variant="line" aria-label="Resource management">
+          <TabsList aria-label="Resource management">
             <TabsTrigger value="resources">Workspace resources</TabsTrigger>
             <TabsTrigger value="conversations">Conversations</TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="resources" layout="column">
+        <TabsContent value="resources">
           <ManagedResources organizationId={organizationId} />
         </TabsContent>
-        <TabsContent value="conversations" layout="column">
+        <TabsContent value="conversations">
           <ManagedConversations organizationId={organizationId} />
         </TabsContent>
       </Tabs>

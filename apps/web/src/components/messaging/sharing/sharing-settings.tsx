@@ -63,13 +63,14 @@ export function SharingSettings({
       actions={admin && <Button onClick={() => invite.open(true)}>Connect organization</Button>}
     >
       <Tabs
+        variant="line"
         value={tab}
         onValueChange={(value) => {
           if (isCollaborationTab(value)) onTabChange(value);
         }}
       >
         <div className="min-w-0 overflow-x-auto border-b pb-1">
-          <TabsList variant="line" aria-label="External collaboration sections">
+          <TabsList aria-label="External collaboration sections">
             <TabsTrigger value="connections">Connections</TabsTrigger>
             <TabsTrigger value="conversations">Shared channels</TabsTrigger>
             <TabsTrigger value="invitations">

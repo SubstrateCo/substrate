@@ -91,13 +91,15 @@ export function AssignedWork({ today }: { today: string }) {
       {tasks && deals && work.length > 0 && (
         <div className="border-b">
           <Tabs
+            variant="line"
+            listLayout="fill"
             value={filter}
             onValueChange={(value) => {
               if (value === "all" || value === "task" || value === "deal") setFilter(value);
             }}
           >
             <div className="grid h-8 w-full md:w-fit">
-              <TabsList variant="line" aria-label="Assigned work type" layout="fill">
+              <TabsList aria-label="Assigned work type">
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="task">Tasks</TabsTrigger>
                 <TabsTrigger value="deal">Deals</TabsTrigger>

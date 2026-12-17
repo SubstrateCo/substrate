@@ -227,7 +227,7 @@ export function Composer({
       <Field>
         <Popover open={references} onOpenChange={setReferences}>
           <div className={cn("w-full rounded-lg", hasAttachments && "shadow-floating")}>
-            <InputGroup variant="composer">
+            <InputGroup variant="composer" addonAlign="block-end">
               <PopoverAnchor asChild>
                 <div
                   ref={anchor}
@@ -366,7 +366,7 @@ export function Composer({
                 </PopoverContent>
               )}
               {attachmentDrafts}
-              <InputGroupAddon align="block-end">
+              <InputGroupAddon>
                 <ControlTarget asChild mode="coarse-square">
                   <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
                     {phone && attachmentControls}

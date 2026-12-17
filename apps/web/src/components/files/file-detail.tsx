@@ -200,10 +200,8 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 if (data.text !== null)
                   return (
                     <>
-                      <CodeBlock>
-                        <CodeBlockContent wrap viewport="expanded">
-                          {data.text}
-                        </CodeBlockContent>
+                      <CodeBlock wrap viewport="expanded">
+                        <CodeBlockContent>{data.text}</CodeBlockContent>
                       </CodeBlock>
                       {data.truncated && (
                         <p className="text-xs text-muted-foreground">

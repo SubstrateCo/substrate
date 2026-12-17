@@ -145,7 +145,7 @@ export function SearchResult({
   const channel = item.kind === "channel";
   return (
     <SearchRowFrame>
-      <CommandItem value={item.id} onSelect={() => link.current?.click()} touchTarget="medium">
+      <CommandItem value={item.id} onSelect={() => link.current?.click()}>
         <div
           className={
             channel

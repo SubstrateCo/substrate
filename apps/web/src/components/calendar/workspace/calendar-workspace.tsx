@@ -389,7 +389,7 @@ function CalendarEvents({
   );
   const tabs = (
     <div className="grid h-8 max-md:flex-1">
-      <TabsList variant="line" aria-label="Calendar view" layout="fill">
+      <TabsList aria-label="Calendar view">
         {viewOptions.map(({ value, label }) => (
           <TabsTrigger key={value} value={value}>
             {label}
@@ -457,6 +457,9 @@ function CalendarEvents({
       }
     >
       <Tabs
+        variant="line"
+        listLayout="fill"
+        contentLayout="column"
         value={view}
         onValueChange={(value) => {
           const option = viewOptions.find((item) => item.value === value);
@@ -508,7 +511,7 @@ function CalendarEvents({
             />
           </div>
         )}
-        <TabsContent value={view} layout="column">
+        <TabsContent value={view}>
           {strip && calendarGroups.length > 0 && (
             <ScheduleStrip
               {...grid}

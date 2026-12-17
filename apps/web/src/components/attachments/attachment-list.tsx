@@ -93,6 +93,7 @@ export function AttachmentList({
             variant="outline"
             size={compact ? "xs" : "default"}
             wrap="never"
+            mediaAlignment={media ? "center" : "auto"}
           >
             <li className={cn("group/row min-w-0", compact && "w-full max-w-md")}>
               <AttachmentLink
@@ -107,7 +108,7 @@ export function AttachmentList({
                 aria-label={`${action} ${attachment.filename}`}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
-                <ItemMedia variant="icon" alignment={media ? "center" : "auto"}>
+                <ItemMedia variant="icon">
                   {media ? (
                     <span className="flex size-11 items-center justify-center rounded-lg bg-muted">
                       <Icon aria-hidden="true" className="size-5 fill-current" />

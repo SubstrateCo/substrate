@@ -1,15 +1,40 @@
 import * as React from "react";
 
-import { cva, type VariantProps } from "class-variance-authority";
+import { cva } from "class-variance-authority";
 import { cn } from "cn";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
+type TabsContentLayout = "default" | "column" | "scroll";
+
+type TabsPresentation = {
+  variant: "default" | "line";
+  listLayout: "default" | "fill" | "scroll";
+  grow: boolean;
+  touchTarget?: "phone";
+  contentLayout: TabsContentLayout;
+  panelLayouts?: Record<string, TabsContentLayout>;
+};
+
+const TabsPresentationContext = React.createContext<TabsPresentation>({
+  variant: "default",
+  listLayout: "default",
+  grow: true,
+  contentLayout: "default",
+});
+
 function Tabs({
   layout = "default",
+  variant = "default",
+  listLayout = "default",
+  grow = true,
+  touchTarget,
+  contentLayout = "default",
+  panelLayouts,
+  children,
   ...props
 }: Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "className" | "style"> & {
   layout?: "default" | "fill";
-}) {
+} & Partial<TabsPresentation>) {
   return (
     <TabsPrimitive.Root
       data-slot="tabs"
@@ -19,7 +44,13 @@ function Tabs({
         layout === "fill" && "min-h-0 min-w-0 flex-1",
       )}
       style={undefined}
-    />
+    >
+      <TabsPresentationContext.Provider
+        value={{ variant, listLayout, grow, touchTarget, contentLayout, panelLayouts }}
+      >
+        {children}
+      </TabsPresentationContext.Provider>
+    </TabsPrimitive.Root>
   );
 }
 
@@ -44,18 +75,16 @@ const tabsListVariants = cva(
   },
 );
 
-function TabsList({
-  variant = "default",
-  layout = "default",
-  ...props
-}: Omit<React.ComponentProps<typeof TabsPrimitive.List>, "className" | "style"> &
-  VariantProps<typeof tabsListVariants>) {
+function TabsList(
+  props: Omit<React.ComponentProps<typeof TabsPrimitive.List>, "className" | "style">,
+) {
+  const { variant, listLayout } = React.useContext(TabsPresentationContext);
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       data-variant={variant}
       {...props}
-      className={tabsListVariants({ variant, layout })}
+      className={tabsListVariants({ variant, layout: listLayout })}
       style={undefined}
     />
   );
@@ -63,14 +92,11 @@ function TabsList({
 
 function TabsTrigger({
   focusStyle = "ring",
-  grow = true,
-  touchTarget,
   ...props
 }: Omit<React.ComponentProps<typeof TabsPrimitive.Trigger>, "className" | "style"> & {
   focusStyle?: "ring" | "none";
-  grow?: boolean;
-  touchTarget?: "phone";
 }) {
+  const { grow, touchTarget } = React.useContext(TabsPresentationContext);
   return (
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
@@ -92,15 +118,16 @@ function TabsTrigger({
 }
 
 function TabsContent({
-  layout = "default",
+  value,
   ...props
-}: Omit<React.ComponentProps<typeof TabsPrimitive.Content>, "className" | "style"> & {
-  layout?: "default" | "column" | "scroll";
-}) {
+}: Omit<React.ComponentProps<typeof TabsPrimitive.Content>, "className" | "style">) {
+  const { contentLayout, panelLayouts } = React.useContext(TabsPresentationContext);
+  const layout = panelLayouts?.[value] ?? contentLayout;
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
       {...props}
+      value={value}
       className={cn(
         "flex-1 text-sm outline-none",
         layout === "column" && "flex min-h-0 flex-col",

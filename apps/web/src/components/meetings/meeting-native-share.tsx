@@ -107,11 +107,12 @@ function MeetingSharePicker({
         <DialogBody>
           {request.sources.length ? (
             <Tabs
+              listLayout="fill"
               value={tab}
               onValueChange={(value) => setTab(value === "window" ? "window" : "screen")}
             >
               <div className="grid h-8">
-                <TabsList layout="fill">
+                <TabsList>
                   {kinds.map(({ kind, label }) => (
                     <TabsTrigger key={kind} value={kind}>
                       {label}

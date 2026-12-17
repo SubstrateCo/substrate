@@ -55,8 +55,8 @@ export function SelectField<T extends string>({
             position: "popper",
             align: "start",
             width: "trigger",
+            wrap: true,
           }}
-          item={{ wrap: true }}
         />
         {invalid && <FieldError id={`${id}-error`} errors={errors} />}
       </Field>

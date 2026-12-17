@@ -303,6 +303,8 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   return (
     <div ref={container} tabIndex={-1}>
       <Tabs
+        variant="line"
+        listLayout="fill"
         value={view}
         onValueChange={(value) => {
           if (value === "installed" || value === "discover" || value === "updates") setView(value);
@@ -310,7 +312,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
       >
         <div className="border-b pb-1">
           <div className="grid h-8 w-full sm:w-fit">
-            <TabsList variant="line" aria-label="Skills views" layout="fill">
+            <TabsList aria-label="Skills views">
               <TabsTrigger value="installed">Installed</TabsTrigger>
               <TabsTrigger value="discover">Browse skills</TabsTrigger>
               <TabsTrigger value="updates">Updates</TabsTrigger>

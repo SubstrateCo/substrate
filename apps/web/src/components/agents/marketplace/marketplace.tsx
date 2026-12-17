@@ -203,10 +203,10 @@ function MarketplaceDetail({
           {template.routines.length} routine drafts
         </span>
       </div>
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue="overview" variant="line" listLayout="fill">
         <div className="border-b">
           <div className="grid h-8 w-fit max-md:h-11">
-            <TabsList variant="line" aria-label="Agent details" layout="fill">
+            <TabsList aria-label="Agent details">
               <TabsTrigger value="overview">Overview</TabsTrigger>
               <TabsTrigger value="included">Included</TabsTrigger>
               <TabsTrigger value="capabilities">Capabilities</TabsTrigger>

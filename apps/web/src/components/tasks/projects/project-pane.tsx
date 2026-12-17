@@ -106,6 +106,9 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
     <>
       <PageContent>
         <Tabs
+          variant="line"
+          grow={false}
+          contentLayout="column"
           value={tab}
           onValueChange={(next) => {
             if (isProjectTab(next)) selectTab(next);
@@ -132,9 +135,9 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     onCreateTask={canEdit ? createTask : undefined}
                   />
                   <ProjectTabLayout>
-                    <TabsList variant="line">
+                    <TabsList>
                       {projectTabs.map(({ value, label }) => (
-                        <TabsTrigger key={value} value={value} grow={false}>
+                        <TabsTrigger key={value} value={value}>
                           {label}
                         </TabsTrigger>
                       ))}
@@ -157,7 +160,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               </>
             }
           >
-            <TabsContent value="tasks" forceMount hidden={tab !== "tasks"} layout="column">
+            <TabsContent value="tasks" forceMount hidden={tab !== "tasks"}>
               <TaskList
                 key={detail.project.entityId}
                 detail={detail}
@@ -168,7 +171,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 onCreate={canEdit ? createTask : undefined}
               />
             </TabsContent>
-            <TabsContent value="archived" layout="column">
+            <TabsContent value="archived">
               <ArchivedTaskList
                 detail={detail}
                 canEdit={canEdit}
@@ -176,7 +179,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 onSelect={() => setCreating(null)}
               />
             </TabsContent>
-            <TabsContent value="discussions" layout="column">
+            <TabsContent value="discussions">
               <PageBody scroll="body">
                 <WorkDiscussions
                   entityId={projectEntityId}
@@ -185,7 +188,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 />
               </PageBody>
             </TabsContent>
-            <TabsContent value="settings" forceMount hidden={tab !== "settings"} layout="column">
+            <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
               <PageBody
                 width="reading"
                 scroll="content"

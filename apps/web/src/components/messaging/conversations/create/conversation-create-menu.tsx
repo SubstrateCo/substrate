@@ -119,7 +119,12 @@ export function DirectMessageCreateMenu({
             onNewChannel && "max-h-(--radix-popover-content-available-height)",
           )}
         >
-          <Command shouldFilter={false} loop>
+          <Command
+            shouldFilter={false}
+            loop
+            viewport="expanded"
+            itemSize={onNewChannel ? "touch" : "default"}
+          >
             <div className="border-b p-2">
               <CommandInput
                 aria-label="Search people"
@@ -128,22 +133,17 @@ export function DirectMessageCreateMenu({
                 onValueChange={setQuery}
               />
             </div>
-            <CommandList aria-label="New message" viewport="expanded">
+            <CommandList aria-label="New message">
               {onNewChannel && !search && (
                 <CommandGroup>
                   <CommandItem
-                    size="touch"
                     value="new-group"
                     onSelect={() => choose({ kind: "create", conversation: "group" })}
                   >
                     <Users />
                     New group message
                   </CommandItem>
-                  <CommandItem
-                    size="touch"
-                    value="new-channel"
-                    onSelect={() => choose({ kind: "channel" })}
-                  >
+                  <CommandItem value="new-channel" onSelect={() => choose({ kind: "channel" })}>
                     <Hash />
                     New channel or section
                   </CommandItem>
@@ -152,7 +152,6 @@ export function DirectMessageCreateMenu({
               <CommandGroup heading="People">
                 {matches.map((person) => (
                   <CommandItem
-                    size={onNewChannel ? "touch" : "default"}
                     key={person.id}
                     value={`person-${person.id}`}
                     onSelect={() => choose({ kind: "person", person })}
@@ -168,7 +167,6 @@ export function DirectMessageCreateMenu({
                   const actor = actorIdentity({ ...agent, type: "agent" });
                   return (
                     <CommandItem
-                      size={onNewChannel ? "touch" : "default"}
                       key={agent.id}
                       value={`agent-${agent.id}`}
                       aria-label={actorLabel(actor)}
@@ -186,7 +184,6 @@ export function DirectMessageCreateMenu({
               <div className="border-t">
                 <CommandGroup>
                   <CommandItem
-                    size={onNewChannel ? "touch" : "default"}
                     value="new-direct-message"
                     onSelect={() => choose({ kind: "create", conversation: "dm" })}
                   >
