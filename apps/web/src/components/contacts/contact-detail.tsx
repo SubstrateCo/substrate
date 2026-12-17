@@ -14,6 +14,7 @@ import { useState } from "react";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
+import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
 import { RecordDetail } from "@/components/crm-records/detail/record-detail";
 import { useRecordDetail } from "@/components/crm-records/detail/use-record-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -37,9 +38,9 @@ import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
+import { useContactMutation } from "@/queries/contacts/mutations";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
-import { useRecordMutation } from "@/queries/records/mutations";
 import { AtSign, Building2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
@@ -72,7 +73,17 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     <>
       <RecordDetail
         {...detail}
-        draft={() => profile}
+        renderChanges={(dialog, onClose) => (
+          <RecordChangeDialogs
+            dialog={dialog}
+            kind="contacts"
+            entityId={entityId}
+            name={profile.displayName}
+            archived={archived}
+            record={profile}
+            onClose={onClose}
+          />
+        )}
         discussionActions={canChange && <PublishInteraction contact={contact} />}
         name={profile.displayName}
         subtitle={
@@ -156,7 +167,7 @@ function AffiliationEditor({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mutation = useRecordMutation(organizationId, "contacts");
+  const mutation = useContactMutation(organizationId);
   const form = useForm({
     defaultValues: { companyId: "", title: "" },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
@@ -235,7 +246,7 @@ function ContactMethods({
   const [dialog, setDialog] = useState<
     { kind: "edit"; record?: Identifier } | { kind: "remove"; record: Identifier } | null
   >(null);
-  const mutation = useRecordMutation(organizationId, "contacts");
+  const mutation = useContactMutation(organizationId);
   const askAgent = useAgentAction();
   const editMethod = (record?: Identifier) =>
     askAgent(
@@ -367,7 +378,7 @@ function ContactMethodEditor({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mutation = useRecordMutation(organizationId, "contacts");
+  const mutation = useContactMutation(organizationId);
   const defaultValues: ContactIdentifierFormValues = {
     type: record?.type ?? "email",
     value: record?.value ?? "",

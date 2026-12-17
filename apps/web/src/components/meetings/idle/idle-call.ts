@@ -55,7 +55,7 @@ export function idlePromptDeadline(state: IdleCallState) {
  * because its `try/finally` and reassigned values stop the React Compiler.
  */
 function sampleAudio(
-  controller: MeetingMediaController,
+  controller: Pick<MeetingMediaController, "sampleAudioEnergy">,
   busy: { current: boolean },
   onSample: (audible: boolean) => void,
 ) {
@@ -83,7 +83,7 @@ function sampleAudio(
 }
 
 export function useIdleCallGuard(
-  controller: MeetingMediaController,
+  controller: Pick<MeetingMediaController, "sampleAudioEnergy">,
   enabled: boolean,
   onExpire: () => void,
 ) {

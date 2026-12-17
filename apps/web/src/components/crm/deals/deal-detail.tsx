@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { getDeal } from "@/api/crm/requests";
+import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
 import { RecordDetail } from "@/components/crm-records/detail/record-detail";
 import { useRecordDetail, useRollupReady } from "@/components/crm-records/detail/use-record-detail";
 import { dealAmount, outcomeLabel, outcomeOptions } from "@/components/crm-records/record-kinds";
@@ -22,9 +23,9 @@ import { Timestamp } from "@/components/time/timestamp";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
+import { useCrmMutation } from "@/queries/crm/mutations";
 import { dealOptions } from "@/queries/crm/options";
 import { useActiveStages } from "@/queries/crm/stages";
-import { useRecordMutation } from "@/queries/records/mutations";
 import { ArrowRightLeft } from "lucide-react";
 
 type Deal = Awaited<ReturnType<typeof getDeal>>;
@@ -55,7 +56,7 @@ export function DealDetail({ entityId }: { entityId: string }) {
   useReadRecordNotifications(organizationId, entityId, !!query.data);
   const ready = useRollupReady(organizationId, entityId);
   const { pipeline, options: stages } = useActiveStages(organizationId, true);
-  const mutation = useRecordMutation(organizationId, "deals");
+  const mutation = useCrmMutation(organizationId);
   const { data, fallback, detail } = useRecordDetail(
     "deals",
     organizationId,
@@ -78,13 +79,23 @@ export function DealDetail({ entityId }: { entityId: string }) {
     <>
       <RecordDetail
         {...detail}
-        draft={() => ({
-          ...deal,
-          companyName: company?.name,
-          contactEntityIds: participants.map(({ contact }) => contact.entityId),
-          primaryContactEntityId: primaryContact?.entityId ?? null,
-          primaryContactName: primaryContact?.displayName,
-        })}
+        renderChanges={(dialog, onClose) => (
+          <RecordChangeDialogs
+            dialog={dialog}
+            kind="deals"
+            entityId={entityId}
+            name={deal.title}
+            archived={archived}
+            onClose={onClose}
+            record={{
+              ...deal,
+              companyName: company?.name,
+              contactEntityIds: participants.map(({ contact }) => contact.entityId),
+              primaryContactEntityId: primaryContact?.entityId ?? null,
+              primaryContactName: primaryContact?.displayName,
+            }}
+          />
+        )}
         name={deal.title}
         summary={deal.summary}
         archived={archived}
@@ -174,7 +185,7 @@ function DealTransition({
 }: {
   deal: Deal["deal"];
   stages: { value: string; label: string }[];
-  mutation: ReturnType<typeof useRecordMutation>;
+  mutation: ReturnType<typeof useCrmMutation>;
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();

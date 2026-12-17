@@ -1,12 +1,17 @@
 import { hashKey, QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { collectionOptions } from "./collection";
-import { recordAspectKey, recordListKey } from "./keys";
-import { refreshAfterRecordWrite } from "./mutations";
+import { collectionOptions } from "../records/collection";
+import { recordAspectKey, recordListKey } from "../records/keys";
+import { invalidateCompanyWrite, invalidateContactWrite } from "./mutations";
 import { expect, test } from "bun:test";
 
-async function readsAfter(write: Parameters<typeof refreshAfterRecordWrite>[3], keys: QueryKey[]) {
+async function readsAfter(
+  write:
+    | Parameters<typeof invalidateContactWrite>[2]
+    | Parameters<typeof invalidateCompanyWrite>[2],
+  keys: QueryKey[],
+) {
   const client = new QueryClient();
   const reads = keys.map(() => 0);
   const hashes = keys.map((queryKey) => hashKey(queryKey));
@@ -26,12 +31,9 @@ async function readsAfter(write: Parameters<typeof refreshAfterRecordWrite>[3], 
     }).subscribe(() => {}),
   );
   try {
-    await refreshAfterRecordWrite(
-      client,
-      "org",
-      write.action === "createCompany" ? "companies" : "contacts",
-      write,
-    );
+    if (write.action === "createCompany" || write.action === "updateCompany")
+      await invalidateCompanyWrite(client, "org", write);
+    else await invalidateContactWrite(client, "org", write);
     return reads;
   } finally {
     stops.forEach((stop) => stop());

@@ -238,19 +238,9 @@ function MessageRecordEditor({
     );
   return (
     <RecordEditor
-      kind={kind}
-      defaultCurrency={defaultCurrency}
-      pending={pending}
-      error={error}
+      {...(kind === "deals" ? { kind, defaultCurrency } : { kind })}
       onClose={onClose}
-      onSubmit={(write) => {
-        if (
-          write.action === "createCompany" ||
-          write.action === "createContact" ||
-          write.action === "createDeal"
-        )
-          setDraft(write);
-      }}
+      onCreate={setDraft}
     />
   );
 }

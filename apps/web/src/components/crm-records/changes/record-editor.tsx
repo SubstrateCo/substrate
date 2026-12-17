@@ -11,77 +11,72 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useState, type ComponentProps } from "react";
 
 import { singularLabels, type CrmKind } from "../record-kinds";
+import type {
+  CompanyEditorRecord,
+  ContactEditorRecord,
+  DealEditorRecord,
+  EditorRecord,
+  RecordCreate,
+} from "./editor-records";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordPicker } from "@/components/records/record-picker";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useCompanyMutation, useContactMutation } from "@/queries/contacts/mutations";
+import { useCrmMutation } from "@/queries/crm/mutations";
 import { useActiveStages } from "@/queries/crm/stages";
-import type { RecordWrite } from "@/queries/records/mutations";
-
-export type RecordDraft = Partial<
-  ReturnType<typeof toCompanyFields> &
-    ReturnType<typeof toContactFields> &
-    ReturnType<typeof toDealFields>
-> & {
-  entityId: string;
-  companyName?: string;
-  version?: number;
-  contactEntityIds?: string[];
-  primaryContactName?: string;
-};
 
 type EditorProps = {
-  record?: RecordDraft;
-  pending: boolean;
-  error: Error | null;
   onClose: () => void;
-  onSubmit: (write: RecordWrite) => void;
+  onSaved?: (entityId: string) => void;
+  onCreate?: (draft: RecordCreate) => void;
 };
 
-export function RecordEditor({
-  kind,
-  defaultCurrency,
-  ...props
-}: EditorProps & {
-  kind: CrmKind;
-  defaultCurrency?: string | null;
-}) {
-  if (kind === "companies") return <CompanyEditor {...props} />;
-  if (kind === "contacts") return <ContactEditor {...props} />;
-  return <DealEditor {...props} defaultCurrency={defaultCurrency} />;
+export function RecordEditor(props: EditorProps & EditorRecord) {
+  if (props.kind === "companies") return <CompanyEditor {...props} />;
+  if (props.kind === "contacts") return <ContactEditor {...props} />;
+  return <DealEditor {...props} />;
 }
 
 const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
 
-function recordName(record?: RecordDraft) {
-  return record?.name ?? record?.displayName ?? record?.title ?? "";
-}
-
-function recordSummary(record?: RecordDraft) {
-  return record?.summary ?? record?.notes ?? "";
-}
-
-function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProps) {
+function CompanyEditor({
+  record: openedRecord,
+  onSaved,
+  onCreate,
+  ...dialog
+}: EditorProps & { record?: CompanyEditorRecord }) {
   const { organizationId } = useWorkspaceScope();
+  const mutation = useCompanyMutation(organizationId);
   const [record] = useState(openedRecord);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
     defaultValues: {
-      name: recordName(record),
+      name: record?.name ?? "",
       website: record?.website ?? "",
       domain: record?.domain ?? "",
-      summary: recordSummary(record),
+      summary: record?.summary ?? "",
     },
     validationLogic,
     validators: { onDynamic: companyFormSchema },
     onSubmit: ({ value }) => {
       const fields = { organizationId, ...toCompanyFields(value) };
-      onSubmit(
+      if (!record && onCreate) {
+        onCreate({ action: "createCompany", requestId, ...fields });
+        return;
+      }
+      mutation.mutate(
         record
           ? { action: "updateCompany", entityId: record.entityId, ...fields }
           : { action: "createCompany", requestId, ...fields },
+        {
+          onSuccess: (result) => {
+            dialog.onClose();
+            onSaved?.(result.entityId);
+          },
+        },
       );
     },
   });
@@ -89,6 +84,8 @@ function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProp
     <RecordEditorDialog
       kind="companies"
       editing={!!record}
+      pending={mutation.isPending}
+      error={mutation.error}
       {...dialog}
       onSubmit={() => void form.handleSubmit()}
     >
@@ -126,19 +123,35 @@ function CompanyEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProp
   );
 }
 
-function ContactEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProps) {
+function ContactEditor({
+  record: openedRecord,
+  onSaved,
+  onCreate,
+  ...dialog
+}: EditorProps & { record?: ContactEditorRecord }) {
   const { organizationId } = useWorkspaceScope();
+  const mutation = useContactMutation(organizationId);
   const [record] = useState(openedRecord);
   const form = useForm({
-    defaultValues: { name: recordName(record), summary: recordSummary(record) },
+    defaultValues: { name: record?.displayName ?? "", summary: record?.notes ?? "" },
     validationLogic,
     validators: { onDynamic: contactFormSchema },
     onSubmit: ({ value }) => {
       const fields = { organizationId, ...toContactFields(value) };
-      onSubmit(
+      if (!record && onCreate) {
+        onCreate({ action: "createContact", ...fields });
+        return;
+      }
+      mutation.mutate(
         record
           ? { action: "updateContact", entityId: record.entityId, ...fields }
           : { action: "createContact", ...fields },
+        {
+          onSuccess: (result) => {
+            dialog.onClose();
+            if ("entityId" in result) onSaved?.(result.entityId);
+          },
+        },
       );
     },
   });
@@ -146,6 +159,8 @@ function ContactEditor({ record: openedRecord, onSubmit, ...dialog }: EditorProp
     <RecordEditorDialog
       kind="contacts"
       editing={!!record}
+      pending={mutation.isPending}
+      error={mutation.error}
       {...dialog}
       onSubmit={() => void form.handleSubmit()}
     >
@@ -167,24 +182,25 @@ const customerFields = [
 function DealEditor({
   record: openedRecord,
   defaultCurrency,
-  error,
-  onSubmit,
+  onSaved,
+  onCreate,
   ...dialog
-}: EditorProps & { defaultCurrency?: string | null }) {
+}: EditorProps & { record?: DealEditorRecord; defaultCurrency?: string | null }) {
   const { organizationId } = useWorkspaceScope();
+  const mutation = useCrmMutation(organizationId);
   const [record] = useState(openedRecord);
   const { options: stages } = useActiveStages(organizationId, true);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
     defaultValues: {
-      title: recordName(record),
+      title: record?.title ?? "",
       companyId: record?.companyEntityId ?? "",
       contactId: record?.primaryContactEntityId ?? "",
       stageId: record?.stageId ?? stages.at(0)?.value ?? "",
       amount: record?.amount ?? "",
       currency: (record ? record.currency : defaultCurrency) ?? "",
       closeDate: record?.expectedCloseDate ?? "",
-      summary: recordSummary(record),
+      summary: record?.summary ?? "",
     },
     validationLogic,
     validators: { onDynamic: dealFormSchema({ creating: !record }) },
@@ -196,15 +212,25 @@ function DealEditor({
         ...toDealFields(value),
         contactEntityIds: [...contactIds],
       };
-      onSubmit(
+      if (!record && onCreate) {
+        onCreate({ action: "createDeal", requestId, ...fields });
+        return;
+      }
+      mutation.mutate(
         record
           ? {
               action: "updateDeal",
               entityId: record.entityId,
-              expectedVersion: record.version ?? 1,
+              expectedVersion: record.version,
               ...fields,
             }
           : { action: "createDeal", requestId, ...fields },
+        {
+          onSuccess: (result) => {
+            dialog.onClose();
+            if ("entityId" in result) onSaved?.(result.entityId);
+          },
+        },
       );
     },
   });
@@ -220,7 +246,8 @@ function DealEditor({
           kind="deals"
           editing={!!record}
           size="lg"
-          error={customerError ?? error}
+          pending={mutation.isPending}
+          error={customerError ?? mutation.error}
           {...dialog}
           onSubmit={() => void form.handleSubmit()}
         >

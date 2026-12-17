@@ -1,33 +1,28 @@
-import type { CrmKind } from "../record-kinds";
+import type { EditorRecord } from "./editor-records";
 import type { RecordChangeDialog } from "./record-change-dialog";
-import { RecordEditor, type RecordDraft } from "./record-editor";
+import { RecordEditor } from "./record-editor";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useRecordMutation, type RecordWrite } from "@/queries/records/mutations";
+import { useArchiveRecord } from "@/queries/records/archive";
 
 export function RecordChangeDialogs({
   dialog,
-  kind,
   entityId,
   name,
   archived,
-  record,
   onClose,
+  ...editor
 }: {
   dialog: RecordChangeDialog;
-  kind: CrmKind;
   entityId: string;
   name: string;
   archived: boolean;
-  record: RecordDraft;
   onClose: () => void;
-}) {
+} & EditorRecord) {
   const { organizationId } = useWorkspaceScope();
-  const { mutate, isPending, error } = useRecordMutation(organizationId, kind);
+  const { mutate, isPending, error } = useArchiveRecord(organizationId, editor.kind);
   const shared = { pending: isPending, error, onClose };
-  const submit = (write: RecordWrite) => mutate(write, { onSuccess: onClose });
-  if (dialog === "edit")
-    return <RecordEditor kind={kind} record={record} {...shared} onSubmit={submit} />;
+  if (dialog === "edit") return <RecordEditor {...editor} onClose={onClose} />;
   return (
     <ConfirmDialog
       {...shared}
@@ -39,7 +34,7 @@ export function RecordChangeDialogs({
       }
       confirmLabel={archived ? "Restore record" : "Archive record"}
       errorDescription="Couldn’t change this record’s archive state. Try again."
-      onConfirm={() => submit({ action: "archive", organizationId, entityId, archived: !archived })}
+      onConfirm={() => mutate({ entityId, archived: !archived }, { onSuccess: onClose })}
     />
   );
 }

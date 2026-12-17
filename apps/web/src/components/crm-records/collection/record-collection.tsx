@@ -13,6 +13,7 @@ import {
   recordFilterValue,
   type RecordFilterFieldId,
 } from "@/components/crm-records/collection/record-filters";
+import { useCursorPages, type AppTablePagination } from "@/components/data-table";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
@@ -22,13 +23,11 @@ import {
   useMobileSectionActions,
 } from "@/components/layout/page-layout";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
-import { useCursorPages, type AppTablePagination } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useMinWidth } from "@/hooks/use-min-width";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
-import { useRecordMutation } from "@/queries/records/mutations";
 import { Archive, Plus } from "lucide-react";
 
 const pageSize = 100;
@@ -86,11 +85,9 @@ export function RecordCollection({
   const sectionActions = useMobileSectionActions();
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
-  const mutation = useRecordMutation(organizationId, kind);
   const rows = state.data ?? [];
   const startCreating = () => {
     requestCreate(() => {
-      mutation.reset();
       setCreating(true);
     });
   };
@@ -176,20 +173,9 @@ export function RecordCollection({
       </PageSection>
       {creating && (
         <RecordEditor
-          kind={kind}
-          defaultCurrency={defaultCurrency}
-          pending={mutation.isPending}
-          error={mutation.error}
+          {...(kind === "deals" ? { kind, defaultCurrency } : { kind })}
           onClose={() => setCreating(false)}
-          onSubmit={(write) =>
-            mutation.mutate(write, {
-              onSuccess: (result) => {
-                setCreating(false);
-                if ("entityId" in result)
-                  void navigate(directoryLink(organizationId, kind, result.entityId));
-              },
-            })
-          }
+          onSaved={(entityId) => void navigate(directoryLink(organizationId, kind, entityId))}
         />
       )}
     </>

@@ -2,17 +2,13 @@ import type { AppId } from "@substrate/contracts/apps";
 
 import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
-import {
-  contactsApp,
-  notificationsApp,
-  workspaceApps,
-  type WorkspaceAppId,
-} from "./apps/workspace-apps";
-import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
+import { contactsApp, notificationsApp, workspaceApps } from "./apps/workspace-apps";
+import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { Tag } from "@/components/feedback/badges/tag";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,7 +22,6 @@ import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps
 import { cn } from "cn";
 import { ChevronRight, Hand, LayoutGrid, Search, Settings } from "lucide-react";
 
-export type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
 
 function Destination({
@@ -96,14 +91,7 @@ export function MobileWorkspaceNav({
   switcher,
   userMenu,
   searchable,
-}: {
-  apps: readonly App[];
-  badges: Partial<Record<WorkspaceAppId, AppBadge>>;
-  inboxBadge: AppBadge;
-  switcher: ReactNode;
-  userMenu: ReactNode;
-  searchable: boolean;
-}) {
+}: WorkspaceNavigationProps) {
   const workspaceSearch = useWorkspaceSearch();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);

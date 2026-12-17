@@ -11,7 +11,6 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import { ReferencePicker } from "@/components/references/reference-picker";
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor, type ReferenceEditorHandle } from "../references/reference-editor";
 import {
@@ -25,10 +24,12 @@ import {
 } from "./composer-draft-context";
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
+import { messageMaxLength, useComposerSend } from "./use-composer-send";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useWorkspaceDockObstacle } from "@/components/layout/workspace-dock-context";
+import { ReferencePicker } from "@/components/references/reference-picker";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
@@ -39,7 +40,6 @@ import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 
-const messageMaxLength = 20000;
 const emptyReferences: WorkspaceReference[] = [];
 
 const composerFormats = [
@@ -92,7 +92,7 @@ export function Composer({
   const [initialFocus] = useState(edit ? draft.length : null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
-  const composing = useRef(false);
+  const anchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const caret = draftFocus?.get(draftKey);
     if (caret === undefined) return;
@@ -104,15 +104,6 @@ export function Composer({
     });
     return () => cancelAnimationFrame(frame);
   }, [draft, draftFocus, draftKey]);
-  const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(finishingInput.current);
-      finishingInput.current = undefined;
-    },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Switching drafts must cancel a deferred send.
-    [draftKey],
-  );
   useLayoutEffect(() => {
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
@@ -134,35 +125,17 @@ export function Composer({
     attachmentsReady &&
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
-  const submit = () => {
-    const blocked = !canSend || pending || finishingInput.current !== undefined;
-    if (blocked || (composing.current && !phone)) return;
-    const send = () => {
-      finishingInput.current = undefined;
-      const sent = drafts.capture(draftKey);
-      const body = sent.text?.trim() ?? "";
-      if (
-        (!body && !hasAttachments) ||
-        body === edit?.original ||
-        (sent.text?.length ?? 0) > messageMaxLength
-      )
-        return;
-      // A blurred editor can still receive an IME commit through its retained selection.
-      const selection = window.getSelection();
-      if (phone && selection?.anchorNode && anchor.current?.contains(selection.anchorNode))
-        selection.removeAllRanges();
-      onSend(body, () => {
-        if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
-      });
-    };
-    const active = document.activeElement;
-    if (phone && active instanceof HTMLElement && anchor.current?.contains(active)) {
-      // Keyboard dictation has no stop API. End input and let its final commit reach the draft
-      // before capturing it. Keeping focus can restore the sent transcript when dictation stops.
-      active.blur();
-      finishingInput.current = setTimeout(send, 0);
-    } else send();
-  };
+  const { submit, composingRef, onPointerDown, onMouseDown } = useComposerSend({
+    draftKey,
+    original: edit?.original,
+    hasAttachments,
+    canSend,
+    pending,
+    phone,
+    anchor,
+    onSend,
+    onSent: () => requestFocus({ caret: 0 }),
+  });
   const insert = (prefix: string, suffix = "") => {
     const { start, end } = editor.current?.getSelection() ?? {
       start: draft.length,
@@ -185,7 +158,6 @@ export function Composer({
     (listener) => drafts.subscribe(draftKey, listener),
     () => draftReferences.get(draftKey) ?? emptyReferences,
   );
-  const anchor = useRef<HTMLDivElement>(null);
   const limitId = useId();
   const activeReference = referenceQuery(draft, caret);
   const pickerOpen = references && !!activeReference;
@@ -234,10 +206,10 @@ export function Composer({
                   data-slot="input-group-control"
                   className="relative w-full min-w-0"
                   onCompositionStart={() => {
-                    composing.current = true;
+                    composingRef.current = true;
                   }}
                   onCompositionEnd={() => {
-                    composing.current = false;
+                    composingRef.current = false;
                   }}
                 >
                   {!draft && (
@@ -265,14 +237,14 @@ export function Composer({
                       const next = referenceQuery(value, position);
                       const dismissed = next?.start === dismissedAt.current;
                       if (!dismissed) dismissedAt.current = undefined;
-                      if (!composing.current) setReferences(!!next && !dismissed);
+                      if (!composingRef.current) setReferences(!!next && !dismissed);
                     }}
                     onSelectionChange={(position) => {
                       setCaret(position);
                       if (!referenceQuery(draft, position)) closeReferences();
                     }}
                     onKeyDown={(event) => {
-                      if (event.isComposing || composing.current) return;
+                      if (event.isComposing || composingRef.current) return;
                       const modified = event.altKey || event.ctrlKey || event.metaKey;
                       if (pickerOpen && !modified) {
                         if (
@@ -433,19 +405,8 @@ export function Composer({
                           aria-describedby={nearLimit ? limitId : undefined}
                           disabled={!canSend}
                           pending={pending}
-                          onPointerDown={(event) => {
-                            if (
-                              !phone &&
-                              event.pointerType === "touch" &&
-                              anchor.current?.contains(document.activeElement)
-                            )
-                              event.preventDefault();
-                          }}
-                          onMouseDown={(event) => {
-                            // Let submit end phone input without cancelling WebKit's touch-generated click.
-                            if (phone && anchor.current?.contains(document.activeElement))
-                              event.preventDefault();
-                          }}
+                          onPointerDown={onPointerDown}
+                          onMouseDown={onMouseDown}
                         >
                           <Send aria-hidden="true" />
                           {edit ? "Save" : "Send"}
