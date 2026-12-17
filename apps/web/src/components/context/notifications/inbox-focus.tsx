@@ -373,11 +373,13 @@ export function FocusDetail({
         <p className="text-sm text-muted-foreground">
           Expires <Timestamp value={invitation.expiresAt} format="relative" />
         </p>
-        <Button variant="outline" size="sm" className="justify-self-start" asChild>
-          <Link {...invitationLink(invitation)}>
-            Review invitation <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </Button>
+        <div className="flex justify-self-start">
+          <Button variant="outline" size="sm" asChild>
+            <Link {...invitationLink(invitation)}>
+              Review invitation <ArrowUpRight aria-hidden="true" />
+            </Link>
+          </Button>
+        </div>
       </InboxDetail>
     );
   }

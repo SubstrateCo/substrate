@@ -246,17 +246,14 @@ function CreateWorkspace({
       }}
     >
       {!showCreate && (
-        <CollapsibleTrigger asChild>
-          <Button
-            ref={createTrigger}
-            type="button"
-            variant="disclosure"
-            className="-ml-2 self-start"
-          >
-            <Plus aria-hidden="true" />
-            Create a workspace
-          </Button>
-        </CollapsibleTrigger>
+        <span className="-ml-2 inline-flex shrink-0 self-start">
+          <CollapsibleTrigger asChild>
+            <Button ref={createTrigger} type="button" variant="disclosure">
+              <Plus aria-hidden="true" />
+              Create a workspace
+            </Button>
+          </CollapsibleTrigger>
+        </span>
       )}
       <CollapsibleContent>
         {collapsible && <Separator />}

@@ -10,10 +10,12 @@ export function ErrorScreen({ onRetry }: { onRetry: () => void }) {
         title="Something went wrong"
         description={<span role="alert">We couldn’t load this page. Please try again.</span>}
       >
-        <Button type="button" size="lg" className="w-full" onClick={onRetry}>
-          <RefreshCw aria-hidden="true" />
-          Try again
-        </Button>
+        <div className="grid min-w-0 grid-cols-1">
+          <Button type="button" size="lg" onClick={onRetry}>
+            <RefreshCw aria-hidden="true" />
+            Try again
+          </Button>
+        </div>
       </AuthFrame>
     </NonWorkspaceLayout>
   );

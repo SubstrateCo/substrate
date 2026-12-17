@@ -114,31 +114,39 @@ export function UserMenu({
           </>
         )}
         <div data-user-menu-navigation="" className="flex flex-col [&_svg]:text-muted-foreground">
-          <Button variant="ghost" className="w-full justify-start" asChild>
+          <Button variant="ghost" asChild>
             <Link to="/settings/user" onClick={close}>
-              <Settings aria-hidden="true" />
-              User settings
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <Settings aria-hidden="true" />
+                User settings
+              </span>
             </Link>
           </Button>
           {showOrganizationSettings && (
-            <Button variant="ghost" className="w-full justify-start" asChild>
+            <Button variant="ghost" asChild>
               <Link to="/settings/organization" onClick={close}>
-                <Building2 aria-hidden="true" />
-                Organization settings
+                {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                  <Building2 aria-hidden="true" />
+                  Organization settings
+                </span>
               </Link>
             </Button>
           )}
           {installOffer === "prompt" && (
             <Button
               variant="ghost"
-              className="w-full justify-start"
               onClick={() => {
                 close();
                 void promptInstall();
               }}
             >
-              <Download aria-hidden="true" />
-              Install app
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <Download aria-hidden="true" />
+                Install app
+              </span>
             </Button>
           )}
         </div>

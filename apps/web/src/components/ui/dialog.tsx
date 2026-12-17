@@ -131,16 +131,14 @@ function DialogContent({
         <ComboboxPortalContainer value={container}>{children}</ComboboxPortalContainer>
         <div ref={setContainer} data-slot="dialog-popups" className="contents" />
         {showCloseButton && (
-          <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button
-              variant="ghost"
-              className="absolute top-4 right-4 max-sm:top-2 max-sm:right-2 max-sm:size-11"
-              size="icon-sm"
-            >
-              <XIcon />
-              <span className="sr-only">Close</span>
-            </Button>
-          </DialogPrimitive.Close>
+          <span className="absolute top-4 right-4 flex max-sm:top-2 max-sm:right-2">
+            <DialogPrimitive.Close data-slot="dialog-close" asChild>
+              <Button variant="ghost" size="icon-sm" touchTarget="small">
+                <XIcon />
+                <span className="sr-only">Close</span>
+              </Button>
+            </DialogPrimitive.Close>
+          </span>
         )}
       </DialogPrimitive.Content>
     </DialogPortal>

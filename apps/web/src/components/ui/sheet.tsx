@@ -79,16 +79,14 @@ function SheetContent({
         <ComboboxPortalContainer value={popupContainer}>{children}</ComboboxPortalContainer>
         <div ref={setPopupContainer} data-slot="sheet-popups" className="contents" />
         {showCloseButton && (
-          <Dialog.Close data-slot="sheet-close" asChild>
-            <Button
-              variant="ghost"
-              className="absolute top-3 right-3 max-sm:top-2 max-sm:right-2 max-sm:size-11"
-              size="icon-sm"
-            >
-              <XIcon />
-              <span className="sr-only">Close</span>
-            </Button>
-          </Dialog.Close>
+          <span className="absolute top-3 right-3 flex max-sm:top-2 max-sm:right-2">
+            <Dialog.Close data-slot="sheet-close" asChild>
+              <Button variant="ghost" size="icon-sm" touchTarget="small">
+                <XIcon />
+                <span className="sr-only">Close</span>
+              </Button>
+            </Dialog.Close>
+          </span>
         )}
       </Dialog.Content>
     </SheetPortal>

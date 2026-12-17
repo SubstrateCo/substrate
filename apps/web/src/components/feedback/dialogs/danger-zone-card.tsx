@@ -39,21 +39,22 @@ export function DangerZoneCard({
   return (
     <>
       <SettingsCard tone="destructive" title={title} description={description}>
-        <Button
-          ref={button}
-          aria-label={actionLabel}
-          className="w-fit"
-          variant="destructive-ghost"
-          disabled={pending}
-          onClick={() => {
-            focusReturn.remember();
-            onReset();
-            setConfirming(true);
-          }}
-        >
-          <Icon aria-hidden="true" />
-          {title}
-        </Button>
+        <div className="flex w-fit shrink-0">
+          <Button
+            ref={button}
+            aria-label={actionLabel}
+            variant="destructive-ghost"
+            disabled={pending}
+            onClick={() => {
+              focusReturn.remember();
+              onReset();
+              setConfirming(true);
+            }}
+          >
+            <Icon aria-hidden="true" />
+            {title}
+          </Button>
+        </div>
       </SettingsCard>
       {confirming && (
         <ConfirmDialog

@@ -265,11 +265,9 @@ export function CalendarRow({
       ? undefined
       : (toneIcons[tone] ?? neutralIcons[calendar.syncStatus]);
   const on = calendar.recordsInteractions;
-  // The negative margin lines the label up with the text above it.
   const inlineAction = {
     variant: "link",
     size: "xs",
-    className: "-mx-2",
     disabled: pending,
   } as const;
   return (
@@ -303,9 +301,12 @@ export function CalendarRow({
           {summary.detail && <span className="block text-muted-foreground">{summary.detail}</span>}
         </p>
         {actions && allowed.reconnect && (
-          <Button {...inlineAction} onClick={() => actions.onReconnect(calendar)}>
-            Reconnect
-          </Button>
+          // The negative margin lines the label up with the text above it.
+          <span className="-mx-2 inline-flex shrink-0">
+            <Button {...inlineAction} onClick={() => actions.onReconnect(calendar)}>
+              Reconnect
+            </Button>
+          </span>
         )}
       </div>
       {actions && calendar.syncStatus !== "disconnected" && (
@@ -327,9 +328,11 @@ export function CalendarRow({
               {on ? `Since ${formatShortDate(calendar.interactionsFrom, now)}` : "Off"}
             </p>
             {pastYearAvailable(calendar, now) && (
-              <Button {...inlineAction} onClick={() => actions.onBackfill(calendar)}>
-                Include the past year
-              </Button>
+              <span className="-mx-2 inline-flex shrink-0">
+                <Button {...inlineAction} onClick={() => actions.onBackfill(calendar)}>
+                  Include the past year
+                </Button>
+              </span>
             )}
           </div>
         </div>

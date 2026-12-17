@@ -118,15 +118,11 @@ export function InboxUpdates({
         </InboxGroups>
       )}
       {paging.hasMore && (
-        <PendingButton
-          variant="ghost"
-          size="sm"
-          className="justify-self-center"
-          pending={paging.loading}
-          onClick={paging.onMore}
-        >
-          Show older
-        </PendingButton>
+        <div className="flex justify-self-center">
+          <PendingButton variant="ghost" size="sm" pending={paging.loading} onClick={paging.onMore}>
+            Show older
+          </PendingButton>
+        </div>
       )}
     </div>
   );
@@ -260,15 +256,17 @@ export function InboxUpdateRow({
             {count > 1 && (
               <Collapsible open={expanded} onOpenChange={setExpanded} asChild>
                 <div className="group/events relative z-10 min-w-0">
-                  <CollapsibleTrigger asChild>
-                    <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="transition-transform duration-150 ease-out group-data-[state=open]/events:rotate-90 motion-reduce:transition-none"
-                      />
-                      {expanded ? "Hide updates" : `Show all ${count} updates`}
-                    </Button>
-                  </CollapsibleTrigger>
+                  <span className="-ml-2 inline-flex shrink-0">
+                    <CollapsibleTrigger asChild>
+                      <Button type="button" variant="disclosure" size="xs">
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="transition-transform duration-150 ease-out group-data-[state=open]/events:rotate-90 motion-reduce:transition-none"
+                        />
+                        {expanded ? "Hide updates" : `Show all ${count} updates`}
+                      </Button>
+                    </CollapsibleTrigger>
+                  </span>
                   <CollapsibleContent>
                     <NotificationGroupEvents groupKey={item.id} onOpen={onOpen} />
                   </CollapsibleContent>
@@ -439,17 +437,18 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
               })}
             </ul>
             {events.hasNextPage && (
-              <PendingButton
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                pending={events.isFetchingNextPage}
-                onClick={() => {
-                  if (!events.isFetching) void events.fetchNextPage();
-                }}
-              >
-                Show older events
-              </PendingButton>
+              <div className="flex shrink-0 self-start">
+                <PendingButton
+                  variant="ghost"
+                  size="sm"
+                  pending={events.isFetchingNextPage}
+                  onClick={() => {
+                    if (!events.isFetching) void events.fetchNextPage();
+                  }}
+                >
+                  Show older events
+                </PendingButton>
+              </div>
             )}
           </>
         )}

@@ -70,10 +70,10 @@ export function TaskBoard({
               {swimlane !== "none" && (
                 <Heading level={2} variant="inherit">
                   <CollapsibleTrigger asChild>
-                    <Button variant="disclosure" size="xs" className="group">
+                    <Button variant="disclosure" size="xs">
                       <ChevronRight
                         aria-hidden="true"
-                        className="group-data-[state=open]:rotate-90"
+                        className="group-data-[state=open]/button:rotate-90"
                       />
                       {lane.name}
                       <span className="font-normal text-muted-foreground tabular-nums">

@@ -104,15 +104,16 @@ export function ArchivedTaskList({
               ))}
             </ul>
             {archived.hasNextPage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2"
-                disabled={archived.isFetchingNextPage}
-                onClick={() => void archived.fetchNextPage()}
-              >
-                Show more archived tasks
-              </Button>
+              <span className="mt-2 inline-flex shrink-0">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={archived.isFetchingNextPage}
+                  onClick={() => void archived.fetchNextPage()}
+                >
+                  Show more archived tasks
+                </Button>
+              </span>
             )}
           </div>
         )}
