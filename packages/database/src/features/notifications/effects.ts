@@ -180,9 +180,9 @@ export async function notify(
                   )
                 : sql`false`,
             )
-          : sql`EXISTS (SELECT 1 FROM ${messagingMessages}
-            WHERE ${messagingMessages.id} = ${target.threadId ?? target.messageId}::uuid
-              AND ${messagingMessages.settledAt} IS NULL)
+          : sql`((${kind}) = 'mention' OR EXISTS (SELECT 1 FROM ${messagingMessages}
+             WHERE ${messagingMessages.id} = ${target.threadId ?? target.messageId}::uuid
+               AND ${messagingMessages.settledAt} IS NULL))
             AND EXISTS (SELECT 1 FROM ${messagingConversations}
             LEFT JOIN ${messagingParticipants} ON ${messagingParticipants.conversationId} = ${messagingConversations.id}
               AND ${messagingParticipants.actorEntityId} = ${actors.entityId}

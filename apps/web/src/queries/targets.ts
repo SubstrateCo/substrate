@@ -255,8 +255,8 @@ function historyTargets(
 
 /**
  * An edit, deletion or settlement of one message: the pages and previews that show it, and for a
- * root its thread, whose replies a deletion takes with it. A settlement changes no unread count,
- * link or search excerpt.
+ * root its thread, whose replies a deletion takes with it. A settlement also changes unread
+ * counts, but no link or search excerpt.
  */
 function changedMessageTargets(
   organizationId: string,
@@ -288,10 +288,10 @@ function changedMessageTargets(
       inThread: rootId,
     },
     messagePagesTarget(organizationId, conversationId, threadId ? messageId : undefined),
+    { queryKey: queryKeys.messageUnread(organizationId) },
     ...(settled
       ? []
       : [
-          { queryKey: queryKeys.messageUnread(organizationId) },
           { queryKey: queryKeys.conversationLinks(organizationId, conversationId) },
           { queryKey: queryKeys.messageReactions(organizationId, conversationId, messageId) },
           ...searchTargets(organizationId),

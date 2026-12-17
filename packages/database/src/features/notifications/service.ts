@@ -25,6 +25,7 @@ import { messageExcerpts } from "../context/message-references/message-excerpt";
 import { crmDeals } from "../crm/schema";
 import { visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
+import { advanceReadPosition } from "../messaging/read-state/read-position";
 import {
   messagingConversations,
   messagingMessages,
@@ -269,20 +270,58 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       );
     },
     async markAllRead() {
-      const [result] = await db.execute<{ changed: boolean }>(sql`
+      const results = await db.execute<{
+        changed: boolean;
+        conversationId: string | null;
+        messageId: string | null;
+        threadId: string | null;
+      }>(sql`
         WITH updated AS (
           UPDATE ${notifications} SET read_at = now()
           WHERE ${notifications.organizationId} = ${scope.organizationId}
             AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
             AND ${notifications.readAt} IS NULL
-          RETURNING id
+          RETURNING ${notifications.messageId}
+        ), newest AS (
+          SELECT DISTINCT ON (${messagingMessages.conversationId}, ${messagingMessages.threadId})
+            ${messagingMessages.conversationId} AS conversation_id,
+            ${messagingMessages.id} AS message_id, ${messagingMessages.threadId} AS thread_id
+          FROM ${messagingMessages}
+          JOIN ${messagingConversations} ON ${messagingConversations.id} = ${messagingMessages.conversationId}
+          WHERE ${messagingMessages.id} IN (SELECT message_id FROM updated)
+            AND ${messagingMessages.deletedAt} IS NULL
+            AND ${visibleConversations(db, scope)}
+          ORDER BY ${messagingMessages.conversationId}, ${messagingMessages.threadId},
+            ${messagingMessages.createdAt} DESC, ${messagingMessages.id} DESC
         )
-        SELECT EXISTS (SELECT 1 FROM updated) AS changed
+        SELECT EXISTS (SELECT 1 FROM updated) AS changed,
+          newest.conversation_id AS "conversationId", newest.message_id AS "messageId",
+          newest.thread_id AS "threadId"
+        FROM (SELECT 1) anchor LEFT JOIN newest ON true
       `);
-      if (result?.changed)
+      if (results[0]?.changed)
         effectsFor(db).hint({
           audience: realtimeKeys.user(scope.userId),
           domain: "notifications",
+          scope: "read",
+        });
+      let moved = false;
+      for (const row of results) {
+        if (!row.conversationId || !row.messageId) continue;
+        const position = await advanceReadPosition(
+          db,
+          scope,
+          ctx.scope.actorEntityId,
+          row.conversationId,
+          row.messageId,
+          { threadId: row.threadId ?? undefined },
+        );
+        moved ||= position?.moved ?? false;
+      }
+      if (moved)
+        effectsFor(db).hint({
+          audience: realtimeKeys.actor(scope.organizationId, ctx.scope.actorEntityId),
+          domain: "messaging",
           scope: "read",
         });
     },

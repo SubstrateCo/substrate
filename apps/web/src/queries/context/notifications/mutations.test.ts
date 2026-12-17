@@ -86,6 +86,8 @@ test("without realtime a thread read reconciles the message badge only for its w
     expect(reads).toBe(0);
     await mutation.mutate({ groupKey: `thread:${crypto.randomUUID()}`, through });
     expect(reads).toBe(1);
+    await mutation.mutate(null);
+    expect(reads).toBe(2);
     expect(client.getQueryData(key)).toEqual([]);
     expect(client.getQueryState(other)?.isInvalidated).toBe(false);
     expect(follow).not.toHaveBeenCalled();
@@ -148,7 +150,7 @@ test("a failed bulk read restores the unread indicator from the server", async (
   }
 });
 
-test("a notification read refreshes that organization's notifications only", () =>
+test("a bulk notification read refreshes that organization's notifications and message badges", () =>
   expectInvalidates(
     (client) =>
       new MutationObserver(
@@ -158,8 +160,12 @@ test("a notification read refreshes that organization's notifications only", () 
           markAllRead: async () => null,
         }),
       ).mutate(null),
-    [queryKeys.notificationUnread("org"), queryKeys.notifications("org")],
-    [queryKeys.messageUnread("org"), queryKeys.notificationUnread("other")],
+    [
+      queryKeys.notificationUnread("org"),
+      queryKeys.notifications("org"),
+      queryKeys.messageUnread("org"),
+    ],
+    [queryKeys.messageUnread("other"), queryKeys.notificationUnread("other")],
   ));
 
 for (const kind of ["read", "set"] as const) {

@@ -42,12 +42,17 @@ export function readNotificationsOptions(
  * attention on every device, this one included while realtime is live; a read that changed
  * nothing left them as they were. Without live realtime the reader refreshes them itself.
  */
-function refreshAfterRead(client: QueryClient, organizationId: string, target: GroupRead) {
+function refreshAfterRead(
+  client: QueryClient,
+  organizationId: string,
+  target: GroupRead,
+  read = true,
+) {
   if (realtimeHealth.isLive(organizationId)) return;
-  // Only reading a thread group can also advance its message read position.
+  // Bulk reads and thread group reads can also advance message read positions.
   return invalidateTargets(client, [
     ...domainTargets("notifications", organizationId),
-    ...(target?.groupKey.startsWith("thread:")
+    ...(read && (!target || target.groupKey.startsWith("thread:"))
       ? [{ queryKey: queryKeys.messageUnread(organizationId) }]
       : []),
   ]);
@@ -94,7 +99,7 @@ export function setNotificationReadOptions(client: QueryClient, organizationId: 
     onSettled: (_result, error, target) =>
       error
         ? invalidateTargets(client, domainTargets("notifications", organizationId))
-        : refreshAfterRead(client, organizationId, target.read ? target : null),
+        : refreshAfterRead(client, organizationId, target, target.read),
   });
 }
 

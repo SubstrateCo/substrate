@@ -106,11 +106,11 @@ test("a deleted root refreshes its row and its thread, whose replies it deleted"
   }
 });
 
-test("a settled root refreshes its row and thread, not unread, links or attention", async () => {
+test("settling a root recounts unread badges without refreshing links or attention", async () => {
   const view = mounted();
   try {
     await view.receive({ scope: "settles", messageId: "root", threadId: null });
-    expect(view.read()).toEqual(["replyPreview", "thread", "timeline"].toSorted());
+    expect(view.read()).toEqual(["replyPreview", "thread", "timeline", "unread"].toSorted());
     expect(view.stale()).toEqual([]);
   } finally {
     view.close();
@@ -143,7 +143,7 @@ test("another user's change after an own settle whose echo never came refreshes 
     }).mutate();
     vi.advanceTimersByTime(60_000);
     await view.receive({ scope: "settles", messageId: "root", threadId: null });
-    expect(view.read()).toEqual(["replyPreview", "thread", "timeline"].toSorted());
+    expect(view.read()).toEqual(["replyPreview", "thread", "timeline", "unread"].toSorted());
   } finally {
     view.close();
   }

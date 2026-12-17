@@ -174,6 +174,41 @@ const follow = (conversationId: string, threadId: string, following: boolean) =>
     }).setThreadFollowing(conversationId, threadId, following),
   );
 
+test.each(["dm", "channel"] as const)(
+  "settled %s roots and replies stay out of unread counts except explicit mentions",
+  async (kind) => {
+    await f.verifyEmails();
+    const alice = f.messaging("alice");
+    const dm = await alice.createConversation({ kind, name: "Quiet", emails: ["bob@example.com"] });
+    const root = await alice.sendMessage(dm.id, "Done");
+    await follow(dm.id, root.id, true);
+    await alice.sendMessage(dm.id, "Earlier detail", root.id);
+    await alice.settleMessage(root.id);
+    await alice.sendMessage(dm.id, "Routine follow-up", root.id);
+    expect(await reads().unreadCounts()).toEqual([]);
+    expect(await reads().unreadMessageIds()).toEqual([]);
+
+    const mention = await alice.sendMessage(dm.id, `@[person:${f.bob}] please check`, root.id);
+    expect(await reads().unreadCounts()).toEqual([
+      {
+        conversationId: dm.id,
+        unreadCount: 1,
+        mentionCount: 1,
+        badgeCount: 1,
+        firstUnreadMessageId: null,
+        unreadReplyThreadIds: [root.id],
+      },
+    ]);
+    expect(await reads().unreadMessageIds()).toEqual([mention.id]);
+    await mark(dm.id, mention.id);
+    expect(await reads().unreadCounts()).toEqual([]);
+    await alice.reopenMessage(root.id);
+    await mark(dm.id, root.id);
+    const reply = await alice.sendMessage(dm.id, "Reopened", root.id);
+    expect(await reads().unreadMessageIds()).toEqual([reply.id]);
+  },
+);
+
 test("an explicit unfollow keeps replies out of unread after the reader writes again; direct mentions still count", async () => {
   await f.verifyEmails();
   const alice = f.messaging("alice");
