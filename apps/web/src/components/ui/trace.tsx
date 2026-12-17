@@ -36,16 +36,15 @@ function TraceLine({
   );
 }
 
-function TraceIcon({ className, ...props }: Omit<React.ComponentProps<"span">, "style">) {
+function TraceIcon(props: Omit<React.ComponentProps<"span">, "className" | "style">) {
   return (
     <span
+      {...props}
       data-slot="trace-icon"
       aria-hidden="true"
       className={cn(
         "flex size-4 shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 [[data-slot=trace-title]~&]:-ml-1",
-        className,
       )}
-      {...props}
       style={undefined}
     />
   );
@@ -105,8 +104,8 @@ function TraceCollapsibleTrigger({
       )}
     >
       {children}
-      <TraceIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90">
-        <ChevronRightIcon />
+      <TraceIcon>
+        <ChevronRightIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90" />
       </TraceIcon>
     </CollapsibleTrigger>
   );
