@@ -19,19 +19,18 @@ const codeBlockVariants = cva(
 );
 
 function CodeBlock({
-  className,
   variant = "default",
   size = "default",
   ...props
-}: Omit<React.ComponentProps<"div">, "style"> &
+}: Omit<React.ComponentProps<"div">, "className" | "style"> &
   VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" }) {
   return (
     <div
       data-slot="code-block"
       data-variant={variant}
       data-size={size}
-      className={cn(codeBlockVariants({ variant }), className)}
       {...props}
+      className={codeBlockVariants({ variant })}
       style={undefined}
     />
   );

@@ -127,11 +127,13 @@ export function TechnicalDetails({ children }: { children: string }) {
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <CodeBlock size="sm" variant="muted" className="mt-1.5">
-          <CodeBlockContent wrap className="max-h-40">
-            {children}
-          </CodeBlockContent>
-        </CodeBlock>
+        <div className="mt-1.5">
+          <CodeBlock size="sm" variant="muted">
+            <CodeBlockContent wrap className="max-h-40">
+              {children}
+            </CodeBlockContent>
+          </CodeBlock>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );
