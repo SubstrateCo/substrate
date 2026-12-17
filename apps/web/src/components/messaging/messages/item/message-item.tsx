@@ -404,18 +404,26 @@ function MessageByline({
   const { name } = author;
   const identity = (
     <>
-      <PersonCardTarget actorId={message.authorActorEntityId} name={name}>
-        <span
-          className={cn(
-            "text-sm wrap-anywhere",
-            status && "max-md:pointer-coarse:block max-md:pointer-coarse:truncate",
-            emphasisVariants({ reason: "author" }),
-            hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
-          )}
-        >
-          {name}
-        </span>
-      </PersonCardTarget>
+      <span
+        className={cn(
+          "contents",
+          status &&
+            "max-md:pointer-coarse:grid max-md:pointer-coarse:max-w-2/5 max-md:pointer-coarse:min-w-0 max-md:pointer-coarse:grid-cols-1",
+        )}
+      >
+        <PersonCardTarget actorId={message.authorActorEntityId} name={name}>
+          <span
+            className={cn(
+              "text-sm wrap-anywhere",
+              status && "max-md:pointer-coarse:block max-md:pointer-coarse:truncate",
+              emphasisVariants({ reason: "author" }),
+              hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
+            )}
+          >
+            {name}
+          </span>
+        </PersonCardTarget>
+      </span>
       <Timestamp
         value={message.createdAt}
         format="time"
@@ -427,7 +435,7 @@ function MessageByline({
   if (!status) return identity;
   // Keep the body in place when work arrives after the agent's message.
   return (
-    <div className="contents max-md:pointer-coarse:-mt-2 max-md:pointer-coarse:flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-full max-md:pointer-coarse:min-w-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:gap-2 max-md:pointer-coarse:[&>button]:max-w-2/5 max-md:pointer-coarse:[&>button]:min-w-0">
+    <div className="contents max-md:pointer-coarse:-mt-2 max-md:pointer-coarse:flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-full max-md:pointer-coarse:min-w-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:gap-2">
       {identity}
       <span className="flex min-w-max flex-1 self-center max-md:pointer-coarse:min-w-0">
         {status}

@@ -48,13 +48,15 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   if (phone && src && image)
     return (
       <Dialog>
-        <DialogTrigger asChild>
-          <Pressable type="button" aria-label={`Preview ${file.name}`} className="size-12 shrink-0">
-            <span className="block size-full overflow-hidden rounded-md">
-              <Image src={src} alt="" layout="fill" fit="cover" fallback={fallback} />
-            </span>
-          </Pressable>
-        </DialogTrigger>
+        <span className="grid size-12 shrink-0">
+          <DialogTrigger asChild>
+            <Pressable type="button" aria-label={`Preview ${file.name}`}>
+              <span className="block size-full overflow-hidden rounded-md">
+                <Image src={src} alt="" layout="fill" fit="cover" fallback={fallback} />
+              </span>
+            </Pressable>
+          </DialogTrigger>
+        </span>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>

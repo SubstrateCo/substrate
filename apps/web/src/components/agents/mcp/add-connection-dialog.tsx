@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { TextLink } from "@/components/ui/text-link";
 import {
@@ -67,23 +68,21 @@ export function CatalogCard({
   onSelect: () => void;
 }) {
   return (
-    <li className="min-w-0">
-      <Pressable
-        className={cn(card, added ? "cursor-default bg-muted/40" : "hover:bg-row-hover")}
-        disabled={added}
-        onClick={onSelect}
-      >
-        <ConnectionBadge entry={entry} transport={entry.transport} icon={logo} />
-        <span className="grid min-w-0 flex-1 gap-1">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="font-medium wrap-anywhere">{entry.name}</span>
-            {entry.publisher !== entry.name && (
-              <span className="text-xs text-muted-foreground">{entry.publisher}</span>
-            )}
+    <li className="grid min-w-0 grid-cols-1">
+      <Pressable focusShape="card" disabled={added} onClick={onSelect}>
+        <span className={cn(card, added ? "cursor-default bg-muted/40" : "hover:bg-row-hover")}>
+          <ConnectionBadge entry={entry} transport={entry.transport} icon={logo} />
+          <span className="grid min-w-0 flex-1 gap-1">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="font-medium wrap-anywhere">{entry.name}</span>
+              {entry.publisher !== entry.name && (
+                <span className="text-xs text-muted-foreground">{entry.publisher}</span>
+              )}
+            </span>
+            <span className="line-clamp-2 text-muted-foreground">{entry.description}</span>
           </span>
-          <span className="line-clamp-2 text-muted-foreground">{entry.description}</span>
+          {added && <Check aria-label="Added" className="size-4" />}
         </span>
-        {added && <Check aria-label="Added" className="size-4" />}
       </Pressable>
     </li>
   );
@@ -276,21 +275,20 @@ export function AddConnection({
                   No servers match. Add it as a custom server.
                 </li>
               )}
-              <li className="min-w-0">
-                <Pressable
-                  className={cn(card, "border-dashed hover:bg-row-hover")}
-                  onClick={onCustom}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
-                  >
-                    <Plus className="size-4" />
-                  </span>
-                  <span className="grid min-w-0 flex-1 gap-1">
-                    <span className="font-medium">Custom server</span>
-                    <span className="text-muted-foreground">
-                      Connect any MCP server by URL or by a command on this desktop.
+              <li className="grid min-w-0 grid-cols-1">
+                <Pressable focusShape="card" onClick={onCustom}>
+                  <span className={cn(card, "border-dashed hover:bg-row-hover")}>
+                    <span
+                      aria-hidden="true"
+                      className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
+                    >
+                      <Plus className="size-4" />
+                    </span>
+                    <span className="grid min-w-0 flex-1 gap-1">
+                      <span className="font-medium">Custom server</span>
+                      <span className="text-muted-foreground">
+                        Connect any MCP server by URL or by a command on this desktop.
+                      </span>
                     </span>
                   </span>
                 </Pressable>

@@ -38,11 +38,10 @@ export function RecordDescription({
     );
   if (!onAdd) return null;
   return (
-    <Pressable
-      className="-mx-1 w-fit px-1 text-left text-sm text-muted-foreground hover:text-foreground"
-      onClick={onAdd}
-    >
-      Add a description
-    </Pressable>
+    <span className="-mx-1 grid w-fit text-muted-foreground hover:text-foreground">
+      <Pressable onClick={onAdd}>
+        <span className="block rounded-sm px-1 text-left text-sm">Add a description</span>
+      </Pressable>
+    </span>
   );
 }

@@ -86,23 +86,24 @@ export function PersonHoverCard({
   const content = useRef<HTMLDivElement>(null);
   return (
     <Popover open={mode !== "closed"} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <Pressable
-          className="max-w-full text-left align-baseline"
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") enter();
-          }}
-          onPointerLeave={leave}
-          onClick={(event) => {
-            if (mode !== "preview") return;
-            event.preventDefault();
-            onOpenChange(true);
-            content.current?.focus();
-          }}
-        >
-          {children}
-        </Pressable>
-      </PopoverTrigger>
+      <span className="inline-grid max-w-full min-w-0 grid-cols-1 align-baseline">
+        <PopoverTrigger asChild>
+          <Pressable
+            onPointerEnter={(event) => {
+              if (event.pointerType === "mouse") enter();
+            }}
+            onPointerLeave={leave}
+            onClick={(event) => {
+              if (mode !== "preview") return;
+              event.preventDefault();
+              onOpenChange(true);
+              content.current?.focus();
+            }}
+          >
+            <span className="block rounded-sm text-left">{children}</span>
+          </Pressable>
+        </PopoverTrigger>
+      </span>
       <PopoverContent
         ref={content}
         aria-label={`${name} profile`}

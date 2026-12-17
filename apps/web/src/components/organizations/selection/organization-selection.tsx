@@ -194,24 +194,25 @@ function WorkspaceList({
               <ItemButton
                 size="xs"
                 ref={index === 0 ? firstChoiceRef : undefined}
-                className="flex-nowrap font-medium"
                 disabled={loading || openingId !== undefined || meetingBlocked}
                 aria-label={loading ? "Loading workspace" : undefined}
                 aria-busy={opening}
                 onClick={() => organization && onSelect(organization.id)}
               >
-                <WorkspaceTile
-                  name={organization?.name}
-                  logo={organization?.logo}
-                  opening={opening}
-                />
-                <span className="min-w-0 flex-1 truncate" title={organization?.name}>
-                  {organization?.name ?? <SkeletonText width="9rem" />}
+                <span className="flex w-full items-center gap-2 font-medium">
+                  <WorkspaceTile
+                    name={organization?.name}
+                    logo={organization?.logo}
+                    opening={opening}
+                  />
+                  <span className="min-w-0 flex-1 truncate" title={organization?.name}>
+                    {organization?.name ?? <SkeletonText width="9rem" />}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
+                  />
                 </span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
-                />
               </ItemButton>
             </li>
           );

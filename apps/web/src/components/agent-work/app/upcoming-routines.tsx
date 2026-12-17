@@ -40,12 +40,8 @@ export function UpcomingRoutines({
           </ItemMedia>
           <ItemContent>
             <ItemTitle>
-              <Pressable
-                focus="stretched"
-                className="text-left"
-                onClick={() => onManage(routine.userAgentId)}
-              >
-                {routine.name}
+              <Pressable focus="stretched" onClick={() => onManage(routine.userAgentId)}>
+                <span className="block text-left">{routine.name}</span>
               </Pressable>
             </ItemTitle>
             <ItemDescription>

@@ -7,6 +7,7 @@ import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -125,15 +126,19 @@ export function InstructionsField({
               compact && "max-md:group-has-[textarea:focus]/dialog-prompt:hidden",
             )}
           >
-            <CollapsibleTrigger asChild>
-              <Pressable className="flex w-full items-center gap-2 rounded-md py-2 text-sm text-muted-foreground select-none hover:text-foreground">
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 shrink-0 transition-transform duration-150 ease-out group-data-[state=open]/rules:rotate-90 motion-reduce:transition-none"
-                />
-                Built-in rules
-              </Pressable>
-            </CollapsibleTrigger>
+            <div className="grid text-muted-foreground hover:text-foreground">
+              <CollapsibleTrigger asChild>
+                <Pressable focusShape="control">
+                  <span className="flex items-center gap-2 rounded-md py-2 text-sm select-none">
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="size-4 shrink-0 transition-transform duration-150 ease-out group-data-[state=open]/rules:rotate-90 motion-reduce:transition-none"
+                    />
+                    Built-in rules
+                  </span>
+                </Pressable>
+              </CollapsibleTrigger>
+            </div>
             <CollapsibleContent>
               <div className="max-h-64 overflow-y-auto rounded-lg bg-inset p-3">
                 <StartupInstructions harness={harness} name={name} agentId={agentId} />

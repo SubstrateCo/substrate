@@ -84,11 +84,11 @@ export function UserMenu({
   const close = () => setOpen(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Pressable className="size-8 cursor-pointer" aria-label={`Signed in as ${name}`}>
-          {avatar(true)}
-        </Pressable>
-      </PopoverTrigger>
+      <span className="grid size-8 cursor-pointer">
+        <PopoverTrigger asChild>
+          <Pressable aria-label={`Signed in as ${name}`}>{avatar(true)}</Pressable>
+        </PopoverTrigger>
+      </span>
       <PopoverContent
         aria-label="User actions"
         side={desktop ? "right" : "top"}

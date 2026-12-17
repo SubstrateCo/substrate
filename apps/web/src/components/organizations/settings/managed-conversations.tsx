@@ -15,6 +15,7 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { AppTable, createAppColumnHelper } from "@/components/table";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { actorIdentity } from "@/lib/actors/identity";
 import { conversationLabel } from "@/lib/messaging/conversations";
@@ -194,15 +195,16 @@ function MemberSummary({
   const label = `${row.memberCount} ${row.memberCount === 1 ? "member" : "members"}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Pressable
-          className="flex items-center gap-2 rounded-md text-sm text-muted-foreground"
-          aria-label={`View ${label}`}
-        >
-          <Users className="size-4 shrink-0" aria-hidden />
-          <span className="whitespace-nowrap tabular-nums">{label}</span>
-        </Pressable>
-      </PopoverTrigger>
+      <span className="grid w-fit max-w-full min-w-0 grid-cols-1">
+        <PopoverTrigger asChild>
+          <Pressable focusShape="control" aria-label={`View ${label}`}>
+            <span className="flex items-center gap-2 rounded-md text-sm text-muted-foreground">
+              <Users className="size-4 shrink-0" aria-hidden />
+              <span className="whitespace-nowrap tabular-nums">{label}</span>
+            </span>
+          </Pressable>
+        </PopoverTrigger>
+      </span>
       <PopoverContent align="start" collisionPadding={8}>
         <p className="px-2 text-sm font-medium">Members</p>
         {members.error ? (

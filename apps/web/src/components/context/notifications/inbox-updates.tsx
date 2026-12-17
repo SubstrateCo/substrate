@@ -187,13 +187,27 @@ export function InboxUpdateRow({
                     onRead(event.key === "r");
                   }
                 }}
-                className={cn(
-                  "text-left font-medium text-foreground",
-                  // oxlint-disable-next-line shadcn/require-static-classes -- Unread emphasis uses the shared semantic variant.
-                  !item.read && emphasisVariants({ reason: "unread" }),
-                )}
               >
-                {item.link ? <Link {...item.link}>{summary.people}</Link> : summary.people}
+                {item.link ? (
+                  <Link
+                    {...item.link}
+                    className={cn(
+                      "text-left font-medium text-foreground",
+                      !item.read && emphasisVariants({ reason: "unread" }),
+                    )}
+                  >
+                    {summary.people}
+                  </Link>
+                ) : (
+                  <span
+                    className={cn(
+                      "block rounded-sm text-left font-medium text-foreground",
+                      !item.read && emphasisVariants({ reason: "unread" }),
+                    )}
+                  >
+                    {summary.people}
+                  </span>
+                )}
               </Pressable>{" "}
               {summary.action}
               {summary.place && (

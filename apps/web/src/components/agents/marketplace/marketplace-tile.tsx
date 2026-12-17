@@ -26,11 +26,10 @@ export function MarketplaceTile({
                 <CardTitle>
                   <Pressable
                     focus="stretched"
-                    className="text-left"
                     aria-label={`View ${template.name}`}
                     onClick={onSelect}
                   >
-                    {template.name}
+                    <span className="block text-left">{template.name}</span>
                   </Pressable>
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">{template.publisher}</p>

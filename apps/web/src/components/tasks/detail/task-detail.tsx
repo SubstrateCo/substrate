@@ -264,14 +264,13 @@ export function TaskDetailContent({
                 <>
                   <ChevronRight aria-hidden="true" className="size-3 shrink-0" />
                   {parent ? (
-                    <ActionTooltip label={parent.title}>
-                      <Pressable
-                        className="min-w-0 truncate hover:text-foreground"
-                        onClick={() => onSelectTask(parent.entityId)}
-                      >
-                        {parent.title}
-                      </Pressable>
-                    </ActionTooltip>
+                    <span className="grid min-w-0 grid-cols-1 hover:text-foreground">
+                      <ActionTooltip label={parent.title}>
+                        <Pressable onClick={() => onSelectTask(parent.entityId)}>
+                          <span className="block truncate rounded-sm">{parent.title}</span>
+                        </Pressable>
+                      </ActionTooltip>
+                    </span>
                   ) : (
                     <span className="truncate">{hiddenTask}</span>
                   )}

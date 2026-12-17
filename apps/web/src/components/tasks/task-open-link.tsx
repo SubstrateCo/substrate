@@ -10,16 +10,19 @@ export function TaskOpenLink({
   dragging = false,
   onClick,
   children,
+  className,
   ...props
 }: Omit<ComponentProps<typeof Pressable>, "asChild" | "onClick"> & {
   task: { entityId: string; projectEntityId: string };
   dragging?: boolean;
   onClick?: () => void;
+  className?: ComponentProps<typeof IntentLink>["className"];
 }) {
   const { organizationId } = useWorkspaceScope();
   return (
     <Pressable {...props} asChild>
       <IntentLink
+        className={className}
         intent={{
           organizationId,
           kind: "task",

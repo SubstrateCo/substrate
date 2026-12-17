@@ -137,15 +137,16 @@ export function InboxFocus({
           <ItemContent>
             <div className="flex min-w-0">
               <ItemTitle>
-                <Pressable
-                  data-inbox-row
-                  focus="stretched"
-                  onClick={() => onSelect(item)}
-                  aria-pressed={selected}
-                  className="min-w-0 truncate text-left"
-                >
-                  {subject}
-                </Pressable>
+                <span className="grid min-w-0 grid-cols-1">
+                  <Pressable
+                    data-inbox-row
+                    focus="stretched"
+                    onClick={() => onSelect(item)}
+                    aria-pressed={selected}
+                  >
+                    <span className="block truncate text-left">{subject}</span>
+                  </Pressable>
+                </span>
               </ItemTitle>
             </div>
             <ItemDescription>{context}</ItemDescription>

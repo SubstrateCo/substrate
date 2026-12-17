@@ -58,9 +58,8 @@ function WorkRow({
             focus="stretched"
             aria-current={row.selected ? "true" : undefined}
             onClick={() => onSelect(row.id)}
-            className="text-left font-medium wrap-anywhere"
           >
-            {row.subject}
+            <span className="block text-left font-medium wrap-anywhere">{row.subject}</span>
           </Pressable>
           {row.summary && (
             <span className="line-clamp-2 text-sm text-muted-foreground">{row.summary}</span>

@@ -156,49 +156,51 @@ function ImageThumbnail({
     );
   return (
     <div className="w-full overflow-hidden rounded-md border bg-muted">
-      <ActionContextMenu
-        actions={[
-          imageFileActions({
-            href,
-            filename: attachment.filename,
-            contentType: attachment.contentType,
-            onOpen,
-          }),
-        ]}
+      <div
+        className={cn(
+          "grid h-48 w-full cursor-zoom-in grid-cols-1 grid-rows-1",
+          mosaic &&
+            "max-md:pointer-coarse:aspect-4/3 max-md:pointer-coarse:h-auto max-md:pointer-coarse:max-h-48",
+        )}
       >
-        <Pressable
-          onClick={onOpen}
-          aria-label={`Preview ${attachment.filename}`}
-          className={cn(
-            "relative flex h-48 w-full cursor-zoom-in items-center justify-center",
-            mosaic &&
-              "max-md:pointer-coarse:aspect-4/3 max-md:pointer-coarse:h-auto max-md:pointer-coarse:max-h-48",
-          )}
+        <ActionContextMenu
+          actions={[
+            imageFileActions({
+              href,
+              filename: attachment.filename,
+              contentType: attachment.contentType,
+              onOpen,
+            }),
+          ]}
         >
-          {status === "loading" && (
-            <div className="absolute inset-0">
-              <Skeleton />
-            </div>
-          )}
-          <Image
-            src={src}
-            alt={attachment.filename}
-            layout="bounded"
-            fit="contain"
-            onLoad={(event) => {
-              setStatus("ready");
-              onSize({
-                width: event.currentTarget.naturalWidth,
-                height: event.currentTarget.naturalHeight,
-              });
-            }}
-            onError={() => {
-              setStatus("failed");
-              onSize(null);
-            }}
-          />
-        </Pressable>
-      </ActionContextMenu>
+          <Pressable onClick={onOpen} aria-label={`Preview ${attachment.filename}`}>
+            <span className="relative flex size-full min-h-0 items-center justify-center">
+              {status === "loading" && (
+                <div className="absolute inset-0">
+                  <Skeleton />
+                </div>
+              )}
+              <Image
+                src={src}
+                alt={attachment.filename}
+                layout="bounded"
+                fit="contain"
+                onLoad={(event) => {
+                  setStatus("ready");
+                  onSize({
+                    width: event.currentTarget.naturalWidth,
+                    height: event.currentTarget.naturalHeight,
+                  });
+                }}
+                onError={() => {
+                  setStatus("failed");
+                  onSize(null);
+                }}
+              />
+            </span>
+          </Pressable>
+        </ActionContextMenu>
+      </div>
     </div>
   );
 }
