@@ -89,7 +89,7 @@ export function InstructionsField({
       className={cn(
         "grid gap-3",
         compact &&
-          "max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:grid-rows-1",
+          "max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1 max-md:group-has-[textarea:focus]/dialog-prompt:grid-rows-1",
       )}
     >
       <Field data-invalid={invalid}>
@@ -98,7 +98,7 @@ export function InstructionsField({
           className={cn(
             "grid grid-rows-1",
             compact &&
-              "max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1",
+              "max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1",
           )}
         >
           <Textarea
@@ -122,7 +122,7 @@ export function InstructionsField({
           <div
             className={cn(
               "group/rules",
-              compact && "max-md:group-has-[textarea:focus]/agent-creator:hidden",
+              compact && "max-md:group-has-[textarea:focus]/dialog-prompt:hidden",
             )}
           >
             <CollapsibleTrigger asChild>

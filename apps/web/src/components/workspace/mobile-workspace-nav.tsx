@@ -206,60 +206,65 @@ export function MobileWorkspaceNav({
           <DialogHeader>
             <DialogTitle>Apps</DialogTitle>
           </DialogHeader>
-          <DialogBody className="@container grid-cols-1">
-            <div className="flex items-center justify-end gap-1 border-b pb-4">
-              <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
-              <Button variant="ghost" size="selection" asChild>
-                <Link
-                  to="/settings/user"
-                  aria-label="Settings"
-                  title="Settings"
-                  onClick={() => setOpen(false)}
-                >
-                  <Settings aria-hidden="true" className="size-5" />
-                </Link>
-              </Button>
-              {userMenu}
-            </div>
-            {workspaceId && badges.agents?.unread && apps.some((app) => app.id === "agents") && (
-              <Button asChild variant="outline" size="selection">
-                <Link
-                  to="/agents"
-                  search={{ workspaceId, section: "needs-you" }}
-                  onClick={() => setOpen(false)}
-                >
-                  <Hand aria-hidden="true" className="text-warning-text" />
-                  <span className="flex-1 text-left">Review agent requests</span>
-                  <ChevronRight aria-hidden="true" />
-                </Link>
-              </Button>
-            )}
-            <nav aria-label="All workspace apps" className="grid grid-cols-2 gap-2 @xs:grid-cols-3">
-              {searchButton()}
+          <DialogBody>
+            <div className="@container grid grid-cols-1 gap-4">
+              <div className="flex items-center justify-end gap-1 border-b pb-4">
+                <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
+                <Button variant="ghost" size="selection" asChild>
+                  <Link
+                    to="/settings/user"
+                    aria-label="Settings"
+                    title="Settings"
+                    onClick={() => setOpen(false)}
+                  >
+                    <Settings aria-hidden="true" className="size-5" />
+                  </Link>
+                </Button>
+                {userMenu}
+              </div>
+              {workspaceId && badges.agents?.unread && apps.some((app) => app.id === "agents") && (
+                <Button asChild variant="outline" size="selection">
+                  <Link
+                    to="/agents"
+                    search={{ workspaceId, section: "needs-you" }}
+                    onClick={() => setOpen(false)}
+                  >
+                    <Hand aria-hidden="true" className="text-warning-text" />
+                    <span className="flex-1 text-left">Review agent requests</span>
+                    <ChevronRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              )}
+              <nav
+                aria-label="All workspace apps"
+                className="grid grid-cols-2 gap-2 @xs:grid-cols-3"
+              >
+                {searchButton()}
 
-              {apps.map((app) => (
+                {apps.map((app) => (
+                  <Destination
+                    key={app.id}
+                    app={app}
+                    label={app.id === "messages" ? "Chat" : app.label}
+                    badge={badges[app.id]}
+                    search={searchFor(app.to)}
+                    onSelect={() => setOpen(false)}
+                  />
+                ))}
                 <Destination
-                  key={app.id}
-                  app={app}
-                  label={app.id === "messages" ? "Chat" : app.label}
-                  badge={badges[app.id]}
-                  search={searchFor(app.to)}
+                  app={contactsApp}
+                  search={searchFor(contactsApp.to)}
                   onSelect={() => setOpen(false)}
                 />
-              ))}
-              <Destination
-                app={contactsApp}
-                search={searchFor(contactsApp.to)}
-                onSelect={() => setOpen(false)}
-              />
-              <Destination
-                app={notificationsApp}
-                badge={inboxBadge}
-                search={searchFor(notificationsApp.to)}
-                onSelect={() => setOpen(false)}
-              />
-            </nav>
-            <DesktopUpdateRail />
+                <Destination
+                  app={notificationsApp}
+                  badge={inboxBadge}
+                  search={searchFor(notificationsApp.to)}
+                  onSelect={() => setOpen(false)}
+                />
+              </nav>
+              <DesktopUpdateRail />
+            </div>
           </DialogBody>
         </DialogContent>
       </Dialog>

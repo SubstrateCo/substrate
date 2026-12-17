@@ -18,8 +18,7 @@ export function AttachmentViewerContent(props: ComponentProps<typeof DialogConte
         }
       }}
       showCloseButton={false}
-      // oxlint-disable-next-line shadcn/no-restyle -- Attachment viewers share the image viewer's dark canvas and inset desktop frame instead of the form-dialog shell.
-      className="dark inset-0 top-0! left-0! h-full! max-h-none! w-full! max-w-none! translate-x-0 overflow-hidden rounded-none! border-0! bg-background! text-foreground! shadow-none! lg:top-1/10! lg:left-1/10! lg:h-4/5! lg:w-4/5! lg:rounded-xl! lg:border! lg:shadow-floating!"
+      layout="viewer"
     />
   );
 }

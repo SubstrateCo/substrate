@@ -123,7 +123,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
   }
   const fields = (
     <>
-      <div className="contents max-md:group-has-[textarea:focus]/agent-creator:grid max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:grid-rows-1">
+      <div className="contents max-md:group-has-[textarea:focus]/dialog-prompt:grid max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1 max-md:group-has-[textarea:focus]/dialog-prompt:grid-rows-1">
         <FieldSet disabled={pending}>
           {(step === 0 || !canAssign) && (
             <DesktopPicker
@@ -168,7 +168,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
           )}
           {step === 2 && harness && (
             <>
-              <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-md:group-has-[textarea:focus]/agent-creator:hidden">
+              <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
                 <HarnessIcon harness={harness} compact />
                 <span className="truncate">
                   {label} · {modelName} · {target?.name ?? "No desktop assigned"}
@@ -176,7 +176,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
               </p>
               <form.Field name="name">
                 {(field) => (
-                  <div className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+                  <div className="max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
                     <FormTextField
                       field={field}
                       id={`${formId}-name`}

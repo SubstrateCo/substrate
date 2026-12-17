@@ -84,8 +84,7 @@ export function WorkspaceTools({
         showCloseButton={false}
         aria-describedby={undefined}
         data-workspace-search
-        // oxlint-disable-next-line shadcn/no-restyle -- The design contract requires keyboard-opened palettes to have no animation.
-        className="animate-none overflow-hidden data-open:animate-none data-closed:animate-none"
+        layout="palette"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           input.current?.focus();

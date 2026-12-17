@@ -31,18 +31,14 @@ export function NewAgentDialog({
   const modal = modalDialogProps({ pending, onClose, onRestoreFocus: createFocus.restore });
   return (
     <Dialog {...modal.root}>
-      <DialogContent
-        size="lg"
-        className="group/agent-creator max-md:has-[textarea:focus]:h-(--phone-dialog-height,100dvh) max-md:has-[textarea:focus]:max-h-(--phone-dialog-height,100dvh)"
-        {...modal.content}
-      >
+      <DialogContent size="lg" layout="prompt" {...modal.content}>
         <DialogHeader>
           <div className="flex items-center justify-between gap-2">
             <DialogTitle>
-              <span className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+              <span className="max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
                 New agent
               </span>
-              <span className="hidden max-md:group-has-[textarea:focus]/agent-creator:inline">
+              <span className="hidden max-md:group-has-[textarea:focus]/dialog-prompt:inline">
                 Agent prompt
               </span>
             </DialogTitle>
@@ -50,7 +46,7 @@ export function NewAgentDialog({
               type="button"
               variant="ghost"
               size="sm"
-              className="mr-11 hidden max-md:group-has-[textarea:focus]/agent-creator:inline-flex"
+              className="mr-11 hidden max-md:group-has-[textarea:focus]/dialog-prompt:inline-flex"
               onPointerDown={keepFocusOnPointerDown}
               onClick={() => {
                 if (document.activeElement instanceof HTMLTextAreaElement) {
@@ -63,11 +59,11 @@ export function NewAgentDialog({
           </div>
         </DialogHeader>
         <form {...wizard.formProps}>
-          <DialogBody className="max-md:has-[textarea:focus]:flex max-md:has-[textarea:focus]:flex-col">
-            <div className="max-md:group-has-[textarea:focus]/agent-creator:sr-only">
+          <DialogBody>
+            <div className="max-md:group-has-[textarea:focus]/dialog-prompt:sr-only">
               <DialogDescription>{wizard.description}</DialogDescription>
             </div>
-            <div className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
+            <div className="max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
               {wizard.stepList}
             </div>
             {wizard.fields}
@@ -83,7 +79,7 @@ export function NewAgentDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  className="max-md:group-has-[textarea:focus]/agent-creator:hidden"
+                  className="max-md:group-has-[textarea:focus]/dialog-prompt:hidden"
                   disabled={pending}
                   onPointerDown={keepFocusOnPointerDown}
                   onClick={onClose}

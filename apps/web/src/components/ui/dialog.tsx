@@ -58,15 +58,23 @@ function DialogOverlay({
 }
 
 const dialogContentVariants = cva(
-  "fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 [&>form]:contents",
+  "fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none max-md:top-auto max-md:bottom-(--phone-keyboard,0px) max-md:max-h-(--phone-dialog-height,var(--spacing-dialog-height)) max-md:w-full max-md:rounded-b-none max-md:pb-safe-0 max-md:ease-drawer data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom-full data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 max-md:data-closed:zoom-out-100 max-md:data-closed:slide-out-to-bottom-full [&>form]:contents",
   {
     variants: {
       size: {
         default: "max-w-lg",
         lg: "max-w-2xl",
       },
+      layout: {
+        default: "",
+        viewer:
+          "dark inset-0 top-0! left-0! h-full! max-h-none! w-full! max-w-none! translate-x-0 overflow-hidden rounded-none! border-0! bg-background! text-foreground! shadow-none! lg:top-1/10! lg:left-1/10! lg:h-4/5! lg:w-4/5! lg:rounded-xl! lg:border! lg:shadow-floating!",
+        palette: "animate-none overflow-hidden data-open:animate-none data-closed:animate-none",
+        prompt:
+          "group/dialog-prompt max-md:has-[textarea:focus]:h-(--phone-dialog-height,100dvh) max-md:has-[textarea:focus]:max-h-(--phone-dialog-height,100dvh)",
+      },
     },
-    defaultVariants: { size: "default" },
+    defaultVariants: { size: "default", layout: "default" },
   },
 );
 
@@ -77,15 +85,15 @@ const dialogContentVariants = cva(
  * `event.preventDefault()` to focus a stable launcher instead.
  */
 function DialogContent({
-  className,
   children,
   size,
+  layout,
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
   onEscapeKeyDown,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "style"> &
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "className" | "style"> &
   VariantProps<typeof dialogContentVariants> & {
     showCloseButton?: boolean;
   }) {
@@ -97,11 +105,6 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(
-          dialogContentVariants({ size }),
-          "max-md:top-auto max-md:bottom-(--phone-keyboard,0px) max-md:max-h-(--phone-dialog-height,var(--spacing-dialog-height)) max-md:w-full max-md:rounded-b-none max-md:pb-safe-0 max-md:ease-drawer max-md:data-open:zoom-in-100 max-md:data-open:slide-in-from-bottom-full max-md:data-closed:zoom-out-100 max-md:data-closed:slide-out-to-bottom-full",
-          className,
-        )}
         onEscapeKeyDown={(event) => {
           if (isComboboxEscape(event)) event.preventDefault();
           else onEscapeKeyDown?.(event);
@@ -121,6 +124,7 @@ function DialogContent({
           }
         }}
         {...props}
+        className={cn(dialogContentVariants({ size, layout }))}
         style={undefined}
       >
         <OverlayAccessory draggable={showCloseButton} />
@@ -154,15 +158,29 @@ function DialogHeader(props: Omit<React.ComponentProps<"div">, "className" | "st
   );
 }
 
-function DialogBody({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+const dialogBodyVariants = cva(
+  "grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5 max-md:group-has-[textarea:focus]/dialog-prompt:flex max-md:group-has-[textarea:focus]/dialog-prompt:flex-col max-sm:px-4 max-sm:pb-4",
+  {
+    variants: {
+      scrollInset: {
+        default: "",
+        compact: "scroll-py-1",
+      },
+    },
+    defaultVariants: { scrollInset: "default" },
+  },
+);
+
+function DialogBody({
+  scrollInset,
+  ...props
+}: Omit<React.ComponentProps<"div">, "className" | "style"> &
+  VariantProps<typeof dialogBodyVariants>) {
   return (
     <div
       data-slot="dialog-body"
-      className={cn(
-        "grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5 max-sm:px-4 max-sm:pb-4",
-        className,
-      )}
       {...props}
+      className={cn(dialogBodyVariants({ scrollInset }))}
       style={undefined}
     />
   );

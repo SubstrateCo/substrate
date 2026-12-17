@@ -357,7 +357,16 @@
     "prop | ControlTarget | mode | required | type:NonNullable<VariantProps<typeof controlTargetVariants>[\"mode\"]>"
   ],
   "apps/web/src/components/ui/dialog.tsx": [
+    "cva | dialogBodyVariants",
+    "cva | dialogBodyVariants | scrollInset",
+    "cva | dialogBodyVariants | scrollInset | compact",
+    "cva | dialogBodyVariants | scrollInset | default",
     "cva | dialogContentVariants",
+    "cva | dialogContentVariants | layout",
+    "cva | dialogContentVariants | layout | default",
+    "cva | dialogContentVariants | layout | palette",
+    "cva | dialogContentVariants | layout | prompt",
+    "cva | dialogContentVariants | layout | viewer",
     "cva | dialogContentVariants | size",
     "cva | dialogContentVariants | size | default",
     "cva | dialogContentVariants | size | lg",
