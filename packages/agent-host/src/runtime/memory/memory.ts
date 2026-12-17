@@ -208,13 +208,7 @@ export const scopedSnapshot = Effect.fnUntraced(function* (
     const entries = yield* loaded;
     const keys =
       ref.source === "subscription_review"
-        ? [
-            ...new Set(
-              entries.flatMap((entry) =>
-                entry.scope.kind === "subscription" ? [entry.scope.id] : [],
-              ),
-            ),
-          ]
+        ? (ref.subscriptions ?? [])
         : [subscriptionId ?? routineId!];
     const kind = routineId ? "routine" : "subscription";
     const blocks = yield* Effect.try({

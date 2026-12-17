@@ -1,4 +1,9 @@
-import { companyWrite, contactsList, contactWrite } from "../../contacts/input.ts";
+import {
+  companyKnowledge,
+  companyWrite,
+  contactsList,
+  contactWrite,
+} from "../../contacts/input.ts";
 import { companyRecord, contactDetail } from "./customer-results.ts";
 import { byAction, id, page, pageInput, requestId } from "./shared.ts";
 import { z } from "zod";
@@ -45,9 +50,18 @@ export const companyTools = {
     output: z.object({ record: companyRecord }),
   },
   update_company: {
-    targets: [{ field: "entityId", access: "edit", type: "company" }],
+    targets: [
+      { field: "entityId", access: "edit", type: "company" },
+      { field: "knowledge.sources[].interactionId", access: "view", type: "contact_interaction" },
+      {
+        field: "knowledge.findings[].sourceInteractionIds[]",
+        access: "view",
+        type: "contact_interaction",
+      },
+    ],
     title: "Update company",
-    description: "Change only the company fields you supply.",
+    description:
+      "Change only the company fields you supply. For owner-requested knowledge maintenance, send knowledge instead of other changes: at most 8 sourced current facts, open follow-ups or resolved/superseded conclusions from at most 20 interactions already linked to the company. Read the company and sources first; expectedSummary must match each current summary. This replaces only the Agent knowledge section, preserves other summary text, and refuses stale evidence. Everyone in the workspace can read it; never add private-message text. The model must preserve meaning and distinguish observations from completed work.",
     readOnly: false,
     idempotent: true,
     destructive: true,
@@ -63,6 +77,7 @@ export const companyTools = {
           .optional(),
         domain: z.string().trim().max(253).nullable().optional(),
         summary: z.string().max(20000).optional(),
+        knowledge: companyKnowledge.optional(),
       })
       .strict(),
     output: z.object({ record: companyRecord }),

@@ -433,6 +433,15 @@ export function createTurnExecutor(
       const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
       return rendered ? [rendered] : [];
     });
+    const reviewMessages = new Set(
+      remaining.flatMap(({ sourceRef }) =>
+        sourceRef.source === "subscription_review" ? (sourceRef.review?.messageIds ?? []) : [],
+      ),
+    );
+    for (const id of reviewMessages) {
+      const message = messages.get(id);
+      if (message) items.unshift(threadContextItem(message));
+    }
     const reflection =
       session.kind === "memory" ? yield* prepareReflection(context, hostTurn) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
@@ -770,13 +779,14 @@ export function createTurnExecutor(
             entries: loaded.reflection.entries,
             sources: loaded.reflection.sources,
             private: loaded.reflection.private,
-            committed: false,
+            committed: loaded.reflection.committed,
           }
         : null,
       events: deps.work.serial(),
       ended: Deferred.makeUnsafe<void>(),
     };
     live.set(turn.id, state);
+    if (state.reflection?.committed) return yield* finish(state, { status: "completed" });
     if (!context.transportAvailable()) return;
     const submitted = yield* Effect.result(
       runtimeCall(() =>
@@ -920,16 +930,6 @@ export function createTurnExecutor(
       if (usage) ended.usage = usage;
       yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
       if (state.session.kind === "memory") {
-        const reflection = state.reflection;
-        if (status === "completed" && reflection?.committed && !state.released)
-          yield* runtimeCall(() =>
-            context.store.memoryReflections.completed(
-              org,
-              state.userAgentId,
-              reflection.through,
-              context.now(),
-            ),
-          );
         yield* runtimeCall(() =>
           context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
         );

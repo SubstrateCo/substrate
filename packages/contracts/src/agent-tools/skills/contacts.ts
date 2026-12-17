@@ -37,6 +37,13 @@ Follow substrate-records for approvals and provenance. Apply changes to one cont
 - \`create_contact\` takes a companyEntityId and a job title in the same call: create the company first. Use \`set_contact_affiliation\` to record that an existing contact works at a company, and \`remove_contact_affiliation\` to remove that link. Do not guess a person's employer from an email domain alone.
 - Call \`list_interactions\` with a company to read the history of its contacts and the interactions linked to it.
 
+## Maintain company knowledge
+
+- When your owner asks you to keep a company's interaction summary or follow-ups current, use the company's existing summary, not profile memory or a separate knowledge store. For recurring work, create an owner-authorized routine with the requested timing and this workflow; do not create a watch or schedule from incidental interest alone.
+- Each pass opens the company with \`get_record\` and reads \`list_interactions { entityId, linkedOnly: true, limit: 20 }\`. Read each source you need; at most 20 linked interactions and 8 findings per pass. If there is more history, say coverage is partial and carry the cursor in that routine's scoped notes. Do not treat an omitted source as proof that a follow-up ended.
+- Use \`update_company { requestId, entityId, knowledge: { expectedSummary, sources: [{ interactionId, expectedSummary }], findings: [{ text, status, sourceInteractionIds }] } }\`. expectedSummary is the exact company or source summary just read. Keep current facts, open follow-ups, and material resolved or superseded conclusions distinct. Each finding needs supporting source IDs. Preserve user-written text and still-valid findings; merge duplicates without inventing a pattern, a relationship, or a completed action.
+- The host checks current access, existing company links and source snapshots. Re-read on a conflict. Everyone in the workspace can read this section; use only already published interactions, never private-message text. Creating a follow-up task is separate work and needs the owner's request. Keep any processing cursor or pending decision in the routine's memory, not as an owner rule.
+
 ## Create a contact or company from a message
 
 - When a message names or describes a new person, such as a lead posted in a channel, use \`create_contact\` with \`sourceMessageId\` set to the real message ID and the stated name, email and phone. It keeps the message as the contact's source. \`create_company\` takes \`sourceMessageId\` the same way.

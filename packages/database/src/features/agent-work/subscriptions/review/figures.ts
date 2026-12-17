@@ -6,7 +6,7 @@ import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step } from "../../workflow";
 import type { SubscriptionRow } from "../subscriptions";
-import { and, eq, gte, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
 type Counted = Pick<SubscriptionRow, "id" | "userAgentId" | "eventsMatched" | "eventsSkipped">;
@@ -28,6 +28,7 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
   db: DatabaseExecutor,
   rows: readonly Counted[],
   since: Date,
+  through?: Date,
 ) {
   const figures = new Map<string, SubscriptionFigures>(
     rows.map((row) => [
@@ -61,7 +62,8 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
         and(
           inArray(agentTurns.userAgentId, agents),
           inArray(agentSessions.key, keys),
-          gte(agentTurns.createdAt, since),
+          through ? gt(agentTurns.createdAt, since) : gte(agentTurns.createdAt, since),
+          through ? lte(agentTurns.createdAt, through) : undefined,
         ),
       )
       .groupBy(agentSessions.key),
@@ -89,7 +91,8 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
           inArray(agentRequests.userAgentId, agents),
           inArray(agentRequests.sessionKey, keys),
           eq(agentRequests.kind, "proposal"),
-          gte(agentRequests.resolvedAt, since),
+          through ? gt(agentRequests.resolvedAt, since) : gte(agentRequests.resolvedAt, since),
+          through ? lte(agentRequests.resolvedAt, through) : undefined,
         ),
       )
       .groupBy(agentRequests.sessionKey),

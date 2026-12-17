@@ -270,3 +270,43 @@ test("update_crm_deal changes only the supplied fields and keeps the deal's cont
     domain: "brightline.example",
   });
 });
+
+test("company knowledge executes through the existing tool and replay rechecks every source", async () => {
+  const { call } = await fixture();
+  const repo = f.forActor(f.alice);
+  const company = await repo.companies.createCompany({ name: "Acme", summary: "Keep owner text." });
+  const contact = await repo.contacts.create({ displayName: "Customer" });
+  const interaction = await repo.contactInteractions.createInteraction({
+    participants: [contact.entityId],
+    kind: "call",
+    occurredAt: new Date(),
+    summary: "The customer is waiting for a pilot date.",
+  });
+  await repo.links.create({ entityId: company.entityId, otherEntityId: interaction.entityId });
+  const input = {
+    requestId: crypto.randomUUID(),
+    entityId: company.entityId,
+    knowledge: {
+      expectedSummary: company.summary,
+      sources: [{ interactionId: interaction.entityId, expectedSummary: interaction.summary }],
+      findings: [
+        {
+          text: "Pilot date remains open.",
+          status: "open" as const,
+          sourceInteractionIds: [interaction.entityId],
+        },
+      ],
+    },
+  };
+  const result = await call("update_company", input);
+  expect(result.record.summary).toContain("[open] Pilot date remains open.");
+  expect(await call("update_company", input)).toEqual(result);
+  expect((await repo.companies.getCompany(company.entityId)).company.summary).toStartWith(
+    "Keep owner text.",
+  );
+  await f.db
+    .update(entities)
+    .set({ deletedAt: new Date() })
+    .where(eq(entities.entityId, interaction.entityId));
+  expect(await rejection(call("update_company", input))).toBeInstanceOf(AccessDeniedError);
+});

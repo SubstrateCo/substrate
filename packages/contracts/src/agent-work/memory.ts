@@ -69,6 +69,17 @@ export const memoryOperationSchema = z.discriminatedUnion("op", [
     id: z.uuid(),
     sources: memorySourceReferencesSchema.optional(),
   }),
+  z.strictObject({
+    op: z.literal("consolidate"),
+    ids: z
+      .array(z.uuid())
+      .min(2)
+      .max(20)
+      .refine((ids) => new Set(ids).size === ids.length),
+    text: memoryText.describe(
+      "Copy one existing rule verbatim. Merge only equivalent rules with identical conditions and exceptions. Leave uncertain rules separate. Sources and privacy are inherited by the host.",
+    ),
+  }),
 ]);
 export type MemoryOperation = z.infer<typeof memoryOperationSchema>;
 
@@ -76,6 +87,7 @@ export const memoryReviewOperationSchema = z.discriminatedUnion("op", [
   memoryOperationSchema.options[0].extend({ sources: memorySourceReferencesSchema }),
   memoryOperationSchema.options[1].extend({ sources: memorySourceReferencesSchema }),
   memoryOperationSchema.options[2],
+  memoryOperationSchema.options[3],
 ]);
 
 export interface MemoryEntry {

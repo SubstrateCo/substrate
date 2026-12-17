@@ -438,3 +438,80 @@ test("a delivered owner correction can authorize a profile change during an acti
     await f.close();
   }
 });
+
+test("keeper consolidation inherits old owner evidence without authorizing arbitrary profile edits", async () => {
+  const f = await runtimeFixture();
+  try {
+    const ids: string[] = [];
+    const inputs = [crypto.randomUUID(), crypto.randomUUID()];
+    for (const inputId of inputs) {
+      const saved = await f.store.memories.apply(
+        organizationId,
+        agentId,
+        [
+          {
+            op: "add",
+            scope: { kind: "profile" },
+            text: "Use concise answers.",
+            provenance: [
+              {
+                inputId,
+                memoryId: null,
+                turnId: crypto.randomUUID(),
+                conversationId: crypto.randomUUID(),
+                threadId: null,
+                private: true,
+              },
+            ],
+          },
+        ],
+        { turnId: null, conversationId: null, threadId: null },
+        f.now(),
+      );
+      ids.push(saved.createdIds[0]!);
+    }
+    await f.runtime.start();
+    const keeper = await subscriptionReview(f);
+    const request = {
+      organizationId,
+      agentId,
+      sessionId: keeper.session.id,
+      turn: { turnId: keeper.turn.id, attempt: 1 },
+      tool: "update_memory" as const,
+    };
+    expect(
+      await f.runtime.handleLocalTool({
+        ...request,
+        input: {
+          operations: [
+            {
+              op: "replace",
+              id: ids[0],
+              text: "A different rule.",
+              sources: [{ kind: "memory", id: ids[0] }],
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({ success: false });
+    expect(
+      await f.runtime.handleLocalTool({
+        ...request,
+        input: { operations: [{ op: "consolidate", ids, text: "A different rule." }] },
+      }),
+    ).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+    expect(
+      await f.runtime.handleLocalTool({
+        ...request,
+        input: { operations: [{ op: "consolidate", ids, text: "Use concise answers." }] },
+      }),
+    ).toMatchObject({ success: true, data: { applied: 1 } });
+    const entries = await f.runtime.memoryList(agentId);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.originPrivate).toBe(true);
+    for (const inputId of inputs)
+      expect(entries[0]!.sources.some((source) => source.inputId === inputId)).toBe(true);
+  } finally {
+    await f.close();
+  }
+});

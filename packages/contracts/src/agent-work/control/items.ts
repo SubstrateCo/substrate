@@ -77,6 +77,17 @@ const inboxSourceRefSchema = z.discriminatedUnion("source", [
     source: z.literal("subscription_review"),
     reason: z.enum(["setup", "weekly"]),
     period: z.string(),
+    subscriptions: z.array(ref).max(subscriptionLimits.perAgent).optional(),
+    review: z
+      .strictObject({
+        since: z.iso.datetime(),
+        through: z.iso.datetime(),
+        previousTurnId: ref.nullable(),
+        messageIds: z.array(ref).max(21),
+        more: z.boolean(),
+        messageCursor: z.strictObject({ at: z.iso.datetime(), id: ref }).optional(),
+      })
+      .optional(),
   }),
 ]);
 

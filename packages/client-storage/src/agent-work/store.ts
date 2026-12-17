@@ -34,8 +34,8 @@ export class AgentWorkStore {
     this.turnRuns = turnRunRepository(run);
     this.events = eventRepository(run);
     this.handoffs = handoffRepository(run);
-    this.memories = memoryRepository(run);
     this.memoryReflections = memoryReflectionRepository(run);
+    this.memories = memoryRepository(run, this.memoryReflections.invalidate);
     this.mcpConnections = mcpConnectionRepository(run);
     this.workspaces = workspaceRepository(run);
     this.close = close;

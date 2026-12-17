@@ -53,6 +53,126 @@ test("owner inputs from the same turn keep separate provenance through a correct
   expect(entries[0]!.originPrivate).toBe(true);
 });
 
+test("review mutations and a replay receipt commit together, including across store restart", async () => {
+  const run = {
+    turnId: "review",
+    attempt: 1,
+    sessionId: "memory",
+    userAgentId: "agent",
+    epoch: 0,
+    envelope: "",
+    prefixHash: "",
+  };
+  await fixture.store.turnRuns.begin("org", run, now);
+  const review = { ...run, through: "42" };
+  const operations = [{ op: "add" as const, scope: { kind: "notes" as const }, text: "Pending." }];
+  const expected = await list();
+  expect(await fixture.store.memoryReflections.get("org", "agent")).toBeUndefined();
+  const saved = await fixture.store.memories.apply(
+    "org",
+    "agent",
+    operations,
+    origin,
+    now,
+    expected,
+    review,
+  );
+  expect(await fixture.store.memoryReflections.get("org", "agent")).toMatchObject({
+    through: "42",
+  });
+  const reopened = await AgentWorkStore.open(fixture.path);
+  try {
+    expect(await reopened.memories.reviewCommit("org", "agent", run.turnId)).toMatchObject({
+      through: "42",
+      applied: 1,
+    });
+    expect(await reopened.memories.reviewCommit("other", "agent", run.turnId)).toBeUndefined();
+    expect(await reopened.memories.reviewCommit("org", "other", run.turnId)).toBeUndefined();
+    const replayed = await reopened.memories.apply(
+      "org",
+      "agent",
+      operations,
+      origin,
+      now + 1,
+      expected,
+      review,
+    );
+    expect(replayed).toEqual(saved);
+    expect(await list()).toHaveLength(1);
+    await rejects(
+      reopened.memories.apply("org", "agent", [], origin, now + 1, expected, review),
+      /already committed/,
+    );
+  } finally {
+    reopened.close();
+  }
+});
+
+test("consolidation preserves every source and privacy and rejects mixed or stale rules", async () => {
+  const sources = [true, false].map((privateSource) => ({
+    inputId: crypto.randomUUID(),
+    memoryId: null,
+    ...origin,
+    private: privateSource,
+  }));
+  const ids: string[] = [];
+  for (const source of sources) {
+    const saved = await fixture.store.memories.apply(
+      "org",
+      "agent",
+      [
+        {
+          op: "add",
+          scope: { kind: "profile" },
+          text: "Use concise answers.",
+          provenance: [source],
+        },
+      ],
+      origin,
+      now,
+    );
+    ids.push(saved.createdIds[0]!);
+  }
+  const before = await list();
+  await fixture.store.memories.apply(
+    "org",
+    "agent",
+    [{ op: "consolidate", ids, text: "Use concise answers." }],
+    owner,
+    now + 1,
+    before,
+  );
+  const [merged] = await list(undefined, now + 1);
+  expect(merged).toMatchObject({ scope: { kind: "profile" }, originPrivate: true });
+  for (const source of sources) expect(merged!.sources).toContainEqual(source);
+  expect(
+    merged!.sources.filter((source) => source.memoryId).map((source) => source.memoryId),
+  ).toEqual(ids);
+  const note = await add({ kind: "notes" });
+  await rejects(
+    fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "consolidate", ids: [merged!.id, note], text: "Invalid." }],
+      owner,
+      now + 2,
+      await list(undefined, now + 2),
+    ),
+    /profile/,
+  );
+  await rejects(
+    fixture.store.memories.apply(
+      "org",
+      "agent",
+      [{ op: "consolidate", ids, text: "Stale." }],
+      owner,
+      now + 2,
+      before,
+    ),
+    /changed since/,
+  );
+});
+
 test("cleanup scope references stay isolated and refresh after memory writes and removals", async () => {
   const refs = () => fixture.store.memories.scopedRefs("org", ["agent"], now);
   expect(await refs()).toEqual([]);
