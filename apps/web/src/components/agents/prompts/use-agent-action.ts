@@ -48,7 +48,7 @@ export function useAgentAction() {
     opening.current = true;
     void (async () => {
       if (!drafts || !references || !focus) throw new Error("The message composer is unavailable.");
-      const catalog = await client.query(agentCatalogQueryOptions(userId));
+      const catalog = await client.query({ ...agentCatalogQueryOptions(userId), staleTime: 0 });
       if (!stillHere()) return;
       const agent = defaultPromptAgent(catalog.agents, prompt);
       const conversation = await direct.mutateAsync({ agentIds: [agent.id] });

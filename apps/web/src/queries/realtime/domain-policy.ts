@@ -32,7 +32,7 @@ export interface DomainPolicy {
   /** Changes of a 
 oute domain that route loaders do not read after all. */
   skipsRoute?: (event: Change) => boolean;
-  lane: (event: Change) => ChangeLane;
+  lane: (event: Change, userId: string) => ChangeLane;
 }
 
 const batched = (): ChangeLane => ({ kind: "batched" });
@@ -102,7 +102,10 @@ const domainPolicy = {
     targets: (_, userId) => [{ queryKey: queryKeys.agents(userId) }],
     attention: notActivity,
     route: false,
-    lane: batched,
+    lane: ({ organizationId }, userId) =>
+      organizationId === null
+        ? { kind: "immediate", filter: { queryKey: queryKeys.agents(userId) } }
+        : batched(),
   },
   "notification-preferences": {
     targets: (_, userId) => [{ queryKey: queryKeys.notificationPreferences(userId) }],

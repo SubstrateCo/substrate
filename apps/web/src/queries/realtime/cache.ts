@@ -556,7 +556,7 @@ export function createRealtimeCache({
       const cutoff = readyAt - ageMs;
       if (cutoff <= 0) continue;
       const policy = changePolicy(event);
-      const lane = policy.lane(event);
+      const lane = policy.lane(event, userId);
       if (lane.kind === "immediate") {
         marks.push({ cutoff, touches: (query) => matchQuery(lane.filter, query) });
         continue;
@@ -704,7 +704,7 @@ export function createRealtimeCache({
       if (event.type === "ready") return ready(event.replay, !!event.resumed);
       if (event.type === "presence") return;
       const policy = changePolicy(event);
-      const lane = policy.lane(event);
+      const lane = policy.lane(event, userId);
       if (lane.kind === "immediate") {
         await queryClient.invalidateQueries(lane.filter);
         return;

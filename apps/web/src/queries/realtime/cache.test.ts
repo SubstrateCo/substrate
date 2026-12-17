@@ -8,7 +8,7 @@ import { queryKeys } from "../keys";
 import { queryTargetFilter } from "../targets";
 import { realtimeQueryTargets } from "./cache";
 import { changePolicy, profileTargets } from "./domain-policy";
-import { testRealtimeCache } from "./test-support";
+import { coveredReady, testRealtimeCache } from "./test-support";
 import { afterEach, beforeEach, expect, vi, test } from "bun:test";
 
 beforeEach(() => vi.useFakeTimers());
@@ -19,6 +19,36 @@ function change(
   organizationId: string | null = "org",
 ) {
   return { version: 1, type: "change", id: crypto.randomUUID(), organizationId, domain } as const;
+}
+
+for (const delivery of ["live", "replay"] as const) {
+  for (const source of ["account agents", "other workspace agents", "account tasks"] as const) {
+    test(`${delivery} ${source} hints refresh only the owner's account agent catalog when applicable`, async () => {
+      const client = new QueryClient();
+      const owner = queryKeys.agents("user");
+      const untouched = [queryKeys.agents("other-user"), queryKeys.projects("org")];
+      const cache = testRealtimeCache(client, { now: () => 100 });
+      const event = {
+        "account agents": change("agents", null),
+        "other workspace agents": change("agents", "other-org"),
+        "account tasks": change("tasks", null),
+      }[source];
+      try {
+        for (const key of [owner, ...untouched]) client.setQueryData(key, ["before change"]);
+        if (delivery === "live") {
+          await cache.receive(event);
+          await advanceTimersAsync(100);
+        } else {
+          await cache.receive(coveredReady({ changes: [{ ...event, ageMs: 0 }] }));
+        }
+        expect(client.getQueryState(owner)?.isInvalidated).toBe(source === "account agents");
+        for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      } finally {
+        cache.dispose();
+        client.clear();
+      }
+    });
+  }
 }
 
 for (const kind of ["append", "reply count", "reaction", "conversation list"] as const) {
