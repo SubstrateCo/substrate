@@ -8,3 +8,10 @@ export const recordCollectionSearch = z.object({
 });
 
 export type RecordCollectionFilters = z.output<typeof recordCollectionSearch>;
+
+export function isPipelineView({
+  archived,
+  dealView = "pipeline",
+}: Pick<RecordCollectionFilters, "archived" | "dealView">) {
+  return !archived && dealView === "pipeline";
+}

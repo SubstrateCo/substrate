@@ -23,7 +23,6 @@ export function ContactsWorkspace({
   return (
     <>
       <RecordCollection
-        key={section}
         kind={companies ? "companies" : "contacts"}
         filters={filters}
         onFiltersChange={(next) =>

@@ -1,6 +1,8 @@
 import "@/components/test-support";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+import type { RecordCollectionFilters } from "./record-collection-search";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { queryKeys } from "@/queries/keys";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
@@ -14,14 +16,16 @@ const { RecordCollection } = await import("./record-collection");
 
 afterEach(cleanup);
 
-test("switching deal views observes only the displayed record list", () => {
+test("default and archived deal views observe only the displayed collection", () => {
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, enabled: false } },
   });
   const list = queryKeys.crmList("org", "deals", "", false);
   const pipeline = [...list, "pipeline"];
+  const archived = queryKeys.crmList("org", "deals", "", true);
   client.setQueryData(list, []);
   client.setQueryData(pipeline, { deals: [], truncated: false });
+  client.setQueryData(archived, []);
   client.setQueryData(queryKeys.crmPipeline("org"), []);
   client.setQueryData([...queryKeys.crm("org"), "settings"], { defaultCurrency: "USD" });
   const observed = () =>
@@ -33,18 +37,22 @@ test("switching deal views observes only the displayed record list", () => {
           (query.queryKey[2] === "contacts" || query.queryKey[3] === "deals"),
       })
       .map((query) => query.queryKey);
-  const view = (dealView: "list" | "pipeline") => (
+  const view = (filters: RecordCollectionFilters) => (
     <QueryClientProvider client={client}>
-      <RecordCollection
-        kind="deals"
-        filters={{ dealView }}
-        onFiltersChange={mock()}
-        renderPipeline={() => null}
-      />
+      <TooltipProvider>
+        <RecordCollection
+          kind="deals"
+          filters={filters}
+          onFiltersChange={mock()}
+          renderPipeline={() => null}
+        />
+      </TooltipProvider>
     </QueryClientProvider>
   );
-  const screen = render(view("pipeline"));
+  const screen = render(view({}));
   expect(observed()).toEqual([pipeline]);
-  screen.rerender(view("list"));
+  screen.rerender(view({ dealView: "list" }));
   expect(observed()).toEqual([list]);
+  screen.rerender(view({ dealView: "pipeline", archived: true }));
+  expect(observed()).toEqual([archived]);
 });

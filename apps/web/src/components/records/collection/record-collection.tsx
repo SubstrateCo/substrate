@@ -12,7 +12,7 @@ import {
   type CrmKind,
 } from "../record-kinds";
 import { CrmResourceBoundary } from "../record-resource-state";
-import type { RecordCollectionFilters } from "./record-collection-search";
+import { isPipelineView, type RecordCollectionFilters } from "./record-collection-search";
 import { CrmExport } from "./record-export";
 import { RecordList, type CrmListRow } from "./record-list";
 import type { getBoardDeals } from "@/api/crm/requests";
@@ -23,7 +23,6 @@ import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
   CollectionToolbar,
-  PageBody,
   PageSection,
   useMobileSectionActions,
 } from "@/components/layout/page-layout";
@@ -89,7 +88,8 @@ export function RecordCollection({
   const navigate = useNavigate();
   const mutation = useRecordMutation(organizationId, kind);
   const askAgent = useAgentAction();
-  const showPipeline = !!renderPipeline && kind === "deals" && view === "pipeline" && !archived;
+  const showPipeline =
+    !!renderPipeline && kind === "deals" && isPipelineView({ archived, dealView: view });
   const query = useQuery({
     ...collectionOptions(
       organizationId,
@@ -166,7 +166,7 @@ export function RecordCollection({
     </>
   );
   return (
-    <PageBody scroll={showPipeline ? "content" : "page"}>
+    <>
       {mobile && sectionActions ? (
         <>
           <div className="sr-only">
@@ -267,7 +267,7 @@ export function RecordCollection({
           }
         />
       )}
-    </PageBody>
+    </>
   );
 }
 

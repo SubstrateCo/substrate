@@ -2,7 +2,10 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { CrmWorkspace } from "@/components/crm/crm-workspace";
 import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
-import { recordCollectionSearch } from "@/components/records/collection/record-collection-search";
+import {
+  isPipelineView,
+  recordCollectionSearch,
+} from "@/components/records/collection/record-collection-search";
 import { crmSections } from "@/components/records/record-kinds";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { Handshake, Settings } from "lucide-react";
@@ -47,7 +50,15 @@ function CrmRoute() {
             current: section === value,
           }))}
         />
-        <PageContent className="@container">
+        <PageContent
+          key={section ?? "deals"}
+          variant="page"
+          width={section === "settings" ? "reading" : "full"}
+          scroll={
+            section !== "settings" && isPipelineView({ archived, dealView }) ? "content" : "page"
+          }
+          className="@container"
+        >
           <CrmWorkspace
             section={section}
             recordId={recordId}
