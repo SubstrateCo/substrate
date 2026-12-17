@@ -1,5 +1,6 @@
 import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageBody } from "@/components/layout/page-layout";
 import { Bot } from "lucide-react";
 
 /**
@@ -13,7 +14,7 @@ export function FirstAgentOnboarding({
 }) {
   const wizard = useNewAgentWizard(onCreated);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+    <PageBody width="reading">
       <form {...wizard.formProps} className="mx-auto grid w-full max-w-2xl gap-6">
         <div className="grid justify-items-start gap-5">
           <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
@@ -33,6 +34,6 @@ export function FirstAgentOnboarding({
           {wizard.submit}
         </div>
       </form>
-    </div>
+    </PageBody>
   );
 }

@@ -237,20 +237,18 @@ export function InteractionsWorkspace({
           <SidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent className="@container">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:gap-6 sm:p-6">
-          {!showsProfile &&
-            (mobile ? (
-              <div className="sr-only">
-                <Heading level={1} variant="page">
-                  {titles[section]}
-                </Heading>
-              </div>
-            ) : (
-              <PageHeader title={titles[section]} actions={createButton} />
-            ))}
-          {content}
-        </div>
+      <PageContent variant="page" className="@container">
+        {!showsProfile &&
+          (mobile ? (
+            <div className="sr-only">
+              <Heading level={1} variant="page">
+                {titles[section]}
+              </Heading>
+            </div>
+          ) : (
+            <PageHeader title={titles[section]} actions={createButton} />
+          ))}
+        {content}
       </PageContent>
       {creating &&
         (section === "person" && profileId ? (
