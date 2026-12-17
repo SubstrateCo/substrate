@@ -23,13 +23,12 @@ function EmptyHeader(props: Omit<React.ComponentProps<"div">, "className" | "sty
 }
 
 const emptyMediaVariants = cva(
-  "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "mb-2 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        icon: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4",
-        error:
-          "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-destructive [&_svg:not([class*='size-'])]:size-4",
+        icon: "text-foreground",
+        error: "text-destructive",
       },
     },
   },

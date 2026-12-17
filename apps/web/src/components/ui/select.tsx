@@ -26,7 +26,7 @@ const selectTriggerVariants = cva(
       variant: {
         default: "",
         ghost:
-          "border-transparent bg-transparent hover:bg-row-hover aria-expanded:bg-row-hover dark:bg-transparent dark:hover:bg-row-hover",
+          "border-transparent hover:bg-row-hover aria-expanded:bg-row-hover dark:bg-transparent dark:hover:bg-row-hover",
       },
     },
     defaultVariants: { size: "default", variant: "default" },

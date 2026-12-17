@@ -10,7 +10,7 @@ const toggleVariants = cva(
     variants: {
       variant: {
         segmented:
-          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
+          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
         tile: "size-10 p-0 hover:bg-row-hover data-[state=on]:bg-row-selected data-[state=on]:text-row-selected-foreground data-[state=on]:inset-ring data-[state=on]:inset-ring-primary/40",
       },
     },
