@@ -373,12 +373,8 @@ function DiscussionItemLayout({
   descriptionId?: string;
 }) {
   return (
-    <Item
-      asChild
-      size={variant === "inspector" ? "xs" : "default"}
-      className="relative items-start"
-    >
-      <li>
+    <Item asChild size={variant === "inspector" ? "xs" : "default"} alignment="start">
+      <li className="relative">
         <ItemMedia>{avatar}</ItemMedia>
         <ItemContent>
           {/* One column, so the compact row keeps the gap under its meta line. */}

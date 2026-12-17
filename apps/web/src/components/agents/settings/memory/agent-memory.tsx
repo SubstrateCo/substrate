@@ -179,8 +179,8 @@ export function AgentMemory({
       <SettingsSection title={scopeTitles[scope.kind]} description={groupDescriptions[scope.kind]}>
         <ul aria-label={scopeTitles[scope.kind]} className="min-w-0 divide-y">
           {scoped.map((entry) => (
-            <Item key={entry.id} asChild className="group/row items-start">
-              <li>
+            <Item key={entry.id} asChild alignment="start">
+              <li className="group/row">
                 <ItemContent>
                   <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
                   {entry.expiresAt && (

@@ -101,8 +101,8 @@ export function CatalogRow({
   mono?: boolean;
 }) {
   return (
-    <li>
-      <Item className="group/row flex-nowrap max-sm:flex-wrap">
+    <li className="group/row">
+      <Item wrap="small">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
         <div className="min-w-0 flex-1 wrap-anywhere max-sm:basis-48">
           <ItemContent>

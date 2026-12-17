@@ -48,8 +48,8 @@ function WorkRow({
   onSelect: (id: string) => void;
 }) {
   return (
-    <Item asChild className="min-w-0 items-start">
-      <div className={`relative ${rowStateVariants({ selected: row.selected })}`}>
+    <Item asChild alignment="start">
+      <div className={`relative min-w-0 ${rowStateVariants({ selected: row.selected })}`}>
         <ItemMedia>
           {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
         </ItemMedia>

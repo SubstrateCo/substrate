@@ -129,9 +129,8 @@ export function InboxFocus({
     const id = focusItemId(item);
     const selected = selectedId === id;
     return (
-      <li key={id} className="min-w-0">
-        {/* oxlint-disable-next-line shadcn/no-restyle -- Selection belongs to the inbox row, not its text control. */}
-        <Item size="xs" className={cn("relative", selected && "bg-row-selected")}>
+      <li key={id} className={cn("relative min-w-0 rounded-lg", selected && "bg-row-selected")}>
+        <Item size="xs">
           <ItemMedia>
             <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
           </ItemMedia>

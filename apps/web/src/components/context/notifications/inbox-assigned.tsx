@@ -153,7 +153,7 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
   const state = task ? taskStatusLabels[item.record.status] : item.record.stageName;
   return (
     <li className="min-w-0">
-      <Item size="xs" asChild className="flex-nowrap">
+      <Item size="xs" asChild wrap="never">
         <IntentLink
           {...link}
           intent={{ organizationId, kind: "record", id: item.record.entityId }}

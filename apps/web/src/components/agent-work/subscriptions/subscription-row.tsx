@@ -144,8 +144,8 @@ export function SubscriptionRow({
   const paused = subscription.status === "paused";
   const creators = { system: "Built in", owner: "You", agent: agentName };
   return (
-    <Item asChild size="xs" className="group/row">
-      <li>
+    <Item asChild size="xs">
+      <li className="group/row">
         <Collapsible defaultOpen={selected} asChild>
           <div className="w-full min-w-0">
             <div className="grid min-w-0 gap-1">

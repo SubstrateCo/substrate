@@ -165,13 +165,8 @@ function DraftItem({
 }: DraftListProps & { item: AttachmentDraft; compact: boolean }) {
   const status = uploadStatus(item);
   return (
-    <Item
-      asChild
-      variant="outline"
-      size="xs"
-      className={cn("min-w-0 flex-nowrap", compact && "w-64 max-w-full shrink-0")}
-    >
-      <li>
+    <li className={cn("min-w-0", compact && "w-64 max-w-full shrink-0")}>
+      <Item variant="outline" size="xs" wrap="never">
         <AttachmentDraftMedia file={item.file} compact={compact} />
         <ItemContent>
           <div className="flex min-w-0">
@@ -205,7 +200,7 @@ function DraftItem({
             </IconAction>
           </ItemActions>
         </ControlTarget>
-      </li>
-    </Item>
+      </Item>
+    </li>
   );
 }

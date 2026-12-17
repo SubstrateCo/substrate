@@ -92,9 +92,9 @@ export function AttachmentList({
             asChild
             variant="outline"
             size={compact ? "xs" : "default"}
-            className={cn("group/row min-w-0 flex-nowrap", compact && "w-full max-w-md")}
+            wrap="never"
           >
-            <li>
+            <li className={cn("group/row min-w-0", compact && "w-full max-w-md")}>
               <AttachmentLink
                 filename={attachment.filename}
                 contentType={attachment.contentType}

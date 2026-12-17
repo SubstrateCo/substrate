@@ -85,7 +85,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
                 const name = invitation.organizationName || "Workspace";
                 return (
                   <li key={invitation.id}>
-                    <Item size="xs" className="sm:flex-nowrap">
+                    <Item size="xs" wrap="small">
                       <WorkspaceTile name={name} />
                       <ItemContent>
                         <p className="font-medium wrap-anywhere sm:truncate">{name}</p>

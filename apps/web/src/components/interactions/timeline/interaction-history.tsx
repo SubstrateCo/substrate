@@ -56,8 +56,8 @@ function HistoryRow({
   const { label, icon: Icon } = interactionTypes[row.kind];
   // What happened leads; the kind, time and people follow on one quiet line.
   return (
-    <Item asChild size="xs" className="group/row items-start">
-      <li>
+    <Item asChild size="xs" alignment="start">
+      <li className="group/row">
         <ItemMedia>
           <span className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
             <Icon aria-hidden="true" className="size-3.5" />

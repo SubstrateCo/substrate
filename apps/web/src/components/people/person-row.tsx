@@ -43,8 +43,8 @@ export function PersonRow({
 }) {
   const { name } = actor;
   return (
-    <Item asChild size="xs" className="group/row min-w-0 flex-nowrap">
-      <li>
+    <Item asChild size="xs" wrap="never">
+      <li className="group/row min-w-0">
         <ItemMedia>
           <ActorAvatar actor={actor} presence={presence} mood={mood} />
         </ItemMedia>

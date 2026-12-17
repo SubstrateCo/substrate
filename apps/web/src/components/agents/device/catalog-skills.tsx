@@ -200,8 +200,8 @@ export function CatalogSkills({
           {!packages.isError && installed.length > 0 && (
             <SettingsList label="Installed catalog skills">
               {installed.map((skill) => (
-                <li key={skill.name}>
-                  <Item className="group/row">
+                <li key={skill.name} className="group/row">
+                  <Item>
                     <div className="min-w-0 flex-1 wrap-anywhere">
                       <ItemContent>
                         <ItemTitle>{skill.name}</ItemTitle>

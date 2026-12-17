@@ -299,8 +299,8 @@ function ContactMethods({
       )}
       <ul className={recordRows}>
         {identifiers.map((identifier) => (
-          <Item key={identifier.id} asChild size="xs" className="group/row">
-            <li>
+          <Item key={identifier.id} asChild size="xs">
+            <li className="group/row">
               <ItemMedia>
                 {identifier.type === "email" ? (
                   <Mail aria-hidden="true" className="size-3.5 text-muted-foreground" />

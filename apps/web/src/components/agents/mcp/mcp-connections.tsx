@@ -161,7 +161,7 @@ export function McpConnections({
     const menuLabel = `Actions for ${connection.name}`;
     return (
       <li key={connection.id}>
-        <Item className="flex-nowrap max-sm:flex-wrap">
+        <Item wrap="small">
           <ItemMedia>
             <ConnectionBadge
               entry={mcpCatalogEntry(connection.catalogId)}

@@ -181,8 +181,8 @@ function ActivityRowLayout({
   meta: ReactNode;
 }) {
   return (
-    <Item asChild size="xs" className="-mx-2.5 w-auto">
-      <li>
+    <li className="-mx-2.5 w-auto">
+      <Item size="xs">
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent>
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap">
@@ -194,8 +194,8 @@ function ActivityRowLayout({
             <span className="text-xs text-muted-foreground">{meta}</span>
           </ItemActions>
         </div>
-      </li>
-    </Item>
+      </Item>
+    </li>
   );
 }
 

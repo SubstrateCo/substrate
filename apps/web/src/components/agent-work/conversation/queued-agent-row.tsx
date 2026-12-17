@@ -17,7 +17,7 @@ export function QueuedAgentRow({
   children: ReactNode;
 }) {
   return (
-    <Item asChild size="xs" className="flex-nowrap">
+    <Item asChild size="xs" wrap="never">
       <li>
         <ItemMedia>
           <ActorAvatar actor={{ kind: "agent", name, avatar }} size="sm" mood="waiting" />

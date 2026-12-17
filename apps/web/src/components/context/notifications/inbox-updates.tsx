@@ -161,10 +161,7 @@ export function InboxUpdateRow({
           if (!pending && read !== item.read) onRead(read);
         }}
       >
-        <Item
-          data-unread={!item.read || undefined}
-          className="group/row relative flex-nowrap items-start"
-        >
+        <Item data-unread={!item.read || undefined} wrap="never" alignment="start">
           <ItemMedia>
             <span
               aria-hidden="true"
@@ -350,7 +347,7 @@ function SwipeUpdate({
           {offset > 0 ? "Read" : "Unread"}
         </div>
       )}
-      <div className="relative translate-x-(--swipe-offset) bg-surface" style={position}>
+      <div className="group/row relative translate-x-(--swipe-offset) bg-surface" style={position}>
         {children}
       </div>
     </div>
@@ -392,7 +389,7 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
                 const view = notificationPresentation(organizationId, item);
                 return (
                   <li key={item.id}>
-                    <Item size="xs" className="items-start">
+                    <Item size="xs" alignment="start">
                       <ItemMedia>
                         <ActorAvatar actor={notificationActor(view)} size="xs" />
                       </ItemMedia>

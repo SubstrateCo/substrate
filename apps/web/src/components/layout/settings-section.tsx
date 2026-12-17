@@ -75,7 +75,7 @@ export function SettingsCard({
         tone === "destructive" && toneBorder.destructive,
       )}
     >
-      <div className={cn("grid min-w-0 gap-3 p-4 sm:gap-4 sm:p-5", className)}>
+      <div className={cn("grid min-w-0 grid-cols-1 gap-3 p-4 sm:gap-4 sm:p-5", className)}>
         {(title || description) && <GroupTitle id={`${id}-title`} {...{ title, description }} />}
         {children}
       </div>
@@ -155,7 +155,7 @@ export function SettingsRow({
   children?: ReactNode;
 }) {
   return (
-    <Item className="min-w-0">
+    <Item>
       <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
         <ItemContent>
           {htmlFor ? (

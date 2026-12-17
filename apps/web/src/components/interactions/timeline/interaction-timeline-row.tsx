@@ -49,7 +49,7 @@ export function InteractionTimelineRow({
           </Heading>
         </div>
       )}
-      <Item className="items-start">
+      <Item alignment="start">
         <ItemMedia>
           <span className="flex size-8 items-center justify-center rounded-lg bg-muted">
             <Icon aria-hidden className={cn("size-4", textClass)} />

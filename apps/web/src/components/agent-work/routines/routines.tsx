@@ -95,8 +95,8 @@ function RoutineRow({
   const approval = !ended && needsApproval(routine);
   const next = !ended && !approval && routine.enabled && routine.nextFireAt;
   return (
-    <Item asChild size="xs" className="group/row">
-      <li>
+    <Item asChild size="xs">
+      <li className="group/row">
         <ItemMedia variant="icon">
           <CalendarClock aria-hidden="true" className="text-muted-foreground" />
         </ItemMedia>

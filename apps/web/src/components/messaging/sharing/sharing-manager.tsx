@@ -177,8 +177,8 @@ function Row({
   actions?: ReactNode;
 }) {
   return (
-    <Item asChild size="xs" className="group/row">
-      <li>
+    <Item asChild size="xs">
+      <li className="group/row">
         <ItemMedia>{icon}</ItemMedia>
         <ItemContent>
           <div className="flex min-w-0">

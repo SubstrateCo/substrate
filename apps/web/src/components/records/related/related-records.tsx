@@ -34,8 +34,11 @@ export function RelatedRecords({
         const tools = renderActions?.(record);
         const caption = renderDescription?.(record) ?? relationCaption(record, kind.label, oneKind);
         return (
-          <li key={`${record.entityType}:${record.entityId}:${record.relation}`}>
-            <Item size="xs" className="group/row">
+          <li
+            key={`${record.entityType}:${record.entityId}:${record.relation}`}
+            className="group/row"
+          >
+            <Item size="xs">
               <ItemMedia>
                 <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
               </ItemMedia>

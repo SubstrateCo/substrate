@@ -293,8 +293,8 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
               const name = attendee.contact?.displayName ?? attendee.displayName ?? attendee.email;
               const declined = attendee.role === "declined";
               return (
-                <Item key={attendee.email} asChild size="xs" className="@container">
-                  <li>
+                <Item key={attendee.email} asChild size="xs">
+                  <li className="@container">
                     <ItemMedia>
                       {attendee.role === "resource" ? (
                         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">

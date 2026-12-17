@@ -26,7 +26,7 @@ export function WorkspaceAgentActivity({
 }) {
   return (
     <li className="min-w-0 border-b border-border last:border-b-0">
-      <Item size="xs" className="flex-nowrap">
+      <Item size="xs" wrap="never">
         <ItemMedia>
           <ActorAvatar actor={{ kind: "agent", name, avatar }} size="xs" mood="working" />
         </ItemMedia>
