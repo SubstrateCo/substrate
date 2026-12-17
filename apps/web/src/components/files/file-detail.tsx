@@ -217,7 +217,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                   return (
                     <div className="max-h-64 overflow-hidden rounded-lg">
                       <Image
-                        src={fileImageUrl(organizationId, record.entityId)}
+                        src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
                         alt={record.name}
                         layout="fluid"
                         fit="contain"

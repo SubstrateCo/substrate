@@ -73,6 +73,7 @@ export function invalidateFileLibrary(
     { queryKey: [...library, "record"] },
     { queryKey: [...library, "access"] },
     ...ids.flatMap((id) => [
+      { queryKey: [...library, "preview", id] },
       { queryKey: queryKeys.recordAttachments(organizationId, id) },
       { queryKey: queryKeys.related(organizationId, id) },
       { queryKey: queryKeys.activity(organizationId, id) },
@@ -101,11 +102,16 @@ export function useFileLibraryMutations(organizationId: string) {
     }),
     save: useMutation({
       mutationFn: (input: z.output<typeof saveFile>) => saveLibraryFile(organizationId, input),
-      onSuccess: (_result, input) =>
+      onSuccess: (result, input) =>
         refresh(
           input.file.type === "message_attachment"
-            ? { messageId: input.file.messageId }
-            : { recordIds: "recordId" in input.file ? [input.file.recordId] : [] },
+            ? { recordIds: [result.entityId], messageId: input.file.messageId }
+            : {
+                recordIds: [
+                  result.entityId,
+                  ...("recordId" in input.file ? [input.file.recordId] : []),
+                ],
+              },
         ),
     }),
     update: useMutation({

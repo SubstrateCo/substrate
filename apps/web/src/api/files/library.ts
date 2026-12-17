@@ -32,8 +32,8 @@ export const getFilePreview = (organizationId: string, recordId: string, signal?
   readResult(library.preview.$get({ query: { organizationId, recordId } }, { init: { signal } }));
 export const fileDownloadUrl = (organizationId: string, recordId: string) =>
   library.download.$path({ query: { organizationId, recordId } });
-export const fileImageUrl = (organizationId: string, recordId: string) =>
-  library.image.$path({ query: { organizationId, recordId } });
+export const fileImageUrl = (organizationId: string, recordId: string, version?: string) =>
+  library.image.$path({ query: { organizationId, recordId, version } });
 export const filePlaybackUrl = (organizationId: string, recordId: string) =>
   library.playback.$path({ query: { organizationId, recordId } });
 export const createFileFolder = (organizationId: string, input: z.output<typeof createFolder>) =>

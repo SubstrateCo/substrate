@@ -4,8 +4,8 @@ import { appFixture, createClientApp } from "../../test-support";
 import { expect, test } from "bun:test";
 
 /**
- * Image previews stay in the browser's private cache for a day (D13); originals and downloads are
- * never kept. Access is still checked on every request that reaches the server.
+ * Immutable attachment previews stay in the browser's private cache for a day (D13).
+ * Mutable library previews, originals and downloads are never kept.
  */
 function previewApp() {
   const fixture = appFixture();
@@ -41,13 +41,22 @@ const ids = new URLSearchParams({
 const record = new URLSearchParams({ organizationId: "org", recordId: crypto.randomUUID() });
 
 test.each([
-  ["a message image preview", `/files/attachments/messages/preview?${ids}`],
-  ["a library image preview", `/file-library/image?${record}`],
-])("%s is kept privately for a day, and access is checked on every request", async (_, path) => {
+  [
+    "a message image preview",
+    `/files/attachments/messages/preview?${ids}`,
+    "private, max-age=86400, immutable",
+  ],
+  ["a mutable library image preview", `/file-library/image?${record}`, "private, no-store"],
+  [
+    "a versioned library image preview",
+    `/file-library/image?${record}&version=2026-12-17T09%3A00%3A00.000Z`,
+    "private, no-store",
+  ],
+])("%s uses its cache policy and checks access on every request", async (_, path, cacheControl) => {
   const app = previewApp();
   const response = await app.request(path);
   expect(response.status).toBe(200);
-  expect(response.headers.get("cache-control")).toBe("private, max-age=86400, immutable");
+  expect(response.headers.get("cache-control")).toBe(cacheControl);
   expect(response.headers.get("vary")).toContain("Cookie");
   expect(response.headers.get("content-type")).toBe("image/webp");
   app.revoke();

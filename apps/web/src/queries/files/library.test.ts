@@ -9,13 +9,15 @@ test("a library write refreshes the library and the records it touched, not the 
   const affected: QueryKey[] = [
     [...queryKeys.fileLibrary("org"), "list", {}],
     [...queryKeys.fileLibrary("org"), "record", "file"],
+    [...queryKeys.fileLibrary("org"), "preview", "file"],
     [...queryKeys.fileLibrary("org"), "access", "folder"],
     queryKeys.related("org", "file"),
     queryKeys.activity("org", "file"),
     queryKeys.recordAttachments("org", "task"),
   ];
   const quiet: QueryKey[] = [
-    [...queryKeys.fileLibrary("org"), "preview", "file"],
+    [...queryKeys.fileLibrary("org"), "preview", "other-file"],
+    [...queryKeys.fileLibrary("other"), "preview", "file"],
     queryKeys.recordAttachments("org", "other-task"),
     queryKeys.related("org", "other-task"),
     queryKeys.activity("org", "other-task"),

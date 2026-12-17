@@ -100,6 +100,9 @@ function open(id: string, contentType: string, fromFolder = false) {
   );
   return {
     view,
+    updateRecord(change: Partial<LibraryRecord>) {
+      client.setQueryData(fileRecordOptions("org", id).queryKey, { ...record, ...change });
+    },
     close() {
       view.unmount();
       client.clear();
@@ -111,11 +114,30 @@ test("file-preview budget uses the authorized image URL without a JSON eligibili
   const s = open("image", "image/png");
   try {
     await waitFor(() =>
-      expect(s.view.queryByRole("img")?.getAttribute("src")).toBe(api.fileImageUrl("org", "image")),
+      expect(s.view.queryByRole("img")?.getAttribute("src")).toBe(
+        api.fileImageUrl("org", "image", "2026-12-10T09:00:00.000Z"),
+      ),
     );
     expect(eligibilityReads).toEqual([]);
     fireEvent.error(s.view.getByRole("img"));
     expect(s.view.getByText("Preview unavailable")).toBeTruthy();
+  } finally {
+    s.close();
+  }
+});
+
+test("overwriting an open image changes its URL instead of reusing cached bytes", async () => {
+  const s = open("image", "image/png");
+  try {
+    const image = await s.view.findByRole("img");
+    const previous = image.getAttribute("src");
+    await act(async () => {
+      s.updateRecord({ updatedAt: "2026-12-17T09:00:00.000Z" });
+    });
+    await waitFor(() => expect(s.view.getByRole("img").getAttribute("src")).not.toBe(previous));
+    const url = new URL(s.view.getByRole("img").getAttribute("src")!, "https://substrate.test");
+    expect(url.searchParams.get("version")).toBe("2026-12-17T09:00:00.000Z");
+    expect(eligibilityReads).toEqual([]);
   } finally {
     s.close();
   }

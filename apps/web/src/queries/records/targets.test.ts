@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 
 import {
   calendarEventOptions,
@@ -10,12 +10,46 @@ import {
 } from "../calendar/options";
 import { companyOptions } from "../contacts/options";
 import { interactionsOptions, interactionProfileOptions } from "../context/interactions";
+import { filePreviewOptions } from "../files/library";
 import { queryKeys } from "../keys";
 import { realtimeQueryTargets } from "../realtime/cache";
 import { collectionOptions } from "./collection";
 import { invalidateRecord } from "./invalidation";
 import { recordAspectKey, recordListKey } from "./keys";
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
+
+test("a file detail hint replaces an already viewed preview without refreshing other files", async () => {
+  const client = new QueryClient();
+  const preview = filePreviewOptions("org", "file").queryKey;
+  const untouched = [
+    filePreviewOptions("org", "other").queryKey,
+    filePreviewOptions("other", "file").queryKey,
+  ];
+  for (const key of [preview, ...untouched])
+    client.setQueryData(key, { text: "old", truncated: false, image: false });
+  const read = mock(async () => ({ text: "new", truncated: false, image: false }));
+  const stop = new QueryObserver(client, {
+    queryKey: preview,
+    staleTime: Infinity,
+    queryFn: read,
+  }).subscribe(() => {});
+  try {
+    await invalidateRecord(client, "org", "file", "file", ["detail"]);
+    expect(client.getQueryData(preview)).toEqual({
+      text: "new",
+      truncated: false,
+      image: false,
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+    for (const key of untouched) {
+      expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+      expect(client.getQueryData(key)).toEqual({ text: "old", truncated: false, image: false });
+    }
+  } finally {
+    stop();
+    client.clear();
+  }
+});
 
 test("interaction changes refresh participant histories and rollups in the same workspace", async () => {
   const client = new QueryClient();
