@@ -309,7 +309,7 @@ function InvitationForm({
                       onChange={field.handleChange}
                       trigger={{
                         id: `${id}-role`,
-                        className: "w-full",
+                        width: "fill",
                         "aria-describedby": roleOption.description
                           ? `${id}-role-description`
                           : undefined,

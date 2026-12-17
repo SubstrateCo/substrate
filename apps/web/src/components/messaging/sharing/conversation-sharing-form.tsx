@@ -126,7 +126,7 @@ function ShareChannelDialog({
                           value: partner.partnerOrganizationId,
                           label: partner.name,
                         }))}
-                        trigger={{ id: "sharing-partner", className: "w-full" }}
+                        trigger={{ id: "sharing-partner", width: "fill" }}
                         placeholder={
                           connections.isPending ? "Loading organizations" : "Choose an organization"
                         }

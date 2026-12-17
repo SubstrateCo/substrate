@@ -175,7 +175,7 @@ function PresenceControls({ organizationId }: { organizationId: string }) {
             update.mutate(availabilityChange(availabilityChoiceSchema.parse(value)))
           }
         >
-          <SelectTrigger aria-label="Availability" variant="ghost" className="w-full">
+          <SelectTrigger aria-label="Availability" variant="ghost" width="fill">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

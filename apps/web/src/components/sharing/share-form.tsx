@@ -76,8 +76,8 @@ export function ShareForm({
           onChange={onWorkspaceChange}
           options={workspaces}
           disabled={locked || pending}
-          trigger={{ id: "share-workspace", className: "w-full max-md:min-h-11" }}
-          itemClassName="max-md:min-h-11"
+          trigger={{ id: "share-workspace", width: "fill", touchTarget: "medium" }}
+          item={{ touchTarget: "medium" }}
           placeholder="Choose a workspace"
         />
         {needsSwitch && (
@@ -95,8 +95,8 @@ export function ShareForm({
             onChange={onConversationChange}
             options={conversations}
             disabled={locked || pending || !conversations.length}
-            trigger={{ id: "share-conversation", className: "w-full max-md:min-h-11" }}
-            itemClassName="max-md:min-h-11"
+            trigger={{ id: "share-conversation", width: "fill", touchTarget: "medium" }}
+            item={{ touchTarget: "medium" }}
             placeholder={loadingConversations ? "Loading conversations…" : "Choose a conversation"}
           />
           {!loadingConversations && !conversationsError && !conversations.length && (

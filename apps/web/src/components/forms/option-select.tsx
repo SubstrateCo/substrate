@@ -21,7 +21,7 @@ export function OptionSelect<T extends string>({
   trigger,
   content,
   placeholder,
-  itemClassName,
+  item,
   value,
   defaultValue,
   ...select
@@ -32,7 +32,7 @@ export function OptionSelect<T extends string>({
   trigger?: ComponentProps<typeof SelectTrigger>;
   content?: ComponentProps<typeof SelectContent>;
   placeholder?: string;
-  itemClassName?: string;
+  item?: Pick<ComponentProps<typeof SelectItem>, "wrap" | "touchTarget">;
 }) {
   return (
     <Select
@@ -53,7 +53,7 @@ export function OptionSelect<T extends string>({
             key={option.value}
             value={`value:${option.value}`}
             disabled={option.disabled}
-            className={itemClassName}
+            {...item}
           >
             {option.icon}
             {option.label}

@@ -133,7 +133,7 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
               options={(organizations.data ?? [])
                 .filter((org) => org.id !== invitation.hostOrganizationId)
                 .map((org) => ({ value: org.id, label: org.name }))}
-              trigger={{ id: "sharing-organization", className: "w-full" }}
+              trigger={{ id: "sharing-organization", width: "fill" }}
               placeholder="Choose your workspace"
             />
           </Field>

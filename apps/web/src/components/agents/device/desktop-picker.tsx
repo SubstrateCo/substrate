@@ -40,7 +40,7 @@ export function DesktopPicker({
     <Field>
       <FieldLabel htmlFor={id}>Home desktop</FieldLabel>
       <OptionSelect
-        trigger={{ id, className: "max-md:min-h-11" }}
+        trigger={{ id, touchTarget: "medium" }}
         disabled={disabled}
         value={selected?.id ?? ""}
         onChange={onChange}

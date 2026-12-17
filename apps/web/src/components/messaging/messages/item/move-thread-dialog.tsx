@@ -96,7 +96,7 @@ export function MoveThreadDialog({
             value: conversation.id,
             label: conversationTextLabel(conversation),
           }))}
-          trigger={{ id: fieldId, className: "w-full" }}
+          trigger={{ id: fieldId, width: "fill" }}
           placeholder={placeholder}
         />
         <FieldDescription>
@@ -117,7 +117,7 @@ export function MoveThreadDialog({
                 label: `${root.authorName}: ${root.body.slice(0, 100) || "Message with attachments"}`,
               })),
             ]}
-            trigger={{ id: threadFieldId, className: "w-full" }}
+            trigger={{ id: threadFieldId, width: "fill" }}
           />
           <FieldDescription>{threadDescription}</FieldDescription>
         </Field>

@@ -326,7 +326,11 @@ function SettingSelect<T extends string>({
       label={label}
       description={description}
       htmlFor={id}
-      control={<OptionSelect {...select} trigger={{ id, className: "w-56" }} />}
+      control={
+        <div className="grid w-56">
+          <OptionSelect {...select} trigger={{ id, width: "fill" }} />
+        </div>
+      }
     />
   );
 }

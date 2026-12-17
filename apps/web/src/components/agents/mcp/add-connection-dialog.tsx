@@ -248,12 +248,14 @@ export function AddConnection({
                   onChange={(event) => setQuery(event.target.value)}
                 />
               </div>
-              <OptionSelect
-                value={category}
-                options={categories}
-                onChange={setCategory}
-                trigger={{ "aria-label": "Category", className: "max-w-full" }}
-              />
+              <div className="grid max-w-full">
+                <OptionSelect
+                  value={category}
+                  options={categories}
+                  onChange={setCategory}
+                  trigger={{ "aria-label": "Category", width: "fill" }}
+                />
+              </div>
             </div>
             <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
               {shown.map((item) => (

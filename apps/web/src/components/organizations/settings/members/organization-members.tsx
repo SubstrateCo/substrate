@@ -267,20 +267,22 @@ function MemberRole({ member, disabled, onRoleChange }: RoleControl & { member: 
   if (!member.canChangeRole)
     return <span className="px-2.5 text-muted-foreground">{roleLabel(member.role)}</span>;
   return (
-    <OptionSelect
-      value={role}
-      disabled={disabled}
-      options={organizationRoles}
-      onChange={(value) => {
-        if (value !== role) onRoleChange(member, value);
-      }}
-      trigger={{
-        variant: "ghost",
-        size: "sm",
-        className: "w-28",
-        "aria-label": `Role for ${member.name}`,
-      }}
-    />
+    <div className="grid w-28">
+      <OptionSelect
+        value={role}
+        disabled={disabled}
+        options={organizationRoles}
+        onChange={(value) => {
+          if (value !== role) onRoleChange(member, value);
+        }}
+        trigger={{
+          variant: "ghost",
+          size: "sm",
+          width: "fill",
+          "aria-label": `Role for ${member.name}`,
+        }}
+      />
+    </div>
   );
 }
 

@@ -2,7 +2,6 @@ import { useId, type ReactNode } from "react";
 
 import { OptionSelect } from "./option-select";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
@@ -47,18 +46,17 @@ export function SelectField<T extends string>({
           onChange={onChange}
           trigger={{
             id,
-            className: "w-full min-w-0",
+            width: "fill",
             onBlur,
             "aria-invalid": invalid,
             "aria-describedby": describedBy,
-            children: <SelectValue className="min-w-0" />,
           }}
           content={{
             position: "popper",
             align: "start",
-            className: "w-(--radix-select-trigger-width) max-w-dvw",
+            width: "trigger",
           }}
-          itemClassName="wrap-anywhere whitespace-normal"
+          item={{ wrap: true }}
         />
         {invalid && <FieldError id={`${id}-error`} errors={errors} />}
       </Field>

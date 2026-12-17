@@ -121,20 +121,21 @@ function SelectProperty<T extends string>({
   );
   if (!onChange) return content ?? <NotSet />;
   return (
-    <OptionSelect
-      value={value}
-      options={options}
-      onChange={(next) => {
-        if (next !== value) onChange(next);
-      }}
-      trigger={{
-        variant: "ghost",
-        size: "sm",
-        "aria-label": label,
-        className: "-ml-2.5 max-w-full min-w-0",
-        children: content,
-      }}
-      content={{ position: "popper", align: "start", className: "min-w-44" }}
-    />
+    <div className="-ml-2.5 grid w-fit max-w-full min-w-0">
+      <OptionSelect
+        value={value}
+        options={options}
+        onChange={(next) => {
+          if (next !== value) onChange(next);
+        }}
+        trigger={{
+          variant: "ghost",
+          size: "sm",
+          "aria-label": label,
+          children: content,
+        }}
+        content={{ position: "popper", align: "start" }}
+      />
+    </div>
   );
 }
