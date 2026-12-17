@@ -3,6 +3,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
 import { OverlayAccessory } from "@/components/ui/overlay-accessory";
+import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog } from "radix-ui";
@@ -16,39 +17,53 @@ function SheetPortal({ ...props }: React.ComponentProps<typeof Dialog.Portal>) {
 }
 
 function SheetOverlay({
-  className,
   ...props
-}: Omit<React.ComponentProps<typeof Dialog.Overlay>, "style">) {
+}: Omit<React.ComponentProps<typeof Dialog.Overlay>, "className" | "style">) {
   return (
     <Dialog.Overlay
       data-slot="sheet-overlay"
-      className={cn(
-        "fixed inset-0 z-10 bg-overlay duration-200 ease-drawer motion-reduce:animate-none! data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0",
-        className,
-      )}
       {...props}
+      className={cn(
+        "pointer-events-auto absolute inset-0 z-10 bg-overlay duration-200 ease-drawer motion-reduce:animate-none! data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0",
+      )}
       style={undefined}
     />
   );
 }
 
+const sheetContentVariants = cva(
+  "pointer-events-auto absolute z-20 flex max-h-dvh max-w-full flex-col overflow-hidden bg-surface text-sm text-foreground shadow-floating duration-200 ease-drawer outline-none data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:border-t data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:border-l motion-reduce:animate-none! max-sm:overflow-y-auto max-sm:overscroll-contain data-open:animate-in data-open:fade-in-0 data-[side=bottom]:data-open:slide-in-from-bottom-full data-[side=right]:data-open:slide-in-from-right-full data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-[side=bottom]:data-closed:slide-out-to-bottom-full data-[side=right]:data-closed:slide-out-to-right-full",
+  {
+    variants: {
+      layout: {
+        default: "",
+        page: "@container w-full overflow-clip max-sm:overflow-clip lg:w-xl lg:max-w-full",
+        "page-wide": "@container w-full overflow-clip max-sm:overflow-clip lg:w-2xl lg:max-w-full",
+        access: "w-full sm:w-2xl",
+      },
+    },
+    defaultVariants: { layout: "default" },
+  },
+);
+
 function SheetContent({
-  className,
+  layout,
   children,
   side = "right",
   showCloseButton = true,
   container,
   onEscapeKeyDown,
   ...props
-}: Omit<React.ComponentProps<typeof Dialog.Content>, "style"> & {
-  side?: "right" | "bottom";
-  showCloseButton?: boolean;
-  container?: React.ComponentProps<typeof Dialog.Portal>["container"];
-}) {
+}: Omit<React.ComponentProps<typeof Dialog.Content>, "className" | "style"> &
+  VariantProps<typeof sheetContentVariants> & {
+    side?: "right" | "bottom";
+    showCloseButton?: boolean;
+    container?: React.ComponentProps<typeof Dialog.Portal>["container"];
+  }) {
   const [popupContainer, setPopupContainer] = React.useState<HTMLDivElement | null>(null);
   return (
     <SheetPortal container={container}>
-      <SheetOverlay className="pointer-events-auto absolute" />
+      <SheetOverlay />
       <Dialog.Content
         data-slot="sheet-content"
         data-side={side}
@@ -56,12 +71,8 @@ function SheetContent({
           if (isComboboxEscape(event)) event.preventDefault();
           else onEscapeKeyDown?.(event);
         }}
-        className={cn(
-          "pointer-events-auto z-20 flex max-h-dvh max-w-full flex-col overflow-hidden bg-surface text-sm text-foreground shadow-floating duration-200 ease-drawer outline-none data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:border-t data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:border-l motion-reduce:animate-none! max-sm:overflow-y-auto max-sm:overscroll-contain data-open:animate-in data-open:fade-in-0 data-[side=bottom]:data-open:slide-in-from-bottom-full data-[side=right]:data-open:slide-in-from-right-full data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-[side=bottom]:data-closed:slide-out-to-bottom-full data-[side=right]:data-closed:slide-out-to-right-full",
-          "absolute",
-          className,
-        )}
         {...props}
+        className={cn(sheetContentVariants({ layout }))}
         style={undefined}
       >
         <OverlayAccessory draggable={side === "bottom" && showCloseButton} />

@@ -42,14 +42,14 @@ export function PageSheet({
   onOpenChange,
   label,
   children,
-  className,
+  size = "default",
   transient = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   children: ReactNode;
-  className?: string;
+  size?: "default" | "wide";
   transient?: boolean;
 }) {
   const id = useId();
@@ -96,10 +96,7 @@ export function PageSheet({
             showCloseButton={false}
             aria-describedby={undefined}
             aria-modal={!wide || undefined}
-            className={cn(
-              "@container w-full overflow-clip max-sm:overflow-clip lg:w-xl lg:max-w-full",
-              className,
-            )}
+            layout={size === "wide" ? "page-wide" : "page"}
             onOpenAutoFocus={(event) => {
               outside.current = false;
               event.preventDefault();

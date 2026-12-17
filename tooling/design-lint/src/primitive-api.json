@@ -641,6 +641,12 @@
     "prop | SheetContent | side | optional | bottom",
     "prop | SheetContent | side | optional | right"
   ],
+    "cva | sheetContentVariants",
+    "cva | sheetContentVariants | layout",
+    "cva | sheetContentVariants | layout | access",
+    "cva | sheetContentVariants | layout | default",
+    "cva | sheetContentVariants | layout | page",
+    "cva | sheetContentVariants | layout | page-wide",
   "apps/web/src/components/ui/skeleton.tsx": ["export | Skeleton", "module"],
   "apps/web/src/components/ui/slider.tsx": ["export | Slider", "module"],
   "apps/web/src/components/ui/sonner.tsx": ["export | Toaster", "module"],

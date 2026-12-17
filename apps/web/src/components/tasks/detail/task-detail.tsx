@@ -87,7 +87,7 @@ export function TaskSheet({
     <PageSheet
       open={open}
       label="Task"
-      className="lg:w-2xl"
+      size="wide"
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
