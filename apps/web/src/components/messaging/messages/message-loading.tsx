@@ -27,7 +27,7 @@ export function MessageSkeletons({ count }: { count: number }) {
       author={{
         avatar: (
           <div className="relative mt-0.5 size-9 shrink-0 overflow-hidden rounded-full">
-            <Skeleton className="size-full" />
+            <Skeleton />
           </div>
         ),
         byline: (

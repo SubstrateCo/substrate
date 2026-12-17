@@ -89,7 +89,9 @@ export function InvitationSkeleton() {
       <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
         <SkeletonPropertyRows count={3} />
       </div>
-      <Skeleton className="h-7 w-24" />
+      <div className="h-7 w-24">
+        <Skeleton />
+      </div>
     </>
   );
 }

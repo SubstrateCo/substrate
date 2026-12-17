@@ -163,7 +163,9 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
           mobileSkeleton={
             <>
               <div className="flex items-center gap-2">
-                <Skeleton className="size-6" />
+                <div className="size-6">
+                  <Skeleton />
+                </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex h-lh items-center">
                     <SkeletonText width="70%" />

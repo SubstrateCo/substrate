@@ -201,7 +201,11 @@ function SharingDetailsLoading() {
         {[0, 1].map((index) => (
           <Row
             key={index}
-            icon={<Skeleton className="size-6 shrink-0" />}
+            icon={
+              <div className="size-6 shrink-0">
+                <Skeleton />
+              </div>
+            }
             title={<SkeletonText width="8rem" />}
             status={<SkeletonText width="6rem" />}
           />

@@ -30,7 +30,11 @@ const leadOptions = Object.entries(leadLabels).map(([value, label]) => ({ value,
 const isLead = (value: number): value is MeetingReminderSettings["leadMinutes"] =>
   Object.hasOwn(leadLabels, value);
 
-const loading = <Skeleton role="status" aria-label="Loading" className="h-5 w-9" />;
+const loading = (
+  <div className="h-5 w-9">
+    <Skeleton role="status" aria-label="Loading" />
+  </div>
+);
 
 export function DesktopPreferences() {
   const bridge = desktopSettingsBridge();
@@ -125,7 +129,9 @@ function MeetingReminderRows({
               trigger={{ id: "desktop-meeting-reminder-lead", className: "w-44" }}
             />
           ) : (
-            <Skeleton role="status" aria-label="Loading" className="h-9 w-44" />
+            <div className="h-9 w-44">
+              <Skeleton role="status" aria-label="Loading" />
+            </div>
           )
         }
       />

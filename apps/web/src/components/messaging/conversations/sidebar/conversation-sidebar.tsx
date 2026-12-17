@@ -479,7 +479,11 @@ function ConversationSidebarLoadingRow() {
       className={cn(buttonVariants({ variant: "sidebar" }), "w-full justify-start")}
     >
       <SidebarItemContent
-        icon={<Skeleton className="size-4 shrink-0" />}
+        icon={
+          <div className="size-4 shrink-0">
+            <Skeleton />
+          </div>
+        }
         title={<SkeletonText width="7rem" />}
       />
     </div>

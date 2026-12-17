@@ -28,7 +28,9 @@ export function ManageBillingCard({ organizationId }: { organizationId: string }
   const data = billing.data;
   if (!data)
     return billing.isPending ? (
-      <Skeleton className="h-48 w-full" role="status" aria-label="Loading billing" />
+      <div className="h-48 w-full">
+        <Skeleton role="status" aria-label="Loading billing" />
+      </div>
     ) : (
       <ErrorState title="Couldn’t load billing" onRetry={() => void billing.refetch()} />
     );

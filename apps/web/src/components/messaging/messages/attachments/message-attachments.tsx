@@ -175,7 +175,11 @@ function ImageThumbnail({
               "max-md:pointer-coarse:aspect-4/3 max-md:pointer-coarse:h-auto max-md:pointer-coarse:max-h-48",
           )}
         >
-          {status === "loading" && <Skeleton className="absolute inset-0" />}
+          {status === "loading" && (
+            <div className="absolute inset-0">
+              <Skeleton />
+            </div>
+          )}
           <Image
             src={src}
             alt={attachment.filename}

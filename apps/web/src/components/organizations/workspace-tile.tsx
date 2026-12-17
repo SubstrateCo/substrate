@@ -17,7 +17,7 @@ export function WorkspaceTile({
   if (name === undefined)
     return (
       <span className="size-8 shrink-0 overflow-hidden rounded-lg">
-        <Skeleton className="size-full" />
+        <Skeleton />
       </span>
     );
   return (

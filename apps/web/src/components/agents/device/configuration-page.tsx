@@ -127,7 +127,13 @@ function ConfigurationListLoading({ section }: { section: AgentSection }) {
   const copy = configurationSections[section];
   const row = (
     <CatalogRow
-      picture={section === "mcps" && <Skeleton className="size-4 shrink-0" />}
+      picture={
+        section === "mcps" && (
+          <div className="size-4 shrink-0">
+            <Skeleton />
+          </div>
+        )
+      }
       name={<SkeletonText width="9rem" />}
       detail={<SkeletonText width="15rem" />}
     />

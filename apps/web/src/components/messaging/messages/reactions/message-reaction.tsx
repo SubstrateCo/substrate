@@ -97,7 +97,9 @@ function ReactionPreview({
       <div className="min-w-0">
         {people.isPending && (
           <div className="py-0.5" aria-label="Loading reactions" aria-busy="true">
-            <Skeleton className="h-4 w-24" />
+            <div className="h-4 w-24">
+              <Skeleton />
+            </div>
           </div>
         )}
         {!people.isPending && people.isError && (

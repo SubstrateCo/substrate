@@ -38,8 +38,12 @@ const scopeTitles: Record<MemoryEntry["scope"]["kind"], string> = {
 function MemoryLoading() {
   return (
     <div role="status" aria-label="Loading memory" className="grid gap-4">
-      <Skeleton className="h-20 w-full" />
-      <Skeleton className="h-20 w-full" />
+      <div className="h-20 w-full">
+        <Skeleton />
+      </div>
+      <div className="h-20 w-full">
+        <Skeleton />
+      </div>
     </div>
   );
 }

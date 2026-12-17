@@ -1,11 +1,9 @@
-import { cn } from "cn";
-
-function Skeleton({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+function Skeleton(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
-      data-slot="skeleton"
-      className={cn("animate-pulse rounded-md bg-muted motion-reduce:animate-none", className)}
       {...props}
+      data-slot="skeleton"
+      className="h-full w-full animate-pulse rounded-md bg-muted motion-reduce:animate-none"
       style={undefined}
     />
   );

@@ -259,7 +259,9 @@ function ProjectSidebarItem(
         aria-hidden="true"
         className={cn(buttonVariants({ variant: "sidebar" }), className, "pointer-events-none")}
       >
-        <Skeleton className="size-4 shrink-0" />
+        <div className="size-4 shrink-0">
+          <Skeleton />
+        </div>
         <span className="truncate">
           <SkeletonText width={props.width} />
         </span>

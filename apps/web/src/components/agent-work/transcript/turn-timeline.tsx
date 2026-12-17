@@ -211,7 +211,14 @@ export function TurnTimelineLoading() {
   return (
     <ol aria-hidden="true" className="grid gap-3 px-5 py-4">
       {[0, 1].map((i) => (
-        <TimelineText key={i} icon={<Skeleton className="mt-0.5 size-5 shrink-0" />}>
+        <TimelineText
+          key={i}
+          icon={
+            <div className="mt-0.5 size-5 shrink-0">
+              <Skeleton />
+            </div>
+          }
+        >
           <SkeletonText width="90%" />
           <br />
           <SkeletonText width="60%" />

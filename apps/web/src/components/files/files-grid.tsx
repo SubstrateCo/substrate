@@ -49,8 +49,12 @@ export function FilesGrid({
       <ul aria-hidden="true" className={grid}>
         {Array.from({ length: 8 }, (_, index) => (
           <li key={index} className="flex flex-col gap-2 rounded-lg border p-3">
-            <Skeleton className="aspect-4/3 w-full" />
-            <Skeleton className="h-4 w-2/3" />
+            <div className="aspect-4/3 w-full">
+              <Skeleton />
+            </div>
+            <div className="h-4 w-2/3">
+              <Skeleton />
+            </div>
           </li>
         ))}
       </ul>

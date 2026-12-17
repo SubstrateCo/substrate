@@ -44,7 +44,9 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
             <SettingsDetail title="Name" description="Usually your company or team name.">
               {organization.isPending ? (
                 <div role="status" aria-label="Loading organization name" className="max-w-xl">
-                  <Skeleton className="h-8 w-full" />
+                  <div className="h-8 w-full">
+                    <Skeleton />
+                  </div>
                 </div>
               ) : (
                 <ErrorState

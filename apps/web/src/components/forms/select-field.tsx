@@ -82,7 +82,9 @@ export function SelectFieldLoading({
       ) : (
         <FieldLabel>{label}</FieldLabel>
       )}
-      <Skeleton className="h-8 w-full" />
+      <div className="h-8 w-full">
+        <Skeleton />
+      </div>
     </Field>
   );
 }

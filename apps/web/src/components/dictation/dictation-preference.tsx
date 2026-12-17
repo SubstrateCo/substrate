@@ -27,7 +27,9 @@ function ConnectedDictationPreference({ bridge }: { bridge: DictationAPI }) {
       description={description}
       control={
         status.isPending ? (
-          <Skeleton role="status" aria-label="Checking Hex" className="h-5 w-9" />
+          <div className="h-5 w-9">
+            <Skeleton role="status" aria-label="Checking Hex" />
+          </div>
         ) : (
           <Switch
             id="desktop-dictation"

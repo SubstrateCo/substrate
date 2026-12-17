@@ -89,7 +89,11 @@ export function CrmSettings() {
                     <PipelineStageRow
                       key={key}
                       number={<SkeletonText width="1rem" />}
-                      control={<Skeleton className="h-9 flex-1" />}
+                      control={
+                        <div className="h-9 flex-1">
+                          <Skeleton />
+                        </div>
+                      }
                     />
                   ))}
                 </ol>

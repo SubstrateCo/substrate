@@ -54,11 +54,13 @@ export function PictureUploadLoading({
                   : "size-16 shrink-0 overflow-hidden rounded-lg"
               }
             >
-              <Skeleton className="size-full" />
+              <Skeleton />
             </span>
           }
         >
-          <Skeleton className="h-9 w-28" />
+          <div className="h-9 w-28">
+            <Skeleton />
+          </div>
         </FileUploadLayout>
       </Field>
     </div>
