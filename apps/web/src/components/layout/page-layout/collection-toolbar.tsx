@@ -31,7 +31,7 @@ export function CollectionToolbar({
           type="search"
           aria-label={search.label}
           placeholder={search.placeholder ?? search.label}
-          className="min-w-0 flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
+          className="flex-1 basis-32 sm:w-72 sm:flex-none sm:basis-auto"
           value={search.value}
           maxLength={search.maxLength ?? 200}
           onChange={(event) => search.onChange(event.target.value)}

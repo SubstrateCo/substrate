@@ -221,7 +221,7 @@ function ReactionPerson({ person, showEmojis = false }: { person: Reactor; showE
         <ItemMedia>
           <ActorAvatar actor={actor} />
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <PersonCardTarget actorId={person.actorId} name={person.name}>
             <span className="block truncate rounded-sm text-sm underline-offset-2 hover:underline">
               {person.self ? "You" : person.name}

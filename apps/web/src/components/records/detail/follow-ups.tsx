@@ -92,7 +92,7 @@ export function FollowUps({
                         <ItemMedia>
                           <TaskStatusIcon status={task.status} />
                         </ItemMedia>
-                        <ItemContent className="min-w-0">
+                        <ItemContent>
                           <span className="truncate">{task.title}</span>
                         </ItemContent>
                         <ItemActions>

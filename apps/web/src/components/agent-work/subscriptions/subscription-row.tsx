@@ -152,7 +152,7 @@ export function SubscriptionRow({
               <ItemMedia variant="icon">
                 <SubscriptionIcon scope={subscription.scope} target={target} />
               </ItemMedia>
-              <ItemContent className="min-w-0">
+              <ItemContent>
                 <div className="flex min-w-0">
                   <ItemTitle>
                     <SubscriptionTargetName organizationId={organizationId} target={target} />

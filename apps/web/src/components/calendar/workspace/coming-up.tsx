@@ -27,7 +27,7 @@ export function ComingUp({ days, events, now, eventLink, selectedEventId }: Cale
             {...eventLink(event)}
             className={event.entityId === selectedEventId ? "bg-row-selected" : "bg-card"}
           >
-            <ItemContent className="min-w-0">
+            <ItemContent>
               <div className="flex min-w-0">
                 <ItemTitle>
                   <CalendarColorDot color={event.color} />

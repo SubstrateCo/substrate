@@ -188,7 +188,7 @@ export function OrganizationApps({
                             <Icon className="size-5" aria-hidden />
                           </div>
                         </ItemMedia>
-                        <ItemContent className="min-w-0 basis-48">
+                        <ItemContent className="basis-48">
                           <ItemTitle>
                             {optional && canManage ? (
                               <Label htmlFor={controlId}>{label}</Label>

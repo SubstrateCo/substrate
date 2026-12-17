@@ -309,7 +309,7 @@ function ContactMethods({
                 )}
               </ItemMedia>
               {/* One line per method: the value, then what kind of address it is. */}
-              <ItemContent className="min-w-0">
+              <ItemContent>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   {mobile ? (
                     <TextLink className="wrap-anywhere" href={contactMethodHref(identifier)}>

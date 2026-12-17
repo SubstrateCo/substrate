@@ -56,7 +56,7 @@ export function InteractionTimelineRow({
             <span className="sr-only">{label}</span>
           </span>
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="flex min-w-0 items-baseline gap-4">
             <InteractionRecordLink
               entityId={row.entityId}

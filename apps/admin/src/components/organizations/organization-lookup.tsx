@@ -87,7 +87,7 @@ export function OrganizationLookup() {
           <FieldLabel htmlFor="organization-query">Organization ID or slug</FieldLabel>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <Input
-              className="min-w-0 flex-1"
+              className="flex-1"
               id="organization-query"
               value={draft}
               onChange={(event) => setDraft(event.target.value)}

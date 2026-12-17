@@ -180,7 +180,7 @@ function Row({
     <Item asChild size="xs" className="group/row">
       <li>
         <ItemMedia>{icon}</ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="flex min-w-0">
             <ItemTitle>{title}</ItemTitle>
           </div>

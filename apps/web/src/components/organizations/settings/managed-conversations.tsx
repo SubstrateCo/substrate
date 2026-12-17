@@ -76,7 +76,7 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
           placeholder="Search conversations or owners…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="w-full sm:w-72"
+          className="sm:w-72"
         />
         {rows && (
           <span className="ml-auto text-sm text-muted-foreground">

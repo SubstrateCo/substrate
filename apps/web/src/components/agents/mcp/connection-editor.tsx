@@ -101,7 +101,7 @@ function ValueRows({
   const rows: (McpArgRow | McpValueRow)[] = draft[field];
   const onChange = (next: typeof rows) => update({ [field]: next });
   return (
-    <FieldSet id={id} className="min-w-0">
+    <FieldSet id={id}>
       <FieldLegend>{title}</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
       {rows.length > 0 && (
@@ -139,7 +139,7 @@ function ValueRows({
                       spellCheck={false}
                       placeholder={field === "environment" ? "NAME" : "Authorization"}
                       maxLength={200}
-                      className="min-w-0 flex-1 basis-32"
+                      className="flex-1 basis-32"
                       value={named.key}
                       onChange={(event) => set(withRowKey(named, event.target.value))}
                     />
@@ -304,7 +304,7 @@ export function McpConnectionEditor({
         required
         maxLength={200}
       />
-      <FieldSet className="min-w-0">
+      <FieldSet>
         <FieldLegend>Connection type</FieldLegend>
         <div className="max-w-full overflow-x-auto p-1">
           <SegmentedControl
@@ -354,7 +354,7 @@ export function McpConnectionEditor({
           <CollapsibleContent>
             <div className="grid gap-4">
               <ValueRows field="headers" {...rows} />
-              <FieldSet className="min-w-0">
+              <FieldSet>
                 <FieldLegend>Authentication</FieldLegend>
                 <div className="w-fit">
                   <SegmentedControl
@@ -379,7 +379,7 @@ export function McpConnectionEditor({
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <FieldSet className="min-w-0">
+                    <FieldSet>
                       <FieldLegend>OAuth settings</FieldLegend>
                       <p className="text-sm text-muted-foreground">
                         Most servers need none of these. Substrate registers itself when you sign

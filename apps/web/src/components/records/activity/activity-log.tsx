@@ -184,7 +184,7 @@ function ActivityRowLayout({
     <Item asChild size="xs" className="-mx-2.5 w-auto">
       <li>
         <ItemMedia>{icon}</ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap">
             {content}
           </span>

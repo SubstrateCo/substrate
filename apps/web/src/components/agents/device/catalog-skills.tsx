@@ -202,7 +202,7 @@ export function CatalogSkills({
               {installed.map((skill) => (
                 <li key={skill.name}>
                   <Item className="group/row">
-                    <ItemContent className="min-w-0 wrap-anywhere">
+                    <ItemContent className="wrap-anywhere">
                       <ItemTitle>{skill.name}</ItemTitle>
                       <ItemDescription>{skill.description}</ItemDescription>
                       <p className="text-xs wrap-anywhere text-muted-foreground">{skill.source}</p>

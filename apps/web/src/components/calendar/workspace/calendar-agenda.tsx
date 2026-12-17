@@ -140,7 +140,7 @@ export function EventRow({
             style={{ "--calendar-color": event.color ?? "var(--primary)" }}
             className="w-1 self-stretch rounded-full bg-(--calendar-color)"
           />
-          <ItemContent className="min-w-0">
+          <ItemContent>
             <div className="flex min-w-0">
               <ItemTitle>
                 <span className="flex min-w-0 flex-wrap items-center gap-2">

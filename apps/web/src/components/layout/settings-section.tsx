@@ -156,7 +156,7 @@ export function SettingsRow({
 }) {
   return (
     <Item className="min-w-0">
-      <ItemContent className="min-w-0 basis-56 wrap-anywhere">
+      <ItemContent className="basis-56 wrap-anywhere">
         {htmlFor ? (
           <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
         ) : (

@@ -178,7 +178,7 @@ function ArchivedTaskRow({
         <Button
           variant="ghost"
           size="xs"
-          className="ml-2 shrink-0"
+          className="ml-2"
           disabled={restorePending}
           aria-label={`Restore ${task.title}`}
           onClick={onRestore}

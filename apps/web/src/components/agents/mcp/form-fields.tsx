@@ -63,7 +63,7 @@ export function RedirectUri({
           readOnly
           value={uri}
           spellCheck={false}
-          className="min-w-0 flex-1"
+          className="flex-1"
           aria-describedby={description ? `${id}-description` : undefined}
           onFocus={(event) => event.currentTarget.select()}
         />

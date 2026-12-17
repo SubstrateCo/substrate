@@ -125,7 +125,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
     <>
       <FieldSet
         disabled={pending}
-        className="min-w-0 max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1"
+        className="max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1"
       >
         {(step === 0 || !canAssign) && (
           <DesktopPicker

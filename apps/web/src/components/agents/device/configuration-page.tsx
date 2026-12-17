@@ -37,7 +37,7 @@ export function ConfigurationSearch({
       type="search"
       aria-label={`Search ${label}`}
       placeholder={`Search ${count} ${label}`}
-      className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+      className="flex-1 sm:w-72 sm:flex-none"
       value={value}
       onChange={(event) => onChange(event.target.value)}
     />
@@ -103,7 +103,7 @@ export function CatalogRow({
     <li>
       <Item className="group/row flex-nowrap max-sm:flex-wrap">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
-        <ItemContent className="min-w-0 wrap-anywhere max-sm:basis-48">
+        <ItemContent className="wrap-anywhere max-sm:basis-48">
           <div className="flex min-w-0">
             <ItemTitle>{mono ? <code>{name}</code> : name}</ItemTitle>
           </div>

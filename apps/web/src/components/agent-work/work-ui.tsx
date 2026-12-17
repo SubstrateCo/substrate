@@ -85,7 +85,7 @@ export function WorkRowLoading() {
   return (
     <Item asChild size="xs">
       <li>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <p className="text-sm font-medium">
             <SkeletonText width="12rem" />
           </p>

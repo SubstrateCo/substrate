@@ -131,7 +131,7 @@ export function ManagedResources({ organizationId }: { organizationId: string })
           placeholder="Search resources…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="w-full sm:w-64"
+          className="sm:w-64"
         />
         <FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />
         {rows && (

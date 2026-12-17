@@ -294,7 +294,7 @@ export function RoutinesOverview({
                     placeholder="Search runs on this page…"
                     value={search}
                     onChange={(event) => setFilters({ query: event.target.value || undefined })}
-                    className="w-60 max-w-full min-w-0 max-sm:w-full"
+                    className="w-60 max-w-full max-sm:w-full"
                   />
                   <FilterBar
                     aria-label="Routine filters"

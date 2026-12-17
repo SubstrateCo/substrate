@@ -73,7 +73,7 @@ function SubtaskRows({
             <ItemMedia>
               <TaskStatusIcon status={task.status} />
             </ItemMedia>
-            <ItemContent className="min-w-0">
+            <ItemContent>
               <span className="flex min-w-0 items-start gap-2">
                 <span
                   className={

@@ -172,7 +172,7 @@ function InterfaceList({
                   <ItemMedia variant="icon">
                     <LayoutDashboard aria-hidden="true" />
                   </ItemMedia>
-                  <ItemContent className="min-w-0">
+                  <ItemContent>
                     <ItemTitle>{item.name}</ItemTitle>
                     {item.description && <ItemDescription>{item.description}</ItemDescription>}
                     <span className="text-xs text-muted-foreground">

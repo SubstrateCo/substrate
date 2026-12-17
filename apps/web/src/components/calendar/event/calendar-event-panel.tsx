@@ -304,7 +304,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                         <PersonAvatar name={name} />
                       )}
                     </ItemMedia>
-                    <ItemContent className="min-w-0 wrap-anywhere">
+                    <ItemContent className="wrap-anywhere">
                       <div className="flex min-w-0">
                         <ItemTitle>
                           {attendee.role === "contact" && attendee.contact ? (

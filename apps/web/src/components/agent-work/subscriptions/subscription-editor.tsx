@@ -125,7 +125,7 @@ export function SubscriptionEditor({
       onSubmit={() => void form.handleSubmit()}
     >
       {!editing && (
-        <FieldSet className="min-w-0">
+        <FieldSet>
           <FieldLegend>Listen to</FieldLegend>
           <SegmentedControl
             aria-label="Listen to"
@@ -203,7 +203,7 @@ export function SubscriptionEditor({
         </Field>
       )}
       {hasEventChoice(draft.scope) && (
-        <FieldSet className="min-w-0" data-invalid={!!errors.events}>
+        <FieldSet data-invalid={!!errors.events}>
           <FieldLegend>Changes to hear about</FieldLegend>
           <div className="grid min-w-0 gap-x-6 gap-y-3 sm:grid-cols-2">
             {eventGroups.map((group) => (

@@ -30,7 +30,7 @@ export function WorkspaceAgentActivity({
         <ItemMedia>
           <ActorAvatar actor={{ kind: "agent", name, avatar }} size="xs" mood="working" />
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="flex min-w-0">
             <ItemTitle>
               <span className="truncate" title={name}>

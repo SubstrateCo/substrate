@@ -112,7 +112,7 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
   const post = link.provider === "x" && metadata?.description;
   return (
     <Item variant={framed ? "outline" : "default"} className="group/row flex-nowrap items-start">
-      <ItemContent className="min-w-0">
+      <ItemContent>
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <LinkIcon link={link} />
           {metadata?.authorUrl ? (

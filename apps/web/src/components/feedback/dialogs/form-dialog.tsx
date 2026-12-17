@@ -72,7 +72,7 @@ export function FormDialog({
           }}
         >
           <DialogBody>
-            <FieldSet disabled={pending} className="min-w-0">
+            <FieldSet disabled={pending}>
               {nativeValidation ? (
                 <NativeValidationScope validation={validation}>{children}</NativeValidationScope>
               ) : (

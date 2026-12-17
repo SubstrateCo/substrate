@@ -380,7 +380,7 @@ function DiscussionItemLayout({
     >
       <li>
         <ItemMedia>{avatar}</ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           {/* One column, so the compact row keeps the gap under its meta line. */}
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

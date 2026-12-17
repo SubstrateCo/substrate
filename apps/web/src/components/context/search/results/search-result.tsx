@@ -265,7 +265,7 @@ function ChannelAction({
     <PendingButton
       variant="outline"
       size="xs"
-      className="w-14 shrink-0"
+      className="w-14"
       aria-label={`Join ${item.title}`}
       pending={joining}
       onClick={(event) => {

@@ -114,7 +114,7 @@ export function WorkOverview({
                   placeholder="Search activity on this page…"
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  className="w-60 max-w-full min-w-0 max-sm:w-full"
+                  className="w-60 max-w-full max-sm:w-full"
                 />
                 <FilterBar
                   aria-label="Work history filters"

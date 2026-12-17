@@ -100,7 +100,7 @@ function RoutineRow({
         <ItemMedia variant="icon">
           <CalendarClock aria-hidden="true" className="text-muted-foreground" />
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
             <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
               <div className="flex min-w-0">
@@ -237,7 +237,7 @@ function RoutineList({
             type="search"
             aria-label="Search routines"
             placeholder={`Search ${routines.length} routines`}
-            className="min-w-0 flex-1 sm:w-72 sm:flex-none"
+            className="flex-1 sm:w-72 sm:flex-none"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

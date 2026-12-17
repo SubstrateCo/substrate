@@ -135,7 +135,7 @@ export function InboxFocus({
           <ItemMedia>
             <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
           </ItemMedia>
-          <ItemContent className="min-w-0">
+          <ItemContent>
             <div className="flex min-w-0">
               <ItemTitle>
                 <Pressable

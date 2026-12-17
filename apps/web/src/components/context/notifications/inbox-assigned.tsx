@@ -166,7 +166,7 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
               <DealIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             )}
           </ItemMedia>
-          <ItemContent className="min-w-0">
+          <ItemContent>
             <div className="flex min-w-0">
               <ItemTitle>
                 <span className="truncate">{item.record.title}</span>

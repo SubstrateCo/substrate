@@ -149,7 +149,6 @@ export function MeetingCallStatus({
         <Button
           variant="outline"
           size="sm"
-          className="shrink-0"
           disabled={cancel.isPending}
           onClick={() => cancel.mutate()}
         >
@@ -160,7 +159,6 @@ export function MeetingCallStatus({
           <Button
             variant="outline"
             size="sm"
-            className="shrink-0"
             disabled={call.isPending}
             onClick={() => {
               void sounds.activate();

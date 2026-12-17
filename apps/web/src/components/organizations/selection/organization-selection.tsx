@@ -87,7 +87,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
                   <li key={invitation.id}>
                     <Item size="xs" className="sm:flex-nowrap">
                       <WorkspaceTile name={name} />
-                      <ItemContent className="min-w-0">
+                      <ItemContent>
                         <p className="font-medium wrap-anywhere sm:truncate">{name}</p>
                         <ItemDescription>
                           {roleLabel(invitation.role)} ·{" "}

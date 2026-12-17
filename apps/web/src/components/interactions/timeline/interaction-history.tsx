@@ -63,7 +63,7 @@ function HistoryRow({
             <Icon aria-hidden="true" className="size-3.5" />
           </span>
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="mb-0.5 line-clamp-3 text-sm wrap-anywhere whitespace-pre-wrap">
             <RecordOverlayLink
               entityId={row.entityId}

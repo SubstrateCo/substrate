@@ -111,7 +111,7 @@ export function TaskListToolbar({
         </IconAction>
       ) : (
         <Input
-          className="w-full max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"
+          className="max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"
           type="search"
           aria-label="Search tasks"
           placeholder="Search tasks"

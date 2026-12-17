@@ -119,7 +119,7 @@ export function AttachmentList({
                     <Icon aria-hidden="true" className="text-muted-foreground" />
                   )}
                 </ItemMedia>
-                <ItemContent className="min-w-0">
+                <ItemContent>
                   <div className="flex min-w-0">
                     <ItemTitle>
                       <span className="truncate">{attachment.filename}</span>

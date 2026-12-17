@@ -70,7 +70,7 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
                     <ItemMedia>
                       <CalendarColorDot color={meeting.color} />
                     </ItemMedia>
-                    <ItemContent className="min-w-0">
+                    <ItemContent>
                       <div className="flex min-w-0">
                         <ItemTitle>
                           <span className="truncate" title={eventTitle(meeting.title)}>

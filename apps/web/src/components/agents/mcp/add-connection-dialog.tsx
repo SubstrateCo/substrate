@@ -242,7 +242,7 @@ export function AddConnection({
                 type="search"
                 aria-label="Search MCP servers"
                 placeholder={`Search ${mcpCatalog.length} servers`}
-                className="min-w-0 flex-1 basis-48"
+                className="flex-1 basis-48"
                 value={query}
                 maxLength={120}
                 onChange={(event) => setQuery(event.target.value)}
@@ -305,7 +305,7 @@ export function AddConnection({
           }}
         >
           <DialogBody>
-            <FieldSet disabled={saving} className="min-w-0">
+            <FieldSet disabled={saving}>
               <div className="grid min-w-0 gap-4">
                 <div className="flex min-w-0 items-start gap-3">
                   <ConnectionBadge
@@ -323,7 +323,7 @@ export function AddConnection({
                 </div>
                 {entry.note && <SettingsNote icon={<Info />}>{entry.note}</SettingsNote>}
                 {entry.auth.length > 1 && (
-                  <FieldSet className="min-w-0">
+                  <FieldSet>
                     <FieldLegend>How to connect</FieldLegend>
                     <div className="max-w-full overflow-x-auto p-1">
                       <SegmentedControl

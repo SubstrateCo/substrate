@@ -53,7 +53,7 @@ function WorkRow({
         <ItemMedia>
           {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <Pressable
             focus="stretched"
             aria-current={row.selected ? "true" : undefined}

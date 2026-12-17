@@ -40,7 +40,7 @@ export function RelatedRecords({
                 <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
               </ItemMedia>
               {/* One line: the icon names the kind, so the caption only adds the relation. */}
-              <ItemContent className="min-w-0">
+              <ItemContent>
                 <div className="flex min-w-0 items-baseline gap-2">
                   <ItemTitle>
                     <IntentLink

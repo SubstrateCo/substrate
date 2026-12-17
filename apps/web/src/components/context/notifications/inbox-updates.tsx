@@ -172,7 +172,7 @@ export function InboxUpdateRow({
             />
             <ActorAvatar actor={actor} size="md" />
           </ItemMedia>
-          <ItemContent className="min-w-0">
+          <ItemContent>
             {/* Inline text, so narrow screens wrap the sentence instead of cutting the name. */}
             <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
               {/* Stretch the link over the row, so expand and read controls stay separate buttons. */}
@@ -396,7 +396,7 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
                       <ItemMedia>
                         <ActorAvatar actor={notificationActor(view)} size="xs" />
                       </ItemMedia>
-                      <ItemContent className="min-w-0">
+                      <ItemContent>
                         <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                           <span>{view.actorName}</span>
                           <Timestamp value={view.createdAt} format="relative" />

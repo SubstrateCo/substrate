@@ -38,7 +38,7 @@ export function UpcomingRoutines({
               <AttentionAgentAvatar name={name} avatar={agent?.avatar ?? null} />
             )}
           </ItemMedia>
-          <ItemContent className="min-w-0">
+          <ItemContent>
             <ItemTitle>
               <Pressable
                 focus="stretched"

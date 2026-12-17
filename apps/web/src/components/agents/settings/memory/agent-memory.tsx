@@ -177,7 +177,7 @@ export function AgentMemory({
           {scoped.map((entry) => (
             <Item key={entry.id} asChild className="group/row items-start">
               <li>
-                <ItemContent className="min-w-0">
+                <ItemContent>
                   <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
                   {entry.expiresAt && (
                     <p className="mt-1 text-xs text-muted-foreground">

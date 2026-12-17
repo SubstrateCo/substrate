@@ -173,7 +173,7 @@ function DraftItem({
     >
       <li>
         <AttachmentDraftMedia file={item.file} compact={compact} />
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="flex min-w-0">
             <ItemTitle>
               <span className="truncate">{item.file.name}</span>
