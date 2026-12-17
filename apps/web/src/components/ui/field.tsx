@@ -4,15 +4,12 @@ import { Label } from "@/components/ui/label";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
-function FieldSet({ className, ...props }: Omit<React.ComponentProps<"fieldset">, "style">) {
+function FieldSet(props: Omit<React.ComponentProps<"fieldset">, "className" | "style">) {
   return (
     <fieldset
       data-slot="field-set"
-      className={cn(
-        "flex min-w-0 flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
-        className,
-      )}
       {...props}
+      className="flex min-w-0 flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3"
       style={undefined}
     />
   );
