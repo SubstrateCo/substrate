@@ -97,7 +97,7 @@ export function DirectMessageCreateMenu({
         align={onNewChannel ? "end" : "start"}
         variant="reference"
         collisionPadding={16}
-        width={onNewChannel ? "default" : "wide"}
+        width="wide"
         onCloseAutoFocus={(event) => {
           const choice = chosen.current;
           chosen.current = null;

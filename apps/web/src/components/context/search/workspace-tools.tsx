@@ -129,7 +129,7 @@ export function WorkspaceTools({
                 <span className="flex shrink-0 md:hidden">
                   <Button
                     variant="ghost"
-                    size="icon-lg"
+                    size="icon"
                     aria-label="Clear search"
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
@@ -166,7 +166,7 @@ export function WorkspaceTools({
                 </span>
                 <Button
                   variant="ghost"
-                  size="icon-lg"
+                  size="icon"
                   aria-label="Forget last search"
                   onClick={() => setLastSearch("")}
                 >

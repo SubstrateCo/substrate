@@ -234,7 +234,7 @@ export function AddConnection({
         </DialogDescription>
       </DialogHeader>
       {!entry && (
-        <DialogBody scrollInset="compact">
+        <DialogBody>
           <div className="grid min-w-0 gap-4 pt-1">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex w-full min-w-0 flex-1 basis-48">

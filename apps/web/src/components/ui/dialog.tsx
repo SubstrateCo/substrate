@@ -156,29 +156,12 @@ function DialogHeader(props: Omit<React.ComponentProps<"div">, "className" | "st
   );
 }
 
-const dialogBodyVariants = cva(
-  "grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5 max-md:group-has-[textarea:focus]/dialog-prompt:flex max-md:group-has-[textarea:focus]/dialog-prompt:flex-col max-sm:px-4 max-sm:pb-4",
-  {
-    variants: {
-      scrollInset: {
-        default: "",
-        compact: "scroll-py-1",
-      },
-    },
-    defaultVariants: { scrollInset: "default" },
-  },
-);
-
-function DialogBody({
-  scrollInset,
-  ...props
-}: Omit<React.ComponentProps<"div">, "className" | "style"> &
-  VariantProps<typeof dialogBodyVariants>) {
+function DialogBody(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="dialog-body"
       {...props}
-      className={cn(dialogBodyVariants({ scrollInset }))}
+      className="grid min-h-0 min-w-0 flex-1 scroll-py-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5 max-md:group-has-[textarea:focus]/dialog-prompt:flex max-md:group-has-[textarea:focus]/dialog-prompt:flex-col max-sm:px-4 max-sm:pb-4"
       style={undefined}
     />
   );

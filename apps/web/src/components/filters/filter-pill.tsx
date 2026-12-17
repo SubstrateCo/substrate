@@ -119,7 +119,7 @@ export function FilterPill({
           variant="reference"
           align="start"
           collisionPadding={8}
-          width={field.kind === "date" ? "content" : "compact"}
+          width={field.kind === "date" ? "content" : "default"}
           scroll={field.kind === "date" ? "auto" : "default"}
         >
           <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col">

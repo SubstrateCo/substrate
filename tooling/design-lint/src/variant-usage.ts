@@ -250,6 +250,14 @@ export function variantUsage(variants: Variant[], files: SourceFile[]) {
   for (const file of indexed) {
     const components = new Map<string, Candidate[]>();
     const factories = new Map<string, Candidate[]>();
+    // Without typed ownership, internal styles may arrive through context rather than JSX props.
+    for (const candidate of candidates)
+      if (
+        candidate.variant.file === file.path &&
+        candidate.factory &&
+        !file.componentOwners(candidate.factory).length
+      )
+        factories.set(candidate.factory, [...(factories.get(candidate.factory) ?? []), candidate]);
     const external = (target: string) =>
       candidates.filter(
         (candidate) =>
@@ -311,7 +319,12 @@ export function variantUsage(variants: Variant[], files: SourceFile[]) {
     }
     const record = (candidate: Candidate, expression: Expression) => {
       const result = strings(expression);
-      if (result.values.includes(candidate.variant.value)) candidate.consumers.add(file.path);
+      if (
+        file.path !== candidate.variant.file &&
+        file.path !== candidate.owner &&
+        result.values.includes(candidate.variant.value)
+      )
+        candidate.consumers.add(file.path);
       if (result.unknown) candidate.unknown.add(file.path);
     };
     for (const element of file.elements) {

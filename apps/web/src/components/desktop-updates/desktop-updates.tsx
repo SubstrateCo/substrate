@@ -129,7 +129,7 @@ export function DesktopUpdateRail() {
   if (!label) return null;
   return (
     <ActionTooltip label={label} side="right">
-      <Button variant="rail" size="icon-lg" asChild>
+      <Button variant="rail" size="icon" asChild>
         <Link
           to="/settings/user/preferences"
           hash="updates"

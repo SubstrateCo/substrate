@@ -55,7 +55,6 @@ export const buttonVariants = cva(
         icon: "size-8",
         "icon-xs": [smallIconSize, "size-6 [&_svg:not([class*='size-'])]:size-3"],
         "icon-sm": [smallIconSize, "size-7"],
-        "icon-lg": "size-9",
         "icon-touch": "size-11",
         selection: "h-auto min-h-12 gap-x-2 px-3 py-2",
       },

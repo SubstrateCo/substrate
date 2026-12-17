@@ -9,15 +9,14 @@ const popoverVariants = cva(
   {
     variants: {
       variant: {
-        default: "w-72 gap-2.5 p-2.5",
-        menu: "max-h-(--radix-popover-content-available-height) w-64 max-w-(--radix-popover-content-available-width) gap-1 overflow-y-auto p-1",
+        default: "gap-2.5 p-2.5",
+        menu: "max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) gap-1 overflow-y-auto p-1",
         reference:
-          "w-104 max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-0 motion-reduce:animate-none",
+          "max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-0 motion-reduce:animate-none",
       },
       width: {
-        default: "",
+        default: "w-64",
         content: "w-auto",
-        compact: "w-64",
         wide: "w-80 max-w-(--radix-popover-content-available-width)",
       },
       scroll: {

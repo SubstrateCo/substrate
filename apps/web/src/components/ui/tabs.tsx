@@ -12,7 +12,6 @@ type TabsPresentation = {
   grow: boolean;
   touchTarget?: "phone";
   contentLayout: TabsContentLayout;
-  panelLayouts?: Record<string, TabsContentLayout>;
 };
 
 const TabsPresentationContext = React.createContext<TabsPresentation>({
@@ -29,7 +28,6 @@ function Tabs({
   grow = true,
   touchTarget,
   contentLayout = "default",
-  panelLayouts,
   children,
   ...props
 }: Omit<React.ComponentProps<typeof TabsPrimitive.Root>, "className" | "style"> & {
@@ -46,7 +44,7 @@ function Tabs({
       style={undefined}
     >
       <TabsPresentationContext.Provider
-        value={{ variant, listLayout, grow, touchTarget, contentLayout, panelLayouts }}
+        value={{ variant, listLayout, grow, touchTarget, contentLayout }}
       >
         {children}
       </TabsPresentationContext.Provider>
@@ -117,21 +115,18 @@ function TabsTrigger({
   );
 }
 
-function TabsContent({
-  value,
-  ...props
-}: Omit<React.ComponentProps<typeof TabsPrimitive.Content>, "className" | "style">) {
-  const { contentLayout, panelLayouts } = React.useContext(TabsPresentationContext);
-  const layout = panelLayouts?.[value] ?? contentLayout;
+function TabsContent(
+  props: Omit<React.ComponentProps<typeof TabsPrimitive.Content>, "className" | "style">,
+) {
+  const { contentLayout } = React.useContext(TabsPresentationContext);
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
       {...props}
-      value={value}
       className={cn(
         "flex-1 text-sm outline-none",
-        layout === "column" && "flex min-h-0 flex-col",
-        layout === "scroll" && "min-h-0 overflow-y-auto",
+        contentLayout === "column" && "flex min-h-0 flex-col",
+        contentLayout === "scroll" && "min-h-0 overflow-y-auto",
       )}
       style={undefined}
     />

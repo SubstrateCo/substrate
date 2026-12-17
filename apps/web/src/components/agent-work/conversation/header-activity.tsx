@@ -251,7 +251,7 @@ export function HeaderActivity({
         side="bottom"
         align={popoverAlign}
         collisionPadding={12}
-        width={onlyQueued && compact ? "compact" : "content"}
+        width={onlyQueued && compact ? "default" : "content"}
         aria-label={queued ? "Agent activity" : "Agents working"}
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}

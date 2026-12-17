@@ -23,7 +23,7 @@ export function EmojiPicker({
   onSelect: (emoji: string) => void;
   disabled?: boolean;
   label?: string;
-  size?: "icon-xs" | "icon-sm" | "icon" | "icon-lg";
+  size?: "icon-xs" | "icon-sm" | "icon";
 }) {
   return (
     <EmojiPopover

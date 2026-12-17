@@ -28,7 +28,7 @@ function CodeBlock({
   VariantProps<typeof codeBlockVariants> & {
     size?: "default" | "sm";
     wrap?: boolean;
-    viewport?: "unlimited" | "compact" | "medium" | "expanded" | "log";
+    viewport?: "unlimited" | "compact" | "expanded" | "log";
   }) {
   return (
     <div
@@ -55,7 +55,7 @@ function CodeBlockContent({
       tabIndex={0}
       {...props}
       className={cn(
-        "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-data-wrap/code-block:wrap-break-word group-data-wrap/code-block:whitespace-pre-wrap group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[viewport=compact]/code-block:max-h-40 group-data-[viewport=expanded]/code-block:max-h-64 group-data-[viewport=log]/code-block:max-h-72 group-data-[viewport=log]/code-block:min-h-32 group-data-[viewport=medium]/code-block:max-h-48",
+        "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-data-wrap/code-block:wrap-break-word group-data-wrap/code-block:whitespace-pre-wrap group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[viewport=compact]/code-block:max-h-40 group-data-[viewport=expanded]/code-block:max-h-64 group-data-[viewport=log]/code-block:max-h-72 group-data-[viewport=log]/code-block:min-h-32",
       )}
       style={undefined}
     >

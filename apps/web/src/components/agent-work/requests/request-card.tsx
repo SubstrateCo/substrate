@@ -170,7 +170,7 @@ function ApprovalRequest({
   return (
     <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
-        <CodeBlock size="sm" wrap viewport="medium">
+        <CodeBlock size="sm" wrap viewport="expanded">
           <CodeBlockContent>{payload.detail}</CodeBlockContent>
         </CodeBlock>
       )}

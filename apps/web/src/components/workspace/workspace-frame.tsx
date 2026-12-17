@@ -324,7 +324,7 @@ function WorkspaceAppButton({
       }
       side="right"
     >
-      <Button variant="rail" size="icon-lg" asChild>
+      <Button variant="rail" size="icon" asChild>
         <Link
           to={to}
           activeOptions={{ includeSearch: false }}
@@ -367,7 +367,7 @@ function WorkspaceSearchButton() {
     >
       <Button
         variant="rail"
-        size="icon-lg"
+        size="icon"
         aria-label="Search"
         aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
         onClick={() => search.openSearch("all")}

@@ -40,9 +40,7 @@ function ContextMenuRadioGroup({
 
 function ContextMenuContent({
   ...props
-}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Content>, "className" | "style"> & {
-  side?: "top" | "right" | "bottom" | "left";
-}) {
+}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Content>, "className" | "style">) {
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
@@ -58,21 +56,18 @@ function ContextMenuContent({
 }
 
 function ContextMenuItem({
-  inset,
   variant = "default",
   ...props
 }: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Item>, "className" | "style"> & {
-  inset?: boolean;
   variant?: "default" | "destructive";
 }) {
   return (
     <ContextMenuPrimitive.Item
       data-slot="context-menu-item"
-      data-inset={inset}
       data-variant={variant}
       {...props}
       className={cn(
-        "group/context-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:*:[svg]:text-accent-foreground data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/context-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 focus:*:[svg]:text-accent-foreground data-[variant=destructive]:*:[svg]:text-destructive",
       )}
       style={undefined}
     />
@@ -80,19 +75,15 @@ function ContextMenuItem({
 }
 
 function ContextMenuSubTrigger({
-  inset,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>, "className" | "style"> & {
-  inset?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.SubTrigger>, "className" | "style">) {
   return (
     <ContextMenuPrimitive.SubTrigger
       data-slot="context-menu-sub-trigger"
-      data-inset={inset}
       {...props}
       className={cn(
-        "flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
       )}
       style={undefined}
     >
@@ -119,18 +110,14 @@ function ContextMenuSubContent({
 
 function ContextMenuRadioItem({
   children,
-  inset,
   ...props
-}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.RadioItem>, "className" | "style"> & {
-  inset?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.RadioItem>, "className" | "style">) {
   return (
     <ContextMenuPrimitive.RadioItem
       data-slot="context-menu-radio-item"
-      data-inset={inset}
       {...props}
       className={cn(
-        "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-inset:pl-7 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
       )}
       style={undefined}
     >
@@ -145,17 +132,13 @@ function ContextMenuRadioItem({
 }
 
 function ContextMenuLabel({
-  inset,
   ...props
-}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Label>, "className" | "style"> & {
-  inset?: boolean;
-}) {
+}: Omit<React.ComponentProps<typeof ContextMenuPrimitive.Label>, "className" | "style">) {
   return (
     <ContextMenuPrimitive.Label
       data-slot="context-menu-label"
-      data-inset={inset}
       {...props}
-      className={cn("px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7")}
+      className={cn("px-1.5 py-1 text-xs font-medium text-muted-foreground")}
       style={undefined}
     />
   );

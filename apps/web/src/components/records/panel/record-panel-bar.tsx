@@ -152,7 +152,7 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
           </PopoverTrigger>
         </ActionTooltip>
       </div>
-      <PopoverContent align="end" width="compact">
+      <PopoverContent align="end">
         <div className="grid gap-4">
           <FieldSet>
             <FieldLegend>Show on every {panelNouns[type]}</FieldLegend>

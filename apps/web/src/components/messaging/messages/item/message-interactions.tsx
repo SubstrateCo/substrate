@@ -79,7 +79,7 @@ function QuickReactions({
       })}
       <EmojiPicker
         label="React to message"
-        size={touch ? "icon-lg" : "icon"}
+        size="icon"
         onSelect={onReact}
         disabled={pending}
       />

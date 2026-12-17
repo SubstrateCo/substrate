@@ -5,7 +5,7 @@ import { cn } from "cn";
 import { Avatar as AvatarPrimitive } from "radix-ui";
 
 const avatarVariants = cva(
-  "group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=fill]:size-full data-[size=lg]:size-10 data-[size=sm]:size-6 data-[size=stage]:size-12 data-[size=xs]:size-5 data-[size=stage]:@3xs:size-16 data-[size=stage]:@xs:size-20 data-[size=stage]:@md:size-28 data-[size=stage]:@2xl:size-36 dark:after:mix-blend-lighten",
+  "group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=fill]:size-full data-[size=sm]:size-6 data-[size=stage]:size-12 data-[size=xs]:size-5 data-[size=stage]:@3xs:size-16 data-[size=stage]:@xs:size-20 data-[size=stage]:@md:size-28 data-[size=stage]:@2xl:size-36 dark:after:mix-blend-lighten",
   {
     variants: {
       variant: {
@@ -25,7 +25,7 @@ function Avatar({
   ...props
 }: Omit<React.ComponentProps<typeof AvatarPrimitive.Root>, "className" | "style"> & {
   /** `stage` grows with the nearest `@container`, for a video tile with no camera. */
-  size?: "default" | "xs" | "sm" | "lg" | "stage" | "fill";
+  size?: "default" | "xs" | "sm" | "stage" | "fill";
 } & VariantProps<typeof avatarVariants>) {
   return (
     <AvatarPrimitive.Root

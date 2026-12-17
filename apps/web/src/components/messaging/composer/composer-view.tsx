@@ -328,6 +328,7 @@ export function Composer({
               {pickerOpen && (
                 <PopoverContent
                   variant="reference"
+                  width="wide"
                   aria-label="Workspace references"
                   side="top"
                   align="start"

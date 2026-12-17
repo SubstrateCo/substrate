@@ -61,7 +61,7 @@ export function OrganizationSwitcher({
     <DropdownMenuTrigger asChild>
       <Button
         variant={mobile ? "ghost" : "rail"}
-        size={mobile ? "selection" : "icon-lg"}
+        size={mobile ? "selection" : "icon"}
         aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}
         disabled={pending}
         aria-busy={pending}
