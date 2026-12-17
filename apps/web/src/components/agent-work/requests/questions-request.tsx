@@ -170,15 +170,16 @@ export function QuestionsRequest({
           {options}
         </div>
       ) : (
-        <RadioGroup
-          className="min-w-0 grid-cols-1"
-          aria-labelledby={`${id}-question`}
-          value={draft?.selected[0] ?? ""}
-          disabled={pending}
-          onValueChange={choose}
-        >
-          {options}
-        </RadioGroup>
+        <div className="min-w-0">
+          <RadioGroup
+            aria-labelledby={`${id}-question`}
+            value={draft?.selected[0] ?? ""}
+            disabled={pending}
+            onValueChange={choose}
+          >
+            <div className="grid min-w-0 grid-cols-1 gap-2">{options}</div>
+          </RadioGroup>
+        </div>
       )}
       {question.allowCustom && (
         <Input

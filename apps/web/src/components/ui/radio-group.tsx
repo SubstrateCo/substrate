@@ -1,17 +1,15 @@
 import * as React from "react";
 
-import { cn } from "cn";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
 
-function RadioGroup({
-  className,
-  ...props
-}: Omit<React.ComponentProps<typeof RadioGroupPrimitive.Root>, "style">) {
+function RadioGroup(
+  props: Omit<React.ComponentProps<typeof RadioGroupPrimitive.Root>, "className" | "style">,
+) {
   return (
     <RadioGroupPrimitive.Root
       data-slot="radio-group"
-      className={cn("grid w-full gap-2", className)}
       {...props}
+      className="grid w-full gap-2"
       style={undefined}
     />
   );
