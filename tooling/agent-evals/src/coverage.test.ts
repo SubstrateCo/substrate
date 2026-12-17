@@ -9,6 +9,9 @@ import { expect, test } from "bun:test";
 
 // Intended opportunities, not a claim that every model uses every tool.
 const coverage = {
+  "create-and-revise-specialist": "create_agent update_agent",
+  "bounded-peer-handoff": "list_agents",
+  "request-private-project-access": "request_access",
   "my-finished-work": "list_my_work",
   "check-back-later": "wake_me",
   "cancel-check-back": "list_wakes cancel_wake",
