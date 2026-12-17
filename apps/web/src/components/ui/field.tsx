@@ -4,7 +4,7 @@ import { Label } from "@/components/ui/label";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
+function FieldSet({ className, ...props }: Omit<React.ComponentProps<"fieldset">, "style">) {
   return (
     <fieldset
       data-slot="field-set"
@@ -13,6 +13,7 @@ function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
@@ -45,7 +46,7 @@ function Field({
   className,
   orientation = "vertical",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+}: Omit<React.ComponentProps<"div">, "style"> & VariantProps<typeof fieldVariants>) {
   return (
     <div
       role="group"
@@ -53,16 +54,18 @@ function Field({
       data-orientation={orientation}
       className={cn(fieldVariants({ orientation }), className)}
       {...props}
+      style={undefined}
     />
   );
 }
 
-function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
+function FieldContent({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
     <div
       data-slot="field-content"
       className={cn("group/field-content flex flex-1 flex-col gap-0.5 leading-snug", className)}
       {...props}
+      style={undefined}
     />
   );
 }
@@ -71,7 +74,7 @@ function FieldLabel(props: Omit<React.ComponentProps<typeof Label>, "variant">) 
   return <Label {...props} data-slot="field-label" variant="field" />;
 }
 
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
+function FieldDescription({ className, ...props }: Omit<React.ComponentProps<"p">, "style">) {
   return (
     <p
       data-slot="field-description"
@@ -82,6 +85,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }

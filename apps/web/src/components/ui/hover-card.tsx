@@ -25,7 +25,7 @@ function HoverCardContent({
   align = "center",
   sideOffset = 4,
   ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof HoverCardPrimitive.Content>, "style">) {
   return (
     <HoverCardPrimitive.Portal data-slot="hover-card-portal">
       <HoverCardPrimitive.Content
@@ -37,6 +37,7 @@ function HoverCardContent({
           className,
         )}
         {...props}
+        style={undefined}
       />
     </HoverCardPrimitive.Portal>
   );

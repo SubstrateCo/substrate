@@ -23,8 +23,17 @@ function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 
-function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+function PopoverTrigger({
+  ...props
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Trigger>, "className" | "style">) {
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="popover-trigger"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function PopoverContent({
@@ -34,7 +43,8 @@ function PopoverContent({
   variant,
   forceMount,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & VariantProps<typeof popoverVariants>) {
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Content>, "style"> &
+  VariantProps<typeof popoverVariants>) {
   return (
     <PopoverPrimitive.Portal forceMount={forceMount}>
       <PopoverPrimitive.Content
@@ -44,13 +54,23 @@ function PopoverContent({
         sideOffset={sideOffset}
         className={cn(popoverVariants({ variant }), className)}
         {...props}
+        style={undefined}
       />
     </PopoverPrimitive.Portal>
   );
 }
 
-function PopoverAnchor({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
+function PopoverAnchor({
+  ...props
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Anchor>, "className" | "style">) {
+  return (
+    <PopoverPrimitive.Anchor
+      data-slot="popover-anchor"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };

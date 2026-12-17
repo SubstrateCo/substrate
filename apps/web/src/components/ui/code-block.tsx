@@ -23,7 +23,7 @@ function CodeBlock({
   variant = "default",
   size = "default",
   ...props
-}: React.ComponentProps<"div"> &
+}: Omit<React.ComponentProps<"div">, "style"> &
   VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" }) {
   return (
     <div
@@ -32,6 +32,7 @@ function CodeBlock({
       data-size={size}
       className={cn(codeBlockVariants({ variant }), className)}
       {...props}
+      style={undefined}
     />
   );
 }
@@ -41,7 +42,7 @@ function CodeBlockContent({
   children,
   wrap = false,
   ...props
-}: React.ComponentProps<"pre"> & {
+}: Omit<React.ComponentProps<"pre">, "style"> & {
   wrap?: boolean;
 }) {
   return (
@@ -55,6 +56,7 @@ function CodeBlockContent({
         className,
       )}
       {...props}
+      style={undefined}
     >
       <code
         data-slot="code-block-code"

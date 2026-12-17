@@ -30,7 +30,8 @@ function Item({
   size = "default",
   asChild = false,
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemVariants> & { asChild?: boolean }) {
+}: Omit<React.ComponentProps<"div">, "style"> &
+  VariantProps<typeof itemVariants> & { asChild?: boolean }) {
   const Comp = asChild ? Slot.Root : "div";
   return (
     <Comp
@@ -39,6 +40,7 @@ function Item({
       data-size={size}
       className={cn(itemVariants({ variant, size, className }))}
       {...props}
+      style={undefined}
     />
   );
 }
@@ -62,18 +64,19 @@ function ItemMedia({
   className,
   variant = "default",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemMediaVariants>) {
+}: Omit<React.ComponentProps<"div">, "style"> & VariantProps<typeof itemMediaVariants>) {
   return (
     <div
       data-slot="item-media"
       data-variant={variant}
       className={cn(itemMediaVariants({ variant, className }))}
       {...props}
+      style={undefined}
     />
   );
 }
 
-function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
+function ItemContent({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
     <div
       data-slot="item-content"
@@ -82,6 +85,7 @@ function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
@@ -108,18 +112,24 @@ function ItemDescription(props: Omit<React.ComponentProps<"p">, "className" | "s
   );
 }
 
-function ItemActions({ className, ...props }: React.ComponentProps<"div">) {
+function ItemActions({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
-    <div data-slot="item-actions" className={cn("flex items-center gap-2", className)} {...props} />
+    <div
+      data-slot="item-actions"
+      className={cn("flex items-center gap-2", className)}
+      {...props}
+      style={undefined}
+    />
   );
 }
 
-function ItemFooter({ className, ...props }: React.ComponentProps<"div">) {
+function ItemFooter({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
     <div
       data-slot="item-footer"
       className={cn("flex basis-full items-center justify-between gap-2", className)}
       {...props}
+      style={undefined}
     />
   );
 }

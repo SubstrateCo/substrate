@@ -39,7 +39,7 @@ function TooltipContent({
   collisionPadding = 8,
   children,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof TooltipPrimitive.Content>, "style">) {
   return (
     <TooltipPrimitive.Portal>
       <TooltipPrimitive.Content
@@ -52,6 +52,7 @@ function TooltipContent({
           className,
         )}
         {...props}
+        style={undefined}
       >
         {children}
         <TooltipPrimitive.Arrow className="z-50 -mt-0.5 size-2.5 -translate-y-1/2 rotate-45 rounded-xs bg-foreground fill-foreground" />

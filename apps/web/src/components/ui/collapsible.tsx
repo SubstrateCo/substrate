@@ -1,20 +1,28 @@
 import { cn } from "cn";
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 
-function Collapsible({ ...props }: React.ComponentProps<typeof CollapsiblePrimitive.Root>) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />;
+function Collapsible({
+  ...props
+}: Omit<React.ComponentProps<typeof CollapsiblePrimitive.Root>, "style">) {
+  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} style={undefined} />;
 }
 
 function CollapsibleTrigger({
   ...props
-}: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>) {
-  return <CollapsiblePrimitive.CollapsibleTrigger data-slot="collapsible-trigger" {...props} />;
+}: Omit<React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>, "style">) {
+  return (
+    <CollapsiblePrimitive.CollapsibleTrigger
+      data-slot="collapsible-trigger"
+      {...props}
+      style={undefined}
+    />
+  );
 }
 
 function CollapsibleContent({
   className,
   ...props
-}: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>) {
+}: Omit<React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>, "style">) {
   return (
     <CollapsiblePrimitive.CollapsibleContent
       data-slot="collapsible-content"
@@ -23,6 +31,7 @@ function CollapsibleContent({
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }

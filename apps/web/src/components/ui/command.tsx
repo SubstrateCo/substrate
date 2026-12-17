@@ -4,7 +4,10 @@ import { Command as CommandPrimitive } from "cmdk";
 import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+function Command({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof CommandPrimitive>, "style">) {
   return (
     <CommandPrimitive
       data-slot="command"
@@ -13,15 +16,17 @@ function Command({ className, ...props }: React.ComponentProps<typeof CommandPri
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
 
 function CommandInput({
-  className,
   children,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input> & { children?: React.ReactNode }) {
+}: Omit<React.ComponentProps<typeof CommandPrimitive.Input>, "className" | "style"> & {
+  children?: React.ReactNode;
+}) {
   return (
     <div
       data-slot="command-input-wrapper"
@@ -30,18 +35,21 @@ function CommandInput({
       <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       <CommandPrimitive.Input
         data-slot="command-input"
+        {...props}
         className={cn(
           "h-full w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 md:text-sm",
-          className,
         )}
-        {...props}
+        style={undefined}
       />
       {children}
     </div>
   );
 }
 
-function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
+function CommandList({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof CommandPrimitive.List>, "style">) {
   return (
     <CommandPrimitive.List
       data-slot="command-list"
@@ -50,35 +58,35 @@ function CommandList({ className, ...props }: React.ComponentProps<typeof Comman
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
 
 function CommandEmpty({
-  className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) {
+}: Omit<React.ComponentProps<typeof CommandPrimitive.Empty>, "className" | "style">) {
   return (
     <CommandPrimitive.Empty
       data-slot="command-empty"
-      className={cn("px-2 py-8 text-center text-sm wrap-anywhere text-muted-foreground", className)}
       {...props}
+      className={cn("px-2 py-8 text-center text-sm wrap-anywhere text-muted-foreground")}
+      style={undefined}
     />
   );
 }
 
 function CommandGroup({
-  className,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group>) {
+}: Omit<React.ComponentProps<typeof CommandPrimitive.Group>, "className" | "style">) {
   return (
     <CommandPrimitive.Group
       data-slot="command-group"
+      {...props}
       className={cn(
         "overflow-hidden p-1 text-foreground **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-2 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:text-muted-foreground",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }
@@ -87,7 +95,9 @@ function CommandItem({
   className,
   size = "default",
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Item> & { size?: "default" | "touch" }) {
+}: Omit<React.ComponentProps<typeof CommandPrimitive.Item>, "style"> & {
+  size?: "default" | "touch";
+}) {
   return (
     <CommandPrimitive.Item
       data-slot="command-item"
@@ -97,6 +107,7 @@ function CommandItem({
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }

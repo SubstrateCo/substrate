@@ -22,7 +22,8 @@ function TextLink({
   className,
   variant,
   ...props
-}: Omit<React.ComponentProps<"a">, "target" | "rel"> & VariantProps<typeof textLinkVariants>) {
+}: Omit<React.ComponentProps<"a">, "target" | "rel" | "style"> &
+  VariantProps<typeof textLinkVariants>) {
   return (
     <a
       data-slot="text-link"
@@ -30,6 +31,7 @@ function TextLink({
       rel="noopener noreferrer"
       className={cn(textLinkVariants({ variant }), className)}
       {...props}
+      style={undefined}
     />
   );
 }

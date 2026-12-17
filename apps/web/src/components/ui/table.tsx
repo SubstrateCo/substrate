@@ -36,7 +36,7 @@ function Table({
   className,
   layout = "default",
   ...props
-}: React.ComponentProps<"table"> & {
+}: Omit<React.ComponentProps<"table">, "style"> & {
   layout?: "default" | "ledger";
 }) {
   return (
@@ -63,6 +63,7 @@ function Table({
           ],
         )}
         {...props}
+        style={undefined}
       />
     </div>
   );

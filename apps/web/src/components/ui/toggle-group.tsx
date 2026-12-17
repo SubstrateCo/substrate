@@ -19,6 +19,9 @@ const toggleVariants = cva(
 
 type ToggleGroupStyle = Required<VariantProps<typeof toggleVariants>>;
 
+type ToggleGroupProps<T = React.ComponentProps<typeof ToggleGroupPrimitive.Root>> =
+  T extends unknown ? Omit<T, "style"> : never;
+
 const ToggleGroupContext = React.createContext<Partial<ToggleGroupStyle>>({});
 
 function ToggleGroup({
@@ -26,7 +29,7 @@ function ToggleGroup({
   variant,
   children,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & ToggleGroupStyle) {
+}: ToggleGroupProps & ToggleGroupStyle) {
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
@@ -38,6 +41,7 @@ function ToggleGroup({
         className,
       )}
       {...props}
+      style={undefined}
     >
       <ToggleGroupContext.Provider value={{ variant }}>{children}</ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
@@ -55,10 +59,7 @@ function ToggleGroupItem({
       {...props}
       data-slot="toggle-group-item"
       data-variant={variant}
-      className={cn(
-        "shrink-0 focus:z-10 focus-visible:z-10",
-        toggleVariants({ variant }),
-      )}
+      className={cn("shrink-0 focus:z-10 focus-visible:z-10", toggleVariants({ variant }))}
       style={undefined}
     >
       {children}

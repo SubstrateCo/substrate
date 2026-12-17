@@ -15,7 +15,10 @@ function SheetPortal({ ...props }: React.ComponentProps<typeof Dialog.Portal>) {
   return <Dialog.Portal data-slot="sheet-portal" {...props} />;
 }
 
-function SheetOverlay({ className, ...props }: React.ComponentProps<typeof Dialog.Overlay>) {
+function SheetOverlay({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof Dialog.Overlay>, "style">) {
   return (
     <Dialog.Overlay
       data-slot="sheet-overlay"
@@ -24,6 +27,7 @@ function SheetOverlay({ className, ...props }: React.ComponentProps<typeof Dialo
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
@@ -36,7 +40,7 @@ function SheetContent({
   container,
   onEscapeKeyDown,
   ...props
-}: React.ComponentProps<typeof Dialog.Content> & {
+}: Omit<React.ComponentProps<typeof Dialog.Content>, "style"> & {
   side?: "right" | "bottom";
   showCloseButton?: boolean;
   container?: React.ComponentProps<typeof Dialog.Portal>["container"];
@@ -58,6 +62,7 @@ function SheetContent({
           className,
         )}
         {...props}
+        style={undefined}
       >
         <OverlayAccessory draggable={side === "bottom" && showCloseButton} />
         <ComboboxPortalContainer value={popupContainer}>{children}</ComboboxPortalContainer>

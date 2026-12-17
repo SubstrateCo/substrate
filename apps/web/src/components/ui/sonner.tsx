@@ -11,10 +11,9 @@ import {
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const Toaster = ({ ...props }: Omit<ToasterProps, "className" | "style">) => {
   return createPortal(
     <Sonner
-      className="toaster group"
       mobileOffset={{
         top: "max(1rem, env(safe-area-inset-top))",
         right: "max(1rem, env(safe-area-inset-right))",
@@ -28,16 +27,6 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: <OctagonXIcon className="size-4 text-destructive" />,
         loading: <Loader2Icon className="size-4 animate-spin" />,
       }}
-      // SAFETY: These CSS custom properties contain valid CSS strings consumed by Sonner.
-      style={
-        {
-          fontFamily: "var(--font-sans)",
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
       toastOptions={{
         unstyled: true,
         classNames: {
@@ -62,6 +51,17 @@ const Toaster = ({ ...props }: ToasterProps) => {
         },
       }}
       {...props}
+      className="toaster group"
+      // SAFETY: These CSS custom properties contain valid CSS strings consumed by Sonner.
+      style={
+        {
+          fontFamily: "var(--font-sans)",
+          "--normal-bg": "var(--popover)",
+          "--normal-text": "var(--popover-foreground)",
+          "--normal-border": "var(--border)",
+          "--border-radius": "var(--radius)",
+        } as React.CSSProperties
+      }
     />,
     document.body,
   );

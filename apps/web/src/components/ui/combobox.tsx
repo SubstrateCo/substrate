@@ -21,12 +21,16 @@ type ComboboxOption = { value: string; label: string };
 
 const Combobox = ComboboxPrimitive.Root;
 
-function ComboboxTrigger({ className, children, ...props }: ComboboxPrimitive.Trigger.Props) {
+function ComboboxTrigger({
+  children,
+  ...props
+}: Omit<ComboboxPrimitive.Trigger.Props, "className" | "style">) {
   return (
     <ComboboxPrimitive.Trigger
       data-slot="combobox-trigger"
-      className={cn("[&_svg:not([class*='size-'])]:size-4", className)}
       {...props}
+      className={cn("[&_svg:not([class*='size-'])]:size-4")}
+      style={undefined}
     >
       {children}
       <ChevronDownIcon className="pointer-events-none size-4 text-muted-foreground group-data-[variant=property]/button:opacity-0 group-data-[variant=property]/button:group-hover/button:opacity-100 group-data-[variant=property]/button:group-focus-visible/button:opacity-100" />
@@ -34,18 +38,18 @@ function ComboboxTrigger({ className, children, ...props }: ComboboxPrimitive.Tr
   );
 }
 
-function ComboboxSearch({ className, ...props }: ComboboxPrimitive.Input.Props) {
+function ComboboxSearch({ ...props }: Omit<ComboboxPrimitive.Input.Props, "className" | "style">) {
   return (
-    <InputGroup className={cn("w-auto", className)}>
+    <InputGroup className={cn("w-auto")}>
       <InputGroupAddon>
         <SearchIcon aria-hidden="true" />
       </InputGroupAddon>
-      <ComboboxPrimitive.Input render={<InputGroupInput />} {...props} />
+      <ComboboxPrimitive.Input render={<InputGroupInput />} {...props} style={undefined} />
     </InputGroup>
   );
 }
 
-function ComboboxContent({ className, ...props }: ComboboxPrimitive.Popup.Props) {
+function ComboboxContent({ ...props }: Omit<ComboboxPrimitive.Popup.Props, "className" | "style">) {
   const container = React.useContext(ComboboxPortalContainer);
   return (
     <ComboboxPrimitive.Portal container={container ?? undefined}>
@@ -59,40 +63,43 @@ function ComboboxContent({ className, ...props }: ComboboxPrimitive.Popup.Props)
         <ComboboxPrimitive.Popup
           data-slot="combobox-content"
           data-chips={false}
+          {...props}
           className={cn(
             // oxlint-disable-next-line shadcn/no-arbitrary-values -- Clamp the token minimum to Base UI's runtime collision width.
             "group/combobox-content relative flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[min(--spacing(72),var(--available-width))] origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:shrink-0 *:data-[slot=input-group]:bg-background *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
-            className,
           )}
-          {...props}
+          style={undefined}
         />
       </ComboboxPrimitive.Positioner>
     </ComboboxPrimitive.Portal>
   );
 }
 
-function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
+function ComboboxList({ ...props }: Omit<ComboboxPrimitive.List.Props, "className" | "style">) {
   return (
     <ComboboxPrimitive.List
       data-slot="combobox-list"
+      {...props}
       className={cn(
         "no-scrollbar max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain p-1 data-empty:p-0",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }
 
-function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.Props) {
+function ComboboxItem({
+  children,
+  ...props
+}: Omit<ComboboxPrimitive.Item.Props, "className" | "style">) {
   return (
     <ComboboxPrimitive.Item
       data-slot="combobox-item"
+      {...props}
       className={cn(
         "relative flex w-full min-w-0 cursor-default items-center gap-2 rounded-lg py-1.5 pr-8 pl-2 text-sm wrap-anywhere outline-hidden select-none data-highlighted:bg-row-highlight data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
       )}
-      {...props}
+      style={undefined}
     >
       {children}
       <ComboboxPrimitive.ItemIndicator
@@ -106,18 +113,26 @@ function ComboboxItem({ className, children, ...props }: ComboboxPrimitive.Item.
   );
 }
 
-function ComboboxGroup({ className, ...props }: ComboboxPrimitive.Group.Props) {
+function ComboboxGroup({ ...props }: Omit<ComboboxPrimitive.Group.Props, "className" | "style">) {
   return (
-    <ComboboxPrimitive.Group data-slot="combobox-group" className={cn(className)} {...props} />
+    <ComboboxPrimitive.Group
+      data-slot="combobox-group"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
   );
 }
 
-function ComboboxLabel({ className, ...props }: ComboboxPrimitive.GroupLabel.Props) {
+function ComboboxLabel({
+  ...props
+}: Omit<ComboboxPrimitive.GroupLabel.Props, "className" | "style">) {
   return (
     <ComboboxPrimitive.GroupLabel
       data-slot="combobox-label"
-      className={cn("px-2 py-2 text-xs font-medium text-muted-foreground", className)}
       {...props}
+      className={cn("px-2 py-2 text-xs font-medium text-muted-foreground")}
+      style={undefined}
     />
   );
 }
@@ -126,28 +141,28 @@ function ComboboxCollection({ ...props }: ComboboxPrimitive.Collection.Props) {
   return <ComboboxPrimitive.Collection data-slot="combobox-collection" {...props} />;
 }
 
-function ComboboxEmpty({ className, ...props }: ComboboxPrimitive.Empty.Props) {
+function ComboboxEmpty({ ...props }: Omit<ComboboxPrimitive.Empty.Props, "className" | "style">) {
   return (
     <ComboboxPrimitive.Empty
       data-slot="combobox-empty"
+      {...props}
       className={cn(
         "hidden min-h-0 w-full justify-center overflow-y-auto px-2 py-6 text-center text-sm wrap-anywhere text-muted-foreground group-data-empty/combobox-content:flex",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }
 
-function ComboboxStatus({ className, ...props }: ComboboxPrimitive.Status.Props) {
+function ComboboxStatus({ ...props }: Omit<ComboboxPrimitive.Status.Props, "className" | "style">) {
   return (
     <ComboboxPrimitive.Status
       data-slot="combobox-status"
+      {...props}
       className={cn(
         "flex min-w-0 shrink-0 items-center gap-2 px-3 py-1.5 text-xs wrap-anywhere text-muted-foreground empty:hidden",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }

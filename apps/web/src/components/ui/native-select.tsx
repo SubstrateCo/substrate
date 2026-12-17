@@ -7,7 +7,7 @@ function NativeSelect({
   className,
   touchTarget,
   ...props
-}: Omit<React.ComponentProps<"select">, "size"> & { touchTarget?: "medium" }) {
+}: Omit<React.ComponentProps<"select">, "size" | "style"> & { touchTarget?: "medium" }) {
   return (
     <div
       className={cn(
@@ -25,6 +25,7 @@ function NativeSelect({
           touchTarget === "medium" && "max-md:min-h-11",
         )}
         {...props}
+        style={undefined}
       />
       <ChevronDownIcon
         className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-muted-foreground select-none"

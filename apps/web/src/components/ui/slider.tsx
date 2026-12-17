@@ -10,7 +10,7 @@ function Slider({
   min = 0,
   max = 100,
   ...props
-}: React.ComponentProps<typeof SliderPrimitive.Root>) {
+}: Omit<React.ComponentProps<typeof SliderPrimitive.Root>, "style">) {
   const _values = React.useMemo(() => {
     if (Array.isArray(value)) return value;
     if (Array.isArray(defaultValue)) return defaultValue;
@@ -29,6 +29,7 @@ function Slider({
         className,
       )}
       {...props}
+      style={undefined}
     >
       <SliderPrimitive.Track
         data-slot="slider-track"

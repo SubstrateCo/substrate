@@ -43,17 +43,16 @@ function DialogClose(
 }
 
 function DialogOverlay({
-  className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Overlay>, "className" | "style">) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
+      {...props}
       className={cn(
         "fixed inset-0 isolate z-50 bg-overlay duration-200 ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }
@@ -86,7 +85,7 @@ function DialogContent({
   onCloseAutoFocus,
   onEscapeKeyDown,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> &
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "style"> &
   VariantProps<typeof dialogContentVariants> & {
     showCloseButton?: boolean;
   }) {
@@ -122,6 +121,7 @@ function DialogContent({
           }
         }}
         {...props}
+        style={undefined}
       >
         <OverlayAccessory draggable={showCloseButton} />
         <ComboboxPortalContainer value={container}>{children}</ComboboxPortalContainer>
@@ -154,7 +154,7 @@ function DialogHeader(props: Omit<React.ComponentProps<"div">, "className" | "st
   );
 }
 
-function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+function DialogBody({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
     <div
       data-slot="dialog-body"
@@ -163,11 +163,12 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
 
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
+function DialogFooter({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
     <div
       data-slot="dialog-footer"
@@ -176,6 +177,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }

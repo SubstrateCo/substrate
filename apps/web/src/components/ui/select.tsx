@@ -9,8 +9,10 @@ function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>)
   return <SelectPrimitive.Root data-slot="select" {...props} />;
 }
 
-function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  return <SelectPrimitive.Value data-slot="select-value" {...props} />;
+function SelectValue({
+  ...props
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Value>, "style">) {
+  return <SelectPrimitive.Value data-slot="select-value" {...props} style={undefined} />;
 }
 
 const selectTriggerVariants = cva(
@@ -37,7 +39,7 @@ function SelectTrigger({
   variant = "default",
   children,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Trigger> &
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Trigger>, "style"> &
   VariantProps<typeof selectTriggerVariants>) {
   return (
     <SelectPrimitive.Trigger
@@ -46,6 +48,7 @@ function SelectTrigger({
       data-variant={variant}
       className={cn(selectTriggerVariants({ size, variant }), className)}
       {...props}
+      style={undefined}
     >
       {children}
       <SelectPrimitive.Icon asChild>
@@ -61,7 +64,7 @@ function SelectContent({
   position = "item-aligned",
   align = "center",
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Content>, "style">) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
@@ -76,6 +79,7 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
+        style={undefined}
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport
@@ -94,7 +98,7 @@ function SelectItem({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item>) {
+}: Omit<React.ComponentProps<typeof SelectPrimitive.Item>, "style">) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -103,6 +107,7 @@ function SelectItem({
         className,
       )}
       {...props}
+      style={undefined}
     >
       <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
@@ -115,17 +120,16 @@ function SelectItem({
 }
 
 function SelectScrollUpButton({
-  className,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
+}: Omit<React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>, "className" | "style">) {
   return (
     <SelectPrimitive.ScrollUpButton
       data-slot="select-scroll-up-button"
+      {...props}
       className={cn(
         "z-10 flex cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-        className,
       )}
-      {...props}
+      style={undefined}
     >
       <ChevronUpIcon />
     </SelectPrimitive.ScrollUpButton>
@@ -133,17 +137,16 @@ function SelectScrollUpButton({
 }
 
 function SelectScrollDownButton({
-  className,
   ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
+}: Omit<React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>, "className" | "style">) {
   return (
     <SelectPrimitive.ScrollDownButton
       data-slot="select-scroll-down-button"
+      {...props}
       className={cn(
         "z-10 flex cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-        className,
       )}
-      {...props}
+      style={undefined}
     >
       <ChevronDownIcon />
     </SelectPrimitive.ScrollDownButton>

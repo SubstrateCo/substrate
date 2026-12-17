@@ -24,7 +24,7 @@ function Heading({
   variant = "title",
   className,
   ...props
-}: React.ComponentProps<"h2"> &
+}: Omit<React.ComponentProps<"h2">, "style"> &
   VariantProps<typeof headingVariants> & { level: 1 | 2 | 3 | 4 | 5 | 6 }) {
   const Tag = `h${level}` as const;
   return (
@@ -33,6 +33,7 @@ function Heading({
       data-variant={variant}
       className={cn(headingVariants({ variant }), className)}
       {...props}
+      style={undefined}
     />
   );
 }

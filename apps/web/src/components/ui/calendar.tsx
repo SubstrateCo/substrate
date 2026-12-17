@@ -11,6 +11,10 @@ const rtlNavigationClasses = [
   String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
 ];
 
+type CalendarProps<T = React.ComponentProps<typeof DayPicker>> = T extends unknown
+  ? Omit<T, "style">
+  : never;
+
 function Calendar({
   className,
   classNames,
@@ -20,7 +24,7 @@ function Calendar({
   formatters,
   components,
   ...props
-}: React.ComponentProps<typeof DayPicker>) {
+}: CalendarProps) {
   const defaultClassNames = getDefaultClassNames();
 
   return (
@@ -134,6 +138,7 @@ function Calendar({
         ...components,
       }}
       {...props}
+      style={undefined}
     />
   );
 }

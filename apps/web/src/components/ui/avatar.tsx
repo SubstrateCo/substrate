@@ -24,7 +24,7 @@ function Avatar({
   size = "default",
   variant = "default",
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root> & {
+}: Omit<React.ComponentProps<typeof AvatarPrimitive.Root>, "style"> & {
   /** `stage` grows with the nearest `@container`, for a video tile with no camera. */
   size?: "default" | "xs" | "sm" | "lg" | "stage";
 } & VariantProps<typeof avatarVariants>) {
@@ -35,16 +35,21 @@ function Avatar({
       data-variant={variant}
       className={cn(avatarVariants({ variant, className }))}
       {...props}
+      style={undefined}
     />
   );
 }
 
-function AvatarImage({ className, ...props }: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+function AvatarImage({
+  className,
+  ...props
+}: Omit<React.ComponentProps<typeof AvatarPrimitive.Image>, "style">) {
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
       className={cn("aspect-square size-full rounded-full object-cover", className)}
       {...props}
+      style={undefined}
     />
   );
 }

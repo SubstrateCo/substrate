@@ -21,7 +21,7 @@ function InputGroup({
   className,
   variant = "default",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof inputGroupVariants>) {
+}: Omit<React.ComponentProps<"div">, "style"> & VariantProps<typeof inputGroupVariants>) {
   return (
     <div
       data-slot="input-group"
@@ -29,6 +29,7 @@ function InputGroup({
       role="group"
       className={cn(inputGroupVariants({ variant }), className)}
       {...props}
+      style={undefined}
     />
   );
 }

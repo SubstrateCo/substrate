@@ -11,8 +11,15 @@ function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrim
 
 function DropdownMenuTrigger({
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>) {
-  return <DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />;
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Trigger>, "className" | "style">) {
+  return (
+    <DropdownMenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function DropdownMenuContent({
@@ -20,7 +27,7 @@ function DropdownMenuContent({
   align = "start",
   sideOffset = 4,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Content>, "style">) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
@@ -32,6 +39,7 @@ function DropdownMenuContent({
           className,
         )}
         {...props}
+        style={undefined}
       />
     </DropdownMenuPrimitive.Portal>
   );
@@ -54,40 +62,46 @@ const dropdownMenuItemVariants = cva(
 );
 
 function DropdownMenuItem({
-  className,
   variant = "default",
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Item> &
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Item>, "className" | "style"> &
   VariantProps<typeof dropdownMenuItemVariants>) {
   return (
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
       data-variant={variant}
-      className={cn(dropdownMenuItemVariants({ variant }), className)}
       {...props}
+      className={cn(dropdownMenuItemVariants({ variant }))}
+      style={undefined}
     />
   );
 }
 
 function DropdownMenuRadioGroup({
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>) {
-  return <DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.RadioGroup>, "className" | "style">) {
+  return (
+    <DropdownMenuPrimitive.RadioGroup
+      data-slot="dropdown-menu-radio-group"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function DropdownMenuRadioItem({
-  className,
   children,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem>, "className" | "style">) {
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
+      {...props}
       className={cn(
         "relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground max-md:pointer-coarse:min-h-11 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
       )}
-      {...props}
+      style={undefined}
     >
       <span
         className="pointer-events-none absolute right-2 flex items-center justify-center"
@@ -103,27 +117,27 @@ function DropdownMenuRadioItem({
 }
 
 function DropdownMenuLabel({
-  className,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Label>) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Label>, "className" | "style">) {
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
-      className={cn("px-1.5 py-1 text-xs font-medium text-muted-foreground", className)}
       {...props}
+      className={cn("px-1.5 py-1 text-xs font-medium text-muted-foreground")}
+      style={undefined}
     />
   );
 }
 
 function DropdownMenuSeparator({
-  className,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Separator>) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Separator>, "className" | "style">) {
   return (
     <DropdownMenuPrimitive.Separator
       data-slot="dropdown-menu-separator"
-      className={cn("-mx-1 my-1 h-px bg-border", className)}
       {...props}
+      className={cn("-mx-1 my-1 h-px bg-border")}
+      style={undefined}
     />
   );
 }
@@ -133,18 +147,17 @@ function DropdownMenuSub({ ...props }: React.ComponentProps<typeof DropdownMenuP
 }
 
 function DropdownMenuSubTrigger({
-  className,
   children,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>, "className" | "style">) {
   return (
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
+      {...props}
       className={cn(
         "flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm whitespace-nowrap outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground max-md:pointer-coarse:min-h-11 data-open:bg-accent data-open:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
       )}
-      {...props}
+      style={undefined}
     >
       {children}
       <ChevronRightIcon className="ml-auto" />
@@ -153,18 +166,17 @@ function DropdownMenuSubTrigger({
 }
 
 function DropdownMenuSubContent({
-  className,
   ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>, "className" | "style">) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.SubContent
         data-slot="dropdown-menu-sub-content"
+        {...props}
         className={cn(
           "z-50 max-h-(--radix-dropdown-menu-content-available-height) w-max max-w-80 min-w-44 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
-          className,
         )}
-        {...props}
+        style={undefined}
       />
     </DropdownMenuPrimitive.Portal>
   );
