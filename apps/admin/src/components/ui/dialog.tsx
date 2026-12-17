@@ -1,7 +1,6 @@
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
-import { cn } from "cn";
 import { XIcon } from "lucide-react";
 import { Dialog as DialogPrimitive } from "radix-ui";
 
@@ -105,15 +104,12 @@ function DialogBody(props: Omit<React.ComponentProps<"div">, "className" | "styl
   );
 }
 
-function DialogFooter({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+function DialogFooter(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        "flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-inset px-5 py-3 max-sm:px-4 sm:flex-row sm:items-center sm:justify-end max-sm:[&_button]:h-auto max-sm:[&_button]:min-h-11 max-sm:[&_button]:whitespace-normal max-sm:[@media(max-height:500px)]:[&>div]:grid max-sm:[@media(max-height:500px)]:[&>div]:grid-cols-2",
-        className,
-      )}
       {...props}
+      className="flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-inset px-5 py-3 max-sm:px-4 sm:flex-row sm:items-center sm:justify-end max-sm:[&_button]:h-auto max-sm:[&_button]:min-h-11 max-sm:[&_button]:whitespace-normal max-sm:[@media(max-height:500px)]:[&>div]:grid max-sm:[@media(max-height:500px)]:[&>div]:grid-cols-2"
       style={undefined}
     />
   );
