@@ -29,7 +29,7 @@ test("connection invitation metadata is authenticated, email-bound, and cannot c
     headers: { origin },
     data: { organizationId: host.organizationId, email: partner.email },
   });
-  expect(sent.ok()).toBe(true);
+  expect(sent.status(), await sent.text()).toBe(200);
   const invitation: { id: string } = (await sent.json()).data;
   const params = { invitationId: invitation.id };
   await concurrently(
