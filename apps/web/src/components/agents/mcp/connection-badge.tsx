@@ -36,7 +36,8 @@ export function ConnectionBadge({
       {icon ? (
         <Image
           src={icon}
-          className="size-full object-contain"
+          layout="fill"
+          fit="contain"
           fallback={<Glyph className="size-4 text-muted-foreground" />}
         />
       ) : (

@@ -52,7 +52,7 @@ function SourceTile({
       onDoubleClick={onShare}
     >
       <span className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-inset transition-colors group-hover:border-foreground/30 group-aria-pressed:border-primary group-aria-pressed:ring-2 group-aria-pressed:ring-primary/40">
-        <Image src={source.thumbnail} alt="" className="size-full object-contain" />
+        <Image src={source.thumbnail} alt="" layout="fill" fit="contain" />
       </span>
       <span className="truncate px-0.5 text-center text-sm text-muted-foreground group-hover:text-foreground group-aria-pressed:text-foreground">
         {source.name}

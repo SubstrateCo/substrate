@@ -112,7 +112,8 @@ function FileTile({
           <Image
             src={fileImageUrl(organizationId, item.entityId)}
             alt=""
-            className="size-full object-cover"
+            layout="fill"
+            fit="cover"
             fallback={icon("size-8")}
           />
         ) : (

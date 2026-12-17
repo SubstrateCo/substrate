@@ -24,18 +24,14 @@ export function WorkspaceTile({
     <span
       aria-hidden="true"
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-lg border bg-surface text-xs text-foreground shadow-surface",
+        "flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-surface text-xs text-foreground shadow-surface",
         emphasisVariants({ reason: "initials" }),
       )}
     >
       {opening ? (
         <Spinner aria-hidden="true" role="presentation" />
       ) : (
-        <Image
-          src={logo}
-          className="size-full rounded-lg object-contain"
-          fallback={initials(name)}
-        />
+        <Image src={logo} layout="fill" fit="contain" fallback={initials(name)} />
       )}
     </span>
   );

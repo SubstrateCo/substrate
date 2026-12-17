@@ -217,12 +217,15 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 );
                 if (data.image)
                   return (
-                    <Image
-                      src={fileImageUrl(organizationId, record.entityId)}
-                      alt={record.name}
-                      className="max-h-64 w-full rounded-lg object-contain"
-                      fallback={unavailable}
-                    />
+                    <div className="max-h-64 overflow-hidden rounded-lg">
+                      <Image
+                        src={fileImageUrl(organizationId, record.entityId)}
+                        alt={record.name}
+                        layout="fluid"
+                        fit="contain"
+                        fallback={unavailable}
+                      />
+                    </div>
                   );
                 return unavailable;
               }}

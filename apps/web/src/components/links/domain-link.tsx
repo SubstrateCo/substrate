@@ -64,13 +64,9 @@ function LinkIcon({ link }: { link: RecognizedUrl }) {
   if (link.provider === "google") brand = googleProducts.get(link.site);
   else if (link.provider !== "web") brand = brands[link.provider];
   return brand ? (
-    <Image
-      {...brand}
-      alt=""
-      aria-hidden="true"
-      className="size-4 shrink-0 object-contain"
-      fallback={fallback}
-    />
+    <span className="inline-flex size-4 shrink-0">
+      <Image {...brand} alt="" aria-hidden="true" layout="fill" fit="contain" fallback={fallback} />
+    </span>
   ) : (
     fallback
   );
@@ -143,17 +139,20 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
         </ItemContent>
         {metadata?.image && (
           <ItemMedia>
-            <Image
-              src={metadata.image}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="h-16 w-24 rounded-md object-cover"
-              fallback={
-                <div className="flex h-16 w-24 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <LinkIcon link={link} />
-                </div>
-              }
-            />
+            <div className="h-16 w-24 overflow-hidden rounded-md">
+              <Image
+                src={metadata.image}
+                alt=""
+                referrerPolicy="no-referrer"
+                layout="fill"
+                fit="cover"
+                fallback={
+                  <div className="flex h-16 w-24 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <LinkIcon link={link} />
+                  </div>
+                }
+              />
+            </div>
           </ItemMedia>
         )}
         <ItemActions>

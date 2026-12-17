@@ -37,14 +37,16 @@ export function ImageCropper({
       aria-label="Image crop preview"
     >
       {mode === "fit" ? (
-        <Image
-          src={src}
-          alt="Logo fit preview"
-          loading="eager"
-          className="size-full rotate-(--rotation) object-contain"
-          style={{ "--rotation": `${rotation}deg` }}
-          onError={onError}
-        />
+        <div className="size-full rotate-(--rotation)" style={{ "--rotation": `${rotation}deg` }}>
+          <Image
+            src={src}
+            alt="Logo fit preview"
+            loading="eager"
+            layout="fill"
+            fit="contain"
+            onError={onError}
+          />
+        </div>
       ) : (
         <Cropper
           image={src}

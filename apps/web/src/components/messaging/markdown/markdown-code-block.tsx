@@ -63,14 +63,20 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
         aria-label={`${language} diagram`}
         tabIndex={0}
       >
-        <Image
-          src={diagram.data}
-          alt={`${language} diagram`}
-          className="mx-auto max-w-full"
-          onLoad={({ currentTarget }) => {
-            currentTarget.style.minWidth = `${Math.round(currentTarget.naturalWidth * 0.85)}px`;
-          }}
-        />
+        <div className="mx-auto w-fit max-w-full">
+          <Image
+            src={diagram.data}
+            alt={`${language} diagram`}
+            layout="fluid"
+            onLoad={({ currentTarget }) => {
+              if (currentTarget.parentElement)
+                currentTarget.parentElement.style.minWidth = `${Math.round(currentTarget.naturalWidth * 0.85)}px`;
+            }}
+            onError={({ currentTarget }) => {
+              currentTarget.parentElement?.style.removeProperty("min-width");
+            }}
+          />
+        </div>
       </div>
     );
   }

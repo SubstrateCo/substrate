@@ -77,7 +77,7 @@ export function OrganizationSwitcher({
           {pending ? (
             <Spinner aria-hidden="true" role="presentation" />
           ) : (
-            <Image src={logo} className="size-full object-contain" fallback={initials(name)} />
+            <Image src={logo} layout="fill" fit="contain" fallback={initials(name)} />
           )}
         </span>
         {mobile && (

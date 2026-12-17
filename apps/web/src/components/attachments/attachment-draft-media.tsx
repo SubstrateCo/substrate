@@ -50,12 +50,9 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
       <Dialog>
         <DialogTrigger asChild>
           <Pressable type="button" aria-label={`Preview ${file.name}`} className="size-12 shrink-0">
-            <Image
-              src={src}
-              alt=""
-              className="size-full rounded-md object-cover"
-              fallback={fallback}
-            />
+            <span className="block size-full overflow-hidden rounded-md">
+              <Image src={src} alt="" layout="fill" fit="cover" fallback={fallback} />
+            </span>
           </Pressable>
         </DialogTrigger>
         <DialogContent aria-describedby={undefined}>
@@ -64,12 +61,15 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
               <span className="block truncate">{file.name}</span>
             </DialogTitle>
           </DialogHeader>
-          <Image
-            src={src}
-            alt={`Preview of ${file.name}`}
-            className="min-h-0 w-full object-contain"
-            fallback={fallback}
-          />
+          <div className="grid min-h-0 grid-rows-1 items-stretch">
+            <Image
+              src={src}
+              alt={`Preview of ${file.name}`}
+              layout="fluid"
+              fit="contain"
+              fallback={fallback}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     );
@@ -78,13 +78,21 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   else if (image) size = "preview";
   return (
     <ItemMedia variant="icon" size={size}>
-      <Image
-        src={src}
-        alt={`Preview of ${file.name}`}
-        loading="eager"
-        className={cn("rounded-md object-contain", compact ? "size-10" : "h-20 w-28")}
-        fallback={fallback}
-      />
+      <span
+        className={cn(
+          "flex items-center justify-center overflow-hidden rounded-md",
+          (compact || image) && "size-full",
+        )}
+      >
+        <Image
+          src={src}
+          alt={`Preview of ${file.name}`}
+          loading="eager"
+          layout="fill"
+          fit="contain"
+          fallback={fallback}
+        />
+      </span>
     </ItemMedia>
   );
 }

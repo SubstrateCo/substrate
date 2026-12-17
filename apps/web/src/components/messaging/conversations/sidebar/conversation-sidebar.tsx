@@ -659,12 +659,20 @@ function ConversationSidebarIcon({
         mobile && "flex size-9 items-center justify-center rounded-lg bg-inset text-foreground",
       )}
     >
-      <Image
-        src={partnerOrganization?.logo}
-        alt={`${partnerOrganization?.name} logo`}
-        className={cn("size-4 shrink-0 rounded-sm object-contain", mobile && "size-6")}
-        fallback={icon}
-      />
+      <span
+        className={cn(
+          "flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-sm",
+          mobile && "size-6",
+        )}
+      >
+        <Image
+          src={partnerOrganization?.logo}
+          alt={`${partnerOrganization?.name} logo`}
+          layout="fill"
+          fit="contain"
+          fallback={icon}
+        />
+      </span>
     </span>
   );
   if (conversation.kind === "channel" && conversation.partner && !conversation.private)

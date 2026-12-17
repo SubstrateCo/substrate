@@ -29,7 +29,8 @@ export function ImageView({ element }: CatalogProps<"Image">) {
       <Image
         src={fileImageUrl(organizationId, props.source.fileRecordId)}
         alt={props.alt}
-        className={cn("size-full", props.fit === "cover" ? "object-cover" : "object-contain")}
+        layout="fill"
+        fit={props.fit === "cover" ? "cover" : "contain"}
         fallback={fallback}
       />
     );
@@ -93,7 +94,8 @@ function BlobImage({ blob, alt, fit }: { blob: Blob; alt: string; fit?: "contain
     <Image
       src={resource.src}
       alt={alt}
-      className={cn("size-full", fit === "cover" ? "object-cover" : "object-contain")}
+      layout="fill"
+      fit={fit === "cover" ? "cover" : "contain"}
       fallback={<ContentNotice variant="inline" title="Image unavailable" />}
     />
   );

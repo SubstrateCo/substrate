@@ -210,7 +210,7 @@ function CurrentPicture({
   }
   return (
     <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
-      <Image src={value} alt={name} className="size-full object-contain" fallback={fallback} />
+      <Image src={value} alt={name} layout="fill" fit="contain" fallback={fallback} />
     </div>
   );
 }

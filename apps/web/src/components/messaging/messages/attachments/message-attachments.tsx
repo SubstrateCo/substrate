@@ -183,7 +183,8 @@ function ImageThumbnail({
           <Image
             src={src}
             alt={attachment.filename}
-            className="block h-auto max-h-full w-auto max-w-full object-contain"
+            layout="bounded"
+            fit="contain"
             onLoad={(event) => {
               setStatus("ready");
               onSize({
@@ -329,7 +330,7 @@ function ImageViewer({
             data-slot="image-viewer-backdrop"
             className="pointer-events-none absolute inset-0 scale-125 opacity-60 blur-3xl"
           >
-            <Image src={src} alt="" className="size-full object-cover" />
+            <Image src={src} alt="" layout="fill" fit="cover" />
           </div>
         )}
         <div
@@ -383,34 +384,39 @@ function ImageViewer({
             ) : (
               <>
                 {status === "loading" && <Spinner aria-label="Loading image" />}
-                <ActionContextMenu actions={[actions]}>
-                  <Image
-                    src={src}
-                    alt={attachment.filename}
-                    loading="eager"
-                    draggable={false}
-                    className={cn(
-                      "col-start-1 row-start-1 h-(--image-height) w-(--image-width) max-w-none rotate-(--image-rotation) object-contain",
-                      status !== "ready" && "invisible",
-                    )}
-                    style={imageStyle}
-                    onLoad={(event) => {
-                      const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
-                      updateView(() => ({ natural: { width, height }, status: "ready" }));
-                    }}
-                    onError={() => updateView(() => ({ status: "failed" }))}
-                    onPointerMove={(event) => {
-                      event.stopPropagation();
-                      viewingImage();
-                    }}
-                    onPointerEnter={viewingImage}
-                    onPointerLeave={showControls}
-                    onPointerDown={() => {
-                      dialog.current?.focus();
-                      viewingImage();
-                    }}
-                  />
-                </ActionContextMenu>
+                <div
+                  className={cn(
+                    "col-start-1 row-start-1 h-(--image-height) w-(--image-width) max-w-none rotate-(--image-rotation)",
+                    status !== "ready" && "invisible",
+                  )}
+                  style={imageStyle}
+                >
+                  <ActionContextMenu actions={[actions]}>
+                    <Image
+                      src={src}
+                      alt={attachment.filename}
+                      loading="eager"
+                      draggable={false}
+                      layout="fill"
+                      fit="contain"
+                      onLoad={(event) => {
+                        const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+                        updateView(() => ({ natural: { width, height }, status: "ready" }));
+                      }}
+                      onError={() => updateView(() => ({ status: "failed" }))}
+                      onPointerMove={(event) => {
+                        event.stopPropagation();
+                        viewingImage();
+                      }}
+                      onPointerEnter={viewingImage}
+                      onPointerLeave={showControls}
+                      onPointerDown={() => {
+                        dialog.current?.focus();
+                        viewingImage();
+                      }}
+                    />
+                  </ActionContextMenu>
+                </div>
               </>
             )}
           </div>
