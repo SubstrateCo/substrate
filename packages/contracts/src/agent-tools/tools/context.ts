@@ -19,30 +19,39 @@ import {
 import { z } from "zod";
 
 const searchInput = <T extends readonly string[]>(types: T) =>
-  z
-    .object({
-      query: z
-        .string()
-        .trim()
-        .min(1)
-        .max(200)
-        .describe("1 to 3 distinctive words that appear in what you want to find."),
-      match: z
-        .enum(["content", "name"])
-        .default("content")
-        .describe(
-          "content (default): words in titles, record text and messages. name: part of a record or conversation name, ignoring case; finds named conversations and records whose name you know.",
-        ),
-      type: z
-        .enum(types)
-        .optional()
-        .describe(
-          "Return only this type. message needs match content; conversation needs match name. Omit it unless the request clearly names one type; keep it on follow-ups.",
-        ),
-      cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
-      limit: z.number().int().min(1).max(50).default(20).describe("Results per page, 1 to 50."),
-    })
-    .strict();
+  timed({
+    query: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .describe("1 to 3 distinctive words that appear in what you want to find."),
+    match: z
+      .enum(["content", "name"])
+      .default("content")
+      .describe(
+        "content (default): words in titles, record text and messages. name: part of a record or conversation name, ignoring case; finds named conversations and records whose name you know.",
+      ),
+    type: z
+      .enum(types)
+      .optional()
+      .describe(
+        "Return only this type. message needs match content; conversation needs match name. Omit it unless the request clearly names one type; keep it on follow-ups.",
+      ),
+    cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
+    limit: z.number().int().min(1).max(50).default(20).describe("Results per page, 1 to 50."),
+    settled: z
+      .boolean()
+      .optional()
+      .describe(
+        "Messages only: true for settled threads, false for open threads. Omit for both. Replies use their root's state.",
+      ),
+  }).refine(
+    (value) =>
+      (value.since === undefined && value.until === undefined && value.settled === undefined) ||
+      (value.type === "message" && value.match === "content"),
+    'since, until and settled require type "message" and match "content".',
+  );
 const taskHit = z.object({
   type: z.literal("task"),
   id,
@@ -185,7 +194,7 @@ export const contextTools = {
   search: {
     title: "Search the workspace",
     description:
-      'Find records, messages and conversations across enabled apps, newest first. By default (match content) every word must appear as a whole word or its start in a title, record text or message: "deplo fail" finds "the deploy failed". Not semantic. One call covers titles too, so do not repeat it with match name; use match name only for part of a name, such as a channel or a project whose name you half know. A task hit has its status, due date and project. A message hit lists the records it references; open a message with read_thread and a record with get_record. Use list_conversations for recent activity or a DM by person, and list_assignees for people.',
+      'Find records, messages and conversations across enabled apps, newest first. By default (match content) every word must appear as a whole word or its start in a title, record text or message: "deplo fail" finds "the deploy failed". Not semantic. One call covers titles too, so do not repeat it with match name; use match name only for part of a name, such as a channel or a project whose name you half know. With type message and match content, since/until filter posting time and settled filters the thread root state; filters combine with AND. Deleted messages are never searched: their text is gone. A task hit has its status, due date and project. A message hit lists the records it references; open a message with read_thread and a record with get_record. Use list_conversations for recent activity or a DM by person, and list_assignees for people.',
     readOnly: true,
     input: searchInput([...searchableRecordTypes, "message", "conversation"] as const),
     output: page(
