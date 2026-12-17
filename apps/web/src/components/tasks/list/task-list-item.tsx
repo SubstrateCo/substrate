@@ -282,7 +282,7 @@ export function TaskAssigneeAvatar({
             <ActorAvatar actor={actorIdentity(assignee)} size="xs" />
           </span>
         </HoverCardTrigger>
-        <HoverCardContent side="bottom" align="end" collisionPadding={8} className="w-80">
+        <HoverCardContent side="bottom" align="end" collisionPadding={8}>
           <PersonIdentityCard actor={actorIdentity(assignee)} />
         </HoverCardContent>
       </HoverCard>
