@@ -521,7 +521,11 @@
     "export | PaginationContent",
     "export | PaginationEllipsis",
     "export | PaginationItem",
-    "module"
+    "module",
+    "prop | PaginationItem | visibility | optional",
+    "prop | PaginationItem | visibility | optional | always",
+    "prop | PaginationItem | visibility | optional | compact",
+    "prop | PaginationItem | visibility | optional | expanded"
   ],
   "apps/web/src/components/ui/popover.tsx": [
     "cva | popoverVariants",

@@ -74,7 +74,7 @@ export function Pager({
                 <ChevronLeft aria-hidden="true" />
               </IconAction>
             </PaginationItem>
-            <PaginationItem className={known ? "@min-[28rem]:hidden" : undefined}>
+            <PaginationItem visibility={known ? "compact" : "always"}>
               <span className="px-2 text-xs text-muted-foreground tabular-nums">
                 Page {pageIndex + 1}
                 {known && ` of ${pageCount}`}
@@ -83,11 +83,11 @@ export function Pager({
             {pages.map((page, index) => (
               <Fragment key={page}>
                 {index > 0 && page - pages[index - 1] > 1 && (
-                  <PaginationItem className="hidden @min-[28rem]:block">
+                  <PaginationItem visibility="expanded">
                     <PaginationEllipsis />
                   </PaginationItem>
                 )}
-                <PaginationItem className="hidden @min-[28rem]:block">
+                <PaginationItem visibility="expanded">
                   <Button
                     type="button"
                     variant={page === pageIndex ? "outline" : "ghost"}

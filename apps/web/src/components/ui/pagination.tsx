@@ -26,8 +26,23 @@ function PaginationContent({ ...props }: Omit<React.ComponentProps<"ul">, "class
   );
 }
 
-function PaginationItem({ ...props }: Omit<React.ComponentProps<"li">, "style">) {
-  return <li data-slot="pagination-item" {...props} style={undefined} />;
+function PaginationItem({
+  visibility = "always",
+  ...props
+}: Omit<React.ComponentProps<"li">, "className" | "style"> & {
+  visibility?: "always" | "compact" | "expanded";
+}) {
+  return (
+    <li
+      data-slot="pagination-item"
+      {...props}
+      className={cn(
+        visibility === "compact" && "@min-[28rem]:hidden",
+        visibility === "expanded" && "hidden @min-[28rem]:block",
+      )}
+      style={undefined}
+    />
+  );
 }
 
 function PaginationEllipsis({
