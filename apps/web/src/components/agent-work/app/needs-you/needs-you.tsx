@@ -15,6 +15,7 @@ import { WorkConsoleLayout } from "./work-console-layout";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageBody } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
@@ -157,7 +158,7 @@ export function NeedsYou({
       <section
         key={selected.id}
         aria-label="Decision details"
-        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        className="flex min-h-0 min-w-0 flex-1 flex-col wrap-anywhere"
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2">
           <Button type="button" variant="ghost" size="sm" touchTarget="coarse" onClick={onBack}>
@@ -171,48 +172,44 @@ export function NeedsYou({
             </Link>
           </Button>
         </div>
-        <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">
-          <div className="mx-auto grid w-full max-w-3xl min-w-0 content-start gap-6 wrap-anywhere">
-            <header className="grid min-w-0 gap-2">
-              <Heading level={2} variant="record">
-                {selected.subject}
-              </Heading>
-              <div className="flex flex-wrap items-center gap-2">
-                <WorkStatusTag
-                  status={{ tone: "attention", label: detailLabels[selected.group] }}
-                />
-                <AttentionAgentAvatar
-                  avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-                  name={agent.name}
-                />
-                <span className="text-sm">{agent.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  Waiting <Timestamp value={selected.createdAt} />
-                </span>
-              </div>
-            </header>
-            <RecordSection title="From">
-              {place.link ? (
-                <Link {...place.link} className={placeLinkClass}>
-                  In {place.label}
-                  <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
-                </Link>
-              ) : (
-                <p className="text-sm text-muted-foreground">{place.label}</p>
-              )}
-            </RecordSection>
-            <RecordSection
-              title={selected.group === "Recovery" ? "What happens next" : "Your response"}
-            >
-              <AttentionEntryBody key={selected.id} entry={selected} />
-            </RecordSection>
-          </div>
-        </div>
+        <PageBody width="reading">
+          <header className="grid min-w-0 gap-2">
+            <Heading level={2} variant="record">
+              {selected.subject}
+            </Heading>
+            <div className="flex flex-wrap items-center gap-2">
+              <WorkStatusTag status={{ tone: "attention", label: detailLabels[selected.group] }} />
+              <AttentionAgentAvatar
+                avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
+                name={agent.name}
+              />
+              <span className="text-sm">{agent.name}</span>
+              <span className="text-xs text-muted-foreground">
+                Waiting <Timestamp value={selected.createdAt} />
+              </span>
+            </div>
+          </header>
+          <RecordSection title="From">
+            {place.link ? (
+              <Link {...place.link} className={placeLinkClass}>
+                In {place.label}
+                <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+              </Link>
+            ) : (
+              <p className="text-sm text-muted-foreground">{place.label}</p>
+            )}
+          </RecordSection>
+          <RecordSection
+            title={selected.group === "Recovery" ? "What happens next" : "Your response"}
+          >
+            <AttentionEntryBody key={selected.id} entry={selected} />
+          </RecordSection>
+        </PageBody>
       </section>
     );
   } else if (selectedId && entries.length && !needsYou.error) {
     detail = (
-      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <PageBody width="reading">
         <div className="grid w-fit shrink-0">
           <Button type="button" variant="ghost" size="sm" onClick={onBack}>
             Back to inbox
@@ -222,7 +219,7 @@ export function NeedsYou({
           title="This item no longer needs you"
           description="It may have been answered, dismissed, or expired. Choose another decision from the inbox."
         />
-      </div>
+      </PageBody>
     );
   }
   const count = filtered.length;

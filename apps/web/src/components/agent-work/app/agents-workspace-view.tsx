@@ -67,11 +67,11 @@ type AgentsSearch = {
 
 function FirstAgent({ onCreate }: { onCreate: () => void }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">
+    <PageBody width="reading">
       <div>
         <MobileBackButton label="Back to agents" />
       </div>
-      <div className="m-auto grid w-full max-w-4xl justify-items-start gap-5">
+      <div className="m-auto grid w-full justify-items-start gap-5">
         <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
           <Bot aria-hidden="true" className="size-5" />
         </span>
@@ -84,7 +84,7 @@ function FirstAgent({ onCreate }: { onCreate: () => void }) {
           New agent
         </Button>
       </div>
-    </div>
+    </PageBody>
   );
 }
 
