@@ -13,10 +13,14 @@ test("queued work follows its claim, is removed from details or the list, and ru
       kind: "agent_dm",
       agentIds: [agent.id],
     });
-    const sources = [];
+    const sources: { id: string }[] = [];
     for (const body of bodies)
       sources.push(
-        await post<{ id: string }>(owner, "messaging/messages", { conversationId: dm.id, body }),
+        await post<{ id: string }>(owner, "messaging/messages", {
+          conversationId: dm.id,
+          threadId: sources[0]?.id,
+          body,
+        }),
       );
     return { agent, dm, sources };
   };
@@ -117,6 +121,7 @@ test("queued work follows its claim, is removed from details or the list, and ru
     );
     await visit(user, removed.dm.id);
     await expect(user.page.getByText("Review the renewal risks", { exact: true })).toBeVisible();
+    await user.page.getByRole("button", { name: "1 reply", exact: true }).click();
     await expect(
       user.page.getByText("Include the latest customer notes", { exact: true }),
     ).toBeVisible();
