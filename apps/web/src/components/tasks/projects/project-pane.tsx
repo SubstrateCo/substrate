@@ -191,7 +191,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
               <PageBody
                 width="reading"
-                scroll="page"
+                scroll="content"
                 header={
                   capabilities.canEdit && (
                     <div className="@container/content">
