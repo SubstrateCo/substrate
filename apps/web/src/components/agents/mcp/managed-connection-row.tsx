@@ -9,6 +9,7 @@ import { Trash2 } from "lucide-react";
 
 export function ManagedConnectionRow({
   connection,
+  logos,
   agentId,
   busy,
   onAssign,
@@ -19,6 +20,7 @@ export function ManagedConnectionRow({
   onRotate,
 }: {
   connection: ManagedConnection;
+  logos?: Readonly<Record<string, string>>;
   agentId: string;
   busy: boolean;
   onAssign: (enabled: boolean) => void;
@@ -38,7 +40,7 @@ export function ManagedConnectionRow({
     authority = connection.tier === "personal" ? "Personal credential" : "Shared service";
   return (
     <CatalogRow
-      picture={<ConnectionBadge entry={entry} transport="http" />}
+      picture={<ConnectionBadge entry={entry} transport="http" icon={entry && logos?.[entry.id]} />}
       name={connection.name}
       detail={
         <>

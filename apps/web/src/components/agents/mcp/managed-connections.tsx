@@ -17,7 +17,9 @@ import { SettingsList, SettingsSection } from "@/components/layout/settings-sect
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
+import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
+import { mcpCatalogLogosOptions } from "@/queries/agents/mcp-connections";
 import { Globe, Plus } from "lucide-react";
 import { toast } from "sonner";
 
@@ -34,6 +36,9 @@ export function ManagedMcpConnections({
   agentId: string;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
+  const logos = useQuery(
+    mcpCatalogLogosOptions(userId, desktopMcpConnections(organizationId)),
+  ).data;
   const list = useQuery(managedMcpOptions(userId, organizationId));
   const mutations = useManagedMcpMutations(userId, organizationId);
   const [dialog, setDialog] = useState<Dialog>();
@@ -91,6 +96,7 @@ export function ManagedMcpConnections({
               <ManagedConnectionRow
                 key={connection.id}
                 connection={connection}
+                logos={logos}
                 agentId={agentId}
                 busy={busy}
                 onAssign={(enabled) =>

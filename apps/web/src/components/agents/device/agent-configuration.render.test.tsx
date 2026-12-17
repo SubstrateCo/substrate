@@ -84,6 +84,44 @@ function fixture() {
   return { bridge, client, listeners, page, changed };
 }
 
+test("managed MCP catalog and connections use desktop logos even away from the agent's home", async () => {
+  const logo = "data:image/svg+xml;base64,PHN2Zy8+";
+  for (const tier of ["workspace", "personal"] as const) {
+    const f = fixture();
+    f.bridge.mcp.catalogLogos.mockImplementation(async () => ({ linear: logo }));
+    f.client.setQueryData(queryKeys.managedMcpConnections("user", "org"), {
+      connections: [
+        {
+          id: "linear",
+          name: "Linear",
+          endpoint: "https://mcp.linear.app/mcp",
+          tier,
+          auth: "none",
+          tools: [],
+          agentIds: [],
+          connected: true,
+          canManage: false,
+        },
+      ],
+      canPublish: true,
+    });
+    const view = render(f.page("mcps", false));
+    if (tier === "personal")
+      fireEvent.mouseDown(view.getByRole("tab", { name: "Personal" }), {
+        button: 0,
+        ctrlKey: false,
+      });
+    const connections = view.getByRole("list", { name: "Configured connections" });
+    await waitFor(() => expect(connections.querySelector("img")?.getAttribute("src")).toBe(logo));
+    fireEvent.click(view.getByRole("button", { name: "Browse catalog" }));
+    const catalog = view.getByRole("list", { name: "MCP servers" });
+    await waitFor(() => expect(catalog.querySelector("img")?.getAttribute("src")).toBe(logo));
+    expect(f.bridge.mcp.list).not.toHaveBeenCalled();
+    cleanup();
+    f.client.clear();
+  }
+});
+
 test("agent configuration MCP view reads connections with zero skill reads or subscriptions", async () => {
   const f = fixture();
   const view = render(f.page("mcps"));
@@ -155,7 +193,7 @@ test("agent configuration away from home does not read local skills or MCP conne
   });
   await act(async () => {});
   expect(f.bridge.mcp.list).toHaveBeenCalledTimes(0);
-  expect(f.bridge.mcp.catalogLogos).toHaveBeenCalledTimes(0);
+  expect(f.bridge.mcp.catalogLogos).toHaveBeenCalledTimes(1);
   expect(f.bridge.onSkillsChange).toHaveBeenCalledTimes(0);
   expect(view.getByText("Edit on Home desktop")).toBeDefined();
   view.rerender(f.page("skills", false));

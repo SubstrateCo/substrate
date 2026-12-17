@@ -1,5 +1,7 @@
 import { mcpCatalogCategories } from "@substrate/contracts/harness-runtime";
 
+import { useQuery } from "@tanstack/react-query";
+
 import { useState } from "react";
 
 import { matchesSearch } from "../device/configuration-sections";
@@ -18,11 +20,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   managedCatalogEntries,
   managedCatalogPreset,
   type ManagedMcpPreset,
 } from "@/lib/agents/mcp/managed-presets";
+import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
+import { mcpCatalogLogosOptions } from "@/queries/agents/mcp-connections";
 import { Blocks } from "lucide-react";
 
 export function ManagedCatalogDialog({
@@ -38,6 +43,10 @@ export function ManagedCatalogDialog({
   onSelect: (preset: ManagedMcpPreset) => void;
   onClose: () => void;
 }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const logos = useQuery(
+    mcpCatalogLogosOptions(userId, desktopMcpConnections(organizationId)),
+  ).data;
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<FilterValue<"category">>({});
   const category = filters.category;
@@ -99,6 +108,7 @@ export function ManagedCatalogDialog({
                 <CatalogCard
                   key={entry.id}
                   entry={entry}
+                  logo={logos?.[entry.id]}
                   added={false}
                   onSelect={() => onSelect(managedCatalogPreset(entry))}
                 />
