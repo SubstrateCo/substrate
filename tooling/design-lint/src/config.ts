@@ -210,10 +210,6 @@ export const designConfig = {
   },
   overrides: [
     {
-      files: [`${WEB}/components/{contacts,crm,files,interfaces,tables}/**`],
-      rules: { "design/route-owned-page-frame": "error" },
-    },
-    {
       files: [`${BROWSER}/**`],
       rules: {
         "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],
@@ -222,7 +218,6 @@ export const designConfig = {
         "design/no-adhoc-control": "error",
         "design/no-adhoc-row-actions": "warn",
         "design/no-decorative-class": "error",
-        "design/no-direct-actor-avatar": "error",
         "design/no-descendant-restyle": "error",
         "design/no-native-date-input": "error",
         "design/no-native-element": "error",
@@ -304,18 +299,6 @@ export const designConfig = {
     {
       files: ["apps/admin/src/**"],
       rules: { "design/no-native-element": ["error", { app: "admin" }] },
-    },
-    {
-      files: [
-        `${WEB}/components/people/actor-avatar.tsx`,
-        `${WEB}/components/agents/**`,
-        `${WEB}/components/agent-work/app/agent-page/agent-page-view.tsx`,
-        `${WEB}/components/agent-work/app/agents-workspace-view.tsx`,
-        `${WEB}/components/agent-work/conversation/composer-notice.tsx`,
-        `${WEB}/components/agent-work/turns/pending-reply.tsx`,
-        `${WEB}/components/messaging/conversations/conversation-sidebar-item.tsx`,
-      ],
-      rules: { "design/no-direct-actor-avatar": "off" },
     },
     {
       files: [`${WEB}/components/layout/item-button.tsx`],

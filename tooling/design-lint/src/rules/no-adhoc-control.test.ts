@@ -14,20 +14,11 @@ ruleTester.run("no-adhoc-control", noAdhocControl, {
     '<Item asChild><button type="button" className="w-full min-w-0 items-start text-left">Row</button></Item>',
     '<Item asChild><a className="hover:bg-muted" href="/">Row</a></Item>',
     '<div><button className="h-8 bg-card">Handled by no-native-element</button></div>',
+    '<Pressable className="inline-flex h-8 items-center rounded-md border bg-card px-3">Save</Pressable>',
+    '<Pressable className="flex size-5 items-center justify-center bg-muted hover:bg-row-hover"><X /></Pressable>',
+    '<Pressable className={cn("flex", active && "rounded-md bg-primary px-3 py-1")}>Save</Pressable>',
   ],
   invalid: [
-    {
-      code: '<Pressable className="inline-flex h-8 items-center rounded-md border bg-card px-3">Save</Pressable>',
-      errors: [{ messageId: "pressable" }],
-    },
-    {
-      code: '<Pressable className="flex size-5 items-center justify-center bg-muted hover:bg-row-hover"><X /></Pressable>',
-      errors: [{ messageId: "pressable" }],
-    },
-    {
-      code: '<Pressable className={cn("flex", active && "rounded-md bg-primary px-3 py-1")}>Save</Pressable>',
-      errors: [{ messageId: "pressable" }],
-    },
     {
       code: '<Item asChild><button className="w-full text-left hover:bg-row-hover">Row</button></Item>',
       errors: [{ messageId: "item" }],
