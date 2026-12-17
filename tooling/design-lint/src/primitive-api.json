@@ -675,7 +675,11 @@
     "export | TooltipContent",
     "export | TooltipProvider",
     "export | TooltipTrigger",
-    "module"
+    "module",
+    "prop | TooltipContent | variant | optional",
+    "prop | TooltipContent | variant | optional | action",
+    "prop | TooltipContent | variant | optional | default",
+    "prop | TooltipContent | variant | optional | notification"
   ],
   "apps/web/src/components/ui/trace.tsx": [
     "export | Trace",

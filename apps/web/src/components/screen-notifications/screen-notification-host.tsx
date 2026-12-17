@@ -153,7 +153,7 @@ function MeetingCard({
           </TooltipTrigger>
           {/* The card sits against the screen's right edge, so the tooltip opens inward, over the
               card. Sonner's list has z-index 999999999; the tooltip's later portal wins the tie. */}
-          <TooltipContent side="left" className="z-999999999">
+          <TooltipContent side="left" variant="notification">
             Dismiss
           </TooltipContent>
         </Tooltip>
