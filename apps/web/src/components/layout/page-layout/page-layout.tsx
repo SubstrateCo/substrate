@@ -9,7 +9,6 @@ import {
 import { ResizablePanelGroup } from "@/components/ui/resizable";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { preferences } from "@/lib/device-preferences";
-import { cn } from "cn";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
 const savedPanes: PagePane[] = ["sidebar", "aside"];
@@ -77,12 +76,7 @@ export function PageLayout({
           id={`page-layout-${id}`}
           orientation="horizontal"
           onLayoutChanged={saveWidths}
-          className={cn(
-            "min-h-0 min-w-0 flex-1",
-            hasAside
-              ? "max-lg:contents! max-lg:*:data-panel:*:contents! max-lg:*:data-panel:contents!"
-              : "max-md:contents! max-md:*:data-panel:*:contents! max-md:*:data-panel:contents!",
-          )}
+          flattenBelow={hasAside ? "lg" : "md"}
         >
           {children}
         </ResizablePanelGroup>

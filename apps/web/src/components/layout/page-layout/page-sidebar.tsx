@@ -59,10 +59,7 @@ export function PageSidebar({
           {...props}
         />
       </ResizablePanel>
-      <ResizableHandle
-        aria-label={`Resize ${label.toLowerCase()} sidebar`}
-        className="max-md:hidden"
-      />
+      <ResizableHandle aria-label={`Resize ${label.toLowerCase()} sidebar`} visibleFrom="md" />
     </>
   );
 }

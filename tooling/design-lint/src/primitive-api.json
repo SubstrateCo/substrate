@@ -579,7 +579,13 @@
     "export | ResizableHandle",
     "export | ResizablePanel",
     "export | ResizablePanelGroup",
-    "module"
+    "module",
+    "prop | ResizableHandle | visibleFrom | optional",
+    "prop | ResizableHandle | visibleFrom | optional | lg",
+    "prop | ResizableHandle | visibleFrom | optional | md",
+    "prop | ResizablePanelGroup | flattenBelow | optional",
+    "prop | ResizablePanelGroup | flattenBelow | optional | lg",
+    "prop | ResizablePanelGroup | flattenBelow | optional | md"
   ],
   "apps/web/src/components/ui/select.tsx": [
     "cva | selectTriggerVariants",
