@@ -164,6 +164,7 @@
     "module",
     "prop | Avatar | size | optional",
     "prop | Avatar | size | optional | default",
+    "prop | Avatar | size | optional | fill",
     "prop | Avatar | size | optional | lg",
     "prop | Avatar | size | optional | sm",
     "prop | Avatar | size | optional | stage",

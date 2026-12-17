@@ -74,7 +74,7 @@ export function UserMenu({
   const installOffer = useInstallOffer();
   const avatar = (compact = false) => (
     <span className="relative block size-full">
-      <Avatar variant="user" className="size-full">
+      <Avatar variant="user" size="fill">
         <AvatarImage src={image ?? undefined} alt="" />
         <AvatarFallback>{initials(name)}</AvatarFallback>
       </Avatar>

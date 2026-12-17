@@ -202,7 +202,7 @@ function CurrentPicture({
   );
   if (kind === "avatar") {
     return (
-      <Avatar variant="picture" className="size-16 shrink-0">
+      <Avatar variant="picture">
         <AvatarImage src={value ?? undefined} alt={name} fit="contain" />
         <AvatarFallback>{fallback}</AvatarFallback>
       </Avatar>
