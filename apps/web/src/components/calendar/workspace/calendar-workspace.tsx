@@ -413,19 +413,20 @@ function CalendarEvents({
       picker={
         !mobile &&
         calendarGroups.length > 0 && (
-          <Calendar
-            key={formatDateOnly(anchor)}
-            mode="single"
-            required
-            defaultMonth={anchor}
-            selected={anchor}
-            onSelect={pick}
-            className="mx-auto"
-            labels={{
-              labelNext: () => "Browse next month",
-              labelPrevious: () => "Browse previous month",
-            }}
-          />
+          <div className="flex justify-center">
+            <Calendar
+              key={formatDateOnly(anchor)}
+              mode="single"
+              required
+              defaultMonth={anchor}
+              selected={anchor}
+              onSelect={pick}
+              labels={{
+                labelNext: () => "Browse next month",
+                labelPrevious: () => "Browse previous month",
+              }}
+            />
+          </div>
         )
       }
       upcoming={

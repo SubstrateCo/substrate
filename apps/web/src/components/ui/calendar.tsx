@@ -12,11 +12,10 @@ const rtlNavigationClasses = [
 ];
 
 type CalendarProps<T = React.ComponentProps<typeof DayPicker>> = T extends unknown
-  ? Omit<T, "style">
+  ? Omit<T, "className" | "style">
   : never;
 
 function Calendar({
-  className,
   classNames,
   showOutsideDays = true,
   captionLayout = "label",
@@ -30,11 +29,6 @@ function Calendar({
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
-      className={cn(
-        "group/calendar bg-background p-2 in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
-        rtlNavigationClasses,
-        className,
-      )}
       captionLayout={captionLayout}
       locale={locale}
       formatters={formatters}
@@ -138,6 +132,10 @@ function Calendar({
         ...components,
       }}
       {...props}
+      className={cn(
+        "group/calendar bg-background p-2 in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
+        rtlNavigationClasses,
+      )}
       style={undefined}
     />
   );
