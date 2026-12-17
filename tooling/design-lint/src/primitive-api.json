@@ -360,6 +360,11 @@
     "prop | DialogContent | showCloseButton | optional | true"
   ],
   "apps/web/src/components/ui/dropdown-menu.tsx": [
+    "cva | dropdownMenuContentVariants",
+    "cva | dropdownMenuContentVariants | width",
+    "cva | dropdownMenuContentVariants | width | default",
+    "cva | dropdownMenuContentVariants | width | trigger",
+    "cva | dropdownMenuContentVariants | width | wide",
     "cva | dropdownMenuItemVariants",
     "cva | dropdownMenuItemVariants | variant",
     "cva | dropdownMenuItemVariants | variant | default",

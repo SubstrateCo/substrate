@@ -75,12 +75,7 @@ export function MeetingTimer({
             </TooltipTrigger>
             <TooltipContent>Add time</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent
-            align="end"
-            aria-label="Add time"
-            // oxlint-disable-next-line shadcn/no-restyle -- Match this timer's menu to its trigger; all three fixed duration labels fit without wrapping.
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-0"
-          >
+          <DropdownMenuContent align="end" aria-label="Add time" width="trigger">
             <DropdownMenuLabel>Add time</DropdownMenuLabel>
             {meetingExtraMinutes.map((minutes) => (
               <DropdownMenuItem key={minutes} onSelect={() => onAddTime(minutes)}>

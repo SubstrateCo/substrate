@@ -59,7 +59,7 @@ export function MobileSectionNav({
             <ChevronDown aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-96 overflow-y-auto">
+        <DropdownMenuContent align="start">
           {items.map((item) => (
             <DropdownMenuItem key={item.key} asChild>
               <Link {...item.link} aria-current={item.current ? "page" : undefined}>

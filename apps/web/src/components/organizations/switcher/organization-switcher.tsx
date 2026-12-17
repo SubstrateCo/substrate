@@ -117,8 +117,7 @@ export function OrganizationSwitcher({
           align="start"
           side={mobile ? "bottom" : "right"}
           sideOffset={12}
-          // oxlint-disable-next-line shadcn/no-restyle -- Keep the workspace list and its meeting guidance at a stable, readable width.
-          className="w-80 max-w-sm"
+          width="wide"
         >
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           {meetingOpen && (

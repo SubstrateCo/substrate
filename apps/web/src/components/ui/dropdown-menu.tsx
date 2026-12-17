@@ -22,23 +22,35 @@ function DropdownMenuTrigger({
   );
 }
 
+const dropdownMenuContentVariants = cva(
+  "z-50 max-h-(--radix-dropdown-menu-content-available-height) max-w-80 min-w-44 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
+  {
+    variants: {
+      width: {
+        default: "w-max",
+        trigger: "w-(--radix-dropdown-menu-trigger-width) min-w-0",
+        wide: "w-80 max-w-sm",
+      },
+    },
+    defaultVariants: { width: "default" },
+  },
+);
+
 function DropdownMenuContent({
-  className,
+  width = "default",
   align = "start",
   sideOffset = 4,
   ...props
-}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Content>, "style">) {
+}: Omit<React.ComponentProps<typeof DropdownMenuPrimitive.Content>, "className" | "style"> &
+  VariantProps<typeof dropdownMenuContentVariants>) {
   return (
     <DropdownMenuPrimitive.Portal>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         align={align}
-        className={cn(
-          "z-50 max-h-(--radix-dropdown-menu-content-available-height) w-max max-w-80 min-w-44 origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out data-[state=closed]:overflow-hidden data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
-          className,
-        )}
         {...props}
+        className={cn(dropdownMenuContentVariants({ width }))}
         style={undefined}
       />
     </DropdownMenuPrimitive.Portal>
