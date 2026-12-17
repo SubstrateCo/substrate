@@ -95,7 +95,7 @@ export function MembersButton(props: MemberListProps) {
       <PopoverContent
         variant="reference"
         align="end"
-        className="w-80"
+        width="wide"
         aria-label="Members"
         onCloseAutoFocus={(event) => {
           if (!inviting.current) return;
@@ -253,7 +253,7 @@ function ConversationOrganizations(props: OrganizationListProps) {
       <PopoverContent
         variant="reference"
         align="end"
-        className="w-80"
+        width="wide"
         aria-label="Organizations in this channel"
       >
         <OrganizationList {...props} />

@@ -326,7 +326,6 @@ export function Composer({
               {pickerOpen && (
                 <PopoverContent
                   variant="reference"
-                  className="max-h-(--radix-popover-content-available-height)"
                   aria-label="Workspace references"
                   side="top"
                   align="start"
@@ -346,20 +345,22 @@ export function Composer({
                       event.preventDefault();
                   }}
                 >
-                  <ReferencePickerLink
-                    value={{
-                      listId: pickerListId,
-                      handle: picker,
-                      onActiveOptionChange: setActiveOptionId,
-                      onDismiss: dismissReferences,
-                    }}
-                  >
-                    <ReferencePicker
-                      conversationId={conversationId}
-                      activeReference={activeReference}
-                      onInsert={insertReference}
-                    />
-                  </ReferencePickerLink>
+                  <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 min-w-0 flex-col">
+                    <ReferencePickerLink
+                      value={{
+                        listId: pickerListId,
+                        handle: picker,
+                        onActiveOptionChange: setActiveOptionId,
+                        onDismiss: dismissReferences,
+                      }}
+                    >
+                      <ReferencePicker
+                        conversationId={conversationId}
+                        activeReference={activeReference}
+                        onInsert={insertReference}
+                      />
+                    </ReferencePickerLink>
+                  </div>
                 </PopoverContent>
               )}
               {attachmentDrafts}

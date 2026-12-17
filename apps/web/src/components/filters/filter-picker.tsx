@@ -55,103 +55,104 @@ export function FilterPicker<Id extends string>({
         variant="reference"
         align="start"
         collisionPadding={8}
-        className={
-          field?.kind === "date"
-            ? "max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto"
-            : "max-h-(--radix-popover-content-available-height) w-64"
-        }
+        width={field?.kind === "date" ? "content" : "compact"}
+        scroll={field?.kind === "date" ? "auto" : "default"}
       >
-        {field ? (
-          <>
-            <div className="flex items-center gap-2 border-b p-2">
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-label="Back to filters"
-                onClick={() => setFieldId(null)}
-              >
-                <ArrowLeft aria-hidden="true" />
-                Filters
-              </Button>
-              <span className="min-w-0 truncate text-xs text-muted-foreground">{field.label}</span>
-            </div>
-            <FieldEditor
-              key={field.id}
-              field={field}
-              clause={value[field.id]}
-              onChange={(clause) => onClauseChange(field.id, clause)}
-              onDone={() => setOpen(false)}
-            />
-          </>
-        ) : (
-          <Command shouldFilter={false} loop>
-            <div className="border-b p-2">
-              <CommandInput
-                aria-label="Search filters"
-                placeholder="Filter by"
-                value={query}
-                onValueChange={setQuery}
+        <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col">
+          {field ? (
+            <>
+              <div className="flex items-center gap-2 border-b p-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Back to filters"
+                  onClick={() => setFieldId(null)}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                  Filters
+                </Button>
+                <span className="min-w-0 truncate text-xs text-muted-foreground">
+                  {field.label}
+                </span>
+              </div>
+              <FieldEditor
+                key={field.id}
+                field={field}
+                clause={value[field.id]}
+                onChange={(clause) => onClauseChange(field.id, clause)}
+                onDone={() => setOpen(false)}
               />
-            </div>
-            <CommandList aria-label="Filter by">
-              {matches.length > 0 && (
-                <CommandGroup heading="Filter by">
-                  {matches.map((candidate) => {
-                    const Icon = candidate.icon;
-                    return (
+            </>
+          ) : (
+            <Command shouldFilter={false} loop>
+              <div className="border-b p-2">
+                <CommandInput
+                  aria-label="Search filters"
+                  placeholder="Filter by"
+                  value={query}
+                  onValueChange={setQuery}
+                />
+              </div>
+              <CommandList aria-label="Filter by">
+                {matches.length > 0 && (
+                  <CommandGroup heading="Filter by">
+                    {matches.map((candidate) => {
+                      const Icon = candidate.icon;
+                      return (
+                        <CommandItem
+                          key={candidate.id}
+                          value={candidate.id}
+                          onSelect={() => setFieldId(candidate.id)}
+                        >
+                          <Icon aria-hidden="true" className="text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
+                          {value[candidate.id]?.values.length ? (
+                            <Check aria-hidden="true" className="text-muted-foreground" />
+                          ) : (
+                            <ArrowRight aria-hidden="true" className="text-muted-foreground" />
+                          )}
+                        </CommandItem>
+                      );
+                    })}
+                  </CommandGroup>
+                )}
+                {optionMatches.length > 0 && (
+                  <CommandGroup heading="Matching values">
+                    {optionMatches.map(({ field: candidate, option }) => (
                       <CommandItem
-                        key={candidate.id}
-                        value={candidate.id}
-                        onSelect={() => setFieldId(candidate.id)}
+                        key={`${candidate.id}:${option.value}`}
+                        value={`${candidate.id}:${option.value}`}
+                        onSelect={() => {
+                          const current = value[candidate.id];
+                          const values = candidate.multiple
+                            ? [...new Set([...(current?.values ?? []), option.value])]
+                            : [option.value];
+                          onClauseChange(candidate.id, {
+                            operator: current?.operator ?? fieldOperators(candidate)[0],
+                            values,
+                          });
+                          setOpen(false);
+                        }}
                       >
-                        <Icon aria-hidden="true" className="text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
-                        {value[candidate.id]?.values.length ? (
-                          <Check aria-hidden="true" className="text-muted-foreground" />
-                        ) : (
-                          <ArrowRight aria-hidden="true" className="text-muted-foreground" />
-                        )}
+                        <candidate.icon aria-hidden="true" className="text-muted-foreground" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="truncate">{option.label}</span>
+                          <span className="text-xs text-muted-foreground">{candidate.label}</span>
+                        </span>
                       </CommandItem>
-                    );
-                  })}
-                </CommandGroup>
-              )}
-              {optionMatches.length > 0 && (
-                <CommandGroup heading="Matching values">
-                  {optionMatches.map(({ field: candidate, option }) => (
-                    <CommandItem
-                      key={`${candidate.id}:${option.value}`}
-                      value={`${candidate.id}:${option.value}`}
-                      onSelect={() => {
-                        const current = value[candidate.id];
-                        const values = candidate.multiple
-                          ? [...new Set([...(current?.values ?? []), option.value])]
-                          : [option.value];
-                        onClauseChange(candidate.id, {
-                          operator: current?.operator ?? fieldOperators(candidate)[0],
-                          values,
-                        });
-                        setOpen(false);
-                      }}
-                    >
-                      <candidate.icon aria-hidden="true" className="text-muted-foreground" />
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="truncate">{option.label}</span>
-                        <span className="text-xs text-muted-foreground">{candidate.label}</span>
-                      </span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
-              {!matches.length && !optionMatches.length && (
-                <div className="px-3 py-2">
-                  <ContentNotice variant="inline" title="No matches." />
-                </div>
-              )}
-            </CommandList>
-          </Command>
-        )}
+                    ))}
+                  </CommandGroup>
+                )}
+                {!matches.length && !optionMatches.length && (
+                  <div className="px-3 py-2">
+                    <ContentNotice variant="inline" title="No matches." />
+                  </div>
+                )}
+              </CommandList>
+            </Command>
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   );

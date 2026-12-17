@@ -71,7 +71,7 @@ export function EmojiPopover({
       {panelOpened && (
         <PopoverContent
           variant="reference"
-          className="max-h-(--radix-popover-content-available-height) w-80"
+          width="wide"
           align="start"
           collisionPadding={8}
           aria-label="Emoji"
@@ -82,12 +82,14 @@ export function EmojiPopover({
               event.preventDefault();
           }}
         >
-          <EmojiPanel
-            onPick={(emoji) => {
-              onSelect(emoji);
-              setOpen(false);
-            }}
-          />
+          <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col">
+            <EmojiPanel
+              onPick={(emoji) => {
+                onSelect(emoji);
+                setOpen(false);
+              }}
+            />
+          </div>
         </PopoverContent>
       )}
     </Popover>

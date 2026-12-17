@@ -109,7 +109,7 @@ export function PersonHoverCard({
         side="bottom"
         align="start"
         collisionPadding={8}
-        className="w-80 max-w-(--radix-popover-content-available-width)"
+        width="wide"
         onPointerEnter={clearTimer}
         onPointerLeave={leave}
         onOpenAutoFocus={(event) => {

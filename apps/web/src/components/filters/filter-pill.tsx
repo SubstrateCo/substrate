@@ -114,18 +114,17 @@ export function FilterPill({
           variant="reference"
           align="start"
           collisionPadding={8}
-          className={
-            field.kind === "date"
-              ? "max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto"
-              : "max-h-(--radix-popover-content-available-height) w-64"
-          }
+          width={field.kind === "date" ? "content" : "compact"}
+          scroll={field.kind === "date" ? "auto" : "default"}
         >
-          <FieldEditor
-            field={field}
-            clause={clause}
-            onChange={onChange}
-            onDone={() => setEditing(false)}
-          />
+          <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col">
+            <FieldEditor
+              field={field}
+              clause={clause}
+              onChange={onChange}
+              onDone={() => setEditing(false)}
+            />
+          </div>
         </PopoverContent>
       </Popover>
       {!field.required && (

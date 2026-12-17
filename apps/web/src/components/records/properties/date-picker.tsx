@@ -36,7 +36,8 @@ export function RecordDatePicker({
         variant="menu"
         align="start"
         collisionPadding={8}
-        className="max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto overscroll-contain"
+        width="content"
+        scroll="contained"
       >
         <DueDateChoices value={value} onChoose={choose} />
       </PopoverContent>

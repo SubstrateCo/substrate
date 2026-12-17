@@ -77,7 +77,6 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
           variant="menu"
           align="end"
           aria-label={label}
-          className="group/add-menu max-h-(--radix-popover-content-available-height) overflow-y-auto data-[state=closed]:hidden"
           onOpenAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => {
             if (!open) {
@@ -94,26 +93,28 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
             setOpen(false);
           }}
         >
-          <div
-            ref={panel.setAddBar}
-            role="group"
-            aria-label="Add to task"
-            className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
-          />
-          <p className="p-2 text-xs text-muted-foreground group-has-[a]/add-menu:hidden group-has-[button]/add-menu:hidden">
-            Add items from their section, or show more sections in Customize panel.
-          </p>
-          {mobile && (
-            <>
-              <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
-                {children}
-              </div>
-              <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
-                <div ref={panel.setToolBar} className="contents" />
-                <CustomizePanel labelled />
-              </div>
-            </>
-          )}
+          <div className="group/add-menu flex flex-col gap-1">
+            <div
+              ref={panel.setAddBar}
+              role="group"
+              aria-label="Add to task"
+              className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
+            />
+            <p className="p-2 text-xs text-muted-foreground group-has-[a]/add-menu:hidden group-has-[button]/add-menu:hidden">
+              Add items from their section, or show more sections in Customize panel.
+            </p>
+            {mobile && (
+              <>
+                <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
+                  {children}
+                </div>
+                <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
+                  <div ref={panel.setToolBar} className="contents" />
+                  <CustomizePanel labelled />
+                </div>
+              </>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
       {!mobile && (
@@ -147,7 +148,7 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
           </Button>
         </PopoverTrigger>
       </ActionTooltip>
-      <PopoverContent align="end" className="w-64">
+      <PopoverContent align="end" width="compact">
         <div className="grid gap-4">
           <FieldSet>
             <FieldLegend>Show on every {panelNouns[type]}</FieldLegend>

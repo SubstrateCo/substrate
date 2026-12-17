@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
+import { cn } from "cn";
 import { Hash, MessageCircle, Plus, Users } from "lucide-react";
 
 type Choice =
@@ -96,7 +97,7 @@ export function DirectMessageCreateMenu({
         align={onNewChannel ? "end" : "start"}
         variant="reference"
         collisionPadding={16}
-        className={onNewChannel ? "max-h-(--radix-popover-content-available-height)" : "w-80"}
+        width={onNewChannel ? "default" : "wide"}
         onCloseAutoFocus={(event) => {
           const choice = chosen.current;
           chosen.current = null;
@@ -112,97 +113,104 @@ export function DirectMessageCreateMenu({
           else if (choice?.kind === "agent") onMessageAgent?.(choice.agent);
         }}
       >
-        <Command shouldFilter={false} loop>
-          <div className="border-b p-2">
-            <CommandInput
-              aria-label="Search people"
-              placeholder="Message someone"
-              value={query}
-              onValueChange={setQuery}
-            />
-          </div>
-          <CommandList aria-label="New message" className="max-h-80">
-            {onNewChannel && !search && (
-              <CommandGroup>
-                <CommandItem
-                  size="touch"
-                  value="new-group"
-                  onSelect={() => choose({ kind: "create", conversation: "group" })}
-                >
-                  <Users />
-                  New group message
-                </CommandItem>
-                <CommandItem
-                  size="touch"
-                  value="new-channel"
-                  onSelect={() => choose({ kind: "channel" })}
-                >
-                  <Hash />
-                  New channel or section
-                </CommandItem>
-              </CommandGroup>
-            )}
-            <CommandGroup heading="People">
-              {matches.map((person) => (
-                <CommandItem
-                  size={onNewChannel ? "touch" : "default"}
-                  key={person.id}
-                  value={`person-${person.id}`}
-                  onSelect={() => choose({ kind: "person", person })}
-                >
-                  <ActorAvatar actor={actorIdentity(person)} />
-                  <span className="truncate font-medium">{person.name}</span>
-                  {showEmail(person) && (
-                    <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
-                  )}
-                </CommandItem>
-              ))}
-              {agentMatches.map((agent) => {
-                const actor = actorIdentity({ ...agent, type: "agent" });
-                return (
+        <div
+          className={cn(
+            "flex min-h-0 min-w-0 flex-col",
+            onNewChannel && "max-h-(--radix-popover-content-available-height)",
+          )}
+        >
+          <Command shouldFilter={false} loop>
+            <div className="border-b p-2">
+              <CommandInput
+                aria-label="Search people"
+                placeholder="Message someone"
+                value={query}
+                onValueChange={setQuery}
+              />
+            </div>
+            <CommandList aria-label="New message" className="max-h-80">
+              {onNewChannel && !search && (
+                <CommandGroup>
                   <CommandItem
-                    size={onNewChannel ? "touch" : "default"}
-                    key={agent.id}
-                    value={`agent-${agent.id}`}
-                    aria-label={actorLabel(actor)}
-                    onSelect={() => choose({ kind: "agent", agent })}
-                  >
-                    <ActorAvatar actor={actor} />
-                    <span className="truncate font-medium">{agent.name}</span>
-                  </CommandItem>
-                );
-              })}
-              {!matches.length && !agentMatches.length && (
-                <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
-              )}
-            </CommandGroup>
-            <div className="border-t">
-              <CommandGroup>
-                <CommandItem
-                  size={onNewChannel ? "touch" : "default"}
-                  value="new-direct-message"
-                  onSelect={() => choose({ kind: "create", conversation: "dm" })}
-                >
-                  <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-                    <MessageCircle aria-hidden="true" />
-                  </span>
-                  <span className="truncate">New direct message</span>
-                </CommandItem>
-                {!onNewChannel && (
-                  <CommandItem
-                    value="new-group-message"
+                    size="touch"
+                    value="new-group"
                     onSelect={() => choose({ kind: "create", conversation: "group" })}
                   >
-                    <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
-                      <Users aria-hidden="true" />
-                    </span>
-                    <span className="truncate">New group message</span>
+                    <Users />
+                    New group message
                   </CommandItem>
+                  <CommandItem
+                    size="touch"
+                    value="new-channel"
+                    onSelect={() => choose({ kind: "channel" })}
+                  >
+                    <Hash />
+                    New channel or section
+                  </CommandItem>
+                </CommandGroup>
+              )}
+              <CommandGroup heading="People">
+                {matches.map((person) => (
+                  <CommandItem
+                    size={onNewChannel ? "touch" : "default"}
+                    key={person.id}
+                    value={`person-${person.id}`}
+                    onSelect={() => choose({ kind: "person", person })}
+                  >
+                    <ActorAvatar actor={actorIdentity(person)} />
+                    <span className="truncate font-medium">{person.name}</span>
+                    {showEmail(person) && (
+                      <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
+                    )}
+                  </CommandItem>
+                ))}
+                {agentMatches.map((agent) => {
+                  const actor = actorIdentity({ ...agent, type: "agent" });
+                  return (
+                    <CommandItem
+                      size={onNewChannel ? "touch" : "default"}
+                      key={agent.id}
+                      value={`agent-${agent.id}`}
+                      aria-label={actorLabel(actor)}
+                      onSelect={() => choose({ kind: "agent", agent })}
+                    >
+                      <ActorAvatar actor={actor} />
+                      <span className="truncate font-medium">{agent.name}</span>
+                    </CommandItem>
+                  );
+                })}
+                {!matches.length && !agentMatches.length && (
+                  <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
                 )}
               </CommandGroup>
-            </div>
-          </CommandList>
-        </Command>
+              <div className="border-t">
+                <CommandGroup>
+                  <CommandItem
+                    size={onNewChannel ? "touch" : "default"}
+                    value="new-direct-message"
+                    onSelect={() => choose({ kind: "create", conversation: "dm" })}
+                  >
+                    <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
+                      <MessageCircle aria-hidden="true" />
+                    </span>
+                    <span className="truncate">New direct message</span>
+                  </CommandItem>
+                  {!onNewChannel && (
+                    <CommandItem
+                      value="new-group-message"
+                      onSelect={() => choose({ kind: "create", conversation: "group" })}
+                    >
+                      <span className="flex size-6 shrink-0 items-center justify-center text-muted-foreground">
+                        <Users aria-hidden="true" />
+                      </span>
+                      <span className="truncate">New group message</span>
+                    </CommandItem>
+                  )}
+                </CommandGroup>
+              </div>
+            </CommandList>
+          </Command>
+        </div>
       </PopoverContent>
     </Popover>
   );

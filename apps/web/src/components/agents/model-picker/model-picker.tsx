@@ -70,20 +70,22 @@ export function ModelPicker({
         align="start"
         side="bottom"
         collisionPadding={8}
-        className="max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) sm:w-(--radix-popover-trigger-width) sm:min-w-88"
+        width="content"
         aria-label="Choose a model"
       >
-        <ModelList
-          local={local}
-          agentId={agentId}
-          harness={harness}
-          model={model}
-          memory={memory}
-          onSelect={(next) => {
-            onChange(next);
-            setOpen(false);
-          }}
-        />
+        <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 w-88 max-w-full min-w-0 flex-col sm:w-(--radix-popover-trigger-width) sm:min-w-88">
+          <ModelList
+            local={local}
+            agentId={agentId}
+            harness={harness}
+            model={model}
+            memory={memory}
+            onSelect={(next) => {
+              onChange(next);
+              setOpen(false);
+            }}
+          />
+        </div>
       </PopoverContent>
     </Popover>
   );

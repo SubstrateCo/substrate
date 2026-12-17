@@ -10,12 +10,23 @@ const popoverVariants = cva(
     variants: {
       variant: {
         default: "w-72 gap-2.5 p-2.5",
-        menu: "w-64 max-w-(--radix-popover-content-available-width) gap-1 p-1",
+        menu: "max-h-(--radix-popover-content-available-height) w-64 max-w-(--radix-popover-content-available-width) gap-1 overflow-y-auto p-1",
         reference:
           "w-104 max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-0 motion-reduce:animate-none",
       },
+      width: {
+        default: "",
+        content: "w-auto",
+        compact: "w-64",
+        wide: "w-80 max-w-(--radix-popover-content-available-width)",
+      },
+      scroll: {
+        default: "",
+        auto: "overflow-y-auto",
+        contained: "overflow-y-auto overscroll-contain",
+      },
     },
-    defaultVariants: { variant: "default" },
+    defaultVariants: { variant: "default", width: "default", scroll: "default" },
   },
 );
 
@@ -37,13 +48,14 @@ function PopoverTrigger({
 }
 
 function PopoverContent({
-  className,
   align = "center",
   sideOffset = 4,
   variant,
+  width,
+  scroll,
   forceMount,
   ...props
-}: Omit<React.ComponentProps<typeof PopoverPrimitive.Content>, "style"> &
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Content>, "className" | "style"> &
   VariantProps<typeof popoverVariants>) {
   return (
     <PopoverPrimitive.Portal forceMount={forceMount}>
@@ -52,8 +64,11 @@ function PopoverContent({
         forceMount={forceMount}
         align={align}
         sideOffset={sideOffset}
-        className={cn(popoverVariants({ variant }), className)}
         {...props}
+        className={cn(
+          popoverVariants({ variant, width, scroll }),
+          forceMount && "data-[state=closed]:hidden",
+        )}
         style={undefined}
       />
     </PopoverPrimitive.Portal>

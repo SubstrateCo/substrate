@@ -95,7 +95,6 @@ export function UserMenu({
         align="end"
         sideOffset={12}
         variant="menu"
-        className="max-h-(--radix-popover-content-available-height) overflow-y-auto"
         onKeyDown={moveFocusWithArrows}
       >
         <div className="flex min-w-0 items-center gap-2.5 p-2">

@@ -255,12 +255,7 @@ export function HeaderActivity({
         side="bottom"
         align={popoverAlign}
         collisionPadding={12}
-        className={cn(
-          "max-h-(--radix-popover-content-available-height)",
-          onlyQueued && !compact && "w-72",
-          onlyQueued && compact && "w-64",
-          !onlyQueued && "w-96",
-        )}
+        width={onlyQueued && compact ? "compact" : "content"}
         aria-label={queued ? "Agent activity" : "Agents working"}
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
@@ -276,7 +271,15 @@ export function HeaderActivity({
           if (mode === "hover") event.preventDefault();
         }}
       >
-        <ActivityList groups={groups} />
+        <div
+          className={cn(
+            "flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col",
+            onlyQueued && !compact && "w-72",
+            !onlyQueued && "w-96",
+          )}
+        >
+          <ActivityList groups={groups} />
+        </div>
       </PopoverContent>
     </Popover>
   );
