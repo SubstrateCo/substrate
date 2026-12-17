@@ -41,14 +41,19 @@ function Avatar({
 }
 
 function AvatarImage({
-  className,
+  fit = "cover",
   ...props
-}: Omit<React.ComponentProps<typeof AvatarPrimitive.Image>, "style">) {
+}: Omit<React.ComponentProps<typeof AvatarPrimitive.Image>, "className" | "style"> & {
+  fit?: "cover" | "contain";
+}) {
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
-      className={cn("aspect-square size-full rounded-full object-cover", className)}
       {...props}
+      className={cn(
+        "aspect-square size-full rounded-full",
+        fit === "contain" ? "object-contain" : "object-cover",
+      )}
       style={undefined}
     />
   );

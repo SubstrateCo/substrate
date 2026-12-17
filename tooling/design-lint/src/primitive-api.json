@@ -167,7 +167,10 @@
     "prop | Avatar | size | optional | lg",
     "prop | Avatar | size | optional | sm",
     "prop | Avatar | size | optional | stage",
-    "prop | Avatar | size | optional | xs"
+    "prop | Avatar | size | optional | xs",
+    "prop | AvatarImage | fit | optional",
+    "prop | AvatarImage | fit | optional | contain",
+    "prop | AvatarImage | fit | optional | cover"
   ],
   "apps/web/src/components/ui/button-group.tsx": ["export | ButtonGroup", "module"],
   "apps/web/src/components/ui/button-variants.ts": [
