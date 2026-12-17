@@ -2,6 +2,22 @@ import { attentionTurn, hiddenRequest, request, status, uncertainItem } from "..
 import { attentionEntries } from "./inbox";
 import { expect, test } from "bun:test";
 
+test("a paused review surfaces the shortfall once rather than generic failed work", () => {
+  const error = "Memory is full. This update needs 2 more note slots.";
+  const entries = attentionEntries(
+    {
+      requests: [],
+      items: [],
+      refreshInMs: null,
+      turns: [attentionTurn({ memoryReview: true, attentionReason: "memory_capacity", error })],
+    },
+    [status({ state: "needs_you" })],
+  );
+  expect(entries).toMatchObject([
+    { kind: "turn", subject: "Memory review paused", turn: { error } },
+  ]);
+});
+
 test("inbox rows show the actual question or approval instead of a generic card heading", () => {
   const entries = attentionEntries(
     {

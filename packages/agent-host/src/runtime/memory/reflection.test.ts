@@ -8,6 +8,90 @@ function keeper(f: Fixture) {
   return [...f.control.turns.values()].filter((turn) => turn.session.kind === "memory").at(-1)!;
 }
 
+for (const correct of [true, false]) {
+  test(`full notes allow one correction and ${correct ? "commit once" : "pause across restart until enough space opens"}`, async () => {
+    const f = await runtimeFixture();
+    try {
+      const { createdIds } = await f.store.memories.apply(
+        organizationId,
+        agentId,
+        Array.from({ length: 50 }, (_, i) => ({
+          op: "add",
+          scope: { kind: "notes" },
+          text: `note ${i}`,
+        })),
+        { turnId: null, conversationId: null, threadId: null },
+        f.now(),
+      );
+      await f.runtime.start();
+      const first = await f.message({ body: "Notes 0 and 1 are resolved." });
+      await f.completeWithReply(first.turnId);
+      await f.advance(reflectionIdleMs);
+      await f.tick();
+      const review = keeper(f);
+      const turnId = review.turn.id;
+      expect(f.turnCommand(turnId).input.text).toContain('"notes":0');
+      const adds = ["New note", "Other note"].map((text) => ({
+        op: "add",
+        scope: { kind: "notes" },
+        text,
+        sources: [{ kind: "turn", id: first.turnId }],
+      }));
+      const save = (clean: boolean) =>
+        f.runtime.handleLocalTool({
+          organizationId,
+          agentId,
+          sessionId: review.session.id,
+          turn: { turnId, attempt: 1 },
+          tool: "update_memory",
+          input: {
+            operations: clean
+              ? [...adds, ...createdIds.slice(0, 2).map((id) => ({ op: "remove", id }))]
+              : adds,
+          },
+        });
+      expect(await save(false)).toMatchObject({
+        success: false,
+        error: { message: expect.stringContaining("2 more note slots") },
+      });
+      expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeUndefined();
+      expect((await save(correct)).success).toBe(correct);
+      if (!correct) expect((await save(true)).success).toBe(false);
+      await f.emit(turnId, { type: "turn.completed", result: { status: "completed" } });
+      const saved = await f.runtime.memoryList(agentId);
+      expect(saved).toHaveLength(50);
+      expect(saved.some((entry) => entry.text === "New note")).toBe(correct);
+      const checkpoint = await f.store.memoryReflections.get(organizationId, agentId);
+      if (correct) {
+        expect(checkpoint).toBeDefined();
+        expect(review.finished?.status).toBe("completed");
+        return;
+      }
+      expect(checkpoint).toBeUndefined();
+      expect(review.finished).toMatchObject({
+        attentionReason: "memory_capacity",
+        error: "Memory is full. This update needs 2 more note slots.",
+      });
+      await f.restart();
+      await f.runtime.memoryRemove(createdIds[0]!);
+      await f.advance(60 * 60_000);
+      await f.tick();
+      expect(f.hostCalls("submitReflect")).toHaveLength(1);
+      await f.runtime.memoryRemove(createdIds[1]!);
+      await f.advance(reflectionCheckMs);
+      await f.tick();
+      expect(f.hostCalls("submitReflect").at(-1)?.body).toMatchObject({
+        capacityRestored: { turnId, attempt: 1 },
+      });
+      expect(keeper(f).turn).toMatchObject({ id: turnId, attempt: 2 });
+      await commitReview(f);
+      expect(await f.store.memoryReflections.get(organizationId, agentId)).toBeDefined();
+    } finally {
+      await f.close();
+    }
+  });
+}
+
 async function commitReview(f: Fixture) {
   const review = keeper(f);
   const result = await f.runtime.handleLocalTool({

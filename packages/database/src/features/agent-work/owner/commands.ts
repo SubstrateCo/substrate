@@ -111,7 +111,7 @@ const stopTurnEffect = Effect.fn("stopTurn")(function* (
   changed(db, identity);
 });
 
-const rerun = Effect.fn("rerun")(function* (
+export const rerun = Effect.fn("rerun")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   now: Date,

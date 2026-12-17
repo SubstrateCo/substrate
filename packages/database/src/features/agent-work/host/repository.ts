@@ -24,7 +24,7 @@ import { removedMemoryScopes } from "./memory-scopes";
 import { quotaScope } from "./quota";
 import { receiveInput } from "./steering/receipts";
 import { steerTurn, type SteerInput } from "./steering/steer";
-import { submitEpoch, submitReflect } from "./submit";
+import { submitEpoch, submitReflect, type ReflectInput } from "./submit";
 
 type HostInput<T> = Omit<T, "organizationId" | "installationId">;
 
@@ -85,9 +85,7 @@ export function createHostRepository(db: DatabaseExecutor, identity: ResolvedDev
     steer: write((tx, scope, turnId: string, input: SteerInput) =>
       steerTurn(tx, scope, turnId, input),
     ),
-    submitReflect: write((tx, scope, input: { userAgentId: string; through: string }) =>
-      submitReflect(tx, scope, input),
-    ),
+    submitReflect: write((tx, scope, input: ReflectInput) => submitReflect(tx, scope, input)),
     submitEpoch: write((tx, scope, input: { sessionId: string; fromEpoch: number; body: string }) =>
       submitEpoch(tx, scope, input),
     ),

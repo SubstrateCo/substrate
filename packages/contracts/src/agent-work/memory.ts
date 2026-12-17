@@ -23,6 +23,34 @@ export function memoryScopeKey(scope: MemoryScope): string {
   return "id" in scope ? `${scope.kind}:${scope.id}` : scope.kind;
 }
 
+/** Free note slots or characters per scope. Negative values are the proposed shortfall. */
+export function memorySpace(
+  entries: readonly (Pick<MemoryEntry, "scope" | "text"> | { scopeKey: string; text: string })[],
+) {
+  const free = new Map<string, number>([
+    ["notes", memoryLimits.notesEntries],
+    ["profile", memoryLimits.profileChars],
+  ]);
+  for (const entry of entries) {
+    const key = "scopeKey" in entry ? entry.scopeKey : memoryScopeKey(entry.scope);
+    free.set(
+      key,
+      (free.get(key) ?? memoryLimits.scopedChars) - (key === "notes" ? 1 : entry.text.length),
+    );
+  }
+  return free;
+}
+
+export class MemoryCapacityError extends Error {
+  constructor(readonly shortages: { key: string; amount: number }[]) {
+    const details = shortages.map(({ key, amount }) => {
+      const unit = key === "notes" ? "note slot" : `${key.split(":")[0]} character`;
+      return `${amount} more ${unit}${amount === 1 ? "" : "s"}`;
+    });
+    super(`Memory is full. This update needs ${details.join(", ")}.`);
+  }
+}
+
 export const memoryText = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
 export const memorySourceReferencesSchema = z
   .array(z.strictObject({ kind: z.enum(["memory", "turn", "input"]), id: z.uuid() }))

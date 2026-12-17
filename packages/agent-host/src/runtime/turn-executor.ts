@@ -9,6 +9,8 @@ import {
 } from "@substrate/contracts/agent-tools";
 import {
   agentActivityMaxLength,
+  memorySpace,
+  memoryLimits,
   type EnvelopeResumeNote,
   type MemoryEntry,
   type TurnAttentionReason,
@@ -886,6 +888,8 @@ export function createTurnExecutor(
     options: { resume?: string },
   ) {
     const status = finishedStatus(state, result);
+    const capacity =
+      status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
     const pending = reports.get(state.turnId);
     pending?.cancel();
@@ -900,9 +904,10 @@ export function createTurnExecutor(
       status,
       outcome: status === "needs_attention" ? null : turnOutcome(state.outputs),
       error:
-        result.status === "completed" && state.reflection && !state.reflection.committed
+        capacity?.message.slice(0, 2000) ??
+        (result.status === "completed" && state.reflection && !state.reflection.committed
           ? "Memory review ended without a successful update_memory call."
-          : (result.error ?? null),
+          : (result.error ?? null)),
       quotaFailure:
         status === "needs_attention" || status === "failed" ? result.quotaFailure : null,
       attentionReason: status === "needs_attention" ? attentionReason(result) : null,
@@ -911,6 +916,7 @@ export function createTurnExecutor(
       stillQueuedItemIds: state.stillQueued,
       usage,
     };
+    if (capacity) input.attentionReason = "memory_capacity";
     if (resume !== null && status === "interrupted") input.resume = resume;
     const received = [...state.approvals].flatMap(([id, status]) =>
       status === "received" ? [id] : [],
@@ -928,6 +934,13 @@ export function createTurnExecutor(
         outcome: input.outcome ?? null,
       };
       if (usage) ended.usage = usage;
+      if (capacity && state.reflection) {
+        const free = memorySpace(state.reflection.entries);
+        ended.memoryRequired = capacity.shortages.map(({ key, amount }) => ({
+          key,
+          free: (free.get(key) ?? memoryLimits.scopedChars) + amount,
+        }));
+      }
       yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
       if (state.session.kind === "memory") {
         yield* runtimeCall(() =>

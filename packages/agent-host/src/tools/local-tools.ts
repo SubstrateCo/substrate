@@ -1,6 +1,6 @@
 import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import type { MemoryScope } from "@substrate/contracts/agent-work";
+import { MemoryCapacityError, type MemoryScope } from "@substrate/contracts/agent-work";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
 import { excludePrivateMemory } from "../runtime/memory/memory.ts";
@@ -13,7 +13,7 @@ import { Effect } from "effect";
 export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
   store: Pick<RuntimeContext["store"], "memories" | "handoffs">;
 };
-/** What the local tools read of a live turn. They write only `reflection.committed`. */
+/** What the local tools read of a live turn, including review write state. */
 export type LocalToolTurn = Pick<
   LiveTurn,
   | "turnId"
@@ -186,6 +186,19 @@ export function createLocalTools(
           ),
           Effect.mapError((failure) => {
             const error = failure instanceof RuntimeWorkError ? failure.cause : failure;
+            const review = live.reflection;
+            if (review && error instanceof MemoryCapacityError) {
+              review.capacity = error;
+              const action = review.correctionUsed
+                ? "Stop now. The review will pause."
+                : "Nothing was saved. Retry the complete batch once, merging duplicates or clearing confirmed resolved notes. Preserve active commitments and rules. If unsafe, stop.";
+              const scopes = error.shortages
+                .filter(({ key }) => key.includes(":"))
+                .map(({ key, amount }) => `${key} needs ${amount} characters`);
+              return new RuntimeWorkError({
+                cause: new ToolError("INVALID_INPUT", [error.message, ...scopes, action].join(" ")),
+              });
+            }
             return new RuntimeWorkError({
               cause: new ToolError(
                 "INVALID_INPUT",
@@ -216,8 +229,26 @@ export function createLocalTools(
         return { forgotten: true };
       }
       const input = mcpTools.update_memory.input.parse(request.input);
-      const result = yield* apply(input.operations);
-      if (live.reflection) live.reflection.committed = true;
+      const review = live.reflection;
+      if (review?.saving)
+        throw new ToolError("INVALID_INPUT", "Wait for the current memory update.");
+      if (review?.capacity && !review.committed) {
+        if (review.correctionUsed || !input.operations.length)
+          throw new ToolError(
+            "INVALID_INPUT",
+            "Stop now. No update was saved; the review will pause.",
+          );
+        review.correctionUsed = true;
+      }
+      if (review) review.saving = true;
+      const result = yield* apply(input.operations).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (review) review.saving = false;
+          }),
+        ),
+      );
+      if (review) review.committed = true;
       return { applied: result.applied };
     }
     if (keeper) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");

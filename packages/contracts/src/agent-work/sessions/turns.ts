@@ -104,6 +104,7 @@ export const turnAttentionReasons = [
   "uncertain_input",
   "resume_failed",
   "interrupted_again",
+  "memory_capacity",
   "failed",
   "refused",
 ] as const;
@@ -149,7 +150,13 @@ export interface TurnEventData {
   usage: { usage: Usage };
   note: { text: string };
   error: { code: string; message: string };
-  turn_finished: { status: TurnStatus; outcome: TurnOutcome | null; usage?: Usage };
+  turn_finished: {
+    status: TurnStatus;
+    outcome: TurnOutcome | null;
+    usage?: Usage;
+    /** Local only: minimum free space for the failed batch in each affected scope. */
+    memoryRequired?: { key: string; free: number }[];
+  };
 }
 export type TurnEventKind = keyof TurnEventData;
 

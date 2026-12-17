@@ -131,7 +131,9 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
           ),
         ),
     );
-    if (input.status === "failed" || input.status === "needs_attention") {
+    if (input.status === "failed" && input.attentionReason === "memory_capacity") {
+      input = { ...input, status: "needs_attention" };
+    } else if (input.status === "failed" || input.status === "needs_attention") {
       const previous = yield* step(() =>
         db
           .select({ status: agentTurns.status })
@@ -191,7 +193,8 @@ export const finishTurnEffect = Effect.fn("AgentWork.finishTurn")(function* (
   }
   const consumed = new Set(input.consumedItemIds ?? []);
   const queued = new Set(input.stillQueuedItemIds ?? []);
-  const keep = input.status === "needs_attention" && !memory;
+  // Keep the submitted reflect item: it blocks new reviews and supplies the original cursor on retry.
+  const keep = input.status === "needs_attention";
   const settle: Omit<HostFinishResult, "status"> = {
     consumed: [],
     requeued: [],

@@ -9,6 +9,7 @@ import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { createAgentRepository } from "../../agents/repository";
+import { agentWorkAlerts } from "../../attention/agent-alerts";
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 
@@ -132,7 +133,7 @@ test("memory reviews cannot call read or write server tools and remain quiet in 
   ).toBe(false);
 });
 
-test("only three consecutive failed memory reviews need the owner, and a failed cursor can retry", async () => {
+test("after three consecutive failures only an owner retry runs the paused review", async () => {
   const x = await hostFixture(f);
   const host = await hostWork(f.db, x.agent.identity);
   const owner = await ownerAgentWork(f.db, x.owner);
@@ -162,13 +163,56 @@ test("only three consecutive failed memory reviews need the owner, and a failed 
   }
   expect(
     (await host.submitReflect({ userAgentId: x.agent.agentId, through: "1" })).result.created,
-  ).toBe(true);
-  const [retry] = await x.claim();
-  expect(retry!.session.kind).toBe("memory");
-  await host.start(retry!.turn.id, { attempt: 1, droppedItemIds: [] });
-  await host.finish(retry!.turn.id, finished);
+  ).toBe(false);
+  const retry = (await owner.listNeedsYou()).turns[0]!;
+  await owner.retryTurn(retry.id);
+  await host.start(retry.id, { attempt: 2, droppedItemIds: [] });
+  await host.finish(retry.id, { ...finished, attempt: 2 });
   expect((await owner.listStatus())[0]!.state).toBe("idle");
   expect((await owner.agentActivity(x.agent.agentId)).currentTurns).toEqual([]);
+});
+
+test("capacity pauses immediately across cursors and resumes only the matching attempt", async () => {
+  const x = await hostFixture(f);
+  const host = await hostWork(f.db, x.agent.identity);
+  const owner = await ownerAgentWork(f.db, x.owner);
+  const input = { userAgentId: x.agent.agentId, through: "1" };
+  await host.submitReflect(input);
+  const [review] = await x.claim();
+  const turnId = review!.turn.id;
+  await host.start(turnId, { attempt: 1, droppedItemIds: [] });
+  await host.progress(turnId, {
+    attempt: 1,
+    consumedItemIds: review!.items.map((item) => item.id),
+  });
+  const error = "Memory is full. This update needs 2 more note slots.";
+  await host.finish(turnId, {
+    ...finished,
+    status: "failed",
+    attentionReason: "memory_capacity",
+    error,
+  });
+  expect((await owner.listNeedsYou()).turns).toMatchObject([
+    { id: turnId, memoryReview: true, attentionReason: "memory_capacity", error },
+  ]);
+  expect((await host.submitReflect({ ...input, through: "2" })).result.created).toBe(false);
+  expect(
+    (await agentWorkAlerts(f.db, x.owner.userId)).find((alert) => alert.key === `turn:${turnId}`)
+      ?.body,
+  ).toContain("2 more note slots");
+  expect(
+    (await host.submitReflect({ ...input, capacityRestored: { turnId, attempt: 2 } })).result
+      .created,
+  ).toBe(false);
+  expect(
+    (await host.submitReflect({ ...input, capacityRestored: { turnId, attempt: 1 } })).result
+      .created,
+  ).toBe(true);
+  expect((await x.turnRow(turnId)).attempt).toBe(2);
+  await host.start(turnId, { attempt: 2, droppedItemIds: [] });
+  await host.finish(turnId, { ...finished, attempt: 2 });
+  expect((await owner.listNeedsYou()).turns).toEqual([]);
+  expect((await host.submitReflect(input)).result.created).toBe(false);
 });
 
 for (const command of ["disable", "delete"] as const) {

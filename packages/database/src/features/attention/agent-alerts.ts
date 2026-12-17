@@ -155,7 +155,9 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
         recovery(
           `turn:${turn.id}`,
           turn.agent.name,
-          recoverySubject(turn.attentionReason),
+          turn.memoryReview
+            ? `Memory review paused${turn.error ? `: ${turn.error}` : ""}`.slice(0, bodyLength)
+            : recoverySubject(turn.attentionReason),
           turn.finishedAt ?? turn.createdAt,
         ),
       ),

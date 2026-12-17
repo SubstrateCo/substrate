@@ -273,7 +273,17 @@ function fakeControlPlane(clock: () => number) {
     }
   }
 
+  function retry(turnId: string) {
+    const turn = turns.get(turnId)!;
+    turn.turn.status = "assigned";
+    turn.turn.attempt += 1;
+    turn.turn.generation += 1;
+    turn.leased = true;
+  }
+
   function end(turn: ServerTurn, input: HostFinish) {
+    if (turn.session.kind === "memory" && input.attentionReason === "memory_capacity")
+      input = { ...input, status: "needs_attention" };
     receiveInline(turn, input.decidedRequestIds);
     const consumed = new Set(input.consumedItemIds ?? []);
     const queued = new Set(input.stillQueuedItemIds ?? []);
@@ -325,6 +335,22 @@ function fakeControlPlane(clock: () => number) {
     async submitReflect(_organization, input) {
       reachable();
       calls.push({ method: "submitReflect", body: input });
+      const paused = [...turns.values()].find(
+        (turn) =>
+          turn.session.kind === "memory" &&
+          turn.turn.userAgentId === input.userAgentId &&
+          turn.turn.status === "needs_attention",
+      );
+      if (paused) {
+        if (
+          input.capacityRestored?.turnId !== paused.turn.id ||
+          input.capacityRestored.attempt !== paused.turn.attempt ||
+          paused.finished?.attentionReason !== "memory_capacity"
+        )
+          return false;
+        retry(paused.turn.id);
+        return true;
+      }
       if (
         [...turns.values()].some(
           (turn) =>
@@ -550,13 +576,7 @@ function fakeControlPlane(clock: () => number) {
       owner.resetReason = reason;
     },
     /** The owner retries a turn that needs attention: it runs again as its next attempt. */
-    retry(turnId: string) {
-      const turn = turns.get(turnId)!;
-      turn.turn.status = "assigned";
-      turn.turn.attempt += 1;
-      turn.turn.generation += 1;
-      turn.leased = true;
-    },
+    retry,
   };
 }
 

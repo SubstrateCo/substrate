@@ -43,7 +43,7 @@ import { leaseUntil } from "../leases/lease-time";
 import { finishTurnEffect, noLease } from "./finish";
 import { neverStarted, recoverTurnEffect, requeueTurnEffect } from "./recovery";
 import { settleUncertainTurnEffect } from "./uncertain";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { Effect, DateTime, Schema } from "effect";
 import { isDeepStrictEqual } from "node:util";
 
@@ -372,6 +372,8 @@ const consumeEvidence = Effect.fnUntraced(function* (
         and(
           inArray(agentWorkItems.id, ids),
           eq(agentWorkItems.turnId, turn.id),
+          // A review consumes its cursor at finish, not when the harness reads it.
+          ne(agentWorkItems.source, "reflect"),
           inStates(agentWorkItems.status, inboxItemMachine.from("consume")),
         ),
       ),
