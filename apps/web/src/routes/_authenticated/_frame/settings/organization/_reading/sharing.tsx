@@ -4,7 +4,9 @@ import { SharingSettings } from "@/components/messaging/sharing/sharing-settings
 import { collaborationTabs } from "@/lib/messaging/collaboration";
 import { z } from "zod";
 
-export const Route = createFileRoute("/_authenticated/_frame/settings/organization/sharing")({
+export const Route = createFileRoute(
+  "/_authenticated/_frame/settings/organization/_reading/sharing",
+)({
   validateSearch: z.object({ collaborationTab: z.enum(collaborationTabs).optional() }),
   component: Section,
 });

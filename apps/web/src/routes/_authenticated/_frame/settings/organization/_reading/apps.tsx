@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { OrganizationApps } from "@/components/organizations/settings/organization-apps";
 
-export const Route = createFileRoute("/_authenticated/_frame/settings/organization/apps")({
+export const Route = createFileRoute("/_authenticated/_frame/settings/organization/_reading/apps")({
   component: AppsRoute,
 });
 
