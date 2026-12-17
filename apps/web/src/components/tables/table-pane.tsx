@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
+import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
@@ -41,7 +42,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
@@ -97,7 +97,7 @@ export function TablePane({
   const { filters, additional, sort, visible } = query;
   const dirty = viewChanged(table.columns, query, view);
   const mobile = useMediaQuery("(max-width: 767px)");
-  const viewSelect = useRef<HTMLSelectElement>(null);
+  const viewSelect = useRef<HTMLButtonElement>(null);
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();
@@ -321,19 +321,15 @@ export function TablePane({
         }
       />
       <PageToolbar>
-        <NativeSelect
-          ref={viewSelect}
-          aria-label="Saved view"
+        <OptionSelect
+          trigger={{ ref: viewSelect, "aria-label": "Saved view" }}
           value={view?.id ?? ""}
-          onChange={(event) => chooseView(event.target.value)}
-        >
-          <NativeSelectOption value="">All rows</NativeSelectOption>
-          {table.views.map((view) => (
-            <NativeSelectOption key={view.id} value={view.id}>
-              {view.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={chooseView}
+          options={[
+            { value: "", label: "All rows" },
+            ...table.views.map((view) => ({ value: view.id, label: view.name })),
+          ]}
+        />
         <FilterBar
           fields={tableFilterFields(table.columns, actors).filter(
             (field) => !additional.some((filter) => filter.fieldId === field.id),
@@ -372,24 +368,24 @@ export function TablePane({
                 {editable && (
                   <div className="grid gap-2">
                     <Label htmlFor="primary-column">Row title</Label>
-                    <NativeSelect
-                      id="primary-column"
+                    <OptionSelect
+                      trigger={{ id: "primary-column" }}
                       value={table.primaryColumnId ?? ""}
                       disabled={mutation.isPending}
-                      onChange={(event) => {
+                      onChange={(next) => {
                         mutation.reset();
                         void updateSchema(table.schemaVersion, {
-                          primaryColumnId: event.target.value || null,
+                          primaryColumnId: next || null,
                         }).catch(() => {});
                       }}
-                    >
-                      <NativeSelectOption value="">No title</NativeSelectOption>
-                      {table.columns.filter(canTitleRows).map((column) => (
-                        <NativeSelectOption key={column.id} value={column.id}>
-                          {column.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                      options={[
+                        { value: "", label: "No title" },
+                        ...table.columns.filter(canTitleRows).map((column) => ({
+                          value: column.id,
+                          label: column.name,
+                        })),
+                      ]}
+                    />
                     <p className="text-sm text-muted-foreground">
                       Rows are named by this column in links, search and row details.
                     </p>

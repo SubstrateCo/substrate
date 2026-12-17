@@ -5,9 +5,6 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Radix items cannot use "" as a value, so an empty choice ("None", "Not set") uses this one.
-const empty = "__empty__";
-
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
 
 export function SelectField<T extends string>({
@@ -33,7 +30,6 @@ export function SelectField<T extends string>({
   const id = useId();
   const invalid = errors.length > 0;
   const describedBy = invalid ? `${id}-error` : undefined;
-  const known = options.some((option) => option.value === value);
   return (
     <div className="min-w-0">
       <Field data-invalid={invalid}>
@@ -45,13 +41,10 @@ export function SelectField<T extends string>({
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
         )}
         <OptionSelect
-          value={known ? value || empty : ""}
+          value={value}
           disabled={disabled}
-          options={options.map((option) => ({ ...option, value: option.value || empty }))}
-          onChange={(next) => {
-            const option = options.find((candidate) => (candidate.value || empty) === next);
-            if (option) onChange(option.value);
-          }}
+          options={options}
+          onChange={onChange}
           trigger={{
             id,
             className: "w-full min-w-0",

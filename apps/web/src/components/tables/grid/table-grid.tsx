@@ -19,6 +19,7 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
+import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { DomainLink } from "@/components/links/domain-link";
 import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/table";
@@ -26,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
@@ -386,14 +386,15 @@ function CellEditor({
   let control;
   if (column.type === "select")
     control = (
-      <NativeSelect {...input}>
-        <NativeSelectOption value="">Not set</NativeSelectOption>
-        {column.options.map((option) => (
-          <NativeSelectOption key={option.id} value={option.id}>
-            {option.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <OptionSelect
+        trigger={{ id: input.id }}
+        value={String(value ?? "")}
+        onChange={onChange}
+        options={[
+          { value: "", label: "Not set" },
+          ...column.options.map((option) => ({ value: option.id, label: option.name })),
+        ]}
+      />
     );
   else if (column.type === "text" && column.multiline)
     control = <Textarea {...input} autoFocus maxLength={10_000} />;

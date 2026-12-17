@@ -8,8 +8,8 @@ const TABLE = '<AppTable> from "@/components/table/app-table"';
 const REPLACEMENTS: Record<string, string> = {
   button: `${ui("Button", "button")}. For a click target without button chrome (a row or card target, a name that opens a card, a text-like action) use ${ui("Pressable", "pressable")}`,
   input: `${ui("Input", "input")}, ${ui("Checkbox", "checkbox")}, ${ui("RadioGroupItem", "radio-group")}, ${ui("Switch", "switch")}, or <DateField>. A raw input is only for type="hidden" and type="file"`,
-  select: `${ui("Select", "select")} or ${ui("NativeSelect", "native-select")}`,
-  option: ui("NativeSelectOption", "native-select"),
+  select: ui("Select", "select"),
+  option: ui("SelectItem", "select"),
   optgroup: `${ui("SelectGroup", "select")} with ${ui("SelectLabel", "select")}`,
   textarea: ui("Textarea", "textarea"),
   label: `${ui("Label", "label")} (variant="caption" for a quiet label beside a compact control, variant="row" for a checkbox list row), or FieldLabel from "@/components/ui/field" for a form field or a choice card around a Field`,

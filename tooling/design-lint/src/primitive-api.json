@@ -519,13 +519,6 @@
     "export | Label",
     "module"
   ],
-  "apps/web/src/components/ui/native-select.tsx": [
-    "export | NativeSelect",
-    "export | NativeSelectOption",
-    "module",
-    "prop | NativeSelect | touchTarget | optional",
-    "prop | NativeSelect | touchTarget | optional | medium"
-  ],
   "apps/web/src/components/ui/overlay-accessory.tsx": [
     "export | OverlayAccessory",
     "export | OverlayAccessoryProvider",

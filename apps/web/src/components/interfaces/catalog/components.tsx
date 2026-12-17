@@ -15,6 +15,7 @@ import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { OptionSelect } from "@/components/forms/option-select";
 import { DomainLink } from "@/components/links/domain-link";
 import { AppTable, createAppColumnHelper } from "@/components/table";
 import { TablePane } from "@/components/tables/table-pane";
@@ -25,7 +26,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
@@ -431,21 +431,16 @@ export function SelectView({ element, bindings, emit }: CatalogProps<"Select">) 
   return (
     <div className="grid min-w-0 gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect
-        id={id}
-        value={value ?? ""}
-        onChange={(event) => {
-          setValue(event.target.value);
+      <OptionSelect
+        trigger={{ id }}
+        value={value ?? null}
+        options={options}
+        placeholder="Choose…"
+        onChange={(next) => {
+          setValue(next);
           emit("change");
         }}
-      >
-        {value === undefined && <NativeSelectOption value="">Choose…</NativeSelectOption>}
-        {options.map((option) => (
-          <NativeSelectOption key={option.value} value={option.value}>
-            {option.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      />
     </div>
   );
 }
