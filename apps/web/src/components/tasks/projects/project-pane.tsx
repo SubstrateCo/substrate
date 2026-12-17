@@ -110,7 +110,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
           onValueChange={(next) => {
             if (isProjectTab(next)) selectTab(next);
           }}
-          className="min-h-0 min-w-0 flex-1"
+          layout="fill"
         >
           <PageBody
             variant="pane"
@@ -134,7 +134,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                   <ProjectTabLayout>
                     <TabsList variant="line">
                       {projectTabs.map(({ value, label }) => (
-                        <TabsTrigger key={value} value={value} className="flex-none">
+                        <TabsTrigger key={value} value={value} grow={false}>
                           {label}
                         </TabsTrigger>
                       ))}
@@ -157,12 +157,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               </>
             }
           >
-            <TabsContent
-              value="tasks"
-              forceMount
-              hidden={tab !== "tasks"}
-              className="flex min-h-0 flex-col"
-            >
+            <TabsContent value="tasks" forceMount hidden={tab !== "tasks"} layout="column">
               <TaskList
                 key={detail.project.entityId}
                 detail={detail}
@@ -173,7 +168,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 onCreate={canEdit ? createTask : undefined}
               />
             </TabsContent>
-            <TabsContent value="archived" className="flex min-h-0 flex-col">
+            <TabsContent value="archived" layout="column">
               <ArchivedTaskList
                 detail={detail}
                 canEdit={canEdit}
@@ -181,7 +176,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 onSelect={() => setCreating(null)}
               />
             </TabsContent>
-            <TabsContent value="discussions" className="flex min-h-0 flex-col">
+            <TabsContent value="discussions" layout="column">
               <PageBody scroll="body">
                 <WorkDiscussions
                   entityId={projectEntityId}
@@ -190,12 +185,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 />
               </PageBody>
             </TabsContent>
-            <TabsContent
-              value="settings"
-              forceMount
-              hidden={tab !== "settings"}
-              className="flex min-h-0 flex-col"
-            >
+            <TabsContent value="settings" forceMount hidden={tab !== "settings"} layout="column">
               <PageBody
                 width="reading"
                 scroll="content"

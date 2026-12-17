@@ -96,11 +96,13 @@ export function AssignedWork({ today }: { today: string }) {
               if (value === "all" || value === "task" || value === "deal") setFilter(value);
             }}
           >
-            <TabsList variant="line" aria-label="Assigned work type" className="max-md:w-full">
-              <TabsTrigger value="all">All</TabsTrigger>
-              <TabsTrigger value="task">Tasks</TabsTrigger>
-              <TabsTrigger value="deal">Deals</TabsTrigger>
-            </TabsList>
+            <div className="grid h-8 w-full md:w-fit">
+              <TabsList variant="line" aria-label="Assigned work type" layout="fill">
+                <TabsTrigger value="all">All</TabsTrigger>
+                <TabsTrigger value="task">Tasks</TabsTrigger>
+                <TabsTrigger value="deal">Deals</TabsTrigger>
+              </TabsList>
+            </div>
           </Tabs>
         </div>
       )}

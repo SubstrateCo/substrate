@@ -270,27 +270,26 @@ export function WorkspaceSearch({
           const next = kinds.find((type) => type === value);
           if (next) setKind(next);
         }}
-        className="min-h-0 flex-1"
+        layout="fill"
       >
         <div className="shrink-0 overflow-x-auto border-b p-2">
-          <TabsList
-            className="min-h-14 sm:min-h-0"
-            aria-label="Search type"
-            aria-keyshortcuts="Control+Tab"
-          >
-            {kinds.map((type) => (
-              <TabsTrigger
-                key={type}
-                value={type}
-                data-search-kind={type}
-                className="min-w-11 flex-none sm:min-w-0"
-              >
-                {kindLabels[type]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
+          <div className="grid min-h-14 w-fit sm:h-8 sm:min-h-0">
+            <TabsList layout="fill" aria-label="Search type" aria-keyshortcuts="Control+Tab">
+              {kinds.map((type) => (
+                <TabsTrigger
+                  key={type}
+                  value={type}
+                  data-search-kind={type}
+                  grow={false}
+                  touchTarget="phone"
+                >
+                  {kindLabels[type]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
         </div>
-        <TabsContent value={kind} className="flex min-h-0 flex-col">
+        <TabsContent value={kind} layout="column">
           <CommandList label="Search results" viewport="fill">
             {list}
           </CommandList>

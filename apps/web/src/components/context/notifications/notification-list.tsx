@@ -247,22 +247,24 @@ export function NotificationList() {
                       }
                     }}
                   >
-                    <TabsList variant="line" aria-label="Inbox views" className="max-md:w-full">
-                      <TabsTrigger value="focus">
-                        Focus {count > 0 && <span className="tabular-nums">{count}</span>}
-                      </TabsTrigger>
-                      <TabsTrigger value="updates" aria-label="Updates">
-                        Updates
-                        {!unread.error && (unread.data?.unread ?? false) && (
-                          <span
-                            role="img"
-                            aria-label="Unread updates"
-                            className="size-1.5 shrink-0 rounded-full bg-primary"
-                          />
-                        )}
-                      </TabsTrigger>
-                      <TabsTrigger value="assigned">Assigned</TabsTrigger>
-                    </TabsList>
+                    <div className="grid h-8 w-full md:w-fit">
+                      <TabsList variant="line" aria-label="Inbox views" layout="fill">
+                        <TabsTrigger value="focus">
+                          Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                        </TabsTrigger>
+                        <TabsTrigger value="updates" aria-label="Updates">
+                          Updates
+                          {!unread.error && (unread.data?.unread ?? false) && (
+                            <span
+                              role="img"
+                              aria-label="Unread updates"
+                              className="size-1.5 shrink-0 rounded-full bg-primary"
+                            />
+                          )}
+                        </TabsTrigger>
+                        <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                      </TabsList>
+                    </div>
                   </Tabs>
                 </div>
                 {section === "updates" && (

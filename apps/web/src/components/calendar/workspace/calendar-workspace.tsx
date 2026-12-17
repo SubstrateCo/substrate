@@ -388,13 +388,15 @@ function CalendarEvents({
     </div>
   );
   const tabs = (
-    <TabsList variant="line" aria-label="Calendar view" className="max-md:flex-1">
-      {viewOptions.map(({ value, label }) => (
-        <TabsTrigger key={value} value={value}>
-          {label}
-        </TabsTrigger>
-      ))}
-    </TabsList>
+    <div className="grid h-8 max-md:flex-1">
+      <TabsList variant="line" aria-label="Calendar view" layout="fill">
+        {viewOptions.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </div>
   );
   const todayButton = (
     <Button
@@ -460,7 +462,7 @@ function CalendarEvents({
           const option = viewOptions.find((item) => item.value === value);
           if (option) changeView(option.value);
         }}
-        className="min-h-0 flex-1"
+        layout="fill"
       >
         {mobile ? (
           <>
@@ -506,7 +508,7 @@ function CalendarEvents({
             />
           </div>
         )}
-        <TabsContent value={view} className="flex min-h-0 flex-col">
+        <TabsContent value={view} layout="column">
           {strip && calendarGroups.length > 0 && (
             <ScheduleStrip
               {...grid}

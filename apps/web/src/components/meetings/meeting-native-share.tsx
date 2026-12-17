@@ -93,16 +93,18 @@ function MeetingSharePicker({
               value={tab}
               onValueChange={(value) => setTab(value === "window" ? "window" : "screen")}
             >
-              <TabsList className="w-full">
-                {kinds.map(({ kind, label }) => (
-                  <TabsTrigger key={kind} value={kind}>
-                    {label}
-                    <span className="text-muted-foreground tabular-nums">
-                      {request.sources.filter((source) => source.kind === kind).length}
-                    </span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+              <div className="grid h-8">
+                <TabsList layout="fill">
+                  {kinds.map(({ kind, label }) => (
+                    <TabsTrigger key={kind} value={kind}>
+                      {label}
+                      <span className="text-muted-foreground tabular-nums">
+                        {request.sources.filter((source) => source.kind === kind).length}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
               {kinds.map(({ kind, label, empty, columns }) => {
                 const sources = request.sources.filter((source) => source.kind === kind);
                 return (

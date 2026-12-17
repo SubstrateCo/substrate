@@ -205,11 +205,13 @@ function MarketplaceDetail({
       </div>
       <Tabs defaultValue="overview">
         <div className="border-b">
-          <TabsList variant="line" aria-label="Agent details" className="max-md:h-11">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="included">Included</TabsTrigger>
-            <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
-          </TabsList>
+          <div className="grid h-8 w-fit max-md:h-11">
+            <TabsList variant="line" aria-label="Agent details" layout="fill">
+              <TabsTrigger value="overview">Overview</TabsTrigger>
+              <TabsTrigger value="included">Included</TabsTrigger>
+              <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
+            </TabsList>
+          </div>
         </div>
         <TabsContent value="overview">
           <div className="grid gap-6 pt-6 @3xl/marketplace:grid-cols-2">

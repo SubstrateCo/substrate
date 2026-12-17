@@ -309,11 +309,13 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
         }}
       >
         <div className="border-b pb-1">
-          <TabsList variant="line" aria-label="Skills views" className="max-sm:w-full">
-            <TabsTrigger value="installed">Installed</TabsTrigger>
-            <TabsTrigger value="discover">Browse skills</TabsTrigger>
-            <TabsTrigger value="updates">Updates</TabsTrigger>
-          </TabsList>
+          <div className="grid h-8 w-full sm:w-fit">
+            <TabsList variant="line" aria-label="Skills views" layout="fill">
+              <TabsTrigger value="installed">Installed</TabsTrigger>
+              <TabsTrigger value="discover">Browse skills</TabsTrigger>
+              <TabsTrigger value="updates">Updates</TabsTrigger>
+            </TabsList>
+          </div>
         </div>
         <TabsContent value={view}>
           <div className="grid min-w-0 gap-6 pt-6">

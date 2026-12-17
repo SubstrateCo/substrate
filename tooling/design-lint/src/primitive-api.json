@@ -707,6 +707,10 @@
   ],
   "apps/web/src/components/ui/tabs.tsx": [
     "cva | tabsListVariants",
+    "cva | tabsListVariants | layout",
+    "cva | tabsListVariants | layout | default",
+    "cva | tabsListVariants | layout | fill",
+    "cva | tabsListVariants | layout | scroll",
     "cva | tabsListVariants | variant",
     "cva | tabsListVariants | variant | default",
     "cva | tabsListVariants | variant | line",
@@ -715,9 +719,21 @@
     "export | TabsList",
     "export | TabsTrigger",
     "module",
+    "prop | Tabs | layout | optional",
+    "prop | Tabs | layout | optional | default",
+    "prop | Tabs | layout | optional | fill",
+    "prop | TabsContent | layout | optional",
+    "prop | TabsContent | layout | optional | column",
+    "prop | TabsContent | layout | optional | default",
+    "prop | TabsContent | layout | optional | scroll",
     "prop | TabsTrigger | focusStyle | optional",
     "prop | TabsTrigger | focusStyle | optional | none",
-    "prop | TabsTrigger | focusStyle | optional | ring"
+    "prop | TabsTrigger | focusStyle | optional | ring",
+    "prop | TabsTrigger | grow | optional",
+    "prop | TabsTrigger | grow | optional | false",
+    "prop | TabsTrigger | grow | optional | true",
+    "prop | TabsTrigger | touchTarget | optional",
+    "prop | TabsTrigger | touchTarget | optional | phone"
   ],
   "apps/web/src/components/ui/text-link.tsx": [
     "cva | textLinkVariants",

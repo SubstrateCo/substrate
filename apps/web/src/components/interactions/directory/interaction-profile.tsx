@@ -113,7 +113,7 @@ export function InteractionProfile({
       <Tabs
         value={tab}
         onValueChange={(value) => push({ tab: value === "map" ? "map" : "activity" })}
-        className="flex min-h-0 flex-1 flex-col"
+        layout="fill"
       >
         <div className="min-w-0 shrink-0 overflow-x-auto border-b">
           <TabsList variant="line" aria-label="Profile sections">
@@ -127,14 +127,14 @@ export function InteractionProfile({
             </TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="activity" className="flex min-h-0 flex-col">
+        <TabsContent value="activity" layout="column">
           <InteractionTimeline
             key={scope}
             period={{ ...period, ...kind.subject(entityId), scope }}
             scope={kind.scoped ? scope : undefined}
           />
         </TabsContent>
-        <TabsContent value="map" className="flex min-h-0 flex-col">
+        <TabsContent value="map" layout="column">
           <RelationshipMap title={data.title} type={type} connections={data.connections} />
         </TabsContent>
       </Tabs>

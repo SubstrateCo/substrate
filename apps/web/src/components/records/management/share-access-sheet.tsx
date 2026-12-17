@@ -188,7 +188,7 @@ export function ShareAccessSheet({
     );
   else if (tabs.length)
     body = (
-      <Tabs defaultValue="people" className="flex min-h-0 flex-1 flex-col">
+      <Tabs defaultValue="people" layout="fill">
         <div className="shrink-0 border-b px-5 max-sm:px-4">
           <TabsList variant="line" aria-label="Access sections">
             <TabsTrigger value="people">
@@ -201,11 +201,11 @@ export function ShareAccessSheet({
             ))}
           </TabsList>
         </div>
-        <TabsContent value="people" className="flex min-h-0 flex-1 flex-col">
+        <TabsContent value="people" layout="column">
           {peoplePanel}
         </TabsContent>
         {tabs.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value} className="min-h-0 flex-1 overflow-y-auto">
+          <TabsContent key={tab.value} value={tab.value} layout="scroll">
             <div className="px-5 pt-3 pb-5 max-sm:px-4">{tab.content}</div>
           </TabsContent>
         ))}

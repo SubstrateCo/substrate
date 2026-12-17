@@ -149,23 +149,22 @@ export function ReactionPeopleDialog({
       <DialogContent {...modal.content}>
         <DialogHeader>
           <DialogTitle>Reactions</DialogTitle>
-          <Tabs value={emoji} onValueChange={setEmoji} className="mt-2">
-            <TabsList
-              aria-label="Filter reactions"
-              className="max-w-full justify-start overflow-x-auto"
-            >
-              <TabsTrigger value="">All</TabsTrigger>
-              {message.reactions.map((reaction) => (
-                <TabsTrigger
-                  key={reaction.emoji}
-                  value={reaction.emoji}
-                  aria-label={`${reaction.emoji}, ${reaction.count}`}
-                >
-                  {reaction.emoji} <span className="text-muted-foreground">{reaction.count}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <div className="mt-2">
+            <Tabs value={emoji} onValueChange={setEmoji}>
+              <TabsList aria-label="Filter reactions" layout="scroll">
+                <TabsTrigger value="">All</TabsTrigger>
+                {message.reactions.map((reaction) => (
+                  <TabsTrigger
+                    key={reaction.emoji}
+                    value={reaction.emoji}
+                    aria-label={`${reaction.emoji}, ${reaction.count}`}
+                  >
+                    {reaction.emoji} <span className="text-muted-foreground">{reaction.count}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         </DialogHeader>
         <DialogBody>
           <ReactionList key={emoji} message={message} emoji={emoji || undefined} />

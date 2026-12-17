@@ -129,19 +129,19 @@ export function AgentPage({
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       <div className="shrink-0 border-b">
         {pageHeader}
-        <Tabs value={current} onValueChange={changeView} className="mx-4 overflow-x-auto">
-          <TabsList
-            variant="line"
-            aria-label="Agent view"
-            className="min-h-12 w-max min-w-full md:min-w-0"
-          >
-            {viewOptions.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
-                {option.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div className="mx-4 overflow-x-auto">
+          <Tabs value={current} onValueChange={changeView}>
+            <div className="grid min-h-12 w-max min-w-full md:min-w-0">
+              <TabsList variant="line" aria-label="Agent view" layout="fill">
+                {viewOptions.map((option) => (
+                  <TabsTrigger key={option.value} value={option.value}>
+                    {option.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          </Tabs>
+        </div>
       </div>
       {body}
     </section>
