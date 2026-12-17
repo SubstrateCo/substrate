@@ -287,6 +287,10 @@ export function memoryRepository(
               throw new Error("Consolidation needs live profile entries from this review.");
             if (rows.some((row) => row.expiresAt !== rows[0]!.expiresAt))
               throw new Error("Rules with different expiries must stay separate.");
+            if (!rows.some((row) => row.text === operation.text))
+              throw new Error(
+                "Copy one existing rule verbatim. New wording requires an owner input.",
+              );
             validateText({ kind: "profile" }, operation.text);
             const ordered = operation.ids.map((id) => rows.find((row) => row.id === id)!);
             const sources = mergeSources(

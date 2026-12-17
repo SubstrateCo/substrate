@@ -70,6 +70,22 @@ test("company knowledge preserves owner text and links sourced open and supersed
   expect(refreshed.summary).toEndWith("\nOwner addition after the managed section.");
 });
 
+test("company knowledge refuses a missing opening marker instead of appending a second section", async () => {
+  const x = await knowledgeFixture();
+  const summary =
+    "Owner text\n## Agent knowledge\nOld finding\n<!-- /substrate:company-knowledge -->";
+  await x.repo.companies.updateCompany(x.company.entityId, { ...x.company, summary });
+  expect(
+    await rejection(
+      maintainCompanyKnowledge(x.context, x.company.entityId, {
+        ...x.input,
+        expectedSummary: summary,
+      }),
+    ),
+  ).toMatchObject({ message: expect.stringContaining("markers") });
+  expect((await x.repo.companies.getCompany(x.company.entityId)).company.summary).toBe(summary);
+});
+
 test("company knowledge rejects stale company text and changed source evidence without overwriting", async () => {
   const x = await knowledgeFixture();
   await f.db

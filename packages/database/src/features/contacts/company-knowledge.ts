@@ -13,8 +13,8 @@ import { recordActivity } from "../activity/activity";
 import { companiesRepository } from "./companies";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 
-const start = "\n\n<!-- substrate:company-knowledge -->\n";
-const end = "\n<!-- /substrate:company-knowledge -->";
+const start = "<!-- substrate:company-knowledge -->";
+const end = "<!-- /substrate:company-knowledge -->";
 
 /** Uses existing company content and contextual interaction links, never a parallel memory store. */
 export async function maintainCompanyKnowledge(
@@ -84,20 +84,25 @@ export async function maintainCompanyKnowledge(
         );
     }
     const first = company.summary.indexOf(start);
-    const last = company.summary.indexOf(end, first + start.length);
+    const last = company.summary.indexOf(end);
+    const missingSection = first < 0 && last < 0;
+    const orderedPair = first >= 0 && last > first;
+    const repeated =
+      company.summary.lastIndexOf(start) !== first || company.summary.lastIndexOf(end) !== last;
     if (
-      (first >= 0 && (last < 0 || company.summary.lastIndexOf(start) !== first)) ||
+      (!missingSection && !orderedPair) ||
+      repeated ||
       value.findings.some(({ text }) => text.includes("<!--"))
     )
       throw new ValidationError(
         "The knowledge section markers are invalid. Preserve the summary and correct them first.",
       );
-    const prefix = first < 0 ? company.summary : company.summary.slice(0, first);
-    const suffix = first < 0 ? "" : company.summary.slice(last + end.length);
+    const prefix = missingSection ? `${company.summary}\n\n` : company.summary.slice(0, first);
+    const suffix = missingSection ? "" : company.summary.slice(last + end.length);
     const summary =
       prefix +
       start +
-      "## Agent knowledge\n" +
+      "\n## Agent knowledge\n" +
       value.findings
         .map((finding) => {
           const sources = [...new Set(finding.sourceInteractionIds)].map((id) => {
@@ -107,6 +112,7 @@ export async function maintainCompanyKnowledge(
           return `- [${finding.status}] ${finding.text} Sources: ${sources.join(", ")}`;
         })
         .join("\n") +
+      "\n" +
       end +
       suffix;
     if (summary.length > 20000)

@@ -61,12 +61,16 @@ export const reviewCheckpoint = Effect.fn("reviewCheckpoint")(function* (
   const initial =
     firstAttempt?.ref.source === "subscription_review" ? firstAttempt.ref.review : undefined;
   let since = new Date(through.getTime() - 7 * 86_400_000);
-  if (prior) since = new Date(cursor?.at ?? prior.through);
+  if (prior) since = new Date(prior.through);
   else if (initial) since = new Date(initial.since);
   // Include published findings only. Message bodies still pass through device/sources at execution.
   const reports = yield* step(() =>
     db
-      .select({ id: messagingMessages.id, at: messagingMessages.createdAt })
+      .select({
+        id: messagingMessages.id,
+        // A JS Date truncates PostgreSQL microseconds and can repeat the same page forever.
+        at: sql<string>`to_char(${messagingMessages.createdAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
+      })
       .from(messagingMessages)
       .innerJoin(agentTurns, eq(agentTurns.id, messagingMessages.originTurnId))
       .where(
@@ -113,6 +117,6 @@ export const reviewCheckpoint = Effect.fn("reviewCheckpoint")(function* (
     messageIds: [...digest, ...page].map(({ id }) => id),
     more: reports.length > 20,
   };
-  if (last) review.messageCursor = { at: last.at.toISOString(), id: last.id };
-  return { since, review };
+  if (last) review.messageCursor = { at: last.at, id: last.id };
+  return { since, review, continuing: !!cursor };
 });

@@ -497,6 +497,12 @@ test("keeper consolidation inherits old owner evidence without authorizing arbit
     expect(
       await f.runtime.handleLocalTool({
         ...request,
+        input: { operations: [{ op: "consolidate", ids, text: "A different rule." }] },
+      }),
+    ).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+    expect(
+      await f.runtime.handleLocalTool({
+        ...request,
         input: { operations: [{ op: "consolidate", ids, text: "Use concise answers." }] },
       }),
     ).toMatchObject({ success: true, data: { applied: 1 } });

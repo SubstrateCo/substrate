@@ -1,20 +1,30 @@
 import type { InboxSourceRef } from "@substrate/contracts/agent-work";
 
-import { agentTurns, agentWorkItems, messagingMessages } from "../../../../schema";
+import {
+  agentSubscriptions,
+  agentTurns,
+  agentWorkItems,
+  messagingMessages,
+} from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { dmTurn, insertTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
 import { runWorkflow } from "../../workflow";
 import { reviewCheckpoint } from "./checkpoint";
+import { fireDueReviews } from "./review";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 type Review = Extract<InboxSourceRef, { source: "subscription_review" }>;
 
 test("review evidence pages same-time reports and keeps the last successful digest, not a failed one", async () => {
   const x = await subscriptionFixture(f);
-  const id = crypto.randomUUID();
+  const { id } = await x.subscribe({
+    scope: "record",
+    recordId: x.task.entityId,
+    instructions: "Report launch updates.",
+  });
   const from = new Date("2026-12-01T00:00:00Z");
   const at = new Date("2026-12-05T00:00:00Z");
   const through = new Date("2026-12-10T00:00:00Z");
@@ -48,7 +58,7 @@ test("review evidence pages same-time reports and keeps the last successful dige
           authorOrganizationId: f.orgA,
           originTurnId: turn.id,
           body: "A published finding.",
-          createdAt: when,
+          createdAt: sql`${when.toISOString()}::timestamptz + interval '123 microseconds'`,
         })),
       )
       .returning({ id: messagingMessages.id });
@@ -95,10 +105,19 @@ test("review evidence pages same-time reports and keeps the last successful dige
     new Date("2026-12-11T00:00:00Z"),
     "failed",
   );
-  const next = await runWorkflow(
-    reviewCheckpoint(f.db, x.agentRef, new Date("2026-12-12T00:00:00Z"), [id]),
-  );
-  expect(next.review.previousTurnId).toBe(successful.turn.id);
-  expect(next.review.messageIds).toEqual([successful.messages[0]!.id, ...sorted.slice(20)]);
-  expect(next.review.more).toBe(false);
+  // The event precedes publication. No further event should be needed to drain the page.
+  await f.db
+    .update(agentSubscriptions)
+    .set({ lastEventAt: new Date(at.getTime() - 1000) })
+    .where(eq(agentSubscriptions.id, id));
+  const resumed = new Date("2026-12-12T00:00:00Z");
+  expect(await x.run((tx) => fireDueReviews(tx, resumed))).toBe(1);
+  const [next] = await x.claim({}, resumed);
+  const source = next!.items[0]!.sourceRef;
+  expect(source.source === "subscription_review" && source.review).toMatchObject({
+    previousTurnId: successful.turn.id,
+    since: through.toISOString(),
+    messageIds: [successful.messages[0]!.id, ...sorted.slice(20)],
+    more: false,
+  });
 });

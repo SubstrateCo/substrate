@@ -77,7 +77,7 @@ export const memoryOperationSchema = z.discriminatedUnion("op", [
       .max(20)
       .refine((ids) => new Set(ids).size === ids.length),
     text: memoryText.describe(
-      "Merge existing profile rules without changing their meaning, conditions or exceptions. Leave uncertain rules separate. Sources and privacy are inherited by the host.",
+      "Copy one existing rule verbatim. Merge only equivalent rules with identical conditions and exceptions. Leave uncertain rules separate. Sources and privacy are inherited by the host.",
     ),
   }),
 ]);

@@ -69,7 +69,7 @@ function weeklyReviewBody(
 ) {
   return [
     window
-      ? `Weekly review of your subscriptions, ${period}. Recent figures and evidence after ${window.since} through ${window.through}; event counts are lifetime totals.`
+      ? `Weekly review of your subscriptions, ${period}. Recent figures after ${window.since} through ${window.through}; event counts are lifetime totals. Evidence includes outstanding reports through ${window.through}.`
       : `Weekly review of your subscriptions, ${period}. Figures for the last 7 days:`,
     ...subscriptions.map(({ subscription, figures }) => figureLine(subscription, figures)),
     window?.previousTurnId
@@ -141,13 +141,17 @@ export const currentWeeklyBodyEffect = Effect.fn("currentWeeklyBodyEffect")(func
       )
       .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id)),
   );
-  const { since, review } = yield* reviewCheckpoint(
+  if (!rows.length) return null;
+  const { since, review, continuing } = yield* reviewCheckpoint(
     db,
     agent,
     createdAt,
     rows.map(({ id }) => id),
   );
-  if (!rows.some(({ lastEventAt }) => lastEventAt && lastEventAt >= since && lastEventAt <= now))
+  if (
+    !continuing &&
+    !rows.some(({ lastEventAt }) => lastEventAt && lastEventAt >= since && lastEventAt <= now)
+  )
     return null;
   const figures = yield* loadSubscriptionFigures(db, rows, since, createdAt);
   const body = weeklyReviewBody(
@@ -209,10 +213,10 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
   now: Date,
 ) {
   const since = new Date(now.getTime() - reviewPeriodMs);
-  const boundary = sql`coalesce(
-    (select (case when i.source_ref->'review'->>'more'='true'
-      then (i.source_ref->'review'->'messageCursor'->>'at')::timestamptz - interval '1 microsecond'
-      else (i.source_ref->'review'->>'through')::timestamptz end)
+  // Publication happens after the event. A pending page is due even without a newer event.
+  const dueForReview = sql`coalesce(
+    (select (i.source_ref->'review'->>'more'='true'
+      or ${agentSubscriptions.lastEventAt} > (i.source_ref->'review'->>'through')::timestamptz)
       from agent_work_items i join agent_turns t on t.id=i.turn_id
       where i.organization_id=${agentSubscriptions.organizationId}
         and i.user_agent_id=${agentSubscriptions.userAgentId}
@@ -220,13 +224,13 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
         and i.source_ref->'review'->>'through' is not null
         and t.status='completed'
       order by i.created_at desc, i.id desc limit 1),
-    (select (i.source_ref->'review'->>'since')::timestamptz from agent_work_items i
+    (select ${agentSubscriptions.lastEventAt} > (i.source_ref->'review'->>'since')::timestamptz from agent_work_items i
       where i.organization_id=${agentSubscriptions.organizationId}
         and i.user_agent_id=${agentSubscriptions.userAgentId}
         and i.source='subscription_review' and i.source_ref->>'reason'='weekly'
         and i.source_ref->'review'->>'since' is not null
       order by i.created_at, i.id limit 1),
-    ${since.toISOString()}::timestamptz)`;
+    ${agentSubscriptions.lastEventAt} > ${since.toISOString()}::timestamptz)`;
   const due = yield* step(() =>
     db
       .selectDistinct({
@@ -242,7 +246,7 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
           isNull(agentSubscriptions.automaticSlot),
-          gt(agentSubscriptions.lastEventAt, boundary),
+          dueForReview,
           lte(agentSubscriptions.lastEventAt, now),
           noOtherReview(
             db,
