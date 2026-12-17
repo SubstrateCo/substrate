@@ -5,12 +5,10 @@ import { useState } from "react";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import type { Task } from "../types";
 import { Tag } from "@/components/feedback/badges/tag";
-import { ItemButton } from "@/components/layout/item-button";
 import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { ItemContent, ItemMedia } from "@/components/ui/item";
 import { isArchivedTask, isClosedTask } from "@/lib/tasks/task-status";
 import { ChevronDown, ListTodo } from "lucide-react";
 
@@ -73,12 +71,10 @@ function SubtaskRows({
     <ul className={recordRows}>
       {tasks.map((task) => (
         <li key={task.entityId}>
-          <ItemButton size="xs" onClick={() => onSelect(task.entityId)}>
+          <Button type="button" variant="row" size="row" onClick={() => onSelect(task.entityId)}>
             <span className="sr-only">{taskStatusLabels[task.status]}: </span>
-            <ItemMedia>
-              <TaskStatusIcon status={task.status} />
-            </ItemMedia>
-            <ItemContent>
+            <TaskStatusIcon status={task.status} />
+            <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-start gap-2">
                 <span
                   className={
@@ -91,8 +87,8 @@ function SubtaskRows({
                 </span>
                 {isArchivedTask(task) && <Tag className="shrink-0">Archived</Tag>}
               </span>
-            </ItemContent>
-          </ItemButton>
+            </span>
+          </Button>
         </li>
       ))}
     </ul>

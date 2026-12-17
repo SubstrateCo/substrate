@@ -44,6 +44,7 @@ export const buttonVariants = cva(
         field:
           "w-full justify-between rounded-lg border-input bg-transparent font-normal hover:bg-row-hover active:scale-100 aria-expanded:border-ring aria-expanded:ring-3 aria-expanded:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50",
         disclosure: "text-muted-foreground hover:text-foreground active:scale-100",
+        row: "w-full justify-start text-left font-normal whitespace-normal hover:bg-row-hover active:scale-100 aria-pressed:bg-row-selected aria-pressed:text-row-selected-foreground",
       },
       size: {
         default: [standardSize, "h-8"],
@@ -57,6 +58,7 @@ export const buttonVariants = cva(
         "icon-sm": [smallIconSize, "size-7"],
         "icon-touch": "size-11",
         selection: "h-auto min-h-12 gap-x-2 px-3 py-2",
+        row: "h-auto gap-2 px-2.5 py-2",
       },
     },
     compoundVariants: [
