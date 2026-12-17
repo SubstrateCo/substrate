@@ -1,23 +1,5 @@
 import type { ReactNode } from "react";
 
-import { PageToolbar } from "@/components/layout/page-layout";
-import { useMinWidth } from "@/hooks/media/use-min-width";
-
-export function TaskFilterLayout({
-  children,
-  toolbar = false,
-}: {
-  children: ReactNode;
-  toolbar?: boolean;
-}) {
-  const mobile = !useMinWidth("md");
-  return (
-    <PageToolbar variant={mobile ? "pane" : "page"} label={toolbar ? "Task filters" : undefined}>
-      {children}
-    </PageToolbar>
-  );
-}
-
 export function TaskGroupHeaderLayout({ children }: { children: ReactNode }) {
   return (
     <div className="group/header flex h-9 items-center gap-1 border-b px-4 md:px-6">{children}</div>

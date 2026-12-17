@@ -8,9 +8,9 @@ import {
   type TaskFilters,
   type TaskSort,
 } from "./task-filters";
-import { TaskFilterLayout } from "./task-list-layout";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Input } from "@/components/ui/input";
@@ -104,7 +104,7 @@ export function TaskListToolbar({
   const mobile = !useMinWidth("md");
   const [searchOpen, setSearchOpen] = useState(false);
   return (
-    <TaskFilterLayout toolbar>
+    <PageToolbar variant="pane" label="Task filters">
       {mobile && !searchOpen && !filters.query ? (
         <IconAction label="Search tasks" onClick={() => setSearchOpen(true)}>
           <Search aria-hidden="true" />
@@ -150,6 +150,6 @@ export function TaskListToolbar({
         />
         {viewControl}
       </div>
-    </TaskFilterLayout>
+    </PageToolbar>
   );
 }

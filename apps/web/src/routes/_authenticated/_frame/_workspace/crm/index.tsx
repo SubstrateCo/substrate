@@ -6,7 +6,12 @@ import {
 } from "@/components/crm-records/collection/record-collection-search";
 import { crmSections } from "@/components/crm-records/record-kinds";
 import { CrmWorkspace } from "@/components/crm/crm-workspace";
-import { PageContent, PageLayout, PageNavigationSidebar } from "@/components/layout/page-layout";
+import {
+  PageBody,
+  PageContent,
+  PageLayout,
+  PageNavigationSidebar,
+} from "@/components/layout/page-layout";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { Handshake, Settings } from "lucide-react";
 import { z } from "zod";
@@ -50,19 +55,19 @@ function CrmRoute() {
             current: section === value,
           }))}
         />
-        <PageContent
-          key={section ?? "deals"}
-          variant="page"
-          width={section === "settings" ? "reading" : "full"}
-          scroll={
-            section !== "settings" && isPipelineView({ archived, dealView }) ? "content" : "page"
-          }
-        >
-          <CrmWorkspace
-            section={section}
-            recordId={recordId}
-            filters={{ search, archived, dealView }}
-          />
+        <PageContent key={section ?? "deals"}>
+          <PageBody
+            width={section === "settings" ? "reading" : "full"}
+            scroll={
+              section !== "settings" && isPipelineView({ archived, dealView }) ? "content" : "page"
+            }
+          >
+            <CrmWorkspace
+              section={section}
+              recordId={recordId}
+              filters={{ search, archived, dealView }}
+            />
+          </PageBody>
         </PageContent>
       </PageLayout>
     </AppAvailability>

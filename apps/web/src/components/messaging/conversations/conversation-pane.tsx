@@ -41,7 +41,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { ConversationLinksSheet } from "@/components/links/conversation-links";
@@ -408,15 +408,10 @@ export function ConversationPane({
         threadId={null}
       >
         <PageLayout key={blocked ? "blocked" : view} id="conversation" aria-label="Conversation">
-          <PageContent
-            variant="pane"
-            scroll="content"
-            role="region"
-            aria-label={title}
-            header={paneHeader}
-            footer={blocked ? undefined : composer}
-          >
-            {messageContent}
+          <PageContent role="region" aria-label={title}>
+            <PageBody variant="pane" header={paneHeader} footer={blocked ? undefined : composer}>
+              {messageContent}
+            </PageBody>
           </PageContent>
           {!blocked && (
             <>

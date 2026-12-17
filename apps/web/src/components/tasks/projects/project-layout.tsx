@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import {
-  TaskFilterLayout,
   TaskGroupHeaderLayout,
   taskRowAssigneeClassName,
   taskRowClassName,
@@ -10,7 +9,7 @@ import {
 } from "../list/task-list-layout";
 import { projectTabs } from "../types";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { PageTabBar } from "@/components/layout/page-layout";
+import { PageTabBar, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { pageSpacing } from "@/components/layout/page-layout/page-spacing";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,7 +48,7 @@ export function ProjectLoading() {
             title={<SkeletonText width="12rem" />}
           />
         </ProjectHeaderLayout>
-        <PageTabBar variant={mobile ? "pane" : "page"}>
+        <PageTabBar>
           <div className="flex h-8 items-center gap-1 p-0.75 text-sm font-medium text-muted-foreground">
             {projectTabs.map(({ value, label }) => (
               <span key={value} className="px-1.5">
@@ -59,7 +58,7 @@ export function ProjectLoading() {
           </div>
         </PageTabBar>
         <section className="@container flex min-h-0 min-w-0 flex-1 flex-col">
-          <TaskFilterLayout>
+          <PageToolbar variant="pane">
             <div className="h-8 w-72 max-w-full">
               <Skeleton />
             </div>
@@ -75,7 +74,7 @@ export function ProjectLoading() {
             <div className="ml-auto h-8 w-36">
               <Skeleton />
             </div>
-          </TaskFilterLayout>
+          </PageToolbar>
           <div className="min-h-0 flex-1 overflow-y-auto pb-6">
             <TaskGroupHeaderLayout>
               <div className="ml-6 size-4">

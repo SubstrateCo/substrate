@@ -32,6 +32,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
+  PageBody,
   PageContent,
   PageLayout,
   PageSidebar,
@@ -237,18 +238,20 @@ export function InteractionsWorkspace({
           <PageSidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent variant="page">
-        {!showsProfile &&
-          (mobile ? (
-            <div className="sr-only">
-              <Heading level={1} variant="page">
-                {titles[section]}
-              </Heading>
-            </div>
-          ) : (
-            <PageHeader title={titles[section]} actions={createButton} />
-          ))}
-        {content}
+      <PageContent>
+        <PageBody>
+          {!showsProfile &&
+            (mobile ? (
+              <div className="sr-only">
+                <Heading level={1} variant="page">
+                  {titles[section]}
+                </Heading>
+              </div>
+            ) : (
+              <PageHeader title={titles[section]} actions={createButton} />
+            ))}
+          {content}
+        </PageBody>
       </PageContent>
       {creating &&
         (section === "person" && profileId ? (

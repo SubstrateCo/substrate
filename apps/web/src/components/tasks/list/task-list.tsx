@@ -21,12 +21,12 @@ import {
   type TaskView,
 } from "./task-filters";
 import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-list-item";
-import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
+import { TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SegmentedControl } from "@/components/forms/segmented-control";
-import { PageBody } from "@/components/layout/page-layout";
+import { PageBody, PageToolbar } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
@@ -220,9 +220,9 @@ export function TaskList({
               viewControl={viewControl}
             />
           ) : (
-            <TaskFilterLayout>
+            <PageToolbar variant="pane">
               <div className="ml-auto">{viewControl}</div>
-            </TaskFilterLayout>
+            </PageToolbar>
           )
         }
       >

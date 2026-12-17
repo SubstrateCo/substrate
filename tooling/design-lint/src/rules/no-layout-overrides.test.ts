@@ -3,7 +3,7 @@ import { noLayoutOverrides } from "./no-layout-overrides.ts";
 
 ruleTester.run("no-layout-overrides", noLayoutOverrides, {
   valid: [
-    'import { PageContent } from "@/components/layout/page-layout"; <PageContent variant="page" width="reading" />;',
+    'import { PageBody, PageContent } from "@/components/layout/page-layout"; <PageContent><PageBody width="reading">Content</PageBody></PageContent>;',
     'import { PageSidebarContent } from "@/components/layout/page-layout"; <PageSidebarContent variant="empty" />;',
     'import { IntentLink } from "@/components/links/intent-link"; <IntentLink className="truncate" style={{ color: "red" }} />;',
     'import { PageContent } from "./other-feature"; <PageContent className="grid" />;',

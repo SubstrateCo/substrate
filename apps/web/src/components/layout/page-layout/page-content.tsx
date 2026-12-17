@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
 
 import { pagePanelId, usePageLayout } from "./page-layout-context";
-import { PageBody } from "@/components/layout/page-layout/page-body";
 import { ResizablePanel } from "@/components/ui/resizable";
 import { cva } from "class-variance-authority";
 
@@ -14,24 +13,10 @@ const contentVariants = cva("@container flex min-h-0 min-w-0 flex-1 flex-col ove
   },
 });
 
-type PageContentProps = Omit<ComponentProps<"div">, "className" | "style"> &
-  (
-    | ({ variant: NonNullable<ComponentProps<typeof PageBody>["variant"]> } & Omit<
-        ComponentProps<typeof PageBody>,
-        "children" | "variant"
-      >)
-    | { variant?: "layout"; width?: never; scroll?: never; header?: never; footer?: never }
-  );
-
 export function PageContent({
-  variant = "layout",
-  width,
-  scroll,
-  header,
-  footer,
   children,
   ...props
-}: PageContentProps) {
+}: Omit<ComponentProps<"div">, "className" | "style">) {
   const layout = usePageLayout("PageContent");
   const covered = layout.hasAside && layout.asideCovers;
   return (
@@ -49,13 +34,7 @@ export function PageContent({
         className={contentVariants({ hasAside: layout.hasAside, mobileView: layout.mobileView })}
         style={undefined}
       >
-        {variant !== "layout" ? (
-          <PageBody variant={variant} width={width} scroll={scroll} header={header} footer={footer}>
-            {children}
-          </PageBody>
-        ) : (
-          children
-        )}
+        {children}
       </div>
     </ResizablePanel>
   );

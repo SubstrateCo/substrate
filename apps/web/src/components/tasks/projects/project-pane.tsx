@@ -140,7 +140,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     onCreateTask={canEdit ? createTask : undefined}
                   />
                 </ProjectHeaderLayout>
-                <PageTabBar variant={mobile ? "pane" : "page"}>
+                <PageTabBar>
                   <TabsList>
                     {projectTabs.map(({ value, label }) => (
                       <TabsTrigger key={value} value={value}>

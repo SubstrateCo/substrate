@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
+import { PageLayout, PageContent, PageBody, PageAside } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
 import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
@@ -216,8 +216,10 @@ export function MeetingRoomView({
         {notice}
       </MeetingStatusRow>
       <PageLayout id="meeting" aria-label="Meeting">
-        <PageContent variant="pane" scroll="content">
-          <MeetingStage {...stage} />
+        <PageContent>
+          <PageBody variant="pane">
+            <MeetingStage {...stage} />
+          </PageBody>
         </PageContent>
         {panel && (
           <PageAside aria-label={panel === "chat" ? "Meeting chat" : "Participants"}>

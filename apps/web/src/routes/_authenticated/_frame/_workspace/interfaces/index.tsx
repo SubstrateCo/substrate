@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { InterfacesWorkspace } from "@/components/interfaces/interfaces-workspace";
-import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { z } from "zod";
 
@@ -17,8 +17,10 @@ function InterfacesRoute() {
   return (
     <AppAvailability app="interfaces">
       <PageLayout id="interfaces" aria-label="Interfaces application">
-        <PageContent variant="page">
-          <InterfacesWorkspace interfaceId={interfaceId} query={search ?? ""} />
+        <PageContent>
+          <PageBody>
+            <InterfacesWorkspace interfaceId={interfaceId} query={search ?? ""} />
+          </PageBody>
         </PageContent>
       </PageLayout>
     </AppAvailability>

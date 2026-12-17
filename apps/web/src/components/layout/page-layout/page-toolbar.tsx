@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 
-import { pageSpacing } from "./page-spacing";
 import { Input } from "@/components/ui/input";
 import { cva } from "class-variance-authority";
 
@@ -8,7 +7,6 @@ const toolbarVariants = cva("flex shrink-0 flex-wrap items-center gap-2", {
   variants: {
     variant: {
       content: "",
-      page: [pageSpacing.inline, "border-b py-2"],
       pane: "border-b px-4 py-2",
     },
   },
@@ -30,7 +28,7 @@ export function PageToolbar({
   actions,
   children,
 }: {
-  variant?: "content" | "page" | "pane";
+  variant?: "content" | "pane";
   label?: string;
   search?: PageToolbarSearch;
   filters?: ReactNode;
