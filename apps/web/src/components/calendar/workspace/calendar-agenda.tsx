@@ -44,13 +44,15 @@ export function CalendarAgenda({
           const today = isSameDay(group.day, now);
           return (
             <li key={group.key} aria-labelledby={`agenda-${group.key}`} className="space-y-2">
-              <Heading level={2} id={`agenda-${group.key}`} className="flex items-baseline gap-2">
-                <span className={cn(today && "text-primary")}>{label}</span>
-                {(label === "Today" || label === "Yesterday") && (
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {formatShortDate(group.day, now)}
-                  </span>
-                )}
+              <Heading level={2} id={`agenda-${group.key}`}>
+                <span className="flex items-baseline gap-2">
+                  <span className={cn(today && "text-primary")}>{label}</span>
+                  {(label === "Today" || label === "Yesterday") && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {formatShortDate(group.day, now)}
+                    </span>
+                  )}
+                </span>
               </Heading>
               {events.length === 0 ? (
                 <ContentNotice variant="inline" title="No events" />

@@ -330,9 +330,11 @@ function ProjectPaneHeader({
   if (mobile && inSectionBar)
     return (
       <>
-        <Heading level={1} variant="page" className="sr-only">
-          {project.name}
-        </Heading>
+        <div className="sr-only">
+          <Heading level={1} variant="page">
+            {project.name}
+          </Heading>
+        </div>
         <MobileSectionActions>{tools}</MobileSectionActions>
       </>
     );

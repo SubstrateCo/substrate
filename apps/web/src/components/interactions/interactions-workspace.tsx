@@ -241,9 +241,11 @@ export function InteractionsWorkspace({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:gap-6 sm:p-6">
           {!showsProfile &&
             (mobile ? (
-              <Heading level={1} variant="page" className="sr-only">
-                {titles[section]}
-              </Heading>
+              <div className="sr-only">
+                <Heading level={1} variant="page">
+                  {titles[section]}
+                </Heading>
+              </div>
             ) : (
               <PageHeader title={titles[section]} actions={createButton} />
             ))}

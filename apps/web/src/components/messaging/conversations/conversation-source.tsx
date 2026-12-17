@@ -90,7 +90,7 @@ function crmSheetRecord(subject: Subject | null, source?: MessageSource) {
 /** The icon of a record discussion's record. */
 export function DiscussionSubjectIcon({ subject }: { subject: Subject }) {
   const { icon: Icon } = entityKinds[subject.entityType];
-  return <Icon aria-hidden="true" />;
+  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
 }
 
 /**

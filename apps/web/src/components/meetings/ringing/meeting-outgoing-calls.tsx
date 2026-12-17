@@ -191,9 +191,11 @@ export function MeetingAbsentMembers({
   if (!absent.length) return null;
   return (
     <section aria-labelledby={headingId} className="border-t pt-3">
-      <Heading level={3} variant="label" id={headingId} className="px-2 pb-1">
-        Not in call
-      </Heading>
+      <div className="px-2 pb-1">
+        <Heading level={3} variant="label" id={headingId}>
+          Not in call
+        </Heading>
+      </div>
       <ul aria-labelledby={headingId}>
         {absent.map((member) => {
           const outcome = outcomes.get(member.actorId);

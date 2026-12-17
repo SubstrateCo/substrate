@@ -167,9 +167,11 @@ function EmojiPanel({ onPick: pick }: { onPick: (emoji: string) => void }) {
         )}
         {groups.map((category, groupIndex) => (
           <section key={category.name} aria-label={category.name} className="space-y-1">
-            <Heading level={4} variant="label" className="px-1">
-              {category.name}
-            </Heading>
+            <div className="px-1">
+              <Heading level={4} variant="label">
+                {category.name}
+              </Heading>
+            </div>
             <div className="grid grid-cols-8 gap-0.5">
               {category.emojis.map((item, index) => (
                 <Button

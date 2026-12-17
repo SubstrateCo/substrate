@@ -42,30 +42,30 @@ export function RecordSection({
   );
   const header = (
     <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-      <Heading
-        level={3}
-        variant="label"
-        className="flex min-w-0 items-center gap-1.5 wrap-anywhere"
-      >
-        {collapsible ? (
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-              {title}
-              {counted}
-              <ChevronDown
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=closed]/record-section:-rotate-90"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        ) : (
-          <>
-            {title}
-            {counted}
-          </>
-        )}
-        {cue}
-      </Heading>
+      <div className="min-w-0">
+        <Heading level={3} variant="label">
+          <span className="flex items-center gap-1.5 wrap-anywhere">
+            {collapsible ? (
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+                  {title}
+                  {counted}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="transition-transform duration-150 ease-out group-data-[state=closed]/record-section:-rotate-90"
+                  />
+                </Button>
+              </CollapsibleTrigger>
+            ) : (
+              <>
+                {title}
+                {counted}
+              </>
+            )}
+            {cue}
+          </span>
+        </Heading>
+      </div>
       {actions && (
         <div className="ml-auto flex max-w-full min-w-0 flex-wrap items-center gap-0.5">
           {actions}

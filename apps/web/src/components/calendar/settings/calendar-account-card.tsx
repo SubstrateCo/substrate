@@ -145,8 +145,8 @@ export function CalendarAccountCard({
             <ProviderIcon provider={account.provider} />
           </div>
           <div className="min-w-0">
-            <Heading level={3} id={`${id}-title`} className="truncate" title={name}>
-              {name}
+            <Heading level={3} id={`${id}-title`} title={name}>
+              <span className="block truncate">{name}</span>
             </Heading>
             <p className="text-xs text-muted-foreground">
               {needsAccess

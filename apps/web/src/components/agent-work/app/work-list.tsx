@@ -125,10 +125,14 @@ export function WorkList({
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {visible.map(({ label, listLabel, rows, icon }) => (
             <section key={label} aria-label={label} className="grid min-w-0 grid-cols-1 gap-2">
-              <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
-                {label}
-                <span className="font-normal tabular-nums">{rows.length}</span>
-              </Heading>
+              <div className="px-3">
+                <Heading level={2} variant="label">
+                  <span className="flex items-center gap-2">
+                    {label}
+                    <span className="font-normal tabular-nums">{rows.length}</span>
+                  </span>
+                </Heading>
+              </div>
               <ul aria-label={listLabel} className="grid min-w-0 grid-cols-1 gap-1">
                 {rows.map((row) => (
                   <li key={row.id} className="grid min-w-0">

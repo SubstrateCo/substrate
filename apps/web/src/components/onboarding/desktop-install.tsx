@@ -85,9 +85,8 @@ export function DesktopInstall({
             <Laptop className="size-4" />
           </span>
           <div className="min-w-0 space-y-1">
-            {/* oxlint-disable-next-line shadcn/no-restyle -- Balance mobile line breaks without changing the heading's type role. */}
-            <Heading level={2} id="desktop-install-title" className="max-sm:text-balance">
-              {title}
+            <Heading level={2} id="desktop-install-title">
+              <span className="block max-sm:text-balance">{title}</span>
             </Heading>
             {summary}
           </div>

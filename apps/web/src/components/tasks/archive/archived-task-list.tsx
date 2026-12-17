@@ -65,17 +65,19 @@ export function ArchivedTaskList({
         {archived.isSuccess && tasks.length > 0 && (
           <div className="pb-6">
             <TaskGroupHeaderLayout>
-              <Heading level={2} variant="inherit" className="min-w-0 flex-1">
-                <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
-                  {/* The status groups' fold chevron sits here, so the icons line up with them. */}
-                  <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
-                  <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                  Archived
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    {tasks.length}
+              <div className="min-w-0 flex-1">
+                <Heading level={2} variant="inherit">
+                  <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
+                    {/* The status groups' fold chevron sits here, so the icons line up with them. */}
+                    <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
+                    <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                    Archived
+                    <span className="font-normal text-muted-foreground tabular-nums">
+                      {tasks.length}
+                    </span>
                   </span>
-                </span>
-              </Heading>
+                </Heading>
+              </div>
               <p className="hidden text-xs text-muted-foreground @md:block">
                 Read-only until restored
               </p>

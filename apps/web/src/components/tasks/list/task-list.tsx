@@ -358,22 +358,24 @@ function TaskStatusGroup({
       className={cn(isOver && !source && "bg-row-highlight ring-2 ring-inset ring-ring/50")}
     >
       <TaskGroupHeaderLayout>
-        <Heading level={2} variant="inherit" className="min-w-0 flex-1">
-          <Pressable
-            className="relative flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium"
-            aria-expanded={open}
-            aria-controls={id}
-            onClick={onToggle}
-          >
-            <ChevronRight
-              aria-hidden="true"
-              className={`absolute -left-3 size-3 text-muted-foreground transition-transform duration-150 ease-out group-focus-within/header:opacity-100 group-hover/header:opacity-100 @md:static [@media(hover:hover)]:opacity-0 ${open ? "rotate-90" : ""}`}
-            />
-            <TaskStatusIcon status={status} />
-            <span id={`${id}-label`}>{label}</span>
-            <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
-          </Pressable>
-        </Heading>
+        <div className="min-w-0 flex-1">
+          <Heading level={2} variant="inherit">
+            <Pressable
+              className="relative flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm font-medium"
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={onToggle}
+            >
+              <ChevronRight
+                aria-hidden="true"
+                className={`absolute -left-3 size-3 text-muted-foreground transition-transform duration-150 ease-out group-focus-within/header:opacity-100 group-hover/header:opacity-100 @md:static [@media(hover:hover)]:opacity-0 ${open ? "rotate-90" : ""}`}
+              />
+              <TaskStatusIcon status={status} />
+              <span id={`${id}-label`}>{label}</span>
+              <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+            </Pressable>
+          </Heading>
+        </div>
         {onCreate && (
           <span className="transition-opacity duration-150 group-hover/header:opacity-100 has-focus-visible:opacity-100 [@media(hover:hover)]:opacity-0">
             <IconAction

@@ -149,8 +149,8 @@ const alertTones = {
 export function HeadingView({ element }: CatalogProps<"Heading">) {
   const level = element.props.level ?? 2;
   return (
-    <Heading level={level} variant={headingVariants[level]} className="wrap-break-word">
-      {element.props.text}
+    <Heading level={level} variant={headingVariants[level]}>
+      <span className="wrap-break-word">{element.props.text}</span>
     </Heading>
   );
 }

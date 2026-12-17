@@ -177,7 +177,7 @@ export function MeetingRoomView({
       <PageHeader
         variant="pane"
         title={title}
-        icon={<Video />}
+        icon={<Video className="size-4 shrink-0" />}
         actions={
           <>
             {timer}

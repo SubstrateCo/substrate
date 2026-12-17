@@ -259,13 +259,7 @@ function CreateWorkspace({
         {collapsible && <Separator />}
         <section className="space-y-4 pt-4" aria-labelledby="create-workspace-title">
           <div className="flex items-center justify-between gap-2">
-            <Heading
-              level={2}
-              id="create-workspace-title"
-              ref={headingRef}
-              tabIndex={-1}
-              className="outline-none"
-            >
+            <Heading level={2} id="create-workspace-title" ref={headingRef} tabIndex={-1}>
               Create a workspace
             </Heading>
             {collapsible && (

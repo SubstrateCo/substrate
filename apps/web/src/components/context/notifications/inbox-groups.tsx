@@ -21,9 +21,12 @@ export function InboxGroups<T>({
         const id = `${prefix}-${index}`;
         return (
           <section key={group.label} aria-labelledby={id} className="grid min-w-0 gap-1">
-            <Heading level={2} variant="label" id={id} className={counted ? "px-2.5" : "px-3"}>
-              {group.label} {counted && <span className="tabular-nums">{group.items.length}</span>}
-            </Heading>
+            <div className={counted ? "px-2.5" : "px-3"}>
+              <Heading level={2} variant="label" id={id}>
+                {group.label}{" "}
+                {counted && <span className="tabular-nums">{group.items.length}</span>}
+              </Heading>
+            </div>
             <ul aria-labelledby={id} className="grid min-w-0 gap-px">
               {group.items.map(children)}
             </ul>

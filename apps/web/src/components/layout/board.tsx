@@ -57,9 +57,11 @@ export function BoardColumn({
     >
       <header className="flex h-6 shrink-0 items-center gap-2">
         {icon}
-        <Heading level={2} id={labelId} className="min-w-0 flex-1 truncate">
-          {label}
-        </Heading>
+        <div className="min-w-0 flex-1 truncate">
+          <Heading level={2} id={labelId}>
+            <span className="block truncate">{label}</span>
+          </Heading>
+        </div>
         <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
         {onAdd && addLabel && (
           <IconAction label={addLabel} size="icon-xs" onClick={onAdd}>

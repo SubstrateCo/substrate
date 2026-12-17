@@ -43,9 +43,11 @@ function StartupInstructions({
   return (
     <section aria-labelledby={titleId} className="grid gap-3">
       <div className="space-y-1">
-        <Heading level={4} variant="inherit" id={titleId} className="sr-only">
-          Substrate instructions
-        </Heading>
+        <div className="sr-only">
+          <Heading level={4} variant="inherit" id={titleId}>
+            Substrate instructions
+          </Heading>
+        </div>
         <p className="text-xs text-muted-foreground">
           Written with your additional instructions to a managed block in{" "}
           {harnessInstructionsFiles[harness]}. Substrate refreshes that block when a session opens

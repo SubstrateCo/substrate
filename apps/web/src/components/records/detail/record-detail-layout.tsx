@@ -307,9 +307,11 @@ export function RecordTitle({
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-start gap-2">
-        <Heading level={2} variant="record" className="min-w-0 wrap-anywhere">
-          {name}
-        </Heading>
+        <div className="min-w-0">
+          <Heading level={2} variant="record">
+            <span className="block wrap-anywhere">{name}</span>
+          </Heading>
+        </div>
         {archived && <Tag className="mt-0.5 shrink-0">Archived</Tag>}
       </div>
       {children}

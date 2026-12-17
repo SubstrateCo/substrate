@@ -50,9 +50,11 @@ export function MessageCard({
             )}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1 @sm:flex-row @sm:items-center @sm:gap-2.5">
-            <Heading level={3} id={titleId} className="min-w-0 wrap-anywhere">
-              {title}
-            </Heading>
+            <div className="min-w-0 wrap-anywhere">
+              <Heading level={3} id={titleId}>
+                {title}
+              </Heading>
+            </div>
             {meta && (
               <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
                 {meta}

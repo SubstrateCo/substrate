@@ -195,18 +195,20 @@ function ArchivedProjects({
       }}
     >
       <section aria-label="Archived projects" className="group/archived flex flex-col gap-0.5">
-        <Heading level={3} variant="inherit" className="flex h-7 items-center px-2">
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-              Archived
-              <span className="font-normal tabular-nums">{projects.length}</span>
-              <ChevronRight
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=open]/archived:rotate-90"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        </Heading>
+        <div className="flex h-7 items-center px-2">
+          <Heading level={3} variant="inherit">
+            <CollapsibleTrigger asChild>
+              <Button type="button" variant="disclosure" size="xs" className="-ml-2">
+                Archived
+                <span className="font-normal tabular-nums">{projects.length}</span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="transition-transform duration-150 ease-out group-data-[state=open]/archived:rotate-90"
+                />
+              </Button>
+            </CollapsibleTrigger>
+          </Heading>
+        </div>
         <CollapsibleContent>
           <div className="flex flex-col gap-0.5">
             {projects.map((project) => (

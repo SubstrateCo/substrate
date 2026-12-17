@@ -169,9 +169,11 @@ export function RecordCollection({
     <PageBody scroll={showPipeline ? "content" : "page"}>
       {mobile && sectionActions ? (
         <>
-          <Heading level={1} variant="page" className="sr-only">
-            {sectionLabels[kind]}
-          </Heading>
+          <div className="sr-only">
+            <Heading level={1} variant="page">
+              {sectionLabels[kind]}
+            </Heading>
+          </div>
           <MobileSectionActions>{actions}</MobileSectionActions>
         </>
       ) : (

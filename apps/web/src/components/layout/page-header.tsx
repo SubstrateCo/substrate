@@ -58,20 +58,20 @@ export function PageHeader({
           leading && "flex-1",
         )}
       >
-        <Heading
-          level={1}
-          variant={page ? "page" : "title"}
-          className={cn(
-            "min-w-0",
-            page
-              ? "wrap-anywhere"
-              : "flex items-center gap-2 truncate [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-            page && Boolean(icon) && "flex items-center gap-2",
-          )}
-        >
-          {icon}
-          <span className={page ? "min-w-0" : "truncate"}>{title}</span>
-        </Heading>
+        <div className={cn("min-w-0", page && "wrap-anywhere")}>
+          <Heading level={1} variant={page ? "page" : "title"}>
+            <span
+              className={cn(
+                "min-w-0",
+                !page && "flex items-center gap-2 truncate",
+                page && Boolean(icon) && "flex items-center gap-2",
+              )}
+            >
+              {icon}
+              <span className={page ? "min-w-0" : "truncate"}>{title}</span>
+            </span>
+          </Heading>
+        </div>
         {page && description && (
           <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
         )}

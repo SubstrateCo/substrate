@@ -329,7 +329,11 @@ export function ConversationHeader({
             />
           ) : (
             visibility && (
-              <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
+              <ConversationKindIcon
+                kind={visibility.kind}
+                private={visibility.private}
+                className="size-4 shrink-0"
+              />
             )
           )
         }

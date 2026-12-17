@@ -394,9 +394,11 @@ function ConversationSection({
       <Collapsible open={!collapsed} onOpenChange={onOpenChange} asChild>
         <section aria-label={label} className="group/section">
           <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:h-12 max-md:pr-0">
-            <Heading level={2} variant="inherit" className="min-w-0 flex-1">
-              {trigger}
-            </Heading>
+            <div className="min-w-0 flex-1">
+              <Heading level={2} variant="inherit">
+                {trigger}
+              </Heading>
+            </div>
             {group.section ? (
               <RowActions label={`${label} actions`} revealGroup="section">
                 {actions}
