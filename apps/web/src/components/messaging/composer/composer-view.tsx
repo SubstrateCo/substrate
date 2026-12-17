@@ -227,7 +227,7 @@ export function Composer({
       <Field>
         <Popover open={references} onOpenChange={setReferences}>
           <div className={cn("w-full rounded-lg", hasAttachments && "shadow-floating")}>
-            <InputGroup variant="composer" className="overflow-hidden">
+            <InputGroup variant="composer">
               <PopoverAnchor asChild>
                 <div
                   ref={anchor}

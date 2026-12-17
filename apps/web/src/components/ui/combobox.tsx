@@ -40,12 +40,14 @@ function ComboboxTrigger({
 
 function ComboboxSearch({ ...props }: Omit<ComboboxPrimitive.Input.Props, "className" | "style">) {
   return (
-    <InputGroup className={cn("w-auto")}>
-      <InputGroupAddon>
-        <SearchIcon aria-hidden="true" />
-      </InputGroupAddon>
-      <ComboboxPrimitive.Input render={<InputGroupInput />} {...props} style={undefined} />
-    </InputGroup>
+    <div className="m-1 mb-0 min-w-0 shrink-0">
+      <InputGroup>
+        <InputGroupAddon>
+          <SearchIcon aria-hidden="true" />
+        </InputGroupAddon>
+        <ComboboxPrimitive.Input render={<InputGroupInput />} {...props} style={undefined} />
+      </InputGroup>
+    </div>
   );
 }
 
@@ -66,7 +68,7 @@ function ComboboxContent({ ...props }: Omit<ComboboxPrimitive.Popup.Props, "clas
           {...props}
           className={cn(
             // oxlint-disable-next-line shadcn/no-arbitrary-values -- Clamp the token minimum to Base UI's runtime collision width.
-            "group/combobox-content relative flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[min(--spacing(72),var(--available-width))] origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out *:data-[slot=input-group]:m-1 *:data-[slot=input-group]:mb-0 *:data-[slot=input-group]:shrink-0 *:data-[slot=input-group]:bg-background *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
+            "group/combobox-content relative flex max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[min(--spacing(72),var(--available-width))] origin-(--transform-origin) flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-floating ring-1 ring-foreground/10 duration-150 ease-out data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-100 data-closed:fade-out-0 data-closed:zoom-out-97",
           )}
           style={undefined}
         />
