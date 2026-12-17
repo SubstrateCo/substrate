@@ -146,7 +146,6 @@ export const TaskListItem = memo(function TaskListItem({
         dragging={isDragging}
         aria-current={selected || undefined}
         onClick={() => onSelect(task.entityId)}
-        // oxlint-disable-next-line shadcn/require-static-classes -- A static layout string shared with the loading rows in project-layout.tsx, so the skeleton lines up with the row.
         className={cn(taskRowContentClassName, "text-left")}
       >
         <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} blocked={blocked} />

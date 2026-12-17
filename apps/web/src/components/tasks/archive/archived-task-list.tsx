@@ -163,7 +163,6 @@ function ArchivedTaskRow({
         task={task}
         aria-current={selected || undefined}
         onClick={onSelect}
-        // oxlint-disable-next-line shadcn/require-static-classes -- The static row layout shared with the task list, so archived rows line up with active ones.
         className={cn(taskRowContentClassName, "text-left")}
       >
         <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} />
