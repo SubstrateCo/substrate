@@ -120,45 +120,44 @@ export function WorkspaceTools({
                 </CommandInput>
               </div>
               {query && (
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  className="md:hidden"
-                  aria-label="Clear search"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setQuery("");
-                    input.current?.focus();
-                  }}
-                >
-                  <X aria-hidden="true" />
-                </Button>
+                <span className="flex shrink-0 md:hidden">
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label="Clear search"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setQuery("");
+                      input.current?.focus();
+                    }}
+                  >
+                    <X aria-hidden="true" />
+                  </Button>
+                </span>
               )}
-              <Button
-                variant="ghost"
-                size="selection"
-                className="md:hidden"
-                onClick={() => setOpen(false)}
-              >
-                Close
-              </Button>
+              <span className="flex shrink-0 md:hidden">
+                <Button variant="ghost" size="selection" onClick={() => setOpen(false)}>
+                  Close
+                </Button>
+              </span>
             </div>
             {!query && lastSearch && request?.kind === "all" && (
               <div className="flex shrink-0 items-center border-b px-2 md:hidden">
-                <Button
-                  variant="ghost"
-                  size="selection"
-                  className="min-w-0 flex-1 justify-start"
-                  aria-label={`Repeat search: ${lastSearch}`}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setQuery(lastSearch);
-                    input.current?.focus();
-                  }}
-                >
-                  <History aria-hidden="true" />
-                  <span className="truncate">{lastSearch}</span>
-                </Button>
+                <span className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+                  <Button
+                    variant="ghost"
+                    size="selection"
+                    aria-label={`Repeat search: ${lastSearch}`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setQuery(lastSearch);
+                      input.current?.focus();
+                    }}
+                  >
+                    <History aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-left">{lastSearch}</span>
+                  </Button>
+                </span>
                 <Button
                   variant="ghost"
                   size="icon-lg"

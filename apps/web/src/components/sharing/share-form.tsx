@@ -170,15 +170,11 @@ export function ShareForm({
             Switch workspace to continue
           </PendingButton>
         ) : (
-          <PendingButton
-            className="flex-1"
-            touchTarget="medium"
-            type="submit"
-            pending={pending}
-            disabled={!canSend}
-          >
-            {locked ? "Retry send" : "Send message"}
-          </PendingButton>
+          <div className="grid flex-1 shrink-0 grid-cols-1">
+            <PendingButton touchTarget="medium" type="submit" pending={pending} disabled={!canSend}>
+              {locked ? "Retry send" : "Send message"}
+            </PendingButton>
+          </div>
         )}
       </div>
     </form>

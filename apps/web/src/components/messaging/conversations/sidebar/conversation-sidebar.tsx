@@ -358,26 +358,23 @@ function ConversationSection({
     />
   );
   const trigger = (
-    <CollapsibleTrigger asChild>
-      <Button
-        type="button"
-        variant="disclosure"
-        size={links.mobile ? "selection" : "xs"}
-        className="-ml-2 max-w-full"
-      >
-        <span className="truncate">{label}</span>
-        {collapsed && items.length > 0 && (
-          <span className="font-normal tabular-nums">
-            {items.length}
-            <span className="sr-only"> conversations</span>
-          </span>
-        )}
-        <ChevronRight
-          aria-hidden="true"
-          className={cn("transition-transform duration-150 ease-out", !collapsed && "rotate-90")}
-        />
-      </Button>
-    </CollapsibleTrigger>
+    <span className="-ml-2 inline-grid max-w-full min-w-0 grid-cols-1">
+      <CollapsibleTrigger asChild>
+        <Button type="button" variant="disclosure" size={links.mobile ? "selection" : "xs"}>
+          <span className="truncate">{label}</span>
+          {collapsed && items.length > 0 && (
+            <span className="font-normal tabular-nums">
+              {items.length}
+              <span className="sr-only"> conversations</span>
+            </span>
+          )}
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("transition-transform duration-150 ease-out", !collapsed && "rotate-90")}
+          />
+        </Button>
+      </CollapsibleTrigger>
+    </span>
   );
   const pinned = collapsed
     ? items.find((conversation) => conversation.id === links.selectedId)
@@ -527,39 +524,36 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
             drag.isDragging && "opacity-40",
           )}
         >
-          <Button
-            asChild
-            variant="sidebar"
-            size={mobile ? "selection" : "default"}
-            className="w-full justify-start max-md:min-w-0 max-md:flex-1"
-          >
-            <IntentLink
-              {...conversationLink(conversation.id)}
-              {...drag.listeners}
-              intent={{
-                organizationId,
-                kind: "conversation",
-                id: conversation.id,
-                enabled: !selected && conversation.joined && !drag.isDragging,
-              }}
-              draggable={false}
-              data-conversation-item=""
-              aria-current={selected ? "page" : undefined}
-              onClickCapture={(event) => {
-                // A drag that ends on its own row must not also open the conversation.
-                if (!drag.endsDrag()) return;
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onClick={() => onSelect(conversation.id)}
-            >
-              <ConversationItemContent
-                conversation={conversation}
-                viewerId={viewerId}
-                mobile={mobile}
-              />
-            </IntentLink>
-          </Button>
+          <div className="grid min-w-0 grid-cols-1 max-md:flex-1 max-md:shrink-0">
+            <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
+              <IntentLink
+                {...conversationLink(conversation.id)}
+                {...drag.listeners}
+                intent={{
+                  organizationId,
+                  kind: "conversation",
+                  id: conversation.id,
+                  enabled: !selected && conversation.joined && !drag.isDragging,
+                }}
+                draggable={false}
+                data-conversation-item=""
+                aria-current={selected ? "page" : undefined}
+                onClickCapture={(event) => {
+                  // A drag that ends on its own row must not also open the conversation.
+                  if (!drag.endsDrag()) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onClick={() => onSelect(conversation.id)}
+              >
+                <ConversationItemContent
+                  conversation={conversation}
+                  viewerId={viewerId}
+                  mobile={mobile}
+                />
+              </IntentLink>
+            </Button>
+          </div>
           <RowActions
             label="Conversation actions"
             alwaysVisible={mobile}

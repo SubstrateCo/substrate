@@ -21,30 +21,34 @@ export function SettingsSectionMenu({
   const current = groups.flatMap((group) => group.items).find((item) => item.current);
   return (
     <nav aria-label="Settings sections">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" className="w-full min-w-0 justify-between">
-            <span className="truncate">Settings: {current?.label ?? "Choose section"}</span>
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {groups.map((group, index) => (
-            <Fragment key={group.label ?? index}>
-              {group.label && <DropdownMenuLabel>{group.label}</DropdownMenuLabel>}
-              {group.items.map(({ key, label, icon: Icon, link, current: selected }) => (
-                <DropdownMenuItem key={key} asChild>
-                  <Link {...link} aria-current={selected ? "page" : undefined}>
-                    <Icon aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">{label}</span>
-                    {selected && <Check aria-hidden="true" />}
-                  </Link>
-                </DropdownMenuItem>
-              ))}
-            </Fragment>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div className="grid min-w-0 grid-cols-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline">
+              <span className="min-w-0 flex-1 truncate text-left">
+                Settings: {current?.label ?? "Choose section"}
+              </span>
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {groups.map((group, index) => (
+              <Fragment key={group.label ?? index}>
+                {group.label && <DropdownMenuLabel>{group.label}</DropdownMenuLabel>}
+                {group.items.map(({ key, label, icon: Icon, link, current: selected }) => (
+                  <DropdownMenuItem key={key} asChild>
+                    <Link {...link} aria-current={selected ? "page" : undefined}>
+                      <Icon aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                      {selected && <Check aria-hidden="true" />}
+                    </Link>
+                  </DropdownMenuItem>
+                ))}
+              </Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     </nav>
   );
 }

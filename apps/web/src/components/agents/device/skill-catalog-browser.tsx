@@ -60,14 +60,11 @@ export function SkillCatalogBrowser({
     return (
       <div className="grid min-w-0 gap-6">
         <div className="grid gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-self-start"
-            onClick={() => onSelect(null)}
-          >
-            <ArrowLeft /> Back to search
-          </Button>
+          <div className="flex justify-self-start">
+            <Button variant="ghost" size="sm" onClick={() => onSelect(null)}>
+              <ArrowLeft /> Back to search
+            </Button>
+          </div>
           <GroupTitle
             title={selected.name ?? "Repository skills"}
             description={

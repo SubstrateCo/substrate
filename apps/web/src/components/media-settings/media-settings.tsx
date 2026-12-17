@@ -206,16 +206,17 @@ export function MediaSettings({ userId }: { userId: string }) {
             form.setFieldValue(choice.preference, id);
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          className="w-20"
-          disabled={!supported}
-          aria-label={active ? `Stop ${noun}` : `${label} ${kind}`}
-          onClick={() => (active ? stop() : void start(kind))}
-        >
-          {active ? "Stop" : label}
-        </Button>
+        <div className="grid w-20 max-w-full min-w-0 shrink-0 grid-cols-1">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!supported}
+            aria-label={active ? `Stop ${noun}` : `${label} ${kind}`}
+            onClick={() => (active ? stop() : void start(kind))}
+          >
+            {active ? "Stop" : label}
+          </Button>
+        </div>
       </>
     );
     return (

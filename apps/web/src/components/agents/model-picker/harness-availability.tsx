@@ -222,10 +222,12 @@ export function ModelCatalogStatus({
         <PickerNote
           icon={<CircleAlert aria-hidden="true" className="text-destructive" />}
           action={
-            <Button type="button" size="xs" variant="outline" className="w-fit" onClick={onRetry}>
-              <RefreshCw aria-hidden="true" />
-              Try again
-            </Button>
+            <div className="flex w-fit shrink-0">
+              <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+                <RefreshCw aria-hidden="true" />
+                Try again
+              </Button>
+            </div>
           }
         >
           <span role="alert">We couldn’t load {label}’s models.</span>

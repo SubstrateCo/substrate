@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "cn";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -245,24 +246,25 @@ function EditableCell({
         />
       )}
       {!hasLink && (
-        <Button
-          type="button"
-          variant="property"
-          disabled={!editable}
-          // A blank cell is a whole-width target that shows on hover and focus.
-          className={empty ? "w-full" : "max-w-full justify-start"}
-          aria-label={`Edit ${column.name}: ${text}`}
-          onClick={loadDraft}
-        >
-          {/* A blank line keeps an empty cell as tall as a filled one. */}
-          {empty && <span aria-hidden="true">{" "}</span>}
-          {!empty &&
-            (column.type === "record" ? (
-              <RecordTags references={cellReferences(value)} />
-            ) : (
-              <span className="truncate">{text}</span>
-            ))}
-        </Button>
+        // A blank cell is a whole-width target that shows on hover and focus.
+        <div className={cn("grid max-w-full min-w-0 grid-cols-1", !empty && "w-fit")}>
+          <Button
+            type="button"
+            variant="property"
+            disabled={!editable}
+            aria-label={`Edit ${column.name}: ${text}`}
+            onClick={loadDraft}
+          >
+            {/* A blank line keeps an empty cell as tall as a filled one. */}
+            {empty && <span aria-hidden="true">{" "}</span>}
+            {!empty &&
+              (column.type === "record" ? (
+                <RecordTags references={cellReferences(value)} />
+              ) : (
+                <span className="truncate">{text}</span>
+              ))}
+          </Button>
+        </div>
       )}
       {draft && (
         <FormDialog

@@ -264,25 +264,28 @@ export function MessageActionSheet({
               {shortcuts.map((action) => {
                 const Icon = action.icon;
                 return (
-                  <Button
-                    key={action.label}
-                    type="button"
-                    variant={
-                      action.shortcut === "Copy" || action.shortcut === "Share link"
-                        ? "outline"
-                        : "accent"
-                    }
-                    size="selection"
-                    className="min-w-0 flex-1 flex-col"
-                    aria-label={action.label}
-                    disabled={action.disabled}
-                    onClick={() => choose(action)}
-                  >
-                    <Icon aria-hidden="true" className="size-5" />
-                    <span className="mt-1 text-xs text-balance whitespace-normal">
-                      {action.shortcut}
-                    </span>
-                  </Button>
+                  <div key={action.label} className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+                    <Button
+                      type="button"
+                      variant={
+                        action.shortcut === "Copy" || action.shortcut === "Share link"
+                          ? "outline"
+                          : "accent"
+                      }
+                      size="selection"
+                      aria-label={action.label}
+                      disabled={action.disabled}
+                      onClick={() => choose(action)}
+                    >
+                      {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                      <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                        <Icon aria-hidden="true" className="size-5" />
+                        <span className="mt-1 text-xs text-balance whitespace-normal">
+                          {action.shortcut}
+                        </span>
+                      </span>
+                    </Button>
+                  </div>
                 );
               })}
             </div>
@@ -297,18 +300,21 @@ export function MessageActionSheet({
               {group.map((action) => {
                 const Icon = action.icon;
                 return (
-                  <Button
-                    key={action.label}
-                    type="button"
-                    variant={action.destructive ? "destructive-ghost" : "property"}
-                    size="selection"
-                    className="w-full justify-start"
-                    disabled={action.disabled}
-                    onClick={() => choose(action)}
-                  >
-                    <Icon aria-hidden="true" />
-                    {action.label}
-                  </Button>
+                  <div key={action.label} className="grid min-w-0 grid-cols-1">
+                    <Button
+                      type="button"
+                      variant={action.destructive ? "destructive-ghost" : "property"}
+                      size="selection"
+                      disabled={action.disabled}
+                      onClick={() => choose(action)}
+                    >
+                      {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                      <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                        <Icon aria-hidden="true" />
+                        {action.label}
+                      </span>
+                    </Button>
+                  </div>
                 );
               })}
             </Fragment>

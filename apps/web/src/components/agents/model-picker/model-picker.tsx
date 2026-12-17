@@ -47,24 +47,25 @@ export function ModelPicker({
   const label = harnessLabel(harness);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          type="button"
-          variant="outline"
-          size="selection"
-          disabled={disabled}
-          aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
-          className="w-full justify-start text-left"
-        >
-          <HarnessIcon harness={harness} />
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="truncate">{modelName}</span>
-            <span className="truncate text-xs font-normal text-muted-foreground">{label}</span>
-          </span>
-          <ChevronDown aria-hidden="true" className="text-muted-foreground" />
-        </Button>
-      </PopoverTrigger>
+      <div className="grid min-w-0 grid-cols-1">
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            size="selection"
+            disabled={disabled}
+            aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
+          >
+            <HarnessIcon harness={harness} />
+            <span className="grid min-w-0 flex-1 gap-0.5 text-left">
+              <span className="truncate">{modelName}</span>
+              <span className="truncate text-xs font-normal text-muted-foreground">{label}</span>
+            </span>
+            <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+          </Button>
+        </PopoverTrigger>
+      </div>
       <PopoverContent
         variant="reference"
         align="start"

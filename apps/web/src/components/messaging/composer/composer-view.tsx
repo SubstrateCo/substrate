@@ -418,30 +418,36 @@ export function Composer({
                           Cancel
                         </Button>
                       )}
-                      <PendingButton
-                        type="submit"
-                        size={coarsePointer ? "lg" : "sm"}
-                        className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
-                        aria-describedby={nearLimit ? limitId : undefined}
-                        disabled={!canSend}
-                        pending={pending}
-                        onPointerDown={(event) => {
-                          if (
-                            !phone &&
-                            event.pointerType === "touch" &&
-                            anchor.current?.contains(document.activeElement)
-                          )
-                            event.preventDefault();
-                        }}
-                        onMouseDown={(event) => {
-                          // Let submit end phone input without cancelling WebKit's touch-generated click.
-                          if (phone && anchor.current?.contains(document.activeElement))
-                            event.preventDefault();
-                        }}
+                      <span
+                        className={cn(
+                          "grid min-w-16 shrink-0 grid-cols-1",
+                          nearLimit && "ml-auto @lg:ml-0",
+                        )}
                       >
-                        <Send aria-hidden="true" />
-                        {edit ? "Save" : "Send"}
-                      </PendingButton>
+                        <PendingButton
+                          type="submit"
+                          size={coarsePointer ? "lg" : "sm"}
+                          aria-describedby={nearLimit ? limitId : undefined}
+                          disabled={!canSend}
+                          pending={pending}
+                          onPointerDown={(event) => {
+                            if (
+                              !phone &&
+                              event.pointerType === "touch" &&
+                              anchor.current?.contains(document.activeElement)
+                            )
+                              event.preventDefault();
+                          }}
+                          onMouseDown={(event) => {
+                            // Let submit end phone input without cancelling WebKit's touch-generated click.
+                            if (phone && anchor.current?.contains(document.activeElement))
+                              event.preventDefault();
+                          }}
+                        >
+                          <Send aria-hidden="true" />
+                          {edit ? "Save" : "Send"}
+                        </PendingButton>
+                      </span>
                     </span>
                   </div>
                 </ControlTarget>

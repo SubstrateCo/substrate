@@ -64,22 +64,18 @@ export function BuiltInGroup({
     <SettingsSection title={title} description={description}>
       <Collapsible asChild>
         <div className="group/builtin grid min-w-0 gap-3">
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="disclosure"
-              size="sm"
-              className="-ml-2 justify-self-start"
-              aria-controls={id}
-            >
-              <ChevronRight
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=open]/builtin:rotate-90 motion-reduce:transition-none"
-              />
-              <span className="group-data-[state=open]/builtin:hidden">Show {items}</span>
-              <span className="hidden group-data-[state=open]/builtin:inline">Hide {items}</span>
-            </Button>
-          </CollapsibleTrigger>
+          <div className="-ml-2 flex justify-self-start">
+            <CollapsibleTrigger asChild>
+              <Button type="button" variant="disclosure" size="sm" aria-controls={id}>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="transition-transform duration-150 ease-out group-data-[state=open]/builtin:rotate-90 motion-reduce:transition-none"
+                />
+                <span className="group-data-[state=open]/builtin:hidden">Show {items}</span>
+                <span className="hidden group-data-[state=open]/builtin:inline">Hide {items}</span>
+              </Button>
+            </CollapsibleTrigger>
+          </div>
           <CollapsibleContent id={id}>{children}</CollapsibleContent>
         </div>
       </Collapsible>

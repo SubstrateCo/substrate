@@ -101,16 +101,17 @@ export function ActivityLog({
                   ))}
                 </ol>
                 {hidden > 0 && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="disclosure"
-                    className="mt-1 -ml-2"
-                    aria-expanded={expanded}
-                    onClick={() => setExpanded(!expanded)}
-                  >
-                    {expanded ? "Show less" : `Show ${hidden} more`}
-                  </Button>
+                  <div className="mt-1 -ml-2 flex">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="disclosure"
+                      aria-expanded={expanded}
+                      onClick={() => setExpanded(!expanded)}
+                    >
+                      {expanded ? "Show less" : `Show ${hidden} more`}
+                    </Button>
+                  </div>
                 )}
                 {(expanded || hidden <= 0) && more}
               </>

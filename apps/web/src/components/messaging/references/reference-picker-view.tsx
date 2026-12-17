@@ -414,23 +414,26 @@ function ReferencePickerOption({
       />
     );
   return (
-    <Button
-      id={id}
-      type="button"
-      role="option"
-      aria-selected={selected}
-      variant="property"
-      size="default"
-      tabIndex={selected ? 0 : -1}
-      className="w-full whitespace-normal"
-      onFocus={onFocus}
-      onClick={onSelect}
-    >
-      <OptionContent
-        icon={icon}
-        title={plainReferenceText(title)}
-        description={optionDescription(item)}
-      />
-    </Button>
+    <div className="grid min-w-0 grid-cols-1">
+      <Button
+        id={id}
+        type="button"
+        role="option"
+        aria-selected={selected}
+        variant="property"
+        size="default"
+        tabIndex={selected ? 0 : -1}
+        onFocus={onFocus}
+        onClick={onSelect}
+      >
+        <span className="min-w-0 whitespace-normal">
+          <OptionContent
+            icon={icon}
+            title={plainReferenceText(title)}
+            description={optionDescription(item)}
+          />
+        </span>
+      </Button>
+    </div>
   );
 }

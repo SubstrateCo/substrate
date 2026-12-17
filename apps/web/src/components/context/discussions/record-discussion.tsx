@@ -130,26 +130,29 @@ export function RecordDiscussion({
         conversationLink={
           <div className="flex items-center gap-2">
             {conversationId ? (
-              <Button asChild variant="link" size="xs" className="-ml-2 w-fit">
-                <Link {...target!}>
-                  {threadId ? "View original thread" : "View full conversation"}
-                  <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-                </Link>
-              </Button>
+              <div className="-ml-2 flex w-fit shrink-0">
+                <Button asChild variant="link" size="xs">
+                  <Link {...target!}>
+                    {threadId ? "View original thread" : "View full conversation"}
+                    <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+                  </Link>
+                </Button>
+              </div>
             ) : (
               !archived && (
-                <Button
-                  role="link"
-                  variant="link"
-                  size="xs"
-                  className="-mx-2 w-fit"
-                  disabled={discussion.isPending || lookingUp}
-                  onClick={start}
-                >
-                  <MessageCircle aria-hidden="true" />
-                  <span className="underline">View full conversation</span>
-                  <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-                </Button>
+                <div className="-mx-2 flex w-fit shrink-0">
+                  <Button
+                    role="link"
+                    variant="link"
+                    size="xs"
+                    disabled={discussion.isPending || lookingUp}
+                    onClick={start}
+                  >
+                    <MessageCircle aria-hidden="true" />
+                    <span className="underline">View full conversation</span>
+                    <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
+                  </Button>
+                </div>
               )
             )}
             {conversationId && !threadId && !lookup.error && !messages.error && (

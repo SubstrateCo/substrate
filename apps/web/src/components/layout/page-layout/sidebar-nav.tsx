@@ -55,11 +55,14 @@ function SidebarNavList({
   return (
     <ul className={cn("flex gap-0.5 overflow-x-auto md:flex-col", className)}>
       {items.map(({ key, label, icon: Icon, link, current }) => (
-        <li key={key} className="shrink-0">
-          <Button asChild variant="sidebar" className="w-full justify-start">
+        <li key={key} className="grid shrink-0 grid-cols-1">
+          <Button asChild variant="sidebar">
             <Link {...link} aria-current={current ? "page" : undefined}>
-              <Icon aria-hidden="true" />
-              <span className="truncate">{label}</span>
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <Icon aria-hidden="true" />
+                <span className="truncate">{label}</span>
+              </span>
             </Link>
           </Button>
         </li>

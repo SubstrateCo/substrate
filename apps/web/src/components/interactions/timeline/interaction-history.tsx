@@ -217,16 +217,17 @@ function HistoryList<T>({
     <>
       <ol className={recordRows}>{visible.map(children)}</ol>
       {onExpandedChange && rows.length > shownRows && (
-        <Button
-          type="button"
-          size="xs"
-          variant="disclosure"
-          className="-ml-2 justify-self-start"
-          aria-expanded={expanded}
-          onClick={() => onExpandedChange(!expanded)}
-        >
-          {expanded ? "Show less" : `Show ${rows.length - shownRows} more`}
-        </Button>
+        <div className="-ml-2 flex justify-self-start">
+          <Button
+            type="button"
+            size="xs"
+            variant="disclosure"
+            aria-expanded={expanded}
+            onClick={() => onExpandedChange(!expanded)}
+          >
+            {expanded ? "Show less" : `Show ${rows.length - shownRows} more`}
+          </Button>
+        </div>
       )}
     </>
   );

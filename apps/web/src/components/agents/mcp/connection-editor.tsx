@@ -187,15 +187,16 @@ function ValueRows({
           })}
         </ul>
       )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-fit"
-        onClick={() => onChange([...rows, create()])}
-      >
-        <Plus /> Add {noun.toLowerCase()}
-      </Button>
+      <div className="flex w-fit shrink-0">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange([...rows, create()])}
+        >
+          <Plus /> Add {noun.toLowerCase()}
+        </Button>
+      </div>
     </FieldSet>
   );
 }
@@ -353,8 +354,9 @@ export function McpConnectionEditor({
       ) : (
         <Collapsible defaultOpen={draft.auth !== "auto" || !!draft.headers.length}>
           <CollapsibleTrigger asChild>
-            <Button type="button" variant="outline" size="sm" className="group">
-              <ChevronRight className="group-data-[state=open]:rotate-90" /> Advanced settings
+            <Button type="button" variant="outline" size="sm">
+              <ChevronRight className="group-data-[state=open]/button:rotate-90" /> Advanced
+              settings
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
@@ -379,9 +381,9 @@ export function McpConnectionEditor({
               {draft.auth === "oauth" && (
                 <Collapsible defaultOpen={hasClient || !!draft.scopes || !!draft.callbackPort}>
                   <CollapsibleTrigger asChild>
-                    <Button type="button" variant="outline" size="sm" className="group">
-                      <ChevronRight className="group-data-[state=open]:rotate-90" /> Custom OAuth
-                      app (optional)
+                    <Button type="button" variant="outline" size="sm">
+                      <ChevronRight className="group-data-[state=open]/button:rotate-90" /> Custom
+                      OAuth app (optional)
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>

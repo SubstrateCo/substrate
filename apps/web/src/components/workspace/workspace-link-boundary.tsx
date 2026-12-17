@@ -24,14 +24,15 @@ export function WorkspaceLinkBoundary({
         title="This link belongs to another workspace"
         description="Switch to that workspace to open it. You must be a member."
       />
-      <PendingButton
-        pending={change.isPending}
-        onClick={() => change.mutate(workspaceId)}
-        size={desktop ? "default" : "sm-wrap"}
-        className="max-w-full"
-      >
-        Switch workspace to open link
-      </PendingButton>
+      <span className="inline-grid max-w-full min-w-0 grid-cols-1">
+        <PendingButton
+          pending={change.isPending}
+          onClick={() => change.mutate(workspaceId)}
+          size={desktop ? "default" : "sm-wrap"}
+        >
+          Switch workspace to open link
+        </PendingButton>
+      </span>
       <FormMessage
         error={change.error}
         errorDescription="This workspace is unavailable or you are not a member."

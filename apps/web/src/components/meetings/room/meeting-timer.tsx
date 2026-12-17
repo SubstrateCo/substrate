@@ -56,34 +56,38 @@ export function MeetingTimer({
         </span>
       )}
       {remaining !== undefined && onAddTime && (
-        <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label="Add time"
-                  title={`${formatDuration(now - Date.parse(startedAt))} elapsed. This call ends for everyone in ${formatDuration(remaining)}.`}
-                  className="w-40 justify-between"
-                  disabled={pending || remaining === 0}
-                >
-                  {countdown}
-                  <ChevronDown aria-hidden="true" />
-                </Button>
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>Add time</TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end" aria-label="Add time" width="trigger">
-            <DropdownMenuLabel>Add time</DropdownMenuLabel>
-            {meetingExtraMinutes.map((minutes) => (
-              <DropdownMenuItem key={minutes} onSelect={() => onAddTime(minutes)}>
-                {minutes} {minutes === 1 ? "minute" : "minutes"}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <span className="grid w-40 max-w-full min-w-0 shrink-0 grid-cols-1">
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label="Add time"
+                    title={`${formatDuration(now - Date.parse(startedAt))} elapsed. This call ends for everyone in ${formatDuration(remaining)}.`}
+                    disabled={pending || remaining === 0}
+                  >
+                    {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                    <span className="flex w-full min-w-0 items-center justify-between gap-[inherit]">
+                      {countdown}
+                      <ChevronDown aria-hidden="true" />
+                    </span>
+                  </Button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Add time</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="end" aria-label="Add time" width="trigger">
+              <DropdownMenuLabel>Add time</DropdownMenuLabel>
+              {meetingExtraMinutes.map((minutes) => (
+                <DropdownMenuItem key={minutes} onSelect={() => onAddTime(minutes)}>
+                  {minutes} {minutes === 1 ? "minute" : "minutes"}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
       )}
       {remaining !== undefined && !onAddTime && (
         <span

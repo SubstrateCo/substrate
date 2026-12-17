@@ -93,15 +93,17 @@ export function AttachFilesButton({
                     type="button"
                     variant="ghost"
                     size="lg"
-                    className="justify-start"
                     disabled={disabled}
                     onClick={() => {
                       source.current?.click();
                       setOpen(false);
                     }}
                   >
-                    <Icon />
-                    {label}
+                    {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                    <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                      <Icon />
+                      {label}
+                    </span>
                   </Button>
                 ))}
               </div>

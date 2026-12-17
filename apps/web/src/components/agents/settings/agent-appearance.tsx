@@ -123,19 +123,20 @@ export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
             interactive
             label={`${name}'s avatar`}
           />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="absolute top-3 right-3"
-            disabled={!look}
-            onClick={() =>
-              save.mutate({ id: agent.id, avatar: differentRandomAvatar(agent.avatar) })
-            }
-          >
-            <Shuffle aria-hidden="true" />
-            Randomize
-          </Button>
+          <div className="absolute top-3 right-3 flex">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!look}
+              onClick={() =>
+                save.mutate({ id: agent.id, avatar: differentRandomAvatar(agent.avatar) })
+              }
+            >
+              <Shuffle aria-hidden="true" />
+              Randomize
+            </Button>
+          </div>
         </div>
         <div className="grid min-w-0 flex-1 gap-6">
           <ChoiceGrid<AvatarBody>

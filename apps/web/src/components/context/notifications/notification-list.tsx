@@ -278,26 +278,27 @@ export function NotificationList() {
                         clearable={false}
                       />
                     </div>
-                    <PendingButton
-                      variant="ghost"
-                      size="sm"
-                      className="ml-auto"
-                      aria-label="Mark all as read"
-                      pending={readAll.isPending}
-                      disabled={!(unread.data?.unread ?? false)}
-                      onClick={() =>
-                        readAll.mutate(null, {
-                          onError: (error) =>
-                            toast.error(
-                              actionErrorMessage(error, "Couldn’t mark updates as read."),
-                            ),
-                        })
-                      }
-                    >
-                      <CheckCheck aria-hidden="true" />
-                      <span className="hidden sm:inline">Mark all as read</span>
-                      <span className="sm:hidden">Read all</span>
-                    </PendingButton>
+                    <div className="ml-auto flex shrink-0">
+                      <PendingButton
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Mark all as read"
+                        pending={readAll.isPending}
+                        disabled={!(unread.data?.unread ?? false)}
+                        onClick={() =>
+                          readAll.mutate(null, {
+                            onError: (error) =>
+                              toast.error(
+                                actionErrorMessage(error, "Couldn’t mark updates as read."),
+                              ),
+                          })
+                        }
+                      >
+                        <CheckCheck aria-hidden="true" />
+                        <span className="hidden sm:inline">Mark all as read</span>
+                        <span className="sm:hidden">Read all</span>
+                      </PendingButton>
+                    </div>
                   </div>
                 )}
               </>

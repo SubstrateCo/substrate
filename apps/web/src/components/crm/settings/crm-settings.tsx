@@ -303,16 +303,17 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
                 ))}
               </ol>
               {canEdit && (
-                <Button
-                  className="justify-self-start"
-                  variant="outline"
-                  size="sm"
-                  disabled={rows.length >= 20 || mutation.isPending}
-                  onClick={() => list.pushValue({ key: crypto.randomUUID(), name: "New stage" })}
-                >
-                  <Plus aria-hidden />
-                  Add stage
-                </Button>
+                <div className="flex justify-self-start">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={rows.length >= 20 || mutation.isPending}
+                    onClick={() => list.pushValue({ key: crypto.randomUUID(), name: "New stage" })}
+                  >
+                    <Plus aria-hidden />
+                    Add stage
+                  </Button>
+                </div>
               )}
             </PipelineSection>
           </>

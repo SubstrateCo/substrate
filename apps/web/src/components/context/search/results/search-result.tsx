@@ -265,18 +265,19 @@ function ChannelAction({
       </span>
     </span>
   ) : (
-    <PendingButton
-      variant="outline"
-      size="xs"
-      className="w-14"
-      aria-label={`Join ${item.title}`}
-      pending={joining}
-      onClick={(event) => {
-        event.stopPropagation();
-        onJoin();
-      }}
-    >
-      Join
-    </PendingButton>
+    <span className="grid w-14 max-w-full min-w-0 shrink-0 grid-cols-1">
+      <PendingButton
+        variant="outline"
+        size="xs"
+        aria-label={`Join ${item.title}`}
+        pending={joining}
+        onClick={(event) => {
+          event.stopPropagation();
+          onJoin();
+        }}
+      >
+        Join
+      </PendingButton>
+    </span>
   );
 }

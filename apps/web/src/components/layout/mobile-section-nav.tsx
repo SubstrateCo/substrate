@@ -44,39 +44,36 @@ export function MobileSectionNav({
   const { search } = useContext(MobileWorkspaceControls);
   return (
     <nav aria-label={label} className="flex shrink-0 items-center gap-2 border-b bg-surface px-3">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="selection"
-            className="min-w-0 flex-1 justify-between"
-            aria-label={`${label}: ${current}`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              {icon}
-              <span className="truncate">{current}</span>
-            </span>
-            <ChevronDown aria-hidden="true" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {items.map((item) => (
-            <DropdownMenuItem key={item.key} asChild>
-              <Link {...item.link} aria-current={item.current ? "page" : undefined}>
-                {item.icon}
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                {item.current && <Check aria-hidden="true" />}
-              </Link>
-            </DropdownMenuItem>
-          ))}
-          {menuFooter && (
-            <>
-              {items.length > 0 && <DropdownMenuSeparator />}
-              {menuFooter}
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="selection" aria-label={`${label}: ${current}`}>
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                {icon}
+                <span className="truncate">{current}</span>
+              </span>
+              <ChevronDown aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {items.map((item) => (
+              <DropdownMenuItem key={item.key} asChild>
+                <Link {...item.link} aria-current={item.current ? "page" : undefined}>
+                  {item.icon}
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {item.current && <Check aria-hidden="true" />}
+                </Link>
+              </DropdownMenuItem>
+            ))}
+            {menuFooter && (
+              <>
+                {items.length > 0 && <DropdownMenuSeparator />}
+                {menuFooter}
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       {search}
       {actions}
       <div

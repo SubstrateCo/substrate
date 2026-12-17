@@ -121,10 +121,12 @@ function ReactionPreview({
           </p>
         )}
         {(count > 3 || message.reactions.length > 1) && (
-          <Button variant="link" size="xs" className="-ml-2" onClick={onViewAll}>
-            View all reactions
-            <ArrowRight aria-hidden="true" />
-          </Button>
+          <div className="-ml-2 flex">
+            <Button variant="link" size="xs" onClick={onViewAll}>
+              View all reactions
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
         )}
       </div>
     </div>
@@ -200,15 +202,16 @@ function ReactionList({ message, emoji }: { message: Message; emoji?: string }) 
         </p>
       )}
       {hasNextPage && (
-        <PendingButton
-          size="sm"
-          variant="ghost"
-          className="mt-2 w-full"
-          pending={isFetchingNextPage}
-          onClick={() => void fetchNextPage({ cancelRefetch: false })}
-        >
-          Load more
-        </PendingButton>
+        <div className="mt-2 grid min-w-0 grid-cols-1">
+          <PendingButton
+            size="sm"
+            variant="ghost"
+            pending={isFetchingNextPage}
+            onClick={() => void fetchNextPage({ cancelRefetch: false })}
+          >
+            Load more
+          </PendingButton>
+        </div>
       )}
     </div>
   );

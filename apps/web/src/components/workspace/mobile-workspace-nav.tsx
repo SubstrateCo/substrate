@@ -53,34 +53,39 @@ function Destination({
   const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   const Icon = app.icon;
   return (
-    <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>
-      <Link
-        to={app.to}
-        search={search}
-        activeOptions={{ includeSearch: false }}
-        activeProps={{ "aria-current": "page" }}
-        aria-label={
-          badge?.unread ? `${accessibleLabel}, ${badge.unreadLabel ?? "unread"}` : accessibleLabel
-        }
-        title={accessibleLabel}
-        onClick={onSelect}
-      >
-        <span className="relative">
-          <Icon aria-hidden="true" className="size-5" />
-          {badge?.unread && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-rail",
-                badge.dotTone === "warning" ? "bg-warning" : "bg-primary",
+    <div className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+      <Button variant="rail" size="selection" asChild>
+        <Link
+          to={app.to}
+          search={search}
+          activeOptions={{ includeSearch: false }}
+          activeProps={{ "aria-current": "page" }}
+          aria-label={
+            badge?.unread ? `${accessibleLabel}, ${badge.unreadLabel ?? "unread"}` : accessibleLabel
+          }
+          title={accessibleLabel}
+          onClick={onSelect}
+        >
+          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+          <span className="flex w-full min-w-0 flex-col items-center gap-[inherit] text-center">
+            <span className="relative">
+              <Icon aria-hidden="true" className="size-5" />
+              {badge?.unread && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-rail",
+                    badge.dotTone === "warning" ? "bg-warning" : "bg-primary",
+                  )}
+                />
               )}
-            />
-          )}
-        </span>
-        <span className="mt-1 w-full truncate text-xs">{label}</span>
-        {experimental && <Tag size="sm">Experimental</Tag>}
-      </Link>
-    </Button>
+            </span>
+            <span className="mt-1 w-full truncate text-xs">{label}</span>
+            {experimental && <Tag size="sm">Experimental</Tag>}
+          </span>
+        </Link>
+      </Button>
+    </div>
   );
 }
 
@@ -136,16 +141,15 @@ export function MobileWorkspaceNav({
   };
   const searchButton = () =>
     searchable && (
-      <Button
-        variant="rail"
-        size="selection"
-        className="min-w-0 flex-col"
-        aria-label="Search workspace"
-        onClick={openSearch}
-      >
-        <Search aria-hidden="true" className="size-5" />
-        <span className="mt-1 text-xs">Search</span>
-      </Button>
+      <div className="grid min-w-0 grid-cols-1">
+        <Button variant="rail" size="selection" aria-label="Search workspace" onClick={openSearch}>
+          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+          <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+            <Search aria-hidden="true" className="size-5" />
+            <span className="mt-1 text-xs">Search</span>
+          </span>
+        </Button>
+      </div>
     );
   const secondaryActive =
     !primary.some((app) => pathname.startsWith(app.to)) &&
@@ -179,18 +183,22 @@ export function MobileWorkspaceNav({
           setOpen(next);
         }}
       >
-        <DialogTrigger asChild>
-          <Button
-            variant="rail"
-            size="selection"
-            className="min-w-0 flex-1 flex-col"
-            aria-label="All apps"
-            aria-current={secondaryActive ? "page" : undefined}
-          >
-            <LayoutGrid aria-hidden="true" className="size-5" />
-            <span className="mt-1 text-xs">Apps</span>
-          </Button>
-        </DialogTrigger>
+        <div className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+          <DialogTrigger asChild>
+            <Button
+              variant="rail"
+              size="selection"
+              aria-label="All apps"
+              aria-current={secondaryActive ? "page" : undefined}
+            >
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                <LayoutGrid aria-hidden="true" className="size-5" />
+                <span className="mt-1 text-xs">Apps</span>
+              </span>
+            </Button>
+          </DialogTrigger>
+        </div>
         <DialogContent
           ref={dialog}
           aria-describedby={undefined}

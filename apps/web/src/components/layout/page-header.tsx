@@ -9,10 +9,12 @@ import { Slot } from "radix-ui";
 
 export function BackLink({ children }: { children: ReactNode }) {
   return (
-    <Button variant="link" size="sm" className="-ml-1.5" asChild>
-      <ArrowLeft aria-hidden="true" data-icon="inline-start" />
-      <Slot.Slottable>{children}</Slot.Slottable>
-    </Button>
+    <span className="-ml-1.5 inline-flex shrink-0">
+      <Button variant="link" size="sm" asChild>
+        <ArrowLeft aria-hidden="true" data-icon="inline-start" />
+        <Slot.Slottable>{children}</Slot.Slottable>
+      </Button>
+    </span>
   );
 }
 

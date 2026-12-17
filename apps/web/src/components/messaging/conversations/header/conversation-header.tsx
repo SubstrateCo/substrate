@@ -225,10 +225,13 @@ function MemberRows({
         )}
       </ul>
       {onInvite && (
-        <div className="border-t p-1">
-          <Button variant="ghost" className="w-full justify-start" onClick={() => onInvite()}>
-            <UserPlus aria-hidden="true" />
-            Invite people and agents
+        <div className="grid grid-cols-1 border-t p-1">
+          <Button variant="ghost" onClick={() => onInvite()}>
+            {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+            <span className="flex w-full min-w-0 items-center gap-[inherit]">
+              <UserPlus aria-hidden="true" />
+              Invite people and agents
+            </span>
           </Button>
         </div>
       )}

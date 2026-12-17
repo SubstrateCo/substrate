@@ -382,16 +382,17 @@ const buttonVariants = {
 export function ButtonView({ element, emit, loading }: CatalogProps<"Button">) {
   const { label, variant = "primary", disabled } = element.props;
   return (
-    <Button
-      size="sm"
-      // A column stretches its children; a button keeps the width of its label.
-      className="w-fit"
-      variant={buttonVariants[variant]}
-      disabled={disabled || loading}
-      onClick={() => emit("press")}
-    >
-      {label}
-    </Button>
+    // A column stretches its children; a button keeps the width of its label.
+    <div className="flex w-fit shrink-0">
+      <Button
+        size="sm"
+        variant={buttonVariants[variant]}
+        disabled={disabled || loading}
+        onClick={() => emit("press")}
+      >
+        {label}
+      </Button>
+    </div>
   );
 }
 

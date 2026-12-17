@@ -42,20 +42,21 @@ export function NewAgentDialog({
                 Agent prompt
               </span>
             </DialogTitle>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="mr-11 hidden max-md:group-has-[textarea:focus]/dialog-prompt:inline-flex"
-              onPointerDown={keepFocusOnPointerDown}
-              onClick={() => {
-                if (document.activeElement instanceof HTMLTextAreaElement) {
-                  document.activeElement.blur();
-                }
-              }}
-            >
-              Done
-            </Button>
+            <div className="mr-11 hidden shrink-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onPointerDown={keepFocusOnPointerDown}
+                onClick={() => {
+                  if (document.activeElement instanceof HTMLTextAreaElement) {
+                    document.activeElement.blur();
+                  }
+                }}
+              >
+                Done
+              </Button>
+            </div>
           </div>
         </DialogHeader>
         <form {...wizard.formProps}>
@@ -76,16 +77,17 @@ export function NewAgentDialog({
                 </div>
               )}
               <div className="ml-auto flex gap-2 max-sm:[@media(max-height:500px)]:grid max-sm:[@media(max-height:500px)]:grid-cols-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="max-md:group-has-[textarea:focus]/dialog-prompt:hidden"
-                  disabled={pending}
-                  onPointerDown={keepFocusOnPointerDown}
-                  onClick={onClose}
-                >
-                  Cancel
-                </Button>
+                <div className="grid shrink-0 grid-cols-1 max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={pending}
+                    onPointerDown={keepFocusOnPointerDown}
+                    onClick={onClose}
+                  >
+                    Cancel
+                  </Button>
+                </div>
                 {wizard.submit}
               </div>
             </section>

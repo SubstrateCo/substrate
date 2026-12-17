@@ -46,16 +46,18 @@ export function RecordSection({
         <Heading level={3} variant="label">
           <span className="flex items-center gap-1.5 wrap-anywhere">
             {collapsible ? (
-              <CollapsibleTrigger asChild>
-                <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-                  {title}
-                  {counted}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="transition-transform duration-150 ease-out group-data-[state=closed]/record-section:-rotate-90"
-                  />
-                </Button>
-              </CollapsibleTrigger>
+              <span className="-ml-2 inline-flex shrink-0">
+                <CollapsibleTrigger asChild>
+                  <Button type="button" variant="disclosure" size="xs">
+                    {title}
+                    {counted}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="transition-transform duration-150 ease-out group-data-[state=closed]/record-section:-rotate-90"
+                    />
+                  </Button>
+                </CollapsibleTrigger>
+              </span>
             ) : (
               <>
                 {title}

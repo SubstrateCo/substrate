@@ -93,25 +93,28 @@ function CalendarMonthMobile({ anchor: selectedDay, pick, ...grid }: MonthProps)
           const label = formatDayLabel(day, now);
           const selected = isSameDay(day, selectedDay);
           return (
-            <Button
-              key={formatDateOnly(day)}
-              variant={selected ? "default" : "ghost"}
-              size="selection"
-              className="w-full min-w-0 flex-col"
-              aria-label={`${label}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
-              aria-pressed={selected}
-              onClick={() => pick(day)}
-            >
-              <time
-                dateTime={formatDateOnly(day)}
-                aria-current={isSameDay(day, now) ? "date" : undefined}
+            <div key={formatDateOnly(day)} className="grid min-w-0 grid-cols-1">
+              <Button
+                variant={selected ? "default" : "ghost"}
+                size="selection"
+                aria-label={`${label}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
+                aria-pressed={selected}
+                onClick={() => pick(day)}
               >
-                {day.getDate()}
-              </time>
-              <span className="h-2 text-xs leading-none" aria-hidden="true">
-                {count > 0 ? "•" : ""}
-              </span>
-            </Button>
+                {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                  <time
+                    dateTime={formatDateOnly(day)}
+                    aria-current={isSameDay(day, now) ? "date" : undefined}
+                  >
+                    {day.getDate()}
+                  </time>
+                  <span className="h-2 text-xs leading-none" aria-hidden="true">
+                    {count > 0 ? "•" : ""}
+                  </span>
+                </span>
+              </Button>
+            </div>
           );
         })}
       </div>

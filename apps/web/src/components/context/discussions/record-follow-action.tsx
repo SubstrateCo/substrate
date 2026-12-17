@@ -26,22 +26,31 @@ export function RecordFollowAction({
   if (!state.data) return null;
   const following = state.data.following;
   const label = following ? "Unfollow" : "Follow";
+  const icon = following ? <BellOff /> : <Bell />;
   return (
-    <IconAction
-      label={label}
-      size={labelled ? "sm" : "icon-sm"}
-      className={labelled ? "w-full justify-start" : undefined}
-      aria-pressed={following}
-      disabled={follow.isPending}
-      onClick={() =>
-        follow.mutate(!following, {
-          onError: (error) =>
-            toast.error(actionErrorMessage(error, "Couldn’t change following. Try again.")),
-        })
-      }
-    >
-      {following ? <BellOff /> : <Bell />}
-      {labelled && label}
-    </IconAction>
+    <div className={labelled ? "grid min-w-0 grid-cols-1" : "flex shrink-0"}>
+      <IconAction
+        label={label}
+        size={labelled ? "sm" : "icon-sm"}
+        aria-pressed={following}
+        disabled={follow.isPending}
+        onClick={() =>
+          follow.mutate(!following, {
+            onError: (error) =>
+              toast.error(actionErrorMessage(error, "Couldn’t change following. Try again.")),
+          })
+        }
+      >
+        {labelled ? (
+          // oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap.
+          <span className="flex w-full min-w-0 items-center gap-[inherit]">
+            {icon}
+            {label}
+          </span>
+        ) : (
+          icon
+        )}
+      </IconAction>
+    </div>
   );
 }

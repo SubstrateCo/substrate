@@ -133,21 +133,23 @@ export function InteractionDashboard({
           <section className="flex flex-col gap-3 md:min-h-0 md:flex-1">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Heading level={2}>Day’s interactions</Heading>
-              <Button variant="link" size="sm" className="-mr-2.5" asChild>
-                <Link
-                  to="/interactions"
-                  search={{
-                    workspaceId: period.organizationId,
-                    section: "timeline",
-                    days,
-                    loggedBy: period.loggedBy === "me" ? "me" : "anyone",
-                    sourceCalendarEntityIds: period.sourceCalendarEntityIds,
-                    excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
-                  }}
-                >
-                  View timeline
-                </Link>
-              </Button>
+              <div className="-mr-2.5 flex shrink-0">
+                <Button variant="link" size="sm" asChild>
+                  <Link
+                    to="/interactions"
+                    search={{
+                      workspaceId: period.organizationId,
+                      section: "timeline",
+                      days,
+                      loggedBy: period.loggedBy === "me" ? "me" : "anyone",
+                      sourceCalendarEntityIds: period.sourceCalendarEntityIds,
+                      excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
+                    }}
+                  >
+                    View timeline
+                  </Link>
+                </Button>
+              </div>
             </div>
             <InteractionDay key={day} period={interactionDay(period, day)} />
           </section>

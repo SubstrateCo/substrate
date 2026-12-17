@@ -35,11 +35,13 @@ export function UserDevices({
       <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
         {items.length === 0 && "No agents in this workspace"}
         {items.map((agent) => (
-          <Button key={agent.id} asChild variant="outline" size="selection" className="max-w-full">
-            <Link {...agentLink(organizationId, agent.id, { settings: "running" })}>
-              <span className="truncate">{agent.name}</span>
-            </Link>
-          </Button>
+          <div key={agent.id} className="grid max-w-full min-w-0 shrink-0 grid-cols-1">
+            <Button asChild variant="outline" size="selection">
+              <Link {...agentLink(organizationId, agent.id, { settings: "running" })}>
+                <span className="truncate">{agent.name}</span>
+              </Link>
+            </Button>
+          </div>
         ))}
       </div>
     );

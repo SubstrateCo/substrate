@@ -96,9 +96,11 @@ export function MeetingControls({
         <Settings />
       </IconAction>
       {!preview && (
-        <Button className="ml-2" variant="destructive" onClick={onLeave}>
-          <LogOut /> Leave
-        </Button>
+        <span className="ml-2 flex shrink-0">
+          <Button variant="destructive" onClick={onLeave}>
+            <LogOut /> Leave
+          </Button>
+        </span>
       )}
     </div>
   );

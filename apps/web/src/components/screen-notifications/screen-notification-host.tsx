@@ -138,25 +138,26 @@ function MeetingCard({
         </div>
       </div>
       {can("dismiss") && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="absolute top-2 right-2"
-              aria-label="Dismiss"
-              onClick={() => onAction("dismiss")}
-            >
-              <X aria-hidden="true" />
-            </Button>
-          </TooltipTrigger>
-          {/* The card sits against the screen's right edge, so the tooltip opens inward, over the
+        <div className="absolute top-2 right-2 flex">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Dismiss"
+                onClick={() => onAction("dismiss")}
+              >
+                <X aria-hidden="true" />
+              </Button>
+            </TooltipTrigger>
+            {/* The card sits against the screen's right edge, so the tooltip opens inward, over the
               card. Sonner's list has z-index 999999999; the tooltip's later portal wins the tie. */}
-          <TooltipContent side="left" variant="notification">
-            Dismiss
-          </TooltipContent>
-        </Tooltip>
+            <TooltipContent side="left" variant="notification">
+              Dismiss
+            </TooltipContent>
+          </Tooltip>
+        </div>
       )}
     </div>
   );

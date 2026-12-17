@@ -324,13 +324,14 @@ function WorkspaceAppButton({
       }
       side="right"
     >
-      <Button variant="rail" size="icon-lg" className="relative" asChild>
+      <Button variant="rail" size="icon-lg" asChild>
         <Link
           to={to}
           activeOptions={{ includeSearch: false }}
           activeProps={{ "aria-current": "page" }}
           aria-label={unread ? `${accessibleLabel}, ${unreadLabel}` : accessibleLabel}
           aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
+          className="relative"
         >
           <Icon className="size-4" />
           {experimental && (

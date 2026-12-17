@@ -135,19 +135,23 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
   const { type } = panel;
   return (
     <Popover>
-      <ActionTooltip label="Customize panel">
-        <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size={labelled ? "sm" : "icon-sm"}
-            aria-label="Customize panel"
-            className={labelled ? "w-full justify-start" : "ml-auto"}
-          >
-            <SlidersHorizontal aria-hidden="true" />
-            {labelled && "Customize panel"}
-          </Button>
-        </PopoverTrigger>
-      </ActionTooltip>
+      <div className={labelled ? "grid min-w-0 grid-cols-1" : "ml-auto flex shrink-0"}>
+        <ActionTooltip label="Customize panel">
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size={labelled ? "sm" : "icon-sm"} aria-label="Customize panel">
+              {labelled ? (
+                // oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap.
+                <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                  <SlidersHorizontal aria-hidden="true" />
+                  Customize panel
+                </span>
+              ) : (
+                <SlidersHorizontal aria-hidden="true" />
+              )}
+            </Button>
+          </PopoverTrigger>
+        </ActionTooltip>
+      </div>
       <PopoverContent align="end" width="compact">
         <div className="grid gap-4">
           <FieldSet>
@@ -170,10 +174,12 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
               ))}
             </div>
           </FieldSet>
-          <Button variant="outline" size="sm" className="justify-self-start" onClick={panel.reset}>
-            <RotateCcw aria-hidden="true" />
-            Reset to default
-          </Button>
+          <div className="flex justify-self-start">
+            <Button variant="outline" size="sm" onClick={panel.reset}>
+              <RotateCcw aria-hidden="true" />
+              Reset to default
+            </Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>
