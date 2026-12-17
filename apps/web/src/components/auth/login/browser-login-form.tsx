@@ -51,9 +51,11 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
     >
       {invitation && (
         <div className="space-y-6">
-          <Button asChild size="lg" className="w-full">
-            <Link {...signupLink}>Create account to accept invitation</Link>
-          </Button>
+          <div className="grid grid-cols-1">
+            <Button asChild size="lg">
+              <Link {...signupLink}>Create account to accept invitation</Link>
+            </Button>
+          </div>
           <p className="text-sm text-muted-foreground">Already have an account? Sign in below.</p>
         </div>
       )}
@@ -101,14 +103,15 @@ export function BrowserLoginForm({ redirect, email }: { redirect: string; email:
           error={login.error}
           errorDescription="We couldn’t sign you in. Check your details and try again."
         />
-        <PendingButton
-          className="w-full"
-          size="lg"
-          variant={invitation ? "outline" : "default"}
-          pending={login.isPending}
-        >
-          Sign in
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton
+            size="lg"
+            variant={invitation ? "outline" : "default"}
+            pending={login.isPending}
+          >
+            Sign in
+          </PendingButton>
+        </div>
       </NativeForm>
     </AuthFrame>
   );
@@ -131,14 +134,15 @@ function BrowserElectronReturn({ redirect, email }: { redirect: string; email?: 
         error={transfer.error}
         errorDescription="Could not return to Substrate. Please try again."
       />
-      <PendingButton
-        className="w-full"
-        size="lg"
-        pending={transfer.isPending}
-        onClick={() => transfer.mutate(query)}
-      >
-        Continue to Substrate
-      </PendingButton>
+      <div className="grid grid-cols-1">
+        <PendingButton
+          size="lg"
+          pending={transfer.isPending}
+          onClick={() => transfer.mutate(query)}
+        >
+          Continue to Substrate
+        </PendingButton>
+      </div>
     </AuthFrame>
   );
 }

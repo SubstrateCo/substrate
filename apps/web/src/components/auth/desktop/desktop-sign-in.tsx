@@ -31,21 +31,22 @@ export function DesktopSignIn({ redirect }: { redirect: string }) {
             : "Could not open sign-in. Please try again."
         }
       />
-      <PendingButton
-        className="w-full"
-        size="lg"
-        pending={request.isPending && request.opening}
-        onClick={() => {
-          request.mutate(undefined, {
-            onSuccess: () => {
-              client.clear();
-              return router.navigate({ href: safeRedirect(redirect) });
-            },
-          });
-        }}
-      >
-        {waiting ? "Open browser again" : "Sign in with browser"}
-      </PendingButton>
+      <div className="grid grid-cols-1">
+        <PendingButton
+          size="lg"
+          pending={request.isPending && request.opening}
+          onClick={() => {
+            request.mutate(undefined, {
+              onSuccess: () => {
+                client.clear();
+                return router.navigate({ href: safeRedirect(redirect) });
+              },
+            });
+          }}
+        >
+          {waiting ? "Open browser again" : "Sign in with browser"}
+        </PendingButton>
+      </div>
     </AuthFrame>
   );
 }

@@ -72,9 +72,11 @@ export function BrowserSignupForm({ redirect }: { redirect: string }) {
           error={signup.error}
           errorDescription="We couldn’t create your account. Please try again."
         />
-        <PendingButton className="w-full" size="lg" pending={signup.isPending}>
-          Create account
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton size="lg" pending={signup.isPending}>
+            Create account
+          </PendingButton>
+        </div>
       </NativeForm>
     </AuthFrame>
   );
