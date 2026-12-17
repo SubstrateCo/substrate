@@ -23,6 +23,50 @@ export function memoryScopeKey(scope: MemoryScope): string {
   return "id" in scope ? `${scope.kind}:${scope.id}` : scope.kind;
 }
 
+/** Free note slots or characters per scope. Negative values are the proposed shortfall. */
+export function memorySpace(
+  entries: readonly (Pick<MemoryEntry, "scope" | "text"> | { scopeKey: string; text: string })[],
+) {
+  const free = new Map<string, number>([
+    ["notes", memoryLimits.notesEntries],
+    ["profile", memoryLimits.profileChars],
+  ]);
+  for (const entry of entries) {
+    const key = "scopeKey" in entry ? entry.scopeKey : memoryScopeKey(entry.scope);
+    free.set(
+      key,
+      (free.get(key) ?? memoryLimits.scopedChars) - (key === "notes" ? 1 : entry.text.length),
+    );
+  }
+  return free;
+}
+
+export class MemoryCapacityError extends Error {
+  constructor(readonly shortages: { key: string; amount: number }[]) {
+    const details = shortages.map(({ key, amount }) => {
+      const unit = key === "notes" ? "note slot" : `${key.split(":")[0]} character`;
+      const scope = key.includes(":") ? ` [${key}]` : "";
+      return `${amount} more ${unit}${amount === 1 ? "" : "s"}${scope}`;
+    });
+    super(`Memory is full. This update needs ${details.join(", ")}.`);
+  }
+}
+
+/** The turn error carries scope references, never the contents of the local memory. */
+export function memoryCapacityDetails(error: string) {
+  const scopes: Extract<MemoryScope, { id: string }>[] = [];
+  const message = error.replace(
+    /\[(routine|subscription):([\da-f-]{36})\]/gi,
+    (token, kind, id) => {
+      const scope = memoryScopeSchema.safeParse({ kind, id });
+      if (!scope.success || !("id" in scope.data)) return token;
+      scopes.push(scope.data);
+      return `(${scope.data.id.slice(0, 8)})`;
+    },
+  );
+  return { message, scopes };
+}
+
 export const memoryText = z.string().trim().min(1).max(memoryLimits.scopedEntryChars);
 export const memorySourceReferencesSchema = z
   .array(z.strictObject({ kind: z.enum(["memory", "turn", "input"]), id: z.uuid() }))

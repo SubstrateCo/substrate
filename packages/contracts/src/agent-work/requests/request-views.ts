@@ -95,6 +95,8 @@ export interface AgentAttentionTurnView {
   agent: AgentStatusView["agent"];
   sessionId: string;
   attentionReason: TurnAttentionReason | null;
+  error?: string | null;
+  memoryReview?: boolean;
   quotaFailure?: QuotaFailure | null;
   place: AgentWorkPlace;
   createdAt: string;

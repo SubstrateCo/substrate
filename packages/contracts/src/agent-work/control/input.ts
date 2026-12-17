@@ -160,6 +160,7 @@ export const hostSubmitItemInput = z.strictObject({
 export const hostSubmitReflectInput = z.strictObject({
   ...device,
   userAgentId: id,
+  capacityRestored: z.strictObject({ turnId: id, attempt }).optional(),
   through: z.string().min(1).max(200),
 });
 

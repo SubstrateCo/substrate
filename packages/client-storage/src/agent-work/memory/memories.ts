@@ -1,4 +1,6 @@
 import {
+  MemoryCapacityError,
+  memorySpace,
   memoryLimits,
   memoryOperationSchema,
   memoryScopeKey,
@@ -102,8 +104,11 @@ export function memoryRepository(
   /** Next expiry or tombstone-retention deadline; undefined means not yet known. */
   let purgeDue: number | undefined;
   let applies = 0;
+  let capacityVersion = 0;
   let scopeCache: { key: string; version: number; refs: ScopedMemoryRef[] } | undefined;
   return {
+    /** Invalidates a paused review's local space check on edits and expiry. */
+    capacityVersion: () => capacityVersion,
     reviewCommit: (organizationId: string, userAgentId: string, turnId: string) =>
       run(
         async (tx) =>
@@ -407,30 +412,16 @@ export function memoryRepository(
         const rows = await tx
           .select({
             scopeKey: memories.scopeKey,
-            scopeKind: memories.scopeKind,
             text: memories.text,
           })
           .from(memories)
           .where(and(ofAgent(organizationId, userAgentId), liveAt(now)))
           .all();
-        const totals = new Map<
-          string,
-          { chars: number; entries: number; kind: MemoryScope["kind"] }
-        >();
-        for (const row of rows) {
-          const total = totals.get(row.scopeKey) ?? { chars: 0, entries: 0, kind: row.scopeKind };
-          total.chars += row.text.length;
-          total.entries++;
-          totals.set(row.scopeKey, total);
-        }
-        for (const total of totals.values()) {
-          const over =
-            total.kind === "notes"
-              ? total.entries > memoryLimits.notesEntries
-              : total.chars >
-                (total.kind === "profile" ? memoryLimits.profileChars : memoryLimits.scopedChars);
-          if (over) throw new Error("Memory is full; merge or replace entries first.");
-        }
+        const free = memorySpace(rows);
+        const shortages = [...free].flatMap(([key, left]) =>
+          left < 0 ? [{ key, amount: -left }] : [],
+        );
+        if (shortages.length) throw new MemoryCapacityError(shortages);
         if (review) {
           const saved = await tx
             .update(turnRuns)
@@ -469,6 +460,7 @@ export function memoryRepository(
         }
         return { applied: operations.length, createdIds };
       }).then((result) => {
+        if (result.applied) capacityVersion++;
         if (review) reflectionChanged(organizationId, userAgentId);
         return result;
       }),
@@ -499,6 +491,7 @@ export function memoryRepository(
         );
       });
       if (applies === seen) purgeDue = due;
+      capacityVersion++;
     },
   };
 }

@@ -307,7 +307,7 @@ test("entry length and every scope's total cap are enforced atomically", async (
         origin,
         now,
       ),
-      /merge or replace entries first/,
+      new RegExp(`16 more ${scope.kind} characters`),
     );
     expect((await list([scope])).reduce((total, row) => total + row.text.length, 0)).toBe(4000);
     await rejects(add(scope, "x".repeat(length + 1)));
@@ -328,7 +328,7 @@ test("notes count cap and final transaction state allow a merge at capacity", as
     origin,
     now,
   );
-  await rejects(add(notes), /merge or replace entries first/);
+  await rejects(add(notes), /1 more note slot/);
   const previous = (await list([notes]))[0]!;
   const result = await fixture.store.memories.apply(
     "org",

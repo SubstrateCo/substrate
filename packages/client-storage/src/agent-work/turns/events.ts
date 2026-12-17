@@ -156,7 +156,12 @@ export function eventRepository(run: RunTransaction) {
         return rows.map(({ data, ...row }) => {
           // SAFETY: the query returns only turn_finished rows, which append writes with this shape.
           const end = data as TurnEventData["turn_finished"];
-          return { ...row, status: end.status, outcome: end.outcome };
+          return {
+            ...row,
+            status: end.status,
+            outcome: end.outcome,
+            ...(end.memoryRequired && { memoryRequired: end.memoryRequired }),
+          };
         });
       }),
     /**

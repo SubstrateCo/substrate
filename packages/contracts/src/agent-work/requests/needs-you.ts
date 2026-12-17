@@ -5,7 +5,11 @@ import type { AgentAttentionTurnView, AgentNeedsYou } from "./request-views.ts";
 export const hiddenConversation = "A conversation you can’t open";
 
 /** What the owner decides for a turn that needs attention. */
-export function recoverySubject(reason: AgentAttentionTurnView["attentionReason"]) {
+export function recoverySubject(
+  reason: AgentAttentionTurnView["attentionReason"],
+  memoryReview = false,
+) {
+  if (memoryReview || reason === "memory_capacity") return "Memory review paused";
   if (reason === "uncertain_input") return "Decide whether to resend a message";
   if (reason === "unfinished_tool") return "Review an interrupted change";
   if (reason === "resume_failed") return "Recover a session that could not resume";
