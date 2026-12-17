@@ -103,8 +103,6 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
                               type="button"
                               variant="outline"
                               size="icon-xs"
-                              // oxlint-disable-next-line shadcn/no-restyle -- This slot's hover remove control is explicitly a small circular badge.
-                              className="size-5 rounded-full"
                               onClick={() =>
                                 setQuickReactions(
                                   emojis.map((emoji, index) => (index === slot ? "" : emoji)),

@@ -106,8 +106,6 @@ export function TurnActions({
             type="button"
             size={size}
             variant="destructive-ghost"
-            // oxlint-disable-next-line shadcn/no-restyle -- Preserve the red Stop action and provide a full touch target without enlarging desktop bylines.
-            className="data-[size^=icon]:text-destructive"
             touchTarget="coarse-square"
             aria-label="Stop run"
             pending={stopping}

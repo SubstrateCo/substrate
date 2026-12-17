@@ -305,7 +305,7 @@ export function MessageItem({
                 variant="ghost"
                 size="icon-touch"
                 // Hold is the touch shortcut; keyboard and screen-reader users retain a menu.
-                className="not-focus-visible:sr-only"
+                focusOnly
                 label="Open message actions"
                 aria-haspopup="dialog"
                 onClick={onOpenActions}
