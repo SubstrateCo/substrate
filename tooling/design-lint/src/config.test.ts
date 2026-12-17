@@ -2,7 +2,7 @@ import config from "../../../oxlint.config.ts";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -107,7 +107,7 @@ export const part = Slot;
     "apps/web/src/design-lint-test-1/view.tsx",
     `
 import { PersonAvatar } from "@/components/people/person-avatar";
-import { PageSheetBody } from "@/components/layout/page-sheet";
+import { PageSheetBody } from "@/components/layout/sheet/page-sheet";
 import { Table } from "@/components/ui/table";
 export const View = () => (
   <PageSheetBody className="px-2">
@@ -121,7 +121,7 @@ export const View = () => (
     "apps/web/src/design-lint-test-2/view.tsx",
     `
 import { PersonAvatar } from "@/components/people/person-avatar";
-import { PageSheetBody } from "@/components/layout/page-sheet";
+import { PageSheetBody } from "@/components/layout/sheet/page-sheet";
 export const View = () => (
   <PageSheetBody className="min-w-0">
     <PersonAvatar name="Ada" size="xs" className="ml-2" />
@@ -406,6 +406,24 @@ void test("native element diagnostics give app-specific guidance and stay scoped
   assert.ok(web?.message.includes('Pressable> from "@/components/ui/pressable"'));
   assert.deepEqual(codes(fixtures.webPrimitive), []);
   assert.deepEqual(codes(fixtures.otherNativeButton), []);
+});
+
+void test("shared component registrations match existing renderer modules", () => {
+  const modules = readdirSync(join(root, "apps/web/src/components"), {
+    recursive: true,
+    encoding: "utf8",
+  })
+    .filter((file) => /\.tsx?$/.test(file))
+    .flatMap((file) => {
+      const path = `@/components/${file.replaceAll("\\", "/").replace(/\.tsx?$/, "")}`;
+      return [path, path.replace(/\/index$/, "")];
+    });
+  for (const pattern of config.settings.shadcn.componentImports) {
+    assert.ok(
+      modules.some((path) => new RegExp(pattern).test(path)),
+      `Shared component registration matches no renderer module: ${pattern}`,
+    );
+  }
 });
 
 void test("renderer design configuration protects shared components and raw table imports", () => {

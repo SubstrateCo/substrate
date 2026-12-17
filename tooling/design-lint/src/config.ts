@@ -17,7 +17,7 @@ const SHARED_BLOCKS = [
   "layout/page-layout/collection-toolbar",
   "people/person-avatar",
   "people/actor-avatar",
-  "layout/page-sheet",
+  "layout/sheet/page-sheet",
   "layout/page-header",
   "layout/board",
   "layout/record-section",

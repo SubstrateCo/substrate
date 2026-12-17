@@ -143,7 +143,7 @@ export function ConversationPeopleSheets({
   return peopleSheets.map(({ id, title, List }) => (
     <PageSheet key={id} open={panel === id} onOpenChange={onOpenChange} label={title} transient>
       <PageSheetHeader title={title} />
-      <PageSheetBody className="p-0">{panel === id && <List {...props} />}</PageSheetBody>
+      <PageSheetBody>{panel === id && <List {...props} />}</PageSheetBody>
     </PageSheet>
   ));
 }

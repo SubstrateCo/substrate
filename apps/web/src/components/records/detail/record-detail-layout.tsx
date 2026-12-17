@@ -155,7 +155,7 @@ function RecordSheetLayout({
         }
       />
       {notice}
-      <PageSheetBody className={taskPanel ? "px-6 py-6 max-sm:px-4" : undefined}>
+      <PageSheetBody>
         {loadingLabel ? (
           <RecordLoadingStatus label={loadingLabel}>{body}</RecordLoadingStatus>
         ) : (
