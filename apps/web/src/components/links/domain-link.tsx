@@ -116,7 +116,7 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
           <LinkIcon link={link} />
           {metadata?.authorUrl ? (
-            <TextLink variant="quiet" href={metadata.authorUrl} className="min-w-0 truncate">
+            <TextLink variant="quiet" href={metadata.authorUrl} overflow="truncate">
               <span className="font-medium text-foreground">{source}</span>
             </TextLink>
           ) : (
@@ -135,7 +135,7 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
               href={link.href}
               title={link.href}
               variant="quiet"
-              className="min-w-0 wrap-anywhere"
+              overflow="wrap"
             >
               <span className="line-clamp-2">{post || title}</span>
             </TextLink>

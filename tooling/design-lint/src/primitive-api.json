@@ -680,6 +680,10 @@
   ],
   "apps/web/src/components/ui/text-link.tsx": [
     "cva | textLinkVariants",
+    "cva | textLinkVariants | overflow",
+    "cva | textLinkVariants | overflow | default",
+    "cva | textLinkVariants | overflow | truncate",
+    "cva | textLinkVariants | overflow | wrap",
     "cva | textLinkVariants | variant",
     "cva | textLinkVariants | variant | default",
     "cva | textLinkVariants | variant | quiet",

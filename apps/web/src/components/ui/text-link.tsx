@@ -1,5 +1,4 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 
 const textLinkVariants = cva(
   "rounded-sm underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
@@ -9,8 +8,13 @@ const textLinkVariants = cva(
         default: "text-primary underline decoration-primary/40 hover:decoration-current",
         quiet: "hover:underline",
       },
+      overflow: {
+        default: "",
+        truncate: "min-w-0 truncate",
+        wrap: "min-w-0 wrap-anywhere",
+      },
     },
-    defaultVariants: { variant: "default" },
+    defaultVariants: { variant: "default", overflow: "default" },
   },
 );
 
@@ -19,18 +23,18 @@ const textLinkVariants = cva(
  * never passes the opener or referrer. In-app links are router `Link`s.
  */
 function TextLink({
-  className,
   variant,
+  overflow,
   ...props
-}: Omit<React.ComponentProps<"a">, "target" | "rel" | "style"> &
+}: Omit<React.ComponentProps<"a">, "target" | "rel" | "className" | "style"> &
   VariantProps<typeof textLinkVariants>) {
   return (
     <a
       data-slot="text-link"
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(textLinkVariants({ variant }), className)}
       {...props}
+      className={textLinkVariants({ variant, overflow })}
       style={undefined}
     />
   );

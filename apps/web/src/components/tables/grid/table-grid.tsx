@@ -231,9 +231,11 @@ function EditableCell({
   return (
     <div className={hasLink ? "flex min-w-0 items-center gap-2" : "contents"}>
       {hasLink && (
-        <DomainLink href={text} className="min-w-0 flex-1 truncate">
-          {text}
-        </DomainLink>
+        <div className="grid min-w-0 flex-1">
+          <DomainLink href={text} overflow="truncate">
+            {text}
+          </DomainLink>
+        </div>
       )}
       {hasLink && (
         <CopyButton

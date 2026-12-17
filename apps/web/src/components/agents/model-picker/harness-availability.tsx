@@ -182,9 +182,9 @@ function UnavailableNote({ label, inspection }: { label: string; inspection?: Ha
       <PickerNote
         icon={<Laptop aria-hidden="true" />}
         action={
-          <TextLink href={setup.docsUrl} className="w-fit">
-            {label} setup guide
-          </TextLink>
+          <div className="grid w-fit">
+            <TextLink href={setup.docsUrl}>{label} setup guide</TextLink>
+          </div>
         }
       >
         {setup.message}

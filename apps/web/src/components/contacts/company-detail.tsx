@@ -39,7 +39,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
           <Property label="Domain">{company.domain || <NotSet />}</Property>
           <Property label="Website">
             {company.website ? (
-              <DomainLink variant="quiet" href={company.website} className="min-w-0 truncate">
+              <DomainLink variant="quiet" href={company.website} overflow="truncate">
                 {company.website}
               </DomainLink>
             ) : (

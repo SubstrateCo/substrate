@@ -95,7 +95,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           data.urls.length > 0 &&
           data.urls.map((url) => (
             <Property key={url.id} label={url.label || "Website"}>
-              <DomainLink variant="quiet" href={url.url} className="min-w-0 truncate">
+              <DomainLink variant="quiet" href={url.url} overflow="truncate">
                 {url.url}
               </DomainLink>
             </Property>
@@ -312,7 +312,7 @@ function ContactMethods({
               <ItemContent>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   {mobile ? (
-                    <TextLink className="wrap-anywhere" href={contactMethodHref(identifier)}>
+                    <TextLink overflow="wrap" href={contactMethodHref(identifier)}>
                       {identifier.value}
                       {identifier.extension ? ` ext. ${identifier.extension}` : ""}
                     </TextLink>
