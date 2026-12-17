@@ -4,9 +4,11 @@ import {
   createAgent,
   finishTurn,
   claimTurn,
+  proposeTool,
   startTurn,
 } from "../../test-support/agents/agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
+import { detail, project } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
 
 test("a question resolved on another page clears the dock without losing either draft", async ({
@@ -86,12 +88,17 @@ test("flipping decisions and switching agents keep answers, while remote resolut
     return { agent, dm, turn };
   };
   const atlas = await setup("Atlas");
-  await callTool(account, atlas.turn, "create_routine", {
-    name: "Weekly launch review",
-    prompt: "Summarize the launch checklist.",
-    cron: "0 9 * * 1",
-    timezone: "UTC",
+  const created = await project(account);
+  const task = await callTool(account, atlas.turn, "create_task", {
+    projectId: created.entityId,
+    title: "Old launch checklist",
   });
+  await proposeTool(account, atlas.turn, "delete_records", {
+    recordType: "task",
+    recordIds: [task.id],
+  });
+  const taskIds = async () =>
+    (await detail(account, created.entityId)).tasks.map((entry) => entry.entityId);
   await callTool(account, atlas.turn, "reply", {
     body: "Which accounts should I include?",
     ask: {
@@ -111,9 +118,7 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await user.page.locator("[data-workspace-attention-dock]").click();
   const panel = user.page.getByRole("dialog", { name: "Needs you", exact: true });
   const rail = panel.getByRole("navigation", { name: "Agents needing you" });
-  await expect(
-    panel.getByRole("heading", { name: "Weekly launch review", exact: true }),
-  ).toBeVisible();
+  await expect(panel.getByRole("heading", { name: "Delete 1 task", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Next decision", exact: true }).click();
   const answer = panel.getByRole("textbox", { name: "Your own answer", exact: true });
   await answer.fill("Launch accounts in Europe.");
@@ -122,7 +127,7 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await rail.getByRole("button", { name: "Atlas, 2 pending decisions", exact: true }).click();
   await expect(answer).toHaveValue("Launch accounts in Europe.");
   await panel.getByRole("button", { name: "Previous decision", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Approve routine", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Delete all", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "Next decision", exact: true }).click();
   await expect(answer).toHaveValue("Launch accounts in Europe.");
 
@@ -134,7 +139,9 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await remotePanel.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(panel.getByRole("textbox", { name: "Your own answer", exact: true })).toHaveCount(0);
   await expect(panel.getByText("Done", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Approve routine", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "Delete all", exact: true })).toHaveCount(0);
+  expect(await taskIds()).toContain(task.id);
   await panel.getByRole("button", { name: "Review next decision", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Approve routine", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Delete all", exact: true })).toBeVisible();
+  expect(await taskIds()).toContain(task.id);
 });
