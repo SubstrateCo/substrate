@@ -31,11 +31,13 @@ import { FilterBar, type FilterField } from "@/components/filters";
 import { MobileSectionActions, MobileSectionNav } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
 import {
+  PageBody,
   PageContent,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
+  PageToolbarBand,
   SidebarNav,
 } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -467,27 +469,38 @@ function CalendarEvents({
         }}
         layout="fill"
       >
-        {mobile ? (
-          <>
-            {health && <CalendarHealthChip health={health} mobile />}
-            {calendarGroups.length > 0 && (
+        <PageBody
+          variant="pane"
+          header={
+            mobile ? (
               <>
-                <MobileSectionActions>{arrows}</MobileSectionActions>
-                <div className="flex shrink-0 items-center gap-2 border-b px-2">
-                  {tabs}
-                  {!isSameDay(anchor, today) && todayButton}
-                </div>
+                {health && <CalendarHealthChip health={health} mobile />}
+                {calendarGroups.length > 0 && (
+                  <>
+                    <MobileSectionActions>{arrows}</MobileSectionActions>
+                    <div className="flex shrink-0 items-center gap-2 border-b px-2">
+                      {tabs}
+                      {!isSameDay(anchor, today) && todayButton}
+                    </div>
+                  </>
+                )}
               </>
-            )}
-          </>
-        ) : (
-          <div className="shrink-0 border-b px-5 py-2">
-            <PageHeader
-              title={title}
-              className="items-center"
-              actions={
-                (health || !noCalendars) && (
-                  <div className="flex max-w-full flex-wrap items-center gap-2">
+            ) : (
+              <>
+                <PageHeader
+                  variant="pane"
+                  title={title}
+                  actions={
+                    !noCalendars && (
+                      <>
+                        {todayButton}
+                        {arrows}
+                      </>
+                    )
+                  }
+                />
+                {(health || !noCalendars) && (
+                  <PageToolbarBand>
                     {calendarGroups.length > 0 && (
                       <FilterBar
                         aria-label="Calendar filters"
@@ -498,31 +511,26 @@ function CalendarEvents({
                     )}
                     {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
                     {health && <CalendarHealthChip health={health} mobile={mobile} />}
-                    {!noCalendars && (
-                      <>
-                        {todayButton}
-                        {arrows}
-                        {tabs}
-                      </>
-                    )}
-                  </div>
-                )
-              }
-            />
-          </div>
-        )}
-        <TabsContent value={view}>
-          {strip && calendarGroups.length > 0 && (
-            <ScheduleStrip
-              {...grid}
-              days={strip}
-              anchor={anchor}
-              pick={pick}
-              shift={(direction) => search({ date: shiftAnchor("week", anchor, direction) })}
-            />
-          )}
-          {body}
-        </TabsContent>
+                    {!noCalendars && tabs}
+                  </PageToolbarBand>
+                )}
+              </>
+            )
+          }
+        >
+          <TabsContent value={view}>
+            {strip && calendarGroups.length > 0 && (
+              <ScheduleStrip
+                {...grid}
+                days={strip}
+                anchor={anchor}
+                pick={pick}
+                shift={(direction) => search({ date: shiftAnchor("week", anchor, direction) })}
+              />
+            )}
+            {body}
+          </TabsContent>
+        </PageBody>
       </Tabs>
     </CalendarFrame>
   );

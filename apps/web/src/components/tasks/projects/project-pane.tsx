@@ -16,7 +16,7 @@ import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
-import { ProjectHeaderLayout, ProjectLoading, ProjectTabLayout } from "./project-layout";
+import { ProjectLoading } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
@@ -27,7 +27,13 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
 import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageBody, PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
+import {
+  PageBody,
+  PageContent,
+  PageHeaderBand,
+  PageTabBar,
+  useMobileSectionActions,
+} from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -120,7 +126,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             scroll="content"
             header={
               <>
-                <ProjectHeaderLayout>
+                <PageHeaderBand variant={mobile ? "pane" : "page"}>
                   <ProjectPaneHeader
                     project={detail.project}
                     actions={
@@ -134,16 +140,16 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     newTaskButton={newTaskButton}
                     onCreateTask={canEdit ? createTask : undefined}
                   />
-                  <ProjectTabLayout>
-                    <TabsList>
-                      {projectTabs.map(({ value, label }) => (
-                        <TabsTrigger key={value} value={value}>
-                          {label}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </ProjectTabLayout>
-                </ProjectHeaderLayout>
+                </PageHeaderBand>
+                <PageTabBar variant={mobile ? "pane" : "page"}>
+                  <TabsList>
+                    {projectTabs.map(({ value, label }) => (
+                      <TabsTrigger key={value} value={value}>
+                        {label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </PageTabBar>
                 {archivedAt && (
                   <div className="px-6 pt-4">
                     <ArchivedNotice
@@ -189,26 +195,19 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               </PageBody>
             </TabsContent>
             <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-              <PageBody
-                width="reading"
-                scroll="content"
-                header={
-                  capabilities.canEdit && (
-                    <div className="@container/content">
-                      <ProjectForm project={detail.project} />
-                    </div>
-                  )
-                }
-                footer={
-                  capabilities.canArchive &&
+              <PageBody width="reading">
+                {capabilities.canEdit && (
+                  <div className="@container/content">
+                    <ProjectForm project={detail.project} />
+                  </div>
+                )}
+                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
+                {capabilities.canArchive &&
                   (detail.project.archivedAt ? (
                     <ProjectDelete project={detail.project} />
                   ) : (
                     <ProjectArchive project={detail.project} />
-                  ))
-                }
-              >
-                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
+                  ))}
               </PageBody>
             </TabsContent>
           </PageBody>

@@ -16,6 +16,7 @@ import { RelationshipMap } from "./relationship-map";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
+import { PageStack } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -79,7 +80,7 @@ export function InteractionProfile({
   const data = profile.data;
   const kind = profileKinds[type];
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-6">
+    <PageStack>
       <div className="shrink-0 space-y-2">
         <BackLink>
           <Link
@@ -140,6 +141,6 @@ export function InteractionProfile({
           <RelationshipMap title={data.title} type={type} connections={data.connections} />
         </TabsContent>
       </Tabs>
-    </div>
+    </PageStack>
   );
 }

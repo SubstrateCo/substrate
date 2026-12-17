@@ -14,6 +14,7 @@ const SHARED_BLOCKS = [
   "layout/page-layout/page-content",
   "layout/page-layout/page-body",
   "layout/page-layout/collection-toolbar",
+  "layout/page-layout/page-chrome",
   "people/person-avatar",
   "people/actor-avatar",
   "layout/sheet/page-sheet",
@@ -126,7 +127,8 @@ export const designConfig = {
               '"{{className}}" restyles <RowActions>, which owns action spacing and reveal behavior. Use alwaysVisible for persistent actions and actionRow on the parent row.',
           },
           {
-            pattern: "^(PageContent|PageToolbar|PageToolbarActions|SettingsRow|CollectionToolbar)$",
+            pattern:
+              "^(PageContent|PageStack|PageHeaderBand|PageTabBar|PageToolbarBand|PageToolbar|PageToolbarActions|SettingsRow|CollectionToolbar)$",
             allow: ["layout"],
             message:
               '"{{className}}" restyles <{{component}}>, which owns its spacing and surface. Compose its content and use its props instead of overriding its appearance.',

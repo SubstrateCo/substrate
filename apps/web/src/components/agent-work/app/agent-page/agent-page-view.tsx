@@ -10,6 +10,7 @@ import { AgentHeaderStatus } from "../../agent-header-status";
 import { WorkIndicator } from "../../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -127,21 +128,19 @@ export function AgentPage({
   );
   return (
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-      <div className="shrink-0 border-b">
+      <div className="shrink-0">
         {pageHeader}
-        <div className="mx-4 overflow-x-auto">
-          <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
-            <div className="grid min-h-12 w-max min-w-full md:min-w-0">
-              <TabsList aria-label="Agent view">
-                {viewOptions.map((option) => (
-                  <TabsTrigger key={option.value} value={option.value}>
-                    {option.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
-          </Tabs>
-        </div>
+        <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
+          <PageTabBar>
+            <TabsList aria-label="Agent view">
+              {viewOptions.map((option) => (
+                <TabsTrigger key={option.value} value={option.value}>
+                  {option.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </PageTabBar>
+        </Tabs>
       </div>
       {body}
     </section>

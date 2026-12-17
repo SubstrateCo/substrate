@@ -22,7 +22,7 @@ import {
   tableLink,
 } from "@/components/data-table";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
-import { Input } from "@/components/ui/input";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { useMinWidth } from "@/hooks/media/use-min-width";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
@@ -116,42 +116,37 @@ export function InteractionDirectory({
     kind: "number",
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <div className={mobile ? "flex w-full min-w-0 flex-1" : "flex w-72 max-w-full min-w-0"}>
-          <Input
-            type="search"
-            aria-label={type === "people" ? "Search people" : "Search organizations"}
-            placeholder={type === "people" ? "Search people" : "Search organizations"}
-            value={search}
-            maxLength={200}
-            onChange={(e) => setParams({ search: e.target.value || undefined })}
-          />
-        </div>
-        <div className="ml-auto">
+    <PageSection>
+      <CollectionToolbar
+        search={{
+          label: type === "people" ? "Search people" : "Search organizations",
+          value: search,
+          onChange: (value) => setParams({ search: value || undefined }),
+        }}
+        actions={
           <SortControl
             options={sortOptions}
             value={sort}
             onValueChange={(value) => setParams({ directorySort: value })}
             iconOnly={mobile}
           />
-        </div>
-      </div>
-      <div className="min-w-0">
-        <FilterBar
-          aria-label="Directory filters"
-          fields={[
-            periodField({ allTime: true }),
-            type === "people" ? countField : frequencyField,
-            ...calendarFields,
-          ]}
-          {...listFilters(
-            { repeat, ...countFilter },
-            ({ repeat, countOperator, count, countUntil }) =>
-              setParams({ repeat: repeat || undefined, countOperator, count, countUntil }),
-          )}
-        />
-      </div>
+        }
+        filters={
+          <FilterBar
+            aria-label="Directory filters"
+            fields={[
+              periodField({ allTime: true }),
+              type === "people" ? countField : frequencyField,
+              ...calendarFields,
+            ]}
+            {...listFilters(
+              { repeat, ...countFilter },
+              ({ repeat, countOperator, count, countUntil }) =>
+                setParams({ repeat: repeat || undefined, countOperator, count, countUntil }),
+            )}
+          />
+        }
+      />
       <DirectoryPage
         key={JSON.stringify([period, debounced.query, repeat, sort, countFilter])}
         input={{
@@ -166,7 +161,7 @@ export function InteractionDirectory({
         pending={debounced.pending || pageSize === undefined}
         onFitPageSize={(rows) => setPageSize(Math.min(rows, maxPageSize))}
       />
-    </div>
+    </PageSection>
   );
 }
 

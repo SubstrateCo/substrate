@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 
+import { pageSpacing } from "./page-spacing";
 import { cva } from "class-variance-authority";
 
 const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
   variants: {
-    variant: { page: "p-4 sm:p-6", pane: "bg-surface" },
+    variant: { page: pageSpacing.inset, pane: "bg-surface" },
     scroll: {
       page: "overflow-y-auto",
       body: "overflow-hidden",
@@ -15,7 +16,7 @@ const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
 
 const columnVariants = cva("flex w-full min-w-0 flex-col", {
   variants: {
-    variant: { page: "gap-4 sm:gap-6", pane: "" },
+    variant: { page: pageSpacing.sections, pane: "" },
     width: { full: "", reading: "mx-auto max-w-4xl" },
     scroll: {
       page: "min-h-full shrink-0",
@@ -66,6 +67,18 @@ export function PageSection({ children }: { children: ReactNode }) {
     <div data-slot="page-section" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
       {children}
     </div>
+  );
+}
+
+export function PageStack({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <section
+      data-slot="page-stack"
+      aria-label={label}
+      className={columnVariants({ variant: "page", width: "full", scroll: "content" })}
+    >
+      {children}
+    </section>
   );
 }
 

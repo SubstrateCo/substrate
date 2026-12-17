@@ -30,7 +30,12 @@ import { FilterBar } from "@/components/filters";
 import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
+import {
+  PageSection,
+  PageStack,
+  PageToolbar,
+  PageToolbarActions,
+} from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
 import {
@@ -196,7 +201,7 @@ export function TablePane({
   const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
   const addRowDisabled = mutation.isPending || table.rowCount >= tableRowLimit;
   return (
-    <section className="flex min-h-0 flex-1 flex-col gap-4" aria-label={table.name}>
+    <PageStack label={table.name}>
       <PageHeader
         mobileSearch
         title={table.name}
@@ -267,114 +272,118 @@ export function TablePane({
           </>
         }
       />
-      <PageToolbar>
-        <OptionSelect
-          trigger={{ ref: viewSelect, "aria-label": "Saved view" }}
-          value={view?.id ?? ""}
-          onChange={chooseView}
-          options={[
-            { value: "", label: "All rows" },
-            ...table.views.map((view) => ({ value: view.id, label: view.name })),
-          ]}
-        />
-        <FilterBar
-          fields={tableFilterFields(table.columns, actors).filter(
-            (field) => !additional.some((filter) => filter.fieldId === field.id),
-          )}
-          value={filters}
-          onValueChange={(value) => changeQuery({ filters: value })}
-        />
-        <PageToolbarActions>
-          {dirty && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                chooseView(view?.id ?? "");
-                // The button leaves with the changes it discarded; keep focus in the toolbar.
-                viewSelect.current?.focus();
-              }}
-            >
-              Reload view
-            </Button>
-          )}
-          {dirty && editable && (
-            <Button variant="outline" size="sm" onClick={() => openDialog({ kind: "saveView" })}>
-              {view ? "Save view changes" : "Save view"}
-            </Button>
-          )}
-          <TableColumnsMenu
-            columns={table.columns}
-            primaryColumnId={table.primaryColumnId}
-            visible={visible}
-            editable={editable}
-            pending={mutation.isPending}
-            onPrimaryColumnChange={(primaryColumnId) => {
-              mutation.reset();
-              void updateSchema(table.schemaVersion, { primaryColumnId }).catch(() => {});
-            }}
-            onVisibleChange={(visible) => changeQuery({ visible })}
-            onEditColumn={(column) =>
-              openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
-            }
+      <PageSection>
+        <PageToolbar>
+          <OptionSelect
+            trigger={{ ref: viewSelect, "aria-label": "Saved view" }}
+            value={view?.id ?? ""}
+            onChange={chooseView}
+            options={[
+              { value: "", label: "All rows" },
+              ...table.views.map((view) => ({ value: view.id, label: view.name })),
+            ]}
           />
-        </PageToolbarActions>
-      </PageToolbar>
-      {additional.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm text-muted-foreground">
-            {additional.length} advanced saved filters remain active.
-          </p>
-          <Button variant="outline" size="sm" onClick={() => changeQuery({ additional: [] })}>
-            Remove advanced filters
-          </Button>
-        </div>
-      )}
-      {showWriteError && (
-        <ErrorState
-          variant="inline"
-          title="Change was not confirmed"
-          description={actionErrorMessage(mutation.error, "The table change could not be saved.")}
-        />
-      )}
-      <TableGrid
-        columns={selectedColumns}
-        primaryColumnId={table.primaryColumnId}
-        rows={rows.data?.rows ?? []}
-        actors={actors}
-        schemaVersion={table.schemaVersion}
-        editable={editable}
-        onSave={writes.saveCell}
-        onOpen={onOpenRow}
-        onDelete={(row) => openDialog({ kind: "delete", row })}
-        loading={rows.isPending}
-        fetching={rows.isFetching}
-        error={rows.error}
-        onRetry={() => {
-          pages.reset();
-          void rows.refetch();
-        }}
-        pagination={{
-          mode: "server",
-          pageIndex: pages.pageIndex,
-          pageSize: pageSize ?? 1,
-          hasNextPage: !!rows.data?.nextCursor,
-          onFitPageSize: fixedPageSize === undefined ? fitPageSize : undefined,
-          onPageChange: (next) =>
-            next < pages.pageIndex
-              ? pages.previous()
-              : rows.data?.nextCursor && pages.next(rows.data.nextCursor),
-          sorting: {
-            value: sort ? [{ id: sort.fieldId, desc: sort.direction === "desc" }] : [],
-            onChange: (value) => {
-              const first = value.at(0);
-              changeQuery({
-                sort: first ? { fieldId: first.id, direction: first.desc ? "desc" : "asc" } : null,
-              });
+          <FilterBar
+            fields={tableFilterFields(table.columns, actors).filter(
+              (field) => !additional.some((filter) => filter.fieldId === field.id),
+            )}
+            value={filters}
+            onValueChange={(value) => changeQuery({ filters: value })}
+          />
+          <PageToolbarActions>
+            {dirty && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  chooseView(view?.id ?? "");
+                  // The button leaves with the changes it discarded; keep focus in the toolbar.
+                  viewSelect.current?.focus();
+                }}
+              >
+                Reload view
+              </Button>
+            )}
+            {dirty && editable && (
+              <Button variant="outline" size="sm" onClick={() => openDialog({ kind: "saveView" })}>
+                {view ? "Save view changes" : "Save view"}
+              </Button>
+            )}
+            <TableColumnsMenu
+              columns={table.columns}
+              primaryColumnId={table.primaryColumnId}
+              visible={visible}
+              editable={editable}
+              pending={mutation.isPending}
+              onPrimaryColumnChange={(primaryColumnId) => {
+                mutation.reset();
+                void updateSchema(table.schemaVersion, { primaryColumnId }).catch(() => {});
+              }}
+              onVisibleChange={(visible) => changeQuery({ visible })}
+              onEditColumn={(column) =>
+                openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
+              }
+            />
+          </PageToolbarActions>
+        </PageToolbar>
+        {additional.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm text-muted-foreground">
+              {additional.length} advanced saved filters remain active.
+            </p>
+            <Button variant="outline" size="sm" onClick={() => changeQuery({ additional: [] })}>
+              Remove advanced filters
+            </Button>
+          </div>
+        )}
+        {showWriteError && (
+          <ErrorState
+            variant="inline"
+            title="Change was not confirmed"
+            description={actionErrorMessage(mutation.error, "The table change could not be saved.")}
+          />
+        )}
+        <TableGrid
+          columns={selectedColumns}
+          primaryColumnId={table.primaryColumnId}
+          rows={rows.data?.rows ?? []}
+          actors={actors}
+          schemaVersion={table.schemaVersion}
+          editable={editable}
+          onSave={writes.saveCell}
+          onOpen={onOpenRow}
+          onDelete={(row) => openDialog({ kind: "delete", row })}
+          loading={rows.isPending}
+          fetching={rows.isFetching}
+          error={rows.error}
+          onRetry={() => {
+            pages.reset();
+            void rows.refetch();
+          }}
+          pagination={{
+            mode: "server",
+            pageIndex: pages.pageIndex,
+            pageSize: pageSize ?? 1,
+            hasNextPage: !!rows.data?.nextCursor,
+            onFitPageSize: fixedPageSize === undefined ? fitPageSize : undefined,
+            onPageChange: (next) =>
+              next < pages.pageIndex
+                ? pages.previous()
+                : rows.data?.nextCursor && pages.next(rows.data.nextCursor),
+            sorting: {
+              value: sort ? [{ id: sort.fieldId, desc: sort.direction === "desc" }] : [],
+              onChange: (value) => {
+                const first = value.at(0);
+                changeQuery({
+                  sort: first
+                    ? { fieldId: first.id, direction: first.desc ? "desc" : "asc" }
+                    : null,
+                });
+              },
             },
-          },
-        }}
-      />
+          }}
+        />
+      </PageSection>
       {editingColumn && (
         <ColumnForm
           column={editingColumn.column}
@@ -488,6 +497,6 @@ export function TablePane({
           }}
         />
       )}
-    </section>
+    </PageStack>
   );
 }

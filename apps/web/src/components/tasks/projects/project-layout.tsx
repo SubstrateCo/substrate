@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import {
   TaskFilterLayout,
   TaskGroupHeaderLayout,
@@ -11,19 +9,14 @@ import {
 import { projectTabs } from "../types";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageHeaderBand, PageTabBar } from "@/components/layout/page-layout";
 import { Skeleton } from "@/components/ui/skeleton";
-
-export function ProjectHeaderLayout({ children }: { children: ReactNode }) {
-  return <div className="shrink-0 border-b md:px-6 md:pt-6">{children}</div>;
-}
-
-export function ProjectTabLayout({ children }: { children: ReactNode }) {
-  return <div className="px-4 pb-1 md:mt-4 md:px-0">{children}</div>;
-}
+import { useMinWidth } from "@/hooks/media/use-min-width";
 
 const rows = [48, 64, 40, 56, 72];
 
 export function ProjectLoading() {
+  const mobile = !useMinWidth("md");
   return (
     <div
       role="status"
@@ -31,8 +24,10 @@ export function ProjectLoading() {
       className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
-        <ProjectHeaderLayout>
+        <PageHeaderBand variant={mobile ? "pane" : "page"}>
           <PageHeader
+            variant={mobile ? "pane" : "page"}
+            bordered={false}
             icon={
               <div className="size-6 shrink-0">
                 <Skeleton />
@@ -40,16 +35,16 @@ export function ProjectLoading() {
             }
             title={<SkeletonText width="12rem" />}
           />
-          <ProjectTabLayout>
-            <div className="flex h-8 items-center gap-1 p-0.75 text-sm font-medium text-muted-foreground">
-              {projectTabs.map(({ value, label }) => (
-                <span key={value} className="px-1.5">
-                  {label}
-                </span>
-              ))}
-            </div>
-          </ProjectTabLayout>
-        </ProjectHeaderLayout>
+        </PageHeaderBand>
+        <PageTabBar variant={mobile ? "pane" : "page"}>
+          <div className="flex h-8 items-center gap-1 p-0.75 text-sm font-medium text-muted-foreground">
+            {projectTabs.map(({ value, label }) => (
+              <span key={value} className="px-1.5">
+                {label}
+              </span>
+            ))}
+          </div>
+        </PageTabBar>
         <section className="@container flex min-h-0 min-w-0 flex-1 flex-col">
           <TaskFilterLayout>
             <div className="h-8 w-72 max-w-full">

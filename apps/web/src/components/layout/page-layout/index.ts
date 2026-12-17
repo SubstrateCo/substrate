@@ -5,9 +5,15 @@ export { PageContent } from "@/components/layout/page-layout/page-content";
 export {
   PageBody,
   PageSection,
+  PageStack,
   PageToolbar,
   PageToolbarActions,
 } from "@/components/layout/page-layout/page-body";
+export {
+  PageHeaderBand,
+  PageTabBar,
+  PageToolbarBand,
+} from "@/components/layout/page-layout/page-chrome";
 export { SectionSidebar } from "./section-sidebar";
 export { PageLayout } from "@/components/layout/page-layout/page-layout";
 export { useAsideCovers, useMobileSectionActions } from "./page-layout-context";
