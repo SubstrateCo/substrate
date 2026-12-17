@@ -7,7 +7,6 @@ import { cn } from "cn";
 export function PendingButton({
   pending = false,
   disabled,
-  className,
   children,
   ...props
 }: ComponentProps<typeof Button> & { pending?: boolean }) {
@@ -36,7 +35,6 @@ export function PendingButton({
   return (
     <Button
       {...props}
-      className={cn(overlay && "relative", className)}
       disabled={disabled || pending}
       aria-busy={pending}
     >

@@ -17,12 +17,12 @@ type ButtonOnlyAttribute =
   | "name"
   | "value";
 
-type NativeButtonProps = React.ComponentProps<"button"> &
+type NativeButtonProps = Omit<React.ComponentProps<"button">, "className" | "style"> &
   VariantProps<typeof buttonVariants> & { externalHref?: never; asChild?: boolean };
 
 type ExternalButtonProps = Omit<
   React.ComponentProps<"a">,
-  "href" | "target" | "rel" | ButtonOnlyAttribute
+  "className" | "style" | "href" | "target" | "rel" | ButtonOnlyAttribute
 > &
   VariantProps<typeof buttonVariants> & {
     externalHref: string;
@@ -36,7 +36,6 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
     const {
       externalHref,
       asChild: _asChild,
-      className,
       variant = "default",
       size = "default",
       touchTarget,
@@ -60,11 +59,12 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
         data-slot="button"
         data-variant={variant}
         data-size={size}
+        {...props}
         className={cn(
           "underline-offset-3 hover:underline",
-          buttonVariants({ variant, size, touchTarget, focusOnly, hitSlop, className }),
+          buttonVariants({ variant, size, touchTarget, focusOnly, hitSlop }),
         )}
-        {...props}
+        style={undefined}
         href={externalHref}
         target="_blank"
         rel="noopener noreferrer"
@@ -74,7 +74,6 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
 
   const {
     externalHref: _externalHref,
-    className,
     variant = "default",
     size = "default",
     touchTarget,
@@ -90,8 +89,9 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, touchTarget, focusOnly, hitSlop, className }))}
       {...props}
+      className={cn(buttonVariants({ variant, size, touchTarget, focusOnly, hitSlop }))}
+      style={undefined}
     />
   );
 }
