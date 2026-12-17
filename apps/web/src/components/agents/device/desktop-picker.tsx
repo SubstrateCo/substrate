@@ -42,7 +42,6 @@ export function DesktopPicker({
       <NativeSelect
         id={id}
         touchTarget="medium"
-        className="w-full"
         disabled={disabled}
         value={selected?.id ?? ""}
         onChange={(event) => onChange(event.target.value)}
