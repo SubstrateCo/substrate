@@ -103,24 +103,25 @@ export function DisableProactiveAssistance({ agentId }: { agentId: string }) {
   if (!catalog.data?.runSettings.find((row) => row.agentId === agentId)?.proactiveEnabled)
     return null;
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="w-fit"
-      disabled={triggers.isPending}
-      onClick={() =>
-        triggers.mutate(
-          { agentId, proactiveEnabled: false },
-          {
-            onSuccess: () => toast.success("Proactive assistance disabled."),
-            onError: (error) =>
-              toast.error(actionErrorMessage(error, "Could not disable proactive assistance.")),
-          },
-        )
-      }
-    >
-      Disable proactive assistance
-    </Button>
+    <div className="grid w-fit shrink-0">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={triggers.isPending}
+        onClick={() =>
+          triggers.mutate(
+            { agentId, proactiveEnabled: false },
+            {
+              onSuccess: () => toast.success("Proactive assistance disabled."),
+              onError: (error) =>
+                toast.error(actionErrorMessage(error, "Could not disable proactive assistance.")),
+            },
+          )
+        }
+      >
+        Disable proactive assistance
+      </Button>
+    </div>
   );
 }
 
@@ -134,23 +135,24 @@ export function ResumeDevice({
   const { userId } = useWorkspaceScope();
   const { triggers } = useAgentRunSettingsMutations(userId, agentId);
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="w-fit"
-      disabled={triggers.isPending}
-      onClick={() =>
-        triggers.mutate(
-          { agentId, deviceId: device.id, backgroundPaused: false },
-          {
-            onError: (error) =>
-              toast.error(actionErrorMessage(error, "Could not resume background activity.")),
-            onSuccess: () => toast.success("Background activity resumed."),
-          },
-        )
-      }
-    >
-      Resume all agents on {device.name}
-    </Button>
+    <div className="grid w-fit shrink-0">
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={triggers.isPending}
+        onClick={() =>
+          triggers.mutate(
+            { agentId, deviceId: device.id, backgroundPaused: false },
+            {
+              onError: (error) =>
+                toast.error(actionErrorMessage(error, "Could not resume background activity.")),
+              onSuccess: () => toast.success("Background activity resumed."),
+            },
+          )
+        }
+      >
+        Resume all agents on {device.name}
+      </Button>
+    </div>
   );
 }

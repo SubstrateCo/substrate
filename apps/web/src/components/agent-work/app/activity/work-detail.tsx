@@ -46,17 +46,12 @@ export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   if (!onStop && !stopping) return null;
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="w-fit"
-      touchTarget="coarse"
-      disabled={stopping}
-      onClick={onStop}
-    >
-      <Square aria-hidden />
-      {stopping ? "Stopping…" : "Stop"}
-    </Button>
+    <div className="grid w-fit shrink-0">
+      <Button variant="outline" size="sm" touchTarget="coarse" disabled={stopping} onClick={onStop}>
+        <Square aria-hidden />
+        {stopping ? "Stopping…" : "Stop"}
+      </Button>
+    </div>
   );
 }
 
@@ -72,21 +67,22 @@ export function RemoveQueuedWork({
   const [confirming, setConfirming] = useState(false);
   return (
     <>
-      <Button
-        type="button"
-        variant="destructive-ghost"
-        size="sm"
-        className="w-fit"
-        touchTarget="coarse"
-        disabled={remove.isPending}
-        onClick={() => {
-          remove.reset();
-          setConfirming(true);
-        }}
-      >
-        <Trash2 aria-hidden="true" />
-        Remove from queue
-      </Button>
+      <div className="grid w-fit shrink-0">
+        <Button
+          type="button"
+          variant="destructive-ghost"
+          size="sm"
+          touchTarget="coarse"
+          disabled={remove.isPending}
+          onClick={() => {
+            remove.reset();
+            setConfirming(true);
+          }}
+        >
+          <Trash2 aria-hidden="true" />
+          Remove from queue
+        </Button>
+      </div>
       {confirming && (
         <ConfirmDialog
           title="Remove this work from the queue?"
@@ -412,29 +408,34 @@ export function WorkDetail({
                 <ResumeDevice agentId={session.userAgentId} device={status.device} />
               )}
               {settings && (
-                <Button asChild variant="outline" size="sm" className="w-fit">
-                  <Link
-                    {...agentLink(organizationId, session?.userAgentId, {
-                      settings: "running",
-                      view: "work",
-                    })}
-                  >
-                    {queue.waitReason === "no_desktop" ? "Choose a desktop" : "Open agent settings"}
-                    <ArrowRight aria-hidden="true" />
-                  </Link>
-                </Button>
+                <div className="grid w-fit shrink-0">
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      {...agentLink(organizationId, session?.userAgentId, {
+                        settings: "running",
+                        view: "work",
+                      })}
+                    >
+                      {queue.waitReason === "no_desktop"
+                        ? "Choose a desktop"
+                        : "Open agent settings"}
+                      <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                </div>
               )}
               {blocked && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="w-fit"
-                  onClick={() => onSelectTurn(blocked)}
-                >
-                  Open earlier work
-                  <ArrowRight aria-hidden="true" />
-                </Button>
+                <div className="grid w-fit shrink-0">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onSelectTurn(blocked)}
+                  >
+                    Open earlier work
+                    <ArrowRight aria-hidden="true" />
+                  </Button>
+                </div>
               )}
               {queue.items
                 .filter((item) => item.source === "self_wake" && item.status === "pending")

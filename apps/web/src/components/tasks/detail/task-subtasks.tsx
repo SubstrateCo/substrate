@@ -40,13 +40,18 @@ export function TaskSubtasks({
       {!!closed.length && (
         <Collapsible open={closedOpen} onOpenChange={setClosedOpen} asChild>
           <div className="grid gap-2">
-            <CollapsibleTrigger asChild>
-              <Button variant="disclosure" size="xs" className="-ml-2 justify-self-start">
-                {closed.length}{" "}
-                {closed.length === completed ? "completed" : "completed or canceled"}
-                <ChevronDown aria-hidden="true" className={closedOpen ? "rotate-180" : undefined} />
-              </Button>
-            </CollapsibleTrigger>
+            <div className="-ml-2 grid w-fit justify-self-start">
+              <CollapsibleTrigger asChild>
+                <Button variant="disclosure" size="xs">
+                  {closed.length}{" "}
+                  {closed.length === completed ? "completed" : "completed or canceled"}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={closedOpen ? "rotate-180" : undefined}
+                  />
+                </Button>
+              </CollapsibleTrigger>
+            </div>
             <CollapsibleContent>
               <SubtaskRows tasks={closed} onSelect={onSelect} />
             </CollapsibleContent>

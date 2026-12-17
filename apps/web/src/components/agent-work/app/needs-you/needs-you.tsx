@@ -213,9 +213,11 @@ export function NeedsYou({
   } else if (selectedId && entries.length && !needsYou.error) {
     detail = (
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
-        <Button type="button" variant="ghost" size="sm" className="w-fit" onClick={onBack}>
-          Back to inbox
-        </Button>
+        <div className="grid w-fit shrink-0">
+          <Button type="button" variant="ghost" size="sm" onClick={onBack}>
+            Back to inbox
+          </Button>
+        </div>
         <ContentNotice
           title="This item no longer needs you"
           description="It may have been answered, dismissed, or expired. Choose another decision from the inbox."

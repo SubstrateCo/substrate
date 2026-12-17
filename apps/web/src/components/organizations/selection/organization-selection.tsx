@@ -265,18 +265,19 @@ function CreateWorkspace({
               Create a workspace
             </Heading>
             {collapsible && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-mr-2.5"
-                onClick={() => {
-                  setCreating(false);
-                  focusAfterRender(() => createTrigger.current);
-                }}
-              >
-                Cancel
-              </Button>
+              <div className="-mr-2.5 grid shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setCreating(false);
+                    focusAfterRender(() => createTrigger.current);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
             )}
           </div>
           <CreateOrganizationForm destination={destination} />

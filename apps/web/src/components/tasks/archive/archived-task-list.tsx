@@ -177,17 +177,18 @@ function ArchivedTaskRow({
         </span>
       )}
       {onRestore && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="ml-2"
-          disabled={restorePending}
-          aria-label={`Restore ${task.title}`}
-          onClick={onRestore}
-        >
-          <RotateCcw aria-hidden="true" />
-          <span aria-hidden="true">Restore</span>
-        </Button>
+        <div className="ml-2 grid shrink-0">
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={restorePending}
+            aria-label={`Restore ${task.title}`}
+            onClick={onRestore}
+          >
+            <RotateCcw aria-hidden="true" />
+            <span aria-hidden="true">Restore</span>
+          </Button>
+        </div>
       )}
       <span className={taskRowAssigneeClassName}>
         <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
