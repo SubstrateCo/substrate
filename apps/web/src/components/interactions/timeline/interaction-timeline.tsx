@@ -25,7 +25,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar } from "@/components/filters";
 import { CollectionToolbar } from "@/components/layout/page-layout";
-import { Pager, useCursorPages } from "@/components/table";
+import { Pager, useCursorPages } from "@/components/data-table";
 import { Card } from "@/components/ui/card";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";

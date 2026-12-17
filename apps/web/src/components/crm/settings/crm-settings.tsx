@@ -24,7 +24,7 @@ import {
   SettingsFooter,
   SettingsSection,
 } from "@/components/layout/settings-section";
-import { CrmResourceBoundary } from "@/components/records/record-resource-state";
+import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -56,7 +56,7 @@ export function CrmSettings() {
   return (
     <SettingsPanel title="CRM settings">
       <div>
-        <CrmResourceBoundary
+        <RecordResourceBoundary
           state={state}
           onRetry={() => void query.refetch()}
           loading={
@@ -74,9 +74,9 @@ export function CrmSettings() {
           {(settings) => (
             <DealDefaultsForm saved={settings.defaultCurrency ?? ""} canEdit={canEdit} />
           )}
-        </CrmResourceBoundary>
+        </RecordResourceBoundary>
       </div>
-      <CrmResourceBoundary
+      <RecordResourceBoundary
         state={resourceState(pipeline)}
         onRetry={() => void pipeline.refetch()}
         loading={
@@ -100,7 +100,7 @@ export function CrmSettings() {
         }
       >
         {(stages) => <PipelineSettings stages={stages} canEdit={canEdit} />}
-      </CrmResourceBoundary>
+      </RecordResourceBoundary>
     </SettingsPanel>
   );
 }

@@ -20,7 +20,7 @@ import { ConversationTurnTranscript } from "@/components/agent-work/transcript/t
 import {
   pageMessageContext,
   type MessageContextState,
-} from "@/components/context/references/use-message-references";
+} from "@/components/references/use-message-references";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";

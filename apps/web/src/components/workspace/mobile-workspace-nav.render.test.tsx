@@ -45,7 +45,7 @@ await mock.module("@/components/desktop-updates/desktop-updates", () => ({
   DesktopUpdateRail: () => null,
 }));
 const openSearch = mock((_kind: "all") => {});
-await mock.module("@/components/context/search/workspace-search-request", () => ({
+await mock.module("@/components/search/workspace-search-request", () => ({
   useWorkspaceSearch: () => ({ openSearch }),
 }));
 const { MobileWorkspaceNav } = await import("./mobile-workspace-nav");

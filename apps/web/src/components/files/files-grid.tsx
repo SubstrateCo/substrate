@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { BoardCard, boardCardTarget } from "@/components/layout/board";
 import { IntentLink } from "@/components/layout/intent-link";
-import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { Timestamp } from "@/components/time/timestamp";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";

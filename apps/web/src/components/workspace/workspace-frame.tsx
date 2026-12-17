@@ -20,11 +20,11 @@ import {
   MobileActivityTargets,
   WorkspaceActivityContext,
 } from "@/components/agent-work/workspace-activity-context";
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import {
   WorkspaceSearchProvider,
   WorkspaceTools,
-} from "@/components/context/search/workspace-tools";
+} from "@/components/search/workspace-tools";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";

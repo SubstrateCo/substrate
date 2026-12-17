@@ -67,10 +67,10 @@ await mock.module("./task-properties", () => ({ TaskProperties: () => null }));
 await mock.module("./actions/task-actions", () => ({ TaskActions: () => null }));
 await mock.module("./task-blockers", () => ({ TaskBlockers: () => null }));
 await mock.module("./task-subtasks", () => ({ TaskSubtasks: () => null }));
-await mock.module("@/components/context/references/task-context", () => ({
+await mock.module("@/components/tasks/detail/task-context", () => ({
   TaskContext: () => null,
 }));
-await mock.module("@/components/context/discussions/record-discussion", () => ({
+await mock.module("@/components/discussions/record-discussion", () => ({
   RecordDiscussion: () => null,
 }));
 await mock.module("@/components/attachments/record-attachments", () => ({

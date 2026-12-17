@@ -1,12 +1,12 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { LinkMessageWork } from "../../../context/links/link-message-work";
-import { ReferencedMessageBody } from "../../../context/references/referenced-message-body";
+import { LinkMessageWork } from "@/components/records/links/link-message-work";
+import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
 import {
   useMessageReferences,
   type MessageContextState,
-} from "../../../context/references/use-message-references";
+} from "@/components/references/use-message-references";
 import { useMessageActions } from "./message-actions";
 import {
   MessageActionSheet,

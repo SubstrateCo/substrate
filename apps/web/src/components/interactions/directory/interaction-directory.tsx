@@ -16,7 +16,7 @@ import {
 import { useInteractionSearch } from "../filters/interaction-filters";
 import type { getInteractionDirectory } from "@/api/context/interactions";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
-import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";
+import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/data-table";
 import { Input } from "@/components/ui/input";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { useMinWidth } from "@/hooks/use-min-width";

@@ -8,8 +8,10 @@ import { interactionOrigins, interactionTypes, participantNames } from "./intera
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
-import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
+import { RecordDiscussion } from "@/components/discussions/record-discussion";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
+import { FollowUps } from "@/components/crm-records/detail/follow-ups";
+import { useFollowUps } from "@/components/crm-records/detail/use-follow-ups";
 import { Tag } from "@/components/feedback/badges/tag";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -23,14 +25,12 @@ import { Property } from "@/components/layout/record-section";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { RecordActivity } from "@/components/records/activity/record-activity";
-import { FollowUps } from "@/components/records/detail/follow-ups";
 import { RecordDescription } from "@/components/records/detail/record-description";
 import {
   RecordDetailLayout,
   RecordDetailLoading,
   RecordProperties,
 } from "@/components/records/detail/record-detail-layout";
-import { useFollowUps } from "@/components/records/detail/use-follow-ups";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Timestamp } from "@/components/time/timestamp";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";

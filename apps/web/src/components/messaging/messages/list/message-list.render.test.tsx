@@ -1,5 +1,5 @@
 import type { Message } from "@/api/messaging/requests";
-import type { MessageContextState } from "@/components/context/references/use-message-references";
+import type { MessageContextState } from "@/components/references/use-message-references";
 import { appProviders, renderCounter } from "@/components/test-support";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";

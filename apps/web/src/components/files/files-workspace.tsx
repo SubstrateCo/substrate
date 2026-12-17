@@ -1,4 +1,4 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   listLibrary,
   type LibraryRecord,
@@ -28,9 +28,9 @@ import { RowAction } from "@/components/layout/actions/row-actions";
 import { IntentLink } from "@/components/layout/intent-link";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
 import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
-import { AppTable, tableLink } from "@/components/table/app-table";
-import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
-import { createAppColumnHelper } from "@/components/table/table";
+import { AppTable, tableLink } from "@/components/data-table/app-table";
+import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
+import { createAppColumnHelper } from "@/components/data-table/table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -97,7 +97,8 @@ export function FilesWorkspace({
   // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
   const queryClient = useQueryClient();
-  const canEdit = !folderId || atLeast(folder.data?.level, "edit");
+  const canEdit =
+    !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
   const uploads = useMutation({
     mutationFn: async (files: File[]) => {
       for (const file of files) {

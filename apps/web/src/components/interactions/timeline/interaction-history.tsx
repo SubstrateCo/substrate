@@ -26,8 +26,8 @@ import { FilterBar, type FilterField } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
-import { CrmResourceBoundary } from "@/components/records/record-resource-state";
-import { Pager, useCursorPages } from "@/components/table";
+import { RecordResourceBoundary } from "@/components/records/record-resource-state";
+import { Pager, useCursorPages } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -145,7 +145,7 @@ export function InteractionHistory({
       title="Interaction history"
       count={state.data?.length || undefined}
     >
-      <CrmResourceBoundary
+      <RecordResourceBoundary
         compact
         noun="interactions"
         state={state}
@@ -193,7 +193,7 @@ export function InteractionHistory({
             </HistoryList>
           )
         }
-      </CrmResourceBoundary>
+      </RecordResourceBoundary>
     </PanelSection>
   );
 }
@@ -291,7 +291,7 @@ export function InteractionRollup({
         />
       }
     >
-      <CrmResourceBoundary
+      <RecordResourceBoundary
         compact
         noun="interactions"
         state={state}
@@ -333,7 +333,7 @@ export function InteractionRollup({
             </HistoryList>
           )
         }
-      </CrmResourceBoundary>
+      </RecordResourceBoundary>
       {(expanded || pages.pageIndex > 0) && (pages.pageIndex > 0 || rows.length === pageSize) && (
         <Pager
           name="Customer interactions"

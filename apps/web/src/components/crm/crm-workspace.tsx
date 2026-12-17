@@ -2,19 +2,16 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { memo } from "react";
 
+import { DealCollection, type DealPipelineProps } from "./deals/deal-collection";
 import { CrmRecordSheet } from "./deals/deal-detail";
 import { CrmSettings } from "./settings/crm-settings";
+import type { RecordCollectionFilters } from "@/components/crm-records/collection/record-collection-search";
+import { dealAmount, type CrmSection } from "@/components/crm-records/record-kinds";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Board, BoardCard, BoardColumn, boardCardTarget } from "@/components/layout/board";
 import { IntentLink } from "@/components/layout/intent-link";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import {
-  RecordCollection,
-  type RecordPipelineProps,
-} from "@/components/records/collection/record-collection";
-import type { RecordCollectionFilters } from "@/components/records/collection/record-collection-search";
-import { dealAmount, type CrmSection } from "@/components/records/record-kinds";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink } from "@/lib/navigation/record-links";
@@ -38,8 +35,7 @@ export function CrmWorkspace({
       {section === "settings" ? (
         <CrmSettings />
       ) : (
-        <RecordCollection
-          kind="deals"
+        <DealCollection
           filters={filters}
           onFiltersChange={(next) =>
             void navigate({
@@ -60,7 +56,7 @@ export function CrmWorkspace({
   );
 }
 
-function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
+function DealPipeline({ stages, board, onCreate }: DealPipelineProps) {
   const { organizationId } = useWorkspaceScope();
   const { deals } = board;
   const byStage = Map.groupBy(deals, (deal) => deal.stageId);
@@ -110,7 +106,7 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
   );
 }
 
-type PipelineDeal = NonNullable<RecordPipelineProps["board"]>["deals"][number];
+type PipelineDeal = NonNullable<DealPipelineProps["board"]>["deals"][number];
 
 /** One deal card. A changed deal is a new object, so the other cards skip rendering. */
 const DealCard = memo(function DealCard({

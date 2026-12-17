@@ -27,7 +27,7 @@ import { FilterBar } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { CollectionToolbar } from "@/components/layout/page-layout";
 import { SettingsList } from "@/components/layout/settings-section";
-import { Pager } from "@/components/table/pagination/table-pagination";
+import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
 import {
   Item,

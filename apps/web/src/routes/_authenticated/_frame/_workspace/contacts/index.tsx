@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ContactsWorkspace } from "@/components/contacts/contacts-workspace";
+import { recordCollectionSearch } from "@/components/crm-records/collection/record-collection-search";
 import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
-import { recordCollectionSearch } from "@/components/records/collection/record-collection-search";
 import { contactsSections } from "@/lib/contacts/sections";
 import { preferences } from "@/lib/device-preferences";
 import { Building2, Users } from "lucide-react";

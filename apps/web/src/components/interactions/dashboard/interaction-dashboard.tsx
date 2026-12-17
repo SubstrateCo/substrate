@@ -35,7 +35,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { AppTable, createAppColumnHelper, tableLink, useCursorPages } from "@/components/table";
+import { AppTable, createAppColumnHelper, tableLink, useCursorPages } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

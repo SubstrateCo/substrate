@@ -12,7 +12,7 @@ import { CollectionToolbar, PageSection } from "@/components/layout/page-layout"
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { AppTable, createAppColumnHelper } from "@/components/table";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";

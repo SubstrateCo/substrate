@@ -8,7 +8,7 @@ import { useId, useRef, useState } from "react";
 
 import { CopyButton } from "../../feedback/actions/copy-button";
 import { ConfirmDialog } from "../../feedback/dialogs/confirm-dialog";
-import { AppTable, createAppColumnHelper } from "../../table/index";
+import { AppTable, createAppColumnHelper } from "../../data-table/index";
 import { invitationDetailColumns } from "./invitation-columns";
 import { InvitationDetails, InvitationSkeleton } from "./invitation-details";
 import { useInvitationRows } from "./use-user-invitations";

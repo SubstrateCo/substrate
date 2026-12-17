@@ -12,7 +12,7 @@ import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { PersonAvatar } from "@/components/people/person-avatar";
-import { AppTable, createAppColumnHelper } from "@/components/table";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";

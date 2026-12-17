@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { WorkDiscussions } from "../../context/discussions/work-discussions";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";

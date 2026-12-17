@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { DateTimeDisplay } from "../../table/columns/date-time-cell";
+import { DateTimeDisplay } from "../../data-table/columns/date-time-cell";
 import type { InvitationDetail } from "./invitation-columns";
 import { invitationState } from "./invitation-state";
 import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";

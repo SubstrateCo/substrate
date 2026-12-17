@@ -10,7 +10,7 @@ import { interactionKindOptions, useInteractionForm } from "./use-interaction-fo
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
 import { RecordSectionAction } from "@/components/layout/record-section";
-import { CrmResourceBoundary } from "@/components/records/record-resource-state";
+import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldLabel } from "@/components/ui/field";
@@ -97,7 +97,7 @@ function PublicationEditor({
             onClose={onClose}
             onSubmit={() => form.handleSubmit()}
           >
-            <CrmResourceBoundary
+            <RecordResourceBoundary
               compact
               state={relatedState}
               onRetry={() => void related.refetch()}
@@ -133,7 +133,7 @@ function PublicationEditor({
                   )}
                 </>
               )}
-            </CrmResourceBoundary>
+            </RecordResourceBoundary>
             <InteractionFormFields
               form={form}
               participants

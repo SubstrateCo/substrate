@@ -21,7 +21,7 @@ import {
 import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
 import { ReferencePickerLink } from "./reference-picker-context";
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { FilterBar, type FilterField } from "@/components/filters";

@@ -1,6 +1,6 @@
 import { useContext, useRef, useState } from "react";
 
-import { usePrefetchReferences } from "../../context/references/reference-search";
+import { usePrefetchReferences } from "@/components/references/reference-search";
 import { sendSavedDraft } from "./send-saved-draft";
 import { AttachFilesButton, ComposerDraftStrip } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";

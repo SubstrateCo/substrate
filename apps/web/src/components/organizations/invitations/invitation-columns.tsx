@@ -1,4 +1,4 @@
-import { createAppColumnHelper, dateTimeColumn } from "../../table/index";
+import { createAppColumnHelper, dateTimeColumn } from "../../data-table/index";
 import { InvitationStatus } from "./invitation-details";
 import { invitationState } from "./invitation-state";
 import { roleLabel } from "@/lib/organizations/member-policy";

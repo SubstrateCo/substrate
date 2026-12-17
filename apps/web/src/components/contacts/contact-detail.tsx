@@ -14,6 +14,8 @@ import { useState } from "react";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
+import { RecordDetail } from "@/components/crm-records/detail/record-detail";
+import { useRecordDetail } from "@/components/crm-records/detail/use-record-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -27,8 +29,6 @@ import { InteractionHistory } from "@/components/interactions/timeline/interacti
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
-import { RecordDetail } from "@/components/records/detail/record-detail";
-import { useRecordDetail } from "@/components/records/detail/use-record-detail";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";

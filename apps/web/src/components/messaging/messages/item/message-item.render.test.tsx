@@ -51,7 +51,7 @@ await mock.module("@/components/messaging/people/person-card", () => ({
 await mock.module("@/components/messaging/people/person-card-context", () => ({
   useHasPersonCard: () => false,
 }));
-await mock.module("@/components/context/references/referenced-message-body", () => ({
+await mock.module("@/components/references/referenced-message-body", () => ({
   ReferencedMessageBody: ({ body }: { body: string }) => <p>{body}</p>,
 }));
 

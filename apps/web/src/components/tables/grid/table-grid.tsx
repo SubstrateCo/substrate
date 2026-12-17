@@ -22,7 +22,7 @@ import { DateField } from "@/components/forms/date-field";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { DomainLink } from "@/components/links/domain-link";
-import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/table";
+import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

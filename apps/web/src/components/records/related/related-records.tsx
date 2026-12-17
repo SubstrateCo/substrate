@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { relationCaption } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { IntentLink } from "@/components/layout/intent-link";

@@ -1,11 +1,11 @@
 import { useNavigate } from "@tanstack/react-router";
 
 import { CompanyDetail } from "./company-detail";
+import { ContactCollection } from "./contact-collection";
 import { ContactDetail } from "./contact-detail";
+import type { RecordCollectionFilters } from "@/components/crm-records/collection/record-collection-search";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import { RecordCollection } from "@/components/records/collection/record-collection";
-import type { RecordCollectionFilters } from "@/components/records/collection/record-collection-search";
 import type { ContactsSection } from "@/lib/contacts/sections";
 
 export function ContactsWorkspace({
@@ -22,7 +22,7 @@ export function ContactsWorkspace({
   const companies = section === "companies";
   return (
     <>
-      <RecordCollection
+      <ContactCollection
         kind={companies ? "companies" : "contacts"}
         filters={filters}
         onFiltersChange={(next) =>

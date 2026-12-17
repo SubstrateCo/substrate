@@ -2,10 +2,10 @@ import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities"
 
 import { useQuery } from "@tanstack/react-query";
 
+import { RecordDetail } from "@/components/crm-records/detail/record-detail";
+import { useRecordDetail, useRollupReady } from "@/components/crm-records/detail/use-record-detail";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
-import { RecordDetail } from "@/components/records/detail/record-detail";
-import { useRecordDetail, useRollupReady } from "@/components/records/detail/use-record-detail";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { companyOptions } from "@/queries/contacts/options";

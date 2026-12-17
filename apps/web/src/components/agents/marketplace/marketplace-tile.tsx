@@ -3,6 +3,8 @@ import {
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 
+import { Link } from "@tanstack/react-router";
+
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Pressable } from "@/components/ui/pressable";
@@ -24,12 +26,18 @@ export function MarketplaceTile({
               <AgentAvatarView avatar={template.avatar} size="xl" animated={false} />
               <div className="min-w-0 flex-1">
                 <CardTitle>
-                  <Pressable
-                    focus="stretched"
-                    aria-label={`View ${template.name}`}
-                    onClick={onSelect}
-                  >
-                    <span className="block text-left">{template.name}</span>
+                  <Pressable asChild focus="stretched">
+                    <Link
+                      from="/agents"
+                      to="/agents"
+                      search={(previous) => ({ ...previous, templateId: template.id })}
+                      resetScroll={false}
+                      aria-label={`View ${template.name}`}
+                      data-marketplace-template={template.id}
+                      onClick={onSelect}
+                    >
+                      <span className="block text-left">{template.name}</span>
+                    </Link>
                   </Pressable>
                 </CardTitle>
                 <p className="text-xs text-muted-foreground">{template.publisher}</p>

@@ -277,7 +277,7 @@ export const designConfig = {
               {
                 group: ["**/ui/table", "**/ui/table.*"],
                 message:
-                  'Use AppTable from "@/components/table/app-table". Only its implementation imports the raw table primitives.',
+                  'Use AppTable from "@/components/data-table/app-table". Only its implementation imports the raw table primitives.',
               },
               {
                 group: ["@radix-ui/*", "@base-ui/*", "cmdk", "react-day-picker", "vaul"],
@@ -294,7 +294,7 @@ export const designConfig = {
       rules: { "design/no-native-element": ["error", { app: "admin" }] },
     },
     {
-      files: [`${BROWSER}/components/table/app-table.tsx`, `${BROWSER}/components/ui/**`],
+      files: [`${BROWSER}/components/data-table/app-table.tsx`, `${BROWSER}/components/ui/**`],
       rules: { "no-restricted-imports": "off" },
     },
     {

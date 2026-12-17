@@ -9,7 +9,7 @@ import {
 } from "@substrate/contracts/tables/input";
 
 import type { TableActor } from "../types";
-import { numberFormat } from "@/components/table/columns/number-format";
+import { numberFormat } from "@/components/data-table/columns/number-format";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
 import { z } from "zod";
 

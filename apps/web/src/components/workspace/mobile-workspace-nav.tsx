@@ -10,7 +10,7 @@ import {
   workspaceApps,
   type WorkspaceAppId,
 } from "./apps/workspace-apps";
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { Tag } from "@/components/feedback/badges/tag";
 import { Button } from "@/components/ui/button";

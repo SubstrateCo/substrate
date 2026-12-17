@@ -21,7 +21,7 @@ import { FilterBar } from "@/components/filters";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
 import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
-import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/table";
+import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";

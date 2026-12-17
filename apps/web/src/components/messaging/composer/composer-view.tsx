@@ -11,7 +11,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import { ReferencePicker } from "../../context/references/reference-picker";
+import { ReferencePicker } from "@/components/references/reference-picker";
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor, type ReferenceEditorHandle } from "../references/reference-editor";
 import {

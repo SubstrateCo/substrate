@@ -17,7 +17,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { OptionSelect } from "@/components/forms/option-select";
 import { DomainLink } from "@/components/links/domain-link";
-import { AppTable, createAppColumnHelper } from "@/components/table";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { TablePane } from "@/components/tables/table-pane";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";

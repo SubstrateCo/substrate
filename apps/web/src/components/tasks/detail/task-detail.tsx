@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 
 import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
-import { TaskContext } from "../../context/references/task-context";
+import { TaskContext } from "./task-context";
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { TaskEditForm } from "../editor/task-form";
@@ -25,7 +25,7 @@ import {
   type TaskAttachmentTarget,
 } from "@/api/files/attachments";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
+import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { CopyButton } from "@/components/feedback/actions/copy-button";

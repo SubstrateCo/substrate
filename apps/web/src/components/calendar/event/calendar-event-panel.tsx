@@ -5,7 +5,7 @@ import { useId } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
+import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";

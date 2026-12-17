@@ -35,10 +35,12 @@ await mock.module("./use-interface-runtime", () => ({
 await mock.module("@/components/records/management/share-access-sheet", () => ({
   ShareAccessSheet: ({
     people,
+    canManage,
     onSave,
     onClose,
   }: {
     people: { name: string }[];
+    canManage: boolean;
     onSave: (actorId: string, level: "view") => Promise<void>;
     onClose: () => void;
   }) => (
@@ -46,7 +48,7 @@ await mock.module("@/components/records/management/share-access-sheet", () => ({
       {people.map((person) => (
         <p key={person.name}>{person.name}</p>
       ))}
-      <Button onClick={() => void onSave("bob", "view")}>Grant access</Button>
+      {canManage && <Button onClick={() => void onSave("bob", "view")}>Grant access</Button>}
       <Button onClick={onClose}>Close sharing</Button>
     </section>
   ),
@@ -88,6 +90,41 @@ const { InterfacesWorkspace } = await import("./interfaces-workspace");
 const { interfaceQueryOptions, interfacesQueryOptions } =
   await import("@/queries/interfaces/options");
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("revoking interface ownership removes management actions from an open view", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  const key = interfaceQueryOptions("org", "selected").queryKey;
+  client.setQueryData(key, response);
+  const ui = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <InterfacesWorkspace interfaceId="selected" query="" />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  try {
+    expect(ui.queryByRole("button", { name: "Share" })).not.toBeNull();
+    expect(ui.queryByRole("button", { name: "More actions" })).not.toBeNull();
+    for (const level of ["edit", "view"]) {
+      await act(async () => {
+        client.setQueryData(key, { interface: { ...response.interface, level } });
+        await settle();
+      });
+      expect(ui.queryByRole("button", { name: "Share" })).toBeNull();
+      expect(ui.queryByRole("button", { name: "More actions" })).toBeNull();
+      fireEvent.click(ui.getByRole("button", { name: "View access" }));
+      await act(settle);
+      expect(ui.queryByRole("button", { name: "Grant access" })).toBeNull();
+      fireEvent.click(ui.getByRole("button", { name: "Close sharing" }));
+      await act(settle);
+    }
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
 
 test("people load only for open sharing and a grant refreshes only the selected interface", async () => {
   reads.detail = 0;

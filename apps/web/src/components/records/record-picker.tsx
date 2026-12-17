@@ -5,7 +5,7 @@ import { useQueries } from "@tanstack/react-query";
 
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,

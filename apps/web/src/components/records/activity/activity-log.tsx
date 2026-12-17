@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { activityTime } from "./activity-time";
-import { discussionConversationName } from "@/components/context/discussions/conversation-name";
+import { discussionConversationName } from "@/components/discussions/conversation-name";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";

@@ -2,7 +2,7 @@ import { attribute, attributeString, elementImport, elementName, type Rule } fro
 
 const ui = (component: string, file: string) => `<${component}> from "@/components/ui/${file}"`;
 const HEADING = `${ui("Heading", "heading")} with a level and a variant (page, record, section, title, label, or inherit inside CardTitle and EmptyTitle)`;
-const TABLE = '<AppTable> from "@/components/table/app-table"';
+const TABLE = '<AppTable> from "@/components/data-table/app-table"';
 
 const REPLACEMENTS: Record<string, string> = {
   button: `${ui("Button", "button")}. For a click target without button chrome (a row or card target, a name that opens a card, a text-like action) use ${ui("Pressable", "pressable")}`,

@@ -1,3 +1,5 @@
+import { marketplaceTemplateIds } from "@substrate/contracts/agents/marketplace";
+
 import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentsWorkspace } from "@/components/agent-work/app/agents-workspace-view";
@@ -22,6 +24,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
     view: z.enum(agentViews).optional(),
     settings: z.enum(agentSettingsPages).optional(),
     section: z.enum(agentSections).optional(),
+    templateId: z.enum(marketplaceTemplateIds).optional(),
     agentFilter: z.uuid().optional(),
     query: z.string().optional(),
     dateRange: z.enum(["today", "7d", "30d"]).optional(),

@@ -5,7 +5,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
 import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
-import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Check, History, Laptop, ListTodo, MessageSquare } from "lucide-react";

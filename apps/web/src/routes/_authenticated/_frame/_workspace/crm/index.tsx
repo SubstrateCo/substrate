@@ -1,12 +1,12 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-import { CrmWorkspace } from "@/components/crm/crm-workspace";
-import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import {
   isPipelineView,
   recordCollectionSearch,
-} from "@/components/records/collection/record-collection-search";
-import { crmSections } from "@/components/records/record-kinds";
+} from "@/components/crm-records/collection/record-collection-search";
+import { crmSections } from "@/components/crm-records/record-kinds";
+import { CrmWorkspace } from "@/components/crm/crm-workspace";
+import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { Handshake, Settings } from "lucide-react";
 import { z } from "zod";

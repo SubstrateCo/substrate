@@ -13,7 +13,7 @@ import { PaneState } from "../../feedback/states/pane-state";
 import { ConversationPane } from "../conversations/conversation-pane";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";

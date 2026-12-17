@@ -54,11 +54,11 @@ await mock.module("@tanstack/react-hotkeys", () => ({
   ...hotkeys,
   useHotkeys: () => {},
 }));
-await mock.module("@/components/context/search/workspace-tools", () => ({
+await mock.module("@/components/search/workspace-tools", () => ({
   WorkspaceSearchProvider: childrenOnly,
   WorkspaceTools: () => null,
 }));
-await mock.module("@/components/context/search/workspace-search-request", () => ({
+await mock.module("@/components/search/workspace-search-request", () => ({
   useWorkspaceSearch: () => ({ openSearch: () => {} }),
 }));
 await mock.module("@/components/agent-work/workspace-activity", () => ({

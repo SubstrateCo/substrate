@@ -5,6 +5,8 @@ import {
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 
+import { Link, useSearch } from "@tanstack/react-router";
+
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -54,16 +56,33 @@ export function AgentMarketplace({
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<FilterValue<"category">>({});
   const category = filters.category?.values[0];
-  const [selectedId, setSelectedId] = useState<string>();
+  const { templateId } = useSearch({ from: "/_authenticated/_frame/_workspace/agents" });
   const region = useRef<HTMLDivElement>(null);
   const dialog = useStateDialog<MarketplaceTemplate>(region);
-  const selected = marketplaceTemplates.find((entry) => entry.id === selectedId);
+  const selected = marketplaceTemplates.find((entry) => entry.id === templateId);
   const listPosition = useRef<number | undefined>(undefined);
+  const returnTemplate = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
     const scroller = region.current?.closest<HTMLElement>('[data-slot="page-body"]');
-    if (!scroller || listPosition.current === undefined) return;
-    scroller.scrollTop = selected ? 0 : listPosition.current;
-    region.current?.focus({ preventScroll: true });
+    if (!scroller) return;
+    if (selected) {
+      returnTemplate.current = selected.id;
+      scroller.scrollTop = 0;
+      region.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (returnTemplate.current) {
+      scroller.scrollTop = listPosition.current ?? 0;
+      const tile = region.current?.querySelector<HTMLElement>(
+        `[data-marketplace-template="${returnTemplate.current}"]`,
+      );
+      (tile ?? region.current)?.focus({ preventScroll: true });
+    }
+    const rememberPosition = () => {
+      listPosition.current = scroller.scrollTop;
+    };
+    scroller.addEventListener("scroll", rememberPosition);
+    return () => scroller.removeEventListener("scroll", rememberPosition);
   }, [selected]);
   const shown = marketplaceTemplates.filter(
     (entry) =>
@@ -116,7 +135,6 @@ export function AgentMarketplace({
                 onSelect={() => {
                   listPosition.current =
                     region.current?.closest('[data-slot="page-body"]')?.scrollTop;
-                  setSelectedId(entry.id);
                 }}
               />
             ))}
@@ -149,8 +167,15 @@ export function AgentMarketplace({
       >
         {selected && (
           <div>
-            <Button variant="link" size="selection" onClick={() => setSelectedId(undefined)}>
-              <ArrowLeft aria-hidden /> Back to marketplace
+            <Button asChild variant="link" size="selection">
+              <Link
+                from="/agents"
+                to="/agents"
+                search={(previous) => ({ ...previous, templateId: undefined })}
+                resetScroll={false}
+              >
+                <ArrowLeft aria-hidden /> Back to marketplace
+              </Link>
             </Button>
           </div>
         )}

@@ -1,7 +1,7 @@
 import type { ReferenceKind } from "@substrate/contracts/messaging/references";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IntentLink } from "@/components/layout/intent-link";
 import { PersonCardTarget } from "@/components/messaging/people/person-card";

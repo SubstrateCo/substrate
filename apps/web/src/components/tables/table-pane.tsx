@@ -31,7 +31,7 @@ import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-tri
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
-import { useCursorPages } from "@/components/table";
+import { useCursorPages } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

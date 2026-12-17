@@ -1,3 +1,4 @@
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -198,7 +199,7 @@ function InterfacePane({
   organizationId: string;
   detail: InterfaceDetail;
 }) {
-  const owner = detail.level === "owner";
+  const { canManageAccess: owner } = entityCapabilities({ level: detail.level, archived: false });
   const ShareIcon = owner ? UserPlus : Users;
   const target = { organizationId, interfaceId: detail.entityId };
   const detailKey = interfaceQueryOptions(organizationId, detail.entityId).queryKey;

@@ -1,4 +1,4 @@
-import { AppTable, createAppColumnHelper } from "../../table/index";
+import { AppTable, createAppColumnHelper } from "../../data-table/index";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { invitationDetailColumns } from "@/components/organizations/invitations/invitation-columns";
 import {
