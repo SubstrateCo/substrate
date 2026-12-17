@@ -33,11 +33,12 @@ const tableColumnWidths: Record<TableColumnWidth, string> = {
 };
 
 function Table({
-  className,
   layout = "default",
+  columnSizing = "auto",
   ...props
-}: Omit<React.ComponentProps<"table">, "style"> & {
+}: Omit<React.ComponentProps<"table">, "className" | "style"> & {
   layout?: "default" | "ledger";
+  columnSizing?: "auto" | "fixed";
 }) {
   return (
     <div
@@ -48,11 +49,12 @@ function Table({
       aria-label={layout === "ledger" ? `Scrollable ${props["aria-label"]} table` : undefined}
     >
       <table
+        {...props}
         data-slot="table"
         className={cn(
           "w-full caption-bottom",
-          layout !== "ledger" && "text-sm",
-          className,
+          layout !== "ledger" && "min-w-xl text-sm",
+          columnSizing === "fixed" ? "table-fixed" : "table-auto",
           layout === "ledger" && [
             "min-w-207.5 border-separate border-spacing-0 text-compact",
             "[&_:is(th,td)]:border-r [&_:is(th,td)]:border-b [&_:is(th,td)]:border-r-border/60 [&_:is(th,td)]:px-2.5 [&_:is(th,td):last-child]:border-r-0 [&_tbody_tr:last-child_td]:border-b-0",
@@ -62,7 +64,6 @@ function Table({
             "@max-[520px]:[&_tbody_td]:h-10 @max-[650px]:[&_th:first-child]:w-48 @max-[375px]:[&_th:first-child]:w-36",
           ],
         )}
-        {...props}
         style={undefined}
       />
     </div>

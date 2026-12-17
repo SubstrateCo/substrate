@@ -314,12 +314,11 @@ function AppTableFrame<TData extends RowData>({
       <Table
         aria-label={name}
         aria-busy={loading}
-        className={cn(
-          "min-w-xl",
+        columnSizing={
           table.getAllLeafColumns().some((column) => column.columnDef.meta?.width === "fit")
-            ? "table-auto"
-            : "table-fixed",
-        )}
+            ? "auto"
+            : "fixed"
+        }
       >
         <AppTableHeader table={table} loading={initialLoading} />
         <TableBody>
