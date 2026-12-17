@@ -40,6 +40,8 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
       variant = "default",
       size = "default",
       touchTarget,
+      focusOnly,
+      hitSlop,
       type: _type,
       disabled: _disabled,
       form: _form,
@@ -60,7 +62,7 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
         data-size={size}
         className={cn(
           "underline-offset-3 hover:underline",
-          buttonVariants({ variant, size, touchTarget, className }),
+          buttonVariants({ variant, size, touchTarget, focusOnly, hitSlop, className }),
         )}
         {...props}
         href={externalHref}
@@ -76,6 +78,8 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
     variant = "default",
     size = "default",
     touchTarget,
+    focusOnly,
+    hitSlop,
     asChild = false,
     ...props
   } = button;
@@ -86,7 +90,7 @@ function Button(button: NativeButtonProps | ExternalButtonProps) {
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, touchTarget, className }))}
+      className={cn(buttonVariants({ variant, size, touchTarget, focusOnly, hitSlop, className }))}
       {...props}
     />
   );

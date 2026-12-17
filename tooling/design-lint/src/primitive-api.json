@@ -176,6 +176,10 @@
   "apps/web/src/components/ui/button-group.tsx": ["export | ButtonGroup", "module"],
   "apps/web/src/components/ui/button-variants.ts": [
     "cva | buttonVariants",
+    "cva | buttonVariants | focusOnly",
+    "cva | buttonVariants | focusOnly | true",
+    "cva | buttonVariants | hitSlop",
+    "cva | buttonVariants | hitSlop | coarse",
     "cva | buttonVariants | size",
     "cva | buttonVariants | size | default",
     "cva | buttonVariants | size | icon",
@@ -193,6 +197,7 @@
     "cva | buttonVariants | touchTarget | coarse",
     "cva | buttonVariants | touchTarget | coarse-square",
     "cva | buttonVariants | touchTarget | medium",
+    "cva | buttonVariants | touchTarget | small",
     "cva | buttonVariants | variant",
     "cva | buttonVariants | variant | accent",
     "cva | buttonVariants | variant | default",

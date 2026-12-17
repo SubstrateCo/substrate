@@ -9,13 +9,21 @@ const compactSize = "gap-1 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inli
 const smallSize = "px-2.5 [&_svg:not([class*='size-'])]:size-3.5";
 
 export const buttonVariants = cva(
-  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-97 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive dark:focus-visible:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/button inline-flex shrink-0 items-center justify-center rounded-md border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition duration-150 ease-out outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 active:scale-97 disabled:pointer-events-none disabled:opacity-50 aria-busy:relative has-data-[slot=button-badge]:relative aria-invalid:border-destructive focus-visible:aria-invalid:ring-destructive/20 motion-reduce:active:scale-100 dark:aria-invalid:border-destructive dark:focus-visible:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       touchTarget: {
         coarse: "pointer-coarse:min-h-11",
         "coarse-square": "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
         medium: "max-md:min-h-11",
+        small: "max-sm:min-h-11 max-sm:min-w-11",
+      },
+      focusOnly: {
+        true: "not-focus-visible:sr-only",
+      },
+      hitSlop: {
+        coarse:
+          "relative after:absolute after:inset-x-0 after:inset-y-0 [@media(pointer:coarse)]:after:-inset-y-2",
       },
       variant: {
         default: "bg-primary bg-clip-border text-primary-foreground hover:bg-primary/90",
