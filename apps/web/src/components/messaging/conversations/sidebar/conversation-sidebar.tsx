@@ -406,25 +406,27 @@ function ConversationSection({
             )}
           </div>
           {pinned && <div className="mt-0.5">{row(pinned)}</div>}
-          <CollapsibleContent className="-mx-1 -my-0.5">
-            <div className="px-1 py-0.5">
-              <div className="mt-0.5 flex flex-col gap-0.5">
-                {loading && (builtIn === "channel" || builtIn === "dm") && (
-                  <div
-                    role="status"
-                    aria-label={builtIn === "dm" ? "Loading direct messages" : "Loading channels"}
-                  >
-                    <ConversationSidebarLoadingRow />
-                    <ConversationSidebarLoadingRow />
+          <CollapsibleContent asChild>
+            <div className="-mx-1 -my-0.5">
+              <div className="px-1 py-0.5">
+                <div className="mt-0.5 flex flex-col gap-0.5">
+                  {loading && (builtIn === "channel" || builtIn === "dm") && (
+                    <div
+                      role="status"
+                      aria-label={builtIn === "dm" ? "Loading direct messages" : "Loading channels"}
+                    >
+                      <ConversationSidebarLoadingRow />
+                      <ConversationSidebarLoadingRow />
+                    </div>
+                  )}
+                  {listed.map(row)}
+                </div>
+                {!loading && items.length === 0 && empty && (
+                  <div className="px-2 py-1">
+                    <ContentNotice variant="inline" title={empty} />
                   </div>
                 )}
-                {listed.map(row)}
               </div>
-              {!loading && items.length === 0 && empty && (
-                <div className="px-2 py-1">
-                  <ContentNotice variant="inline" title={empty} />
-                </div>
-              )}
             </div>
           </CollapsibleContent>
         </section>

@@ -124,17 +124,21 @@ function TraceCollapsibleContent({
     <CollapsibleContent
       data-slot="trace-collapsible-content"
       {...props}
-      // oxlint-disable-next-line shadcn/no-arbitrary-values -- Upstream shadcn Trace maps Radix's measured collapsible height to its accordion animation variable.
-      className="min-w-0 overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] data-open:animate-accordion-down data-closed:animate-accordion-up"
+      asChild
     >
       <div
-        data-slot="trace-collapsible-content-inner"
-        className={cn(
-          // oxlint-disable-next-line shadcn/no-arbitrary-values -- Upstream Trace offsets the theme spacing token by its one-pixel connector border.
-          "mt-2 mb-1 ml-[calc(--spacing(2)-1px)] min-w-0 border-l pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground",
-        )}
+        // oxlint-disable-next-line shadcn/no-arbitrary-values -- Upstream shadcn Trace maps Radix's measured collapsible height to its accordion animation variable.
+        className="min-w-0 overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] data-open:animate-accordion-down data-closed:animate-accordion-up"
       >
-        {children}
+        <div
+          data-slot="trace-collapsible-content-inner"
+          className={cn(
+            // oxlint-disable-next-line shadcn/no-arbitrary-values -- Upstream Trace offsets the theme spacing token by its one-pixel connector border.
+            "mt-2 mb-1 ml-[calc(--spacing(2)-1px)] min-w-0 border-l pr-1 pl-4 leading-relaxed wrap-break-word text-muted-foreground",
+          )}
+        >
+          {children}
+        </div>
       </div>
     </CollapsibleContent>
   );

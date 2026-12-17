@@ -83,20 +83,22 @@ export function TaskBoard({
                   </CollapsibleTrigger>
                 </Heading>
               )}
-              <CollapsibleContent className="flex min-h-0 flex-1">
-                <Board aria-label={`${lane.name} by status`} className="overflow-visible">
-                  {taskStatusGroups(lane.tasks, props, TaskBoardCard).map(({ status, rows }) => (
-                    <TaskBoardColumn
-                      key={status}
-                      status={status}
-                      count={rows.length}
-                      onCreate={onCreate}
-                      disabled={!onStatusChange || statusPending}
-                    >
-                      {rows}
-                    </TaskBoardColumn>
-                  ))}
-                </Board>
+              <CollapsibleContent asChild>
+                <div className="flex min-h-0 flex-1">
+                  <Board aria-label={`${lane.name} by status`} className="overflow-visible">
+                    {taskStatusGroups(lane.tasks, props, TaskBoardCard).map(({ status, rows }) => (
+                      <TaskBoardColumn
+                        key={status}
+                        status={status}
+                        count={rows.length}
+                        onCreate={onCreate}
+                        disabled={!onStatusChange || statusPending}
+                      >
+                        {rows}
+                      </TaskBoardColumn>
+                    ))}
+                  </Board>
+                </div>
               </CollapsibleContent>
             </section>
           </Collapsible>

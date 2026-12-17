@@ -31,17 +31,18 @@ function CollapsibleTrigger({
 }
 
 function CollapsibleContent({
-  className,
   ...props
-}: Omit<React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>, "style">) {
+}: Omit<
+  React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>,
+  "className" | "style"
+>) {
   return (
     <CollapsiblePrimitive.CollapsibleContent
       data-slot="collapsible-content"
+      {...props}
       className={cn(
         "overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down",
-        className,
       )}
-      {...props}
       style={undefined}
     />
   );
