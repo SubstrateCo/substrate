@@ -60,9 +60,11 @@ export function RelatedRecords({
                 </div>
               </ItemContent>
               {tools && (
-                <ItemActions className="-my-1">
-                  <RowActions label={`Actions for ${record.title}`}>{tools}</RowActions>
-                </ItemActions>
+                <div className="-my-1">
+                  <ItemActions>
+                    <RowActions label={`Actions for ${record.title}`}>{tools}</RowActions>
+                  </ItemActions>
+                </div>
               )}
             </Item>
           </li>

@@ -332,11 +332,15 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                         )}
                       </ItemContent>
                     </div>
-                    <ItemActions className="flex-wrap justify-end @max-[24rem]:ml-8 @max-[24rem]:basis-full @max-[24rem]:justify-start">
-                      {attendee.isOrganizer && <Tag>Organizer</Tag>}
-                      {attendee.isOptional && !declined && <Tag>Optional</Tag>}
-                      <Tag>{attendeeRoleLabel(attendee.role, event.outcome.state)}</Tag>
-                    </ItemActions>
+                    <div className="flex justify-end @max-[24rem]:ml-8 @max-[24rem]:basis-full @max-[24rem]:justify-start">
+                      <ItemActions>
+                        <div className="flex flex-wrap items-center justify-end gap-2 @max-[24rem]:justify-start">
+                          {attendee.isOrganizer && <Tag>Organizer</Tag>}
+                          {attendee.isOptional && !declined && <Tag>Optional</Tag>}
+                          <Tag>{attendeeRoleLabel(attendee.role, event.outcome.state)}</Tag>
+                        </div>
+                      </ItemActions>
+                    </div>
                   </li>
                 </Item>
               );

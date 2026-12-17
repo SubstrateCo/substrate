@@ -329,23 +329,25 @@ function ContactMethods({
                 </div>
               </ItemContent>
               {canEdit && (
-                <ItemActions className="-my-1">
-                  <RowActions label="Contact method actions">
-                    <RowAction label="Edit contact method" onClick={() => editMethod(identifier)}>
-                      <Pencil aria-hidden />
-                    </RowAction>
-                    <RowAction
-                      label="Remove contact method"
-                      destructive
-                      onClick={() => {
-                        mutation.reset();
-                        setDialog({ kind: "remove", record: identifier });
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                    </RowAction>
-                  </RowActions>
-                </ItemActions>
+                <div className="-my-1">
+                  <ItemActions>
+                    <RowActions label="Contact method actions">
+                      <RowAction label="Edit contact method" onClick={() => editMethod(identifier)}>
+                        <Pencil aria-hidden />
+                      </RowAction>
+                      <RowAction
+                        label="Remove contact method"
+                        destructive
+                        onClick={() => {
+                          mutation.reset();
+                          setDialog({ kind: "remove", record: identifier });
+                        }}
+                      >
+                        <Trash2 aria-hidden />
+                      </RowAction>
+                    </RowActions>
+                  </ItemActions>
+                </div>
               )}
             </li>
           </Item>

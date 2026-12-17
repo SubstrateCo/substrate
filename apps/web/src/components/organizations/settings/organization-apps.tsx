@@ -201,27 +201,29 @@ export function OrganizationApps({
                             <p className="text-sm text-muted-foreground">{description}</p>
                           </ItemContent>
                         </div>
-                        <ItemActions className="ml-auto">
-                          {skill && <AppAgentSupportFooter app={label} skill={skill} />}
-                          <div className="flex w-20 justify-end">
-                            {!optional && <Tag>Required</Tag>}
-                            {optional && !canManage && (
-                              <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
-                            )}
-                            {optional && canManage && (
-                              <Switch
-                                id={controlId}
-                                checked={enabled}
-                                disabled={pending}
-                                onCheckedChange={(checked) => {
-                                  organizationMutation.reset();
-                                  if (checked) change(id, true);
-                                  else setDisabling({ id, label });
-                                }}
-                              />
-                            )}
-                          </div>
-                        </ItemActions>
+                        <div className="ml-auto">
+                          <ItemActions>
+                            {skill && <AppAgentSupportFooter app={label} skill={skill} />}
+                            <div className="flex w-20 justify-end">
+                              {!optional && <Tag>Required</Tag>}
+                              {optional && !canManage && (
+                                <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
+                              )}
+                              {optional && canManage && (
+                                <Switch
+                                  id={controlId}
+                                  checked={enabled}
+                                  disabled={pending}
+                                  onCheckedChange={(checked) => {
+                                    organizationMutation.reset();
+                                    if (checked) change(id, true);
+                                    else setDisabling({ id, label });
+                                  }}
+                                />
+                              )}
+                            </div>
+                          </ItemActions>
+                        </div>
                       </Item>
                     </section>
                   );

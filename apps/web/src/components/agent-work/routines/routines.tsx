@@ -158,42 +158,44 @@ function RoutineRow({
             </div>
           </div>
         </ItemContent>
-        <ItemActions className="self-start @3xl/routines:w-44 @3xl/routines:justify-end">
-          <RowActions label={`Actions for ${routine.name}`}>
-            <RowAction label={`Edit ${routine.name}`} onClick={() => onEdit(routine.id)}>
-              <Pencil />
-            </RowAction>
-            <RowAction
-              label={`Delete ${routine.name}`}
-              destructive
-              onClick={() => onDelete(routine)}
-            >
-              <Trash2 />
-            </RowAction>
-          </RowActions>
-          {approval ? (
-            <PendingButton
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={`Approve ${routine.name}`}
-              disabled={!!approvingId}
-              pending={approvingId === routine.id}
-              onClick={() => onApprove(routine)}
-            >
-              Approve
-            </PendingButton>
-          ) : (
-            !ended && (
-              <Switch
-                aria-label={`Run ${routine.name} on schedule`}
-                checked={routine.enabled}
-                disabled={togglingId === routine.id}
-                onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
-              />
-            )
-          )}
-        </ItemActions>
+        <div className="flex self-start @3xl/routines:w-44 @3xl/routines:justify-end">
+          <ItemActions>
+            <RowActions label={`Actions for ${routine.name}`}>
+              <RowAction label={`Edit ${routine.name}`} onClick={() => onEdit(routine.id)}>
+                <Pencil />
+              </RowAction>
+              <RowAction
+                label={`Delete ${routine.name}`}
+                destructive
+                onClick={() => onDelete(routine)}
+              >
+                <Trash2 />
+              </RowAction>
+            </RowActions>
+            {approval ? (
+              <PendingButton
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Approve ${routine.name}`}
+                disabled={!!approvingId}
+                pending={approvingId === routine.id}
+                onClick={() => onApprove(routine)}
+              >
+                Approve
+              </PendingButton>
+            ) : (
+              !ended && (
+                <Switch
+                  aria-label={`Run ${routine.name} on schedule`}
+                  checked={routine.enabled}
+                  disabled={togglingId === routine.id}
+                  onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
+                />
+              )
+            )}
+          </ItemActions>
+        </div>
       </li>
     </Item>
   );

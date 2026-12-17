@@ -229,11 +229,13 @@ function ReactionPerson({ person, showEmojis = false }: { person: Reactor; showE
           </PersonCardTarget>
         </ItemContent>
         {showEmojis && (
-          <ItemActions className="max-w-1/2">
-            <span className="text-right wrap-anywhere" aria-label="Reactions">
-              {person.emojis.join(" ")}
-            </span>
-          </ItemActions>
+          <div className="max-w-1/2">
+            <ItemActions>
+              <span className="text-right wrap-anywhere" aria-label="Reactions">
+                {person.emojis.join(" ")}
+              </span>
+            </ItemActions>
+          </div>
         )}
       </li>
     </Item>

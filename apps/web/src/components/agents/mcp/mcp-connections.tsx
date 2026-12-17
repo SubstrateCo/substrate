@@ -184,76 +184,78 @@ export function McpConnections({
               </ItemDescription>
             </ItemContent>
           </div>
-          <ItemActions className="ml-auto">
-            {isUsed && signInNeeded && (
+          <div className="ml-auto">
+            <ItemActions>
+              {isUsed && signInNeeded && (
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-label={`Sign in to ${connection.name}`}
+                  disabled={busy}
+                  onClick={() => signInTo(view)}
+                >
+                  Sign in
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
-                aria-label={`Sign in to ${connection.name}`}
-                disabled={busy}
-                onClick={() => signInTo(view)}
+                variant="outline"
+                aria-label={`${isUsed ? "Detach" : "Attach"} ${connection.name}`}
+                disabled={busy || (!isUsed && full)}
+                onClick={() => setAgent(view, !isUsed)}
               >
-                Sign in
+                {isUsed ? "Detach" : "Attach"}
               </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={`${isUsed ? "Detach" : "Attach"} ${connection.name}`}
-              disabled={busy || (!isUsed && full)}
-              onClick={() => setAgent(view, !isUsed)}
-            >
-              {isUsed ? "Detach" : "Attach"}
-            </Button>
-            <DropdownMenu>
-              <ActionTooltip label={menuLabel}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon-sm" disabled={busy} aria-label={menuLabel}>
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-              </ActionTooltip>
-              <DropdownMenuContent align="end">
-                {!isUsed && signInNeeded && (
-                  <DropdownMenuItem onSelect={() => signInTo(view)}>
-                    <LogIn />
-                    Sign in
+              <DropdownMenu>
+                <ActionTooltip label={menuLabel}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon-sm" disabled={busy} aria-label={menuLabel}>
+                      <Ellipsis />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </ActionTooltip>
+                <DropdownMenuContent align="end">
+                  {!isUsed && signInNeeded && (
+                    <DropdownMenuItem onSelect={() => signInTo(view)}>
+                      <LogIn />
+                      Sign in
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
+                    <PlugZap />
+                    Test connection
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
-                  <PlugZap />
-                  Test connection
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
-                  <Pencil />
-                  Edit
-                </DropdownMenuItem>
-                {usesOAuth(connection) && view.signIn === "signed-in" && (
+                  <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
+                    <Pencil />
+                    Edit
+                  </DropdownMenuItem>
+                  {usesOAuth(connection) && view.signIn === "signed-in" && (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        mutations.signOut.mutate(connection.id, {
+                          onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
+                          onError: (error) =>
+                            toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
+                        })
+                      }
+                    >
+                      <LogOut />
+                      Sign out
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onSelect={() =>
-                      mutations.signOut.mutate(connection.id, {
-                        onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
-                        onError: (error) =>
-                          toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
-                      })
-                    }
+                    variant="destructive"
+                    onSelect={() => open({ kind: "delete", view })}
                   >
-                    <LogOut />
-                    Sign out
+                    <Trash2 />
+                    Delete from this desktop
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => open({ kind: "delete", view })}
-                >
-                  <Trash2 />
-                  Delete from this desktop
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </ItemActions>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </ItemActions>
+          </div>
         </Item>
       </li>
     );

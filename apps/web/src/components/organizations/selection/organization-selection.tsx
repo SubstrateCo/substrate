@@ -101,14 +101,16 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
                         </ItemDescription>
                       </ItemContent>
                       {!invitation.expired && (
-                        <ItemActions className="basis-full justify-end sm:shrink-0 sm:basis-auto">
-                          <InvitationResponseButtons
-                            id={invitation.id}
-                            name={name}
-                            declining={decline.pendingId === invitation.id}
-                            onDecline={() => decline.request(invitation)}
-                          />
-                        </ItemActions>
+                        <div className="flex basis-full justify-end sm:shrink-0 sm:basis-auto">
+                          <ItemActions>
+                            <InvitationResponseButtons
+                              id={invitation.id}
+                              name={name}
+                              declining={decline.pendingId === invitation.id}
+                              onDecline={() => decline.request(invitation)}
+                            />
+                          </ItemActions>
+                        </div>
                       )}
                     </Item>
                   </li>

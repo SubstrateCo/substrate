@@ -124,12 +124,12 @@ function ItemDescription(props: Omit<React.ComponentProps<"p">, "className" | "s
   );
 }
 
-function ItemActions({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+function ItemActions(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
-      data-slot="item-actions"
-      className={cn("flex items-center gap-2", className)}
       {...props}
+      data-slot="item-actions"
+      className="flex items-center gap-2"
       style={undefined}
     />
   );

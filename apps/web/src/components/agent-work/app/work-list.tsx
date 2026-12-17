@@ -79,12 +79,16 @@ function WorkRow({
             )}
           </div>
         </ItemContent>
-        <ItemActions className="shrink-0 flex-col items-end max-sm:ml-6 max-sm:shrink max-sm:basis-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
-          <WorkStatusTag status={row.status} />
-          {row.actions && (
-            <div className="relative z-10 flex items-center gap-2">{row.actions}</div>
-          )}
-        </ItemActions>
+        <div className="shrink-0 max-sm:ml-6 max-sm:shrink max-sm:basis-full">
+          <ItemActions>
+            <div className="flex flex-col items-end gap-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
+              <WorkStatusTag status={row.status} />
+              {row.actions && (
+                <div className="relative z-10 flex items-center gap-2">{row.actions}</div>
+              )}
+            </div>
+          </ItemActions>
+        </div>
       </div>
     </Item>
   );

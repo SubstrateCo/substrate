@@ -265,20 +265,22 @@ export function InboxUpdateRow({
               </Collapsible>
             )}
           </ItemContent>
-          <ItemActions className="relative z-10 shrink-0">
-            <span className="text-xs text-muted-foreground max-sm:hidden">
-              <Timestamp value={item.createdAt} format="relative" />
-            </span>
-            <RowActions label="Update actions">
-              <RowAction
-                label={item.read ? "Mark as unread" : "Mark as read"}
-                disabled={pending}
-                onClick={() => onRead(!item.read)}
-              >
-                {item.read ? <Mail aria-hidden="true" /> : <Check aria-hidden="true" />}
-              </RowAction>
-            </RowActions>
-          </ItemActions>
+          <div className="relative z-10 shrink-0">
+            <ItemActions>
+              <span className="text-xs text-muted-foreground max-sm:hidden">
+                <Timestamp value={item.createdAt} format="relative" />
+              </span>
+              <RowActions label="Update actions">
+                <RowAction
+                  label={item.read ? "Mark as unread" : "Mark as read"}
+                  disabled={pending}
+                  onClick={() => onRead(!item.read)}
+                >
+                  {item.read ? <Mail aria-hidden="true" /> : <Check aria-hidden="true" />}
+                </RowAction>
+              </RowActions>
+            </ItemActions>
+          </div>
         </Item>
       </SwipeUpdate>
     </li>

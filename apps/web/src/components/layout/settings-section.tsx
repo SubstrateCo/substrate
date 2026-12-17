@@ -166,7 +166,11 @@ export function SettingsRow({
           {description && <p className="text-muted-foreground">{description}</p>}
         </ItemContent>
       </div>
-      <ItemActions className="max-w-full min-w-0 flex-wrap">{control}</ItemActions>
+      <div className="max-w-full min-w-0">
+        <ItemActions>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">{control}</div>
+        </ItemActions>
+      </div>
       {children && <div className="grid min-w-0 basis-full gap-2">{children}</div>}
     </Item>
   );

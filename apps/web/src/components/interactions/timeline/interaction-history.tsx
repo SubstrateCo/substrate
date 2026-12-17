@@ -96,7 +96,11 @@ function HistoryRow({
           </div>
           <MeetingSourceLink source={source} className="max-w-full" />
         </ItemContent>
-        {actions && <ItemActions className="-my-1 self-start">{actions}</ItemActions>}
+        {actions && (
+          <div className="-my-1 self-start">
+            <ItemActions>{actions}</ItemActions>
+          </div>
+        )}
       </li>
     </Item>
   );

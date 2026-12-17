@@ -189,9 +189,11 @@ function ActivityRowLayout({
             {content}
           </span>
         </ItemContent>
-        <ItemActions className="shrink-0">
-          <span className="text-xs text-muted-foreground">{meta}</span>
-        </ItemActions>
+        <div className="shrink-0">
+          <ItemActions>
+            <span className="text-xs text-muted-foreground">{meta}</span>
+          </ItemActions>
+        </div>
       </li>
     </Item>
   );

@@ -165,28 +165,30 @@ export function SubscriptionRow({
                     </ItemTitle>
                   </div>
                 </ItemContent>
-                <ItemActions className="shrink-0">
-                  <RowActions label={`Actions for ${name}`} alwaysVisible>
-                    <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
-                      <Pencil />
-                    </RowAction>
-                    {subscription.createdBy !== "system" && (
-                      <RowAction
-                        label={`Delete ${name}`}
-                        destructive
-                        onClick={() => onDelete(subscription)}
-                      >
-                        <Trash2 />
+                <div className="shrink-0">
+                  <ItemActions>
+                    <RowActions label={`Actions for ${name}`} alwaysVisible>
+                      <RowAction label={`Edit ${name}`} onClick={() => onEdit(subscription.id)}>
+                        <Pencil />
                       </RowAction>
-                    )}
-                  </RowActions>
-                  <Switch
-                    aria-label={subscription.expiresAt ? `Follow ${name}` : `Listen to ${name}`}
-                    checked={!paused}
-                    disabled={togglingId === subscription.id}
-                    onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
-                  />
-                </ItemActions>
+                      {subscription.createdBy !== "system" && (
+                        <RowAction
+                          label={`Delete ${name}`}
+                          destructive
+                          onClick={() => onDelete(subscription)}
+                        >
+                          <Trash2 />
+                        </RowAction>
+                      )}
+                    </RowActions>
+                    <Switch
+                      aria-label={subscription.expiresAt ? `Follow ${name}` : `Listen to ${name}`}
+                      checked={!paused}
+                      disabled={togglingId === subscription.id}
+                      onCheckedChange={(listening) => onPausedChange(subscription, !listening)}
+                    />
+                  </ItemActions>
+                </div>
               </div>
               <div className="grid min-w-0 gap-1 pl-6">
                 <SourceWarning source={subscriptionSource(subscription)} />

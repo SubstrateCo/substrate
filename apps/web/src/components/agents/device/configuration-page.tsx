@@ -112,9 +112,11 @@ export function CatalogRow({
           </ItemContent>
         </div>
         {actions && (
-          <ItemActions className="max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">
-            {actions}
-          </ItemActions>
+          <div className="max-sm:ml-auto max-sm:max-w-full">
+            <ItemActions>
+              <div className="flex items-center gap-2 max-sm:flex-wrap">{actions}</div>
+            </ItemActions>
+          </div>
         )}
       </Item>
     </li>
