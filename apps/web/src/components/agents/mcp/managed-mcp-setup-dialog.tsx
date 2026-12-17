@@ -10,7 +10,6 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
-import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import {
@@ -99,11 +98,11 @@ export function ManagedMcpSetupDialog({
         }}
       >
         {mutations.connect.data ? (
-          <Button asChild variant="outline" className="mt-1">
-            <TextLink variant="quiet" href={mutations.connect.data.url}>
+          <div className="mt-1 grid">
+            <Button externalHref={mutations.connect.data.url} variant="outline">
               Continue in your browser
-            </TextLink>
-          </Button>
+            </Button>
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">
             Sign in to discover the available read tools.

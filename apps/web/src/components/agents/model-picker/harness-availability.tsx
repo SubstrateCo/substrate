@@ -26,12 +26,12 @@ type Described = {
 /** A link to the vendor's install guide, styled as a small button. */
 function InstallGuideLink({ label, href }: { label: string; href: string }) {
   return (
-    <Button asChild type="button" size="xs" variant="outline" className="w-fit">
-      <TextLink variant="quiet" href={href}>
+    <div className="grid w-fit">
+      <Button externalHref={href} size="xs" variant="outline">
         Install {label}
         <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-      </TextLink>
-    </Button>
+      </Button>
+    </div>
   );
 }
 

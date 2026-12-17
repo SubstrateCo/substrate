@@ -5,17 +5,80 @@ import type { VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
 
-function Button({
-  className,
-  variant = "default",
-  size = "default",
-  touchTarget,
-  asChild = false,
-  ...props
-}: React.ComponentProps<"button"> &
+type ButtonOnlyAttribute =
+  | "type"
+  | "disabled"
+  | "form"
+  | "formAction"
+  | "formEncType"
+  | "formMethod"
+  | "formNoValidate"
+  | "formTarget"
+  | "name"
+  | "value";
+
+type NativeButtonProps = React.ComponentProps<"button"> &
+  VariantProps<typeof buttonVariants> & { externalHref?: never; asChild?: boolean };
+
+type ExternalButtonProps = Omit<
+  React.ComponentProps<"a">,
+  "href" | "target" | "rel" | ButtonOnlyAttribute
+> &
   VariantProps<typeof buttonVariants> & {
-    asChild?: boolean;
-  }) {
+    externalHref: string;
+    asChild?: never;
+  } & { [Key in ButtonOnlyAttribute]?: never };
+
+function Button(button: ExternalButtonProps): React.JSX.Element;
+function Button(button: NativeButtonProps): React.JSX.Element;
+function Button(button: NativeButtonProps | ExternalButtonProps) {
+  if (button.externalHref !== undefined) {
+    const {
+      externalHref,
+      asChild: _asChild,
+      className,
+      variant = "default",
+      size = "default",
+      touchTarget,
+      type: _type,
+      disabled: _disabled,
+      form: _form,
+      formAction: _formAction,
+      formEncType: _formEncType,
+      formMethod: _formMethod,
+      formNoValidate: _formNoValidate,
+      formTarget: _formTarget,
+      name: _name,
+      value: _value,
+      ...props
+    } = button;
+
+    return (
+      <a
+        data-slot="button"
+        data-variant={variant}
+        data-size={size}
+        className={cn(
+          "underline-offset-3 hover:underline",
+          buttonVariants({ variant, size, touchTarget, className }),
+        )}
+        {...props}
+        href={externalHref}
+        target="_blank"
+        rel="noopener noreferrer"
+      />
+    );
+  }
+
+  const {
+    externalHref: _externalHref,
+    className,
+    variant = "default",
+    size = "default",
+    touchTarget,
+    asChild = false,
+    ...props
+  } = button;
   const Comp = asChild ? Slot.Root : "button";
 
   return (

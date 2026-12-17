@@ -211,9 +211,15 @@
   "apps/web/src/components/ui/button.tsx": [
     "export | Button",
     "module",
-    "prop | Button | asChild | optional",
-    "prop | Button | asChild | optional | false",
-    "prop | Button | asChild | optional | true"
+    "prop | ExternalButtonProps | asChild | optional",
+    "prop | ExternalButtonProps | asChild | optional | type:never",
+    "prop | ExternalButtonProps | externalHref | required",
+    "prop | ExternalButtonProps | externalHref | required | string",
+    "prop | NativeButtonProps | asChild | optional",
+    "prop | NativeButtonProps | asChild | optional | false",
+    "prop | NativeButtonProps | asChild | optional | true",
+    "prop | NativeButtonProps | externalHref | optional",
+    "prop | NativeButtonProps | externalHref | optional | type:never"
   ],
   "apps/web/src/components/ui/calendar.tsx": ["export | Calendar", "module"],
   "apps/web/src/components/ui/card.tsx": [
