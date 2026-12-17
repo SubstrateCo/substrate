@@ -382,7 +382,7 @@ void test("copied UI primitive types are allowed but feature types still need on
   );
 });
 
-void test("native element diagnostics use the owning app's inventory and stay scoped to renderers", () => {
+void test("native element diagnostics give app-specific guidance and stay scoped to renderers", () => {
   const admin = fixtureCodes
     .get(fixtures.adminNativeButton)!
     .find(({ code }) => code === "design(no-native-element)");
@@ -393,11 +393,12 @@ void test("native element diagnostics use the owning app's inventory and stay sc
     .get(fixtures.adminMissingPrimitive)!
     .find(({ code }) => code === "design(no-native-element)");
   assert.equal(missing?.severity, "error");
-  assert.ok(missing?.message.includes("admin has no local Checkbox primitive"));
+  assert.ok(missing?.message.includes('Use <Checkbox> from "@/components/ui/checkbox"'));
   assert.ok(
-    !missing?.message.includes("@/components/ui/checkbox"),
-    "Do not recommend a missing import.",
+    missing?.message.includes("compose existing primitives or get approval to add it"),
+    "Unavailable replacements need a composition or approval path.",
   );
+  assert.ok(missing?.message.includes("Do not import primitives from another app."));
   const web = fixtureCodes
     .get(fixtures.webNativeButton)!
     .find(({ code }) => code === "design(no-native-element)");

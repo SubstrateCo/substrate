@@ -1,5 +1,4 @@
 import { attribute, attributeString, elementImport, elementName, type Rule } from "../ast.ts";
-import primitiveApi from "../primitive-api.json" with { type: "json" };
 
 const ui = (component: string, file: string) => `<${component}> from "@/components/ui/${file}"`;
 const HEADING = `${ui("Heading", "heading")} with a level and a variant (page, record, section, title, label, or inherit inside CardTitle and EmptyTitle)`;
@@ -49,9 +48,7 @@ export const noNativeElement: Rule = {
     docs: { description: "Build views from the UI primitives instead of raw HTML controls." },
     messages: {
       native:
-        "<{{tag}}> is a raw element, so it skips the primitive's styles, states, and accessibility. Use {{replacement}}. Native controls belong in src/components/ui/**.",
-      missing:
-        "<{{tag}}> bypasses the UI primitives. {{app}} has no local {{components}} primitive. Compose existing UI primitives, or get approval to add the missing primitive in src/components/ui/**. Do not import it from another app.",
+        "<{{tag}}> is a raw element, so it skips the primitive's styles, states, and accessibility. Use {{replacement}}. Native controls belong in src/components/ui/**. If the replacement is unavailable in this app, compose existing primitives or get approval to add it. Do not import primitives from another app.",
     },
     schema: [
       {
@@ -104,25 +101,6 @@ export const noNativeElement: Rule = {
           replacement = `${ui("TextLink", "text-link")}, which opens a new tab with a safe rel`;
         }
         if (!replacement) return;
-        const references = [
-          ...replacement.matchAll(/<(\w+)> from "@\/components\/ui\/([^"]+)"/g),
-        ].map(([, component, file]) => ({ component, file }));
-        if (replacement === TABLE) references.push({ component: "Table", file: "table" });
-        const missing = references
-          .filter(({ component, file }) => {
-            const key = `apps/${app}/src/components/ui/${file}.tsx`;
-            const entries = primitiveApi[key as keyof typeof primitiveApi] as string[] | undefined;
-            return !entries?.includes(`export | ${component}`);
-          })
-          .map(({ component }) => component);
-        if (missing.length) {
-          context.report({
-            node,
-            messageId: "missing",
-            data: { tag, app, components: missing.join(", ") },
-          });
-          return;
-        }
         context.report({ node, messageId: "native", data: { tag, replacement } });
       },
     };

@@ -27,7 +27,7 @@ ruleTester.run("no-native-element", noNativeElement, {
       errors: [{ messageId: "native" }],
     },
     { code: "<option>One</option>", errors: [{ messageId: "native" }] },
-    { code: '<optgroup label="One" />', errors: [{ messageId: "missing" }] },
+    { code: '<optgroup label="One" />', errors: [{ messageId: "native" }] },
     ...["textarea", "dialog", "hr", "kbd", "thead", "tfoot", "th"].map((tag) => ({
       code: `<${tag} />`,
       errors: [{ messageId: "native" }],
@@ -90,7 +90,7 @@ ruleTester.run("no-native-element (admin)", noNativeElement, {
       errors: [
         {
           message:
-            '<button> is a raw element, so it skips the primitive\'s styles, states, and accessibility. Use <Button> from "@/components/ui/button". Native controls belong in src/components/ui/**.',
+            '<button> is a raw element, so it skips the primitive\'s styles, states, and accessibility. Use <Button> from "@/components/ui/button". Native controls belong in src/components/ui/**. If the replacement is unavailable in this app, compose existing primitives or get approval to add it. Do not import primitives from another app.',
         },
       ],
     },
@@ -115,22 +115,22 @@ ruleTester.run("no-native-element (admin)", noNativeElement, {
     ].map((tag) => ({
       code: `<${tag} />`,
       options: [{ app: "admin" }],
-      errors: [{ messageId: "missing" }],
+      errors: [{ messageId: "native" }],
     })),
     {
       code: '<input type="checkbox" />',
       options: [{ app: "admin" }],
-      errors: [{ messageId: "missing" }],
+      errors: [{ messageId: "native" }],
     },
     {
       code: '<input type="radio" />',
       options: [{ app: "admin" }],
-      errors: [{ messageId: "missing" }],
+      errors: [{ messageId: "native" }],
     },
     {
       code: '<a href={url} target="_blank">Docs</a>',
       options: [{ app: "admin" }],
-      errors: [{ messageId: "missing" }],
+      errors: [{ messageId: "native" }],
     },
   ],
 });
