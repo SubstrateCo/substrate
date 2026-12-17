@@ -328,14 +328,11 @@ function InvitationForm({
             );
           }}
         </form.Field>
-        <PendingButton
-          ref={inviteButton}
-          className="justify-self-start @2xl:col-span-3 @2xl:col-start-10 @2xl:row-start-2"
-          disabled={disabled}
-          pending={sending}
-        >
-          Send invitation
-        </PendingButton>
+        <div className="grid justify-self-start @2xl:col-span-3 @2xl:col-start-10 @2xl:row-start-2">
+          <PendingButton ref={inviteButton} disabled={disabled} pending={sending}>
+            Send invitation
+          </PendingButton>
+        </div>
       </form>
       {ownerInvite && (
         <ConfirmDialog

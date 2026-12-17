@@ -332,7 +332,6 @@ export function AgentsWorkspace({
       variant="sidebar"
       size={desktop ? "default" : "selection"}
       aria-current={current ? "page" : undefined}
-      className="w-full justify-start"
     >
       <Link
         {...agentLink(organizationId, undefined, { section })}
@@ -451,7 +450,6 @@ export function AgentsWorkspace({
                         variant="sidebar"
                         size={desktop ? "default" : "selection"}
                         aria-current={agent.id === agentId ? "page" : undefined}
-                        className="w-full justify-start"
                       >
                         <Link {...agentLink(organizationId, agent.id)}>
                           <span className="relative grid size-9 shrink-0 place-items-center md:size-6">

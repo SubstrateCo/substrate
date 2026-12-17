@@ -183,7 +183,6 @@ function ApprovalRequest({
               key={option.id}
               type="button"
               size="sm-wrap"
-              className="max-w-full"
               touchTarget="coarse"
               variant={option.style === "approve" ? "default" : "outline"}
               disabled={pending}

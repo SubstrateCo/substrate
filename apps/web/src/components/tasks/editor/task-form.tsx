@@ -389,7 +389,6 @@ function TaskScheduleFields({
                       type="button"
                       role="combobox"
                       variant="field"
-                      className="min-w-0"
                       onBlur={field.handleBlur}
                       aria-invalid={invalid}
                       aria-describedby={invalid ? `${id}-assignee-error` : undefined}

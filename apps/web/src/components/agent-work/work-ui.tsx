@@ -118,15 +118,17 @@ export function TechnicalDetails({ children }: { children: string }) {
   return (
     <Collapsible asChild>
       <div className="group/details min-w-0">
-        <CollapsibleTrigger asChild>
-          <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-            <ChevronRight
-              aria-hidden="true"
-              className="transition-transform duration-150 ease-out group-data-[state=open]/details:rotate-90 motion-reduce:transition-none"
-            />
-            Technical details
-          </Button>
-        </CollapsibleTrigger>
+        <span className="-ml-2 inline-flex">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="disclosure" size="xs">
+              <ChevronRight
+                aria-hidden="true"
+                className="transition-transform duration-150 ease-out group-data-[state=open]/details:rotate-90 motion-reduce:transition-none"
+              />
+              Technical details
+            </Button>
+          </CollapsibleTrigger>
+        </span>
         <CollapsibleContent>
           <div className="mt-1.5">
             <CodeBlock size="sm" variant="muted">

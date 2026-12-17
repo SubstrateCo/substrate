@@ -85,12 +85,12 @@ export function AgentDecisionDeck({
                   aria-label={`${agent.name}, ${agent.entries.length} pending ${agent.entries.length === 1 ? "decision" : "decisions"}`}
                   aria-pressed={agent.id === state.agentId}
                   onClick={() => onSelectAgent(agent.id)}
-                  className="relative"
                 >
                   <ActorAvatar
                     actor={{ kind: "agent", name: agent.name, avatar: avatarFor(agent.id) }}
                   />
                   <span
+                    data-slot="button-badge"
                     className={cn(
                       "absolute top-0 right-0 min-w-4 rounded-full px-1 text-xs text-warning-text tabular-nums",
                       toneFill.warning,

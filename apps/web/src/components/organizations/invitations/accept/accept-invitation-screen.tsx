@@ -56,14 +56,15 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
           error={activate.error}
           errorDescription="You joined the workspace, but we couldn’t open it. Try again without accepting the invitation again."
         />
-        <PendingButton
-          className="w-full"
-          size="lg"
-          pending={activate.isPending}
-          onClick={() => activate.mutate(accepted.member.organizationId)}
-        >
-          Continue setup
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton
+            size="lg"
+            pending={activate.isPending}
+            onClick={() => activate.mutate(accepted.member.organizationId)}
+          >
+            Continue setup
+          </PendingButton>
+        </div>
       </AuthFrame>
     );
   }
@@ -82,9 +83,11 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
         />
       )}
       {state.kind === "missing" && (
-        <Button asChild className="w-full" size="lg">
-          <Link to="/organizations">Go to your workspaces</Link>
-        </Button>
+        <div className="grid grid-cols-1">
+          <Button asChild size="lg">
+            <Link to="/organizations">Go to your workspaces</Link>
+          </Button>
+        </div>
       )}
       {state.kind === "ready" && (
         <>
@@ -93,34 +96,36 @@ export function AcceptInvitationScreen({ invitationId }: { invitationId: string 
             error={accept.error}
             errorDescription="We couldn’t accept this invitation. Please try again."
           />
-          <PendingButton
-            className="w-full"
-            size="lg"
-            pending={accept.isPending}
-            disabled={declining}
-            onClick={() =>
-              accept.mutate(undefined, {
-                onSuccess: (result) => activate.mutate(result.member.organizationId),
-              })
-            }
-          >
-            Accept invitation
-          </PendingButton>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            size="lg"
-            disabled={accept.isPending || declining}
-            onClick={() =>
-              decline.request({
-                id: invitationId,
-                organizationName: invitation.data?.organizationName,
-              })
-            }
-          >
-            Decline invitation
-          </Button>
+          <div className="grid grid-cols-1">
+            <PendingButton
+              size="lg"
+              pending={accept.isPending}
+              disabled={declining}
+              onClick={() =>
+                accept.mutate(undefined, {
+                  onSuccess: (result) => activate.mutate(result.member.organizationId),
+                })
+              }
+            >
+              Accept invitation
+            </PendingButton>
+          </div>
+          <div className="grid grid-cols-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              disabled={accept.isPending || declining}
+              onClick={() =>
+                decline.request({
+                  id: invitationId,
+                  organizationName: invitation.data?.organizationName,
+                })
+              }
+            >
+              Decline invitation
+            </Button>
+          </div>
           {decline.dialog}
         </>
       )}

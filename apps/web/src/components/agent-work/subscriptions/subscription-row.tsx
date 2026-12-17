@@ -224,13 +224,8 @@ export function SubscriptionRow({
                     </div>
                   </dl>
                   <CollapsibleTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="disclosure"
-                      size="xs"
-                      className="group/disclosure"
-                    >
-                      <ChevronRight className="group-data-[state=open]/disclosure:rotate-90" />
+                    <Button type="button" variant="disclosure" size="xs">
+                      <ChevronRight className="group-data-[state=open]/button:rotate-90" />
                       Instructions & memory
                       <span className="sr-only"> for {name}</span>
                     </Button>

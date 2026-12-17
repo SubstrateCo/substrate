@@ -62,7 +62,6 @@ export function OrganizationSwitcher({
       <Button
         variant={mobile ? "ghost" : "rail"}
         size={mobile ? "selection" : "icon-lg"}
-        className={cn("relative", mobile && "w-full min-w-0 justify-start")}
         aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}
         disabled={pending}
         aria-busy={pending}
@@ -88,6 +87,7 @@ export function OrganizationSwitcher({
         )}
         {hasOtherAttention && (
           <span
+            data-slot="button-badge"
             aria-hidden="true"
             className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-rail"
           />
@@ -98,21 +98,23 @@ export function OrganizationSwitcher({
   return (
     <div className="relative min-w-0 md:shrink-0">
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        {mobile ? (
-          trigger
-        ) : (
-          <ActionTooltip
-            label={
-              <>
-                {name}
-                {hasOtherAttention && " · Unread activity in other workspaces"}
-              </>
-            }
-            side="right"
-          >
-            {trigger}
-          </ActionTooltip>
-        )}
+        <span className={cn("inline-grid grid-cols-1", mobile && "w-full min-w-0")}>
+          {mobile ? (
+            trigger
+          ) : (
+            <ActionTooltip
+              label={
+                <>
+                  {name}
+                  {hasOtherAttention && " · Unread activity in other workspaces"}
+                </>
+              }
+              side="right"
+            >
+              {trigger}
+            </ActionTooltip>
+          )}
+        </span>
         <DropdownMenuContent
           align="start"
           side={mobile ? "bottom" : "right"}
