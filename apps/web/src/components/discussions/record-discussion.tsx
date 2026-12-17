@@ -128,7 +128,7 @@ export function RecordDiscussion({
           )
         }
         conversationLink={
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {conversationId ? (
               <div className="-ml-2 flex w-fit shrink-0">
                 <Button asChild variant="link" size="xs">
