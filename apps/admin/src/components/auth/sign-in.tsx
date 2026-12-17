@@ -70,9 +70,11 @@ export function SignIn({ onSecondFactor }: { onSecondFactor: () => void }) {
           />
         </Field>
         <FormMessage error={mutation.error} />
-        <PendingButton type="submit" size="lg" className="w-full" pending={mutation.isPending}>
-          Sign in
-        </PendingButton>
+        <div className="grid">
+          <PendingButton type="submit" size="lg" pending={mutation.isPending}>
+            Sign in
+          </PendingButton>
+        </div>
       </form>
     </AuthFrame>
   );

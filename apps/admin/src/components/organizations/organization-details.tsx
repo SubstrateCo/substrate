@@ -66,12 +66,14 @@ export function OrganizationDetails({ organizationId }: { organizationId: string
   const { organization, billing, history } = detail.data;
   return (
     <PageBody>
-      <Button variant="link" size="sm" className="-ml-1.5" asChild>
-        <Link to="/">
-          <ArrowLeft aria-hidden="true" data-icon="inline-start" />
-          Organizations
-        </Link>
-      </Button>
+      <div className="-ml-1.5 flex flex-col">
+        <Button variant="link" size="sm" asChild>
+          <Link to="/">
+            <ArrowLeft aria-hidden="true" data-icon="inline-start" />
+            Organizations
+          </Link>
+        </Button>
+      </div>
       <PageHeader
         title={organization.name}
         description={

@@ -34,16 +34,12 @@ export function AdminShell({
           <span className="col-span-2 row-start-2 truncate text-sm text-muted-foreground sm:ml-auto">
             {email}
           </span>
-          <PendingButton
-            className="col-start-2 row-start-1 justify-self-end"
-            variant="outline"
-            size="sm"
-            onClick={onSignOut}
-            pending={pending}
-          >
-            <LogOut aria-hidden="true" data-icon="inline-start" />
-            Sign out
-          </PendingButton>
+          <div className="col-start-2 row-start-1 flex shrink-0 justify-self-end">
+            <PendingButton variant="outline" size="sm" onClick={onSignOut} pending={pending}>
+              <LogOut aria-hidden="true" data-icon="inline-start" />
+              Sign out
+            </PendingButton>
+          </div>
         </header>
         <FormMessage error={error} />
         <main className="flex min-h-0 flex-1 flex-col">{children}</main>

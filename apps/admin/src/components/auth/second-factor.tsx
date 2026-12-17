@@ -96,9 +96,11 @@ export function SecondFactor({
             error={enable.error}
             errorDescription="Couldn't set up an authenticator. This server must support time-based authenticator codes."
           />
-          <PendingButton type="submit" pending={enable.isPending} size="lg" className="w-full">
-            Set up authenticator
-          </PendingButton>
+          <div className="grid">
+            <PendingButton type="submit" pending={enable.isPending} size="lg">
+              Set up authenticator
+            </PendingButton>
+          </div>
         </form>
       ) : (
         <form
@@ -156,25 +158,27 @@ export function SecondFactor({
                   Save your backup codes somewhere safe in case you lose your phone. Each code works
                   once.
                 </p>
-                <Button asChild variant="outline" className="w-full">
-                  <a
-                    download="substrate-backup-codes.txt"
-                    href={`data:text/plain;charset=utf-8,${encodeURIComponent(
-                      [
-                        "Substrate backup codes",
-                        "",
-                        "Keep these codes in a safe place. Do not share them.",
-                        "Use a code to sign in if you lose access to your authenticator. Each code works once.",
-                        "",
-                        ...setup.backupCodes,
-                        "",
-                      ].join("\n"),
-                    )}`}
-                  >
-                    <Download aria-hidden="true" />
-                    Download backup codes
-                  </a>
-                </Button>
+                <div className="grid">
+                  <Button asChild variant="outline">
+                    <a
+                      download="substrate-backup-codes.txt"
+                      href={`data:text/plain;charset=utf-8,${encodeURIComponent(
+                        [
+                          "Substrate backup codes",
+                          "",
+                          "Keep these codes in a safe place. Do not share them.",
+                          "Use a code to sign in if you lose access to your authenticator. Each code works once.",
+                          "",
+                          ...setup.backupCodes,
+                          "",
+                        ].join("\n"),
+                      )}`}
+                    >
+                      <Download aria-hidden="true" />
+                      Download backup codes
+                    </a>
+                  </Button>
+                </div>
               </section>
             </div>
           )}
@@ -195,23 +199,26 @@ export function SecondFactor({
             />
           </Field>
           <FormMessage error={verify.error} />
-          <PendingButton type="submit" pending={verify.isPending} size="lg" className="w-full">
-            Verify
-          </PendingButton>
+          <div className="grid">
+            <PendingButton type="submit" pending={verify.isPending} size="lg">
+              Verify
+            </PendingButton>
+          </div>
           {!enrollment && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full"
-              disabled={verify.isPending}
-              onClick={() => {
-                setBackup(!backup);
-                setCode("");
-                verify.reset();
-              }}
-            >
-              {backup ? "Use authenticator code" : "Use a backup code"}
-            </Button>
+            <div className="grid">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={verify.isPending}
+                onClick={() => {
+                  setBackup(!backup);
+                  setCode("");
+                  verify.reset();
+                }}
+              >
+                {backup ? "Use authenticator code" : "Use a backup code"}
+              </Button>
+            </div>
           )}
         </form>
       )}
