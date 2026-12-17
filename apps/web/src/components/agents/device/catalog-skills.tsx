@@ -206,7 +206,9 @@ export function CatalogSkills({
                       <ItemContent>
                         <ItemTitle>{skill.name}</ItemTitle>
                         <ItemDescription>{skill.description}</ItemDescription>
-                        <p className="text-xs wrap-anywhere text-muted-foreground">{skill.source}</p>
+                        <p className="text-xs wrap-anywhere text-muted-foreground">
+                          {skill.source}
+                        </p>
                       </ItemContent>
                     </div>
                     <ItemActions>

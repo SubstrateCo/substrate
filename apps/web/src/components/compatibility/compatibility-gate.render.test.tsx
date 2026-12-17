@@ -1,5 +1,6 @@
 import "@/components/test-support";
 import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibility";
+
 import { Textarea } from "@/components/ui/textarea";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";

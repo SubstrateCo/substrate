@@ -96,11 +96,7 @@ function TraceCollapsibleTrigger({
   ...props
 }: Omit<React.ComponentProps<typeof CollapsibleTrigger>, "asChild" | "className" | "style">) {
   return (
-    <CollapsibleTrigger
-      data-slot="trace-collapsible-trigger"
-      {...props}
-      asChild
-    >
+    <CollapsibleTrigger data-slot="trace-collapsible-trigger" {...props} asChild>
       <button
         type={type}
         className={cn(
@@ -121,11 +117,7 @@ function TraceCollapsibleContent({
   ...props
 }: Omit<React.ComponentProps<typeof CollapsibleContent>, "asChild" | "className" | "style">) {
   return (
-    <CollapsibleContent
-      data-slot="trace-collapsible-content"
-      {...props}
-      asChild
-    >
+    <CollapsibleContent data-slot="trace-collapsible-content" {...props} asChild>
       <div
         // oxlint-disable-next-line shadcn/no-arbitrary-values -- Upstream shadcn Trace maps Radix's measured collapsible height to its accordion animation variable.
         className="min-w-0 overflow-hidden duration-200 [--radix-accordion-content-height:var(--radix-collapsible-content-height)] data-open:animate-accordion-down data-closed:animate-accordion-up"

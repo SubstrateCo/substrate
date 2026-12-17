@@ -33,11 +33,7 @@ export function PendingButton({
       </span>,
     ];
   return (
-    <Button
-      {...props}
-      disabled={disabled || pending}
-      aria-busy={pending}
-    >
+    <Button {...props} disabled={disabled || pending} aria-busy={pending}>
       {content}
     </Button>
   );

@@ -35,7 +35,7 @@ function ToggleGroup({ variant, children, ...props }: ToggleGroupProps & ToggleG
         "group/toggle-group flex w-fit flex-row items-center rounded-lg",
         variant === "segmented"
           ? "gap-0.5 bg-muted p-0.5"
-          : "gap-2 grid grid-cols-6 @2xl/content:flex @2xl/content:flex-wrap",
+          : "grid grid-cols-6 gap-2 @2xl/content:flex @2xl/content:flex-wrap",
       )}
       style={undefined}
     >

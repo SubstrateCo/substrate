@@ -40,5 +40,4 @@ describe("meetingTiming", () => {
   test("says the meeting ended once its end time passes", () => {
     expect(meetingTiming(meeting("started"), at(10, 30)).relative).toBe("Ended");
   });
-
 });

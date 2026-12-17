@@ -99,9 +99,14 @@ test("provider, endpoint, authorization and both research capabilities must matc
       }),
     ),
   ).toBe(true);
-  expect(marketplaceConnectionMatches(marketplaceExaRequirement, candidate({
-    endpoint: "https://mcp.exa.ai/mcp?login",
-  }))).toBe(true);
+  expect(
+    marketplaceConnectionMatches(
+      marketplaceExaRequirement,
+      candidate({
+        endpoint: "https://mcp.exa.ai/mcp?login",
+      }),
+    ),
+  ).toBe(true);
 });
 
 test("initial recommendations prefer workspace, then personal, then desktop with stable ID ordering", () => {

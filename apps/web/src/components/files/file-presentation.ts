@@ -25,7 +25,9 @@ export function fileIcon(record: LibraryRecord) {
 
 /** The image types the server can render as a preview. */
 export function hasThumbnail(record: LibraryRecord) {
-  return record.entityType === "file" && filePreviewKind(record.contentType, record.name) === "image";
+  return (
+    record.entityType === "file" && filePreviewKind(record.contentType, record.name) === "image"
+  );
 }
 
 const mediaLabels = {

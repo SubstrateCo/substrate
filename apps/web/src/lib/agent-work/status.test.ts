@@ -43,7 +43,6 @@ describe("turn labels", () => {
       ),
     ).toEqual({ tone: "done", label: "Worked for 2m 40s" });
   });
-
 });
 
 describe("work mood", () => {

@@ -111,11 +111,6 @@ test("a user scroll beyond the rounding residual updates the saved reading offse
     getBoundingClientRect: () => ({ top: 10.5, bottom: 110.5 }),
   };
   expect(
-    readAnchor(
-      { top: 0, bottom: 760 },
-      () => [row],
-      { node: row, top: 11.5 },
-      anywhere,
-    ),
+    readAnchor({ top: 0, bottom: 760 }, () => [row], { node: row, top: 11.5 }, anywhere),
   ).toEqual({ node: row, top: 10.5 });
 });

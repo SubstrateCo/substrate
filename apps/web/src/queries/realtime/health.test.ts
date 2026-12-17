@@ -48,5 +48,4 @@ describe("realtime health", () => {
     second.close();
     expect(health.liveOrganization()).toBeUndefined();
   });
-
 });

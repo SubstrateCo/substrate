@@ -1,9 +1,4 @@
-import {
-  quotaManageUrl,
-  quotaMeterLabel,
-  quotaWarning,
-  quotaResetPassed,
-} from "./quota";
+import { quotaManageUrl, quotaMeterLabel, quotaWarning, quotaResetPassed } from "./quota";
 import { expect, test } from "bun:test";
 
 test("meter IDs do not imply window length and unknown status stays neutral", () => {

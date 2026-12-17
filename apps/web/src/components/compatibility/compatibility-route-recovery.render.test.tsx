@@ -1,5 +1,6 @@
 import "@/components/test-support";
 import { apiProtocol, compatibilityPolicy } from "@substrate/contracts/compatibility";
+
 import {
   createMemoryHistory,
   createRootRoute,

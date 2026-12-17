@@ -65,7 +65,8 @@ function endpointIdentity(value: string) {
       exaMcp &&
       url.searchParams.getAll("login").length === 1 &&
       url.searchParams.get("login") === ""
-    ) url.searchParams.delete("login");
+    )
+      url.searchParams.delete("login");
     if (url.search) return undefined;
     return url.href;
   } catch {
