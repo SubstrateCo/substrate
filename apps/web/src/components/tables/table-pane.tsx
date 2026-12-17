@@ -20,6 +20,7 @@ import { TableColumnsMenu } from "./table-columns-menu";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
+import { useCursorPages } from "@/components/data-table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -31,7 +32,6 @@ import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-tri
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
-import { useCursorPages } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -39,7 +39,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useTableWrites } from "@/queries/tables/mutations";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";

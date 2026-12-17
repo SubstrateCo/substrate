@@ -13,7 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { usePersistentToast } from "@/hooks/use-persistent-toast";
+import { usePersistentToast } from "@/hooks/feedback/use-persistent-toast";
 import { isDesktop } from "@/lib/desktop/auth";
 import { messageDraftText, registerDraftConfirmation } from "@/lib/navigation/unsaved-drafts";
 import { browserUpdates, updateBrowser } from "@/lib/push/register";

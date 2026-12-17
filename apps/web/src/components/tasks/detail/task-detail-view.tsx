@@ -26,8 +26,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
-import { useShareLink } from "@/hooks/use-share-link";
+import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useShareLink } from "@/hooks/navigation/use-share-link";
 import { workLink } from "@/lib/navigation/record-links";
 import { hiddenTask } from "@/lib/tasks/task-status";
 import { ChevronRight, Pencil, Share2 } from "lucide-react";

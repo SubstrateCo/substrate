@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { createMeetingSoundController } from "@/components/meetings/sounds";
-import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
+import { useDisposeOnUnmount } from "@/hooks/lifecycle/use-dispose-on-unmount";
 import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
 
 /** This window's meeting sounds, on the person's chosen speaker and ring volume. */

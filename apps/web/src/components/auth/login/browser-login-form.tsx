@@ -11,7 +11,11 @@ import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
-import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
+import {
+  useAuthHref,
+  useAuthLink,
+  useElectronAuthorization,
+} from "@/hooks/navigation/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";
 import { ensureElectronRedirect, useElectronTransfer } from "@/queries/auth/desktop-mutations";
 import { useEmailLogin } from "@/queries/auth/mutations";

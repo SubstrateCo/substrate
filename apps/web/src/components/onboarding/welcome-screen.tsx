@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { AuthLink } from "@/components/auth/auth-link";
 import { Button } from "@/components/ui/button";
-import { useAuthLink } from "@/hooks/use-auth-href";
+import { useAuthLink } from "@/hooks/navigation/use-auth-href";
 
 export function WelcomeScreen() {
   const authLink = useAuthLink();

@@ -5,7 +5,6 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";
@@ -20,6 +19,7 @@ import { ProjectIcon } from "./project-icon";
 import { ProjectHeaderLayout, ProjectLoading, ProjectTabLayout } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { DownloadMenu } from "@/components/exports/download-menu";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";

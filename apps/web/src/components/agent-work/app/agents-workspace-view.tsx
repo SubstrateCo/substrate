@@ -22,7 +22,7 @@ import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-bu
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";

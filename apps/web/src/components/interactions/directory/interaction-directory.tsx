@@ -15,11 +15,16 @@ import {
 } from "../filters/interaction-filter-fields";
 import { useInteractionSearch } from "../filters/interaction-filters";
 import type { getInteractionDirectory } from "@/api/context/interactions";
+import {
+  AppTable,
+  createAppColumnHelper,
+  dateTimeColumn,
+  tableLink,
+} from "@/components/data-table";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
-import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/data-table";
 import { Input } from "@/components/ui/input";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
-import { useMinWidth } from "@/hooks/use-min-width";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
 import { Building2, Users, Hash } from "lucide-react";
 

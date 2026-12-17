@@ -25,7 +25,7 @@ import {
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
 import { Archive, Plus } from "lucide-react";

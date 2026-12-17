@@ -33,8 +33,8 @@ import { Heading } from "@/components/ui/heading";
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useLatestCallback } from "@/hooks/use-latest-callback";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useLatestCallback } from "@/hooks/lifecycle/use-latest-callback";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";

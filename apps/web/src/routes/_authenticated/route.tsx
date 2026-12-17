@@ -7,7 +7,7 @@ import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-
 import { EnableNotificationsPrompt } from "@/components/pwa/enable-notifications-prompt";
 import { InstallAppNotice } from "@/components/pwa/install-app-notice";
 import { RealtimeConnection } from "@/components/realtime/realtime-connection";
-import { usePushSync } from "@/hooks/use-push-sync";
+import { usePushSync } from "@/hooks/browser/use-push-sync";
 import { requireVerifiedSession } from "@/route-guards/auth";
 
 export const Route = createFileRoute("/_authenticated")({

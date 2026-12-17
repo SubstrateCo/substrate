@@ -5,8 +5,8 @@ import type { LinkProps } from "@tanstack/react-router";
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import { IntentLink } from "@/components/layout/intent-link";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { useNow } from "@/hooks/timing/use-now";
-import { useMinWidth } from "@/hooks/use-min-width";
 import { eventsByDay, eventEnded, eventTitle } from "@/lib/calendar/events/days";
 import {
   dayMinutes,

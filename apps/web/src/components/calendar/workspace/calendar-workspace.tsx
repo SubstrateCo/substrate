@@ -44,8 +44,8 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
-import { useMinWidth } from "@/hooks/use-min-width";
 import {
   eventRange,
   eventSpan,

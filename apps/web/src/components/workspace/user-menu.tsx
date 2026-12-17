@@ -26,8 +26,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { useInstallOffer } from "@/hooks/use-install-offer";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useInstallOffer } from "@/hooks/browser/use-install-offer";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { initials } from "@/lib/people/initials";
 import { promptInstall } from "@/lib/pwa/install";
 import {

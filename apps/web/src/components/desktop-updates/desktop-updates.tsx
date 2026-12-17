@@ -28,7 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { usePersistentToast } from "@/hooks/use-persistent-toast";
+import { usePersistentToast } from "@/hooks/feedback/use-persistent-toast";
 import { updatesBridge } from "@/lib/desktop/bridges";
 import { useDesktopUpdateCommand, type DesktopUpdateCommand } from "@/queries/desktop/mutations";
 import { ArrowUpRight, CircleAlert, CircleArrowUp, X } from "lucide-react";

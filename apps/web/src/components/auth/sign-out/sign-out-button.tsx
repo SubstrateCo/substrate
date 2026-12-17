@@ -1,6 +1,6 @@
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { useAuthHref } from "@/hooks/use-auth-href";
+import { useAuthHref } from "@/hooks/navigation/use-auth-href";
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";
 import { useSignOut } from "@/queries/auth/mutations";
 import { LogOut } from "lucide-react";

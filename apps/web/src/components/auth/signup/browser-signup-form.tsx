@@ -6,7 +6,11 @@ import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { useAuthHref, useAuthLink, useElectronAuthorization } from "@/hooks/use-auth-href";
+import {
+  useAuthHref,
+  useAuthLink,
+  useElectronAuthorization,
+} from "@/hooks/navigation/use-auth-href";
 import { safeRedirect } from "@/lib/auth/navigation";
 import { useEmailSignup } from "@/queries/auth/mutations";
 

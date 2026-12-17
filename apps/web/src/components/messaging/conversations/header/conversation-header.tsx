@@ -21,7 +21,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";

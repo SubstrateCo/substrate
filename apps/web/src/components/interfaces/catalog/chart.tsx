@@ -24,9 +24,9 @@ import {
 } from "./chart-data";
 import { chartTooltipContent, valueText } from "./chart-tooltip";
 import type { CatalogProps } from "./components";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { numberFormat } from "@/components/data-table/columns/number-format";
-import { useChartInput } from "@/hooks/use-chart-input";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { useChartInput } from "@/hooks/interaction/use-chart-input";
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { cn } from "cn";
 import { ChartColumn } from "lucide-react";

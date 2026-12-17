@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useOpenedOnce } from "@/hooks/use-opened-once";
+import { useOpenedOnce } from "@/hooks/interaction/use-opened-once";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
 import { MessageSquare, Reply } from "lucide-react";
 
@@ -77,12 +77,7 @@ function QuickReactions({
           </ActionTooltip>
         );
       })}
-      <EmojiPicker
-        label="React to message"
-        size="icon"
-        onSelect={onReact}
-        disabled={pending}
-      />
+      <EmojiPicker label="React to message" size="icon" onSelect={onReact} disabled={pending} />
     </>
   );
 }

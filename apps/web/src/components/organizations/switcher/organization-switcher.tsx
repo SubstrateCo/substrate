@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { initials } from "@/lib/people/initials";
 import { resourceState } from "@/lib/resource-state";
 import {

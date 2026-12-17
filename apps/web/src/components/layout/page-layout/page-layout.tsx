@@ -7,7 +7,7 @@ import {
   type PagePane,
 } from "./page-layout-context";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { preferences } from "@/lib/device-preferences";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 

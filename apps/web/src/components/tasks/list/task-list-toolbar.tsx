@@ -14,7 +14,7 @@ import { FilterBar, SortControl, type FilterField, type SortOption } from "@/com
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Input } from "@/components/ui/input";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { ListTodo, Search, Tag, UserRound } from "lucide-react";
 
 const sortOptions: SortOption<TaskSort>[] = [

@@ -16,7 +16,7 @@ import {
 } from "@/components/layout/settings-section";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { useMediaDevices } from "@/hooks/use-media-devices";
+import { useMediaDevices } from "@/hooks/media/use-media-devices";
 import {
   mediaAudioConstraints,
   mediaDeviceChoices,

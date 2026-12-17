@@ -44,9 +44,9 @@ import { participantConnection } from "@/components/meetings/session/participant
 import { useMeetingLifecycle } from "@/components/meetings/session/use-meeting-lifecycle";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { openMeetingWindowChannel } from "@/components/meetings/window/meeting-window-channel";
+import { useDisposeOnUnmount } from "@/hooks/lifecycle/use-dispose-on-unmount";
+import { useMediaDevices } from "@/hooks/media/use-media-devices";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
-import { useMediaDevices } from "@/hooks/use-media-devices";
 import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";

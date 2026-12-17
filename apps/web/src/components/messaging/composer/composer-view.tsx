@@ -35,8 +35,8 @@ import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useCoarsePointer } from "@/hooks/media/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 

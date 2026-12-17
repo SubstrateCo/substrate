@@ -17,10 +17,6 @@ import {
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
-import {
-  pageMessageContext,
-  type MessageContextState,
-} from "@/components/references/use-message-references";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageHeader } from "@/components/layout/page-header";
@@ -29,9 +25,13 @@ import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismi
 import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
+import {
+  pageMessageContext,
+  type MessageContextState,
+} from "@/components/references/use-message-references";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
+import { useFocusWhenCovered } from "@/hooks/interaction/use-focus-when-covered";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
 import { messageContextIds, messagePageOptions } from "@/queries/context/links";

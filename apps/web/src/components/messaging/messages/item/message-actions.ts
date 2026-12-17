@@ -4,8 +4,8 @@ import type { Message } from "@/api/messaging/requests";
 import type { ContextAction } from "@/components/layout/actions/action-context-menu";
 import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useCopyText } from "@/hooks/use-copy-text";
-import { useShareLink } from "@/hooks/use-share-link";
+import { useCopyText } from "@/hooks/browser/use-copy-text";
+import { useShareLink } from "@/hooks/navigation/use-share-link";
 import { messageLink } from "@/lib/navigation/record-links";
 import {
   ArrowRightLeft,
