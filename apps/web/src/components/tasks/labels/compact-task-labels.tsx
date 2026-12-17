@@ -49,16 +49,17 @@ export function CompactTaskLabels({
       ))}
       {more > 0 &&
         (onOpen ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="relative z-10"
-            aria-label={`Show ${more} more labels`}
-            onClick={onOpen}
-          >
-            +{more} more
-          </Button>
+          <span className="relative z-10 inline-grid shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              aria-label={`Show ${more} more labels`}
+              onClick={onOpen}
+            >
+              +{more} more
+            </Button>
+          </span>
         ) : (
           <Tag>
             <span title={`Open task to see ${more} more labels`}>+{more} more</span>

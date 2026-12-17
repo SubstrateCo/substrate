@@ -2,7 +2,8 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { Download, X } from "lucide-react";
 
@@ -18,8 +19,7 @@ export function AttachmentViewerContent(props: ComponentProps<typeof DialogConte
         }
       }}
       showCloseButton={false}
-      // oxlint-disable-next-line shadcn/no-restyle -- Attachment viewers share the image viewer's dark canvas and inset desktop frame instead of the form-dialog shell.
-      className="dark inset-0 top-0! left-0! h-full! max-h-none! w-full! max-w-none! translate-x-0 overflow-hidden rounded-none! border-0! bg-background! text-foreground! shadow-none! lg:top-1/10! lg:left-1/10! lg:h-4/5! lg:w-4/5! lg:rounded-xl! lg:border! lg:shadow-floating!"
+      layout="viewer"
     />
   );
 }
@@ -37,7 +37,9 @@ export function AttachmentViewerHeader({
   closeLabel: string;
   className?: string;
 }) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   return (
     <header
       data-viewer-controls
@@ -50,7 +52,9 @@ export function AttachmentViewerHeader({
       <div className="flex min-w-0 items-center gap-3">
         {avatar}
         <div className="min-w-0">
-          <DialogTitle className="truncate">{filename}</DialogTitle>
+          <DialogTitle>
+            <span className="block truncate">{filename}</span>
+          </DialogTitle>
           {description}
         </div>
       </div>
@@ -64,7 +68,9 @@ export function AttachmentViewerHeader({
 }
 
 export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"footer">) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   return (
     <footer
       {...props}
@@ -79,7 +85,9 @@ export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"
 }
 
 export function AttachmentViewerDownload({ href, filename }: { href: string; filename: string }) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   return (
     <IconAction label="Download" size={phone ? "icon-touch" : "icon-sm"} asChild>
       <a href={href} download={filename}>

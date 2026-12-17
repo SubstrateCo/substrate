@@ -101,7 +101,7 @@ export function NumberEditor({
                       }))}
                       trigger={{
                         id: `${field.id}-operator`,
-                        className: "w-full",
+                        width: "fill",
                         "aria-label": `${field.label} comparison`,
                       }}
                     />

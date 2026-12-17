@@ -24,10 +24,9 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar } from "@/components/filters";
-import { PageToolbar } from "@/components/layout/page-layout";
-import { Pager, useCursorPages } from "@/components/table";
+import { CollectionToolbar } from "@/components/layout/page-layout";
+import { Pager, useCursorPages } from "@/components/data-table";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { formatMonthYear } from "@/lib/format/date";
@@ -53,31 +52,30 @@ export function InteractionTimeline({
   const input = { ...period, search: debounced.query, kind, origin };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search interactions"
-          placeholder="Search contacts or summaries"
-          className="w-72 max-w-full"
-          value={search}
-          maxLength={200}
-          onChange={(e) => setParams({ search: e.target.value || undefined })}
-        />
-        <FilterBar
-          aria-label="Interaction filters"
-          fields={[
-            periodField({ allTime: true }),
-            ...(loggedBy ? [loggedByField] : []),
-            typeField,
-            originField({ calendar: apps.enabled("calendar") }),
-            ...(scope ? [scopeField] : []),
-            ...calendarFields,
-          ]}
-          {...listFilters({ loggedBy, kind, origin, scope }, ({ kind, origin }) =>
-            setParams({ kind, origin }),
-          )}
-        />
-      </PageToolbar>
+      <CollectionToolbar
+        search={{
+          label: "Search interactions",
+          placeholder: "Search contacts or summaries",
+          value: search,
+          onChange: (value) => setParams({ search: value || undefined }),
+        }}
+        filters={
+          <FilterBar
+            aria-label="Interaction filters"
+            fields={[
+              periodField({ allTime: true }),
+              ...(loggedBy ? [loggedByField] : []),
+              typeField,
+              originField({ calendar: apps.enabled("calendar") }),
+              ...(scope ? [scopeField] : []),
+              ...calendarFields,
+            ]}
+            {...listFilters({ loggedBy, kind, origin, scope }, ({ kind, origin }) =>
+              setParams({ kind, origin }),
+            )}
+          />
+        }
+      />
       <TimelinePage
         key={JSON.stringify(input)}
         input={input}
@@ -135,30 +133,32 @@ function TimelinePage({
     );
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <Card size="sm" className="min-h-0 flex-1">
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {items.length ? (
-            <ol aria-label="Interactions">
-              {items.map((row, index) => {
-                const month = formatMonthYear(row.occurredAt);
-                const sameMonth =
-                  index > 0 && formatMonthYear(items[index - 1].occurredAt) === month;
-                return (
-                  <InteractionTimelineRow
-                    key={row.entityId}
-                    row={row}
-                    source={sources[row.entityId]}
-                    month={sameMonth ? undefined : month}
-                    first={index === 0}
-                  />
-                );
-              })}
-            </ol>
-          ) : (
-            empty
-          )}
-        </div>
-      </Card>
+      <div className="grid min-h-0 flex-1 grid-rows-1">
+        <Card size="sm">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            {items.length ? (
+              <ol aria-label="Interactions">
+                {items.map((row, index) => {
+                  const month = formatMonthYear(row.occurredAt);
+                  const sameMonth =
+                    index > 0 && formatMonthYear(items[index - 1].occurredAt) === month;
+                  return (
+                    <InteractionTimelineRow
+                      key={row.entityId}
+                      row={row}
+                      source={sources[row.entityId]}
+                      month={sameMonth ? undefined : month}
+                      first={index === 0}
+                    />
+                  );
+                })}
+              </ol>
+            ) : (
+              empty
+            )}
+          </div>
+        </Card>
+      </div>
       {(pages.pageIndex > 0 || nextCursor) && (
         <Pager
           name="Interactions"

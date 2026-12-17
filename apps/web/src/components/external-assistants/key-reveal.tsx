@@ -6,8 +6,8 @@ function ConnectorValue({ value, name }: { value: string; name: "Key" | "Server 
   const lower = name === "Key" ? "key" : "server URL";
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <CodeBlock className="flex-1">
-        <CodeBlockContent aria-label={name} wrap>
+      <CodeBlock wrap>
+        <CodeBlockContent aria-label={name}>
           {value}
         </CodeBlockContent>
       </CodeBlock>

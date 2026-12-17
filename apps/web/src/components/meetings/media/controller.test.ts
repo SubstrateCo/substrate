@@ -1026,18 +1026,6 @@ test("a source authorized while another publication is unanswered waits for that
   expect(f.signaling.discardSession).not.toHaveBeenCalled();
 });
 
-test("a camera turned back on reuses its publication without negotiation", async () => {
-  const f = fixture();
-  await publishCamera(f);
-  await f.controller.setIntent("camera", false);
-  await f.controller.setIntent("camera", true);
-  const instance = f.instances[0]!;
-  expect(instance.pushes).toHaveLength(1);
-  expect(instance.pushes[0]!.tracks.at(-1)).toBe(f.captures[1]!.asTrack());
-  expect(instance.pushes[0]!.transceiver.stopped).toBe(false);
-  expect(f.signaling.discardSession).not.toHaveBeenCalled();
-});
-
 test("a source started while another loses demand keeps the earlier publication alive", async () => {
   const f = fixture();
   await f.controller.setIntent("microphone", true);

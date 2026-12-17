@@ -5,7 +5,7 @@ import { useId } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
+import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -293,8 +293,8 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
               const name = attendee.contact?.displayName ?? attendee.displayName ?? attendee.email;
               const declined = attendee.role === "declined";
               return (
-                <Item key={attendee.email} asChild size="xs" className="@container">
-                  <li>
+                <Item key={attendee.email} asChild size="xs">
+                  <li className="@container">
                     <ItemMedia>
                       {attendee.role === "resource" ? (
                         <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
@@ -304,37 +304,43 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                         <PersonAvatar name={name} />
                       )}
                     </ItemMedia>
-                    <ItemContent className="min-w-0">
-                      <ItemTitle className="max-w-full">
-                        {attendee.role === "contact" && attendee.contact ? (
-                          <Link
-                            {...contactLink(organizationId, attendee.contact.entityId)}
-                            className="truncate underline-offset-4 hover:underline"
-                          >
-                            {name}
-                          </Link>
-                        ) : (
-                          <span
-                            className={cn(
-                              "truncate",
-                              declined && "text-muted-foreground line-through",
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <ItemContent>
+                        <div className="flex min-w-0">
+                          <ItemTitle>
+                            {attendee.role === "contact" && attendee.contact ? (
+                              <Link
+                                {...contactLink(organizationId, attendee.contact.entityId)}
+                                className="truncate underline-offset-4 hover:underline"
+                              >
+                                {name}
+                              </Link>
+                            ) : (
+                              <span
+                                className={cn(
+                                  "truncate",
+                                  declined && "text-muted-foreground line-through",
+                                )}
+                              >
+                                {name}
+                              </span>
                             )}
-                          >
-                            {name}
-                          </span>
+                          </ItemTitle>
+                        </div>
+                        {name !== attendee.email && (
+                          <ItemDescription>{attendee.email}</ItemDescription>
                         )}
-                      </ItemTitle>
-                      {name !== attendee.email && (
-                        <ItemDescription className="wrap-anywhere">
-                          {attendee.email}
-                        </ItemDescription>
-                      )}
-                    </ItemContent>
-                    <ItemActions className="flex-wrap justify-end @max-[24rem]:ml-8 @max-[24rem]:basis-full @max-[24rem]:justify-start">
-                      {attendee.isOrganizer && <Tag>Organizer</Tag>}
-                      {attendee.isOptional && !declined && <Tag>Optional</Tag>}
-                      <Tag>{attendeeRoleLabel(attendee.role, event.outcome.state)}</Tag>
-                    </ItemActions>
+                      </ItemContent>
+                    </div>
+                    <div className="flex justify-end @max-[24rem]:ml-8 @max-[24rem]:basis-full @max-[24rem]:justify-start">
+                      <ItemActions>
+                        <div className="flex flex-wrap items-center justify-end gap-2 @max-[24rem]:justify-start">
+                          {attendee.isOrganizer && <Tag>Organizer</Tag>}
+                          {attendee.isOptional && !declined && <Tag>Optional</Tag>}
+                          <Tag>{attendeeRoleLabel(attendee.role, event.outcome.state)}</Tag>
+                        </div>
+                      </ItemActions>
+                    </div>
                   </li>
                 </Item>
               );

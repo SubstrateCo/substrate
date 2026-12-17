@@ -206,16 +206,17 @@ export function MediaSettings({ userId }: { userId: string }) {
             form.setFieldValue(choice.preference, id);
           }}
         />
-        <Button
-          type="button"
-          variant="outline"
-          className="w-20"
-          disabled={!supported}
-          aria-label={active ? `Stop ${noun}` : `${label} ${kind}`}
-          onClick={() => (active ? stop() : void start(kind))}
-        >
-          {active ? "Stop" : label}
-        </Button>
+        <div className="grid w-20 max-w-full min-w-0 shrink-0 grid-cols-1">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!supported}
+            aria-label={active ? `Stop ${noun}` : `${label} ${kind}`}
+            onClick={() => (active ? stop() : void start(kind))}
+          >
+            {active ? "Stop" : label}
+          </Button>
+        </div>
       </>
     );
     return (
@@ -273,7 +274,7 @@ export function MediaSettings({ userId }: { userId: string }) {
                 <div className="grid gap-2">
                   <div className="flex max-w-sm items-center gap-2 text-muted-foreground">
                     <Mic aria-hidden="true" className="size-4 shrink-0" />
-                    <Progress aria-label="Microphone level" value={test.level} className="h-2" />
+                    <Progress aria-label="Microphone level" value={test.level} />
                   </div>
                   <p className="text-sm text-muted-foreground">
                     Speak to check your microphone. Your voice is not played back or recorded.

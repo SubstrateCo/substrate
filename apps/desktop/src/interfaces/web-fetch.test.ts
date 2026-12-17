@@ -1,12 +1,19 @@
+import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import { interfaceRunLimits } from "@substrate/contracts/interfaces/runtime";
 
+import { interfaceImageFetch } from "./image-fetch.ts";
 import { interfaceWebFetch, isPublicAddress } from "./web-fetch.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-async function scenario(name: string) {
+async function scenario(name: string, image = false) {
   const child = Bun.spawn(
-    [process.execPath, fileURLToPath(new URL("./web-fetch.test-helper.ts", import.meta.url)), name],
+    [
+      process.execPath,
+      fileURLToPath(new URL("./web-fetch.test-helper.ts", import.meta.url)),
+      name,
+      image ? "image" : "text",
+    ],
     { stdout: "pipe", stderr: "pipe" },
   );
   const [stdout, stderr, exitCode] = await Promise.all([
@@ -17,6 +24,65 @@ async function scenario(name: string) {
   if (exitCode !== 0) throw new Error(`Web fetch scenario failed: ${stderr}`);
   return JSON.parse(stdout);
 }
+
+test("a desktop image preserves binary bytes and sends no credentials", async () => {
+  expect(await scenario("binary", true)).toMatchObject({
+    base64: Buffer.from([0, 255, 128, 1]).toString("base64"),
+    contentType: "image/png",
+    sentHeaders: {},
+    connections: 1,
+  });
+});
+
+test.each(["mixed-public-first", "mixed-private-first", "empty-dns"])(
+  "a desktop image blocks %s before any connection",
+  async (name) => {
+    expect(await scenario(name, true)).toMatchObject({
+      connections: 0,
+      error: "public.example.test resolves to a private network address.",
+    });
+  },
+);
+
+test.each(["private-redirect", "wrong-type"])(
+  "a desktop image rejects %s without following another URL",
+  async (name) => {
+    expect(await scenario(name, true)).toMatchObject({
+      requests: ["https://public.example.test/data"],
+      error: "Image unavailable.",
+    });
+  },
+);
+
+test("a desktop image rejects unlisted hosts and embedded credentials", async () => {
+  const failure = (promise: Promise<unknown>) =>
+    promise.then(
+      () => null,
+      (error: Error) => error.message,
+    );
+  expect(await failure(interfaceImageFetch([], "https://unlisted.example/image.png"))).toContain(
+    "network hosts",
+  );
+  expect(
+    await failure(
+      interfaceImageFetch(
+        ["public.example.test"],
+        "https://user:secret@public.example.test/image.png",
+      ),
+    ),
+  ).toContain("not allowed");
+});
+
+test("a desktop image accepts exactly 5 MiB and rejects a larger stream", async () => {
+  expect(await scenario("exact-limit", true)).toMatchObject({
+    bodyBytes: MAX_FILE_BYTES,
+    destroyed: false,
+  });
+  expect(await scenario("excess-limit", true)).toMatchObject({
+    destroyed: true,
+    error: `The response is larger than ${MAX_FILE_BYTES / 1_000_000} MB.`,
+  });
+});
 
 test("loopback, private, link-local, reserved and mapped private addresses are not public", () => {
   for (const address of [

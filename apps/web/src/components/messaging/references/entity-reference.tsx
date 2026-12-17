@@ -1,7 +1,7 @@
 import type { ReferenceKind } from "@substrate/contracts/messaging/references";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IntentLink } from "@/components/layout/intent-link";
 import { PersonCardTarget } from "@/components/messaging/people/person-card";
@@ -9,8 +9,8 @@ import { useHasPersonCard } from "@/components/messaging/people/person-card-cont
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
-import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import type { RecordLink } from "@/lib/navigation/record-links";
+import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 import { AtSign, LockKeyhole } from "lucide-react";
 
 export type WorkspaceReference = {
@@ -42,7 +42,9 @@ export function EntityReference({
 function LoadingReference() {
   return (
     <span className={referenceClass} role="status" aria-label="Loading reference">
-      <Spinner aria-hidden="true" className="size-3.5 shrink-0 self-center" />
+      <span className="flex shrink-0 self-center">
+        <Spinner aria-hidden="true" />
+      </span>
       <span className="truncate">Loading reference</span>
     </span>
   );

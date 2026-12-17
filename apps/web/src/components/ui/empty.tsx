@@ -1,89 +1,83 @@
 import { cva } from "class-variance-authority";
-import { cn } from "cn";
 
-function Empty({ className, ...props }: React.ComponentProps<"div">) {
+function Empty(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="empty"
-      className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-none border-dashed p-6 text-center text-balance text-foreground",
-        className,
-      )}
       {...props}
+      className="flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-none border-dashed p-6 text-center text-balance text-foreground"
+      style={undefined}
     />
   );
 }
 
-function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
+function EmptyHeader(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="empty-header"
-      className={cn("flex max-w-sm flex-col items-center gap-2", className)}
       {...props}
+      className="flex max-w-sm flex-col items-center gap-2"
+      style={undefined}
     />
   );
 }
 
 const emptyMediaVariants = cva(
-  "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "mb-2 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        icon: "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground [&_svg:not([class*='size-'])]:size-4",
-        error:
-          "flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-destructive [&_svg:not([class*='size-'])]:size-4",
+        icon: "text-foreground",
+        error: "text-destructive",
       },
     },
   },
 );
 
 function EmptyMedia({
-  className,
   variant,
   ...props
-}: React.ComponentProps<"div"> & { variant: "icon" | "error" }) {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> & { variant: "icon" | "error" }) {
   return (
     <div
       data-slot="empty-icon"
       data-variant={variant}
-      className={cn(emptyMediaVariants({ variant, className }))}
       {...props}
+      className={emptyMediaVariants({ variant })}
+      style={undefined}
     />
   );
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
+function EmptyTitle(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="empty-title"
-      className={cn("font-heading text-sm font-medium", className)}
       {...props}
+      className="font-heading text-sm font-medium"
+      style={undefined}
     />
   );
 }
 
-function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
+function EmptyDescription(props: Omit<React.ComponentProps<"p">, "className" | "style">) {
   return (
     <div
       data-slot="empty-description"
-      className={cn(
-        "text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
-        className,
-      )}
       {...props}
+      className="text-sm/relaxed wrap-break-word text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary"
+      style={undefined}
     />
   );
 }
 
-function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
+function EmptyContent(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="empty-content"
-      className={cn(
-        "flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-sm text-balance",
-        className,
-      )}
       {...props}
+      className="flex w-full max-w-sm min-w-0 flex-col items-center gap-2.5 text-sm text-balance"
+      style={undefined}
     />
   );
 }

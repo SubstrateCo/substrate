@@ -49,20 +49,22 @@ test("initial join and rejoin establish bidirectional media without replacement 
     await installMediaProbe(user.page);
   }
   await visit(host, channel.id);
+  await visit(guest, channel.id);
   const hostMeeting = await openMeetingWindow(
     host.page,
     host.page.getByRole("button", { name: "Start video call", exact: true }),
   );
   await enablePreview(hostMeeting);
+  const incomingWindow = guest.page.waitForEvent("popup");
   await hostMeeting.getByRole("button", { name: "Join meeting", exact: true }).click();
   await expect(hostMeeting.getByText("Waiting for someone to join", { exact: true })).toBeVisible();
-  await visit(guest, channel.id);
-  const guestMeeting = await openMeetingWindow(
-    guest.page,
-    guest.page
-      .getByRole("group", { name: "Conversation call", exact: true })
-      .getByRole("button", { name: "Join call", exact: true }),
-  );
+  const guestMeeting = await incomingWindow;
+  await expect(guestMeeting).toHaveURL(/[?&]ringId=/);
+  const incomingURL = new URL(guestMeeting.url());
+  expect(incomingURL.searchParams.get("ringId")).toBeTruthy();
+  const joinedURL = new URL(incomingURL);
+  joinedURL.searchParams.delete("ringId");
+  const historyLength = await guestMeeting.evaluate(() => history.length);
   try {
     for (const path of ["initial", "rejoin"]) {
       if (path === "rejoin") await guestMeeting.reload();
@@ -70,6 +72,13 @@ test("initial join and rejoin establish bidirectional media without replacement 
       const hostBefore = (await readMediaDiagnostics(hostMeeting)).peers;
       const started = Date.now();
       await guestMeeting.getByRole("button", { name: "Join meeting", exact: true }).click();
+      await expect(guestMeeting).toHaveURL((url) => !url.searchParams.has("ringId"));
+      const currentURL = new URL(guestMeeting.url());
+      expect(currentURL.pathname).toBe(joinedURL.pathname);
+      expect(Object.fromEntries(currentURL.searchParams)).toEqual(
+        Object.fromEntries(joinedURL.searchParams),
+      );
+      expect(await guestMeeting.evaluate(() => history.length)).toBe(historyLength);
       await expect
         .poll(
           async () =>

@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import type { Message } from "@/api/messaging/requests";
-import { ReferencedMessageBody } from "@/components/context/references/referenced-message-body";
-import { pageMessageContext } from "@/components/context/references/use-message-references";
+import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
+import { pageMessageContext } from "@/components/references/use-message-references";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";

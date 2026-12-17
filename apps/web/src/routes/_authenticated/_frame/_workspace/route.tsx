@@ -4,7 +4,6 @@ import { ConversationLinksProvider } from "@/components/links/conversation-links
 import { FirstAgentGate } from "@/components/onboarding/first-agent-gate";
 import { WorkspaceLinkBoundary } from "@/components/workspace/workspace-link-boundary";
 import { WorkspaceRecordSheet } from "@/components/workspace/workspace-record-sheet";
-import { requireActiveOrganization } from "@/route-guards/organizations";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
@@ -15,12 +14,9 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
     interactionId: z.uuid().optional(),
     record: z.uuid().optional(),
   }),
-  beforeLoad: async ({ context, search }) => {
-    const { organizationId } = await requireActiveOrganization(
-      context.queryClient,
-      context.session.session.activeOrganizationId,
-      { userId: context.session.user.id },
-    );
+  beforeLoad: ({ context, search }) => {
+    if (!context.activeOrganization) throw redirect({ to: "/organizations" });
+    const { organizationId } = context.activeOrganization;
     if (!search.workspaceId)
       throw redirect({
         to: ".",

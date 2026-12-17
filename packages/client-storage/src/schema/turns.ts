@@ -15,6 +15,12 @@ export const turnRuns = sqliteTable(
     envelope: text("envelope").notNull(),
     prefixHash: text("prefix_hash").notNull(),
     memoryCursor: integer("memory_cursor"),
+    memoryReview: text("memory_review", { mode: "json" }).$type<{
+      through: string;
+      fingerprint: string;
+      applied: number;
+      createdIds: string[];
+    }>(),
     eventCount: integer("event_count").notNull().default(0),
     createdAt: integer("created_at").notNull(),
   },

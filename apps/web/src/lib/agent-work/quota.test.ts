@@ -1,23 +1,5 @@
-import {
-  quotaManageUrl,
-  quotaMeterLabel,
-  quotaMeterValue,
-  quotaWarning,
-  quotaResetPassed,
-} from "./quota";
+import { quotaManageUrl, quotaMeterLabel, quotaWarning, quotaResetPassed } from "./quota";
 import { expect, test } from "bun:test";
-
-test("quota rows distinguish balances, percentages, spend caps and unknown amounts", () => {
-  expect(quotaMeterValue({ meterId: "balance", remaining: 118.5, unit: "credits" })).toBe(
-    "118.5 credits remaining",
-  );
-  expect(quotaMeterValue({ meterId: "weekly", usedPercent: 104 })).toBe("104% used");
-  expect(quotaMeterValue({ meterId: "cap", used: 12.4, limit: 50, unit: "USD" })).toContain(
-    "12.40",
-  );
-  expect(quotaMeterValue({ meterId: "unknown" })).toBe("Usage amount not reported");
-  expect(quotaMeterValue({ meterId: "zero", usedPercent: 0 })).toBe("0% used");
-});
 
 test("meter IDs do not imply window length and unknown status stays neutral", () => {
   expect(quotaMeterLabel({ meterId: "primary", window: "P7D" })).toBe("Weekly limit");

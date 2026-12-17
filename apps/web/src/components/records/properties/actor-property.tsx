@@ -37,23 +37,24 @@ export function ActorProperty({
     <Property label={label}>
       {onChange ? (
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <ActorSelect
-            value={value}
-            actors={actors}
-            onChange={onChange}
-            trigger={
-              <Button
-                type="button"
-                variant="property"
-                size="sm"
-                role="combobox"
-                aria-label={actorLabel(actor, `${label}: ${text}`)}
-                className="-ml-2.5 max-w-full min-w-0"
-              />
-            }
-          >
-            {content}
-          </ActorSelect>
+          <div className="-ml-2.5 grid max-w-full min-w-0 shrink-0 grid-cols-1">
+            <ActorSelect
+              value={value}
+              actors={actors}
+              onChange={onChange}
+              trigger={
+                <Button
+                  type="button"
+                  variant="property"
+                  size="sm"
+                  role="combobox"
+                  aria-label={actorLabel(actor, `${label}: ${text}`)}
+                />
+              }
+            >
+              {content}
+            </ActorSelect>
+          </div>
           {action}
         </div>
       ) : (

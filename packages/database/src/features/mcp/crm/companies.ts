@@ -3,7 +3,9 @@ import { crmFromMessage } from "@substrate/contracts/crm/from-message";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
+import { ValidationError } from "../../../errors";
 import { companiesRepository } from "../../contacts/companies";
+import { maintainCompanyKnowledge } from "../../contacts/company-knowledge";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { supplied } from "../formatting";
@@ -52,7 +54,12 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
       return { record: (await companies.getCompany(entityId)).company };
     },
     async update(input: McpInput<"update_company">) {
-      const { entityId, requestId: _request, ...changes } = input;
+      const { entityId, requestId: _request, knowledge, ...changes } = input;
+      if (knowledge) {
+        if (Object.keys(changes).length)
+          throw new ValidationError("Send knowledge alone, without other company changes.");
+        return { record: await maintainCompanyKnowledge(context, entityId, knowledge) };
+      }
       const { company } = await companies.getCompany(entityId);
       const { name, website, domain, summary } = company;
       return {

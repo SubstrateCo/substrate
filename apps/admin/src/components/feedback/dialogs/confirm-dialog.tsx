@@ -13,6 +13,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { cn } from "cn";
 
 type ConfirmAction =
   | { confirmLabel?: undefined; onConfirm?: undefined }
@@ -52,8 +53,8 @@ export function ConfirmDialog({
     <Dialog {...modal.root}>
       <DialogContent {...modal.content}>
         <DialogHeader>
-          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {(children || error) && (
           <DialogBody>
@@ -61,33 +62,38 @@ export function ConfirmDialog({
             <FormMessage error={error} errorDescription={errorDescription} />
           </DialogBody>
         )}
-        <DialogFooter
-          className={status !== undefined ? "sm:flex-wrap sm:justify-between" : undefined}
-        >
-          {status !== undefined && (
-            <p
-              className="min-w-0 text-sm wrap-anywhere text-muted-foreground sm:flex-1"
-              aria-live="polite"
-            >
-              {status}
-            </p>
-          )}
-          <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-            <Button size="wrap" variant="outline" disabled={pending} onClick={onClose}>
-              {confirmLabel ? cancelLabel : "Close"}
-            </Button>
-            {confirmLabel && (
-              <PendingButton
-                size="wrap"
-                variant={destructive ? "destructive" : "default"}
-                disabled={confirmDisabled}
-                pending={pending}
-                onClick={onConfirm}
-              >
-                {confirmLabel}
-              </PendingButton>
+        <DialogFooter>
+          <section
+            className={cn(
+              "flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end",
+              status !== undefined && "sm:flex-wrap sm:justify-between",
             )}
-          </div>
+          >
+            {status !== undefined && (
+              <p
+                className="min-w-0 text-sm wrap-anywhere text-muted-foreground sm:flex-1"
+                aria-live="polite"
+              >
+                {status}
+              </p>
+            )}
+            <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap max-sm:[@media(max-height:500px)]:grid max-sm:[@media(max-height:500px)]:grid-cols-2">
+              <Button size="wrap" variant="outline" disabled={pending} onClick={onClose}>
+                {confirmLabel ? cancelLabel : "Close"}
+              </Button>
+              {confirmLabel && (
+                <PendingButton
+                  size="wrap"
+                  variant={destructive ? "destructive" : "default"}
+                  disabled={confirmDisabled}
+                  pending={pending}
+                  onClick={onConfirm}
+                >
+                  {confirmLabel}
+                </PendingButton>
+              )}
+            </div>
+          </section>
         </DialogFooter>
       </DialogContent>
     </Dialog>

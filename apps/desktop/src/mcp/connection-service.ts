@@ -206,13 +206,20 @@ export function createMcpConnectionService(options: {
     return {
       connection,
       storedSecrets: stored.secrets.filter((name) => name !== oauthStateKey),
-      signIn: remoteOAuth(connection)
-        ? signInState(storedOAuthState(secrets), now())
-        : "not-required",
+      signIn: localSignIn(connection, secrets),
       agentIds: stored.agentIds,
       icon: stored.icon,
       updatedAt: stored.updatedAt,
     };
+  }
+
+  function localSignIn(connection: McpConnection, secrets: Record<string, string>) {
+    if (!remoteOAuth(connection)) return "not-required" as const;
+    try {
+      return signInState(storedOAuthState(secrets), now());
+    } catch {
+      return "signed-out" as const;
+    }
   }
 
   /** Connects with the connection's current credentials, and keeps the icon it names. */
@@ -336,7 +343,7 @@ export function createMcpConnectionService(options: {
           view(
             entry,
             remoteOAuth(entry.connection)
-              ? await store.secrets(organizationId, entry.connection.id)
+              ? await store.secrets(organizationId, entry.connection.id).catch(() => ({}))
               : {},
           ),
         ),

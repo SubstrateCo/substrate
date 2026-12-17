@@ -1,13 +1,15 @@
-import { attribute, attributeString, elementName, type NodeOf, type Rule } from "../ast.ts";
+import { attribute, attributeString, elementImport, elementName, type Rule } from "../ast.ts";
 
 const ui = (component: string, file: string) => `<${component}> from "@/components/ui/${file}"`;
 const HEADING = `${ui("Heading", "heading")} with a level and a variant (page, record, section, title, label, or inherit inside CardTitle and EmptyTitle)`;
-const TABLE = '<AppTable> from "@/components/table/app-table"';
+const TABLE = '<AppTable> from "@/components/data-table/app-table"';
 
 const REPLACEMENTS: Record<string, string> = {
   button: `${ui("Button", "button")}. For a click target without button chrome (a row or card target, a name that opens a card, a text-like action) use ${ui("Pressable", "pressable")}`,
   input: `${ui("Input", "input")}, ${ui("Checkbox", "checkbox")}, ${ui("RadioGroupItem", "radio-group")}, ${ui("Switch", "switch")}, or <DateField>. A raw input is only for type="hidden" and type="file"`,
   select: ui("Select", "select"),
+  option: ui("SelectItem", "select"),
+  optgroup: `${ui("SelectGroup", "select")} with ${ui("SelectLabel", "select")}`,
   textarea: ui("Textarea", "textarea"),
   label: `${ui("Label", "label")} (variant="caption" for a quiet label beside a compact control, variant="row" for a checkbox list row), or FieldLabel from "@/components/ui/field" for a form field or a choice card around a Field`,
   img: `${ui("Image", "image")}, which loads lazily, swaps darkSrc in dark mode, and shows a fallback when the source fails`,
@@ -34,19 +36,11 @@ const REPLACEMENTS: Record<string, string> = {
 };
 
 const NATIVE_INPUT_TYPES = new Set(["hidden", "file"]);
-const STYLING_PARENTS = new Set(["Item", "Button"]);
-
-function externalLink(node: NodeOf<"JSXOpeningElement">) {
-  if (attributeString(node, "target") !== "_blank") return undefined;
-  return `${ui("TextLink", "text-link")}, which opens a new tab with a safe rel. Inside <Button asChild> a raw <a> stays fine`;
-}
-
-function styledByParent(node: NodeOf<"JSXOpeningElement">) {
-  const parent = node.parent.parent;
-  if (parent?.type !== "JSXElement") return false;
-  const opening = parent.openingElement;
-  return STYLING_PARENTS.has(elementName(opening.name)) && !!attribute(opening, "asChild");
-}
+const INPUT_REPLACEMENTS: Record<string, string> = {
+  checkbox: ui("Checkbox", "checkbox"),
+  radio: ui("RadioGroupItem", "radio-group"),
+  range: ui("Slider", "slider"),
+};
 
 export const noNativeElement: Rule = {
   meta: {
@@ -54,18 +48,59 @@ export const noNativeElement: Rule = {
     docs: { description: "Build views from the UI primitives instead of raw HTML controls." },
     messages: {
       native:
-        "<{{tag}}> is a raw element, so it skips the primitive's styles, states, and accessibility. Use {{replacement}}.",
+        "<{{tag}}> is a raw element, so it skips the primitive's styles, states, and accessibility. Use {{replacement}}. Native controls belong in src/components/ui/**. If the replacement is unavailable in this app, compose existing primitives or get approval to add it. Do not import primitives from another app.",
     },
-    schema: [],
+    schema: [
+      {
+        type: "object",
+        properties: { app: { enum: ["web", "admin"] } },
+        additionalProperties: false,
+      },
+    ],
   },
   create(context) {
+    const { app = "web" } = (context.options[0] ?? {}) as { app?: "web" | "admin" };
+    const replacements =
+      app === "admin"
+        ? {
+            ...REPLACEMENTS,
+            button: ui("Button", "button"),
+            input: ui("Input", "input"),
+            label: `${ui("Label", "label")} or ${ui("FieldLabel", "field")}`,
+          }
+        : REPLACEMENTS;
     return {
       JSXOpeningElement(node) {
         const tag = elementName(node.name);
-        const replacement = tag === "a" ? externalLink(node) : REPLACEMENTS[tag];
+        const inputType = attributeString(node, "type") ?? "";
+        let replacement = replacements[tag];
+        if (tag === "input") {
+          if (NATIVE_INPUT_TYPES.has(inputType)) return;
+          replacement = INPUT_REPLACEMENTS[inputType] ?? replacement;
+        }
+        if (tag === "a") {
+          if (attributeString(node, "target") !== "_blank") return;
+          const parent = node.parent.parent;
+          if (parent?.type === "JSXElement") {
+            const opening = parent.openingElement;
+            const imported = elementImport(context, opening);
+            const asChild = attribute(opening, "asChild");
+            const enabled =
+              asChild &&
+              (asChild.value === null ||
+                (asChild.value.type === "JSXExpressionContainer" &&
+                  asChild.value.expression.type === "Literal" &&
+                  asChild.value.expression.value === true));
+            if (
+              enabled &&
+              imported?.source === "@/components/ui/button" &&
+              imported.name === "Button"
+            )
+              return;
+          }
+          replacement = `${ui("TextLink", "text-link")}, which opens a new tab with a safe rel`;
+        }
         if (!replacement) return;
-        if (tag === "input" && NATIVE_INPUT_TYPES.has(attributeString(node, "type") ?? "")) return;
-        if (styledByParent(node)) return;
         context.report({ node, messageId: "native", data: { tag, replacement } });
       },
     };

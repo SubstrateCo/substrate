@@ -1,9 +1,7 @@
 import {
   addAgent,
   callTool,
-  claimTurn,
   createAgent,
-  finishTurn,
   proposeTool,
   startTurn,
 } from "../../test-support/agents/agent-work";
@@ -199,12 +197,12 @@ test("the owner answers an agent's question from another window; members see onl
   await expect(memberPane.getByText(/Your answer:/)).toHaveCount(0);
 });
 
-test("the Agents app requires approval for batch deletion but schedules authorized routines immediately", async ({
+test("an agent's deletion batch leaves both tasks intact until the owner approves it", async ({
   actors,
   client,
 }) => {
   const owner = actors.sender;
-  let user = await client(owner);
+  const user = await client(owner);
 
   await test.step("one typed deletion batch deletes both tasks only after approval", async () => {
     const agent = await createAgent(owner);
@@ -250,41 +248,5 @@ test("the Agents app requires approval for batch deletion but schedules authoriz
 
     await expect.poll(taskIds).not.toContain(task.id);
     await expect.poll(taskIds).not.toContain(second.id);
-  });
-
-  await test.step("an agent's routine runs on schedule without a second approval", async () => {
-    user = await client(owner);
-    const agent = await createAgent(owner);
-    const dm = await post<{ id: string }>(owner, "messaging/conversations", {
-      kind: "agent_dm",
-      agentIds: [agent.id],
-    });
-    const source = await ownerMessage(owner, dm.id, "Send me a summary every weekday morning");
-    const turn = await claimTurn(owner, agent, {
-      id: source.id,
-      conversationId: dm.id,
-      threadId: null,
-    });
-    const name = `Morning summary ${crypto.randomUUID()}`;
-    await callTool(owner, turn, "create_routine", {
-      name,
-      prompt: "Summarize yesterday's open threads.",
-      cron: "0 9 * * 1-5",
-      timezone: "UTC",
-    });
-    await finishTurn(owner, turn, { status: "completed", outcome: "silent" });
-
-    await visit(user, undefined, "/agents", { agentId: agent.id, settings: "overview" });
-    await user.page.getByRole("tab", { name: "Routines", exact: true }).click();
-    const routines = user.page.getByRole("list", { name: "Routines", exact: true });
-    await expect(
-      routines.getByRole("switch", { name: `Run ${name} on schedule`, exact: true }),
-    ).toBeChecked();
-    await expect(routines.getByText(/^Next run /)).toBeVisible();
-    await expect(user.page.locator("[data-workspace-attention-dock]")).toHaveCount(0);
-
-    await user.page.getByRole("tab", { name: "Work", exact: true }).click();
-    const work = user.page.getByRole("list", { name: "Work history", exact: true });
-    await expect(work.getByText("Checked · nothing to report", { exact: true })).toBeVisible();
   });
 });

@@ -1,5 +1,4 @@
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
 
 const headingVariants = cva("", {
   variants: {
@@ -19,17 +18,17 @@ const headingVariants = cva("", {
 function Heading({
   level,
   variant = "title",
-  className,
   ...props
-}: React.ComponentProps<"h2"> &
+}: Omit<React.ComponentProps<"h2">, "className" | "style"> &
   VariantProps<typeof headingVariants> & { level: 1 | 2 | 3 | 4 | 5 | 6 }) {
   const Tag = `h${level}` as const;
   return (
     <Tag
       data-slot="heading"
       data-variant={variant}
-      className={cn(headingVariants({ variant }), className)}
       {...props}
+      className={headingVariants({ variant })}
+      style={undefined}
     />
   );
 }

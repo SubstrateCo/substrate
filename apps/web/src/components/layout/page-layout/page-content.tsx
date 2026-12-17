@@ -33,7 +33,6 @@ export function PageContent({
       id={panelId(layout.id, "content")}
       elementRef={(element) => layout.registerPane("content", element)}
       minSize={minWidth}
-      className="flex min-h-0 min-w-0 flex-col"
     >
       <div
         data-slot="page-content"
@@ -42,6 +41,7 @@ export function PageContent({
         aria-hidden={covered || undefined}
         className={cn(
           "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+          layout.hasAside ? "lg:h-full" : "md:h-full",
           layout.mobileView === "sidebar" && "max-md:hidden",
           className,
         )}

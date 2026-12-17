@@ -2,10 +2,11 @@ import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities"
 
 import { useQuery } from "@tanstack/react-query";
 
+import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
+import { RecordDetail } from "@/components/crm-records/detail/record-detail";
+import { useRecordDetail, useRollupReady } from "@/components/crm-records/detail/use-record-detail";
 import { NotSet, Property } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
-import { RecordDetail } from "@/components/records/detail/record-detail";
-import { useRecordDetail, useRollupReady } from "@/components/records/detail/use-record-detail";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { companyOptions } from "@/queries/contacts/options";
@@ -29,7 +30,17 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
   return (
     <RecordDetail
       {...detail}
-      draft={() => company}
+      renderChanges={(dialog, onClose) => (
+        <RecordChangeDialogs
+          dialog={dialog}
+          kind="companies"
+          entityId={entityId}
+          name={company.name}
+          archived={archived}
+          record={company}
+          onClose={onClose}
+        />
+      )}
       name={company.name}
       summary={company.summary}
       archived={archived}
@@ -39,7 +50,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
           <Property label="Domain">{company.domain || <NotSet />}</Property>
           <Property label="Website">
             {company.website ? (
-              <DomainLink variant="quiet" href={company.website} className="min-w-0 truncate">
+              <DomainLink variant="quiet" href={company.website} overflow="truncate">
                 {company.website}
               </DomainLink>
             ) : (

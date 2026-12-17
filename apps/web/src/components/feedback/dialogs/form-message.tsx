@@ -22,7 +22,7 @@ export function FormMessage({
       role={error ? "alert" : "status"}
     >
       <Icon className={error ? "text-destructive" : "text-success"} />
-      <AlertDescription className="min-w-0 wrap-break-word">{content}</AlertDescription>
+      <AlertDescription>{content}</AlertDescription>
     </Alert>
   );
 }

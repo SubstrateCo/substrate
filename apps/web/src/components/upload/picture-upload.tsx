@@ -54,11 +54,13 @@ export function PictureUploadLoading({
                   : "size-16 shrink-0 overflow-hidden rounded-lg"
               }
             >
-              <Skeleton className="size-full" />
+              <Skeleton />
             </span>
           }
         >
-          <Skeleton className="h-9 w-28" />
+          <div className="h-9 w-28">
+            <Skeleton />
+          </div>
         </FileUploadLayout>
       </Field>
     </div>
@@ -200,15 +202,15 @@ function CurrentPicture({
   );
   if (kind === "avatar") {
     return (
-      <Avatar variant="picture" className="size-16 shrink-0">
-        <AvatarImage src={value ?? undefined} alt={name} className="object-contain" />
+      <Avatar variant="picture">
+        <AvatarImage src={value ?? undefined} alt={name} fit="contain" />
         <AvatarFallback>{fallback}</AvatarFallback>
       </Avatar>
     );
   }
   return (
     <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border bg-muted">
-      <Image src={value} alt={name} className="size-full object-contain" fallback={fallback} />
+      <Image src={value} alt={name} layout="fill" fit="contain" fallback={fallback} />
     </div>
   );
 }

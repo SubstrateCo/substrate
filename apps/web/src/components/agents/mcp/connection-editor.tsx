@@ -101,7 +101,7 @@ function ValueRows({
   const rows: (McpArgRow | McpValueRow)[] = draft[field];
   const onChange = (next: typeof rows) => update({ [field]: next });
   return (
-    <FieldSet id={id} className="min-w-0">
+    <FieldSet id={id}>
       <FieldLegend>{title}</FieldLegend>
       <FieldDescription>{description}</FieldDescription>
       {rows.length > 0 && (
@@ -131,32 +131,38 @@ function ValueRows({
                   }
                 >
                   {named && (
+                    <div className="flex w-full min-w-0 flex-1 basis-32">
+                      <Input
+                        aria-label={`${label} name`}
+                        aria-invalid={!!error}
+                        aria-describedby={describedBy}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={field === "environment" ? "NAME" : "Authorization"}
+                        maxLength={200}
+                        value={named.key}
+                        onChange={(event) => set(withRowKey(named, event.target.value))}
+                      />
+                    </div>
+                  )}
+                  <div
+                    className={
+                      named ? "flex w-full min-w-0 flex-2 basis-40" : "flex w-full min-w-0 flex-1"
+                    }
+                  >
                     <Input
-                      aria-label={`${label} name`}
+                      aria-label={named ? `${label} value` : label}
                       aria-invalid={!!error}
                       aria-describedby={describedBy}
-                      autoComplete="off"
+                      type={named?.secret ? "password" : "text"}
+                      autoComplete={named?.secret ? "new-password" : "off"}
                       spellCheck={false}
-                      placeholder={field === "environment" ? "NAME" : "Authorization"}
-                      maxLength={200}
-                      className="min-w-0 flex-1 basis-32"
-                      value={named.key}
-                      onChange={(event) => set(withRowKey(named, event.target.value))}
+                      placeholder={valuePlaceholder(draft, named, index)}
+                      maxLength={named?.secret ? 20000 : 10000}
+                      value={row.value}
+                      onChange={(event) => set({ ...row, value: event.target.value })}
                     />
-                  )}
-                  <Input
-                    aria-label={named ? `${label} value` : label}
-                    aria-invalid={!!error}
-                    aria-describedby={describedBy}
-                    type={named?.secret ? "password" : "text"}
-                    autoComplete={named?.secret ? "new-password" : "off"}
-                    spellCheck={false}
-                    placeholder={valuePlaceholder(draft, named, index)}
-                    maxLength={named?.secret ? 20000 : 10000}
-                    className={named ? "min-w-0 flex-2 basis-40" : "min-w-0 flex-1"}
-                    value={row.value}
-                    onChange={(event) => set({ ...row, value: event.target.value })}
-                  />
+                  </div>
                   {named ? (
                     <div className="flex shrink-0 items-center gap-1">
                       <div className="flex items-center gap-2 px-1">
@@ -181,15 +187,16 @@ function ValueRows({
           })}
         </ul>
       )}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="w-fit"
-        onClick={() => onChange([...rows, create()])}
-      >
-        <Plus /> Add {noun.toLowerCase()}
-      </Button>
+      <div className="flex w-fit shrink-0">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onChange([...rows, create()])}
+        >
+          <Plus /> Add {noun.toLowerCase()}
+        </Button>
+      </div>
     </FieldSet>
   );
 }
@@ -304,9 +311,9 @@ export function McpConnectionEditor({
         required
         maxLength={200}
       />
-      <FieldSet className="min-w-0">
+      <FieldSet>
         <FieldLegend>Connection type</FieldLegend>
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto p-1">
           <SegmentedControl
             aria-label="Connection type"
             value={draft.transport}
@@ -347,14 +354,15 @@ export function McpConnectionEditor({
       ) : (
         <Collapsible defaultOpen={draft.auth !== "auto" || !!draft.headers.length}>
           <CollapsibleTrigger asChild>
-            <Button type="button" variant="ghost" size="sm" className="group">
-              <ChevronRight className="group-data-[state=open]:rotate-90" /> Advanced settings
+            <Button type="button" variant="outline" size="sm">
+              <ChevronRight className="group-data-[state=open]/button:rotate-90" /> Advanced
+              settings
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
             <div className="grid gap-4">
               <ValueRows field="headers" {...rows} />
-              <FieldSet className="min-w-0">
+              <FieldSet>
                 <FieldLegend>Authentication</FieldLegend>
                 <div className="w-fit">
                   <SegmentedControl
@@ -373,13 +381,13 @@ export function McpConnectionEditor({
               {draft.auth === "oauth" && (
                 <Collapsible defaultOpen={hasClient || !!draft.scopes || !!draft.callbackPort}>
                   <CollapsibleTrigger asChild>
-                    <Button type="button" variant="ghost" size="sm" className="group">
-                      <ChevronRight className="group-data-[state=open]:rotate-90" /> Custom OAuth
-                      app (optional)
+                    <Button type="button" variant="outline" size="sm">
+                      <ChevronRight className="group-data-[state=open]/button:rotate-90" /> Custom
+                      OAuth app (optional)
                     </Button>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
-                    <FieldSet className="min-w-0">
+                    <FieldSet>
                       <FieldLegend>OAuth settings</FieldLegend>
                       <p className="text-sm text-muted-foreground">
                         Most servers need none of these. Substrate registers itself when you sign

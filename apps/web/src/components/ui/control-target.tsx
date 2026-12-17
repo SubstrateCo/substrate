@@ -24,16 +24,19 @@ function ControlTarget({
   asChild = false,
   mode,
   compactGroups,
-  className,
   ...props
-}: ComponentProps<"div"> &
+}: Omit<ComponentProps<"div">, "className" | "style"> &
   VariantProps<typeof controlTargetVariants> & {
     asChild?: boolean;
     mode: NonNullable<VariantProps<typeof controlTargetVariants>["mode"]>;
   }) {
   const Comp = asChild ? Slot.Root : "div";
   return (
-    <Comp className={cn(controlTargetVariants({ mode, compactGroups }), className)} {...props} />
+    <Comp
+      {...props}
+      className={cn(controlTargetVariants({ mode, compactGroups }))}
+      style={undefined}
+    />
   );
 }
 

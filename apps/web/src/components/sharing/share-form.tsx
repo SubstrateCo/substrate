@@ -8,6 +8,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { OptionSelect, type SelectOption } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Item, ItemContent } from "@/components/ui/item";
 import { Textarea } from "@/components/ui/textarea";
 
 export function ShareForm({
@@ -76,8 +77,8 @@ export function ShareForm({
           onChange={onWorkspaceChange}
           options={workspaces}
           disabled={locked || pending}
-          trigger={{ id: "share-workspace", className: "w-full max-md:min-h-11" }}
-          itemClassName="max-md:min-h-11"
+          trigger={{ id: "share-workspace", width: "fill", touchTarget: "medium" }}
+          content={{ touchTarget: "medium" }}
           placeholder="Choose a workspace"
         />
         {needsSwitch && (
@@ -95,8 +96,8 @@ export function ShareForm({
             onChange={onConversationChange}
             options={conversations}
             disabled={locked || pending || !conversations.length}
-            trigger={{ id: "share-conversation", className: "w-full max-md:min-h-11" }}
-            itemClassName="max-md:min-h-11"
+            trigger={{ id: "share-conversation", width: "fill", touchTarget: "medium" }}
+            content={{ touchTarget: "medium" }}
             placeholder={loadingConversations ? "Loading conversations…" : "Choose a conversation"}
           />
           {!loadingConversations && !conversationsError && !conversations.length && (
@@ -116,10 +117,14 @@ export function ShareForm({
       {files?.length ? (
         <ul aria-label="Shared files" className="space-y-2">
           {files.map((file, index) => (
-            <li key={`${index}-${file.name}`} className="flex min-w-0 items-center gap-2 text-sm">
-              <AttachmentDraftMedia file={file} compact />
-              <span className="wrap-anywhere">{file.name}</span>
-            </li>
+            <Item key={`${index}-${file.name}`} asChild size="xs" mediaSize="compact">
+              <li>
+                <AttachmentDraftMedia file={file} compact />
+                <ItemContent>
+                  <span className="wrap-anywhere">{file.name}</span>
+                </ItemContent>
+              </li>
+            </Item>
           ))}
         </ul>
       ) : null}
@@ -170,15 +175,11 @@ export function ShareForm({
             Switch workspace to continue
           </PendingButton>
         ) : (
-          <PendingButton
-            className="flex-1"
-            touchTarget="medium"
-            type="submit"
-            pending={pending}
-            disabled={!canSend}
-          >
-            {locked ? "Retry send" : "Send message"}
-          </PendingButton>
+          <div className="grid flex-1 shrink-0 grid-cols-1">
+            <PendingButton touchTarget="medium" type="submit" pending={pending} disabled={!canSend}>
+              {locked ? "Retry send" : "Send message"}
+            </PendingButton>
+          </div>
         )}
       </div>
     </form>

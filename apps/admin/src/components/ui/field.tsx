@@ -3,56 +3,43 @@ import { useMemo } from "react";
 import { Label } from "@/components/ui/label";
 import { cn } from "cn";
 
-function Field({ className, ...props }: React.ComponentProps<"div">) {
+function Field(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       role="group"
       data-slot="field"
       data-orientation="vertical"
-      className={cn(
-        "group/field flex w-full flex-col gap-2 *:w-full [&>.sr-only]:w-auto",
-        className,
-      )}
       {...props}
+      className="group/field flex w-full flex-col gap-2 *:w-full [&>.sr-only]:w-auto"
+      style={undefined}
     />
   );
 }
 
-function FieldLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
-  return (
-    <Label
-      data-slot="field-label"
-      className={cn(
-        "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50 has-data-checked:border-ring has-data-checked:bg-row-selected has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-row-hover has-[>[data-slot=field]]:has-focus-visible:border-ring has-[>[data-slot=field]]:has-focus-visible:ring-3 has-[>[data-slot=field]]:has-focus-visible:ring-ring/50 *:data-[slot=field]:p-2.5",
-        "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
-        className,
-      )}
-      {...props}
-    />
-  );
+function FieldLabel(props: Omit<React.ComponentProps<typeof Label>, "variant">) {
+  return <Label {...props} data-slot="field-label" variant="field" />;
 }
 
-function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
+function FieldDescription(props: Omit<React.ComponentProps<"p">, "className" | "style">) {
   return (
     <p
       data-slot="field-description"
+      {...props}
       className={cn(
         "text-left text-sm leading-normal font-normal text-muted-foreground group-has-data-horizontal/field:text-balance",
         "last:mt-0 nth-last-2:-mt-1",
         "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }
 
 function FieldError({
-  className,
   children,
   errors,
   ...props
-}: React.ComponentProps<"div"> & {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> & {
   errors?: Array<{ message?: string } | undefined>;
 }) {
   const content = useMemo(() => {
@@ -87,8 +74,9 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-sm font-normal text-destructive", className)}
       {...props}
+      className="text-sm font-normal text-destructive"
+      style={undefined}
     >
       {content}
     </div>

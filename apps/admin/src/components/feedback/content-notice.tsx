@@ -24,9 +24,7 @@ export function ContentNotice({
 }) {
   const role = tone === "error" ? "alert" : "status";
   const media = tone === "error" ? "error" : "icon";
-  const details = description && (
-    <EmptyDescription className="wrap-break-word">{description}</EmptyDescription>
-  );
+  const details = description && <EmptyDescription>{description}</EmptyDescription>;
   return (
     <Empty role={role}>
       <EmptyHeader>

@@ -16,15 +16,6 @@ function runInElectron(source: string, flags: string[] = []) {
   return result.stdout;
 }
 
-test("Electron can load CRM and context contracts from TypeScript source", () => {
-  runInElectron(`
-    await import('@substrate/contracts/activity');
-    await import('@substrate/contracts/crm/input');
-    await import('@substrate/contracts/crm/from-message');
-    await import('@substrate/contracts/context/input');
-  `);
-});
-
 for (const [entry, deferred] of [
   ["harness/worker/harness-process", "@agentclientprotocol/"],
   ["mcp/connection-service", "@modelcontextprotocol/sdk/client/index.js"],

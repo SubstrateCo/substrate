@@ -26,8 +26,8 @@ import { FilterBar, type FilterField } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
-import { CrmResourceBoundary } from "@/components/records/record-resource-state";
-import { Pager, useCursorPages } from "@/components/table";
+import { RecordResourceBoundary } from "@/components/records/record-resource-state";
+import { Pager, useCursorPages } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
@@ -56,14 +56,14 @@ function HistoryRow({
   const { label, icon: Icon } = interactionTypes[row.kind];
   // What happened leads; the kind, time and people follow on one quiet line.
   return (
-    <Item asChild size="xs" className="group/row items-start">
-      <li>
+    <Item asChild size="xs" alignment="start">
+      <li className="group/row">
         <ItemMedia>
           <span className="flex size-6 items-center justify-center rounded-md bg-muted text-muted-foreground">
             <Icon aria-hidden="true" className="size-3.5" />
           </span>
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="mb-0.5 line-clamp-3 text-sm wrap-anywhere whitespace-pre-wrap">
             <RecordOverlayLink
               entityId={row.entityId}
@@ -96,7 +96,11 @@ function HistoryRow({
           </div>
           <MeetingSourceLink source={source} className="max-w-full" />
         </ItemContent>
-        {actions && <ItemActions className="-my-1 self-start">{actions}</ItemActions>}
+        {actions && (
+          <div className="-my-1 self-start">
+            <ItemActions>{actions}</ItemActions>
+          </div>
+        )}
       </li>
     </Item>
   );
@@ -141,7 +145,7 @@ export function InteractionHistory({
       title="Interaction history"
       count={state.data?.length || undefined}
     >
-      <CrmResourceBoundary
+      <RecordResourceBoundary
         compact
         noun="interactions"
         state={state}
@@ -189,7 +193,7 @@ export function InteractionHistory({
             </HistoryList>
           )
         }
-      </CrmResourceBoundary>
+      </RecordResourceBoundary>
     </PanelSection>
   );
 }
@@ -213,16 +217,17 @@ function HistoryList<T>({
     <>
       <ol className={recordRows}>{visible.map(children)}</ol>
       {onExpandedChange && rows.length > shownRows && (
-        <Button
-          type="button"
-          size="xs"
-          variant="disclosure"
-          className="-ml-2 justify-self-start"
-          aria-expanded={expanded}
-          onClick={() => onExpandedChange(!expanded)}
-        >
-          {expanded ? "Show less" : `Show ${rows.length - shownRows} more`}
-        </Button>
+        <div className="-ml-2 flex justify-self-start">
+          <Button
+            type="button"
+            size="xs"
+            variant="disclosure"
+            aria-expanded={expanded}
+            onClick={() => onExpandedChange(!expanded)}
+          >
+            {expanded ? "Show less" : `Show ${rows.length - shownRows} more`}
+          </Button>
+        </div>
       )}
     </>
   );
@@ -286,7 +291,7 @@ export function InteractionRollup({
         />
       }
     >
-      <CrmResourceBoundary
+      <RecordResourceBoundary
         compact
         noun="interactions"
         state={state}
@@ -328,7 +333,7 @@ export function InteractionRollup({
             </HistoryList>
           )
         }
-      </CrmResourceBoundary>
+      </RecordResourceBoundary>
       {(expanded || pages.pageIndex > 0) && (pages.pageIndex > 0 || rows.length === pageSize) && (
         <Pager
           name="Customer interactions"

@@ -113,6 +113,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
   const hostTools: HostTools | undefined = options.tools && {
     server: options.tools.server.name,
     title: (tool) => options.tools?.describe(tool)?.title,
+    replaySafe: (tool) => options.tools?.replaySafe?.(tool) ?? true,
   };
   const connect: typeof connectHarness = options.connect
     ? injectedConnector(options.connect)

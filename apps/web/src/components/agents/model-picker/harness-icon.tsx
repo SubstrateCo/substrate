@@ -19,13 +19,12 @@ export function HarnessIcon({
   const mark =
     harness === "opencode" ? (
       <span aria-hidden="true" className={`${size} shrink-0`}>
-        <Image src={opencodeLight} darkSrc={opencodeDark} className="size-full object-contain" />
+        <Image src={opencodeLight} darkSrc={opencodeDark} layout="fill" fit="contain" />
       </span>
     ) : (
-      <Image
-        src={icons[harness]}
-        className={`${size} shrink-0 object-contain ${harness === "codex" ? "dark:invert" : ""}`}
-      />
+      <span className={`block ${size} shrink-0 ${harness === "codex" ? "dark:invert" : ""}`}>
+        <Image src={icons[harness]} layout="fill" fit="contain" />
+      </span>
     );
   if (compact) return mark;
   return (

@@ -1,9 +1,12 @@
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useContext, useState, type ComponentProps, type ReactNode } from "react";
 
-import { panelId, usePageLayout } from "./page-layout-context";
+import { PageLayoutContext, panelId, usePageLayout } from "./page-layout-context";
+import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
+import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences } from "@/lib/device-preferences";
 import { cn } from "cn";
 
@@ -26,7 +29,7 @@ export function PageSidebar({
   const [saved] = useState(() =>
     preferences.paneWidth({ layoutId: layout.id, pane: "sidebar" }).read(),
   );
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const covered = layout.hasAside && layout.asideCovers;
   if (!desktop && mobileNavigation) return covered ? null : mobileNavigation;
   return (
@@ -56,10 +59,7 @@ export function PageSidebar({
           {...props}
         />
       </ResizablePanel>
-      <ResizableHandle
-        aria-label={`Resize ${label.toLowerCase()} sidebar`}
-        className="max-md:hidden"
-      />
+      <ResizableHandle aria-label={`Resize ${label.toLowerCase()} sidebar`} visibleFrom="md" />
     </>
   );
 }
@@ -77,11 +77,25 @@ export function PageSidebarHeader({
   className?: string;
   leading?: ReactNode;
 }) {
+  const layout = useContext(PageLayoutContext);
+  const app = workspaceApps.find((app) => app.id === layout?.id);
+  const experimental = app !== undefined && isExperimentalApp(app.id);
   return (
     <PageHeader
       variant="pane"
       bordered={false}
-      title={title}
+      title={
+        experimental ? (
+          <span className="inline-flex max-w-full items-center gap-2">
+            <span className="truncate">{title}</span>
+            <Tag size="sm" className="shrink-0">
+              Experimental
+            </Tag>
+          </span>
+        ) : (
+          title
+        )
+      }
       actions={actions}
       mobileSearch={mobileSearch}
       leading={leading}

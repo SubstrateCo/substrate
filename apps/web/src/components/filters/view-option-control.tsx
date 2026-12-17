@@ -8,6 +8,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Separator } from "@/components/ui/separator";
 import type { LucideIcon } from "lucide-react";
@@ -42,25 +43,24 @@ export function ViewOptionControl<Value extends string>({
           </DropdownMenuTrigger>
         </ActionTooltip>
       ) : (
-        <DropdownMenuTrigger asChild>
-          <FilterControlShell asChild>
-            <Pressable
-              aria-label={accessibleLabel}
-              className="shrink-0 hover:bg-row-hover aria-expanded:bg-row-hover"
-            >
-              <span className="flex items-center gap-1 px-2 text-muted-foreground">
-                <Icon aria-hidden="true" className="size-3.5" />
-                {label}
-              </span>
-              <Separator orientation="vertical" asChild>
-                <span />
-              </Separator>
-              <span className="flex items-center px-2 font-medium">
-                {current?.label ?? "Unknown"}
-              </span>
+        <span className="grid max-w-full min-w-0 shrink-0 grid-cols-1 rounded-md bg-card">
+          <DropdownMenuTrigger asChild>
+            <Pressable aria-label={accessibleLabel} variant="segment" focusShape="control">
+              <FilterControlShell className="bg-transparent">
+                <span className="flex items-center gap-1 px-2 text-muted-foreground">
+                  <Icon aria-hidden="true" className="size-3.5" />
+                  {label}
+                </span>
+                <Separator orientation="vertical" asChild>
+                  <span />
+                </Separator>
+                <span className="flex items-center px-2 font-medium">
+                  {current?.label ?? "Unknown"}
+                </span>
+              </FilterControlShell>
             </Pressable>
-          </FilterControlShell>
-        </DropdownMenuTrigger>
+          </DropdownMenuTrigger>
+        </span>
       )}
       <DropdownMenuContent align="end" collisionPadding={8}>
         <DropdownMenuRadioGroup

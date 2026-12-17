@@ -244,8 +244,9 @@ test("a session's host server names the agent and the workspace from its configu
   }
 });
 
-test("each harness uses the named folder for sessions and local skills, across host restarts", async () => {
-  for (const harness of ["opencode", "codex", "claude"] as const) {
+test.each(["opencode", "codex", "claude"] as const)(
+  "%s uses the named folder for sessions and local skills, across host restarts",
+  async (harness) => {
     const id = `${harness}-agent`;
     const configured = agent({
       id,
@@ -300,8 +301,8 @@ test("each harness uses the named folder for sessions and local skills, across h
     } finally {
       await restarted.host.dispose();
     }
-  }
-});
+  },
+);
 
 test("legacy folders do not receive native titles when new labels are configured", async () => {
   const f = await host();

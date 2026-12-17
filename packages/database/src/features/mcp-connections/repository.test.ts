@@ -1,0 +1,280 @@
+import type { CreateManagedConnection } from "@substrate/contracts/mcp-connections";
+
+import { member } from "../../core/organizations/schema";
+import { idempotentRequests } from "../../core/requests/schema";
+import { AccessDeniedError, ConflictError } from "../../errors";
+import { agentTurns, userAgents } from "../../schema";
+import { hostWork } from "../../testing/agent-work/agent-work";
+import { ownedAgent } from "../../testing/agent-work/agents";
+import { hostFixture } from "../../testing/agent-work/host";
+import { setupDatabase } from "../../testing/database/database";
+import { rejection } from "../../testing/rejection";
+import { managedMcp } from "./repository";
+import { managedMcpAssignments, managedMcpGrants } from "./schema";
+import { expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+
+const f = setupDatabase();
+const owner = () => ({ organizationId: f.orgA, userId: "alice" });
+const bob = () => ({ organizationId: f.orgA, userId: "bob" });
+async function create(
+  tier: CreateManagedConnection["tier"] = "workspace",
+  auth: "bearer" | "oauth" = "bearer",
+) {
+  const id = crypto.randomUUID();
+  const input: Omit<CreateManagedConnection, "secret"> = {
+    name: "Research",
+    tier,
+    endpoint: "https://mcp.example.com",
+    auth,
+    tools: ["search"],
+  };
+  if (auth === "oauth")
+    input.oauth = {
+      clientId: "client",
+      authorizationUrl: "https://auth.example.com/authorize",
+      tokenUrl: "https://auth.example.com/token",
+      scopes: ["read"],
+    };
+  await managedMcp.create(f.db, { ...owner(), ...input, id, encryptedSecret: "ciphertext-secret" });
+  return { ...owner(), connectionId: id };
+}
+
+async function running() {
+  const x = await hostFixture(f);
+  await x.alice.sendMessage(x.dm.id, "Search the documentation.");
+  const [claimed] = await x.claim();
+  await (
+    await hostWork(f.db, x.agent.identity)
+  ).start(claimed!.turn.id, { attempt: 1, droppedItemIds: [] });
+  return {
+    x,
+    input: {
+      ...owner(),
+      agentId: x.agent.agentId,
+      installationId: x.agent.identity.installationId,
+      turnId: claimed!.turn.id,
+      attempt: 1,
+    },
+  };
+}
+
+test("personal records stay private and management views never contain ciphertext", async () => {
+  const personal = await create("personal");
+  const workspace = await create();
+  const memberList = await managedMcp.list(f.db, bob());
+  expect(memberList.canPublish).toBe(false);
+  expect(memberList.connections.map((c) => c.id)).toEqual([workspace.connectionId]);
+  expect(JSON.stringify(await managedMcp.list(f.db, owner()))).not.toContain("ciphertext");
+  expect(await rejection(managedMcp.resolve(f.db, { ...personal, userId: "bob" }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(
+      managedMcp.resolve(f.db, { ...workspace, organizationId: f.orgB, userId: "outsider" }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(managedMcp.remove(f.db, { ...workspace, userId: "bob" }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(
+    await rejection(
+      managedMcp.create(f.db, {
+        ...bob(),
+        id: crypto.randomUUID(),
+        name: "Forbidden",
+        tier: "workspace",
+        endpoint: "https://mcp.example.com",
+        auth: "none",
+        tools: [],
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+});
+
+test("assignments cannot select another owner's agent, including by direct SQL", async () => {
+  const c = await create();
+  const agent = await ownedAgent(f, "bob", "Bob agent");
+  expect(
+    await rejection(managedMcp.assign(f.db, { ...c, agentId: agent.agentId, enabled: true })),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(
+      f.db
+        .insert(managedMcpAssignments)
+        .values({ ...owner(), connectionId: c.connectionId, agentId: agent.agentId })
+        .execute(),
+    ),
+  ).toBeInstanceOf(Error);
+  await managedMcp.assign(f.db, { ...c, userId: "bob", agentId: agent.agentId, enabled: true });
+  expect((await managedMcp.resolve(f.db, { ...c, userId: "bob" })).agentIds).toEqual([
+    agent.agentId,
+  ]);
+  expect((await managedMcp.resolve(f.db, c)).agentIds).toEqual([]);
+});
+
+test("OAuth grants are per member, refresh is exclusive, and disconnect prevents late resurrection", async () => {
+  const c = await create("workspace", "oauth");
+  await managedMcp.saveGrant(f.db, { ...c, revision: 1, grantVersion: 0, encryptedGrant: "first" });
+  expect((await managedMcp.resolve(f.db, { ...c, userId: "bob" })).connected).toBe(false);
+  const refresh = {
+    ...c,
+    revision: 1,
+    grantVersion: 1,
+    leaseId: crypto.randomUUID(),
+    expiresAt: new Date(Date.now() + 60_000),
+  };
+  expect(await managedMcp.claimGrantRefresh(f.db, refresh)).toBe(true);
+  expect(
+    await managedMcp.claimGrantRefresh(f.db, { ...refresh, leaseId: crypto.randomUUID() }),
+  ).toBe(false);
+  expect(
+    await rejection(
+      managedMcp.saveGrant(f.db, {
+        ...c,
+        revision: 1,
+        grantVersion: 1,
+        encryptedGrant: "unleased",
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  await managedMcp.disconnect(f.db, c);
+  expect(
+    await rejection(managedMcp.saveGrant(f.db, { ...refresh, encryptedGrant: "late" })),
+  ).toBeInstanceOf(ConflictError);
+  expect((await managedMcp.resolve(f.db, c)).connected).toBe(false);
+  const [grant] = await f.db.select().from(managedMcpGrants);
+  expect(grant).toMatchObject({ encryptedGrant: null, version: 2 });
+});
+
+test("connection writes participate in caller rollback and reject cross-organization assignments", async () => {
+  const id = crypto.randomUUID();
+  const aborted = await rejection(
+    f.db.transaction(async (tx) => {
+      await managedMcp.create(tx, {
+        ...owner(),
+        id,
+        name: "Rolled back",
+        tier: "personal",
+        endpoint: "https://mcp.example.com",
+        auth: "none",
+        tools: [],
+      });
+      throw new Error("Abort caller transaction");
+    }),
+  );
+  expect(aborted).toMatchObject({ message: "Abort caller transaction" });
+  expect((await managedMcp.list(f.db, owner())).connections).toEqual([]);
+  const c = await create();
+  const outside = await ownedAgent(f, "outsider", "Outside", f.orgB);
+  expect(
+    await rejection(
+      f.db
+        .insert(managedMcpAssignments)
+        .values({
+          organizationId: f.orgA,
+          connectionId: c.connectionId,
+          userId: "alice",
+          agentId: outside.agentId,
+        })
+        .execute(),
+    ),
+  ).toBeInstanceOf(Error);
+});
+
+test("OAuth state consumes once and stale callbacks are denied", async () => {
+  const c = await create("personal", "oauth");
+  const state = {
+    ...c,
+    stateHash: "one-use",
+    encryptedState: "ciphertext-state",
+    expiresAt: new Date(Date.now() + 60_000),
+    revision: 1,
+    grantVersion: 0,
+  };
+  await managedMcp.createOAuthState(f.db, state);
+  expect(
+    await managedMcp.consumeOAuthState(f.db, { ...bob(), stateHash: state.stateHash }),
+  ).toBeUndefined();
+  const consumed = await managedMcp.consumeOAuthState(f.db, state);
+  expect(consumed).toEqual({ connectionId: c.connectionId, encryptedState: state.encryptedState });
+  const replay = await managedMcp.consumeOAuthState(f.db, state);
+  expect(replay).toBeUndefined();
+  await managedMcp.createOAuthState(f.db, { ...state, stateHash: "stale" });
+  await managedMcp.disconnect(f.db, c);
+  expect(
+    await managedMcp.consumeOAuthState(f.db, { ...owner(), stateHash: "stale" }),
+  ).toBeUndefined();
+});
+
+test("live admission permits a self-rooted owner turn but rejects stale attempts, wrong devices and lost membership", async () => {
+  const { x, input } = await running();
+  const c = await create();
+  const call = { ...input, connectionId: c.connectionId, tool: "search" };
+  expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+  await managedMcp.assign(f.db, { ...c, agentId: input.agentId, enabled: true });
+  expect((await managedMcp.authorize(f.db, call)).id).toBe(c.connectionId);
+  expect(await rejection(managedMcp.authorize(f.db, { ...call, tool: "delete" }))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect(await rejection(managedMcp.authorize(f.db, { ...call, attempt: 2 }))).toBeInstanceOf(
+    ConflictError,
+  );
+  expect(
+    await rejection(managedMcp.authorize(f.db, { ...call, installationId: "forged" })),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(managedMcp.authorize(f.db, { ...call, installationId: crypto.randomUUID() })),
+  ).toBeInstanceOf(AccessDeniedError);
+  await f.db.update(agentTurns).set({ status: "waiting" }).where(eq(agentTurns.id, input.turnId));
+  expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+  await f.db.update(agentTurns).set({ status: "running" }).where(eq(agentTurns.id, input.turnId));
+  await f.db
+    .update(userAgents)
+    .set({ homeDeviceId: null })
+    .where(eq(userAgents.id, x.agent.agentId));
+  expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+  await f.db
+    .delete(member)
+    .where(and(eq(member.organizationId, f.orgA), eq(member.userId, "alice")));
+  expect(await rejection(managedMcp.authorize(f.db, call))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("admission reserves once and enforces the per-assignment daily work budget", async () => {
+  const { input } = await running();
+  const c = await create();
+  await managedMcp.assign(f.db, { ...c, agentId: input.agentId, enabled: true });
+  const request = {
+    ...input,
+    connectionId: c.connectionId,
+    tool: "search",
+    requestId: crypto.randomUUID(),
+    fingerprint: "arguments-hash",
+  };
+  await managedMcp.reserve(f.db, request);
+  expect(await rejection(managedMcp.reserve(f.db, request))).toBeInstanceOf(ConflictError);
+  await managedMcp.settle(f.db, { ...input, requestId: request.requestId, outcome: "succeeded" });
+  const [audit] = await f.db
+    .select()
+    .from(idempotentRequests)
+    .where(eq(idempotentRequests.operation, "managed_mcp_call"));
+  expect(audit!.result).toMatchObject({
+    outcome: "succeeded",
+    connectionId: c.connectionId,
+    tool: "search",
+    turnId: input.turnId,
+  });
+  await f.db.update(managedMcpAssignments).set({ callsToday: 100 });
+  await managedMcp.assign(f.db, { ...c, agentId: input.agentId, enabled: false });
+  expect(await rejection(managedMcp.authorize(f.db, request))).toBeInstanceOf(AccessDeniedError);
+  await managedMcp.assign(f.db, { ...c, agentId: input.agentId, enabled: true });
+  expect(
+    await rejection(managedMcp.reserve(f.db, { ...request, requestId: crypto.randomUUID() })),
+  ).toBeInstanceOf(ConflictError);
+  const [exhausted] = await f.db.select().from(managedMcpAssignments);
+  expect(exhausted!.callsToday).toBe(100);
+  await f.db.update(managedMcpAssignments).set({ budgetDay: "2000-01-01" });
+  await managedMcp.reserve(f.db, { ...request, requestId: crypto.randomUUID() });
+  const [renewed] = await f.db.select().from(managedMcpAssignments);
+  expect(renewed!.callsToday).toBe(1);
+});

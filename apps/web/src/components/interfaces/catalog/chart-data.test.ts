@@ -1,4 +1,4 @@
-import { barListItems, chartPoints, chartSlices, seriesColors } from "./chart-data";
+import { barListItems, chartPoints, chartSlices } from "./chart-data";
 import { expect, test } from "bun:test";
 
 test("a wide row becomes one point per series, and a missing number leaves a gap", () => {
@@ -52,8 +52,4 @@ test("a bar list keeps row order and sizes each bar against the largest value", 
     { label: "Lost", value: -50, share: 0 },
     { label: "Discovery", value: 50, share: 0.25 },
   ]);
-});
-
-test("a series keeps its own colour and the others take the palette in order", () => {
-  expect(seriesColors([{}, { color: "chart-5" }, {}])).toEqual(["chart-1", "chart-5", "chart-3"]);
 });

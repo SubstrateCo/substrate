@@ -18,9 +18,8 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
-import { AppTable, createAppColumnHelper } from "@/components/table";
-import { Input } from "@/components/ui/input";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { resourceState } from "@/lib/resource-state";
 import { managedResourcesQueryOptions, useManageResource } from "@/queries/organizations/resources";
 import { Archive, ArchiveRestore, Blocks, Trash2 } from "lucide-react";
@@ -124,22 +123,22 @@ export function ManagedResources({ organizationId }: { organizationId: string })
       <p className="shrink-0 text-sm text-muted-foreground">
         Archive, restore or delete projects, CRM records, tables, interfaces and channels.
       </p>
-      <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search resources"
-          placeholder="Search resources…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="w-full sm:w-64"
-        />
-        <FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />
-        {rows && (
-          <span className="ml-auto text-sm text-muted-foreground">
-            {rows.length} {rows.length === 1 ? "resource" : "resources"}
-          </span>
-        )}
-      </PageToolbar>
+      <CollectionToolbar
+        search={{
+          label: "Search resources",
+          placeholder: "Search resources…",
+          value: search,
+          onChange: setSearch,
+        }}
+        filters={<FilterBar fields={filterFields} value={filters} onValueChange={setFilters} />}
+        actions={
+          rows && (
+            <span className="text-sm text-muted-foreground">
+              {rows.length} {rows.length === 1 ? "resource" : "resources"}
+            </span>
+          )
+        }
+      />
       <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
         {resource.status === "unavailable" && (
           <ErrorState

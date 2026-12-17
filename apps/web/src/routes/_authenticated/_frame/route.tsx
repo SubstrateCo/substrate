@@ -10,10 +10,12 @@ import { requireActiveOrganization } from "@/route-guards/organizations";
 export const Route = createFileRoute("/_authenticated/_frame")({
   beforeLoad: async ({ context }) => {
     const { session, user } = context.session;
-    if (session.activeOrganizationId)
-      await requireActiveOrganization(context.queryClient, session.activeOrganizationId, {
-        userId: user.id,
-      });
+    const activeOrganization = session.activeOrganizationId
+      ? await requireActiveOrganization(context.queryClient, session.activeOrganizationId, {
+          userId: user.id,
+        })
+      : null;
+    return { activeOrganization };
   },
   loader: async ({ context }) => {
     const { session, user } = context.session;

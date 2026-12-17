@@ -41,12 +41,12 @@ async function setup(owner: Actor, member: Actor) {
   return { open, closed, visible, secret, memberActor };
 }
 
-test("task links enforce access, origin, and workspace, and redact a task the reader cannot open", async ({
+test("task links enforce access, origin, and workspace, and require access to both tasks", async ({
   actors: { owner: sharedOwner, member: sharedMember, outsider },
   workspace,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const { open, closed, visible, secret } = await setup(owner, member);
+  const { open, closed, visible, secret, memberActor } = await setup(owner, member);
   const link = {
     action: "addTaskLink" as const,
     projectEntityId: open,
@@ -68,20 +68,28 @@ test("task links enforce access, origin, and workspace, and redact a task the re
 
   const seen = await project(member, open);
   expect(await seen.text()).not.toContain("Undisclosed acquisition");
-  const [redacted] = (await result<Detail>(seen)).links;
-  expect(redacted).toMatchObject({
+  expect(await seen.text()).not.toContain(secret);
+  expect((await result<Detail>(seen)).links).toEqual([]);
+  const [saved] = (await result<Detail>(await project(owner, open))).links;
+  expect(saved).toMatchObject({
     kind: "blocks",
-    source: null,
+    source: { entityId: secret, title: "Undisclosed acquisition" },
     target: { entityId: visible, title: "Visible task" },
     blocking: true,
   });
-  expect((await result<Detail>(await project(owner, open))).links[0]!.source).toMatchObject({
-    entityId: secret,
-    title: "Undisclosed acquisition",
-  });
 
-  const remove = { action: "removeTaskLink" as const, linkId: redacted!.id };
+  const remove = { action: "removeTaskLink" as const, linkId: saved!.id };
   await rejected(await write(member, { ...remove, projectEntityId: closed, taskEntityId: secret }));
+  await rejected(await write(member, { ...remove, projectEntityId: open, taskEntityId: visible }));
+  await result(
+    await write(owner, {
+      action: "share",
+      projectEntityId: closed,
+      actorEntityId: memberActor,
+      level: "view",
+    }),
+  );
+  expect((await result<Detail>(await project(member, open))).links).toEqual([saved]);
   await result(await write(member, { ...remove, projectEntityId: open, taskEntityId: visible }));
   expect((await result<Detail>(await project(owner, open))).links).toEqual([]);
 });

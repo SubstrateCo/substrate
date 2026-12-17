@@ -24,6 +24,7 @@ import {
   recipientFor,
   recipientKey,
 } from "@/lib/people/people-picker";
+import { cn } from "cn";
 import { Mail, X } from "lucide-react";
 
 const separators = new Set([",", ";", " "]);
@@ -389,14 +390,18 @@ function RecipientChip({
         {label}
         <ActorKindSuffix actor={actor} />
       </span>
-      <Pressable
-        disabled={disabled}
-        aria-label={`Remove ${label}`}
-        className="flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:bg-row-highlight hover:text-foreground"
-        onClick={onRemove}
+      <span
+        className={cn(
+          "grid size-5 shrink-0 rounded-sm text-muted-foreground",
+          disabled ? "pointer-events-none" : "hover:bg-row-highlight hover:text-foreground",
+        )}
       >
-        <X aria-hidden="true" className="size-3" />
-      </Pressable>
+        <Pressable disabled={disabled} aria-label={`Remove ${label}`} onClick={onRemove}>
+          <span className="flex size-full items-center justify-center rounded-sm">
+            <X aria-hidden="true" className="size-3" />
+          </span>
+        </Pressable>
+      </span>
     </span>
   );
 }

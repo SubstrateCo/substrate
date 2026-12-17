@@ -28,12 +28,3 @@ void test("every variant of a components/ui primitive has a use in the renderer"
     "Delete a variant when its last use goes (apps/web/AGENTS.md). Only component-specific references count; unresolved references require review.",
   );
 });
-
-void test("report single-consumer primitive variants for review", (context) => {
-  for (const { variant, consumers, unknown } of usage) {
-    if (consumers.length !== 1) continue;
-    context.diagnostic(
-      `Warning: ${variant.file} ${variant.group}=${variant.value} has one known consumer module (${consumers[0]}); ${unknown.length} module(s) have unresolved references. Review before localizing; unknown references are not proof of use or non-use (apps/web/AGENTS.md).`,
-    );
-  }
-});

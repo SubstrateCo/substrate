@@ -222,16 +222,17 @@ function ProjectLabelForm({
         <Field data-invalid={!!validation.color}>
           <FieldLabel htmlFor={`${id}-color`}>Color</FieldLabel>
           <div className="flex items-center gap-2">
-            <Input
-              type="color"
-              aria-label="Pick label color"
-              value={previewColor}
-              onChange={(event) => {
-                setColor(event.target.value);
-                setValidation({});
-              }}
-              className="w-12 shrink-0"
-            />
+            <div className="flex w-12 min-w-0 shrink-0">
+              <Input
+                type="color"
+                aria-label="Pick label color"
+                value={previewColor}
+                onChange={(event) => {
+                  setColor(event.target.value);
+                  setValidation({});
+                }}
+              />
+            </div>
             <Input
               id={`${id}-color`}
               value={color}

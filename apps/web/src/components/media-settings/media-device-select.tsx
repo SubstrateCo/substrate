@@ -26,13 +26,11 @@ export function MediaDeviceSelect({
       disabled={disabled}
       onValueChange={(next) => onChange(next === "system-default" ? "" : next)}
     >
-      <SelectTrigger
-        id={id}
-        aria-label={id ? undefined : label}
-        className={id ? "w-full" : "w-56 max-w-full"}
-      >
-        <SelectValue />
-      </SelectTrigger>
+      <div className={id ? "grid" : "grid w-56 max-w-full"}>
+        <SelectTrigger id={id} aria-label={id ? undefined : label} width="fill">
+          <SelectValue />
+        </SelectTrigger>
+      </div>
       <SelectContent>
         <SelectItem value="system-default">System default</SelectItem>
         {listed.map((device, index) => (

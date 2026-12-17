@@ -64,13 +64,9 @@ function LinkIcon({ link }: { link: RecognizedUrl }) {
   if (link.provider === "google") brand = googleProducts.get(link.site);
   else if (link.provider !== "web") brand = brands[link.provider];
   return brand ? (
-    <Image
-      {...brand}
-      alt=""
-      aria-hidden="true"
-      className="size-4 shrink-0 object-contain"
-      fallback={fallback}
-    />
+    <span className="inline-flex size-4 shrink-0">
+      <Image {...brand} alt="" aria-hidden="true" layout="fill" fit="contain" fallback={fallback} />
+    </span>
   ) : (
     fallback
   );
@@ -111,63 +107,65 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
   const source = metadata?.author || metadata?.siteName || link.site;
   const post = link.provider === "x" && metadata?.description;
   return (
-    <Item variant={framed ? "outline" : "default"} className="group/row flex-nowrap items-start">
-      <ItemContent className="min-w-0">
-        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-          <LinkIcon link={link} />
-          {metadata?.authorUrl ? (
-            <TextLink variant="quiet" href={metadata.authorUrl} className="min-w-0 truncate">
-              <span className="font-medium text-foreground">{source}</span>
-            </TextLink>
-          ) : (
-            <span className="truncate">{source}</span>
+    <div className="group/row">
+      <Item variant={framed ? "outline" : "default"} wrap="never" alignment="start">
+        <ItemContent>
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <LinkIcon link={link} />
+            {metadata?.authorUrl ? (
+              <TextLink variant="quiet" href={metadata.authorUrl} overflow="truncate">
+                <span className="font-medium text-foreground">{source}</span>
+              </TextLink>
+            ) : (
+              <span className="truncate">{source}</span>
+            )}
+            {link.provider === "x" && metadata?.authorUrl && (
+              <span className="truncate">@{new URL(metadata.authorUrl).pathname.slice(1)}</span>
+            )}
+            {link.provider === "web" && source !== link.hostname && (
+              <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
+            )}
+          </div>
+          <div className="flex min-w-0">
+            <ItemTitle>
+              <TextLink href={link.href} title={link.href} variant="quiet" overflow="wrap">
+                <span className="line-clamp-2">{post || title}</span>
+              </TextLink>
+            </ItemTitle>
+          </div>
+          {!post && metadata?.description && metadata.description !== title && (
+            <ItemDescription>{metadata.description}</ItemDescription>
           )}
-          {link.provider === "x" && metadata?.authorUrl && (
-            <span className="truncate">@{new URL(metadata.authorUrl).pathname.slice(1)}</span>
-          )}
-          {link.provider === "web" && source !== link.hostname && (
-            <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
-          )}
-        </div>
-        <ItemTitle className="block max-w-full">
-          <TextLink
-            href={link.href}
-            title={link.href}
-            variant="quiet"
-            className="min-w-0 wrap-anywhere"
-          >
-            <span className="line-clamp-2">{post || title}</span>
-          </TextLink>
-        </ItemTitle>
-        {!post && metadata?.description && metadata.description !== title && (
-          <ItemDescription>{metadata.description}</ItemDescription>
+        </ItemContent>
+        {metadata?.image && (
+          <ItemMedia>
+            <div className="h-16 w-24 overflow-hidden rounded-md">
+              <Image
+                src={metadata.image}
+                alt=""
+                referrerPolicy="no-referrer"
+                layout="fill"
+                fit="cover"
+                fallback={
+                  <div className="flex h-16 w-24 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <LinkIcon link={link} />
+                  </div>
+                }
+              />
+            </div>
+          </ItemMedia>
         )}
-      </ItemContent>
-      {metadata?.image && (
-        <ItemMedia className="relative">
-          <Image
-            src={metadata.image}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="h-16 w-24 rounded-md object-cover"
-            fallback={
-              <div className="flex h-16 w-24 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                <LinkIcon link={link} />
-              </div>
-            }
-          />
-        </ItemMedia>
-      )}
-      <ItemActions>
-        <RowActions label="Link actions">
-          <CopyButton
-            size="icon-sm"
-            label="Copy link"
-            onCopy={() => navigator.clipboard.writeText(link.href)}
-          />
-        </RowActions>
-      </ItemActions>
-    </Item>
+        <ItemActions>
+          <RowActions label="Link actions">
+            <CopyButton
+              size="icon-sm"
+              label="Copy link"
+              onCopy={() => navigator.clipboard.writeText(link.href)}
+            />
+          </RowActions>
+        </ItemActions>
+      </Item>
+    </div>
   );
 }
 

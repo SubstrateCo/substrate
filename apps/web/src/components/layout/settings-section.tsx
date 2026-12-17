@@ -75,7 +75,7 @@ export function SettingsCard({
         tone === "destructive" && toneBorder.destructive,
       )}
     >
-      <div className={cn("grid min-w-0 gap-3 p-4 sm:gap-4 sm:p-5", className)}>
+      <div className={cn("grid min-w-0 grid-cols-1 gap-3 p-4 sm:gap-4 sm:p-5", className)}>
         {(title || description) && <GroupTitle id={`${id}-title`} {...{ title, description }} />}
         {children}
       </div>
@@ -162,16 +162,22 @@ export function SettingsRow({
   children?: ReactNode;
 }) {
   return (
-    <Item className="min-w-0">
-      <ItemContent className="min-w-0 basis-56 wrap-anywhere">
-        {htmlFor ? (
-          <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
-        ) : (
-          <p className="font-medium">{label}</p>
-        )}
-        {description && <p className="text-muted-foreground">{description}</p>}
-      </ItemContent>
-      <ItemActions className="max-w-full min-w-0 flex-wrap">{control}</ItemActions>
+    <Item>
+      <div className="min-w-0 flex-1 basis-56 wrap-anywhere">
+        <ItemContent>
+          {htmlFor ? (
+            <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
+          ) : (
+            <p className="font-medium">{label}</p>
+          )}
+          {description && <p className="text-muted-foreground">{description}</p>}
+        </ItemContent>
+      </div>
+      <div className="max-w-full min-w-0">
+        <ItemActions>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">{control}</div>
+        </ItemActions>
+      </div>
       {children && <div className="grid min-w-0 basis-full gap-2">{children}</div>}
     </Item>
   );

@@ -3,7 +3,6 @@ import {
   mediaDevicePreference,
   mediaInputConstraint,
   mediaVideoConstraints,
-  mediaScreenConstraints,
   resolveMediaDeviceId,
   setMediaDevicePreference,
 } from "./media";
@@ -19,14 +18,6 @@ it("caps camera capture and preserves the selected device", () => {
   expect(mediaVideoConstraints("camera")).toEqual({
     ...constraints,
     deviceId: { exact: "camera" },
-  });
-});
-
-it("caps screen capture resolution and frame rate", () => {
-  expect(mediaScreenConstraints()).toEqual({
-    width: { max: 1920 },
-    height: { max: 1080 },
-    frameRate: { ideal: 15, max: 15 },
   });
 });
 

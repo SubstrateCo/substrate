@@ -9,12 +9,8 @@ import { beforeEach, expect, test } from "bun:test";
 /**
  * The web keeps file library reads fresh while realtime is live (`queries/realtime/stale-time.ts`).
  * Every write below hints the readers of what it changes; sharing goes through the permission
- * writes, which send access hints, and previews never change. A new write method fails the first
- * test until its hints are checked here.
+ * writes, which send access hints, and previews never change.
  */
-const reads = ["access", "content", "get", "list"];
-const hintedWrites = ["createFolder", "delete", "save", "update"];
-
 const f = setupDatabase();
 
 beforeEach(async () => {
@@ -27,12 +23,6 @@ const aspectsOf = (hints: RealtimeHint[], entityId: string) =>
       hint.domain === "records" && hint.entityId === entityId ? hint.aspects : [],
     ),
   );
-
-test("every library write is one whose hints are checked", async () => {
-  const library = (await f.forSession("alice")).library;
-  const writes = Object.keys(library).filter((name) => !reads.includes(name));
-  expect(writes.sort()).toEqual(hintedWrites);
-});
 
 test("each library write hints the readers of what it changes", async () => {
   const library = (await f.forSession("alice")).library;

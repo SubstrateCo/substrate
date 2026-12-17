@@ -3,7 +3,7 @@ import type { SharedConversationStatus } from "@substrate/contracts/messaging/sh
 import type { SharedConversation } from "@/api/messaging/sharing";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { AppTable, createAppColumnHelper } from "@/components/table";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { sharedConversationName } from "@/lib/messaging/collaboration";
 import { Globe, Settings } from "lucide-react";
 

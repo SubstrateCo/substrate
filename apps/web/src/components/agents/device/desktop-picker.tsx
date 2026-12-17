@@ -2,9 +2,9 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useId } from "react";
 
+import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 import type { AgentDevice } from "@/queries/agents/catalog";
 
@@ -39,23 +39,17 @@ export function DesktopPicker({
   return (
     <Field>
       <FieldLabel htmlFor={id}>Home desktop</FieldLabel>
-      <NativeSelect
-        id={id}
-        touchTarget="medium"
-        className="w-full"
+      <OptionSelect
+        trigger={{ id, touchTarget: "medium" }}
         disabled={disabled}
         value={selected?.id ?? ""}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <NativeSelectOption disabled value="">
-          Choose a desktop
-        </NativeSelectOption>
-        {devices.data.map((device) => (
-          <NativeSelectOption key={device.id} value={device.id}>
-            {homeDeviceLabel(device)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+        onChange={onChange}
+        placeholder="Choose a desktop"
+        options={devices.data.map((device) => ({
+          value: device.id,
+          label: homeDeviceLabel(device),
+        }))}
+      />
       {selected && !selected.online && (
         <FieldDescription>Work waits until {selected.name} comes online.</FieldDescription>
       )}

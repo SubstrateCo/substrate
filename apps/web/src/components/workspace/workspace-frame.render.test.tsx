@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { act, render, waitFor } from "@testing-library/react";
-import { expect, mock, spyOn, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 
 const childrenOnly = ({ children }: { children: ReactNode }) => children;
 const organization = { name: "Workspace", role: "member" };
@@ -54,11 +54,11 @@ await mock.module("@tanstack/react-hotkeys", () => ({
   ...hotkeys,
   useHotkeys: () => {},
 }));
-await mock.module("@/components/context/search/workspace-tools", () => ({
+await mock.module("@/components/search/workspace-tools", () => ({
   WorkspaceSearchProvider: childrenOnly,
   WorkspaceTools: () => null,
 }));
-await mock.module("@/components/context/search/workspace-search-request", () => ({
+await mock.module("@/components/search/workspace-search-request", () => ({
   useWorkspaceSearch: () => ({ openSearch: () => {} }),
 }));
 await mock.module("@/components/agent-work/workspace-activity", () => ({
@@ -95,7 +95,7 @@ await mock.module("@/components/shortcuts/use-shortcut", () => ({
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
   useOrganizationApps: () => ({ enabled: () => false }),
 }));
-await mock.module("@/hooks/use-media-query", () => ({ useMediaQuery: () => true }));
+await mock.module("@/hooks/use-min-width", () => ({ useMinWidth: () => true }));
 await mock.module("@/lib/desktop/bridges", () => ({
   attentionBridge: () => undefined,
   windowBridge: () => undefined,
@@ -139,34 +139,6 @@ function setup() {
   );
   return { client, view };
 }
-
-test("workspace tools and activity have distinct sibling identities", () => {
-  const errors = spyOn(console, "error").mockImplementation(() => {});
-  const { client, view } = setup();
-  try {
-    expect(view.getByText("Private workspace content")).toBeTruthy();
-    expect(errors.mock.calls).toEqual([]);
-  } finally {
-    view.unmount();
-    client.clear();
-    errors.mockRestore();
-  }
-});
-
-test("browser agent activity is hosted outside the app rail and content shell", () => {
-  const { client, view } = setup();
-  try {
-    const activity = view.getByRole("banner", { name: "Agent activity" });
-    expect(activity.contains(view.getByText("Running agent"))).toBe(true);
-    expect(activity.closest("[data-workspace-shell]")).toBeNull();
-    expect(activity.parentElement?.contains(view.getByRole("navigation", { name: "Apps" }))).toBe(
-      true,
-    );
-  } finally {
-    view.unmount();
-    client.clear();
-  }
-});
 
 test("another workspace's Focus count cannot mark this workspace's Inbox unread", async () => {
   const { client, view } = setup();

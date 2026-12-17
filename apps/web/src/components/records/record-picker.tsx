@@ -5,7 +5,7 @@ import { useQueries } from "@tanstack/react-query";
 
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { Button } from "@/components/ui/button";
 import {
   Combobox,
@@ -123,7 +123,7 @@ export function RecordPicker(
           }}
         </ComboboxList>
         <ComboboxStatus>
-          {loading && <Spinner className="size-3.5" aria-label={`Searching ${noun}`} />}
+          {loading && <Spinner aria-label={`Searching ${noun}`} />}
           {!loading && state.error && "Couldn’t search records."}
           {!loading &&
             !state.error &&

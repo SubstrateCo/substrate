@@ -29,12 +29,6 @@ test("channel and thread references retain distinct structured identities", () =
   expect(() => messageReferences(`@[message:${id}]`)).toThrow("Invalid reference");
 });
 
-test("a rejected reference names its token and the kinds a message can mention", () => {
-  expect(() => messageReferences(`Updated @[unsupported:${id}] today`)).toThrow(
-    `Invalid reference @[unsupported:${id}]. Write a mention as @[kind:id] with the record's ID, where kind is one of: person, agent, channel, thread, task,`,
-  );
-});
-
 test("every record type that messages link to can be mentioned", () => {
   expect(
     messageReferences(

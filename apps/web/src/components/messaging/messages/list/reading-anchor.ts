@@ -25,8 +25,9 @@ export function readAnchor<Row extends BoundedRow>(
   if (previous && contains(previous.node)) {
     const bounds = previous.node.getBoundingClientRect();
     const top = bounds.top - viewport.top;
-    if (top >= 0 && bounds.top < viewport.bottom && Math.abs(top - previous.top) < 0.5)
-      return { node: previous.node, top };
+    // Keep the intended offset when a scroll correction rounds to the nearest pixel.
+    if (top >= 0 && bounds.top < viewport.bottom && Math.abs(top - previous.top) <= 0.5)
+      return previous;
   }
   const rows = shownRows();
   // Rows before `low` end above the viewport, so none of them can hold the position.

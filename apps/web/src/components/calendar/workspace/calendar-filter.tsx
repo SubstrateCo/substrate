@@ -76,7 +76,7 @@ export function CalendarFilter({
               const hintId = `${checkboxId}-sync`;
               return (
                 <li key={calendar.entityId}>
-                  <Label variant="row" htmlFor={checkboxId} className="min-h-11 md:min-h-0">
+                  <Label variant="row" htmlFor={checkboxId}>
                     {/* The name stays the calendar's; its sync state is a description. */}
                     <Checkbox
                       id={checkboxId}

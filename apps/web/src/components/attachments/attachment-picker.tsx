@@ -1,3 +1,5 @@
+import { imagePreviewType } from "@substrate/contracts/files/media";
+
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
@@ -7,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { AttachmentDraft, AttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { cn } from "cn";
 import { Camera, FolderOpen, Images, Paperclip, RefreshCw, X } from "lucide-react";
@@ -27,7 +30,9 @@ export function AttachFilesButton({
   const input = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   const [open, setOpen] = useState(false);
   function selected(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -93,15 +98,17 @@ export function AttachFilesButton({
                     type="button"
                     variant="ghost"
                     size="lg"
-                    className="justify-start"
                     disabled={disabled}
                     onClick={() => {
                       source.current?.click();
                       setOpen(false);
                     }}
                   >
-                    <Icon />
-                    {label}
+                    {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                    <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                      <Icon />
+                      {label}
+                    </span>
                   </Button>
                 ))}
               </div>
@@ -164,19 +171,19 @@ function DraftItem({
   compact,
 }: DraftListProps & { item: AttachmentDraft; compact: boolean }) {
   const status = uploadStatus(item);
+  let mediaSize: "default" | "compact" | "preview" = "default";
+  if (compact) mediaSize = "compact";
+  else if (imagePreviewType(item.file.type, item.file.name)) mediaSize = "preview";
   return (
-    <Item
-      asChild
-      variant="outline"
-      size="xs"
-      className={cn("min-w-0 flex-nowrap", compact && "w-64 max-w-full shrink-0")}
-    >
-      <li>
+    <li className={cn("min-w-0", compact && "w-64 max-w-full shrink-0")}>
+      <Item variant="outline" size="xs" wrap="never" mediaSize={mediaSize}>
         <AttachmentDraftMedia file={item.file} compact={compact} />
-        <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">
-            <span className="truncate">{item.file.name}</span>
-          </ItemTitle>
+        <ItemContent>
+          <div className="flex min-w-0">
+            <ItemTitle>
+              <span className="truncate">{item.file.name}</span>
+            </ItemTitle>
+          </div>
           <ItemDescription role="status">
             {compact ? <span className="block truncate">{status}</span> : status}
           </ItemDescription>
@@ -203,7 +210,7 @@ function DraftItem({
             </IconAction>
           </ItemActions>
         </ControlTarget>
-      </li>
-    </Item>
+      </Item>
+    </li>
   );
 }

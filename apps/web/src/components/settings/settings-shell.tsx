@@ -46,7 +46,6 @@ export function SettingsShell({
     organization.data?.id === organizationId ? organization.data.role : undefined,
   );
   const pathname = useLocation({ select: (location) => location.pathname });
-  const resourcesPage = pathname === "/settings/organization/conversations";
   const item = (to: NonNullable<LinkProps["to"]>, label: string, icon: LucideIcon) => ({
     key: to,
     label,
@@ -96,13 +95,7 @@ export function SettingsShell({
           <SidebarNav label="Settings sections" groups={navigation} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent
-        variant="page"
-        width={resourcesPage ? "full" : "reading"}
-        scroll={resourcesPage ? "content" : "page"}
-      >
-        {children}
-      </PageContent>
+      <PageContent>{children}</PageContent>
     </PageLayout>
   );
 }

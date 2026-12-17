@@ -10,7 +10,7 @@ const toggleVariants = cva(
     variants: {
       variant: {
         segmented:
-          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
+          "h-7 min-w-7 rounded-md px-2.5 text-xs text-muted-foreground hover:bg-transparent has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-surface dark:data-[state=on]:bg-foreground/12 [&_svg:not([class*='size-'])]:size-3.5",
         tile: "size-10 p-0 hover:bg-row-hover data-[state=on]:bg-row-selected data-[state=on]:text-row-selected-foreground data-[state=on]:inset-ring data-[state=on]:inset-ring-primary/40",
       },
     },
@@ -19,25 +19,25 @@ const toggleVariants = cva(
 
 type ToggleGroupStyle = Required<VariantProps<typeof toggleVariants>>;
 
+type ToggleGroupProps<T = React.ComponentProps<typeof ToggleGroupPrimitive.Root>> =
+  T extends unknown ? Omit<T, "className" | "style"> : never;
+
 const ToggleGroupContext = React.createContext<Partial<ToggleGroupStyle>>({});
 
-function ToggleGroup({
-  className,
-  variant,
-  children,
-  ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> & ToggleGroupStyle) {
+function ToggleGroup({ variant, children, ...props }: ToggleGroupProps & ToggleGroupStyle) {
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
       data-variant={variant}
       data-orientation="horizontal"
+      {...props}
       className={cn(
         "group/toggle-group flex w-fit flex-row items-center rounded-lg",
-        variant === "segmented" ? "gap-0.5 bg-muted p-0.5" : "gap-2",
-        className,
+        variant === "segmented"
+          ? "gap-0.5 bg-muted p-0.5"
+          : "grid grid-cols-6 gap-2 @2xl/content:flex @2xl/content:flex-wrap",
       )}
-      {...props}
+      style={undefined}
     >
       <ToggleGroupContext.Provider value={{ variant }}>{children}</ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>
@@ -45,22 +45,18 @@ function ToggleGroup({
 }
 
 function ToggleGroupItem({
-  className,
   children,
   ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
+}: Omit<React.ComponentProps<typeof ToggleGroupPrimitive.Item>, "className" | "style">) {
   const { variant } = React.useContext(ToggleGroupContext);
 
   return (
     <ToggleGroupPrimitive.Item
+      {...props}
       data-slot="toggle-group-item"
       data-variant={variant}
-      className={cn(
-        "shrink-0 focus:z-10 focus-visible:z-10",
-        toggleVariants({ variant }),
-        className,
-      )}
-      {...props}
+      className={cn("shrink-0 focus:z-10 focus-visible:z-10", toggleVariants({ variant }))}
+      style={undefined}
     >
       {children}
     </ToggleGroupPrimitive.Item>

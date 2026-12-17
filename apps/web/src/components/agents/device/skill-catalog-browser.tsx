@@ -60,14 +60,11 @@ export function SkillCatalogBrowser({
     return (
       <div className="grid min-w-0 gap-6">
         <div className="grid gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-self-start"
-            onClick={() => onSelect(null)}
-          >
-            <ArrowLeft /> Back to search
-          </Button>
+          <div className="flex justify-self-start">
+            <Button variant="ghost" size="sm" onClick={() => onSelect(null)}>
+              <ArrowLeft /> Back to search
+            </Button>
+          </div>
           <GroupTitle
             title={selected.name ?? "Repository skills"}
             description={
@@ -92,10 +89,12 @@ export function SkillCatalogBrowser({
               return (
                 <li key={skill.name}>
                   <Item>
-                    <ItemContent className="min-w-0">
-                      <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
-                      <p className="text-sm text-muted-foreground">{skill.description}</p>
-                    </ItemContent>
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <ItemContent>
+                        <ItemTitle>{skill.name}</ItemTitle>
+                        <p className="text-sm text-muted-foreground">{skill.description}</p>
+                      </ItemContent>
+                    </div>
                     <ItemActions>
                       <PendingButton
                         size="sm"
@@ -167,26 +166,52 @@ export function SkillCatalogBrowser({
         />
       )}
       {!searchError && !searching && results.length > 0 && (
-        <SettingsList label="Skill search results">
-          {results.map((skill) => (
-            <li key={`${skill.source}/${skill.name}`}>
-              <Item>
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
-                  <ItemDescription className="wrap-anywhere">{skill.source}</ItemDescription>
-                  <p className="text-xs text-muted-foreground">
-                    {skill.installs.toLocaleString()} installs
-                  </p>
-                </ItemContent>
-                <ItemActions>
-                  <Button variant="outline" size="sm" onClick={() => onSelect(skill)}>
-                    View <ArrowRight />
-                  </Button>
-                </ItemActions>
-              </Item>
-            </li>
-          ))}
-        </SettingsList>
+        <>
+          {!available && (
+            <ContentNotice
+              variant="inline"
+              title="Open this agent on its home desktop to add skills."
+            />
+          )}
+          <SettingsList label="Skill search results">
+            {results.map((skill) => (
+              <li key={`${skill.source}/${skill.name}`}>
+                <Item>
+                  <div className="min-w-0 flex-1 wrap-anywhere">
+                    <ItemContent>
+                      <ItemTitle>{skill.name}</ItemTitle>
+                      <ItemDescription>{skill.source}</ItemDescription>
+                      <p className="text-xs text-muted-foreground">
+                        {skill.installs.toLocaleString()} installs
+                      </p>
+                    </ItemContent>
+                  </div>
+                  <ItemActions>
+                    <Button variant="outline" size="sm" onClick={() => onSelect(skill)}>
+                      View <ArrowRight />
+                    </Button>
+                    <PendingButton
+                      size="sm"
+                      aria-label={
+                        installed.includes(skill.name) ? `${skill.name} added` : `Add ${skill.name}`
+                      }
+                      pending={installing === skill.name}
+                      disabled={!!installing || installed.includes(skill.name) || !available}
+                      onClick={() => onInstall(skill.source, skill.name)}
+                    >
+                      {installed.includes(skill.name) ? <Check /> : undefined}
+                      {installed.includes(skill.name) ? "Added" : "Add skill"}
+                    </PendingButton>
+                  </ItemActions>
+                </Item>
+              </li>
+            ))}
+          </SettingsList>
+          <p className="text-xs text-muted-foreground">
+            Community skills can contain instructions and scripts. Review the source before adding.
+            Adding a skill does not grant new permissions.
+          </p>
+        </>
       )}
       <div className="grid gap-3 border-t pt-6">
         <GroupTitle

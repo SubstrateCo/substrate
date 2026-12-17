@@ -41,7 +41,7 @@ export function SubscriptionConversationPicker({
           label: conversationTextLabel(conversation),
           icon: <ConversationKindIcon kind={conversation.kind} private={conversation.private} />,
         }))}
-        trigger={{ id: fieldId, className: "w-full" }}
+        trigger={{ id: fieldId, width: "fill" }}
         placeholder={placeholder}
       />
     </Field>

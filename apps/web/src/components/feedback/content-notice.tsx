@@ -61,7 +61,7 @@ export function ContentNotice({
           centered ? "w-full flex-col items-center text-center" : "items-start",
         )}
       >
-        <EmptyMedia variant={media} className={cn(centered && "mb-0")}>
+        <EmptyMedia variant={media}>
           <Icon aria-hidden="true" />
         </EmptyMedia>
         <div className={cn("min-w-0 space-y-3", centered && "flex flex-col items-center")}>
@@ -71,15 +71,9 @@ export function ContentNotice({
                 {title}
               </Heading>
             </EmptyTitle>
-            {description && (
-              <EmptyDescription className="wrap-break-word">{description}</EmptyDescription>
-            )}
+            {description && <EmptyDescription>{description}</EmptyDescription>}
           </div>
-          {action && (
-            <EmptyContent className={centered ? "items-center" : "items-start"}>
-              {action}
-            </EmptyContent>
-          )}
+          {action && <EmptyContent>{action}</EmptyContent>}
         </div>
       </div>
     );
@@ -94,9 +88,7 @@ export function ContentNotice({
             {title}
           </Heading>
         </EmptyTitle>
-        {description && (
-          <EmptyDescription className="wrap-break-word">{description}</EmptyDescription>
-        )}
+        {description && <EmptyDescription>{description}</EmptyDescription>}
       </EmptyHeader>
       {action && <EmptyContent>{action}</EmptyContent>}
     </Empty>

@@ -45,7 +45,7 @@ await mock.module("@/components/desktop-updates/desktop-updates", () => ({
   DesktopUpdateRail: () => null,
 }));
 const openSearch = mock((_kind: "all") => {});
-await mock.module("@/components/context/search/workspace-search-request", () => ({
+await mock.module("@/components/search/workspace-search-request", () => ({
   useWorkspaceSearch: () => ({ openSearch }),
 }));
 const { MobileWorkspaceNav } = await import("./mobile-workspace-nav");
@@ -141,19 +141,6 @@ test("Apps restores the same saved view as a tab without reopening a temporary r
       view.rerender(<Navigation />);
     });
     expect(calendarDestination()).toEqual({ workspaceId: "second" });
-  } finally {
-    view.unmount();
-  }
-});
-
-test("phone workspace switching is available inside the Apps panel", () => {
-  location = { pathname: "/messages", search: { workspaceId: "first" } };
-  const view = render(<Navigation />);
-  try {
-    expect(view.queryByRole("button", { name: "Switch workspace" })).toBeNull();
-    fireEvent.click(view.getByRole("button", { name: "All apps" }));
-    const panel = within(view.getByRole("dialog"));
-    expect(panel.getByRole("button", { name: "Switch workspace" })).toBeTruthy();
   } finally {
     view.unmount();
   }

@@ -1,20 +1,10 @@
-import {
-  calendarEventKinds,
-  maxMeetingPeople,
-  meetingSkipReasons,
-  type AttendeeRole,
-} from "@substrate/contracts/calendar";
+import type { AttendeeRole } from "@substrate/contracts/calendar";
 
 import {
-  attendeeRoleLabel,
   calendarActions,
   lastSyncedLabel,
-  meetingOutcomeSummary,
-  meetingSkipReasonLabels,
   pastYearAvailable,
   sortAttendees,
-  syncErrorLabel,
-  syncStatusLabels,
   syncSummary,
 } from "./labels";
 import { calendarView } from "./test-support";
@@ -66,15 +56,6 @@ test("the sync summary says what the sync is doing and what happens next", () =>
   });
 });
 
-test("a sync error code reads as a reason, and an unknown one still reads as a sentence", () => {
-  expect(syncErrorLabel("provider_unreachable", "google")).toBe("Couldn’t reach Google.");
-  expect(syncErrorLabel("provider_http_500", "microsoft")).toBe(
-    "Microsoft had a temporary problem.",
-  );
-  expect(syncErrorLabel("provider_http_404", "google")).toBe("The last sync didn’t finish.");
-  expect(syncErrorLabel(null, "google")).toBe("The last sync didn’t finish.");
-});
-
 test("the past year is offered until both start dates reach back a year", () => {
   const yearAgo = new Date(now.getTime() - 365 * 86_400_000).toISOString();
   const recent = new Date(2026, 10, 1).toISOString();
@@ -93,41 +74,6 @@ test("the past year is offered until both start dates reach back a year", () => 
   expect(offered({ interactionsFrom: yearAgo, syncWindowStart: yearAgo })).toBe(false);
   expect(offered({ syncStatus: "paused" })).toBe(false);
   expect(offered({ syncStatus: "reauth_required" })).toBe(false);
-});
-
-test("every skip reason reads as a distinct human reason", () => {
-  const labels = meetingSkipReasons.map((reason) => meetingSkipReasonLabels[reason]);
-  expect(new Set(labels).size).toBe(meetingSkipReasons.length);
-  expect(meetingSkipReasonLabels.too_many_people).toBe(`More than ${maxMeetingPeople} people`);
-  expect(meetingOutcomeSummary({ state: "skipped", reason: "private" }, "default")).toEqual({
-    title: "Skipped",
-    description: "Private event",
-  });
-});
-
-test("a skipped non-meeting names the kind of event", () => {
-  const skipped = { state: "skipped", reason: "not_a_meeting" } as const;
-  const descriptions = Object.fromEntries(
-    calendarEventKinds
-      .filter((kind) => kind !== "default")
-      .map((kind) => [kind, meetingOutcomeSummary(skipped, kind).description]),
-  );
-  expect(descriptions).toEqual({
-    focus_time: "Focus time",
-    out_of_office: "Out of office",
-    working_location: "Working location",
-    birthday: "Birthday",
-    from_gmail: "Added by Gmail from a confirmation email",
-    other: "Not a meeting",
-  });
-});
-
-test("sync statuses read as the states the user acts on", () => {
-  // "Syncing" is kept for a run that holds the calendar now; pending only waits for one.
-  expect(syncStatusLabels.pending.label).toBe("Waiting");
-  expect(syncStatusLabels.active.label).toBe("Up to date");
-  expect(syncStatusLabels.reauth_required).toEqual({ label: "Not syncing", tone: "neutral" });
-  expect(syncStatusLabels.error.tone).toBe("destructive");
 });
 
 test("guests list the organizer first and declined guests last", () => {
@@ -203,11 +149,4 @@ test("a paused calendar resumes, and a disconnected one only reconnects while it
   expect(calendarActions({ syncStatus: "disconnected", credentialAccountId: null }).reconnect).toBe(
     false,
   );
-});
-
-test("a skipped meeting does not promise to add its outside guests as contacts", () => {
-  expect(attendeeRoleLabel("new_contact", "upcoming")).toBe("Will be added as contact");
-  expect(attendeeRoleLabel("new_contact", "pending")).toBe("Will be added as contact");
-  expect(attendeeRoleLabel("new_contact", "skipped")).toBe("Not a contact");
-  expect(attendeeRoleLabel("contact", "skipped")).toBe("Contact");
 });

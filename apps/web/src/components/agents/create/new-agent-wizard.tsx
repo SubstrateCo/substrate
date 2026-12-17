@@ -123,93 +123,92 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
   }
   const fields = (
     <>
-      <FieldSet
-        disabled={pending}
-        className="min-w-0 max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1"
-      >
-        {(step === 0 || !canAssign) && (
-          <DesktopPicker
-            devices={devices}
-            value={target?.id}
-            onChange={(id) => {
-              setDeviceId(id);
-              setModel(undefined);
-              setStep(0);
-            }}
-          />
-        )}
-        {step === 0 && (
-          <>
-            <RuntimeChoice value={harness} readiness={readiness} onValueChange={chooseHarness} />
-            {harness &&
-              (desktop ? (
-                <HarnessSetup key={harness} harness={harness} />
-              ) : (
-                <SettingsNote icon={<Laptop />}>
-                  Make sure {label} is installed and signed in on{" "}
-                  {target?.name ?? "your home desktop"}. This device can’t check its setup.
-                </SettingsNote>
-              ))}
-          </>
-        )}
-        {step === 1 && harness && (
-          <div className="grid min-w-0 gap-2">
-            <ModelList
-              local={desktop}
-              inline
-              label={`${label} models`}
-              harness={harness}
-              model={model}
-              onSelect={setModel}
+      <div className="contents max-md:group-has-[textarea:focus]/dialog-prompt:grid max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1 max-md:group-has-[textarea:focus]/dialog-prompt:grid-rows-1">
+        <FieldSet disabled={pending}>
+          {(step === 0 || !canAssign) && (
+            <DesktopPicker
+              devices={devices}
+              value={target?.id}
+              onChange={(id) => {
+                setDeviceId(id);
+                setModel(undefined);
+                setStep(0);
+              }}
             />
-            <FieldDescription>
-              Leave the default if you’re not sure. Its memory model and other options are in its
-              settings.
-            </FieldDescription>
-          </div>
-        )}
-        {step === 2 && harness && (
-          <>
-            <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-md:group-has-[textarea:focus]/agent-creator:hidden">
-              <HarnessIcon harness={harness} compact />
-              <span className="truncate">
-                {label} · {modelName} · {target?.name ?? "No desktop assigned"}
-              </span>
-            </p>
-            <form.Field name="name">
-              {(field) => (
-                <div className="max-md:group-has-[textarea:focus]/agent-creator:hidden">
-                  <FormTextField
-                    field={field}
-                    id={`${formId}-name`}
-                    label="Agent name"
-                    required
-                    autoFocus
-                    maxLength={200}
-                    placeholder="For example: Release helper"
-                  />
-                </div>
-              )}
-            </form.Field>
-            <form.Subscribe selector={(state) => state.values.name}>
-              {(name) => (
-                <form.Field name="instructions">
-                  {(field) => (
-                    <InstructionsField
+          )}
+          {step === 0 && (
+            <>
+              <RuntimeChoice value={harness} readiness={readiness} onValueChange={chooseHarness} />
+              {harness &&
+                (desktop ? (
+                  <HarnessSetup key={harness} harness={harness} />
+                ) : (
+                  <SettingsNote icon={<Laptop />}>
+                    Make sure {label} is installed and signed in on{" "}
+                    {target?.name ?? "your home desktop"}. This device can’t check its setup.
+                  </SettingsNote>
+                ))}
+            </>
+          )}
+          {step === 1 && harness && (
+            <div className="grid min-w-0 gap-2">
+              <ModelList
+                local={desktop}
+                inline
+                label={`${label} models`}
+                harness={harness}
+                model={model}
+                onSelect={setModel}
+              />
+              <FieldDescription>
+                Leave the default if you’re not sure. Its memory model and other options are in its
+                settings.
+              </FieldDescription>
+            </div>
+          )}
+          {step === 2 && harness && (
+            <>
+              <p className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
+                <HarnessIcon harness={harness} compact />
+                <span className="truncate">
+                  {label} · {modelName} · {target?.name ?? "No desktop assigned"}
+                </span>
+              </p>
+              <form.Field name="name">
+                {(field) => (
+                  <div className="max-md:group-has-[textarea:focus]/dialog-prompt:hidden">
+                    <FormTextField
                       field={field}
-                      label="What should it help with? (optional)"
-                      harness={harness}
-                      name={name}
-                      rules
-                      compact
+                      id={`${formId}-name`}
+                      label="Agent name"
+                      required
+                      autoFocus
+                      maxLength={200}
+                      placeholder="For example: Release helper"
                     />
-                  )}
-                </form.Field>
-              )}
-            </form.Subscribe>
-          </>
-        )}
-      </FieldSet>
+                  </div>
+                )}
+              </form.Field>
+              <form.Subscribe selector={(state) => state.values.name}>
+                {(name) => (
+                  <form.Field name="instructions">
+                    {(field) => (
+                      <InstructionsField
+                        field={field}
+                        label="What should it help with? (optional)"
+                        harness={harness}
+                        name={name}
+                        rules
+                        compact
+                      />
+                    )}
+                  </form.Field>
+                )}
+              </form.Subscribe>
+            </>
+          )}
+        </FieldSet>
+      </div>
       <FormMessage
         error={save.error}
         errorDescription="We couldn’t create this agent. Try again."

@@ -120,23 +120,24 @@ export function AgentRunSettings({
                   stay there. Check the runtime and account on {target.name}.
                 </p>
               )}
-              <PendingButton
-                size="selection"
-                className="w-fit"
-                variant="outline"
-                pending={home.isPending}
-                disabled={saving}
-                onClick={() =>
-                  home.mutate(target.id, {
-                    onSuccess: () => {
-                      setSelected(undefined);
-                      toast.success(`${agent.name} assigned to ${target.name}.`);
-                    },
-                  })
-                }
-              >
-                {homeDevice ? "Move agent" : "Assign desktop"}
-              </PendingButton>
+              <div className="flex w-fit shrink-0">
+                <PendingButton
+                  size="selection"
+                  variant="outline"
+                  pending={home.isPending}
+                  disabled={saving}
+                  onClick={() =>
+                    home.mutate(target.id, {
+                      onSuccess: () => {
+                        setSelected(undefined);
+                        toast.success(`${agent.name} assigned to ${target.name}.`);
+                      },
+                    })
+                  }
+                >
+                  {homeDevice ? "Move agent" : "Assign desktop"}
+                </PendingButton>
+              </div>
             </>
           )}
         </div>

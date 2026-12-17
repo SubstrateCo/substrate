@@ -1,4 +1,4 @@
-import { addAgent, createAgent } from "../../test-support/agents/agent-work";
+import { createAgent } from "../../test-support/agents/agent-work";
 import { conversation, post, test, visit } from "../../test-support/fixtures";
 import { expect } from "@playwright/test";
 import { z } from "zod";
@@ -10,7 +10,6 @@ test("pausing a watch clears its queued indicator for another member without exp
   const owner = actors.sender;
   const agent = await createAgent(owner);
   const channel = await conversation(owner, [actors.member.email]);
-  await addAgent(owner, channel.id, agent.id);
   const saved = await owner.request.post("/api/v1/agent-work/subscriptions", {
     data: {
       organizationId: owner.organizationId,

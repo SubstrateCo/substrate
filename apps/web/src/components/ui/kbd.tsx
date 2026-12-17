@@ -1,24 +1,21 @@
-import { cn } from "cn";
-
-function Kbd({ className, ...props }: React.ComponentProps<"kbd">) {
+function Kbd(props: Omit<React.ComponentProps<"kbd">, "className" | "style">) {
   return (
     <kbd
       data-slot="kbd"
-      className={cn(
-        "pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-muted px-1 font-sans text-xs font-medium text-muted-foreground ring-1 ring-border ring-inset select-none in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background in-data-[slot=tooltip-content]:ring-0 dark:in-data-[slot=tooltip-content]:bg-background/10 [&_svg:not([class*='size-'])]:size-3",
-        className,
-      )}
       {...props}
+      className="pointer-events-none inline-flex h-5 w-fit min-w-5 items-center justify-center gap-1 rounded-sm bg-muted px-1 font-sans text-xs font-medium text-muted-foreground ring-1 ring-border ring-inset select-none in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background in-data-[slot=tooltip-content]:ring-0 dark:in-data-[slot=tooltip-content]:bg-background/10 [&_svg:not([class*='size-'])]:size-3"
+      style={undefined}
     />
   );
 }
 
-function KbdGroup({ className, ...props }: React.ComponentProps<"div">) {
+function KbdGroup(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <kbd
-      data-slot="kbd-group"
-      className={cn("inline-flex items-center gap-1", className)}
       {...props}
+      data-slot="kbd-group"
+      className="inline-flex items-center gap-1"
+      style={undefined}
     />
   );
 }

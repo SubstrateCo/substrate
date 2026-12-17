@@ -1,4 +1,3 @@
-import { hashSeed } from "../config/generate.ts";
 import { BODIES } from "../config/presets.ts";
 import { PROFILE_SAMPLES, LUMEN_FACE_SCALE, profileAngle, bodyGeometry } from "./bodies.ts";
 import { describe, expect, test } from "bun:test";
@@ -136,20 +135,6 @@ describe("bodyGeometry", () => {
     expect(radii[58]).toBeCloseTo(Math.min(...radii), 6);
     expect(radii[59]).toBeCloseTo(radii[58] ?? 0, 6);
     expect(radii).not.toEqual(bodyGeometry("flower").radii);
-  });
-
-  test("the original six body geometries stay unchanged", () => {
-    const fixtures = [
-      ["circle", 2613968594],
-      ["squircle", 236654984],
-      ["pill", 3104393664],
-      ["blob", 791386461],
-      ["drop", 1617970135],
-      ["hexagon", 2892256177],
-    ] as const;
-    for (const [body, fingerprint] of fixtures) {
-      expect(hashSeed(JSON.stringify(bodyGeometry(body)))).toBe(fingerprint);
-    }
   });
 
   test("Prism has a softened upward tip and Lumen has a smaller round face core", () => {

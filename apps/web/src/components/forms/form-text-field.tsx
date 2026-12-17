@@ -18,7 +18,8 @@ type TextFieldApi = {
 type ControlProps = Omit<
   ComponentProps<typeof Input> & ComponentProps<typeof Textarea>,
   "id" | "value" | "onChange" | "onBlur" | "aria-invalid" | "aria-describedby"
->;
+> &
+  ({ multiline: true } | { multiline?: false });
 
 export function FormTextField({
   field,
@@ -27,7 +28,7 @@ export function FormTextField({
   hideLabel = false,
   description,
   multiline = false,
-  fieldClassName,
+  fieldLayout,
   ...props
 }: ControlProps & {
   field: TextFieldApi;
@@ -36,8 +37,7 @@ export function FormTextField({
   /** Keeps the label for assistive tech only, when a row title beside the control shows it. */
   hideLabel?: boolean;
   description?: ReactNode;
-  multiline?: boolean;
-  fieldClassName?: string;
+  fieldLayout?: ComponentProps<typeof Field>["layout"];
 }) {
   const invalid = !field.state.meta.isValid;
   const hint = invalid ? undefined : description;
@@ -54,10 +54,14 @@ export function FormTextField({
   };
   const onChange = (value: string) => changeField(field, value);
   return (
-    <Field data-invalid={invalid} className={fieldClassName}>
-      <FieldLabel htmlFor={id} className={hideLabel ? "sr-only" : undefined}>
-        {label}
-      </FieldLabel>
+    <Field data-invalid={invalid} layout={fieldLayout}>
+      {hideLabel ? (
+        <div className="sr-only">
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        </div>
+      ) : (
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      )}
       {multiline ? (
         <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
       ) : (

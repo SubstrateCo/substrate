@@ -19,12 +19,14 @@ import { listPhase, type ResourceState } from "@/lib/resource-state";
 export function AssistantSidebarGroup({
   organizationId,
   catalog,
+  assistants,
   selectedId,
   desktop,
   onRetry,
 }: {
   organizationId: string;
-  catalog: ResourceState<{ assistants: ExternalAssistantConfiguration[] }>;
+  catalog: ResourceState<unknown>;
+  assistants: ExternalAssistantConfiguration[];
   selectedId: string | undefined;
   desktop: boolean;
   onRetry: () => void;
@@ -38,7 +40,7 @@ export function AssistantSidebarGroup({
       <PageSidebarGroupTitle>External assistants</PageSidebarGroupTitle>
       <ListBody
         phase={listPhase({
-          items: catalog.data?.assistants,
+          items: assistants,
           loading: catalog.status === "loading",
           error: catalog.error,
         })}
@@ -70,7 +72,6 @@ export function AssistantSidebarGroup({
               variant="sidebar"
               size={desktop ? "default" : "selection"}
               aria-current={assistant.id === selectedId ? "page" : undefined}
-              className="w-full justify-start"
             >
               <Link {...assistantLink(organizationId, assistant.id)}>
                 <ActorAvatar actor={assistantActor(assistant)} />

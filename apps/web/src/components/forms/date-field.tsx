@@ -31,33 +31,35 @@ export function DateField({
   if (invalid) describedBy = `${id}-error`;
   else if (hint) describedBy = `${id}-description`;
   return (
-    <Field className="min-w-0" data-invalid={invalid}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <RecordDatePicker
-        value={value || null}
-        onChange={(next) => {
-          onChange(next ?? "");
-          onBlur?.();
-        }}
-      >
-        <Button
-          id={id}
-          type="button"
-          variant="field"
-          onBlur={onBlur}
-          aria-invalid={invalid}
-          aria-describedby={describedBy}
+    <div className="min-w-0">
+      <Field data-invalid={invalid}>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <RecordDatePicker
+          value={value || null}
+          onChange={(next) => {
+            onChange(next ?? "");
+            onBlur?.();
+          }}
         >
-          <span>{value ? formatShortDate(parseDateOnly(value) ?? value) : "Choose a date"}</span>
-          <ChevronDown
-            aria-hidden="true"
-            data-icon="inline-end"
-            className="text-muted-foreground"
-          />
-        </Button>
-      </RecordDatePicker>
-      {invalid && <FieldError id={`${id}-error`} errors={errors} />}
-      {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
-    </Field>
+          <Button
+            id={id}
+            type="button"
+            variant="field"
+            onBlur={onBlur}
+            aria-invalid={invalid}
+            aria-describedby={describedBy}
+          >
+            <span>{value ? formatShortDate(parseDateOnly(value) ?? value) : "Choose a date"}</span>
+            <ChevronDown
+              aria-hidden="true"
+              data-icon="inline-end"
+              className="text-muted-foreground"
+            />
+          </Button>
+        </RecordDatePicker>
+        {invalid && <FieldError id={`${id}-error`} errors={errors} />}
+        {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
+      </Field>
+    </div>
   );
 }

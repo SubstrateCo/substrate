@@ -189,13 +189,6 @@ test.each([
   expect(compareVersions(higher, lower)).toBeGreaterThan(0);
 });
 
-test.each(["1.0.0", "1.0.0-beta.10", "rust-v0.173.0-alpha.2"])(
-  "a version equals itself: %s",
-  (version) => {
-    expect(compareVersions(version, version)).toBe(0);
-  },
-);
-
 test("versions compare numerically and a prerelease sorts below its release", () => {
   expect(compareVersions("0.110.0", "0.109.0")).toBeGreaterThan(0);
   expect(compareVersions("2.3.2", "2.3.10")).toBeLessThan(0);

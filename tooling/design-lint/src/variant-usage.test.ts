@@ -140,6 +140,59 @@ void test("factory calls count known values and retain uncertainty for other arg
   assert.deepEqual(scan(dynamic), { variant, consumers: [], unknown: [dynamic.path] });
 });
 
+void test("context-mediated internal factory calls are unknown, not proven unused", () => {
+  const source = {
+    path: "apps/web/src/components/ui/tabs.tsx",
+    text: `import * as React from "react";
+      import { cva } from "class-variance-authority";
+      const Presentation = React.createContext({ variant: "default", listLayout: "default" });
+      const tabsListVariants = cva("", {
+        variants: {
+          variant: { default: "", line: "" },
+          layout: { default: "", fill: "", scroll: "" },
+          size: { default: "", compact: "" }
+        },
+        defaultVariants: { variant: "default", layout: "default", size: "default" }
+      });
+      export function Tabs({ variant, listLayout, children }: any) {
+        return <Presentation.Provider value={{ variant, listLayout }}>{children}</Presentation.Provider>;
+      }
+      export function TabsList(props: object) {
+        const { variant, listLayout } = React.useContext(Presentation);
+        return <div {...props} className={tabsListVariants({ variant, layout: listLayout })}/>;
+      }`,
+  };
+  const file = consumer(`import { Tabs, TabsList } from "@/components/ui/tabs";
+    const view = <Tabs variant="line" listLayout="fill"><TabsList/></Tabs>;`);
+  assert.deepEqual(
+    variantUsage(declaredVariants([source]), [source, file]),
+    [
+      { group: "variant", value: "line", unknown: [source.path] },
+      { group: "layout", value: "fill", unknown: [source.path] },
+      { group: "layout", value: "scroll", unknown: [source.path] },
+      { group: "size", value: "compact", unknown: [] },
+    ].map(({ group, value, unknown }) => ({
+      variant: { file: source.path, factory: "tabsListVariants", group, value },
+      consumers: [],
+      unknown,
+    })),
+  );
+});
+
+void test("typed prop forwarding still permits proving an unused variant", () => {
+  const source = {
+    ...definition,
+    text: `import { cva, type VariantProps } from "class-variance-authority";
+      const buttonVariants = cva("", { variants: { size: { compact: "" } } });
+      export function Button({ size }: VariantProps<typeof buttonVariants>) {
+        return <button className={buttonVariants({ size })}/>;
+      }`,
+  };
+  assert.deepEqual(variantUsage([variant], [source, view(`<Button/>`)]), [
+    { variant, consumers: [], unknown: [] },
+  ]);
+});
+
 void test("indirect imports and exports stay unknown, not proven unused", () => {
   for (const extra of [
     `const props = { as: Button };`,

@@ -222,10 +222,21 @@ for (const theme of reviewThemes("light")) {
       ).toBeVisible();
       await captureMeetingScreen(meeting, theme, "outgoing-call-synthetic-media");
       await captureMeetingScreen(guest.page, theme, "incoming-call");
+      const declinedPreview = guest.page
+        .context()
+        .pages()
+        .find((page) => new URL(page.url()).pathname === "/meeting");
+      expect(declinedPreview).toBeDefined();
       await incoming.getByRole("button", { name: "Decline", exact: true }).click();
       await expect(incoming).toHaveCount(0);
       await expect(absentMember.getByText("Declined", { exact: true })).toBeVisible();
       await expect(callAgain).toBeEnabled();
+      await expect.poll(() => declinedPreview!.isClosed()).toBe(true);
+      await expect(
+        guest.page
+          .getByRole("group", { name: "Conversation call", exact: true })
+          .getByRole("button", { name: "Join call", exact: true }),
+      ).toBeVisible();
       await captureMeetingScreen(meeting, theme, "declined-call-again-synthetic-media");
       if (chatOpen) await room.getByRole("button", { name: "Meeting chat", exact: true }).click();
       else await people.getByRole("button", { name: "Close participants", exact: true }).click();

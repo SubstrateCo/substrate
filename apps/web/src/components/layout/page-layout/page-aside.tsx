@@ -40,7 +40,7 @@ export function PageAside({
   }
   return (
     <>
-      <ResizableHandle aria-label={`Resize ${label.toLowerCase()}`} className="max-lg:hidden" />
+      <ResizableHandle aria-label={`Resize ${label.toLowerCase()}`} visibleFrom="lg" />
       <ResizablePanel
         id={panelId(layout.id, "aside")}
         elementRef={(element) => layout.registerPane("aside", element)}
@@ -48,13 +48,12 @@ export function PageAside({
         minSize={width.min}
         maxSize={width.max}
         groupResizeBehavior="preserve-pixel-size"
-        className="flex min-h-0 min-w-0 flex-col"
       >
         <aside
           data-slot="page-aside"
           aria-label={label}
           className={cn(
-            "absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-surface shadow-raised lg:static lg:flex-1 lg:shadow-none",
+            "absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-surface shadow-raised lg:static lg:h-full lg:flex-1 lg:shadow-none",
             animate &&
               "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2",
             className,

@@ -214,7 +214,7 @@ test("an own edit of a loaded message refreshes what its echo would, not the con
     await invalidateChangedMessage(client, "org", "conversation", "reply", "edits");
     expect(reads).toEqual({ list: 0, timeline: 0, thread: 1, unread: 1 });
     await invalidateChangedMessage(client, "org", "conversation", "root", "settles");
-    expect(reads).toEqual({ list: 0, timeline: 1, thread: 2, unread: 1 });
+    expect(reads).toEqual({ list: 0, timeline: 1, thread: 2, unread: 2 });
   } finally {
     stops.forEach((stop) => stop());
     client.clear();

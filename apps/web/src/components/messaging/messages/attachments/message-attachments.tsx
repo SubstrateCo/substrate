@@ -24,7 +24,8 @@ import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import { ArrowUpRight, ChevronLeft, ChevronRight, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
@@ -156,44 +157,51 @@ function ImageThumbnail({
     );
   return (
     <div className="w-full overflow-hidden rounded-md border bg-muted">
-      <ActionContextMenu
-        actions={[
-          imageFileActions({
-            href,
-            filename: attachment.filename,
-            contentType: attachment.contentType,
-            onOpen,
-          }),
-        ]}
+      <div
+        className={cn(
+          "grid h-48 w-full cursor-zoom-in grid-cols-1 grid-rows-1",
+          mosaic &&
+            "max-md:pointer-coarse:aspect-4/3 max-md:pointer-coarse:h-auto max-md:pointer-coarse:max-h-48",
+        )}
       >
-        <Pressable
-          onClick={onOpen}
-          aria-label={`Preview ${attachment.filename}`}
-          className={cn(
-            "relative flex h-48 w-full cursor-zoom-in items-center justify-center",
-            mosaic &&
-              "max-md:pointer-coarse:aspect-4/3 max-md:pointer-coarse:h-auto max-md:pointer-coarse:max-h-48",
-          )}
+        <ActionContextMenu
+          actions={[
+            imageFileActions({
+              href,
+              filename: attachment.filename,
+              contentType: attachment.contentType,
+              onOpen,
+            }),
+          ]}
         >
-          {status === "loading" && <Skeleton className="absolute inset-0" />}
-          <Image
-            src={src}
-            alt={attachment.filename}
-            className="block h-auto max-h-full w-auto max-w-full object-contain"
-            onLoad={(event) => {
-              setStatus("ready");
-              onSize({
-                width: event.currentTarget.naturalWidth,
-                height: event.currentTarget.naturalHeight,
-              });
-            }}
-            onError={() => {
-              setStatus("failed");
-              onSize(null);
-            }}
-          />
-        </Pressable>
-      </ActionContextMenu>
+          <Pressable onClick={onOpen} aria-label={`Preview ${attachment.filename}`}>
+            <span className="relative flex size-full min-h-0 items-center justify-center">
+              {status === "loading" && (
+                <div className="absolute inset-0">
+                  <Skeleton />
+                </div>
+              )}
+              <Image
+                src={src}
+                alt={attachment.filename}
+                layout="bounded"
+                fit="contain"
+                onLoad={(event) => {
+                  setStatus("ready");
+                  onSize({
+                    width: event.currentTarget.naturalWidth,
+                    height: event.currentTarget.naturalHeight,
+                  });
+                }}
+                onError={() => {
+                  setStatus("failed");
+                  onSize(null);
+                }}
+              />
+            </span>
+          </Pressable>
+        </ActionContextMenu>
+      </div>
     </div>
   );
 }
@@ -232,7 +240,9 @@ function ImageViewer({
   const [stored, setStored] = useState(() => initialView(attachment.id));
   const view = stored.id === attachment.id ? stored : initialView(attachment.id);
   const { idle, status, rotation, zoom, natural } = view;
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   const swipe = useImageSwipe({ zoom, count, onPrevious, onNext, onClose });
   const updateView = (patch: (current: ImageView) => Partial<ImageView>) =>
     setStored((previous) => {
@@ -325,7 +335,7 @@ function ImageViewer({
             data-slot="image-viewer-backdrop"
             className="pointer-events-none absolute inset-0 scale-125 opacity-60 blur-3xl"
           >
-            <Image src={src} alt="" className="size-full object-cover" />
+            <Image src={src} alt="" layout="fill" fit="cover" />
           </div>
         )}
         <div
@@ -379,34 +389,39 @@ function ImageViewer({
             ) : (
               <>
                 {status === "loading" && <Spinner aria-label="Loading image" />}
-                <ActionContextMenu actions={[actions]}>
-                  <Image
-                    src={src}
-                    alt={attachment.filename}
-                    loading="eager"
-                    draggable={false}
-                    className={cn(
-                      "col-start-1 row-start-1 h-(--image-height) w-(--image-width) max-w-none rotate-(--image-rotation) object-contain",
-                      status !== "ready" && "invisible",
-                    )}
-                    style={imageStyle}
-                    onLoad={(event) => {
-                      const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
-                      updateView(() => ({ natural: { width, height }, status: "ready" }));
-                    }}
-                    onError={() => updateView(() => ({ status: "failed" }))}
-                    onPointerMove={(event) => {
-                      event.stopPropagation();
-                      viewingImage();
-                    }}
-                    onPointerEnter={viewingImage}
-                    onPointerLeave={showControls}
-                    onPointerDown={() => {
-                      dialog.current?.focus();
-                      viewingImage();
-                    }}
-                  />
-                </ActionContextMenu>
+                <div
+                  className={cn(
+                    "col-start-1 row-start-1 h-(--image-height) w-(--image-width) max-w-none rotate-(--image-rotation)",
+                    status !== "ready" && "invisible",
+                  )}
+                  style={imageStyle}
+                >
+                  <ActionContextMenu actions={[actions]}>
+                    <Image
+                      src={src}
+                      alt={attachment.filename}
+                      loading="eager"
+                      draggable={false}
+                      layout="fill"
+                      fit="contain"
+                      onLoad={(event) => {
+                        const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+                        updateView(() => ({ natural: { width, height }, status: "ready" }));
+                      }}
+                      onError={() => updateView(() => ({ status: "failed" }))}
+                      onPointerMove={(event) => {
+                        event.stopPropagation();
+                        viewingImage();
+                      }}
+                      onPointerEnter={viewingImage}
+                      onPointerLeave={showControls}
+                      onPointerDown={() => {
+                        dialog.current?.focus();
+                        viewingImage();
+                      }}
+                    />
+                  </ActionContextMenu>
+                </div>
               </>
             )}
           </div>

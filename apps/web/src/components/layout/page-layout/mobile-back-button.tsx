@@ -9,14 +9,10 @@ export function MobileBackButton({ label }: { label: string }) {
   const onBack = useContext(PageLayoutContext)?.onMobileBack;
   if (!onBack) return null;
   return (
-    <Button
-      variant="ghost"
-      size="selection"
-      className="-ml-2 min-w-11 md:hidden"
-      aria-label={label}
-      onClick={onBack}
-    >
-      <ArrowLeft aria-hidden="true" className="size-5" />
-    </Button>
+    <span className="-ml-2 inline-grid min-w-11 shrink-0 grid-cols-1 md:hidden">
+      <Button variant="ghost" size="selection" aria-label={label} onClick={onBack}>
+        <ArrowLeft aria-hidden="true" className="size-5" />
+      </Button>
+    </span>
   );
 }

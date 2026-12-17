@@ -9,6 +9,7 @@ import { ConnectAssistantFlow } from "@/components/external-assistants/connect/c
 import type { ConnectAssistantFlowParts } from "@/components/external-assistants/connect/use-connect-assistant-flow";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { PageHeader } from "@/components/layout/page-header";
+import { PageBody } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import { ArrowLeft, Bot } from "lucide-react";
@@ -163,5 +164,5 @@ export function FirstAgentOnboarding({
         onBack={back}
       />
     );
-  return <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-6">{step}</div>;
+  return <PageBody width="reading">{step}</PageBody>;
 }

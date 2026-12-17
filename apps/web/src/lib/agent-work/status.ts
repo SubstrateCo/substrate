@@ -12,8 +12,8 @@ import { formatDuration, ordinal } from "./time";
 export type WorkTone = "idle" | "working" | "attention" | "done" | "failed" | "muted";
 export type WorkStatus = { tone: WorkTone; label: string };
 
-export const silentLabel = "Checked · nothing to report";
-export const steeredLabel = "Added to current work";
+const silentLabel = "Checked · nothing to report";
+const steeredLabel = "Added to current work";
 const noDesktopLabel = "No desktop runs this agent";
 
 export const transcriptNotice = (deviceName?: string) =>
@@ -116,10 +116,11 @@ const attentionReasons = {
   uncertain_input: (agentName) => uncertainItemLabel(agentName),
   resume_failed: (agentName) => `${agentName} couldn’t pick up its previous session.`,
   interrupted_again: () => "The work was interrupted again.",
+  memory_capacity: (agentName) => `${agentName}’s memory review paused because memory is full.`,
   failed: () => "The work failed.",
   refused: (agentName) => `The model provider refused this request, so ${agentName} stopped.`,
 } satisfies Record<TurnAttentionReason, (agentName: string) => string>;
-export const attentionFallback = "The work stopped and needs you to decide what happens next.";
+const attentionFallback = "The work stopped and needs you to decide what happens next.";
 
 export function attentionReasonText(reason: TurnAttentionReason | null, agentName: string) {
   return reason ? attentionReasons[reason](agentName) : attentionFallback;

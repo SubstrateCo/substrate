@@ -8,13 +8,13 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { AppTable, createAppColumnHelper } from "@/components/table";
-import { Input } from "@/components/ui/input";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { actorIdentity } from "@/lib/actors/identity";
 import { conversationLabel } from "@/lib/messaging/conversations";
@@ -69,21 +69,21 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         View owners and members, or delete channels and group messages. Only resource owners can
         change membership.
       </p>
-      <PageToolbar>
-        <Input
-          type="search"
-          aria-label="Search conversations"
-          placeholder="Search conversations or owners…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="w-full sm:w-72"
-        />
-        {rows && (
-          <span className="ml-auto text-sm text-muted-foreground">
-            {rows.length} {rows.length === 1 ? "conversation" : "conversations"}
-          </span>
-        )}
-      </PageToolbar>
+      <CollectionToolbar
+        search={{
+          label: "Search conversations",
+          placeholder: "Search conversations or owners…",
+          value: search,
+          onChange: setSearch,
+        }}
+        actions={
+          rows && (
+            <span className="text-sm text-muted-foreground">
+              {rows.length} {rows.length === 1 ? "conversation" : "conversations"}
+            </span>
+          )
+        }
+      />
       <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
         {resource.status === "unavailable" && (
           <ErrorState
@@ -193,15 +193,16 @@ function MemberSummary({
   const label = `${row.memberCount} ${row.memberCount === 1 ? "member" : "members"}`;
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Pressable
-          className="flex items-center gap-2 rounded-md text-sm text-muted-foreground"
-          aria-label={`View ${label}`}
-        >
-          <Users className="size-4 shrink-0" aria-hidden />
-          <span className="whitespace-nowrap tabular-nums">{label}</span>
-        </Pressable>
-      </PopoverTrigger>
+      <span className="grid w-fit max-w-full min-w-0 grid-cols-1">
+        <PopoverTrigger asChild>
+          <Pressable focusShape="control" aria-label={`View ${label}`}>
+            <span className="flex items-center gap-2 rounded-md text-sm text-muted-foreground">
+              <Users className="size-4 shrink-0" aria-hidden />
+              <span className="whitespace-nowrap tabular-nums">{label}</span>
+            </span>
+          </Pressable>
+        </PopoverTrigger>
+      </span>
       <PopoverContent align="start" collisionPadding={8}>
         <p className="px-2 text-sm font-medium">Members</p>
         {members.error ? (

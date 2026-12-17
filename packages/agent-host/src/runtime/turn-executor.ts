@@ -9,6 +9,8 @@ import {
 } from "@substrate/contracts/agent-tools";
 import {
   agentActivityMaxLength,
+  memorySpace,
+  memoryLimits,
   type EnvelopeResumeNote,
   type MemoryEntry,
   type TurnAttentionReason,
@@ -433,6 +435,15 @@ export function createTurnExecutor(
       const rendered = envelopeItem(item, { sessionKind: session.kind, messages });
       return rendered ? [rendered] : [];
     });
+    const reviewMessages = new Set(
+      remaining.flatMap(({ sourceRef }) =>
+        sourceRef.source === "subscription_review" ? (sourceRef.review?.messageIds ?? []) : [],
+      ),
+    );
+    for (const id of reviewMessages) {
+      const message = messages.get(id);
+      if (message) items.unshift(threadContextItem(message));
+    }
     const reflection =
       session.kind === "memory" ? yield* prepareReflection(context, hostTurn) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
@@ -770,13 +781,14 @@ export function createTurnExecutor(
             entries: loaded.reflection.entries,
             sources: loaded.reflection.sources,
             private: loaded.reflection.private,
-            committed: false,
+            committed: loaded.reflection.committed,
           }
         : null,
       events: deps.work.serial(),
       ended: Deferred.makeUnsafe<void>(),
     };
     live.set(turn.id, state);
+    if (state.reflection?.committed) return yield* finish(state, { status: "completed" });
     if (!context.transportAvailable()) return;
     const submitted = yield* Effect.result(
       runtimeCall(() =>
@@ -797,6 +809,7 @@ export function createTurnExecutor(
             turnId: turn.id,
             attempt: turn.attempt,
             localTools: availableLocalTools(state),
+            managedTools: state.session.kind !== "memory" && !state.handoff,
           },
         }),
       ),
@@ -875,6 +888,8 @@ export function createTurnExecutor(
     options: { resume?: string },
   ) {
     const status = finishedStatus(state, result);
+    const capacity =
+      status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
     const pending = reports.get(state.turnId);
     pending?.cancel();
@@ -889,9 +904,10 @@ export function createTurnExecutor(
       status,
       outcome: status === "needs_attention" ? null : turnOutcome(state.outputs),
       error:
-        result.status === "completed" && state.reflection && !state.reflection.committed
+        capacity?.message.slice(0, 2000) ??
+        (result.status === "completed" && state.reflection && !state.reflection.committed
           ? "Memory review ended without a successful update_memory call."
-          : (result.error ?? null),
+          : (result.error ?? null)),
       quotaFailure:
         status === "needs_attention" || status === "failed" ? result.quotaFailure : null,
       attentionReason: status === "needs_attention" ? attentionReason(result) : null,
@@ -900,6 +916,7 @@ export function createTurnExecutor(
       stillQueuedItemIds: state.stillQueued,
       usage,
     };
+    if (capacity) input.attentionReason = "memory_capacity";
     if (resume !== null && status === "interrupted") input.resume = resume;
     const received = [...state.approvals].flatMap(([id, status]) =>
       status === "received" ? [id] : [],
@@ -917,18 +934,15 @@ export function createTurnExecutor(
         outcome: input.outcome ?? null,
       };
       if (usage) ended.usage = usage;
+      if (capacity && state.reflection) {
+        const free = memorySpace(state.reflection.entries);
+        ended.memoryRequired = capacity.shortages.map(({ key, amount }) => ({
+          key,
+          free: (free.get(key) ?? memoryLimits.scopedChars) + amount,
+        }));
+      }
       yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
       if (state.session.kind === "memory") {
-        const reflection = state.reflection;
-        if (status === "completed" && reflection?.committed && !state.released)
-          yield* runtimeCall(() =>
-            context.store.memoryReflections.completed(
-              org,
-              state.userAgentId,
-              reflection.through,
-              context.now(),
-            ),
-          );
         yield* runtimeCall(() =>
           context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
         );
@@ -1025,6 +1039,7 @@ export function createTurnExecutor(
             turnId: state.turnId,
             attempt: state.attempt,
             localTools: availableLocalTools(state),
+            managedTools: state.session.kind !== "memory" && !state.handoff,
           },
         }),
       ),

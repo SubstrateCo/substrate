@@ -58,16 +58,30 @@ export function AssistantSettingsLoading() {
         <PageHeader
           variant="pane"
           leading={<MobileBackButton label="Back to agents" />}
-          icon={<Skeleton className="size-8" />}
-          title={<Skeleton className="h-4 w-40" />}
+          icon={
+            <span className="block size-8">
+              <Skeleton />
+            </span>
+          }
+          title={
+            <span className="block h-4 w-40">
+              <Skeleton />
+            </span>
+          }
         />
       }
     >
       <div role="status" aria-label="Loading assistant" className="grid min-w-0 gap-6">
         <div aria-hidden="true" className="grid min-w-0 gap-4">
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-48 w-full" />
-          <Skeleton className="h-40 w-full" />
+          <div className="h-5 w-32">
+            <Skeleton />
+          </div>
+          <div className="h-48">
+            <Skeleton />
+          </div>
+          <div className="h-40">
+            <Skeleton />
+          </div>
         </div>
       </div>
     </AssistantFrame>

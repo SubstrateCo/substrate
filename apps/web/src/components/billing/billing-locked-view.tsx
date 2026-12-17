@@ -60,15 +60,16 @@ export function BillingLockedView({
         </p>
       )}
       {owner && (
-        <Button
-          type="button"
-          size="lg"
-          className="w-full"
-          disabled={status !== "ready" || subscribing}
-          onClick={onSubscribe}
-        >
-          Subscribe
-        </Button>
+        <div className="grid min-w-0 grid-cols-1">
+          <Button
+            type="button"
+            size="lg"
+            disabled={status !== "ready" || subscribing}
+            onClick={onSubscribe}
+          >
+            Subscribe
+          </Button>
+        </div>
       )}
       {owner && subscribeError && (
         <p role="alert" className="text-sm text-destructive">

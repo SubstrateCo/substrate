@@ -196,17 +196,18 @@ export function AgentForm({
                 <SettingsDetail title="Name">
                   <form.Field name="name">
                     {(field) => (
-                      <FormTextField
-                        field={field}
-                        id={`${formId}-name`}
-                        label="Agent name"
-                        hideLabel
-                        fieldClassName="min-w-0"
-                        form={formId}
-                        required
-                        maxLength={200}
-                        placeholder="For example: Release helper"
-                      />
+                      <div className="min-w-0">
+                        <FormTextField
+                          field={field}
+                          id={`${formId}-name`}
+                          label="Agent name"
+                          hideLabel
+                          form={formId}
+                          required
+                          maxLength={200}
+                          placeholder="For example: Release helper"
+                        />
+                      </div>
                     )}
                   </form.Field>
                 </SettingsDetail>
@@ -233,9 +234,9 @@ export function AgentForm({
                 {modelFields.map(({ key, title, description, suffix }) => (
                   <SettingsDetail key={key} title={title} description={description}>
                     <Field>
-                      <FieldLabel htmlFor={`${formId}-${suffix}`} className="sr-only">
-                        {title}
-                      </FieldLabel>
+                      <div className="sr-only">
+                        <FieldLabel htmlFor={`${formId}-${suffix}`}>{title}</FieldLabel>
+                      </div>
                       <form.Subscribe
                         selector={({ values }) => [values.harness, values[key]] as const}
                       >

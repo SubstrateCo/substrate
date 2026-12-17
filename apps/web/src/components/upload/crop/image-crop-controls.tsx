@@ -43,15 +43,16 @@ export function ImageCropControls({
       >
         <ZoomOut aria-hidden="true" />
       </IconAction>
-      <Slider
-        aria-label="Zoom"
-        className="mx-2 min-w-0 flex-1"
-        min={minZoom}
-        max={maxZoom}
-        step={0.01}
-        value={[zoom]}
-        onValueChange={(values) => onZoomChange(values[0]!)}
-      />
+      <div className="mx-2 min-w-0 flex-1">
+        <Slider
+          aria-label="Zoom"
+          min={minZoom}
+          max={maxZoom}
+          step={0.01}
+          value={[zoom]}
+          onValueChange={(values) => onZoomChange(values[0]!)}
+        />
+      </div>
       <IconAction
         type="button"
         label="Zoom in"

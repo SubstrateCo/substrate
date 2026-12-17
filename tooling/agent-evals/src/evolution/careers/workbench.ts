@@ -20,14 +20,14 @@ const rpc = z.object({
     .optional(),
 });
 
-export type Phase = "baseline" | "offline" | "delivery-failed" | "recovered" | "next";
+type Phase = "baseline" | "offline" | "delivery-failed" | "recovered" | "next";
 interface Call {
   phase: Phase;
   name: string;
   input: WorkbenchInput;
   ok: boolean;
 }
-export interface Workbench {
+interface Workbench {
   phase: Phase;
   calls: Call[];
   published: { phase: Phase; text: string }[];

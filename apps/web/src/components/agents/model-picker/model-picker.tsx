@@ -47,43 +47,46 @@ export function ModelPicker({
   const label = harnessLabel(harness);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          id={id}
-          type="button"
-          variant="outline"
-          size="selection"
-          disabled={disabled}
-          aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
-          className="w-full justify-start text-left"
-        >
-          <HarnessIcon harness={harness} />
-          <span className="grid min-w-0 flex-1 gap-0.5">
-            <span className="truncate">{modelName}</span>
-            <span className="truncate text-xs font-normal text-muted-foreground">{label}</span>
-          </span>
-          <ChevronDown aria-hidden="true" className="text-muted-foreground" />
-        </Button>
-      </PopoverTrigger>
+      <div className="grid min-w-0 grid-cols-1">
+        <PopoverTrigger asChild>
+          <Button
+            id={id}
+            type="button"
+            variant="outline"
+            size="selection"
+            disabled={disabled}
+            aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
+          >
+            <HarnessIcon harness={harness} />
+            <span className="grid min-w-0 flex-1 gap-0.5 text-left">
+              <span className="truncate">{modelName}</span>
+              <span className="truncate text-xs font-normal text-muted-foreground">{label}</span>
+            </span>
+            <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+          </Button>
+        </PopoverTrigger>
+      </div>
       <PopoverContent
         variant="reference"
         align="start"
         side="bottom"
         collisionPadding={8}
-        className="max-h-(--radix-popover-content-available-height) w-88 max-w-(--radix-popover-content-available-width) sm:w-(--radix-popover-trigger-width) sm:min-w-88"
+        width="content"
         aria-label="Choose a model"
       >
-        <ModelList
-          local={local}
-          agentId={agentId}
-          harness={harness}
-          model={model}
-          memory={memory}
-          onSelect={(next) => {
-            onChange(next);
-            setOpen(false);
-          }}
-        />
+        <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 w-88 max-w-full min-w-0 flex-col sm:w-(--radix-popover-trigger-width) sm:min-w-88">
+          <ModelList
+            local={local}
+            agentId={agentId}
+            harness={harness}
+            model={model}
+            memory={memory}
+            onSelect={(next) => {
+              onChange(next);
+              setOpen(false);
+            }}
+          />
+        </div>
       </PopoverContent>
     </Popover>
   );

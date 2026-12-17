@@ -33,14 +33,15 @@ export function ConfigurationSearch({
   onChange: (value: string) => void;
 }) {
   return (
-    <Input
-      type="search"
-      aria-label={`Search ${label}`}
-      placeholder={`Search ${count} ${label}`}
-      className="min-w-0 flex-1 sm:w-72 sm:flex-none"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    />
+    <div className="flex w-full min-w-0 flex-1 sm:w-72 sm:flex-none">
+      <Input
+        type="search"
+        aria-label={`Search ${label}`}
+        placeholder={`Search ${count} ${label}`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   );
 }
 
@@ -63,22 +64,18 @@ export function BuiltInGroup({
     <SettingsSection title={title} description={description}>
       <Collapsible asChild>
         <div className="group/builtin grid min-w-0 gap-3">
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="disclosure"
-              size="sm"
-              className="-ml-2 justify-self-start"
-              aria-controls={id}
-            >
-              <ChevronRight
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=open]/builtin:rotate-90 motion-reduce:transition-none"
-              />
-              <span className="group-data-[state=open]/builtin:hidden">Show {items}</span>
-              <span className="hidden group-data-[state=open]/builtin:inline">Hide {items}</span>
-            </Button>
-          </CollapsibleTrigger>
+          <div className="-ml-2 flex justify-self-start">
+            <CollapsibleTrigger asChild>
+              <Button type="button" variant="disclosure" size="sm" aria-controls={id}>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="transition-transform duration-150 ease-out group-data-[state=open]/builtin:rotate-90 motion-reduce:transition-none"
+                />
+                <span className="group-data-[state=open]/builtin:hidden">Show {items}</span>
+                <span className="hidden group-data-[state=open]/builtin:inline">Hide {items}</span>
+              </Button>
+            </CollapsibleTrigger>
+          </div>
           <CollapsibleContent id={id}>{children}</CollapsibleContent>
         </div>
       </Collapsible>
@@ -100,19 +97,23 @@ export function CatalogRow({
   mono?: boolean;
 }) {
   return (
-    <li>
-      <Item className="group/row flex-nowrap max-sm:flex-wrap">
+    <li className="group/row">
+      <Item wrap="small">
         {picture && <ItemMedia variant="icon">{picture}</ItemMedia>}
-        <ItemContent className="min-w-0 max-sm:basis-48">
-          <ItemTitle className="max-w-full wrap-anywhere">
-            {mono ? <code>{name}</code> : name}
-          </ItemTitle>
-          <ItemDescription className="wrap-anywhere">{detail}</ItemDescription>
-        </ItemContent>
+        <div className="min-w-0 flex-1 wrap-anywhere max-sm:basis-48">
+          <ItemContent>
+            <div className="flex min-w-0">
+              <ItemTitle>{mono ? <code>{name}</code> : name}</ItemTitle>
+            </div>
+            <ItemDescription>{detail}</ItemDescription>
+          </ItemContent>
+        </div>
         {actions && (
-          <ItemActions className="max-sm:ml-auto max-sm:max-w-full max-sm:flex-wrap">
-            {actions}
-          </ItemActions>
+          <div className="max-sm:ml-auto max-sm:max-w-full">
+            <ItemActions>
+              <div className="flex items-center gap-2 max-sm:flex-wrap">{actions}</div>
+            </ItemActions>
+          </div>
         )}
       </Item>
     </li>
@@ -123,7 +124,13 @@ function ConfigurationListLoading({ section }: { section: AgentSection }) {
   const copy = configurationSections[section];
   const row = (
     <CatalogRow
-      picture={section === "mcps" && <Skeleton className="size-4 shrink-0" />}
+      picture={
+        section === "mcps" && (
+          <div className="size-4 shrink-0">
+            <Skeleton />
+          </div>
+        )
+      }
       name={<SkeletonText width="9rem" />}
       detail={<SkeletonText width="15rem" />}
     />

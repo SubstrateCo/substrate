@@ -55,7 +55,7 @@ export function scheduleCron(schedule: Schedule) {
   return `${time} * * ${schedule.cronWeekday}`;
 }
 
-export function formatClock(time: string) {
+function formatClock(time: string) {
   const [hour = 0, minute = 0] = time.split(":").map(Number);
   const suffix = hour < 12 ? "AM" : "PM";
   return `${hour % 12 || 12}:${pad(minute)} ${suffix}`;

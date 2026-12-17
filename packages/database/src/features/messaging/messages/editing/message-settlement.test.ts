@@ -67,7 +67,7 @@ test("any member who can post settles a root, replies keep it settled, and reope
   });
 });
 
-test("settled threads suppress replies and mentions until reopened", async () => {
+test("settled threads suppress ordinary replies but preserve explicit mentions", async () => {
   await f.verifyEmails();
   const alice = f.messaging("alice");
   const bob = f.messaging("bob");
@@ -79,16 +79,21 @@ test("settled threads suppress replies and mentions until reopened", async () =>
   const root = await alice.sendMessage(channel.id, "Done");
   await alice.settleMessage(root.id);
   const reply = await bob.sendMessage(channel.id, "Thanks", root.id);
-  await bob.sendMessage(channel.id, `Thanks @[person:${f.alice}]`, root.id);
+  expect(await f.db.select().from(notifications)).toEqual([]);
+  const mention = await bob.sendMessage(channel.id, `Thanks @[person:${f.alice}]`, root.id);
   await bob.editMessage(reply.id, `Thanks @[person:${f.alice}]`);
   await alice.editMessage(root.id, `Done @[person:${f.bob}]`);
-  expect(await f.db.select().from(notifications)).toEqual([]);
+  expect(await f.db.select().from(notifications)).toMatchObject([
+    { messageId: mention.id, recipientActorEntityId: f.alice, kind: "mention" },
+    { messageId: reply.id, recipientActorEntityId: f.alice, kind: "mention" },
+    { messageId: root.id, recipientActorEntityId: f.bob, kind: "mention" },
+  ]);
 
   await alice.reopenMessage(root.id);
   const reopened = await bob.sendMessage(channel.id, "One more thing", root.id);
-  expect(await f.db.select().from(notifications)).toMatchObject([
-    { messageId: reopened.id, recipientActorEntityId: f.alice, kind: "reply" },
-  ]);
+  expect(
+    await f.db.select().from(notifications).where(eq(notifications.messageId, reopened.id)),
+  ).toMatchObject([{ messageId: reopened.id, recipientActorEntityId: f.alice, kind: "reply" }]);
 });
 
 test("settling a settled root keeps the first settler", async () => {

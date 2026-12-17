@@ -35,6 +35,10 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
     targets.push({ queryKey: [...queryKeys.crm(organizationId), "timeline", record.entityId] });
   if (record.entityType === "task" && record.aspects.includes("detail"))
     targets.push({ queryKey: queryKeys.task(organizationId, record.entityId) });
+  if (record.entityType === "file" && record.aspects.includes("detail"))
+    targets.push({
+      queryKey: [...queryKeys.fileLibrary(organizationId), "preview", record.entityId],
+    });
   if (record.entityType === "table" && record.aspects.includes("detail"))
     targets.push(...tableDataTargets(organizationId, record.entityId));
   if (record.entityType === "table" && record.aspects.includes("rows"))

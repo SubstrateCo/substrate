@@ -1,6 +1,6 @@
 import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import type { MemoryScope } from "@substrate/contracts/agent-work";
+import { MemoryCapacityError, type MemoryScope } from "@substrate/contracts/agent-work";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
 import { excludePrivateMemory } from "../runtime/memory/memory.ts";
@@ -13,7 +13,7 @@ import { Effect } from "effect";
 export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
   store: Pick<RuntimeContext["store"], "memories" | "handoffs">;
 };
-/** What the local tools read of a live turn. They write only `reflection.committed`. */
+/** What the local tools read of a live turn, including review write state. */
 export type LocalToolTurn = Pick<
   LiveTurn,
   | "turnId"
@@ -81,10 +81,21 @@ export function createLocalTools(
           context.now(),
         ),
       );
-      const entries =
-        excludePrivateMemory(live.session) || (restrictedMemory && !live.ownerRecovery)
-          ? stored.filter((entry) => !entry.originPrivate)
-          : stored;
+      const reviewed = live.items?.flatMap(({ sourceRef }) =>
+        sourceRef.source === "subscription_review" ? (sourceRef.subscriptions ?? []) : [],
+      );
+      const reviewing = live.items?.some(
+        ({ sourceRef }) => sourceRef.source === "subscription_review",
+      );
+      let entries = stored;
+      if (reviewing)
+        entries = stored.filter(
+          (entry) =>
+            (entry.scope.kind === "profile" && !entry.originPrivate) ||
+            (entry.scope.kind === "subscription" && reviewed?.includes(entry.scope.id)),
+        );
+      else if (excludePrivateMemory(live.session) || (restrictedMemory && !live.ownerRecovery))
+        entries = stored.filter((entry) => !entry.originPrivate);
       liveTurn(request);
       if (request.tool === "search_memory")
         return searchMemory(entries, mcpTools.search_memory.input.parse(request.input));
@@ -93,6 +104,10 @@ export function createLocalTools(
       if (!keeper) sources.set(`turn:${live.turnId}`, [{ memoryId: null, ...origin }]);
       const withSources = (operations: Parameters<typeof context.store.memories.apply>[2]) =>
         operations.map((operation) => {
+          if (operation.op === "consolidate") {
+            if (!keeper) throw new Error("Only memory reviews can consolidate profile rules.");
+            return operation;
+          }
           const scope =
             operation.op === "add"
               ? operation.scope
@@ -135,6 +150,9 @@ export function createLocalTools(
               (scope?.kind === "subscription" &&
                 sourceRef.source === "subscription_event" &&
                 sourceRef.subscriptionId === scope.id) ||
+              (scope?.kind === "subscription" &&
+                sourceRef.source === "subscription_review" &&
+                sourceRef.subscriptions?.includes(scope.id)) ||
               (scope?.kind === "routine" &&
                 sourceRef.source === "routine" &&
                 sourceRef.routineId === scope.id),
@@ -154,6 +172,13 @@ export function createLocalTools(
             origin,
             context.now(),
             live.reflection?.entries,
+            live.reflection
+              ? {
+                  turnId: live.turnId,
+                  attempt: live.attempt,
+                  through: live.reflection.through,
+                }
+              : undefined,
           ),
         ).pipe(
           Effect.tap(() =>
@@ -161,6 +186,16 @@ export function createLocalTools(
           ),
           Effect.mapError((failure) => {
             const error = failure instanceof RuntimeWorkError ? failure.cause : failure;
+            const review = live.reflection;
+            if (review && error instanceof MemoryCapacityError) {
+              review.capacity = error;
+              const action = review.correctionUsed
+                ? "Stop now. The review will pause."
+                : "Nothing was saved. Retry the complete batch once, merging duplicates or clearing confirmed resolved notes. Preserve active commitments and rules. If unsafe, stop.";
+              return new RuntimeWorkError({
+                cause: new ToolError("INVALID_INPUT", `${error.message} ${action}`),
+              });
+            }
             return new RuntimeWorkError({
               cause: new ToolError(
                 "INVALID_INPUT",
@@ -191,8 +226,26 @@ export function createLocalTools(
         return { forgotten: true };
       }
       const input = mcpTools.update_memory.input.parse(request.input);
-      const result = yield* apply(input.operations);
-      if (live.reflection) live.reflection.committed = true;
+      const review = live.reflection;
+      if (review?.saving)
+        throw new ToolError("INVALID_INPUT", "Wait for the current memory update.");
+      if (review?.capacity && !review.committed) {
+        if (review.correctionUsed || !input.operations.length)
+          throw new ToolError(
+            "INVALID_INPUT",
+            "Stop now. No update was saved; the review will pause.",
+          );
+        review.correctionUsed = true;
+      }
+      if (review) review.saving = true;
+      const result = yield* apply(input.operations).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (review) review.saving = false;
+          }),
+        ),
+      );
+      if (review) review.committed = true;
       return { applied: result.applied };
     }
     if (keeper) throw new ToolError("FORBIDDEN", "Handoffs are available only in the main folder.");

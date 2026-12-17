@@ -200,15 +200,17 @@ export function CatalogSkills({
           {!packages.isError && installed.length > 0 && (
             <SettingsList label="Installed catalog skills">
               {installed.map((skill) => (
-                <li key={skill.name}>
-                  <Item className="group/row">
-                    <ItemContent className="min-w-0">
-                      <ItemTitle className="wrap-anywhere">{skill.name}</ItemTitle>
-                      <ItemDescription className="wrap-anywhere">
-                        {skill.description}
-                      </ItemDescription>
-                      <p className="text-xs wrap-anywhere text-muted-foreground">{skill.source}</p>
-                    </ItemContent>
+                <li key={skill.name} className="group/row">
+                  <Item>
+                    <div className="min-w-0 flex-1 wrap-anywhere">
+                      <ItemContent>
+                        <ItemTitle>{skill.name}</ItemTitle>
+                        <ItemDescription>{skill.description}</ItemDescription>
+                        <p className="text-xs wrap-anywhere text-muted-foreground">
+                          {skill.source}
+                        </p>
+                      </ItemContent>
+                    </div>
                     <ItemActions>
                       <RowActions label={`Actions for ${skill.name}`}>
                         <RowAction

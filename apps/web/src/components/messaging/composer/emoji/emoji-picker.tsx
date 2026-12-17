@@ -23,7 +23,7 @@ export function EmojiPicker({
   onSelect: (emoji: string) => void;
   disabled?: boolean;
   label?: string;
-  size?: "icon-xs" | "icon-sm" | "icon" | "icon-lg";
+  size?: "icon-xs" | "icon-sm" | "icon";
 }) {
   return (
     <EmojiPopover
@@ -71,7 +71,7 @@ export function EmojiPopover({
       {panelOpened && (
         <PopoverContent
           variant="reference"
-          className="max-h-(--radix-popover-content-available-height) w-80"
+          width="wide"
           align="start"
           collisionPadding={8}
           aria-label="Emoji"
@@ -82,12 +82,14 @@ export function EmojiPopover({
               event.preventDefault();
           }}
         >
-          <EmojiPanel
-            onPick={(emoji) => {
-              onSelect(emoji);
-              setOpen(false);
-            }}
-          />
+          <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col">
+            <EmojiPanel
+              onPick={(emoji) => {
+                onSelect(emoji);
+                setOpen(false);
+              }}
+            />
+          </div>
         </PopoverContent>
       )}
     </Popover>
@@ -167,9 +169,11 @@ function EmojiPanel({ onPick: pick }: { onPick: (emoji: string) => void }) {
         )}
         {groups.map((category, groupIndex) => (
           <section key={category.name} aria-label={category.name} className="space-y-1">
-            <Heading level={4} variant="label" className="px-1">
-              {category.name}
-            </Heading>
+            <div className="px-1">
+              <Heading level={4} variant="label">
+                {category.name}
+              </Heading>
+            </div>
             <div className="grid grid-cols-8 gap-0.5">
               {category.emojis.map((item, index) => (
                 <Button

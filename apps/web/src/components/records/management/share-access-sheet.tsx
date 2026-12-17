@@ -166,9 +166,11 @@ export function ShareAccessSheet({
           onRemove={canManage ? (person) => review({ people: [person], level: null }) : undefined}
         />
         {canManage && members.filter((member) => member.level === "owner").length === 1 && (
-          <FieldDescription className="shrink-0">
-            Add another {ownerNoun} before changing or removing the only {ownerNoun}.
-          </FieldDescription>
+          <div className="shrink-0">
+            <FieldDescription>
+              Add another {ownerNoun} before changing or removing the only {ownerNoun}.
+            </FieldDescription>
+          </div>
         )}
       </section>
     </div>
@@ -186,9 +188,9 @@ export function ShareAccessSheet({
     );
   else if (tabs.length)
     body = (
-      <Tabs defaultValue="people" className="flex min-h-0 flex-1 flex-col">
+      <Tabs defaultValue="people" layout="fill" variant="line" contentLayout="column">
         <div className="shrink-0 border-b px-5 max-sm:px-4">
-          <TabsList variant="line" aria-label="Access sections">
+          <TabsList aria-label="Access sections">
             <TabsTrigger value="people">
               People <span className="text-muted-foreground tabular-nums">{members.length}</span>
             </TabsTrigger>
@@ -199,12 +201,12 @@ export function ShareAccessSheet({
             ))}
           </TabsList>
         </div>
-        <TabsContent value="people" className="flex min-h-0 flex-1 flex-col">
-          {peoplePanel}
-        </TabsContent>
+        <TabsContent value="people">{peoplePanel}</TabsContent>
         {tabs.map((tab) => (
-          <TabsContent key={tab.value} value={tab.value} className="min-h-0 flex-1 overflow-y-auto">
-            <div className="px-5 pt-3 pb-5 max-sm:px-4">{tab.content}</div>
+          <TabsContent key={tab.value} value={tab.value}>
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-3 pb-5 max-sm:px-4">
+              {tab.content}
+            </div>
           </TabsContent>
         ))}
       </Tabs>

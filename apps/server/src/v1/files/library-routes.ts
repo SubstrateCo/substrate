@@ -12,7 +12,6 @@ import type { LibraryService } from "./library-service";
 import {
   mediaResponse,
   playbackRequest,
-  previewKeepSeconds,
   privateFileResponse,
   privateRedirect,
 } from "./private-response";
@@ -20,6 +19,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 const recordQuery = workspaceInput.extend({ recordId: z.uuid() });
+const imageQuery = recordQuery.extend({ version: z.string().optional() });
 const shareInput = recordQuery.extend({
   actorEntityId: z.uuid(),
   level: z.enum(["view", "comment", "edit", "owner"]).nullable(),
@@ -68,13 +68,12 @@ export function createLibraryRoutes(service: LibraryService, scopes: Scopes) {
     .get("/preview", v("query", recordQuery), scopes.workspace("query"), async (c) =>
       respond(c, await service.preview(c.var.scope, c.req.valid("query").recordId)),
     )
-    .get("/image", v("query", recordQuery), scopes.workspace("query"), async (c) => {
+    .get("/image", v("query", imageQuery), scopes.workspace("query"), async (c) => {
       const result = await service.image(c.var.scope, c.req.valid("query").recordId);
       if (!result.success) return respond(c, result);
       return privateFileResponse(c, result.data.bytes, {
         disposition: "inline",
         type: "image/webp",
-        keepSeconds: previewKeepSeconds,
       });
     })
     .post(

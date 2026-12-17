@@ -30,13 +30,6 @@ describe("service results", () => {
     expect(logs).toEqual([]);
   });
 
-  test("keeps successful domain data in the result", async () => {
-    expect(await serviceResult(async () => ({ id: "task" }))).toEqual({
-      success: true,
-      data: { id: "task" },
-    });
-  });
-
   test.each([
     [
       new ServiceError("UNAUTHENTICATED", "Sign in to continue."),

@@ -4,11 +4,10 @@ import { WorkList, type WorkListGroup, type WorkListRow } from "../work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
 import { PageHeader } from "@/components/layout/page-header";
-import { PageBody, PageToolbar } from "@/components/layout/page-layout";
-import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
+import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Input } from "@/components/ui/input";
 import { Check, History, Laptop, ListTodo, MessageSquare } from "lucide-react";
 
 const outcomes = [
@@ -107,37 +106,39 @@ export function WorkOverview({
                   {loading || error ? "—" : visible.length} on this page
                 </span>
               </div>
-              <PageToolbar>
-                <Input
-                  type="search"
-                  aria-label="Search work history"
-                  placeholder="Search activity on this page…"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="w-60 max-w-full min-w-0 max-sm:w-full"
-                />
-                <FilterBar
-                  aria-label="Work history filters"
-                  value={outcome ? { outcome: { operator: "is", values: [outcome] } } : {}}
-                  fields={[
-                    {
-                      id: "outcome",
-                      label: "Outcome",
-                      icon: Check,
-                      kind: "option",
-                      operators: ["is"],
-                      options: outcomes,
-                    },
-                  ]}
-                  onValueChange={(value) => setOutcome(value.outcome?.values[0])}
-                  onClear={clear}
-                />
-                {needle && !outcome && (
-                  <Button variant="ghost" size="sm" onClick={clear}>
-                    Clear search
-                  </Button>
-                )}
-              </PageToolbar>
+              <CollectionToolbar
+                search={{
+                  label: "Search work history",
+                  placeholder: "Search activity on this page…",
+                  value: query,
+                  onChange: setQuery,
+                }}
+                filters={
+                  <>
+                    <FilterBar
+                      aria-label="Work history filters"
+                      value={outcome ? { outcome: { operator: "is", values: [outcome] } } : {}}
+                      fields={[
+                        {
+                          id: "outcome",
+                          label: "Outcome",
+                          icon: Check,
+                          kind: "option",
+                          operators: ["is"],
+                          options: outcomes,
+                        },
+                      ]}
+                      onValueChange={(value) => setOutcome(value.outcome?.values[0])}
+                      onClear={clear}
+                    />
+                    {needle && !outcome && (
+                      <Button variant="ghost" size="sm" onClick={clear}>
+                        Clear search
+                      </Button>
+                    )}
+                  </>
+                }
+              />
             </div>
             <section
               aria-label="Work history results"

@@ -33,7 +33,11 @@ export function ProjectLoading() {
       <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
         <ProjectHeaderLayout>
           <PageHeader
-            icon={<Skeleton className="size-6 shrink-0" />}
+            icon={
+              <div className="size-6 shrink-0">
+                <Skeleton />
+              </div>
+            }
             title={<SkeletonText width="12rem" />}
           />
           <ProjectTabLayout>
@@ -48,15 +52,27 @@ export function ProjectLoading() {
         </ProjectHeaderLayout>
         <section className="@container flex min-h-0 min-w-0 flex-1 flex-col">
           <TaskFilterLayout>
-            <Skeleton className="h-8 w-72 max-w-full" />
-            <Skeleton className="h-8 w-40" />
-            <Skeleton className="h-8 w-36" />
-            <Skeleton className="h-8 w-28" />
-            <Skeleton className="ml-auto h-8 w-36" />
+            <div className="h-8 w-72 max-w-full">
+              <Skeleton />
+            </div>
+            <div className="h-8 w-40">
+              <Skeleton />
+            </div>
+            <div className="h-8 w-36">
+              <Skeleton />
+            </div>
+            <div className="h-8 w-28">
+              <Skeleton />
+            </div>
+            <div className="ml-auto h-8 w-36">
+              <Skeleton />
+            </div>
           </TaskFilterLayout>
           <div className="min-h-0 flex-1 overflow-y-auto pb-6">
             <TaskGroupHeaderLayout>
-              <Skeleton className="ml-6 size-4" />
+              <div className="ml-6 size-4">
+                <Skeleton />
+              </div>
               <span className="text-sm">
                 <SkeletonText width="6rem" />
               </span>
@@ -64,19 +80,23 @@ export function ProjectLoading() {
             <ul>
               {rows.map((width) => (
                 <li key={width} className={taskRowClassName}>
-                  <Skeleton className="size-4 shrink-0" />
+                  <div className="size-4 shrink-0">
+                    <Skeleton />
+                  </div>
                   <div className={taskRowContentClassName}>
                     <span className="min-w-0 flex-1">
                       <SkeletonText width={`${width}%`} />
                     </span>
-                    <Skeleton className="size-5 shrink-0" />
+                    <div className="size-5 shrink-0">
+                      <Skeleton />
+                    </div>
                     <span className={taskRowDueDateClassName}>
                       <SkeletonText width="3rem" />
                     </span>
                   </div>
                   <div className={taskRowAssigneeClassName}>
                     <div className="size-6 overflow-hidden rounded-full">
-                      <Skeleton className="size-full" />
+                      <Skeleton />
                     </div>
                   </div>
                 </li>

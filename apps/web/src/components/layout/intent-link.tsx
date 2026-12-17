@@ -1,7 +1,7 @@
 import { Link, type LinkComponentProps } from "@tanstack/react-router";
 
 import { useNavigationPrefetch } from "./use-navigation-prefetch";
-import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
+import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 
 /** Explicit, access-resolved targets share one speculative data budget. */
 type IntentLinkProps = Omit<LinkComponentProps, "preload" | "preloadDelay"> & {

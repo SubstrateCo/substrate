@@ -17,12 +17,12 @@ export function QueuedAgentRow({
   children: ReactNode;
 }) {
   return (
-    <Item asChild size="xs" className="flex-nowrap">
+    <Item asChild size="xs" wrap="never">
       <li>
         <ItemMedia>
           <ActorAvatar actor={{ kind: "agent", name, avatar }} size="sm" mood="waiting" />
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="flex min-w-0 items-center justify-between gap-2">
             <span className="truncate text-sm font-medium">{name}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{label}</span>

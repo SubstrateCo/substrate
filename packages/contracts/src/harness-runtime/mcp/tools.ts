@@ -128,6 +128,8 @@ export interface ToolProvider<Binding = unknown> {
   readonly discovery?: { search: string; execute: string; direct: readonly string[] };
   /** Result fields that say whether a list page has more. Offload summaries name them. */
   readonly pagingFields: readonly string[];
+  /** False for external effects that lack the host's durable replay guarantees. */
+  replaySafe?(tool: string): boolean;
   /** The tool's MCP description, or undefined for a name the provider does not know. */
   describe(tool: string): ToolDescriptor | undefined;
   /** Validates a turn command's context for the turn. Throws when it does not belong to it. */

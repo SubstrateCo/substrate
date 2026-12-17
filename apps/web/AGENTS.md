@@ -2,51 +2,35 @@
 
 - Use Vite and TanStack Router file-based routes. Mirror layout hierarchy with route directories, not flattened dot-separated filenames.
 - Limit routes to configuration, loading, access checks, redirects, and composition of imported layouts. Routes may pass context, params, search, and loader data to connected containers.
-- Web owns renderer presentation and application integration. Group presentation and connected containers in `src/components/<domain>/`, one file per container, and import them through `@/components` paths.
-- Split large views into focused components. Connected containers compose these views and pass data, navigation targets, callbacks, and connected content through props, slots, or render callbacks.
-- Keep data fetching, query options, mutations, invalidation, session/auth clients, resource access decisions, routing, and Electron integration in web. Keep purely visual state, focus/scroll effects, form drafts, and interaction behavior in UI. State that controls a query or application action may remain in a connected container.
-- Loading, error, empty, pending, and unavailable views belong in UI and receive their state from the container.
+- Group connected containers with their domain views in `src/components/<domain>/`. Containers pass data, resolved capabilities, navigation targets, callbacks, and loading/error states to views. Keep visual state and interaction behavior in views; state that controls queries or application actions may stay in containers.
 - Load shared session and application data in the highest common layout and reuse its route context. Do not repeat those loads or session checks; keep resource-specific access checks.
-- Use the Hono `hc` RPC client in `src/api/` for same-origin backend calls. Import the server's `AppType` as a type only. Better Auth uses its native client protocol under `/api/auth`.
-- Keep runtime server code, secrets, database access, setup, and actor provisioning out of the renderer. Share browser-safe contracts through `@substrate/contracts`.
+- Use the RPC client in `src/api/` for same-origin backend calls. Better Auth uses its native client protocol under `/api/auth`.
 - The server validates untrusted input and derives identity and actor scope. Organization roles do not grant private resource access. Consume resolved levels and shared capability helpers. Settings resource cleanup is separate from normal content, sharing, and membership controls; it must not join the viewer or expose private content.
-- Do not use dynamic imports to bypass dependency injection, server-only boundaries, or import configuration. Fix the underlying issue.
 - Add or change UI primitives in `src/components/ui` with the shadcn CLI. Do not hand-write replacements. Hand-write a primitive only when shadcn has none, as with `Heading`, `Image`, and `Pressable`.
-- Put reusable TanStack Query option factories in `src/queries/<domain>/`. Use the shared query-key factory. Include the organization ID in organization-scoped keys.
-- Use TanStack Query for fetched application state. Invalidate affected queries after mutations and clear private state on sign-out.
+- Use TanStack Query for fetched application state and the shared query-key factory. Include the organization ID in organization-scoped keys and clear private state on sign-out.
 - Use Better Auth client APIs for authentication and organization actions. The server owns session and membership checks.
 - Require verified email for workspace access and invitation acceptance. Organization owners and admins may invite members; admins cannot invite owners.
 
 ## Design
 
 - Follow `DESIGN.md`, the design contract for primitives, shared components, icons, dates, copy, spacing, and motion.
-- Compose all renderer components from the shared UI primitives in `apps/web/src/components/ui`, directly or through existing shared building blocks. Do not hand-build replacements or duplicate their styles and behavior.
+- Compose pages with `PageLayout`, `PageContent`/`PageBody`, and `PageSection` from `@/components/layout/page-layout`. Shared layouts own width, insets, scrolling, and gaps; do not rebuild them per page.
+- Use `CollectionToolbar` from the same module for collection search, with `FilterBar` in `filters` and trailing controls in `actions`. It owns search width, wrapping, and control spacing.
 - Before adding or changing guidance in `DESIGN.md`, first check whether ShadCN lint configuration, a custom deterministic lint rule, types, a shared component, or a focused test can enforce it. Prefer enforcement over prose. Keep semantic guidance only when deterministic enforcement is not practical, and remove covered prose when enforcement is added.
-- Fix `design/*` and `shadcn/*` lint errors and warnings in files you touch. Diagnostics name the component or helper to use; some also point to a `DESIGN.md` section.
 - Do not nest cards. A card inside a card, or inside a sheet, dialog, or panel that already frames it, adds borders without adding grouping. Inside a framed surface, lay out lists and groups flat: a title and description, then rows split by dividers, with spacing doing the grouping.
-- Style with shared components and the tokens in `src/components/styles.css`, so pages do not drift apart. Do not add CSS files, and rarely change the shared styles. Write CSS only when nothing else works, such as making an external library match our styles.
+- Do not add CSS files. Change `src/components/styles.css` only when shared components and existing tokens cannot serve the case, such as styling an external library.
 - Use the shared Linear-style `FilterBar` from `src/components/filters` for collection and list filters. Do not substitute plain selects, dropdowns, or segmented controls for filters. Segmented controls can still switch views or modes.
 - If a warning is wrong for a case, explain it in `// oxlint-disable-next-line <rule> -- <reason>`. Do not weaken a rule or a primitive to silence it.
 
 ## Tests
 
-- Test application policies and complete workflows. Do not test Better Auth internals or third-party guarantees.
-- Do not add Storybook or presentation package boundary tests.
-- Use headless Playwright in `e2e` only for critical behavior that needs a real browser and the real backend. Check native behavior, accessibility, layout, and desktop rendering manually in Electron.
-- Add an E2E test only when it guards at least one of these:
-  - A specific bug, race, or weird behavior: stale cache after a mutation, lost drafts or reading position, late or out-of-order responses, duplicate sends, corrupted browser history, or recovery after a failure or reconnect.
-  - An edge case with non-obvious logic.
-  - An access boundary seen through the UI: permissions, cross-organization isolation, sharing and revocation, sign-out, or private content that must disappear.
-  - A critical flow that breaks severely: sign-in, onboarding, invitations, or data that must persist or sync between two users.
-  - A performance budget that proves the app does no extra work: request counts, repeated reads, cancelled obsolete requests, or layout work. Measure with `e2e/test-support/measurement`.
-- Do not add an E2E test that mostly does any of these:
-  - Checks that something renders, is visible, or has the right text, label, icon, order, or count after a plain happy-path action.
-  - Checks layout, spacing, widths, wrapping, overflow, viewport fit, themes, skeletons, or layout-shift budgets, unless the shift makes the user lose their place or their work.
-  - Tours or audits a screen, repeats a flow at another viewport or theme, or exists to take screenshots.
-  - Covers plain create, edit, delete, filter, or settings-save happy paths. Put those in unit tests or `apps/server/integration`.
-  - Repeats what another E2E test already covers.
-- Name each E2E test after the failure it prevents. If the title only describes what the screen shows, do not write the test.
-- Keep one concern in each E2E test. Do not attach render or layout assertions to a behavior test.
+- Use Playwright in `e2e` only when a real browser and backend are needed to guard:
+  - A bug, race, recovery path, or edge case with non-obvious logic, such as stale caches, lost drafts, out-of-order responses, duplicate sends, or broken history.
+  - A UI access boundary: permissions, organization isolation, sharing/revocation, sign-out, or removal of private content.
+  - A critical flow: sign-in, onboarding, invitations, or persistence/sync between users.
+  - A work budget, measured with `e2e/test-support/measurement`.
+- Do not add E2E tests for plain CRUD, filter, or settings-save happy paths; render/text checks; screen tours; duplicate coverage; or viewport, theme, and layout audits. Check accessibility, layout, and desktop rendering manually in Electron. A layout regression belongs in E2E only if it loses the user's place or work.
+- Name each E2E test after the failure it prevents and keep one concern per test. Do not attach unrelated render or layout assertions.
 - Do not add manual `page.screenshot()` calls to E2E specs. Failure screenshots run automatically; when visual review screenshots are needed, use `captureScreenshot` from `e2e/test-support/screenshots.ts` with `E2E_CAPTURE_SCREENSHOTS=1` or `E2E_SCREENSHOTS_DIR`.
 - When the user asks for screenshots, write and run a temporary E2E spec to capture them with the shared screenshot helper. This is an exception to the screenshot-only test restriction above. Keep the spec untracked, remove it after capture, and never commit it.
 - Do not assert against rendered HTML strings or HTML snapshots, including markup substring checks.
@@ -59,7 +43,7 @@
 - Expose useful forward links and backlinks through existing domain UI.
 - Confirm actions that expand access, especially across organizations.
 - Do not leak inaccessible metadata through labels, previews, autocomplete, backlinks, or counts.
-- After mutations, invalidate affected relationship and detail queries, not just the originating feature's list.
+- After mutations, invalidate all affected queries, including relationship and detail queries, not just the originating feature's list.
 
 ## Agent work
 

@@ -1,26 +1,12 @@
-import type {
-  MeetingDurationMinutes,
-  MeetingJoinResult,
-  MeetingSnapshot,
-} from "@substrate/contracts/meetings";
+import type { MeetingDurationMinutes, MeetingJoinResult } from "@substrate/contracts/meetings";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { isAccessFailure } from "@/api/access-failure";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { useIdleCallGuard } from "@/components/meetings/idle/idle-call";
 import { MeetingMediaController } from "@/components/meetings/media/controller";
 import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/media/demand";
 import { meetingMediaError } from "@/components/meetings/media/errors";
@@ -55,6 +41,7 @@ import {
 import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meeting-prejoin";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
 import { participantConnection } from "@/components/meetings/session/participant-connection";
+import { useMeetingLifecycle } from "@/components/meetings/session/use-meeting-lifecycle";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { openMeetingWindowChannel } from "@/components/meetings/window/meeting-window-channel";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
@@ -64,52 +51,14 @@ import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-pr
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 import { useMeetingActions } from "@/queries/meetings/mutations";
-import { meetingQueryOptions } from "@/queries/meetings/options";
 import { meetingRingInboxOptions, pendingMeetingRings } from "@/queries/meetings/rings";
-import { meetingPresence, writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
+import { writeMeetingSnapshot } from "@/queries/meetings/snapshot-order";
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useRealtimeLive } from "@/queries/realtime/health";
 
 function subscribeVisibility(changed: () => void) {
   document.addEventListener("visibilitychange", changed);
   return () => document.removeEventListener("visibilitychange", changed);
-}
-
-/**
- * Sends a heartbeat every 5 s, one at a time, until stopped. It is outside the session because
- * its `try/finally` and reassigned flags stop the React Compiler from memoising the component.
- */
-function startHeartbeat(
-  controller: MeetingMediaController,
-  handlers: { onSuccess: () => void; onFailure: (cause: Error, failures: number) => void },
-) {
-  let stopped = false;
-  let busy = false;
-  let failures = 0;
-  const heartbeat = async () => {
-    if (busy) return;
-    busy = true;
-    try {
-      await controller.heartbeat();
-      failures = 0;
-      if (!stopped) handlers.onSuccess();
-    } catch (failure) {
-      if (stopped) return;
-      handlers.onFailure(
-        failure instanceof Error ? failure : new Error("The meeting connection was interrupted."),
-        ++failures,
-      );
-    } finally {
-      busy = false;
-    }
-  };
-  const timer = setInterval(() => {
-    void heartbeat();
-  }, 5_000);
-  return () => {
-    stopped = true;
-    clearInterval(timer);
-  };
 }
 
 /** Runs one meeting in the meeting window, from preview to the end. */
@@ -124,6 +73,7 @@ export function MeetingSession({
   durationMinutes,
   onClose,
   onEnded,
+  onJoinSuccess,
 }: {
   userId: string;
   sounds: MeetingSoundController;
@@ -135,12 +85,10 @@ export function MeetingSession({
   durationMinutes?: MeetingDurationMinutes;
   onClose: () => void;
   onEnded: () => void;
+  onJoinSuccess: () => void;
 }) {
   const client = useQueryClient();
   const [controller] = useState(() => new MeetingMediaController());
-  const [endReason, setEndReason] = useState<null | "ended" | "idle" | "removed" | "timed-out">(
-    null,
-  );
   const onJoined = (result: MeetingJoinResult) => {
     const callId = result.snapshot.call?.id;
     if (!callId) throw new Error("The meeting ended before you could join.");
@@ -163,6 +111,7 @@ export function MeetingSession({
     );
     controller.setParticipantCount(result.snapshot.call?.participants.length ?? 1);
     void controller.attachSignaling(signaling, result.iceServers);
+    onJoinSuccess();
   };
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const actions = useMeetingActions(
@@ -174,12 +123,33 @@ export function MeetingSession({
   );
   const joined = actions.join.data;
   const live = useRealtimeLive(organizationId);
-  const members = useConversationMembers(organizationId, conversation, !endReason);
-  const snapshot = useQuery({
-    ...meetingQueryOptions(organizationId, conversation.id, joined?.participantId, threadId, live),
-    enabled: !endReason,
-    subscribed: !endReason,
+  const {
+    snapshot,
+    call,
+    participantId,
+    callId,
+    presence,
+    endReason,
+    setEndReason,
+    ended,
+    removed,
+    endsAt,
+    controlWarning,
+    idleGuard,
+    leave,
+  } = useMeetingLifecycle({
+    organizationId,
+    conversationId: conversation.id,
+    threadId,
+    live,
+    controller,
+    joined,
+    onLeave: actions.leave.mutate,
+    sounds,
+    onClose,
+    onEnded,
   });
+  const members = useConversationMembers(organizationId, conversation, !endReason);
   const joinDisabled =
     snapshot.isPending || !!snapshot.error || snapshot.data.availability === "unavailable";
   const joining = useRef(false);
@@ -202,7 +172,8 @@ export function MeetingSession({
     if (!cancelPreview || joining.current) return;
     void controller.leave();
     setEndReason("ended");
-  }, [cancelPreview, controller]);
+    onClose();
+  }, [cancelPreview, controller, onClose, setEndReason]);
   const canJoin = !joinDisabled && !endReason && !abandoned;
   const join = () => {
     if (!canJoin || joining.current || joined) return;
@@ -261,20 +232,6 @@ export function MeetingSession({
   const [cameraQualities, setCameraQualities] = useState<Record<string, CameraQuality>>({});
   const [stageVisible, setStageVisible] = useState(true);
   const title = conversationName(conversation);
-  const participantId = joined?.participantId;
-  const callId = joined?.snapshot.call?.id;
-  const joinRevision = joined?.snapshot.call?.revision;
-  const presence =
-    participantId && callId && snapshot.data
-      ? meetingPresence(snapshot.data, { callId, participantId, revision: joinRevision })
-      : undefined;
-  const [confirmedAbsent, setConfirmedAbsent] = useState(false);
-  // While an absence is confirmed, the last snapshot that listed you stays on screen.
-  const [present, setPresent] = useState<MeetingSnapshot>();
-  if (presence === "present" && present !== snapshot.data) setPresent(snapshot.data);
-  const view =
-    presence === "unproven" && !confirmedAbsent ? (present ?? snapshot.data) : snapshot.data;
-  const call = view?.call;
   const participantIds = call?.participants.map((participant) => participant.id).join(",") ?? "";
   const activeScreenParticipantIds =
     call?.participants
@@ -305,103 +262,17 @@ export function MeetingSession({
       windowVisible,
     ],
   );
-  // A read that started before the join may not list you; only a later revision or a fresh read ends the call.
-  const missing = presence === "absent" || (presence === "unproven" && confirmedAbsent);
-  const accessLost = !!joined && isAccessFailure(snapshot.error);
-  const ended = endReason !== null || missing || accessLost;
-  useEffect(() => {
-    if (ended) onEnded();
-  }, [ended, onEnded]);
-  if (!endReason && (missing || accessLost)) setEndReason(accessLost ? "removed" : "ended");
-  const endsAt = call?.endsAt ?? joined?.snapshot.call?.endsAt;
-  const leaveTimedCall = actions.leave.mutate;
-  useEffect(() => {
-    const active = participantId && callId && !ended;
-    if (!endsAt || !active) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const check = () => {
-      clearTimeout(timer);
-      const remaining = Date.parse(endsAt) - Date.now();
-      if (remaining > 0) {
-        timer = setTimeout(check, remaining);
-        return;
-      }
-      setEndReason("timed-out");
-      void controller.leave();
-      leaveTimedCall({ participantId, callId });
-    };
-    check();
-    document.addEventListener("visibilitychange", check);
-    window.addEventListener("focus", check);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", check);
-      window.removeEventListener("focus", check);
-    };
-  }, [callId, controller, ended, endsAt, leaveTimedCall, participantId]);
-  const unproven = presence === "unproven" && !confirmedAbsent && !ended;
-  const refetchSnapshot = snapshot.refetch;
-  useEffect(() => {
-    if (!unproven || !callId || !participantId) return;
-    let active = true;
-    const startedAt = Math.max(snapshot.dataUpdatedAt, Date.now());
-    void refetchSnapshot().then((result) => {
-      // A cancelled or failed read proves nothing; the next update tries again.
-      if (!active || !result.data || result.dataUpdatedAt < startedAt) return;
-      if (
-        meetingPresence(result.data, { callId, participantId, revision: joinRevision }) !==
-        "present"
-      )
-        setConfirmedAbsent(true);
-    });
-    return () => {
-      active = false;
-    };
-  }, [callId, joinRevision, participantId, refetchSnapshot, snapshot.dataUpdatedAt, unproven]);
-  const idleGuard = useIdleCallGuard(controller, !!joined && !ended, () => {
-    setEndReason("idle");
-    void controller.leave();
-    if (participantId && callId) actions.leave.mutate({ participantId, callId });
-  });
-  const removed =
-    endReason === "removed" ||
-    accessLost ||
-    (endReason !== "timed-out" && missing && snapshot.data?.call?.id === callId);
-  const previousParticipants = useRef<Set<string> | null>(null);
   // Only the media transport shows on your tile. Control-plane failures show in the status row.
   let connection: MeetingActiveConnectionState = "connected";
   if (media.connection === "connecting" || media.connection === "reconnecting")
     connection = media.connection;
   if (media.connection === "error") connection = "error";
-  const [heartbeatFailing, setHeartbeatFailing] = useState(false);
-  // The snapshot query retries once, so its error means two failed reads in a row. Lost access
-  // ends the meeting instead.
-  const controlWarning =
-    joined && !ended && (heartbeatFailing || snapshot.error)
-      ? "Can’t reach the meeting server. Retrying…"
-      : null;
   useEffect(() => {
     controller.setParticipantCount(call?.participants.length ?? 1);
   }, [call?.participants.length, controller]);
   useEffect(() => {
     controller.setScreenSharing(Boolean(activeScreenParticipantIds));
   }, [activeScreenParticipantIds, controller]);
-  useEffect(() => {
-    if (!participantId || !call || ended) return;
-    const current = new Set<string>(call.participants.map((participant) => participant.id));
-    const previous = previousParticipants.current;
-    previousParticipants.current = current;
-    if (!previous) return;
-    for (const id of current)
-      if (id !== participantId && !previous.has(id))
-        sounds.playEvent(`${call.id}:joined:${id}`, "participant-joined");
-    for (const id of previous)
-      if (id !== participantId && !current.has(id))
-        sounds.playEvent(`${call.id}:left:${id}`, "participant-left");
-  }, [call, ended, participantId, sounds]);
-  useEffect(() => {
-    if (ended && callId) sounds.playEvent(`${callId}:ended`, "call-ended");
-  }, [callId, ended, sounds]);
   const attempt = (work: Promise<unknown>, source?: "microphone" | "screen") => {
     setError(null);
     void work.catch((failure) => setError(meetingMediaError(failure, source)));
@@ -415,9 +286,6 @@ export function MeetingSession({
   }, [controller, preferences]);
   useDisposeOnUnmount(controller, (media) => void media.leave());
   useEffect(() => {
-    if (ended) void controller.leave();
-  }, [controller, ended]);
-  useEffect(() => {
     const activeParticipant = joined && participantId && !endReason;
     if (!activeParticipant || !snapshot.data) return;
     // Media keeps its last demand while an absence is confirmed.
@@ -426,21 +294,6 @@ export function MeetingSession({
     void controller.updateDemand(demand);
     void controller.setSubscriptions(receiverDemand, publications);
   }, [controller, endReason, joined, participantId, presence, receiverDemand, snapshot.data]);
-  useEffect(() => {
-    if (!participantId || !callId || ended) return;
-    return startHeartbeat(controller, {
-      onSuccess: () => setHeartbeatFailing(false),
-      onFailure: (cause, failures) => {
-        if (isAccessFailure(cause)) {
-          setEndReason("removed");
-          void controller.leave();
-          return;
-        }
-        // One failed heartbeat is not an outage; the warning clears on the next success.
-        if (failures >= 2) setHeartbeatFailing(true);
-      },
-    });
-  }, [callId, controller, ended, participantId]);
   const participants: MeetingParticipantView[] = (call?.participants ?? []).map((participant) => {
     const member = members?.find((item) => item.actorId === participant.actorId);
     const local = participant.id === participantId;
@@ -515,24 +368,6 @@ export function MeetingSession({
         .map((entry) => entry.track),
     [media.remote],
   );
-  const left = useRef(false);
-  const leaveMutate = actions.leave.mutate;
-  const leaveCall = useCallback(() => {
-    if (left.current) return;
-    left.current = true;
-    void controller.leave();
-    if (participantId && callId) leaveMutate({ participantId, callId });
-  }, [callId, controller, leaveMutate, participantId]);
-  // Closing the meeting window leaves the call.
-  useEffect(() => {
-    if (ended) return;
-    window.addEventListener("pagehide", leaveCall);
-    return () => window.removeEventListener("pagehide", leaveCall);
-  }, [ended, leaveCall]);
-  const leave = () => {
-    leaveCall();
-    onClose();
-  };
   const controls: MeetingControlsProps = {
     microphoneEnabled: media.local.microphone.intended,
     cameraEnabled: media.local.camera.intended,

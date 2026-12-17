@@ -1,5 +1,4 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
 
 import {
   Fragment,
@@ -35,6 +34,8 @@ export function MessageList({
   conversationId,
   onThread,
   activeThreadId,
+  linkedMessageId,
+  highlightedMessageId,
   header,
   footer,
   previousDate,
@@ -56,6 +57,8 @@ export function MessageList({
   conversationId: string;
   onThread?: (id: string) => void;
   activeThreadId?: string;
+  linkedMessageId?: string;
+  highlightedMessageId?: string;
   header?: ReactNode;
   footer?: ReactNode;
   /** The history edges. Each loads its next page when the reader scrolls near it. */
@@ -98,7 +101,6 @@ export function MessageList({
   // The list positions itself. The router restores and copies scroll offsets by element, so a
   // key that no earlier list had keeps it from moving this one to another list's offset.
   const [scrollRestorationId] = useState(() => `message-list-${crypto.randomUUID()}`);
-  const linkedMessageId = useSearch({ strict: false, select: (search) => search.messageId });
   const measure = () => {
     const node = container.current;
     if (!node) return;
@@ -248,6 +250,7 @@ export function MessageList({
       grouped={grouped && !pendingAgentReply(rowStates.get(message.id)?.previousId ?? "")}
       arriving={rowStates.get(message.id)?.arriving ?? false}
       activeThread={message.id === activeThreadId}
+      highlighted={message.id === highlightedMessageId}
       onThread={onThread}
       unreadReplies={unreadReplies?.get(message.id)}
       canPost={canPost}

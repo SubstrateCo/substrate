@@ -1,10 +1,20 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
+import {
+  isPipelineView,
+  recordCollectionSearch,
+} from "@/components/crm-records/collection/record-collection-search";
+import { crmSections } from "@/components/crm-records/record-kinds";
 import { CrmWorkspace } from "@/components/crm/crm-workspace";
-import { recordCollectionSearch } from "@/components/records/collection/record-collection-search";
-import { crmSections } from "@/components/records/record-kinds";
+import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
+import { Handshake, Settings } from "lucide-react";
 import { z } from "zod";
+
+const sections = [
+  { value: "deals", label: "Deals", icon: Handshake },
+  { value: "settings", label: "Settings", icon: Settings },
+] as const;
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/crm/")({
   component: CrmRoute,
@@ -25,14 +35,37 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/crm/")({
 });
 
 function CrmRoute() {
+  const { organizationId } = Route.useRouteContext();
   const { section, recordId, search, archived, dealView } = Route.useSearch();
   return (
     <AppAvailability app="crm">
-      <CrmWorkspace
-        section={section}
-        recordId={recordId}
-        filters={{ search, archived, dealView }}
-      />
+      <PageLayout id="crm" aria-label="CRM workspace">
+        <SectionSidebar
+          title="CRM"
+          items={sections.map(({ value, label, icon }) => ({
+            key: value,
+            label,
+            icon,
+            link: { to: "/crm", search: { workspaceId: organizationId, section: value } },
+            current: section === value,
+          }))}
+        />
+        <PageContent
+          key={section ?? "deals"}
+          variant="page"
+          width={section === "settings" ? "reading" : "full"}
+          scroll={
+            section !== "settings" && isPipelineView({ archived, dealView }) ? "content" : "page"
+          }
+          className="@container"
+        >
+          <CrmWorkspace
+            section={section}
+            recordId={recordId}
+            filters={{ search, archived, dealView }}
+          />
+        </PageContent>
+      </PageLayout>
     </AppAvailability>
   );
 }

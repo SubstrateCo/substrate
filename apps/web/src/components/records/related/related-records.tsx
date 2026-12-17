@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { relationCaption } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { IntentLink } from "@/components/layout/intent-link";
@@ -34,15 +34,18 @@ export function RelatedRecords({
         const tools = renderActions?.(record);
         const caption = renderDescription?.(record) ?? relationCaption(record, kind.label, oneKind);
         return (
-          <li key={`${record.entityType}:${record.entityId}:${record.relation}`}>
-            <Item size="xs" className="group/row">
+          <li
+            key={`${record.entityType}:${record.entityId}:${record.relation}`}
+            className="group/row"
+          >
+            <Item size="xs">
               <ItemMedia>
                 <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
               </ItemMedia>
               {/* One line: the icon names the kind, so the caption only adds the relation. */}
-              <ItemContent className="min-w-0">
+              <ItemContent>
                 <div className="flex min-w-0 items-baseline gap-2">
-                  <ItemTitle className="min-w-0">
+                  <ItemTitle>
                     <IntentLink
                       intent={recordIntent(organizationId, record)}
                       {...recordLink(organizationId, record)}
@@ -60,9 +63,11 @@ export function RelatedRecords({
                 </div>
               </ItemContent>
               {tools && (
-                <ItemActions className="-my-1">
-                  <RowActions label={`Actions for ${record.title}`}>{tools}</RowActions>
-                </ItemActions>
+                <div className="-my-1">
+                  <ItemActions>
+                    <RowActions label={`Actions for ${record.title}`}>{tools}</RowActions>
+                  </ItemActions>
+                </div>
               )}
             </Item>
           </li>

@@ -53,9 +53,12 @@ async function connected(
   options = leaseOptions(),
   discovery?: ToolProvider["discovery"],
   available?: ToolProvider<TestBinding>["available"],
+  replaySafe?: ToolProvider<TestBinding>["replaySafe"],
 ) {
   const tools = testToolProvider(handle);
-  const host = await runLifecycle(createStartupMcp({ ...tools.provider, discovery, available }));
+  const host = await runLifecycle(
+    createStartupMcp({ ...tools.provider, discovery, available, replaySafe }),
+  );
   const lease = host.issue(options);
   const { url, token } = await runLifecycle(lease.http());
   const client = new Client({ name: "mcp-test", version: "1" });
@@ -79,6 +82,55 @@ async function connected(
 const answer = (result: ToolCallResult) => async () => result;
 
 const discovery = { search: "find", execute: "run", direct: ["read_private"] };
+
+test("an external result cannot reach a later turn after the original turn ends", async () => {
+  const started = Promise.withResolvers<void>();
+  const result = Promise.withResolvers<ToolCallResult>();
+  const mcp = await connected(async () => {
+    started.resolve();
+    return result.promise;
+  });
+  try {
+    mcp.lease.bind(turn);
+    const pending = mcp.lease.endpoint!.call("read_private", { id: "record" });
+    await started.promise;
+    mcp.lease.unbind();
+    const nextTurnId = crypto.randomUUID();
+    mcp.lease.bind({ turnId: nextTurnId, binding: { ...binding, turnId: nextTurnId } });
+    result.resolve({ success: true, data: { secret: "prior-turn-private-content" } });
+    const received = await pending;
+    expect(received.isError).toBe(true);
+    expect(JSON.stringify(received)).not.toContain("prior-turn-private-content");
+  } finally {
+    await mcp.close();
+  }
+});
+
+test("external operations cannot hide under the replay-safe execute facade on either transport", async () => {
+  const mcp = await connected(
+    undefined,
+    leaseOptions(),
+    discovery,
+    undefined,
+    (tool) => tool !== "read_private",
+  );
+  try {
+    mcp.lease.bind(turn);
+    const wrapped = { name: "read_private", input: { id: "record" } };
+    expect((await mcp.client.callTool({ name: "run", arguments: wrapped })).isError).toBe(true);
+    expect((await mcp.lease.endpoint!.call("run", wrapped)).isError).toBe(true);
+    expect(mcp.calls).toHaveLength(0);
+    expect(
+      (await mcp.client.callTool({ name: "read_private", arguments: { id: "record" } })).isError,
+    ).not.toBe(true);
+    expect(mcp.calls.map((call) => call.tool)).toEqual(["read_private"]);
+    mcp.lease.unbind();
+    expect((await mcp.lease.endpoint!.call("read_private", { id: "record" })).isError).toBe(true);
+    expect(mcp.calls).toHaveLength(1);
+  } finally {
+    await mcp.close();
+  }
+});
 
 test("discovery returns previews, then exact schemas, and dispatches only leased operations", async () => {
   const mcp = await connected(undefined, leaseOptions(), discovery);
@@ -373,7 +425,7 @@ test("concurrent offloaded calls of one tool write separate files", async () => 
   }
 });
 
-test("a call that ends after the next turn binds keeps its own turn's earlier files", async () => {
+test("a late call keeps earlier files but cannot disclose or offload into the next turn", async () => {
   const next: TestBinding = { turnId: "6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d", attempt: 1 };
   const second = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();
@@ -399,9 +451,9 @@ test("a call that ends after the next turn binds keeps its own turn's earlier fi
       items,
       nextCursor: "1",
     });
-    expect(JSON.parse(text(result))).toMatchObject({
-      path: `.substrate/outputs/${binding.turnId}/list_projects-2.json`,
-    });
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toBeUndefined();
+    expect(await readdir(outputs)).toEqual(["list_projects-1.json"]);
   } finally {
     await mcp.close();
   }

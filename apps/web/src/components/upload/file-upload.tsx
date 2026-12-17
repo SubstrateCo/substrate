@@ -128,9 +128,11 @@ export function FileUploadLayout({
       <div className="contents min-w-0 flex-1 gap-2 sm:grid">
         {picker}
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
-        <FieldDescription id={descriptionId} className="basis-full">
-          Drop an image here. JPEG, PNG, or WebP, up to 5 MB.
-        </FieldDescription>
+        <div className="basis-full">
+          <FieldDescription id={descriptionId}>
+            Drop an image here. JPEG, PNG, or WebP, up to 5 MB.
+          </FieldDescription>
+        </div>
       </div>
     </div>
   );

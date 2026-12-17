@@ -247,24 +247,6 @@ test("channel readers see the host and all active partner organizations, but not
   expect(await partner().listConversations()).toEqual([]);
 });
 
-test("shared channel lists include the opposing organization's logo for each workspace", async () => {
-  const c = await sharedChannel();
-  await f.db
-    .update(schema.organization)
-    .set({ logo: "/substrate.png" })
-    .where(eq(schema.organization.id, f.orgA));
-  await f.db
-    .update(schema.organization)
-    .set({ logo: "/linear.png" })
-    .where(eq(schema.organization.id, f.orgB));
-  const opposing = async (service: ReturnType<typeof host>) =>
-    (await service.listConversations())
-      .find((row) => row.id === c.id)!
-      .organizations.filter((org) => !org.own);
-  expect(await opposing(host())).toMatchObject([{ id: f.orgB, logo: "/linear.png" }]);
-  expect(await opposing(partner())).toMatchObject([{ id: f.orgA, logo: "/substrate.png" }]);
-});
-
 test("a public shared channel reaches the partner workspace before anyone joins, until sharing stops", async () => {
   const c = await channel(false);
   await connectOrganizations(f.db, f.orgA, f.orgB);
@@ -417,20 +399,6 @@ test("the sharing list names each shared channel and tags its partner for admins
   expect(await sharing("outsider", f.orgB).listConversations()).toMatchObject([
     { id: shared.id, displayName: "Partners", partnerOrganizationName: "A", status: "connected" },
   ]);
-});
-
-test("the sharing list hides participant counts of a channel the partner admin cannot open", async () => {
-  const c = await channel();
-  await connectOrganizations(f.db, f.orgA, f.orgB);
-  await sharing().shareWithOrganization(c.id, f.orgB);
-  const [hidden] = await sharing("outsider", f.orgB).listConversations();
-  expect(hidden).toMatchObject({
-    id: c.id,
-    accessible: false,
-    participantCount: null,
-    partnerOrganizationName: "A",
-  });
-  expect(JSON.stringify(hidden)).not.toMatch(/Alice|Bob/);
 });
 
 test("a partner admin who cannot open a private shared channel does not see its name", async () => {

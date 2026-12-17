@@ -26,24 +26,20 @@ export function TaskLabelPicker({
   if (!onChange) return value.length ? <TaskLabels labels={labels} labelIds={value} /> : <NotSet />;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="property"
-          disabled={disabled}
-          aria-label="Edit labels"
-          className="-ml-2.5 max-w-full min-w-0"
-        >
-          {value.length ? (
-            <TaskLabels labels={labels} labelIds={value} />
-          ) : (
-            <>
-              <Plus aria-hidden="true" />
-              Add labels
-            </>
-          )}
-        </Button>
-      </DropdownMenuTrigger>
+      <span className="-ml-2.5 inline-grid max-w-full min-w-0 grid-cols-1">
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="property" disabled={disabled} aria-label="Edit labels">
+            {value.length ? (
+              <TaskLabels labels={labels} labelIds={value} />
+            ) : (
+              <>
+                <Plus aria-hidden="true" />
+                Add labels
+              </>
+            )}
+          </Button>
+        </DropdownMenuTrigger>
+      </span>
       <DropdownMenuContent align="start">
         <DropdownMenuLabel>
           {labels.length ? "Project labels" : "Create labels in project settings"}

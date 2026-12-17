@@ -16,7 +16,6 @@ import { ConnectionBadge } from "./connection-badge";
 import { mcpErrorMessage } from "./connection-labels";
 import { RedirectUri, TextField } from "./form-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { Tag } from "@/components/feedback/badges/tag";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { OptionSelect } from "@/components/forms/option-select";
 import { SegmentedControl } from "@/components/forms/segmented-control";
@@ -31,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { TextLink } from "@/components/ui/text-link";
 import {
@@ -56,7 +56,7 @@ const methodLabels = {
   token: "API key",
 };
 
-function CatalogCard({
+export function CatalogCard({
   entry,
   logo,
   added,
@@ -67,41 +67,21 @@ function CatalogCard({
   added: boolean;
   onSelect: () => void;
 }) {
-  const tags = [...new Set(entry.auth.map((auth) => methodLabels[auth.type]))];
   return (
-    <li className="min-w-0">
-      <Pressable
-        className={cn(card, added ? "cursor-default bg-muted/40" : "hover:bg-row-hover")}
-        disabled={added}
-        onClick={onSelect}
-      >
-        <ConnectionBadge entry={entry} transport={entry.transport} icon={logo} />
-        <span className="grid min-w-0 flex-1 gap-1">
-          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="font-medium wrap-anywhere">{entry.name}</span>
-            {entry.publisher !== entry.name && (
-              <span className="text-xs text-muted-foreground">{entry.publisher}</span>
-            )}
+    <li className="grid min-w-0 grid-cols-1">
+      <Pressable focusShape="card" disabled={added} onClick={onSelect}>
+        <span className={cn(card, added ? "cursor-default bg-muted/40" : "hover:bg-row-hover")}>
+          <ConnectionBadge entry={entry} transport={entry.transport} icon={logo} />
+          <span className="grid min-w-0 flex-1 gap-1">
+            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <span className="font-medium wrap-anywhere">{entry.name}</span>
+              {entry.publisher !== entry.name && (
+                <span className="text-xs text-muted-foreground">{entry.publisher}</span>
+              )}
+            </span>
+            <span className="line-clamp-2 text-muted-foreground">{entry.description}</span>
           </span>
-          <span className="line-clamp-2 text-muted-foreground">{entry.description}</span>
-          <span className="flex flex-wrap gap-1 pt-0.5">
-            {added ? (
-              <Tag tone="success" size="sm" icon={<Check aria-hidden="true" className="size-3" />}>
-                Added
-              </Tag>
-            ) : (
-              tags.map((tag) => (
-                <Tag key={tag} size="sm">
-                  {tag}
-                </Tag>
-              ))
-            )}
-            {entry.preview && (
-              <Tag tone="warning" size="sm">
-                Preview
-              </Tag>
-            )}
-          </span>
+          {added && <Check aria-label="Added" className="size-4" />}
         </span>
       </Pressable>
     </li>
@@ -255,23 +235,26 @@ export function AddConnection({
       </DialogHeader>
       {!entry && (
         <DialogBody>
-          <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 gap-4 pt-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="search"
-                aria-label="Search MCP servers"
-                placeholder={`Search ${mcpCatalog.length} servers`}
-                className="min-w-0 flex-1 basis-48"
-                value={query}
-                maxLength={120}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              <OptionSelect
-                value={category}
-                options={categories}
-                onChange={setCategory}
-                trigger={{ "aria-label": "Category", className: "max-w-full" }}
-              />
+              <div className="flex w-full min-w-0 flex-1 basis-48">
+                <Input
+                  type="search"
+                  aria-label="Search MCP servers"
+                  placeholder={`Search ${mcpCatalog.length} servers`}
+                  value={query}
+                  maxLength={120}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </div>
+              <div className="grid max-w-full">
+                <OptionSelect
+                  value={category}
+                  options={categories}
+                  onChange={setCategory}
+                  trigger={{ "aria-label": "Category", width: "fill" }}
+                />
+              </div>
             </div>
             <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
               {shown.map((item) => (
@@ -292,21 +275,20 @@ export function AddConnection({
                   No servers match. Add it as a custom server.
                 </li>
               )}
-              <li className="min-w-0">
-                <Pressable
-                  className={cn(card, "border-dashed hover:bg-row-hover")}
-                  onClick={onCustom}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
-                  >
-                    <Plus className="size-4" />
-                  </span>
-                  <span className="grid min-w-0 flex-1 gap-1">
-                    <span className="font-medium">Custom server</span>
-                    <span className="text-muted-foreground">
-                      Connect any MCP server by URL or by a command on this desktop.
+              <li className="grid min-w-0 grid-cols-1">
+                <Pressable focusShape="card" onClick={onCustom}>
+                  <span className={cn(card, "border-dashed hover:bg-row-hover")}>
+                    <span
+                      aria-hidden="true"
+                      className="grid size-8 shrink-0 place-items-center rounded-md border bg-muted text-muted-foreground"
+                    >
+                      <Plus className="size-4" />
+                    </span>
+                    <span className="grid min-w-0 flex-1 gap-1">
+                      <span className="font-medium">Custom server</span>
+                      <span className="text-muted-foreground">
+                        Connect any MCP server by URL or by a command on this desktop.
+                      </span>
                     </span>
                   </span>
                 </Pressable>
@@ -324,7 +306,7 @@ export function AddConnection({
           }}
         >
           <DialogBody>
-            <FieldSet disabled={saving} className="min-w-0">
+            <FieldSet disabled={saving}>
               <div className="grid min-w-0 gap-4">
                 <div className="flex min-w-0 items-start gap-3">
                   <ConnectionBadge
@@ -342,9 +324,9 @@ export function AddConnection({
                 </div>
                 {entry.note && <SettingsNote icon={<Info />}>{entry.note}</SettingsNote>}
                 {entry.auth.length > 1 && (
-                  <FieldSet className="min-w-0">
+                  <FieldSet>
                     <FieldLegend>How to connect</FieldLegend>
-                    <div className="max-w-full overflow-x-auto">
+                    <div className="max-w-full overflow-x-auto p-1">
                       <SegmentedControl
                         aria-label="How to connect"
                         value={String(values.method)}
@@ -373,22 +355,24 @@ export function AddConnection({
               />
             )}
           </DialogBody>
-          <DialogFooter className="sm:justify-between">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={saving}
-              onClick={() => {
-                onResetSave();
-                setEntry(undefined);
-              }}
-            >
-              <ArrowLeft />
-              Back
-            </Button>
-            <PendingButton type="submit" pending={saving}>
-              {catalogSignsIn(auth) ? "Add and sign in" : "Add"}
-            </PendingButton>
+          <DialogFooter>
+            <section className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  onResetSave();
+                  setEntry(undefined);
+                }}
+              >
+                <ArrowLeft />
+                Back
+              </Button>
+              <PendingButton type="submit" pending={saving}>
+                {catalogSignsIn(auth) ? "Add and sign in" : "Add"}
+              </PendingButton>
+            </section>
           </DialogFooter>
         </form>
       )}

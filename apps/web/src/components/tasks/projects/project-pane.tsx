@@ -5,7 +5,7 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { WorkDiscussions } from "../../context/discussions/work-discussions";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";
@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
@@ -57,7 +57,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   const restore = useProjectRestore(organizationId);
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const [creating, setCreating] = useState<{
     parentTaskEntityId?: string;
     status?: TaskStatus;
@@ -106,11 +106,14 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
     <>
       <PageContent>
         <Tabs
+          variant="line"
+          grow={false}
+          contentLayout="column"
           value={tab}
           onValueChange={(next) => {
             if (isProjectTab(next)) selectTab(next);
           }}
-          className="min-h-0 min-w-0 flex-1"
+          layout="fill"
         >
           <PageBody
             variant="pane"
@@ -132,9 +135,9 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     onCreateTask={canEdit ? createTask : undefined}
                   />
                   <ProjectTabLayout>
-                    <TabsList variant="line">
+                    <TabsList>
                       {projectTabs.map(({ value, label }) => (
-                        <TabsTrigger key={value} value={value} className="flex-none">
+                        <TabsTrigger key={value} value={value}>
                           {label}
                         </TabsTrigger>
                       ))}
@@ -157,12 +160,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               </>
             }
           >
-            <TabsContent
-              value="tasks"
-              forceMount
-              hidden={tab !== "tasks"}
-              className="flex min-h-0 flex-col"
-            >
+            <TabsContent value="tasks" forceMount hidden={tab !== "tasks"}>
               <TaskList
                 key={detail.project.entityId}
                 detail={detail}
@@ -173,7 +171,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 onCreate={canEdit ? createTask : undefined}
               />
             </TabsContent>
-            <TabsContent value="archived" className="flex min-h-0 flex-col">
+            <TabsContent value="archived">
               <ArchivedTaskList
                 detail={detail}
                 canEdit={canEdit}
@@ -181,7 +179,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 onSelect={() => setCreating(null)}
               />
             </TabsContent>
-            <TabsContent value="discussions" className="flex min-h-0 flex-col">
+            <TabsContent value="discussions">
               <PageBody scroll="body">
                 <WorkDiscussions
                   entityId={projectEntityId}
@@ -190,12 +188,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                 />
               </PageBody>
             </TabsContent>
-            <TabsContent
-              value="settings"
-              forceMount
-              hidden={tab !== "settings"}
-              className="flex min-h-0 flex-col"
-            >
+            <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
               <PageBody
                 width="reading"
                 scroll="content"
@@ -307,7 +300,7 @@ function ProjectPaneHeader({
   newTaskButton: RefObject<HTMLButtonElement | null>;
   onCreateTask?: () => void;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const inSectionBar = useMobileSectionActions();
   const tools = (
     <div role="group" aria-label="Project actions" className="flex items-center gap-2">
@@ -330,9 +323,11 @@ function ProjectPaneHeader({
   if (mobile && inSectionBar)
     return (
       <>
-        <Heading level={1} variant="page" className="sr-only">
-          {project.name}
-        </Heading>
+        <div className="sr-only">
+          <Heading level={1} variant="page">
+            {project.name}
+          </Heading>
+        </div>
         <MobileSectionActions>{tools}</MobileSectionActions>
       </>
     );

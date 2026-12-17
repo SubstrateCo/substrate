@@ -1,4 +1,6 @@
 import {
+  MemoryCapacityError,
+  memorySpace,
   memoryLimits,
   memoryOperationSchema,
   memoryScopeKey,
@@ -10,8 +12,9 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import type { LocalTransaction, RunTransaction } from "../../database.ts";
-import { memories } from "../../schema/index.ts";
+import { memories, memoryReflections, turnRuns } from "../../schema/index.ts";
 import { and, asc, eq, gt, inArray, isNull, lt, min, or, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
 
 type MemoryRow = typeof memories.$inferSelect;
 type ScopedMemoryRef = { userAgentId: string; kind: "routine" | "subscription"; id: string };
@@ -94,12 +97,37 @@ async function remove(tx: LocalTransaction, row: MemoryRow, now: number) {
     .where(and(ofAgent(row.organizationId, row.userAgentId), eq(memories.id, row.id)));
 }
 
-export function memoryRepository(run: RunTransaction) {
+export function memoryRepository(
+  run: RunTransaction,
+  reflectionChanged: (organizationId: string, userAgentId: string) => void = () => {},
+) {
   /** Next expiry or tombstone-retention deadline; undefined means not yet known. */
   let purgeDue: number | undefined;
   let applies = 0;
+  let capacityVersion = 0;
   let scopeCache: { key: string; version: number; refs: ScopedMemoryRef[] } | undefined;
   return {
+    /** Invalidates a paused review's local space check on edits and expiry. */
+    capacityVersion: () => capacityVersion,
+    reviewCommit: (organizationId: string, userAgentId: string, turnId: string) =>
+      run(
+        async (tx) =>
+          (
+            await tx
+              .select({ receipt: turnRuns.memoryReview })
+              .from(turnRuns)
+              .where(
+                and(
+                  eq(turnRuns.organizationId, organizationId),
+                  eq(turnRuns.userAgentId, userAgentId),
+                  eq(turnRuns.turnId, turnId),
+                  sql`${turnRuns.memoryReview} IS NOT NULL`,
+                ),
+              )
+              .limit(1)
+              .get()
+          )?.receipt ?? undefined,
+      ),
     scopedRefs: (organizationId: string, userAgentIds: readonly string[], now: number) => {
       if (!userAgentIds.length) return Promise.resolve([]);
       const key = JSON.stringify([organizationId, ...userAgentIds.toSorted()]);
@@ -195,8 +223,32 @@ export function memoryRepository(run: RunTransaction) {
       origin: MemoryOrigin,
       now: number,
       expectedEntries?: readonly MemoryEntry[],
+      review?: { turnId: string; attempt: number; through: string },
     ) =>
       run(async (tx) => {
+        const fingerprint = review
+          ? createHash("sha256").update(JSON.stringify(operations)).digest("hex")
+          : "";
+        if (review) {
+          const previous = await tx
+            .select({ receipt: turnRuns.memoryReview })
+            .from(turnRuns)
+            .where(
+              and(
+                eq(turnRuns.organizationId, organizationId),
+                eq(turnRuns.userAgentId, userAgentId),
+                eq(turnRuns.turnId, review.turnId),
+                sql`${turnRuns.memoryReview} IS NOT NULL`,
+              ),
+            )
+            .limit(1)
+            .get();
+          if (previous?.receipt) {
+            if (previous.receipt.fingerprint !== fingerprint)
+              throw new Error("This review already committed. Finish without further writes.");
+            return { applied: previous.receipt.applied, createdIds: previous.receipt.createdIds };
+          }
+        }
         if (expectedEntries) {
           const rows = await tx
             .select()
@@ -225,6 +277,57 @@ export function memoryRepository(run: RunTransaction) {
                 }
               : input,
           );
+          if (operation.op === "consolidate") {
+            if (!expectedEntries)
+              throw new Error("Only a snapshot-checked review can consolidate profile rules.");
+            const rows = await tx
+              .select()
+              .from(memories)
+              .where(and(ofAgent(organizationId, userAgentId), inArray(memories.id, operation.ids)))
+              .all();
+            if (
+              rows.length !== operation.ids.length ||
+              rows.some((row) => row.scopeKind !== "profile" || !live(row, now))
+            )
+              throw new Error("Consolidation needs live profile entries from this review.");
+            if (rows.some((row) => row.expiresAt !== rows[0]!.expiresAt))
+              throw new Error("Rules with different expiries must stay separate.");
+            if (!rows.some((row) => row.text === operation.text))
+              throw new Error(
+                "Copy one existing rule verbatim. New wording requires an owner input.",
+              );
+            validateText({ kind: "profile" }, operation.text);
+            const ordered = operation.ids.map((id) => rows.find((row) => row.id === id)!);
+            const sources = mergeSources(
+              ...ordered.map((row) => [
+                ...row.sources,
+                {
+                  memoryId: row.id,
+                  turnId: row.originTurnId,
+                  conversationId: row.originConversationId,
+                  threadId: row.originThreadId,
+                  private: row.originPrivate,
+                },
+              ]),
+            );
+            const retained = ordered[0]!;
+            await tx
+              .update(memories)
+              .set({
+                text: operation.text,
+                sources,
+                originPrivate:
+                  origin.private === true ||
+                  ordered.some((row) => row.originPrivate) ||
+                  sources.some((source) => source.private),
+                // Consolidation must not extend a rule's lifetime.
+                expiresAt: retained.expiresAt,
+                updatedAt: now,
+              })
+              .where(and(ofAgent(organizationId, userAgentId), eq(memories.id, retained.id)));
+            for (const row of ordered.slice(1)) await remove(tx, row, now);
+            continue;
+          }
           if (operation.op !== "remove" && operation.sources && provenance === undefined)
             throw new Error("Memory sources must be resolved by the host before saving.");
           const source =
@@ -309,31 +412,57 @@ export function memoryRepository(run: RunTransaction) {
         const rows = await tx
           .select({
             scopeKey: memories.scopeKey,
-            scopeKind: memories.scopeKind,
             text: memories.text,
           })
           .from(memories)
           .where(and(ofAgent(organizationId, userAgentId), liveAt(now)))
           .all();
-        const totals = new Map<
-          string,
-          { chars: number; entries: number; kind: MemoryScope["kind"] }
-        >();
-        for (const row of rows) {
-          const total = totals.get(row.scopeKey) ?? { chars: 0, entries: 0, kind: row.scopeKind };
-          total.chars += row.text.length;
-          total.entries++;
-          totals.set(row.scopeKey, total);
-        }
-        for (const total of totals.values()) {
-          const over =
-            total.kind === "notes"
-              ? total.entries > memoryLimits.notesEntries
-              : total.chars >
-                (total.kind === "profile" ? memoryLimits.profileChars : memoryLimits.scopedChars);
-          if (over) throw new Error("Memory is full; merge or replace entries first.");
+        const free = memorySpace(rows);
+        const shortages = [...free].flatMap(([key, left]) =>
+          left < 0 ? [{ key, amount: -left }] : [],
+        );
+        if (shortages.length) throw new MemoryCapacityError(shortages);
+        if (review) {
+          const saved = await tx
+            .update(turnRuns)
+            .set({
+              memoryReview: {
+                through: review.through,
+                fingerprint,
+                applied: operations.length,
+                createdIds,
+              },
+            })
+            .where(
+              and(
+                eq(turnRuns.organizationId, organizationId),
+                eq(turnRuns.userAgentId, userAgentId),
+                eq(turnRuns.turnId, review.turnId),
+                eq(turnRuns.attempt, review.attempt),
+              ),
+            )
+            .returning({ turnId: turnRuns.turnId })
+            .all();
+          if (!saved.length) throw new Error("Memory review attempt not found.");
+          await tx
+            .insert(memoryReflections)
+            .values({
+              organizationId,
+              userAgentId,
+              through: review.through,
+              reflectedAt: now,
+            })
+            .onConflictDoUpdate({
+              target: [memoryReflections.organizationId, memoryReflections.userAgentId],
+              set: { through: review.through, reflectedAt: now },
+              setWhere: sql`cast(${memoryReflections.through} as integer) < cast(${review.through} as integer)`,
+            });
         }
         return { applied: operations.length, createdIds };
+      }).then((result) => {
+        if (result.applied) capacityVersion++;
+        if (review) reflectionChanged(organizationId, userAgentId);
+        return result;
       }),
     /** Erases expired entries and deletes old tombstones. Runs no statement before it is due. */
     purgeExpired: async (now: number) => {
@@ -362,6 +491,7 @@ export function memoryRepository(run: RunTransaction) {
         );
       });
       if (applies === seen) purgeDue = due;
+      capacityVersion++;
     },
   };
 }

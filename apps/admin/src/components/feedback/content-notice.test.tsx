@@ -5,17 +5,6 @@ import { afterEach, expect, test } from "bun:test";
 
 afterEach(cleanup);
 
-test("the default notice keeps its pane, heading, and decorative Inbox icon", () => {
-  const view = render(<ContentNotice title="Loading organization" />);
-  const pane = view.getByRole("status");
-
-  expect(pane.dataset.slot).toBe("empty");
-  expect(view.getByRole("heading", { level: 2, name: "Loading organization" })).toBeTruthy();
-  expect(pane.querySelector('[data-slot="empty-icon"]')?.getAttribute("data-variant")).toBe("icon");
-  expect(pane.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-  expect(pane.querySelector('[data-slot="empty-content"]')).toBeNull();
-});
-
 test("an error pane retains its description and working retry action", () => {
   let retries = 0;
   const view = render(

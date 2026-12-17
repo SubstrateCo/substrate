@@ -18,11 +18,11 @@ import { useState } from "react";
 
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { OptionSelect } from "@/components/forms/option-select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 
@@ -92,21 +92,13 @@ export function ColumnForm({
           {(field) => (
             <div className="grid gap-2">
               <Label htmlFor="column-type">Type</Label>
-              <NativeSelect
-                id="column-type"
+              <OptionSelect
+                trigger={{ id: "column-type" }}
                 value={field.state.value}
                 disabled={!!column}
-                onChange={(event) => {
-                  const chosen = columnTypes.find((type) => type === event.target.value);
-                  if (chosen) field.handleChange(chosen);
-                }}
-              >
-                {columnTypes.map((type) => (
-                  <NativeSelectOption key={type} value={type}>
-                    {labels[type]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+                onChange={field.handleChange}
+                options={columnTypes.map((type) => ({ value: type, label: labels[type] }))}
+              />
               <FieldError errors={field.state.meta.errors} />
             </div>
           )}
@@ -120,19 +112,16 @@ export function ColumnForm({
                     {(field) => (
                       <div className="grid gap-2">
                         <Label htmlFor="number-format">Number format</Label>
-                        <NativeSelect
-                          id="number-format"
+                        <OptionSelect
+                          trigger={{ id: "number-format" }}
                           value={field.state.value}
-                          onChange={(event) => {
-                            const next = event.target.value;
-                            if (next === "number" || next === "currency" || next === "percent")
-                              field.handleChange(next);
-                          }}
-                        >
-                          <NativeSelectOption value="number">Number</NativeSelectOption>
-                          <NativeSelectOption value="currency">Currency</NativeSelectOption>
-                          <NativeSelectOption value="percent">Percentage</NativeSelectOption>
-                        </NativeSelect>
+                          onChange={field.handleChange}
+                          options={[
+                            { value: "number", label: "Number" },
+                            { value: "currency", label: "Currency" },
+                            { value: "percent", label: "Percentage" },
+                          ]}
+                        />
                       </div>
                     )}
                   </form.Field>

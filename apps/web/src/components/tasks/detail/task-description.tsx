@@ -41,12 +41,14 @@ export function TaskDescription({
             <CollapsibleContent>
               <RecordDescription description={description} copyable={false} />
             </CollapsibleContent>
-            <CollapsibleTrigger asChild>
-              <Button variant="disclosure" size="xs" className="-ml-2 justify-self-start">
-                {expanded ? "Show less" : "Show full description"}
-                <ChevronDown aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
-              </Button>
-            </CollapsibleTrigger>
+            <div className="-ml-2 grid w-fit justify-self-start">
+              <CollapsibleTrigger asChild>
+                <Button variant="disclosure" size="xs">
+                  {expanded ? "Show less" : "Show full description"}
+                  <ChevronDown aria-hidden="true" className={expanded ? "rotate-180" : undefined} />
+                </Button>
+              </CollapsibleTrigger>
+            </div>
           </div>
         </Collapsible>
       ) : (

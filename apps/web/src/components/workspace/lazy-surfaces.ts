@@ -19,7 +19,7 @@ export const LazyRecordSheetContent = lazy(() =>
 
 /** The workspace search results panel. */
 export const loadWorkspaceSearch = () =>
-  import("@/components/context/search/workspace-search").then((module) => ({
+  import("@/components/search/workspace-search").then((module) => ({
     default: module.WorkspaceSearch,
   }));
 export const LazyWorkspaceSearch = lazy(loadWorkspaceSearch);

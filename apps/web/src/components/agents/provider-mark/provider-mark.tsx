@@ -16,10 +16,16 @@ const markVariants = cva("inline-grid shrink-0 place-items-center", {
 });
 
 /** Keys match `ProviderMarkScale`; 100 draws the file at its own size. */
-const imageVariants = cva("size-full object-contain", {
+const imageVariants = cva("grid size-full place-items-center", {
   variants: {
-    invert: { true: "dark:invert", false: "" },
-    scale: { 100: "", 125: "scale-125", 150: "scale-150", 175: "scale-175", 200: "scale-200" },
+    invert: { true: "dark:has-[img]:invert", false: "" },
+    scale: {
+      100: "",
+      125: "has-[img]:scale-125",
+      150: "has-[img]:scale-150",
+      175: "has-[img]:scale-175",
+      200: "has-[img]:scale-200",
+    },
   },
 });
 
@@ -61,12 +67,17 @@ function Mark({ provider, size }: { provider: ExternalProvider; size: ProviderMa
   if (!asset) return monogram;
   return (
     <span className={cn(markVariants({ size }), "overflow-hidden")}>
-      <Image
-        src={asset.light}
-        darkSrc={asset.dark}
-        fallback={monogram}
+      <span
         className={imageVariants({ invert: !!asset.invertInDark, scale: asset.scale ?? 100 })}
-      />
+      >
+        <Image
+          src={asset.light}
+          darkSrc={asset.dark}
+          fallback={monogram}
+          layout="fill"
+          fit="contain"
+        />
+      </span>
     </span>
   );
 }

@@ -236,12 +236,10 @@ export function AssistantConnection({
             description={<SetupSummary setup={setup} verifiedAt={verifiedAt} />}
             control={
               setup.complete && (
-                // The negative margin puts the chevron on the buttons' trailing edge above.
                 <Button
                   type="button"
                   variant="disclosure"
                   size="sm"
-                  className="-mr-1.5"
                   aria-expanded={detailsOpen}
                   aria-controls={detailsOpen ? detailsId : undefined}
                   onClick={() => setDetailsOpen(!detailsOpen)}

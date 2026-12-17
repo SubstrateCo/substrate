@@ -7,7 +7,6 @@ import { cn } from "cn";
 export function PendingButton({
   pending = false,
   disabled,
-  className,
   children,
   ...props
 }: ComponentProps<typeof Button> & { pending?: boolean }) {
@@ -20,27 +19,21 @@ export function PendingButton({
     content = [
       <span key="pending-icon" className="relative inline-flex shrink-0">
         {hide(first, 0)}
-        <Spinner aria-hidden="true" role="presentation" className="absolute inset-0 size-full" />
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Spinner aria-hidden="true" role="presentation" />
+        </span>
       </span>,
       ...rest,
     ];
   else if (overlay)
     content = [
       ...Children.toArray(children).map(hide),
-      <Spinner
-        key="spinner"
-        aria-hidden="true"
-        role="presentation"
-        className="absolute inset-0 m-auto"
-      />,
+      <span key="spinner" className="absolute inset-0 flex items-center justify-center">
+        <Spinner aria-hidden="true" role="presentation" />
+      </span>,
     ];
   return (
-    <Button
-      {...props}
-      className={cn(overlay && "relative", className)}
-      disabled={disabled || pending}
-      aria-busy={pending}
-    >
+    <Button {...props} disabled={disabled || pending} aria-busy={pending}>
       {content}
     </Button>
   );

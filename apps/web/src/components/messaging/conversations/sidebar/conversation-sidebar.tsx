@@ -42,7 +42,7 @@ import { Heading } from "@/components/ui/heading";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
@@ -151,7 +151,7 @@ export function ConversationSidebar({
   onCreate?: () => void;
 }) {
   const showList = state !== "unavailable" && state !== "error";
-  const mobile = useMediaQuery("(width < 48rem)");
+  const mobile = !useMinWidth("md");
   const title = mobile ? "Chat" : "Messages";
   const rowContext = { ...links, mobile };
   const { organizationId, userId } = useWorkspaceScope();
@@ -358,26 +358,23 @@ function ConversationSection({
     />
   );
   const trigger = (
-    <CollapsibleTrigger asChild>
-      <Button
-        type="button"
-        variant="disclosure"
-        size={links.mobile ? "selection" : "xs"}
-        className="-ml-2 max-w-full"
-      >
-        <span className="truncate">{label}</span>
-        {collapsed && items.length > 0 && (
-          <span className="font-normal tabular-nums">
-            {items.length}
-            <span className="sr-only"> conversations</span>
-          </span>
-        )}
-        <ChevronRight
-          aria-hidden="true"
-          className={cn("transition-transform duration-150 ease-out", !collapsed && "rotate-90")}
-        />
-      </Button>
-    </CollapsibleTrigger>
+    <span className="-ml-2 inline-grid max-w-full min-w-0 grid-cols-1">
+      <CollapsibleTrigger asChild>
+        <Button type="button" variant="disclosure" size={links.mobile ? "selection" : "xs"}>
+          <span className="truncate">{label}</span>
+          {collapsed && items.length > 0 && (
+            <span className="font-normal tabular-nums">
+              {items.length}
+              <span className="sr-only"> conversations</span>
+            </span>
+          )}
+          <ChevronRight
+            aria-hidden="true"
+            className={cn("transition-transform duration-150 ease-out", !collapsed && "rotate-90")}
+          />
+        </Button>
+      </CollapsibleTrigger>
+    </span>
   );
   const pinned = collapsed
     ? items.find((conversation) => conversation.id === links.selectedId)
@@ -394,9 +391,11 @@ function ConversationSection({
       <Collapsible open={!collapsed} onOpenChange={onOpenChange} asChild>
         <section aria-label={label} className="group/section">
           <div className="flex h-7 items-center justify-between gap-1 pr-1 pl-2 max-md:h-12 max-md:pr-0">
-            <Heading level={2} variant="inherit" className="min-w-0 flex-1">
-              {trigger}
-            </Heading>
+            <div className="min-w-0 flex-1">
+              <Heading level={2} variant="inherit">
+                {trigger}
+              </Heading>
+            </div>
             {group.section ? (
               <RowActions label={`${label} actions`} revealGroup="section">
                 {actions}
@@ -406,25 +405,27 @@ function ConversationSection({
             )}
           </div>
           {pinned && <div className="mt-0.5">{row(pinned)}</div>}
-          <CollapsibleContent className="-mx-1 -my-0.5">
-            <div className="px-1 py-0.5">
-              <div className="mt-0.5 flex flex-col gap-0.5">
-                {loading && (builtIn === "channel" || builtIn === "dm") && (
-                  <div
-                    role="status"
-                    aria-label={builtIn === "dm" ? "Loading direct messages" : "Loading channels"}
-                  >
-                    <ConversationSidebarLoadingRow />
-                    <ConversationSidebarLoadingRow />
+          <CollapsibleContent asChild>
+            <div className="-mx-1 -my-0.5">
+              <div className="px-1 py-0.5">
+                <div className="mt-0.5 flex flex-col gap-0.5">
+                  {loading && (builtIn === "channel" || builtIn === "dm") && (
+                    <div
+                      role="status"
+                      aria-label={builtIn === "dm" ? "Loading direct messages" : "Loading channels"}
+                    >
+                      <ConversationSidebarLoadingRow />
+                      <ConversationSidebarLoadingRow />
+                    </div>
+                  )}
+                  {listed.map(row)}
+                </div>
+                {!loading && items.length === 0 && empty && (
+                  <div className="px-2 py-1">
+                    <ContentNotice variant="inline" title={empty} />
                   </div>
                 )}
-                {listed.map(row)}
               </div>
-              {!loading && items.length === 0 && empty && (
-                <div className="px-2 py-1">
-                  <ContentNotice variant="inline" title={empty} />
-                </div>
-              )}
             </div>
           </CollapsibleContent>
         </section>
@@ -475,7 +476,11 @@ function ConversationSidebarLoadingRow() {
       className={cn(buttonVariants({ variant: "sidebar" }), "w-full justify-start")}
     >
       <SidebarItemContent
-        icon={<Skeleton className="size-4 shrink-0" />}
+        icon={
+          <div className="size-4 shrink-0">
+            <Skeleton />
+          </div>
+        }
         title={<SkeletonText width="7rem" />}
       />
     </div>
@@ -519,39 +524,36 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
             drag.isDragging && "opacity-40",
           )}
         >
-          <Button
-            asChild
-            variant="sidebar"
-            size={mobile ? "selection" : "default"}
-            className="w-full justify-start max-md:min-w-0 max-md:flex-1"
-          >
-            <IntentLink
-              {...conversationLink(conversation.id)}
-              {...drag.listeners}
-              intent={{
-                organizationId,
-                kind: "conversation",
-                id: conversation.id,
-                enabled: !selected && conversation.joined && !drag.isDragging,
-              }}
-              draggable={false}
-              data-conversation-item=""
-              aria-current={selected ? "page" : undefined}
-              onClickCapture={(event) => {
-                // A drag that ends on its own row must not also open the conversation.
-                if (!drag.endsDrag()) return;
-                event.preventDefault();
-                event.stopPropagation();
-              }}
-              onClick={() => onSelect(conversation.id)}
-            >
-              <ConversationItemContent
-                conversation={conversation}
-                viewerId={viewerId}
-                mobile={mobile}
-              />
-            </IntentLink>
-          </Button>
+          <div className="grid min-w-0 grid-cols-1 max-md:flex-1 max-md:shrink-0">
+            <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
+              <IntentLink
+                {...conversationLink(conversation.id)}
+                {...drag.listeners}
+                intent={{
+                  organizationId,
+                  kind: "conversation",
+                  id: conversation.id,
+                  enabled: !selected && conversation.joined && !drag.isDragging,
+                }}
+                draggable={false}
+                data-conversation-item=""
+                aria-current={selected ? "page" : undefined}
+                onClickCapture={(event) => {
+                  // A drag that ends on its own row must not also open the conversation.
+                  if (!drag.endsDrag()) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onClick={() => onSelect(conversation.id)}
+              >
+                <ConversationItemContent
+                  conversation={conversation}
+                  viewerId={viewerId}
+                  mobile={mobile}
+                />
+              </IntentLink>
+            </Button>
+          </div>
           <RowActions
             label="Conversation actions"
             alwaysVisible={mobile}
@@ -651,12 +653,20 @@ function ConversationSidebarIcon({
         mobile && "flex size-9 items-center justify-center rounded-lg bg-inset text-foreground",
       )}
     >
-      <Image
-        src={partnerOrganization?.logo}
-        alt={`${partnerOrganization?.name} logo`}
-        className={cn("size-4 shrink-0 rounded-sm object-contain", mobile && "size-6")}
-        fallback={icon}
-      />
+      <span
+        className={cn(
+          "flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-sm",
+          mobile && "size-6",
+        )}
+      >
+        <Image
+          src={partnerOrganization?.logo}
+          alt={`${partnerOrganization?.name} logo`}
+          layout="fill"
+          fit="contain"
+          fallback={icon}
+        />
+      </span>
     </span>
   );
   if (conversation.kind === "channel" && conversation.partner && !conversation.private)

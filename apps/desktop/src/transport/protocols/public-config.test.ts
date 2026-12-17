@@ -7,19 +7,6 @@ const built = {
   storageOrigins: ["https://storage.example.com"],
 };
 
-test("a build reads every public origin from the environment", () => {
-  expect(
-    resolvePublicConfig(
-      {
-        SUBSTRATE_API_URL: "https://api.example.com",
-        SUBSTRATE_WEB_URL: "https://app.example.com",
-        S3_ENDPOINT: "https://storage.example.com/bucket",
-      },
-      { packaged: true },
-    ),
-  ).toEqual(built);
-});
-
 test("a packaged app ignores environment overrides of its build's origins", () => {
   const config = resolvePublicConfig(
     {

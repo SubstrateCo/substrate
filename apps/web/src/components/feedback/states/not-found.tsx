@@ -11,9 +11,11 @@ export function NotFound({ homeLink }: { homeLink: ReactNode }) {
         title="Page not found"
         description="This page may have moved, or the link may be wrong."
       >
-        <Button asChild size="lg" className="w-full">
-          {homeLink}
-        </Button>
+        <div className="grid min-w-0 grid-cols-1">
+          <Button asChild size="lg">
+            {homeLink}
+          </Button>
+        </div>
       </AuthFrame>
     </NonWorkspaceLayout>
   );

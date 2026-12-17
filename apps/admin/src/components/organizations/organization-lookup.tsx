@@ -86,15 +86,16 @@ export function OrganizationLookup() {
         <Field>
           <FieldLabel htmlFor="organization-query">Organization ID or slug</FieldLabel>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Input
-              className="min-w-0 flex-1"
-              id="organization-query"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              required
-              data-missing-message="Enter an organization ID or slug."
-              maxLength={200}
-            />
+            <div className="min-w-0 flex-1">
+              <Input
+                id="organization-query"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                required
+                data-missing-message="Enter an organization ID or slug."
+                maxLength={200}
+              />
+            </div>
             <PendingButton type="submit" pending={result.isFetching}>
               <Search aria-hidden="true" data-icon="inline-start" />
               Look up

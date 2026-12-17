@@ -38,8 +38,12 @@ const scopeTitles: Record<MemoryEntry["scope"]["kind"], string> = {
 function MemoryLoading() {
   return (
     <div role="status" aria-label="Loading memory" className="grid gap-4">
-      <Skeleton className="h-20 w-full" />
-      <Skeleton className="h-20 w-full" />
+      <div className="h-20 w-full">
+        <Skeleton />
+      </div>
+      <div className="h-20 w-full">
+        <Skeleton />
+      </div>
     </div>
   );
 }
@@ -175,9 +179,9 @@ export function AgentMemory({
       <SettingsSection title={scopeTitles[scope.kind]} description={groupDescriptions[scope.kind]}>
         <ul aria-label={scopeTitles[scope.kind]} className="min-w-0 divide-y">
           {scoped.map((entry) => (
-            <Item key={entry.id} asChild className="group/row items-start">
-              <li>
-                <ItemContent className="min-w-0">
+            <Item key={entry.id} asChild alignment="start">
+              <li className="group/row">
+                <ItemContent>
                   <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
                   {entry.expiresAt && (
                     <p className="mt-1 text-xs text-muted-foreground">

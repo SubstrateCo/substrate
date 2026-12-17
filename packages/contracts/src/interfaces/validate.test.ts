@@ -32,27 +32,87 @@ function definition(overrides: Partial<Record<"spec" | "scripts" | "network", Js
 const paths = (value: InterfaceDefinition) => interfaceIssues(value).map((issue) => issue.path);
 
 describe("interface definitions", () => {
-  test("a definition that uses catalog components, expressions and its own actions has no issues", () => {
-    expect(interfaceIssues(definition())).toEqual([]);
+  test("an image accepts a managed file source and bounded display options", () => {
+    const value = definition();
+    value.spec.elements.title = {
+      type: "Image",
+      props: {
+        source: { fileRecordId: tableId },
+        alt: "Release diagram",
+        size: "sm",
+        fit: "contain",
+      },
+      children: [],
+    };
+    expect(interfaceIssues(value)).toEqual([]);
+    value.spec.elements.title.props = { source: { $state: "/image" }, alt: "" };
+    expect(interfaceIssues(value)).toEqual([]);
   });
 
-  test("scripts can combine calendar reads with table reads and safe row writes", () => {
-    const value = definition({
-      scripts: {
-        load: `const calendars = await substrate.list_calendars({})
-const events = await substrate.list_calendar_events({ from: "2026-01-01T00:00:00Z", until: "2026-01-08T00:00:00Z" })
-const event = (await substrate.get_record({ recordId: "${tableId}" })).detail
-const tables = await substrate.list_tables({})
-const table = (await substrate.get_record({ recordId: "${tableId}" })).detail
-const rows = await substrate.query_table_rows({ tableId: "${tableId}" })
-const row = (await substrate.get_record({ recordId: "${tableId}" })).detail
-return { calendars, events, event, tables, table, rows, row }`,
-        actions: {
-          reload: `await substrate.mutate_table_rows({ requestId: crypto.randomUUID(), tableId: "${tableId}", expectedSchemaVersion: 1, mutations: [] })`,
-        },
-      },
-    });
+  test.each<{ props: Record<string, JsonValue>; field: string }>([
+    { props: { alt: "Diagram" }, field: "source" },
+    { props: { source: { fileRecordId: tableId } }, field: "alt" },
+    { props: { source: { fileRecordId: "not-a-record" }, alt: "" }, field: "source" },
+    { props: { source: "https://example.com/image.png", alt: "" }, field: "source" },
+    { props: { source: { url: "http://example.com/image.png" }, alt: "" }, field: "source" },
+    { props: { source: { url: "file:///image.png" }, alt: "" }, field: "source" },
+    { props: { source: { url: "not a URL" }, alt: "" }, field: "source" },
+    { props: { source: { url: "data:image/png;base64,AAAA" }, alt: "" }, field: "source" },
+    { props: { source: { url: "https://127.0.0.1/image.png" }, alt: "" }, field: "source" },
+    {
+      props: { source: { url: "https://user:secret@example.com/image.png" }, alt: "" },
+      field: "source",
+    },
+    { props: { source: { url: "https://example.com:444/image.png" }, alt: "" }, field: "source" },
+    {
+      props: { source: { fileRecordId: tableId, url: "https://example.com/image.png" }, alt: "" },
+      field: "source",
+    },
+    {
+      props: { source: { fileRecordId: tableId, organizationId: tableId }, alt: "" },
+      field: "source",
+    },
+    { props: { source: { fileRecordId: tableId }, alt: "a".repeat(2001) }, field: "alt" },
+    { props: { source: { fileRecordId: tableId }, alt: "", size: "huge" }, field: "size" },
+    { props: { source: { fileRecordId: tableId }, alt: "", fit: "fill" }, field: "fit" },
+    {
+      props: { source: { fileRecordId: tableId }, alt: "", src: "https://example.com" },
+      field: "src",
+    },
+    {
+      props: { source: { fileRecordId: tableId }, alt: "", className: "w-full" },
+      field: "className",
+    },
+  ])("an image rejects invalid or unsupported $field props", ({ props, field }) => {
+    const value = definition();
+    value.spec.elements.title = { type: "Image", props, children: [] };
+    expect(paths(value)).toEqual([`spec.elements.title.props.${field}`]);
+  });
+
+  test("an image URL must name a declared network host", () => {
+    const value = definition();
+    value.spec.elements.title = {
+      type: "Image",
+      props: { source: { url: "https://images.example.com/diagram.png" }, alt: "Diagram" },
+      children: [],
+    };
+    expect(paths(value)).toEqual(["spec.elements.title.props.source"]);
+    value.network.hosts = ["images.example.com"];
     expect(interfaceIssues(value)).toEqual([]);
+    value.network.hosts = ["*.example.com"];
+    expect(interfaceIssues(value)).toEqual([]);
+  });
+
+  test("an image is a leaf and fires no events", () => {
+    const value = definition();
+    value.spec.elements.title = {
+      type: "Image",
+      props: { source: { fileRecordId: tableId }, alt: "" },
+      children: ["count"],
+      on: { press: { action: "reload" } },
+    };
+    value.spec.elements.page!.children = ["title", "save"];
+    expect(paths(value)).toEqual(["spec.elements.title.children", "spec.elements.title.on.press"]);
   });
 
   test("a chart names palette colours, so a raw colour value is an issue", () => {

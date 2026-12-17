@@ -42,19 +42,25 @@ export function ScheduleStrip({
         const selected = isSameDay(day, anchor);
         const count = buckets[index]!.length;
         return (
-          <Button
-            key={day.getTime()}
-            variant={selected ? "accent" : "ghost"}
-            size="selection"
-            className="min-w-0 flex-col"
-            aria-label={`${formatDayLabel(day, now)}, ${count} ${count === 1 ? "event" : "events"}`}
-            aria-pressed={selected}
-            onClick={() => pick(day)}
-          >
-            <span className="text-xs text-muted-foreground">{formatWeekdayShort(day)}</span>
-            <span className={cn(isSameDay(day, now) && "text-primary")}>{day.getDate()}</span>
-            <span aria-hidden className={cn("size-1 rounded-full", count > 0 && "bg-primary")} />
-          </Button>
+          <div key={day.getTime()} className="grid min-w-0 grid-cols-1">
+            <Button
+              variant={selected ? "accent" : "ghost"}
+              size="selection"
+              aria-label={`${formatDayLabel(day, now)}, ${count} ${count === 1 ? "event" : "events"}`}
+              aria-pressed={selected}
+              onClick={() => pick(day)}
+            >
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                <span className="text-xs text-muted-foreground">{formatWeekdayShort(day)}</span>
+                <span className={cn(isSameDay(day, now) && "text-primary")}>{day.getDate()}</span>
+                <span
+                  aria-hidden
+                  className={cn("size-1 rounded-full", count > 0 && "bg-primary")}
+                />
+              </span>
+            </Button>
+          </div>
         );
       })}
     </div>

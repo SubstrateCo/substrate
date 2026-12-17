@@ -87,19 +87,20 @@ export function ExecutionLimitFields({
               htmlFor={input}
               control={
                 <>
-                  <Input
-                    id={input}
-                    type="number"
-                    min={1}
-                    step={1}
-                    className="w-24"
-                    disabled={disabled || value === null}
-                    value={value === null || Number.isNaN(value) ? "" : value}
-                    onChange={(event) => change(key, event.target.valueAsNumber)}
-                    onBlur={onBlur}
-                    aria-invalid={!!error}
-                    aria-describedby={error ? `${input}-error` : undefined}
-                  />
+                  <div className="flex w-24 min-w-0">
+                    <Input
+                      id={input}
+                      type="number"
+                      min={1}
+                      step={1}
+                      disabled={disabled || value === null}
+                      value={value === null || Number.isNaN(value) ? "" : value}
+                      onChange={(event) => change(key, event.target.valueAsNumber)}
+                      onBlur={onBlur}
+                      aria-invalid={!!error}
+                      aria-describedby={error ? `${input}-error` : undefined}
+                    />
+                  </div>
                   <FieldLabel>
                     <Checkbox
                       aria-label={`Unlimited ${label.toLowerCase()}`}

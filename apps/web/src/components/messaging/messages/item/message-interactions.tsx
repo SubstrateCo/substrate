@@ -79,7 +79,7 @@ function QuickReactions({
       })}
       <EmojiPicker
         label="React to message"
-        size={touch ? "icon-lg" : "icon"}
+        size="icon"
         onSelect={onReact}
         disabled={pending}
       />
@@ -228,7 +228,9 @@ export function MessageActionSheet({
           chosen.after?.();
         }}
       >
-        <SheetTitle className="sr-only">Message actions</SheetTitle>
+        <div className="sr-only">
+          <SheetTitle>Message actions</SheetTitle>
+        </div>
         <div className="flex shrink-0 items-center gap-3 py-3 pr-14 pl-4">
           <ActorAvatar actor={messageAuthor(message)} size="lg" />
           <div className="min-w-0 flex-1">
@@ -262,47 +264,57 @@ export function MessageActionSheet({
               {shortcuts.map((action) => {
                 const Icon = action.icon;
                 return (
-                  <Button
-                    key={action.label}
-                    type="button"
-                    variant={
-                      action.shortcut === "Copy" || action.shortcut === "Share link"
-                        ? "outline"
-                        : "accent"
-                    }
-                    size="selection"
-                    className="min-w-0 flex-1 flex-col"
-                    aria-label={action.label}
-                    disabled={action.disabled}
-                    onClick={() => choose(action)}
-                  >
-                    <Icon aria-hidden="true" className="size-5" />
-                    <span className="mt-1 text-xs text-balance whitespace-normal">
-                      {action.shortcut}
-                    </span>
-                  </Button>
+                  <div key={action.label} className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+                    <Button
+                      type="button"
+                      variant={
+                        action.shortcut === "Copy" || action.shortcut === "Share link"
+                          ? "outline"
+                          : "accent"
+                      }
+                      size="selection"
+                      aria-label={action.label}
+                      disabled={action.disabled}
+                      onClick={() => choose(action)}
+                    >
+                      {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                      <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                        <Icon aria-hidden="true" className="size-5" />
+                        <span className="mt-1 text-xs text-balance whitespace-normal">
+                          {action.shortcut}
+                        </span>
+                      </span>
+                    </Button>
+                  </div>
                 );
               })}
             </div>
           )}
           {groups.map((group, index) => (
             <Fragment key={group[0]!.label}>
-              {index > 0 && <Separator className="my-1" />}
+              {index > 0 && (
+                <div className="my-1 shrink-0">
+                  <Separator />
+                </div>
+              )}
               {group.map((action) => {
                 const Icon = action.icon;
                 return (
-                  <Button
-                    key={action.label}
-                    type="button"
-                    variant={action.destructive ? "destructive-ghost" : "property"}
-                    size="selection"
-                    className="w-full justify-start"
-                    disabled={action.disabled}
-                    onClick={() => choose(action)}
-                  >
-                    <Icon aria-hidden="true" />
-                    {action.label}
-                  </Button>
+                  <div key={action.label} className="grid min-w-0 grid-cols-1">
+                    <Button
+                      type="button"
+                      variant={action.destructive ? "destructive-ghost" : "property"}
+                      size="selection"
+                      disabled={action.disabled}
+                      onClick={() => choose(action)}
+                    >
+                      {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                      <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                        <Icon aria-hidden="true" />
+                        {action.label}
+                      </span>
+                    </Button>
+                  </div>
                 );
               })}
             </Fragment>

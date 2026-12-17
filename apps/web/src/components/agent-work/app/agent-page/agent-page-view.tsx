@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -68,7 +68,7 @@ export function AgentPage({
   const { organizationId } = useWorkspaceScope();
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
   const header = agentHeaderStatus(status, agentDirectMessage(conversations, agentId)?.id, enabled);
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const current = settingsOpen ? "settings" : view;
   const changeView = (next: string) => {
     const option = viewOptions.find((candidate) => candidate.value === next);
@@ -129,19 +129,19 @@ export function AgentPage({
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       <div className="shrink-0 border-b">
         {pageHeader}
-        <Tabs value={current} onValueChange={changeView} className="mx-4 overflow-x-auto">
-          <TabsList
-            variant="line"
-            aria-label="Agent view"
-            className="min-h-12 w-max min-w-full md:min-w-0"
-          >
-            {viewOptions.map((option) => (
-              <TabsTrigger key={option.value} value={option.value}>
-                {option.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <div className="mx-4 overflow-x-auto">
+          <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
+            <div className="grid min-h-12 w-max min-w-full md:min-w-0">
+              <TabsList aria-label="Agent view">
+                {viewOptions.map((option) => (
+                  <TabsTrigger key={option.value} value={option.value}>
+                    {option.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+          </Tabs>
+        </div>
       </div>
       {body}
     </section>

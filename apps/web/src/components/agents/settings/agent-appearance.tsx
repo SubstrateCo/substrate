@@ -58,8 +58,6 @@ function ChoiceGrid<T extends string>({
       <ToggleGroup
         type="single"
         variant="tile"
-        // A wide page shows each choice in one row; a phone wraps them into a grid.
-        className="grid grid-cols-6 @2xl/content:flex @2xl/content:flex-wrap"
         value={value ?? ""}
         onValueChange={(next) => {
           // A single toggle group clears its value when the chosen tile is pressed again.
@@ -149,17 +147,18 @@ export function AvatarPicker({
             interactive
             label={`${name}'s avatar`}
           />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="absolute top-3 right-3"
-            disabled={!look}
-            onClick={() => onChange(differentRandomAvatar(avatar))}
-          >
-            <Shuffle aria-hidden="true" />
-            Randomize
-          </Button>
+          <div className="absolute top-3 right-3 flex">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!look}
+              onClick={() => onChange(differentRandomAvatar(avatar))}
+            >
+              <Shuffle aria-hidden="true" />
+              Randomize
+            </Button>
+          </div>
         </div>
         <div className="grid min-w-0 flex-1 gap-6">
           <ChoiceGrid<AvatarBody>

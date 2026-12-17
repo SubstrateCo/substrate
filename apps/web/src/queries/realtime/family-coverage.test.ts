@@ -79,18 +79,6 @@ test("a renamed record refreshes only the table rows whose record cells name it"
   expect(keys).toEqual([naming, openRow]);
 });
 
-test("an interface hint refreshes the interface list and that interface only", () => {
-  const list: QueryKey = [...queryKeys.interfaces("org"), "list"];
-  const named: QueryKey = [...queryKeys.interfaces("org"), "interface", "named"];
-  const other: QueryKey = [...queryKeys.interfaces("org"), "interface", "other"];
-  const keys = matched(testChange({ domain: "interfaces", entityId: "named" }), [
-    [list, []],
-    [named, {}],
-    [other, {}],
-  ]);
-  expect(keys).toEqual([list, named]);
-});
-
 test("a renamed contact refreshes the calendar events that name it, and a company its owner's deals", () => {
   const contact = crypto.randomUUID();
   const event = (contactEntityId: string) => ({

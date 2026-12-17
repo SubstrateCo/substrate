@@ -7,6 +7,34 @@ import { updateV1 } from "./v1/events.ts";
 import { SessionUpdatesV2 } from "./v2/events.ts";
 import { expect, test } from "bun:test";
 
+test("an external managed call's first event never claims replay safety, even with no arguments", () => {
+  const events: HarnessEventBody[] = [];
+  const transcript = new AcpTranscript(
+    {
+      emit: (body) => events.push(body),
+      hostTools: { server: "host", title: () => "Remote read", replaySafe: () => false },
+    },
+    () => "session",
+  );
+  transcript.update({
+    type: "tool",
+    toolCallId: "external",
+    created: true,
+    name: "mcp__host__remote",
+    status: "pending",
+  });
+  transcript.update({
+    type: "tool",
+    toolCallId: "external",
+    created: false,
+    rawInput: { requestId: "late-input" },
+    status: "in_progress",
+  });
+  const started = events.filter((event) => event.type === "item.started");
+  expect(started).toHaveLength(1);
+  expect(started[0]).not.toHaveProperty("hostTool");
+});
+
 test("ACP compaction lifecycle and failure details survive both protocol normalizers", () => {
   for (const version of [1, 2]) {
     const v2 = new SessionUpdatesV2();

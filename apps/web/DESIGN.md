@@ -142,7 +142,7 @@ One icon per concept, from `lucide-react`. Lint blocks the common synonyms (`Tra
 | Open a picker or select     | `ChevronDown`              | Go to an in-app page         | `ArrowRight` (trailing)      |
 | Customize a panel or view   | `SlidersHorizontal`        |                              |                              |
 
-Record kinds take their icon and singular label from `entityKinds` in `components/context/entity-kinds.ts`.
+Record kinds take their icon and singular label from `entityKinds` in `components/records/entity-kinds.ts`.
 
 ### Action placement
 

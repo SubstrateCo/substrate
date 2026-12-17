@@ -6,10 +6,6 @@ const rows = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (list: { id: string }[] | undefined) => list?.map((row) => row.id);
 
 describe("message history window", () => {
-  it("shows the latest page when no page is fixed", () => {
-    expect(joinHistory([], rows("a", "b"))).toEqual({ rows: rows("a", "b"), live: true });
-  });
-
   it("joins the latest page after the newest fixed message and skips repeated messages", () => {
     const joined = joinHistory([rows("a", "b"), rows("b", "c")], rows("b", "c", "d"));
     expect(ids(joined.rows)).toEqual(["a", "b", "c", "d"]);

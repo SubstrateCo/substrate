@@ -17,7 +17,6 @@ import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SelectField, SelectFieldLoading } from "@/components/forms/select-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { PageBody } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import {
   SettingsCard,
@@ -25,7 +24,7 @@ import {
   SettingsFooter,
   SettingsSection,
 } from "@/components/layout/settings-section";
-import { CrmResourceBoundary } from "@/components/records/record-resource-state";
+import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -55,52 +54,54 @@ export function CrmSettings() {
   const canEdit =
     !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
   return (
-    <PageBody width="reading">
-      <SettingsPanel title="CRM settings">
-        <div>
-          <CrmResourceBoundary
-            state={state}
-            onRetry={() => void query.refetch()}
-            loading={
-              <div role="status" aria-label="Loading CRM settings">
-                <DealDefaultsSection>
-                  <SettingsDetail title="Currency">
-                    <div className="max-w-56">
-                      <SelectFieldLoading label="Default currency" hideLabel />
-                    </div>
-                  </SettingsDetail>
-                </DealDefaultsSection>
-              </div>
-            }
-          >
-            {(settings) => (
-              <DealDefaultsForm saved={settings.defaultCurrency ?? ""} canEdit={canEdit} />
-            )}
-          </CrmResourceBoundary>
-        </div>
-        <CrmResourceBoundary
-          state={resourceState(pipeline)}
-          onRetry={() => void pipeline.refetch()}
+    <SettingsPanel title="CRM settings">
+      <div>
+        <RecordResourceBoundary
+          state={state}
+          onRetry={() => void query.refetch()}
           loading={
-            <div role="status" aria-label="Loading pipeline settings">
-              <PipelineSection>
-                <ol className="max-w-lg space-y-2" aria-hidden="true">
-                  {[0, 1, 2].map((key) => (
-                    <PipelineStageRow
-                      key={key}
-                      number={<SkeletonText width="1rem" />}
-                      control={<Skeleton className="h-9 flex-1" />}
-                    />
-                  ))}
-                </ol>
-              </PipelineSection>
+            <div role="status" aria-label="Loading CRM settings">
+              <DealDefaultsSection>
+                <SettingsDetail title="Currency">
+                  <div className="max-w-56">
+                    <SelectFieldLoading label="Default currency" hideLabel />
+                  </div>
+                </SettingsDetail>
+              </DealDefaultsSection>
             </div>
           }
         >
-          {(stages) => <PipelineSettings stages={stages} canEdit={canEdit} />}
-        </CrmResourceBoundary>
-      </SettingsPanel>
-    </PageBody>
+          {(settings) => (
+            <DealDefaultsForm saved={settings.defaultCurrency ?? ""} canEdit={canEdit} />
+          )}
+        </RecordResourceBoundary>
+      </div>
+      <RecordResourceBoundary
+        state={resourceState(pipeline)}
+        onRetry={() => void pipeline.refetch()}
+        loading={
+          <div role="status" aria-label="Loading pipeline settings">
+            <PipelineSection>
+              <ol className="max-w-lg space-y-2" aria-hidden="true">
+                {[0, 1, 2].map((key) => (
+                  <PipelineStageRow
+                    key={key}
+                    number={<SkeletonText width="1rem" />}
+                    control={
+                      <div className="h-9 flex-1">
+                        <Skeleton />
+                      </div>
+                    }
+                  />
+                ))}
+              </ol>
+            </PipelineSection>
+          </div>
+        }
+      >
+        {(stages) => <PipelineSettings stages={stages} canEdit={canEdit} />}
+      </RecordResourceBoundary>
+    </SettingsPanel>
   );
 }
 
@@ -299,16 +300,17 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
                 ))}
               </ol>
               {canEdit && (
-                <Button
-                  className="justify-self-start"
-                  variant="outline"
-                  size="sm"
-                  disabled={rows.length >= 20 || mutation.isPending}
-                  onClick={() => list.pushValue({ key: crypto.randomUUID(), name: "New stage" })}
-                >
-                  <Plus aria-hidden />
-                  Add stage
-                </Button>
+                <div className="flex justify-self-start">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={rows.length >= 20 || mutation.isPending}
+                    onClick={() => list.pushValue({ key: crypto.randomUUID(), name: "New stage" })}
+                  >
+                    <Plus aria-hidden />
+                    Add stage
+                  </Button>
+                </div>
               )}
             </PipelineSection>
           </>

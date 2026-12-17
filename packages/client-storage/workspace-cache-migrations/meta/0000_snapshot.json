@@ -74,24 +74,17 @@
       "indexes": {
         "workspace_responses_org_lru": {
           "name": "workspace_responses_org_lru",
-          "columns": [
-            "organization_id",
-            "accessed"
-          ],
+          "columns": ["organization_id", "accessed"],
           "isUnique": false
         },
         "workspace_responses_lru": {
           "name": "workspace_responses_lru",
-          "columns": [
-            "accessed"
-          ],
+          "columns": ["accessed"],
           "isUnique": false
         },
         "workspace_responses_expiry": {
           "name": "workspace_responses_expiry",
-          "columns": [
-            "expires_at"
-          ],
+          "columns": ["expires_at"],
           "isUnique": false
         }
       },

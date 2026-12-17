@@ -22,7 +22,7 @@ import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-c
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { ArrowLeft, X } from "lucide-react";
 
@@ -42,14 +42,14 @@ export function PageSheet({
   onOpenChange,
   label,
   children,
-  className,
+  size = "default",
   transient = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   children: ReactNode;
-  className?: string;
+  size?: "default" | "wide";
   transient?: boolean;
 }) {
   const id = useId();
@@ -71,7 +71,7 @@ export function PageSheet({
   }, [sheets, id, requestedOpen, suspended, label, transient]);
   const active = !sheets || state.active === id;
   const open = requestedOpen && !suspended && active;
-  const wide = useMediaQuery("(min-width: 1024px)");
+  const wide = useMinWidth("lg");
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [previous, setPrevious] = useState(children);
   if (open && previous !== children) setPrevious(children);
@@ -96,10 +96,7 @@ export function PageSheet({
             showCloseButton={false}
             aria-describedby={undefined}
             aria-modal={!wide || undefined}
-            className={cn(
-              "@container w-full overflow-clip max-sm:overflow-clip lg:w-xl lg:max-w-full",
-              className,
-            )}
+            layout={size === "wide" ? "page-wide" : "page"}
             onOpenAutoFocus={(event) => {
               outside.current = false;
               event.preventDefault();
@@ -129,7 +126,9 @@ export function PageSheet({
               outside.current = true;
             }}
           >
-            <SheetTitle className="sr-only">{label}</SheetTitle>
+            <div className="sr-only">
+              <SheetTitle>{label}</SheetTitle>
+            </div>
             {back && (
               <div className="shrink-0 border-b px-4 py-2">
                 <Button variant="link" size="sm" onClick={back}>

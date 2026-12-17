@@ -167,7 +167,7 @@ function TurnTranscript({
       {!standalone && <TranscriptFocus target={close} />}
       <PageHeader
         variant="pane"
-        icon={<Bot aria-hidden="true" />}
+        icon={<Bot aria-hidden="true" className="size-4 shrink-0" />}
         title={`${agentName} · transcript`}
         actions={
           <>

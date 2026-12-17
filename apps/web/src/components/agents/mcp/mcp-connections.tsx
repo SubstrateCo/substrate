@@ -59,18 +59,7 @@ import {
   mcpConnectionsOptions,
   useMcpConnectionMutations,
 } from "@/queries/agents/mcp-connections";
-import {
-  Blocks,
-  Ellipsis,
-  Info,
-  LogIn,
-  LogOut,
-  Pencil,
-  PlugZap,
-  Plus,
-  Trash2,
-  Unplug,
-} from "lucide-react";
+import { Blocks, Ellipsis, Info, LogIn, LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type McpDialog =
@@ -172,7 +161,7 @@ export function McpConnections({
     const menuLabel = `Actions for ${connection.name}`;
     return (
       <li key={connection.id}>
-        <Item className="flex-nowrap max-sm:flex-wrap">
+        <Item wrap="small">
           <ItemMedia>
             <ConnectionBadge
               entry={mcpCatalogEntry(connection.catalogId)}
@@ -180,97 +169,93 @@ export function McpConnections({
               icon={view.icon ?? logo}
             />
           </ItemMedia>
-          <ItemContent className="min-w-0 basis-48">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-              <ItemTitle className="max-w-full wrap-anywhere">{connection.name}</ItemTitle>
-              {status && (
-                <Tag tone={status.tone} size="sm">
-                  {status.label}
-                </Tag>
+          <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
+            <ItemContent>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <ItemTitle>{connection.name}</ItemTitle>
+                {status && (
+                  <Tag tone={status.tone} size="sm">
+                    {status.label}
+                  </Tag>
+                )}
+              </div>
+              <ItemDescription>
+                {detail.kind} · <code className="text-xs">{detail.target}</code>
+              </ItemDescription>
+            </ItemContent>
+          </div>
+          <div className="ml-auto">
+            <ItemActions>
+              {isUsed && signInNeeded && (
+                <Button
+                  type="button"
+                  size="sm"
+                  aria-label={`Sign in to ${connection.name}`}
+                  disabled={busy}
+                  onClick={() => signInTo(view)}
+                >
+                  Sign in
+                </Button>
               )}
-            </div>
-            <ItemDescription className="wrap-anywhere">
-              {detail.kind} · <code className="text-xs">{detail.target}</code>
-            </ItemDescription>
-          </ItemContent>
-          <ItemActions className="ml-auto">
-            {isUsed && signInNeeded && (
-              <Button
-                type="button"
-                size="sm"
-                aria-label={`Sign in to ${connection.name}`}
-                disabled={busy}
-                onClick={() => signInTo(view)}
-              >
-                Sign in
-              </Button>
-            )}
-            {!isUsed && (
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                aria-label={`Use ${connection.name}`}
-                disabled={busy || full}
-                onClick={() => setAgent(view, true)}
+                aria-label={`${isUsed ? "Detach" : "Attach"} ${connection.name}`}
+                disabled={busy || (!isUsed && full)}
+                onClick={() => setAgent(view, !isUsed)}
               >
-                Use
+                {isUsed ? "Detach" : "Attach"}
               </Button>
-            )}
-            <DropdownMenu>
-              <ActionTooltip label={menuLabel}>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon-sm" disabled={busy} aria-label={menuLabel}>
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-              </ActionTooltip>
-              <DropdownMenuContent align="end">
-                {!isUsed && signInNeeded && (
-                  <DropdownMenuItem onSelect={() => signInTo(view)}>
-                    <LogIn />
-                    Sign in
+              <DropdownMenu>
+                <ActionTooltip label={menuLabel}>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon-sm" disabled={busy} aria-label={menuLabel}>
+                      <Ellipsis />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </ActionTooltip>
+                <DropdownMenuContent align="end">
+                  {!isUsed && signInNeeded && (
+                    <DropdownMenuItem onSelect={() => signInTo(view)}>
+                      <LogIn />
+                      Sign in
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
+                    <PlugZap />
+                    Test connection
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
-                  <PlugZap />
-                  Test connection
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
-                  <Pencil />
-                  Edit
-                </DropdownMenuItem>
-                {usesOAuth(connection) && view.signIn === "signed-in" && (
+                  <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
+                    <Pencil />
+                    Edit
+                  </DropdownMenuItem>
+                  {usesOAuth(connection) && view.signIn === "signed-in" && (
+                    <DropdownMenuItem
+                      onSelect={() =>
+                        mutations.signOut.mutate(connection.id, {
+                          onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
+                          onError: (error) =>
+                            toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
+                        })
+                      }
+                    >
+                      <LogOut />
+                      Sign out
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    onSelect={() =>
-                      mutations.signOut.mutate(connection.id, {
-                        onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
-                        onError: (error) =>
-                          toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
-                      })
-                    }
+                    variant="destructive"
+                    onSelect={() => open({ kind: "delete", view })}
                   >
-                    <LogOut />
-                    Sign out
+                    <Trash2 />
+                    Delete from this desktop
                   </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                {isUsed && (
-                  <DropdownMenuItem onSelect={() => setAgent(view, false)}>
-                    <Unplug />
-                    Stop using with this agent
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => open({ kind: "delete", view })}
-                >
-                  <Trash2 />
-                  Delete from this desktop
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </ItemActions>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </ItemActions>
+          </div>
         </Item>
       </li>
     );
@@ -321,10 +306,7 @@ export function McpConnections({
           )}
         </SettingsSection>
         {shownViews && hasOthers && (
-          <SettingsList
-            title="Other connections on this desktop"
-            description="Other agents use these. Use one here without setting it up again."
-          >
+          <SettingsList title="Other connections on this desktop">
             {others.length ? (
               others.map((view) => row(view, false))
             ) : (

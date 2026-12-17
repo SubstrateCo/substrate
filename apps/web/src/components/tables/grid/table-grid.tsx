@@ -19,16 +19,17 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
+import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { DomainLink } from "@/components/links/domain-link";
-import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/table";
+import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
+import { cn } from "cn";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -231,9 +232,11 @@ function EditableCell({
   return (
     <div className={hasLink ? "flex min-w-0 items-center gap-2" : "contents"}>
       {hasLink && (
-        <DomainLink href={text} className="min-w-0 flex-1 truncate">
-          {text}
-        </DomainLink>
+        <div className="grid min-w-0 flex-1">
+          <DomainLink href={text} overflow="truncate">
+            {text}
+          </DomainLink>
+        </div>
       )}
       {hasLink && (
         <CopyButton
@@ -243,24 +246,25 @@ function EditableCell({
         />
       )}
       {!hasLink && (
-        <Button
-          type="button"
-          variant="property"
-          disabled={!editable}
-          // A blank cell is a whole-width target that shows on hover and focus.
-          className={empty ? "w-full" : "max-w-full justify-start"}
-          aria-label={`Edit ${column.name}: ${text}`}
-          onClick={loadDraft}
-        >
-          {/* A blank line keeps an empty cell as tall as a filled one. */}
-          {empty && <span aria-hidden="true">{" "}</span>}
-          {!empty &&
-            (column.type === "record" ? (
-              <RecordTags references={cellReferences(value)} />
-            ) : (
-              <span className="truncate">{text}</span>
-            ))}
-        </Button>
+        // A blank cell is a whole-width target that shows on hover and focus.
+        <div className={cn("grid max-w-full min-w-0 grid-cols-1", !empty && "w-fit")}>
+          <Button
+            type="button"
+            variant="property"
+            disabled={!editable}
+            aria-label={`Edit ${column.name}: ${text}`}
+            onClick={loadDraft}
+          >
+            {/* A blank line keeps an empty cell as tall as a filled one. */}
+            {empty && <span aria-hidden="true">{" "}</span>}
+            {!empty &&
+              (column.type === "record" ? (
+                <RecordTags references={cellReferences(value)} />
+              ) : (
+                <span className="truncate">{text}</span>
+              ))}
+          </Button>
+        </div>
       )}
       {draft && (
         <FormDialog
@@ -329,7 +333,7 @@ function CellEditor({
   actors: TableActor[];
   onChange: (value: CellValue) => void;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   if (column.type === "record")
     return (
       <RecordPicker
@@ -386,14 +390,15 @@ function CellEditor({
   let control;
   if (column.type === "select")
     control = (
-      <NativeSelect {...input}>
-        <NativeSelectOption value="">Not set</NativeSelectOption>
-        {column.options.map((option) => (
-          <NativeSelectOption key={option.id} value={option.id}>
-            {option.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      <OptionSelect
+        trigger={{ id: input.id }}
+        value={String(value ?? "")}
+        onChange={onChange}
+        options={[
+          { value: "", label: "Not set" },
+          ...column.options.map((option) => ({ value: option.id, label: option.name })),
+        ]}
+      />
     );
   else if (column.type === "text" && column.multiline)
     control = <Textarea {...input} autoFocus maxLength={10_000} />;

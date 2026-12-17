@@ -30,15 +30,11 @@ function InstallNotice({
         <p className="text-sm text-muted-foreground">{children}</p>
         {action && <div className="mt-3 flex gap-2">{action}</div>}
       </div>
-      <IconAction
-        label="Close"
-        type="button"
-        size="icon-xs"
-        className="absolute top-2 right-2"
-        onClick={onClose}
-      >
-        <X aria-hidden="true" />
-      </IconAction>
+      <div className="absolute top-2 right-2 flex">
+        <IconAction label="Close" type="button" size="icon-xs" onClick={onClose}>
+          <X aria-hidden="true" />
+        </IconAction>
+      </div>
     </div>
   );
 }

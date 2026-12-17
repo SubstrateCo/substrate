@@ -19,7 +19,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
-import type { PagerProps } from "@/components/table/pagination/table-pagination";
+import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";

@@ -14,7 +14,7 @@ import { FilterBar, SortControl, type FilterField, type SortOption } from "@/com
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Input } from "@/components/ui/input";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { ListTodo, Search, Tag, UserRound } from "lucide-react";
 
 const sortOptions: SortOption<TaskSort>[] = [
@@ -101,7 +101,7 @@ export function TaskListToolbar({
   viewControl: ReactNode;
 }) {
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const [searchOpen, setSearchOpen] = useState(false);
   return (
     <TaskFilterLayout toolbar>
@@ -110,22 +110,23 @@ export function TaskListToolbar({
           <Search aria-hidden="true" />
         </IconAction>
       ) : (
-        <Input
-          className="w-full max-w-full @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1"
-          type="search"
-          aria-label="Search tasks"
-          placeholder="Search tasks"
-          value={filters.query}
-          autoFocus={mobile && searchOpen}
-          onChange={(event) => set({ query: event.target.value })}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && (filters.query || mobile)) {
-              event.preventDefault();
-              set({ query: "" });
-              setSearchOpen(false);
-            }
-          }}
-        />
+        <div className="flex w-full max-w-full min-w-0 @lg:w-72 @3xl:max-w-72 @3xl:min-w-40 @3xl:flex-1">
+          <Input
+            type="search"
+            aria-label="Search tasks"
+            placeholder="Search tasks"
+            value={filters.query}
+            autoFocus={mobile && searchOpen}
+            onChange={(event) => set({ query: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && (filters.query || mobile)) {
+                event.preventDefault();
+                set({ query: "" });
+                setSearchOpen(false);
+              }
+            }}
+          />
+        </div>
       )}
       <div className="flex-1 py-0.5 @3xl:min-w-0 @3xl:flex-auto">
         <FilterBar

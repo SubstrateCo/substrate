@@ -34,7 +34,9 @@ test("draws the provider's registered files, light and dark, instead of the mono
 test("a single-colour file is inverted in dark mode, not replaced or recoloured", () => {
   const { container } = render(<ProviderMark provider="grok_bot" />);
   expect(sources(container)).toEqual([registered.grok_bot!.light]);
-  expect(container.querySelector("img")?.className).toContain("dark:invert");
+  expect(container.querySelector("img")?.parentElement?.className).toContain(
+    "dark:has-[img]:invert",
+  );
 });
 
 test("a mark with clear space in its file is drawn enlarged inside a clipping box", () => {
@@ -48,10 +50,12 @@ test("a mark with clear space in its file is drawn enlarged inside a clipping bo
   expect(images).toHaveLength(3);
   const [light, dark, muse] = images;
   for (const image of [light!, dark!]) {
-    expect(image.classList.contains(`scale-${registered.openai_dots!.scale}`)).toBe(true);
-    expect(image.parentElement?.classList.contains("overflow-hidden")).toBe(true);
+    expect(image.parentElement?.className).toContain(
+      `has-[img]:scale-${registered.openai_dots!.scale}`,
+    );
+    expect(image.closest(".overflow-hidden")).not.toBeNull();
   }
-  expect([...muse!.classList].some((name) => name.startsWith("scale-"))).toBe(false);
+  expect(muse!.parentElement?.className).not.toContain("scale-");
 });
 
 test("a mark beside text is hidden; a standalone mark names the provider", () => {

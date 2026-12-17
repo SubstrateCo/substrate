@@ -53,19 +53,18 @@ function WorkRow({
   onSelect: (id: string) => void;
 }) {
   return (
-    <Item asChild className="min-w-0 items-start">
-      <div className={`relative ${rowStateVariants({ selected: row.selected })}`}>
+    <Item asChild alignment="start">
+      <div className={`relative min-w-0 ${rowStateVariants({ selected: row.selected })}`}>
         <ItemMedia>
           {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <Pressable
             focus="stretched"
             aria-current={row.selected ? "true" : undefined}
             onClick={() => onSelect(row.id)}
-            className="text-left font-medium wrap-anywhere"
           >
-            {row.subject}
+            <span className="block text-left font-medium wrap-anywhere">{row.subject}</span>
           </Pressable>
           {row.summary && (
             <span className="line-clamp-2 text-sm text-muted-foreground">{row.summary}</span>
@@ -99,12 +98,16 @@ function WorkRow({
             )}
           </div>
         </ItemContent>
-        <ItemActions className="shrink-0 flex-col items-end max-sm:ml-6 max-sm:shrink max-sm:basis-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
-          <WorkStatusTag status={row.status} />
-          {row.actions && (
-            <div className="relative z-10 flex items-center gap-2">{row.actions}</div>
-          )}
-        </ItemActions>
+        <div className="shrink-0 max-sm:ml-6 max-sm:shrink max-sm:basis-full">
+          <ItemActions>
+            <div className="flex flex-col items-end gap-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
+              <WorkStatusTag status={row.status} />
+              {row.actions && (
+                <div className="relative z-10 flex items-center gap-2">{row.actions}</div>
+              )}
+            </div>
+          </ItemActions>
+        </div>
       </div>
     </Item>
   );
@@ -145,10 +148,14 @@ export function WorkList({
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
           {visible.map(({ label, listLabel, rows, icon }) => (
             <section key={label} aria-label={label} className="grid min-w-0 grid-cols-1 gap-2">
-              <Heading level={2} variant="label" className="flex items-center gap-2 px-3">
-                {label}
-                <span className="font-normal tabular-nums">{rows.length}</span>
-              </Heading>
+              <div className="px-3">
+                <Heading level={2} variant="label">
+                  <span className="flex items-center gap-2">
+                    {label}
+                    <span className="font-normal tabular-nums">{rows.length}</span>
+                  </span>
+                </Heading>
+              </div>
               <ul aria-label={listLabel} className="grid min-w-0 grid-cols-1 gap-1">
                 {rows.map((row) => (
                   <li key={row.id} className="grid min-w-0">

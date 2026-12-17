@@ -1,6 +1,7 @@
 import type {
   AgentRequestKind,
   MemoryEntry,
+  MemoryCapacityError,
   MemorySource,
   TurnInterruption,
   TurnSourceMessage,
@@ -96,6 +97,9 @@ export interface LiveTurn {
     through: string;
     entries: MemoryEntry[];
     committed: boolean;
+    capacity?: MemoryCapacityError;
+    correctionUsed?: boolean;
+    saving?: boolean;
     sources: Map<string, MemorySource[]>;
     private: boolean;
   } | null;

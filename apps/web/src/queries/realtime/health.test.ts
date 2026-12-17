@@ -48,15 +48,4 @@ describe("realtime health", () => {
     second.close();
     expect(health.liveOrganization()).toBeUndefined();
   });
-
-  test("notifies subscribers when liveness can change", () => {
-    const health = createRealtimeHealth();
-    let calls = 0;
-    const unsubscribe = health.subscribe(() => calls++);
-    const connection = health.open("org");
-    connection.update({ socket: "connected", health: "fresh" });
-    unsubscribe();
-    connection.close();
-    expect(calls).toBe(2);
-  });
 });

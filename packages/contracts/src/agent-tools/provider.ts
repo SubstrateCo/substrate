@@ -9,6 +9,13 @@ import {
   type ToolServerIdentity,
   type ToolServerScope,
 } from "../harness-runtime/mcp/tools.ts";
+import {
+  gatewayDescriptor,
+  gatewayToolNames,
+  isGatewayTool,
+  managedGatewayRequest,
+  type ManagedGatewayPort,
+} from "./gateway.ts";
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import { toolBindingSchema, type ToolBinding } from "./tool-binding.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
@@ -229,6 +236,7 @@ function publishedOutput(name: McpToolName, output: z.ZodType) {
 }
 
 interface AgentToolHandlers {
+  managed?: ManagedGatewayPort;
   /** Receives server tool calls. */
   workspace?: WorkspaceApiProxy;
   /** Receives local tool calls. */
@@ -243,10 +251,11 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
     discovery: {
       search: "search",
       execute: "execute",
-      direct: ["reply", "save_handoff", "update_memory"],
+      direct: ["reply", "save_handoff", "update_memory", ...gatewayToolNames],
     },
     pagingFields: ["nextCursor"],
     describe(name) {
+      if (isGatewayTool(name)) return gatewayDescriptor(name);
       if (!isToolName(name)) return undefined;
       const tool: ToolDefinition = mcpTools[name];
       return {
@@ -266,6 +275,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       return turn;
     },
     available(tool, binding) {
+      if (isGatewayTool(tool)) return binding.managedTools !== false;
       return (
         !isToolName(tool) ||
         !isLocalTool(tool) ||
@@ -274,6 +284,28 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       );
     },
     async call({ tool, input, organizationId, agentId, sessionId, binding, readFile }) {
+      if (isGatewayTool(tool)) {
+        if (binding.managedTools === false)
+          throw new Error("Managed tools unavailable in this turn.");
+        if (!handlers.managed) throw new Error("Managed gateway unavailable.");
+        const parsed = gatewayDescriptor(tool).input.parse(input);
+        const operation = {
+          gateway_list: "list",
+          gateway_describe: "describe",
+          gateway_call: "call",
+        }[tool];
+        const requestId = parsed.requestId ?? crypto.randomUUID();
+        return handlers.managed(
+          managedGatewayRequest.parse({
+            ...parsed,
+            operation,
+            organizationId,
+            agentId,
+            turn: { turnId: binding.turnId, attempt: binding.attempt },
+            requestId,
+          }),
+        );
+      }
       if (!isToolName(tool)) throw new Error("Unknown tool");
       const turn: TurnContext = { turnId: binding.turnId, attempt: binding.attempt };
       let result: WorkspaceApiResult;
@@ -320,10 +352,14 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       return { success: true, data };
     },
     outputPolicy(name) {
+      if (isGatewayTool(name)) return "inline";
       if (!isToolName(name)) return "offload";
       const tool: ToolDefinition = mcpTools[name];
       return tool.outputPolicy ?? "offload";
     },
     errorHint,
+    replaySafe(name) {
+      return !isGatewayTool(name);
+    },
   };
 }

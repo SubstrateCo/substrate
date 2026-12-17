@@ -23,8 +23,7 @@ import { Pressable } from "@/components/ui/pressable";
 import { Separator } from "@/components/ui/separator";
 import { X } from "lucide-react";
 
-const segmentClassName =
-  "flex h-full min-w-0 items-center gap-1 px-2 hover:bg-row-hover aria-expanded:bg-row-hover";
+const segmentClassName = "flex h-full min-w-0 items-center gap-1 rounded-sm px-2";
 
 export function FilterPill({
   field,
@@ -51,15 +50,17 @@ export function FilterPill({
       <Separator orientation="vertical" />
       {operators.length > 1 ? (
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Pressable
-              focus="inset"
-              aria-label={`${field.label} operator: ${operator}`}
-              className={`${segmentClassName} shrink-0 text-muted-foreground`}
-            >
-              {operator}
-            </Pressable>
-          </DropdownMenuTrigger>
+          <span className="grid shrink-0">
+            <DropdownMenuTrigger asChild>
+              <Pressable
+                focus="inset"
+                variant="segment"
+                aria-label={`${field.label} operator: ${operator}`}
+              >
+                <span className={`${segmentClassName} text-muted-foreground`}>{operator}</span>
+              </Pressable>
+            </DropdownMenuTrigger>
+          </span>
           <DropdownMenuContent collisionPadding={8}>
             <DropdownMenuRadioGroup
               value={clause.operator}
@@ -90,42 +91,45 @@ export function FilterPill({
       )}
       {withOperator && <Separator orientation="vertical" />}
       <Popover open={editing} onOpenChange={setEditing}>
-        <PopoverTrigger asChild>
-          <Pressable
-            focus="inset"
-            aria-label={`${field.label}: ${summary.text}`}
-            title={count > 1 ? summary.labels.join(", ") : undefined}
-            className={segmentClassName}
-          >
-            {summary.icons.length > 0 && (
-              <span
-                aria-hidden="true"
-                className="flex shrink-0 items-center gap-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0"
-              >
-                {summary.icons.map(({ value, icon }) => (
-                  <Fragment key={value}>{icon}</Fragment>
-                ))}
+        <span className="grid min-w-0 grid-cols-1">
+          <PopoverTrigger asChild>
+            <Pressable
+              focus="inset"
+              variant="segment"
+              aria-label={`${field.label}: ${summary.text}`}
+              title={count > 1 ? summary.labels.join(", ") : undefined}
+            >
+              <span className={segmentClassName}>
+                {summary.icons.length > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="flex shrink-0 items-center gap-0.5 [&>svg]:size-3.5 [&>svg]:shrink-0"
+                  >
+                    {summary.icons.map(({ value, icon }) => (
+                      <Fragment key={value}>{icon}</Fragment>
+                    ))}
+                  </span>
+                )}
+                <span className="min-w-0 truncate">{summary.text}</span>
               </span>
-            )}
-            <span className="min-w-0 truncate">{summary.text}</span>
-          </Pressable>
-        </PopoverTrigger>
+            </Pressable>
+          </PopoverTrigger>
+        </span>
         <PopoverContent
           variant="reference"
           align="start"
           collisionPadding={8}
-          className={
-            field.kind === "date"
-              ? "max-h-(--radix-popover-content-available-height) w-auto overflow-y-auto"
-              : "max-h-(--radix-popover-content-available-height) w-64"
-          }
+          width={field.kind === "date" ? "content" : "default"}
+          scroll={field.kind === "date" ? "auto" : "default"}
         >
-          <FieldEditor
-            field={field}
-            clause={clause}
-            onChange={onChange}
-            onDone={() => setEditing(false)}
-          />
+          <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 max-w-full min-w-0 flex-col">
+            <FieldEditor
+              field={field}
+              clause={clause}
+              onChange={onChange}
+              onDone={() => setEditing(false)}
+            />
+          </div>
         </PopoverContent>
       </Popover>
       {!field.required && (

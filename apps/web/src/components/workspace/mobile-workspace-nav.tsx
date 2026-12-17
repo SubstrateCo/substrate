@@ -2,17 +2,13 @@ import type { AppId } from "@substrate/contracts/apps";
 
 import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 
-import {
-  contactsApp,
-  notificationsApp,
-  workspaceApps,
-  type WorkspaceAppId,
-} from "./apps/workspace-apps";
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { contactsApp, notificationsApp, workspaceApps } from "./apps/workspace-apps";
+import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
 import { Tag } from "@/components/feedback/badges/tag";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -26,7 +22,6 @@ import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps
 import { cn } from "cn";
 import { ChevronRight, Hand, LayoutGrid, Search, Settings } from "lucide-react";
 
-export type AppBadge = { unread: boolean; unreadLabel?: string; dotTone?: "primary" | "warning" };
 type App = (typeof workspaceApps)[number];
 
 function Destination({
@@ -53,34 +48,39 @@ function Destination({
   const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   const Icon = app.icon;
   return (
-    <Button variant="rail" size="selection" className="min-w-0 flex-1 flex-col text-center" asChild>
-      <Link
-        to={app.to}
-        search={search}
-        activeOptions={{ includeSearch: false }}
-        activeProps={{ "aria-current": "page" }}
-        aria-label={
-          badge?.unread ? `${accessibleLabel}, ${badge.unreadLabel ?? "unread"}` : accessibleLabel
-        }
-        title={accessibleLabel}
-        onClick={onSelect}
-      >
-        <span className="relative">
-          <Icon aria-hidden="true" className="size-5" />
-          {badge?.unread && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-rail",
-                badge.dotTone === "warning" ? "bg-warning" : "bg-primary",
+    <div className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+      <Button variant="rail" size="selection" asChild>
+        <Link
+          to={app.to}
+          search={search}
+          activeOptions={{ includeSearch: false }}
+          activeProps={{ "aria-current": "page" }}
+          aria-label={
+            badge?.unread ? `${accessibleLabel}, ${badge.unreadLabel ?? "unread"}` : accessibleLabel
+          }
+          title={accessibleLabel}
+          onClick={onSelect}
+        >
+          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+          <span className="flex w-full min-w-0 flex-col items-center gap-[inherit] text-center">
+            <span className="relative">
+              <Icon aria-hidden="true" className="size-5" />
+              {badge?.unread && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-rail",
+                    badge.dotTone === "warning" ? "bg-warning" : "bg-primary",
+                  )}
+                />
               )}
-            />
-          )}
-        </span>
-        <span className="mt-1 w-full truncate text-xs">{label}</span>
-        {experimental && <Tag size="sm">Experimental</Tag>}
-      </Link>
-    </Button>
+            </span>
+            <span className="mt-1 w-full truncate text-xs">{label}</span>
+            {experimental && <Tag size="sm">Experimental</Tag>}
+          </span>
+        </Link>
+      </Button>
+    </div>
   );
 }
 
@@ -91,14 +91,7 @@ export function MobileWorkspaceNav({
   switcher,
   userMenu,
   searchable,
-}: {
-  apps: readonly App[];
-  badges: Partial<Record<WorkspaceAppId, AppBadge>>;
-  inboxBadge: AppBadge;
-  switcher: ReactNode;
-  userMenu: ReactNode;
-  searchable: boolean;
-}) {
+}: WorkspaceNavigationProps) {
   const workspaceSearch = useWorkspaceSearch();
   const [open, setOpen] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
@@ -136,16 +129,15 @@ export function MobileWorkspaceNav({
   };
   const searchButton = () =>
     searchable && (
-      <Button
-        variant="rail"
-        size="selection"
-        className="min-w-0 flex-col"
-        aria-label="Search workspace"
-        onClick={openSearch}
-      >
-        <Search aria-hidden="true" className="size-5" />
-        <span className="mt-1 text-xs">Search</span>
-      </Button>
+      <div className="grid min-w-0 grid-cols-1">
+        <Button variant="rail" size="selection" aria-label="Search workspace" onClick={openSearch}>
+          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+          <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+            <Search aria-hidden="true" className="size-5" />
+            <span className="mt-1 text-xs">Search</span>
+          </span>
+        </Button>
+      </div>
     );
   const secondaryActive =
     !primary.some((app) => pathname.startsWith(app.to)) &&
@@ -179,18 +171,22 @@ export function MobileWorkspaceNav({
           setOpen(next);
         }}
       >
-        <DialogTrigger asChild>
-          <Button
-            variant="rail"
-            size="selection"
-            className="min-w-0 flex-1 flex-col"
-            aria-label="All apps"
-            aria-current={secondaryActive ? "page" : undefined}
-          >
-            <LayoutGrid aria-hidden="true" className="size-5" />
-            <span className="mt-1 text-xs">Apps</span>
-          </Button>
-        </DialogTrigger>
+        <div className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
+          <DialogTrigger asChild>
+            <Button
+              variant="rail"
+              size="selection"
+              aria-label="All apps"
+              aria-current={secondaryActive ? "page" : undefined}
+            >
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                <LayoutGrid aria-hidden="true" className="size-5" />
+                <span className="mt-1 text-xs">Apps</span>
+              </span>
+            </Button>
+          </DialogTrigger>
+        </div>
         <DialogContent
           ref={dialog}
           aria-describedby={undefined}
@@ -206,60 +202,65 @@ export function MobileWorkspaceNav({
           <DialogHeader>
             <DialogTitle>Apps</DialogTitle>
           </DialogHeader>
-          <DialogBody className="@container grid-cols-1">
-            <div className="flex items-center justify-end gap-1 border-b pb-4">
-              <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
-              <Button variant="ghost" size="selection" asChild>
-                <Link
-                  to="/settings/user"
-                  aria-label="Settings"
-                  title="Settings"
-                  onClick={() => setOpen(false)}
-                >
-                  <Settings aria-hidden="true" className="size-5" />
-                </Link>
-              </Button>
-              {userMenu}
-            </div>
-            {workspaceId && badges.agents?.unread && apps.some((app) => app.id === "agents") && (
-              <Button asChild variant="outline" size="selection">
-                <Link
-                  to="/agents"
-                  search={{ workspaceId, section: "needs-you" }}
-                  onClick={() => setOpen(false)}
-                >
-                  <Hand aria-hidden="true" className="text-warning-text" />
-                  <span className="flex-1 text-left">Review agent requests</span>
-                  <ChevronRight aria-hidden="true" />
-                </Link>
-              </Button>
-            )}
-            <nav aria-label="All workspace apps" className="grid grid-cols-2 gap-2 @xs:grid-cols-3">
-              {searchButton()}
+          <DialogBody>
+            <div className="@container grid grid-cols-1 gap-4">
+              <div className="flex items-center justify-end gap-1 border-b pb-4">
+                <div className="min-w-0 flex-1 [&>div]:w-full">{switcher}</div>
+                <Button variant="ghost" size="selection" asChild>
+                  <Link
+                    to="/settings/user"
+                    aria-label="Settings"
+                    title="Settings"
+                    onClick={() => setOpen(false)}
+                  >
+                    <Settings aria-hidden="true" className="size-5" />
+                  </Link>
+                </Button>
+                {userMenu}
+              </div>
+              {workspaceId && badges.agents?.unread && apps.some((app) => app.id === "agents") && (
+                <Button asChild variant="outline" size="selection">
+                  <Link
+                    to="/agents"
+                    search={{ workspaceId, section: "needs-you" }}
+                    onClick={() => setOpen(false)}
+                  >
+                    <Hand aria-hidden="true" className="text-warning-text" />
+                    <span className="flex-1 text-left">Review agent requests</span>
+                    <ChevronRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              )}
+              <nav
+                aria-label="All workspace apps"
+                className="grid grid-cols-2 gap-2 @xs:grid-cols-3"
+              >
+                {searchButton()}
 
-              {apps.map((app) => (
+                {apps.map((app) => (
+                  <Destination
+                    key={app.id}
+                    app={app}
+                    label={app.id === "messages" ? "Chat" : app.label}
+                    badge={badges[app.id]}
+                    search={searchFor(app.to)}
+                    onSelect={() => setOpen(false)}
+                  />
+                ))}
                 <Destination
-                  key={app.id}
-                  app={app}
-                  label={app.id === "messages" ? "Chat" : app.label}
-                  badge={badges[app.id]}
-                  search={searchFor(app.to)}
+                  app={contactsApp}
+                  search={searchFor(contactsApp.to)}
                   onSelect={() => setOpen(false)}
                 />
-              ))}
-              <Destination
-                app={contactsApp}
-                search={searchFor(contactsApp.to)}
-                onSelect={() => setOpen(false)}
-              />
-              <Destination
-                app={notificationsApp}
-                badge={inboxBadge}
-                search={searchFor(notificationsApp.to)}
-                onSelect={() => setOpen(false)}
-              />
-            </nav>
-            <DesktopUpdateRail />
+                <Destination
+                  app={notificationsApp}
+                  badge={inboxBadge}
+                  search={searchFor(notificationsApp.to)}
+                  onSelect={() => setOpen(false)}
+                />
+              </nav>
+              <DesktopUpdateRail />
+            </div>
           </DialogBody>
         </DialogContent>
       </Dialog>

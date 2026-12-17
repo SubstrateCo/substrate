@@ -88,15 +88,17 @@ test("flipping decisions and switching agents keep answers, while remote resolut
     return { agent, dm, turn };
   };
   const atlas = await setup("Atlas");
-  const launch = await project(account);
+  const created = await project(account);
   const task = await callTool(account, atlas.turn, "create_task", {
-    projectId: launch.entityId,
+    projectId: created.entityId,
     title: "Old launch checklist",
   });
   await proposeTool(account, atlas.turn, "delete_records", {
     recordType: "task",
     recordIds: [task.id],
   });
+  const taskIds = async () =>
+    (await detail(account, created.entityId)).tasks.map((entry) => entry.entityId);
   await callTool(account, atlas.turn, "reply", {
     body: "Which accounts should I include?",
     ask: {
@@ -139,9 +141,8 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await expect(panel.getByRole("textbox", { name: "Your own answer", exact: true })).toHaveCount(0);
   await expect(panel.getByText("Done", { exact: true })).toBeVisible();
   await expect(deletion).toHaveCount(0);
+  expect(await taskIds()).toContain(task.id);
   await panel.getByRole("button", { name: "Review next decision", exact: true }).click();
   await expect(deletion).toBeEnabled();
-  expect((await detail(account, launch.entityId)).tasks).toContainEqual(
-    expect.objectContaining({ entityId: task.id }),
-  );
+  expect(await taskIds()).toContain(task.id);
 });

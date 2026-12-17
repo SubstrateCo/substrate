@@ -1,7 +1,6 @@
 const day = 86_400_000;
 
 export function dateInZone(value: number, timezone: string) {
-  // oxlint-disable-next-line design/no-adhoc-date-format -- Calendar arithmetic needs ISO date parts, not a display label.
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
     year: "numeric",

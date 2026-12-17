@@ -1,16 +1,13 @@
-import type { FeatureFlag, FlagSnapshot } from "@substrate/contracts/feature-flags";
+import type { FlagSnapshot } from "@substrate/contracts/feature-flags";
 
 import { skipToken, useQuery } from "@tanstack/react-query";
 
-import { createContext, useContext } from "react";
+import { createContext } from "react";
 
 import { getFeatureFlags } from "@/api/organizations/feature-flags";
 import { queryKeys } from "@/queries/keys";
 
 export const FlagsContext = createContext<FlagSnapshot>({});
-export function useFeatureFlag({ key }: FeatureFlag) {
-  return useContext(FlagsContext)[key] === true;
-}
 
 export function useWorkspaceFlags(
   organizationId: string | null | undefined,

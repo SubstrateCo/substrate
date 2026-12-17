@@ -21,21 +21,24 @@ export function OptionSelect<T extends string>({
   trigger,
   content,
   placeholder,
-  itemClassName,
+  value,
+  defaultValue,
   ...select
-}: Omit<ComponentProps<typeof Select>, "children" | "onValueChange"> & {
+}: Omit<ComponentProps<typeof Select>, "children" | "onValueChange" | "value"> & {
+  value?: string | null;
   options: readonly SelectOption<T>[];
   onChange: (value: T) => void;
   trigger?: ComponentProps<typeof SelectTrigger>;
   content?: ComponentProps<typeof SelectContent>;
   placeholder?: string;
-  itemClassName?: string;
 }) {
   return (
     <Select
       {...select}
+      value={value === undefined ? undefined : optionValue(value)}
+      defaultValue={defaultValue === undefined ? undefined : optionValue(defaultValue)}
       onValueChange={(next) => {
-        const option = options.find((candidate) => candidate.value === next);
+        const option = options.find((candidate) => `value:${candidate.value}` === next);
         if (option) onChange(option.value);
       }}
     >
@@ -44,12 +47,7 @@ export function OptionSelect<T extends string>({
       </SelectTrigger>
       <SelectContent {...content}>
         {options.map((option) => (
-          <SelectItem
-            key={option.value}
-            value={option.value}
-            disabled={option.disabled}
-            className={itemClassName}
-          >
+          <SelectItem key={option.value} value={`value:${option.value}`} disabled={option.disabled}>
             {option.icon}
             {option.label}
           </SelectItem>
@@ -57,4 +55,9 @@ export function OptionSelect<T extends string>({
       </SelectContent>
     </Select>
   );
+
+  function optionValue(next: string | null) {
+    // Radix reserves "" for a placeholder. Prefix every choice to avoid sentinel collisions.
+    return options.some((option) => option.value === next) ? `value:${next}` : "";
+  }
 }

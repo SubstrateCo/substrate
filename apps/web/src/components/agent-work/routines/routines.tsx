@@ -25,11 +25,10 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
+import { CollectionToolbar } from "@/components/layout/page-layout";
 import { SettingsList } from "@/components/layout/settings-section";
-import { Pager } from "@/components/table/pagination/table-pagination";
+import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Item,
   ItemActions,
@@ -95,25 +94,27 @@ function RoutineRow({
   const approval = !ended && needsApproval(routine);
   const next = !ended && !approval && routine.enabled && routine.nextFireAt;
   return (
-    <Item asChild size="xs" className="group/row">
-      <li>
+    <Item asChild size="xs">
+      <li className="group/row">
         <ItemMedia variant="icon">
           <CalendarClock aria-hidden="true" className="text-muted-foreground" />
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="grid min-w-0 gap-2 @3xl/routines:grid-cols-3 @3xl/routines:gap-6">
             <div className="min-w-0 space-y-1 @3xl/routines:col-span-2">
-              <ItemTitle className="max-w-full">
-                <Link
-                  {...agentLink(organizationId, routine.userAgentId, {
-                    view: "routines",
-                    routineId: routine.id,
-                  })}
-                  className="truncate hover:underline"
-                >
-                  {routine.name}
-                </Link>
-              </ItemTitle>
+              <div className="flex min-w-0">
+                <ItemTitle>
+                  <Link
+                    {...agentLink(organizationId, routine.userAgentId, {
+                      view: "routines",
+                      routineId: routine.id,
+                    })}
+                    className="truncate hover:underline"
+                  >
+                    {routine.name}
+                  </Link>
+                </ItemTitle>
+              </div>
               <ItemDescription>{routine.prompt}</ItemDescription>
               {!ended && <SourceWarning source="schedule" />}
               {(ended || approval) && (
@@ -156,42 +157,44 @@ function RoutineRow({
             </div>
           </div>
         </ItemContent>
-        <ItemActions className="self-start @3xl/routines:w-44 @3xl/routines:justify-end">
-          <RowActions label={`Actions for ${routine.name}`}>
-            <RowAction label={`Edit ${routine.name}`} onClick={() => onEdit(routine.id)}>
-              <Pencil />
-            </RowAction>
-            <RowAction
-              label={`Delete ${routine.name}`}
-              destructive
-              onClick={() => onDelete(routine)}
-            >
-              <Trash2 />
-            </RowAction>
-          </RowActions>
-          {approval ? (
-            <PendingButton
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={`Approve ${routine.name}`}
-              disabled={!!approvingId}
-              pending={approvingId === routine.id}
-              onClick={() => onApprove(routine)}
-            >
-              Approve
-            </PendingButton>
-          ) : (
-            !ended && (
-              <Switch
-                aria-label={`Run ${routine.name} on schedule`}
-                checked={routine.enabled}
-                disabled={togglingId === routine.id}
-                onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
-              />
-            )
-          )}
-        </ItemActions>
+        <div className="flex self-start @3xl/routines:w-44 @3xl/routines:justify-end">
+          <ItemActions>
+            <RowActions label={`Actions for ${routine.name}`}>
+              <RowAction label={`Edit ${routine.name}`} onClick={() => onEdit(routine.id)}>
+                <Pencil />
+              </RowAction>
+              <RowAction
+                label={`Delete ${routine.name}`}
+                destructive
+                onClick={() => onDelete(routine)}
+              >
+                <Trash2 />
+              </RowAction>
+            </RowActions>
+            {approval ? (
+              <PendingButton
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Approve ${routine.name}`}
+                disabled={!!approvingId}
+                pending={approvingId === routine.id}
+                onClick={() => onApprove(routine)}
+              >
+                Approve
+              </PendingButton>
+            ) : (
+              !ended && (
+                <Switch
+                  aria-label={`Run ${routine.name} on schedule`}
+                  checked={routine.enabled}
+                  disabled={togglingId === routine.id}
+                  onCheckedChange={(enabled) => onEnabledChange(routine, enabled)}
+                />
+              )
+            )}
+          </ItemActions>
+        </div>
       </li>
     </Item>
   );
@@ -230,47 +233,45 @@ function RoutineList({
   return (
     <div className="@container/routines grid min-w-0 gap-4">
       {routines.length > 0 && (
-        <PageToolbar>
-          <Input
-            type="search"
-            aria-label="Search routines"
-            placeholder={`Search ${routines.length} routines`}
-            className="min-w-0 flex-1 sm:w-72 sm:flex-none"
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
+        <CollectionToolbar
+          search={{
+            label: "Search routines",
+            placeholder: `Search ${routines.length} routines`,
+            value: query,
+            onChange: (value) => {
+              setQuery(value);
               setPageIndex(0);
-            }}
-          />
-          <FilterBar
-            aria-label="Routine filters"
-            value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
-            fields={[
-              {
-                id: "status",
-                label: "Status",
-                icon: Repeat,
-                kind: "option",
-                operators: ["is"],
-                options: [...filterOptions],
-              },
-            ]}
-            onValueChange={(value) => {
-              setFilter(
-                filterOptions.find((option) => option.value === value.status?.values[0])?.value ??
-                  "all",
-              );
-              setPageIndex(0);
-            }}
-            onClear={() => {
-              setFilter("all");
-              setPageIndex(0);
-            }}
-          />
-          <PageToolbarActions>
-            <NewRoutineButton onAdd={onAdd} />
-          </PageToolbarActions>
-        </PageToolbar>
+            },
+          }}
+          filters={
+            <FilterBar
+              aria-label="Routine filters"
+              value={filter === "all" ? {} : { status: { operator: "is", values: [filter] } }}
+              fields={[
+                {
+                  id: "status",
+                  label: "Status",
+                  icon: Repeat,
+                  kind: "option",
+                  operators: ["is"],
+                  options: [...filterOptions],
+                },
+              ]}
+              onValueChange={(value) => {
+                setFilter(
+                  filterOptions.find((option) => option.value === value.status?.values[0])?.value ??
+                    "all",
+                );
+                setPageIndex(0);
+              }}
+              onClear={() => {
+                setFilter("all");
+                setPageIndex(0);
+              }}
+            />
+          }
+          actions={<NewRoutineButton onAdd={onAdd} />}
+        />
       )}
       <ListBody
         phase={listPhase({ items: routines, loading, error })}

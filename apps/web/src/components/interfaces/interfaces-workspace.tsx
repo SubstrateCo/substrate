@@ -1,3 +1,4 @@
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,6 +7,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { interfaceRegistry } from "./catalog/registry";
+import { InterfaceNetworkContext } from "./network-context";
 import { useInterfaceRuntime } from "./use-interface-runtime";
 import {
   mutateInterfaces,
@@ -18,12 +20,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { BackLink, PageHeader } from "@/components/layout/page-header";
-import {
-  CollectionToolbar,
-  PageContent,
-  PageLayout,
-  PageSection,
-} from "@/components/layout/page-layout";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -83,42 +80,40 @@ export function InterfacesWorkspace({
     : interfacesQueryOptions(organizationId);
   const resource = useQuery<Awaited<ReturnType<typeof options.queryFn>>>(options);
   return (
-    <PageLayout id="interfaces" aria-label="Interfaces application">
-      <PageContent variant="page">
-        {interfaceId ? (
-          <div>
-            <BackLink>
-              <Link {...interfaceLink(organizationId)}>All interfaces</Link>
-            </BackLink>
-          </div>
-        ) : (
-          <PageHeader
-            mobileSearch
-            title="Interfaces"
-            description="Explore your dashboards, forms, and custom views."
-          />
-        )}
-        <PageSection>
-          <ResourceBoundary
-            state={resourceState(resource)}
-            name={interfaceId ? "interface" : "interfaces"}
-            onRetry={() => void resource.refetch()}
-          >
-            {(data) =>
-              "interface" in data ? (
-                <InterfacePane
-                  key={`${organizationId}:${data.interface.entityId}`}
-                  organizationId={organizationId}
-                  detail={data.interface}
-                />
-              ) : (
-                <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
-              )
-            }
-          </ResourceBoundary>
-        </PageSection>
-      </PageContent>
-    </PageLayout>
+    <>
+      {interfaceId ? (
+        <div>
+          <BackLink>
+            <Link {...interfaceLink(organizationId)}>All interfaces</Link>
+          </BackLink>
+        </div>
+      ) : (
+        <PageHeader
+          mobileSearch
+          title="Interfaces"
+          description="Explore your dashboards, forms, and custom views."
+        />
+      )}
+      <PageSection>
+        <ResourceBoundary
+          state={resourceState(resource)}
+          name={interfaceId ? "interface" : "interfaces"}
+          onRetry={() => void resource.refetch()}
+        >
+          {(data) =>
+            "interface" in data ? (
+              <InterfacePane
+                key={`${organizationId}:${data.interface.entityId}`}
+                organizationId={organizationId}
+                detail={data.interface}
+              />
+            ) : (
+              <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
+            )
+          }
+        </ResourceBoundary>
+      </PageSection>
+    </>
   );
 }
 
@@ -171,7 +166,7 @@ function InterfaceList({
                   <ItemMedia variant="icon">
                     <LayoutDashboard aria-hidden="true" />
                   </ItemMedia>
-                  <ItemContent className="min-w-0">
+                  <ItemContent>
                     <ItemTitle>{item.name}</ItemTitle>
                     {item.description && <ItemDescription>{item.description}</ItemDescription>}
                     <span className="text-xs text-muted-foreground">
@@ -204,7 +199,7 @@ function InterfacePane({
   organizationId: string;
   detail: InterfaceDetail;
 }) {
-  const owner = detail.level === "owner";
+  const { canManageAccess: owner } = entityCapabilities({ level: detail.level, archived: false });
   const ShareIcon = owner ? UserPlus : Users;
   const target = { organizationId, interfaceId: detail.entityId };
   const detailKey = interfaceQueryOptions(organizationId, detail.entityId).queryKey;
@@ -420,7 +415,9 @@ function InterfaceView({
         <VisibilityProvider>
           <ValidationProvider>
             <ActionProvider handlers={handlers}>
-              <Renderer spec={spec} registry={interfaceRegistry} loading={run.running > 0} />
+              <InterfaceNetworkContext value={detail.definition.network.hosts}>
+                <Renderer spec={spec} registry={interfaceRegistry} loading={run.running > 0} />
+              </InterfaceNetworkContext>
               <ActionConfirmation />
             </ActionProvider>
           </ValidationProvider>

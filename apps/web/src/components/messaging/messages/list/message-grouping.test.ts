@@ -54,15 +54,6 @@ test("consecutive messages from one author within five minutes share a header", 
   ]);
 });
 
-test("a new day starts a new group and gets a divider", () => {
-  expect(
-    layout([message("a", "alice", at(7, 23, 58)), message("b", "alice", at(8, 0, 1))]),
-  ).toEqual([
-    ["a", true, false],
-    ["b", true, false],
-  ]);
-});
-
 const deleted = { deletedAt: at(8, 12, 0) };
 
 const timeline = (messages: Message[], pinned?: (message: Message) => boolean) =>

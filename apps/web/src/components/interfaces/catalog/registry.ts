@@ -25,6 +25,7 @@ import {
   TextView,
   type CatalogProps,
 } from "./components";
+import { ImageView } from "./image";
 import type { ComponentRegistry } from "@json-render/react";
 const components = {
   Stack: StackView,
@@ -33,6 +34,7 @@ const components = {
   Separator: SeparatorView,
   Heading: HeadingView,
   Text: TextView,
+  Image: ImageView,
   Badge: BadgeView,
   Alert: AlertView,
   EmptyState: EmptyStateView,

@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Image } from "@/components/ui/image";
+/* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "cn";
@@ -44,20 +45,36 @@ function SourceTile({
   onShare: () => void;
 }) {
   return (
-    <Pressable
-      aria-pressed={selected}
-      title={source.name}
-      className="group flex min-w-0 flex-col gap-2 rounded-lg p-1"
-      onClick={onSelect}
-      onDoubleClick={onShare}
-    >
-      <span className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-inset transition-colors group-hover:border-foreground/30 group-aria-pressed:border-primary group-aria-pressed:ring-2 group-aria-pressed:ring-primary/40">
-        <Image src={source.thumbnail} alt="" className="size-full object-contain" />
-      </span>
-      <span className="truncate px-0.5 text-center text-sm text-muted-foreground group-hover:text-foreground group-aria-pressed:text-foreground">
-        {source.name}
-      </span>
-    </Pressable>
+    <span className="grid min-w-0 grid-cols-1">
+      <Pressable
+        focusShape="card"
+        aria-pressed={selected}
+        title={source.name}
+        onClick={onSelect}
+        onDoubleClick={onShare}
+      >
+        <span className="group flex min-w-0 flex-col gap-2 rounded-lg p-1">
+          <span
+            className={cn(
+              "flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border bg-inset transition-colors",
+              selected
+                ? "border-primary ring-2 ring-primary/40"
+                : "group-hover:border-foreground/30",
+            )}
+          >
+            <Image src={source.thumbnail} alt="" layout="fill" fit="contain" />
+          </span>
+          <span
+            className={cn(
+              "truncate px-0.5 text-center text-sm",
+              selected ? "text-foreground" : "text-muted-foreground group-hover:text-foreground",
+            )}
+          >
+            {source.name}
+          </span>
+        </span>
+      </Pressable>
+    </span>
   );
 }
 
@@ -90,19 +107,22 @@ function MeetingSharePicker({
         <DialogBody>
           {request.sources.length ? (
             <Tabs
+              listLayout="fill"
               value={tab}
               onValueChange={(value) => setTab(value === "window" ? "window" : "screen")}
             >
-              <TabsList className="w-full">
-                {kinds.map(({ kind, label }) => (
-                  <TabsTrigger key={kind} value={kind}>
-                    {label}
-                    <span className="text-muted-foreground tabular-nums">
-                      {request.sources.filter((source) => source.kind === kind).length}
-                    </span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
+              <div className="grid h-8">
+                <TabsList>
+                  {kinds.map(({ kind, label }) => (
+                    <TabsTrigger key={kind} value={kind}>
+                      {label}
+                      <span className="text-muted-foreground tabular-nums">
+                        {request.sources.filter((source) => source.kind === kind).length}
+                      </span>
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </div>
               {kinds.map(({ kind, label, empty, columns }) => {
                 const sources = request.sources.filter((source) => source.kind === kind);
                 return (

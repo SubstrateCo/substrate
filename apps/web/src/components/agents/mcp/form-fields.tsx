@@ -58,15 +58,16 @@ export function RedirectUri({
     <Field>
       <FieldLabel htmlFor={id}>Redirect URI</FieldLabel>
       <div className="flex min-w-0 items-center gap-2">
-        <Input
-          id={id}
-          readOnly
-          value={uri}
-          spellCheck={false}
-          className="min-w-0 flex-1"
-          aria-describedby={description ? `${id}-description` : undefined}
-          onFocus={(event) => event.currentTarget.select()}
-        />
+        <div className="flex w-full min-w-0 flex-1">
+          <Input
+            id={id}
+            readOnly
+            value={uri}
+            spellCheck={false}
+            aria-describedby={description ? `${id}-description` : undefined}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+        </div>
         <CopyButton
           size="icon"
           grouped

@@ -26,12 +26,12 @@ type Described = {
 /** A link to the vendor's install guide, styled as a small button. */
 function InstallGuideLink({ label, href }: { label: string; href: string }) {
   return (
-    <Button asChild type="button" size="xs" variant="outline" className="w-fit">
-      <TextLink variant="quiet" href={href}>
+    <div className="grid w-fit">
+      <Button externalHref={href} size="xs" variant="outline">
         Install {label}
         <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
-      </TextLink>
-    </Button>
+      </Button>
+    </div>
   );
 }
 
@@ -182,9 +182,9 @@ function UnavailableNote({ label, inspection }: { label: string; inspection?: Ha
       <PickerNote
         icon={<Laptop aria-hidden="true" />}
         action={
-          <TextLink href={setup.docsUrl} className="w-fit">
-            {label} setup guide
-          </TextLink>
+          <div className="grid w-fit">
+            <TextLink href={setup.docsUrl}>{label} setup guide</TextLink>
+          </div>
         }
       >
         {setup.message}
@@ -222,10 +222,12 @@ export function ModelCatalogStatus({
         <PickerNote
           icon={<CircleAlert aria-hidden="true" className="text-destructive" />}
           action={
-            <Button type="button" size="xs" variant="outline" className="w-fit" onClick={onRetry}>
-              <RefreshCw aria-hidden="true" />
-              Try again
-            </Button>
+            <div className="flex w-fit shrink-0">
+              <Button type="button" size="xs" variant="outline" onClick={onRetry}>
+                <RefreshCw aria-hidden="true" />
+                Try again
+              </Button>
+            </div>
           }
         >
           <span role="alert">We couldn’t load {label}’s models.</span>

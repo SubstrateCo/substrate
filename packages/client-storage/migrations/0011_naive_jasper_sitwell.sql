@@ -1,0 +1,1 @@
+ALTER TABLE `turn_runs` ADD `memory_review` text;

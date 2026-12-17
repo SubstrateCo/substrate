@@ -1,4 +1,5 @@
-import { atLeast, permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
+import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 import {
   fileNameFormSchema,
   filePreviewKind,
@@ -95,8 +96,10 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     onSuccess: () =>
       invalidateFileLibrary(client, organizationId, { recordIds: [record.entityId] }),
   });
-  const owner = atLeast(record.level, "owner");
-  const canEdit = atLeast(record.level, "edit");
+  const { canManageAccess: owner, canEdit } = entityCapabilities({
+    level: record.level,
+    archived: false,
+  });
   const file = record.entityType === "file";
   const sharedScope = file ? record.name : `${record.name} and its contents`;
   const close = () => setDialog(null);
@@ -200,10 +203,8 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 if (data.text !== null)
                   return (
                     <>
-                      <CodeBlock>
-                        <CodeBlockContent wrap className="max-h-64">
-                          {data.text}
-                        </CodeBlockContent>
+                      <CodeBlock wrap viewport="expanded">
+                        <CodeBlockContent>{data.text}</CodeBlockContent>
                       </CodeBlock>
                       {data.truncated && (
                         <p className="text-xs text-muted-foreground">
@@ -217,12 +218,15 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 );
                 if (data.image)
                   return (
-                    <Image
-                      src={fileImageUrl(organizationId, record.entityId)}
-                      alt={record.name}
-                      className="max-h-64 w-full rounded-lg object-contain"
-                      fallback={unavailable}
-                    />
+                    <div className="max-h-64 overflow-hidden rounded-lg">
+                      <Image
+                        src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
+                        alt={record.name}
+                        layout="fluid"
+                        fit="contain"
+                        fallback={unavailable}
+                      />
+                    </div>
                   );
                 return unavailable;
               }}

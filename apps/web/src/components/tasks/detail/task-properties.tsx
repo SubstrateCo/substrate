@@ -81,12 +81,14 @@ export function TaskProperties({
       </PropertyList>
       <Collapsible open={labelsOpen} onOpenChange={setLabelsOpen} asChild>
         <div className="grid min-w-0 gap-2">
-          <CollapsibleTrigger asChild>
-            <Button variant="disclosure" size="xs" className="-ml-2 justify-self-start">
-              Labels{task.labelIds?.length ? ` · ${task.labelIds.length}` : ""}
-              <ChevronDown aria-hidden="true" className={labelsOpen ? "rotate-180" : undefined} />
-            </Button>
-          </CollapsibleTrigger>
+          <div className="-ml-2 grid w-fit justify-self-start">
+            <CollapsibleTrigger asChild>
+              <Button variant="disclosure" size="xs">
+                Labels{task.labelIds?.length ? ` · ${task.labelIds.length}` : ""}
+                <ChevronDown aria-hidden="true" className={labelsOpen ? "rotate-180" : undefined} />
+              </Button>
+            </CollapsibleTrigger>
+          </div>
           <CollapsibleContent>
             <TaskLabelPicker
               labels={detail.project.taskLabels}
@@ -121,20 +123,21 @@ function SelectProperty<T extends string>({
   );
   if (!onChange) return content ?? <NotSet />;
   return (
-    <OptionSelect
-      value={value}
-      options={options}
-      onChange={(next) => {
-        if (next !== value) onChange(next);
-      }}
-      trigger={{
-        variant: "ghost",
-        size: "sm",
-        "aria-label": label,
-        className: "-ml-2.5 max-w-full min-w-0",
-        children: content,
-      }}
-      content={{ position: "popper", align: "start", className: "min-w-44" }}
-    />
+    <div className="-ml-2.5 grid w-fit max-w-full min-w-0">
+      <OptionSelect
+        value={value}
+        options={options}
+        onChange={(next) => {
+          if (next !== value) onChange(next);
+        }}
+        trigger={{
+          variant: "ghost",
+          size: "sm",
+          "aria-label": label,
+          children: content,
+        }}
+        content={{ position: "popper", align: "start" }}
+      />
+    </div>
   );
 }

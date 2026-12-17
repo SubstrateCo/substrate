@@ -97,8 +97,7 @@ export function CompatibilityGate({
   if (incompatible) description = "Install the latest version to keep using your workspace.";
   if (desktopUnavailable) {
     title = "Desktop safety checks are unavailable";
-    description =
-      "Restart or update the desktop app before opening your workspace.";
+    description = "Restart or update the desktop app before opening your workspace.";
   }
   let updateDescription = "Load the current app version to continue.";
   if (update === "unavailable")

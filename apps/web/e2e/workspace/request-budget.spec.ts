@@ -28,6 +28,7 @@ const shell = [
   "GET /api/v1/messaging/unread",
   // It carries the app settings too.
   "GET /api/v1/organizations/current",
+  "GET /api/v1/organizations/feature-flags",
   "POST /api/v1/agents/list",
 ];
 

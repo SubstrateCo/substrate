@@ -1,28 +1,49 @@
 import { cn } from "cn";
 import { Collapsible as CollapsiblePrimitive } from "radix-ui";
 
-function Collapsible({ ...props }: React.ComponentProps<typeof CollapsiblePrimitive.Root>) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />;
+function Collapsible({
+  ...props
+}: Omit<React.ComponentProps<typeof CollapsiblePrimitive.Root>, "className" | "style">) {
+  return (
+    <CollapsiblePrimitive.Root
+      data-slot="collapsible"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function CollapsibleTrigger({
   ...props
-}: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>) {
-  return <CollapsiblePrimitive.CollapsibleTrigger data-slot="collapsible-trigger" {...props} />;
+}: Omit<
+  React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>,
+  "className" | "style"
+>) {
+  return (
+    <CollapsiblePrimitive.CollapsibleTrigger
+      data-slot="collapsible-trigger"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function CollapsibleContent({
-  className,
   ...props
-}: React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>) {
+}: Omit<
+  React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>,
+  "className" | "style"
+>) {
   return (
     <CollapsiblePrimitive.CollapsibleContent
       data-slot="collapsible-content"
+      {...props}
       className={cn(
         "overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down",
-        className,
       )}
-      {...props}
+      style={undefined}
     />
   );
 }

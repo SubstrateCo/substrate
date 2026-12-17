@@ -2,13 +2,13 @@ import { Profiler } from "react";
 
 import type { AgentWorkRenderer } from "./agent-work-context";
 import type { MessageWork } from "./agent-work-store";
-import { isCompiled, renderCounter } from "@/components/test-support";
+import { renderCounter } from "@/components/test-support";
 import { act, render } from "@testing-library/react";
 import { expect, test } from "bun:test";
 
 const { AgentWorkContext } = await import("./agent-work-context");
 const { createAgentWorkStore, emptyMessageWork } = await import("./agent-work-store");
-const { AgentWorkBadge, AgentWorkMessages, AgentWorkMood, AgentWorkSlot, AgentWorkStatus } =
+const { AgentWorkBadge, AgentWorkMood, AgentWorkSlot, AgentWorkStatus } =
   await import("./agent-work-slot");
 
 const slots = renderCounter();
@@ -51,11 +51,6 @@ function Rows() {
     </div>
   ));
 }
-
-test("the slot module is the compiled production module", () => {
-  // The slots themselves only read a hook; the provider beside them shows the compiler ran.
-  expect(isCompiled(AgentWorkMessages)).toBe(true);
-});
 
 test("a status update for one of 100 messages renders that message's 4 slots, not 400", () => {
   const turn = { id: "turn", status: "running" };

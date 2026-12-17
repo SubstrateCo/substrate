@@ -10,7 +10,7 @@ import { InstructionsField } from "@/components/agents/editors/instructions-fiel
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
 type Draft = { name: string; label: string; instructions: string };
@@ -89,10 +89,8 @@ export function AssistantDetailsForm({
           {/* The row title is the visible label; each field keeps its own label for screen readers. */}
           <SettingsDetail title="Name">
             <Field data-invalid={nameMissing}>
-              <FieldLabel htmlFor={`${formId}-name`} className="sr-only">
-                Name
-              </FieldLabel>
               <Input
+                aria-label="Name"
                 id={`${formId}-name`}
                 required
                 maxLength={agentLimits.nameLength}
@@ -110,10 +108,8 @@ export function AssistantDetailsForm({
             descriptionId={`${formId}-label-description`}
           >
             <Field>
-              <FieldLabel htmlFor={`${formId}-label`} className="sr-only">
-                Account label (optional)
-              </FieldLabel>
               <Input
+                aria-label="Account label (optional)"
                 id={`${formId}-label`}
                 maxLength={externalAssistantLimits.labelLength}
                 aria-describedby={`${formId}-label-description`}

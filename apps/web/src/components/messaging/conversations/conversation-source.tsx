@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { discussionConversationName } from "@/components/context/discussions/conversation-name";
-import { entityKinds } from "@/components/context/entity-kinds";
+import { discussionConversationName } from "@/components/discussions/conversation-name";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { CrmRecordSheet } from "@/components/crm/deals/deal-detail";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
@@ -90,7 +90,7 @@ function crmSheetRecord(subject: Subject | null, source?: MessageSource) {
 /** The icon of a record discussion's record. */
 export function DiscussionSubjectIcon({ subject }: { subject: Subject }) {
   const { icon: Icon } = entityKinds[subject.entityType];
-  return <Icon aria-hidden="true" />;
+  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
 }
 
 /**

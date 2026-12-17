@@ -11,7 +11,7 @@ import type { ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
 import { Unlink } from "lucide-react";
 
-type CrmResourceViews = {
+type RecordResourceViews = {
   onRetry: () => void;
   loading?: ReactNode;
   record?: boolean;
@@ -21,22 +21,22 @@ type CrmResourceViews = {
   recordLabel?: string;
 };
 
-export function CrmResourceBoundary<T>({
+export function RecordResourceBoundary<T>({
   state,
   children,
   ...views
-}: CrmResourceViews & {
+}: RecordResourceViews & {
   state: ResourceState<T>;
   children: (data: T) => ReactNode;
 }) {
   if (state.data === undefined)
     return (
-      <CrmResourceFallback pending={state.status === "loading"} error={state.error} {...views} />
+      <RecordResourceFallback pending={state.status === "loading"} error={state.error} {...views} />
     );
   return children(state.data);
 }
 
-export function CrmResourceFallback({
+export function RecordResourceFallback({
   pending,
   error,
   onRetry,
@@ -45,7 +45,7 @@ export function CrmResourceFallback({
   compact = false,
   noun,
   recordLabel,
-}: CrmResourceViews & {
+}: RecordResourceViews & {
   pending: boolean;
   error: Error | null;
 }) {
@@ -53,7 +53,7 @@ export function CrmResourceFallback({
   const sheet = usePageSheet();
   if (error) {
     const content = (
-      <CrmResourceError
+      <RecordResourceError
         error={error}
         compact={compact}
         noun={noun}
@@ -78,7 +78,7 @@ export function CrmResourceFallback({
   return null;
 }
 
-function CrmResourceError({
+function RecordResourceError({
   error,
   compact,
   noun,

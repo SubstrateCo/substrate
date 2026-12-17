@@ -11,7 +11,6 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 
-import { ReferencePicker } from "../../context/references/reference-picker";
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor, type ReferenceEditorHandle } from "../references/reference-editor";
 import {
@@ -25,20 +24,22 @@ import {
 } from "./composer-draft-context";
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
+import { messageMaxLength, useComposerSend } from "./use-composer-send";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useWorkspaceDockObstacle } from "@/components/layout/workspace-dock-context";
+import { ReferencePicker } from "@/components/references/reference-picker";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 
-const messageMaxLength = 20000;
 const emptyReferences: WorkspaceReference[] = [];
 
 const composerFormats = [
@@ -91,7 +92,7 @@ export function Composer({
   const [initialFocus] = useState(edit ? draft.length : null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
-  const composing = useRef(false);
+  const anchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const caret = draftFocus?.get(draftKey);
     if (caret === undefined) return;
@@ -103,15 +104,6 @@ export function Composer({
     });
     return () => cancelAnimationFrame(frame);
   }, [draft, draftFocus, draftKey]);
-  const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(
-    () => () => {
-      clearTimeout(finishingInput.current);
-      finishingInput.current = undefined;
-    },
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Switching drafts must cancel a deferred send.
-    [draftKey],
-  );
   useLayoutEffect(() => {
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
@@ -125,41 +117,25 @@ export function Composer({
     editor.current?.focusAt(focusRequest.caret);
     appliedFocus.current = focusRequest;
   }, [focusRequest, pending]);
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
-  const submit = () => {
-    const blocked = !canSend || pending || finishingInput.current !== undefined;
-    if (blocked || (composing.current && !phone)) return;
-    const send = () => {
-      finishingInput.current = undefined;
-      const sent = drafts.capture(draftKey);
-      const body = sent.text?.trim() ?? "";
-      if (
-        (!body && !hasAttachments) ||
-        body === edit?.original ||
-        (sent.text?.length ?? 0) > messageMaxLength
-      )
-        return;
-      // A blurred editor can still receive an IME commit through its retained selection.
-      const selection = window.getSelection();
-      if (phone && selection?.anchorNode && anchor.current?.contains(selection.anchorNode))
-        selection.removeAllRanges();
-      onSend(body, () => {
-        if (drafts.clear(draftKey, sent) && !phone) requestFocus({ caret: 0 });
-      });
-    };
-    const active = document.activeElement;
-    if (phone && active instanceof HTMLElement && anchor.current?.contains(active)) {
-      // Keyboard dictation has no stop API. End input and let its final commit reach the draft
-      // before capturing it. Keeping focus can restore the sent transcript when dictation stops.
-      active.blur();
-      finishingInput.current = setTimeout(send, 0);
-    } else send();
-  };
+  const { submit, composingRef, onPointerDown, onMouseDown } = useComposerSend({
+    draftKey,
+    original: edit?.original,
+    hasAttachments,
+    canSend,
+    pending,
+    phone,
+    anchor,
+    onSend,
+    onSent: () => requestFocus({ caret: 0 }),
+  });
   const insert = (prefix: string, suffix = "") => {
     const { start, end } = editor.current?.getSelection() ?? {
       start: draft.length,
@@ -173,9 +149,6 @@ export function Composer({
   };
   const [references, setReferences] = useState(false);
   const dismissedAt = useRef<number>(undefined);
-  // A soft keyboard has no Shift key, so Return must insert a new line on touch devices.
-  // The Send button sends there.
-  const coarsePointer = useMediaQuery("(pointer: coarse)");
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
@@ -185,7 +158,6 @@ export function Composer({
     (listener) => drafts.subscribe(draftKey, listener),
     () => draftReferences.get(draftKey) ?? emptyReferences,
   );
-  const anchor = useRef<HTMLDivElement>(null);
   const limitId = useId();
   const activeReference = referenceQuery(draft, caret);
   const pickerOpen = references && !!activeReference;
@@ -227,17 +199,17 @@ export function Composer({
       <Field>
         <Popover open={references} onOpenChange={setReferences}>
           <div className={cn("w-full rounded-lg", hasAttachments && "shadow-floating")}>
-            <InputGroup variant="composer" className="overflow-hidden">
+            <InputGroup variant="composer" addonAlign="block-end">
               <PopoverAnchor asChild>
                 <div
                   ref={anchor}
                   data-slot="input-group-control"
                   className="relative w-full min-w-0"
                   onCompositionStart={() => {
-                    composing.current = true;
+                    composingRef.current = true;
                   }}
                   onCompositionEnd={() => {
-                    composing.current = false;
+                    composingRef.current = false;
                   }}
                 >
                   {!draft && (
@@ -265,14 +237,14 @@ export function Composer({
                       const next = referenceQuery(value, position);
                       const dismissed = next?.start === dismissedAt.current;
                       if (!dismissed) dismissedAt.current = undefined;
-                      if (!composing.current) setReferences(!!next && !dismissed);
+                      if (!composingRef.current) setReferences(!!next && !dismissed);
                     }}
                     onSelectionChange={(position) => {
                       setCaret(position);
                       if (!referenceQuery(draft, position)) closeReferences();
                     }}
                     onKeyDown={(event) => {
-                      if (event.isComposing || composing.current) return;
+                      if (event.isComposing || composingRef.current) return;
                       const modified = event.altKey || event.ctrlKey || event.metaKey;
                       if (pickerOpen && !modified) {
                         if (
@@ -315,6 +287,8 @@ export function Composer({
                         insert(shortcut.prefix, shortcut.suffix);
                         return;
                       }
+                      // A soft keyboard has no Shift key, so Return inserts a new line on touch
+                      // devices. The Send button sends there.
                       if (composerSendKey(event, coarsePointer)) {
                         event.preventDefault();
                         submit();
@@ -326,7 +300,7 @@ export function Composer({
               {pickerOpen && (
                 <PopoverContent
                   variant="reference"
-                  className="max-h-(--radix-popover-content-available-height)"
+                  width="wide"
                   aria-label="Workspace references"
                   side="top"
                   align="start"
@@ -346,24 +320,26 @@ export function Composer({
                       event.preventDefault();
                   }}
                 >
-                  <ReferencePickerLink
-                    value={{
-                      listId: pickerListId,
-                      handle: picker,
-                      onActiveOptionChange: setActiveOptionId,
-                      onDismiss: dismissReferences,
-                    }}
-                  >
-                    <ReferencePicker
-                      conversationId={conversationId}
-                      activeReference={activeReference}
-                      onInsert={insertReference}
-                    />
-                  </ReferencePickerLink>
+                  <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 min-w-0 flex-col">
+                    <ReferencePickerLink
+                      value={{
+                        listId: pickerListId,
+                        handle: picker,
+                        onActiveOptionChange: setActiveOptionId,
+                        onDismiss: dismissReferences,
+                      }}
+                    >
+                      <ReferencePicker
+                        conversationId={conversationId}
+                        activeReference={activeReference}
+                        onInsert={insertReference}
+                      />
+                    </ReferencePickerLink>
+                  </div>
                 </PopoverContent>
               )}
               {attachmentDrafts}
-              <InputGroupAddon align="block-end">
+              <InputGroupAddon>
                 <ControlTarget asChild mode="coarse-square">
                   <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
                     {phone && attachmentControls}
@@ -417,30 +393,25 @@ export function Composer({
                           Cancel
                         </Button>
                       )}
-                      <PendingButton
-                        type="submit"
-                        size={coarsePointer ? "lg" : "sm"}
-                        className={cn("min-w-16", nearLimit && "ml-auto @lg:ml-0")}
-                        aria-describedby={nearLimit ? limitId : undefined}
-                        disabled={!canSend}
-                        pending={pending}
-                        onPointerDown={(event) => {
-                          if (
-                            !phone &&
-                            event.pointerType === "touch" &&
-                            anchor.current?.contains(document.activeElement)
-                          )
-                            event.preventDefault();
-                        }}
-                        onMouseDown={(event) => {
-                          // Let submit end phone input without cancelling WebKit's touch-generated click.
-                          if (phone && anchor.current?.contains(document.activeElement))
-                            event.preventDefault();
-                        }}
+                      <span
+                        className={cn(
+                          "grid min-w-16 shrink-0 grid-cols-1",
+                          nearLimit && "ml-auto @lg:ml-0",
+                        )}
                       >
-                        <Send aria-hidden="true" />
-                        {edit ? "Save" : "Send"}
-                      </PendingButton>
+                        <PendingButton
+                          type="submit"
+                          size={coarsePointer ? "lg" : "sm"}
+                          aria-describedby={nearLimit ? limitId : undefined}
+                          disabled={!canSend}
+                          pending={pending}
+                          onPointerDown={onPointerDown}
+                          onMouseDown={onMouseDown}
+                        >
+                          <Send aria-hidden="true" />
+                          {edit ? "Save" : "Send"}
+                        </PendingButton>
+                      </span>
                     </span>
                   </div>
                 </ControlTarget>

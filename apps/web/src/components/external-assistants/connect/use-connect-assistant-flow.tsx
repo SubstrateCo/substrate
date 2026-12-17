@@ -206,7 +206,7 @@ export function useConnectAssistantFlow({
   if (step === 3) primaryLabel = setup?.complete ? "Done" : "Open the conversation";
 
   const body = (
-    <FieldSet disabled={pending} className="min-w-0">
+    <FieldSet disabled={pending}>
       {step === 0 && <ProviderChoice value={provider} onValueChange={setProvider} />}
       {step === 1 && (
         <>

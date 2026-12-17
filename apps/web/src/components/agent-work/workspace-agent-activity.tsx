@@ -26,16 +26,18 @@ export function WorkspaceAgentActivity({
 }) {
   return (
     <li className="min-w-0 border-b border-border last:border-b-0">
-      <Item size="xs" className="flex-nowrap">
+      <Item size="xs" wrap="never">
         <ItemMedia>
           <ActorAvatar actor={{ kind: "agent", name, avatar }} size="xs" mood="working" />
         </ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">
-            <span className="truncate" title={name}>
-              {name}
-            </span>
-          </ItemTitle>
+        <ItemContent>
+          <div className="flex min-w-0">
+            <ItemTitle>
+              <span className="truncate" title={name}>
+                {name}
+              </span>
+            </ItemTitle>
+          </div>
           {!runs.length && fallback}
         </ItemContent>
         {runs.length > 0 && (

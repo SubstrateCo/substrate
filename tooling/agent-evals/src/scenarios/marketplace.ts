@@ -1,7 +1,7 @@
-import { marketplaceTemplates } from "@substrate/contracts/agents/marketplace";
+import { marketplaceSkill, marketplaceTemplates } from "@substrate/contracts/agents/marketplace";
 
 import { check, said, writes, type Scenario } from "../scenario.ts";
-import { mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
 const cases = [
@@ -57,12 +57,14 @@ export const marketplaceScenarios: Scenario[] = cases.map((entry) => {
     async setup(_world, agent) {
       // Seed the same skill bytes for whichever native harness the eval selects.
       for (const root of [".opencode", ".claude", ".agents"])
-        for (const skill of template.skills) {
-          const directory = join(agent.directory, root, "skills", skill.id);
+        for (const reference of template.skills) {
+          const { name } = marketplaceSkill(reference);
+          const directory = join(agent.directory, root, "skills", name);
           await mkdir(directory, { recursive: true });
-          await writeFile(
-            join(directory, "SKILL.md"),
-            `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n---\n\n${skill.content}`,
+          await cp(
+            new URL(`../../../../skills/agents/${template.id}/${name}/`, import.meta.url),
+            directory,
+            { recursive: true },
           );
         }
     },

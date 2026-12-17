@@ -69,7 +69,6 @@ export function ConsentScreen({
       <div className="grid gap-2">
         <PendingButton
           size="lg"
-          className="w-full"
           pending={pending && decision === "allow"}
           disabled={pending}
           onClick={onAllow}
@@ -80,7 +79,6 @@ export function ConsentScreen({
           type="button"
           variant="outline"
           size="lg"
-          className="w-full"
           disabled={pending}
           onClick={onCancel}
         >
@@ -104,9 +102,11 @@ export function ConsentProblem({
   return (
     <AuthFrame title={title} description={description}>
       {action && (
-        <Button type="button" size="lg" className="w-full" onClick={action.onClick}>
-          {action.label}
-        </Button>
+        <div className="grid">
+          <Button type="button" size="lg" onClick={action.onClick}>
+            {action.label}
+          </Button>
+        </div>
       )}
     </AuthFrame>
   );

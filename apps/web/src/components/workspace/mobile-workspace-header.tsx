@@ -2,7 +2,7 @@ import { useMatches } from "@tanstack/react-router";
 
 import type { Ref } from "react";
 
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import { Search } from "lucide-react";
 

@@ -267,7 +267,8 @@ button {
 }
 .mast::after {
   background: url("media/grid.svg") center / clamp(560px, 65vw, 960px) auto;
-  mask-image: linear-gradient(transparent 4%, black 58%, black 75%, transparent),
+  mask-image:
+    linear-gradient(transparent 4%, black 58%, black 75%, transparent),
     radial-gradient(ellipse 48% 58% at 50% 34%, transparent 46%, black);
   mask-composite: intersect;
 }
@@ -306,7 +307,10 @@ button {
   letter-spacing: -0.067em;
 }
 .mast em {
-  font: italic 1.09em/0.94 Georgia, "Times New Roman", serif;
+  font:
+    italic 1.09em/0.94 Georgia,
+    "Times New Roman",
+    serif;
   letter-spacing: -0.065em;
 }
 .mast p {

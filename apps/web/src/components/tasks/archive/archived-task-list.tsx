@@ -65,17 +65,19 @@ export function ArchivedTaskList({
         {archived.isSuccess && tasks.length > 0 && (
           <div className="pb-6">
             <TaskGroupHeaderLayout>
-              <Heading level={2} variant="inherit" className="min-w-0 flex-1">
-                <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
-                  {/* The status groups' fold chevron sits here, so the icons line up with them. */}
-                  <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
-                  <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                  Archived
-                  <span className="font-normal text-muted-foreground tabular-nums">
-                    {tasks.length}
+              <div className="min-w-0 flex-1">
+                <Heading level={2} variant="inherit">
+                  <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
+                    {/* The status groups' fold chevron sits here, so the icons line up with them. */}
+                    <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
+                    <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                    Archived
+                    <span className="font-normal text-muted-foreground tabular-nums">
+                      {tasks.length}
+                    </span>
                   </span>
-                </span>
-              </Heading>
+                </Heading>
+              </div>
               <p className="hidden text-xs text-muted-foreground @md:block">
                 Read-only until restored
               </p>
@@ -102,15 +104,16 @@ export function ArchivedTaskList({
               ))}
             </ul>
             {archived.hasNextPage && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="mt-2"
-                disabled={archived.isFetchingNextPage}
-                onClick={() => void archived.fetchNextPage()}
-              >
-                Show more archived tasks
-              </Button>
+              <span className="mt-2 inline-flex shrink-0">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={archived.isFetchingNextPage}
+                  onClick={() => void archived.fetchNextPage()}
+                >
+                  Show more archived tasks
+                </Button>
+              </span>
             )}
           </div>
         )}
@@ -160,7 +163,6 @@ function ArchivedTaskRow({
         task={task}
         aria-current={selected || undefined}
         onClick={onSelect}
-        // oxlint-disable-next-line shadcn/require-static-classes -- The static row layout shared with the task list, so archived rows line up with active ones.
         className={cn(taskRowContentClassName, "text-left")}
       >
         <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} />
@@ -175,17 +177,18 @@ function ArchivedTaskRow({
         </span>
       )}
       {onRestore && (
-        <Button
-          variant="ghost"
-          size="xs"
-          className="ml-2 shrink-0"
-          disabled={restorePending}
-          aria-label={`Restore ${task.title}`}
-          onClick={onRestore}
-        >
-          <RotateCcw aria-hidden="true" />
-          <span aria-hidden="true">Restore</span>
-        </Button>
+        <div className="ml-2 grid shrink-0">
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={restorePending}
+            aria-label={`Restore ${task.title}`}
+            onClick={onRestore}
+          >
+            <RotateCcw aria-hidden="true" />
+            <span aria-hidden="true">Restore</span>
+          </Button>
+        </div>
       )}
       <span className={taskRowAssigneeClassName}>
         <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />

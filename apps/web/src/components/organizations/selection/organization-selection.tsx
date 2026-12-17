@@ -85,9 +85,9 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
                 const name = invitation.organizationName || "Workspace";
                 return (
                   <li key={invitation.id}>
-                    <Item size="xs" className="sm:flex-nowrap">
+                    <Item size="xs" wrap="small">
                       <WorkspaceTile name={name} />
-                      <ItemContent className="min-w-0">
+                      <ItemContent>
                         <p className="font-medium wrap-anywhere sm:truncate">{name}</p>
                         <ItemDescription>
                           {roleLabel(invitation.role)} ·{" "}
@@ -101,14 +101,16 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
                         </ItemDescription>
                       </ItemContent>
                       {!invitation.expired && (
-                        <ItemActions className="basis-full justify-end sm:shrink-0 sm:basis-auto">
-                          <InvitationResponseButtons
-                            id={invitation.id}
-                            name={name}
-                            declining={decline.pendingId === invitation.id}
-                            onDecline={() => decline.request(invitation)}
-                          />
-                        </ItemActions>
+                        <div className="flex basis-full justify-end sm:shrink-0 sm:basis-auto">
+                          <ItemActions>
+                            <InvitationResponseButtons
+                              id={invitation.id}
+                              name={name}
+                              declining={decline.pendingId === invitation.id}
+                              onDecline={() => decline.request(invitation)}
+                            />
+                          </ItemActions>
+                        </div>
                       )}
                     </Item>
                   </li>
@@ -192,24 +194,25 @@ function WorkspaceList({
               <ItemButton
                 size="xs"
                 ref={index === 0 ? firstChoiceRef : undefined}
-                className="flex-nowrap font-medium"
                 disabled={loading || openingId !== undefined || meetingBlocked}
                 aria-label={loading ? "Loading workspace" : undefined}
                 aria-busy={opening}
                 onClick={() => organization && onSelect(organization.id)}
               >
-                <WorkspaceTile
-                  name={organization?.name}
-                  logo={organization?.logo}
-                  opening={opening}
-                />
-                <span className="min-w-0 flex-1 truncate" title={organization?.name}>
-                  {organization?.name ?? <SkeletonText width="9rem" />}
+                <span className="flex w-full items-center gap-2 font-medium">
+                  <WorkspaceTile
+                    name={organization?.name}
+                    logo={organization?.logo}
+                    opening={opening}
+                  />
+                  <span className="min-w-0 flex-1 truncate" title={organization?.name}>
+                    {organization?.name ?? <SkeletonText width="9rem" />}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
+                  />
                 </span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
-                />
               </ItemButton>
             </li>
           );
@@ -243,44 +246,36 @@ function CreateWorkspace({
       }}
     >
       {!showCreate && (
-        <CollapsibleTrigger asChild>
-          <Button
-            ref={createTrigger}
-            type="button"
-            variant="disclosure"
-            className="-ml-2 self-start"
-          >
-            <Plus aria-hidden="true" />
-            Create a workspace
-          </Button>
-        </CollapsibleTrigger>
+        <span className="-ml-2 inline-flex shrink-0 self-start">
+          <CollapsibleTrigger asChild>
+            <Button ref={createTrigger} type="button" variant="disclosure">
+              <Plus aria-hidden="true" />
+              Create a workspace
+            </Button>
+          </CollapsibleTrigger>
+        </span>
       )}
       <CollapsibleContent>
         {collapsible && <Separator />}
         <section className="space-y-4 pt-4" aria-labelledby="create-workspace-title">
           <div className="flex items-center justify-between gap-2">
-            <Heading
-              level={2}
-              id="create-workspace-title"
-              ref={headingRef}
-              tabIndex={-1}
-              className="outline-none"
-            >
+            <Heading level={2} id="create-workspace-title" ref={headingRef} tabIndex={-1}>
               Create a workspace
             </Heading>
             {collapsible && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-mr-2.5"
-                onClick={() => {
-                  setCreating(false);
-                  focusAfterRender(() => createTrigger.current);
-                }}
-              >
-                Cancel
-              </Button>
+              <div className="-mr-2.5 grid shrink-0">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setCreating(false);
+                    focusAfterRender(() => createTrigger.current);
+                  }}
+                >
+                  Cancel
+                </Button>
+              </div>
             )}
           </div>
           <CreateOrganizationForm destination={destination} />

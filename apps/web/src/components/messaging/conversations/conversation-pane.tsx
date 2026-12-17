@@ -50,7 +50,7 @@ import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import {
   conversationLabel,
@@ -108,6 +108,8 @@ export function ConversationPane({
   const { subject } = conversation;
   const target = useConversationTarget(organizationId, conversation.id, messageId);
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
+  const highlightedMessageId =
+    messageView === "auto" || target.data?.message.threadId ? messageId : undefined;
   const location = useQuery(
     messageLocationOptions(organizationId, target.error ? messageId : undefined),
   );
@@ -132,7 +134,7 @@ export function ConversationPane({
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
   const addingMembers = dialog.value?.kind === "addMembers";
-  const wide = useMediaQuery("(min-width: 768px)");
+  const wide = useMinWidth("md");
   const [panel, setPanel] = useState<"members" | "organizations" | "links">();
   const opening = useOpeningUnread(
     organizationId,
@@ -301,24 +303,25 @@ export function ConversationPane({
   const composer = (
     <>
       {!subject && canJoin(conversation) && (
-        <InlineNotice
-          icon={Hash}
-          className="mx-3 mb-1 w-auto"
-          error={
-            join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
-          }
-          action={
-            <PendingButton
-              size="sm"
-              pending={join.isPending}
-              onClick={() => join.mutate(conversation.id)}
-            >
-              Join channel
-            </PendingButton>
-          }
-        >
-          You’re not in this channel. Join it, or post a message, to add it to your sidebar.
-        </InlineNotice>
+        <div className="mx-3 mb-1">
+          <InlineNotice
+            icon={Hash}
+            error={
+              join.error && actionErrorMessage(join.error, "Couldn't join this channel. Try again.")
+            }
+            action={
+              <PendingButton
+                size="sm"
+                pending={join.isPending}
+                onClick={() => join.mutate(conversation.id)}
+              >
+                Join channel
+              </PendingButton>
+            }
+          >
+            You’re not in this channel. Join it, or post a message, to add it to your sidebar.
+          </InlineNotice>
+        </div>
       )}
       {conversation.canPost ? (
         <Composer
@@ -372,6 +375,8 @@ export function ConversationPane({
         }
         openingPosition={openingPosition}
         messages={timeline}
+        linkedMessageId={messageId}
+        highlightedMessageId={highlightedMessageId}
         activeThreadId={
           !turnId && threadMessageId ? (target.data?.root.id ?? threadMessageId) : undefined
         }

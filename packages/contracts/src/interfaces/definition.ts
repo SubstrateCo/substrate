@@ -24,7 +24,7 @@ const script = z.string().trim().min(1).max(interfaceLimits.scriptBytes);
 const json = z.record(z.string(), z.json());
 
 /**
- * A host a script may fetch: an exact domain name or a `*.` wildcard for its subdomains. IP
+ * A host a script or image may fetch: an exact domain name or a `*.` wildcard for its subdomains. IP
  * addresses and single-label names such as localhost are refused.
  */
 export const interfaceHost = z

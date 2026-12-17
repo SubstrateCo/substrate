@@ -101,7 +101,9 @@ test("Markdown previews keep record and message access boundaries and disappear 
     expect(denied.status()).toBe(404);
     await rejected(denied, ["Private plan", "private.md"]);
     if (kind === "record") {
-      await result(await owner.request.delete(record, { headers: { origin: appOrigin }, data: params }));
+      await result(
+        await owner.request.delete(record, { headers: { origin: appOrigin }, data: params }),
+      );
       expect((await owner.request.get(endpoint, { params })).status()).toBe(404);
     }
   }

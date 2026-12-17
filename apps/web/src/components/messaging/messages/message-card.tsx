@@ -53,18 +53,14 @@ export function MessageCard({
             )}
           />
           <div className="flex min-w-0 flex-1 flex-col gap-1 @sm:flex-row @sm:items-center @sm:gap-2.5">
-            {tag ? (
-              <div className="flex min-w-0 items-center gap-2">
-                <Heading level={3} id={titleId} className="min-w-0 truncate">
-                  {title}
+            <div className="flex min-w-0 items-center gap-2 wrap-anywhere">
+              <div className="min-w-0">
+                <Heading level={3} id={titleId}>
+                  {tag ? <span className="block truncate">{title}</span> : title}
                 </Heading>
-                <span className="shrink-0">{tag}</span>
               </div>
-            ) : (
-              <Heading level={3} id={titleId} className="min-w-0 wrap-anywhere">
-                {title}
-              </Heading>
-            )}
+              {tag && <span className="shrink-0">{tag}</span>}
+            </div>
             {meta && (
               <span className="min-w-0 truncate text-xs text-muted-foreground tabular-nums">
                 {meta}

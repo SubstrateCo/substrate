@@ -10,7 +10,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { BoardCard, boardCardTarget } from "@/components/layout/board";
 import { IntentLink } from "@/components/layout/intent-link";
-import { Pager, type PagerProps } from "@/components/table/pagination/table-pagination";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { Timestamp } from "@/components/time/timestamp";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,8 +49,12 @@ export function FilesGrid({
       <ul aria-hidden="true" className={grid}>
         {Array.from({ length: 8 }, (_, index) => (
           <li key={index} className="flex flex-col gap-2 rounded-lg border p-3">
-            <Skeleton className="aspect-4/3 w-full" />
-            <Skeleton className="h-4 w-2/3" />
+            <div className="aspect-4/3 w-full">
+              <Skeleton />
+            </div>
+            <div className="h-4 w-2/3">
+              <Skeleton />
+            </div>
           </li>
         ))}
       </ul>
@@ -108,7 +112,8 @@ function FileTile({
           <Image
             src={fileImageUrl(organizationId, item.entityId)}
             alt=""
-            className="size-full object-cover"
+            layout="fill"
+            fit="cover"
             fallback={icon("size-8")}
           />
         ) : (

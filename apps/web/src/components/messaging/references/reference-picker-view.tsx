@@ -22,7 +22,7 @@ import {
 import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
 import { ReferencePickerLink } from "./reference-picker-context";
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { FilterBar, type FilterField } from "@/components/filters";
@@ -303,7 +303,9 @@ export function ReferencePickerView({
       ) : (
         resultList
       )}
-      <Separator className="max-md:hidden" />
+      <div className="shrink-0 max-md:hidden">
+        <Separator />
+      </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
         <span className="flex items-center gap-1">
           <KbdGroup>
@@ -422,19 +424,26 @@ function ReferencePickerOption({
       plainReferenceText(title)
     );
   return (
-    <Button
-      id={id}
-      type="button"
-      role="option"
-      aria-selected={selected}
-      variant="property"
-      size="default"
-      tabIndex={selected ? 0 : -1}
-      className="w-full whitespace-normal"
-      onFocus={onFocus}
-      onClick={onSelect}
-    >
-      <OptionContent icon={icon} title={label} description={optionDescription(item)} />
-    </Button>
+    <div className="grid min-w-0 grid-cols-1">
+      <Button
+        id={id}
+        type="button"
+        role="option"
+        aria-selected={selected}
+        variant="property"
+        size="default"
+        tabIndex={selected ? 0 : -1}
+        onFocus={onFocus}
+        onClick={onSelect}
+      >
+        <span className="min-w-0 whitespace-normal">
+          <OptionContent
+            icon={icon}
+            title={label}
+            description={optionDescription(item)}
+          />
+        </span>
+      </Button>
+    </div>
   );
 }

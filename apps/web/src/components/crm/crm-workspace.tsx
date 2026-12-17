@@ -2,31 +2,22 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { memo } from "react";
 
+import { DealCollection, type DealPipelineProps } from "./deals/deal-collection";
 import { CrmRecordSheet } from "./deals/deal-detail";
 import { CrmSettings } from "./settings/crm-settings";
+import type { RecordCollectionFilters } from "@/components/crm-records/collection/record-collection-search";
+import { dealAmount, type CrmSection } from "@/components/crm-records/record-kinds";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { Board, BoardCard, BoardColumn, boardCardTarget } from "@/components/layout/board";
 import { IntentLink } from "@/components/layout/intent-link";
-import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import {
-  RecordCollection,
-  type RecordPipelineProps,
-} from "@/components/records/collection/record-collection";
-import type { RecordCollectionFilters } from "@/components/records/collection/record-collection-search";
-import { dealAmount, type CrmSection } from "@/components/records/record-kinds";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink } from "@/lib/navigation/record-links";
 import { pipelineDealLimit } from "@/queries/crm/options";
 import { cn } from "cn";
-import { Handshake, Plus, Settings } from "lucide-react";
-
-const sections = [
-  { value: "deals", label: "Deals", icon: Handshake },
-  { value: "settings", label: "Settings", icon: Settings },
-] as const;
+import { Handshake, Plus } from "lucide-react";
 
 export function CrmWorkspace({
   section = "deals",
@@ -37,49 +28,35 @@ export function CrmWorkspace({
   recordId?: string;
   filters: RecordCollectionFilters;
 }) {
-  const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/crm/" });
   const dismiss = usePanelReturn();
   return (
-    <PageLayout id="crm" aria-label="CRM workspace">
-      <SectionSidebar
-        title="CRM"
-        items={sections.map(({ value, label, icon }) => ({
-          key: value,
-          label,
-          icon,
-          link: { to: "/crm", search: { workspaceId: organizationId, section: value } },
-          current: section === value,
-        }))}
-      />
-      <PageContent className="@container">
-        {section === "settings" ? (
-          <CrmSettings />
-        ) : (
-          <RecordCollection
-            kind="deals"
-            filters={filters}
-            onFiltersChange={(next) =>
-              void navigate({
-                search: (previous) => ({ ...previous, ...next }),
-                replace: true,
-                resetScroll: false,
-              })
-            }
-            renderPipeline={(props) => <DealPipeline {...props} />}
-            pipelineLoading={<DealPipelineLoading />}
-          />
-        )}
-      </PageContent>
+    <>
+      {section === "settings" ? (
+        <CrmSettings />
+      ) : (
+        <DealCollection
+          filters={filters}
+          onFiltersChange={(next) =>
+            void navigate({
+              search: (previous) => ({ ...previous, ...next }),
+              replace: true,
+              resetScroll: false,
+            })
+          }
+          renderPipeline={(props) => <DealPipeline {...props} />}
+          pipelineLoading={<DealPipelineLoading />}
+        />
+      )}
       <CrmRecordSheet
         record={section === "deals" && recordId ? { kind: "deal", entityId: recordId } : null}
         onClose={() => dismiss({ recordId: undefined })}
       />
-    </PageLayout>
+    </>
   );
 }
 
-function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
+function DealPipeline({ stages, board, onCreate }: DealPipelineProps) {
   const { organizationId } = useWorkspaceScope();
   const { deals } = board;
   const byStage = Map.groupBy(deals, (deal) => deal.stageId);
@@ -129,7 +106,7 @@ function DealPipeline({ stages, board, onCreate }: RecordPipelineProps) {
   );
 }
 
-type PipelineDeal = NonNullable<RecordPipelineProps["board"]>["deals"][number];
+type PipelineDeal = NonNullable<DealPipelineProps["board"]>["deals"][number];
 
 /** One deal card. A changed deal is a new object, so the other cards skip rendering. */
 const DealCard = memo(function DealCard({

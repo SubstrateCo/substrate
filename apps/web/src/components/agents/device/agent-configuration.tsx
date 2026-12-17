@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import { McpConnections } from "../mcp/mcp-connections";
+import { McpConnectionCatalogs } from "../mcp/connection-catalogs";
 import { CatalogSkills, type SkillCatalogView } from "./catalog-skills";
 import {
   BuiltInGroup,
@@ -161,19 +161,20 @@ function SkillEditor({
           </form.Field>
           <form.Field name="content">
             {(field) => (
-              <FormTextField
-                field={field}
-                id="skill-content"
-                label="Instructions"
-                description={contentHint(field.state.value.length)}
-                placeholder={
-                  "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
-                }
-                multiline
-                rows={12}
-                className="field-sizing-fixed max-h-96 min-h-48 overflow-y-auto font-mono text-xs"
-                maxLength={contentLimit}
-              />
+              <div className="grid max-h-96 grid-rows-1">
+                <FormTextField
+                  field={field}
+                  id="skill-content"
+                  label="Instructions"
+                  description={contentHint(field.state.value.length)}
+                  placeholder={
+                    "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
+                  }
+                  multiline
+                  rows={12}
+                  maxLength={contentLimit}
+                />
+              </div>
             )}
           </form.Field>
         </FormDialog>
@@ -207,7 +208,7 @@ export function AgentConfiguration(props: AgentConfigurationProps) {
   return props.section === "skills" ? (
     <AgentSkillsConfiguration {...props} />
   ) : (
-    <McpConnections agentId={props.agentId} homeDevice={props.homeDevice} />
+    <McpConnectionCatalogs agentId={props.agentId} homeDevice={props.homeDevice} />
   );
 }
 
@@ -302,17 +303,21 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   return (
     <div ref={container} tabIndex={-1}>
       <Tabs
+        variant="line"
+        listLayout="fill"
         value={view}
         onValueChange={(value) => {
           if (value === "installed" || value === "discover" || value === "updates") setView(value);
         }}
       >
         <div className="border-b pb-1">
-          <TabsList variant="line" aria-label="Skills views" className="max-sm:w-full">
-            <TabsTrigger value="installed">Installed</TabsTrigger>
-            <TabsTrigger value="discover">Browse skills</TabsTrigger>
-            <TabsTrigger value="updates">Updates</TabsTrigger>
-          </TabsList>
+          <div className="grid h-8 w-full sm:w-fit">
+            <TabsList aria-label="Skills views">
+              <TabsTrigger value="installed">Installed</TabsTrigger>
+              <TabsTrigger value="discover">Browse skills</TabsTrigger>
+              <TabsTrigger value="updates">Updates</TabsTrigger>
+            </TabsList>
+          </div>
         </div>
         <TabsContent value={view}>
           <div className="grid min-w-0 gap-6 pt-6">

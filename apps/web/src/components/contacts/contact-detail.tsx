@@ -14,6 +14,9 @@ import { useState } from "react";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
+import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
+import { RecordDetail } from "@/components/crm-records/detail/record-detail";
+import { useRecordDetail } from "@/components/crm-records/detail/use-record-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -27,19 +30,17 @@ import { InteractionHistory } from "@/components/interactions/timeline/interacti
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Property, recordRows } from "@/components/layout/record-section";
 import { DomainLink } from "@/components/links/domain-link";
-import { RecordDetail } from "@/components/records/detail/record-detail";
-import { useRecordDetail } from "@/components/records/detail/use-record-detail";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
+import { useContactMutation } from "@/queries/contacts/mutations";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
-import { useRecordMutation } from "@/queries/records/mutations";
 import { AtSign, Building2, Mail, Pencil, Phone, Trash2 } from "lucide-react";
 
 type Identifier = Awaited<ReturnType<typeof getContact>>["identifiers"][number];
@@ -72,7 +73,17 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     <>
       <RecordDetail
         {...detail}
-        draft={() => profile}
+        renderChanges={(dialog, onClose) => (
+          <RecordChangeDialogs
+            dialog={dialog}
+            kind="contacts"
+            entityId={entityId}
+            name={profile.displayName}
+            archived={archived}
+            record={profile}
+            onClose={onClose}
+          />
+        )}
         discussionActions={canChange && <PublishInteraction contact={contact} />}
         name={profile.displayName}
         subtitle={
@@ -95,7 +106,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           data.urls.length > 0 &&
           data.urls.map((url) => (
             <Property key={url.id} label={url.label || "Website"}>
-              <DomainLink variant="quiet" href={url.url} className="min-w-0 truncate">
+              <DomainLink variant="quiet" href={url.url} overflow="truncate">
                 {url.url}
               </DomainLink>
             </Property>
@@ -156,7 +167,7 @@ function AffiliationEditor({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mutation = useRecordMutation(organizationId, "contacts");
+  const mutation = useContactMutation(organizationId);
   const form = useForm({
     defaultValues: { companyId: "", title: "" },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
@@ -230,12 +241,12 @@ function ContactMethods({
   identifiers: Identifier[];
   canEdit: boolean;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const { organizationId } = useWorkspaceScope();
   const [dialog, setDialog] = useState<
     { kind: "edit"; record?: Identifier } | { kind: "remove"; record: Identifier } | null
   >(null);
-  const mutation = useRecordMutation(organizationId, "contacts");
+  const mutation = useContactMutation(organizationId);
   const askAgent = useAgentAction();
   const editMethod = (record?: Identifier) =>
     askAgent(
@@ -299,8 +310,8 @@ function ContactMethods({
       )}
       <ul className={recordRows}>
         {identifiers.map((identifier) => (
-          <Item key={identifier.id} asChild size="xs" className="group/row">
-            <li>
+          <Item key={identifier.id} asChild size="xs">
+            <li className="group/row">
               <ItemMedia>
                 {identifier.type === "email" ? (
                   <Mail aria-hidden="true" className="size-3.5 text-muted-foreground" />
@@ -309,10 +320,10 @@ function ContactMethods({
                 )}
               </ItemMedia>
               {/* One line per method: the value, then what kind of address it is. */}
-              <ItemContent className="min-w-0">
+              <ItemContent>
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   {mobile ? (
-                    <TextLink className="wrap-anywhere" href={contactMethodHref(identifier)}>
+                    <TextLink overflow="wrap" href={contactMethodHref(identifier)}>
                       {identifier.value}
                       {identifier.extension ? ` ext. ${identifier.extension}` : ""}
                     </TextLink>
@@ -329,23 +340,25 @@ function ContactMethods({
                 </div>
               </ItemContent>
               {canEdit && (
-                <ItemActions className="-my-1">
-                  <RowActions label="Contact method actions">
-                    <RowAction label="Edit contact method" onClick={() => editMethod(identifier)}>
-                      <Pencil aria-hidden />
-                    </RowAction>
-                    <RowAction
-                      label="Remove contact method"
-                      destructive
-                      onClick={() => {
-                        mutation.reset();
-                        setDialog({ kind: "remove", record: identifier });
-                      }}
-                    >
-                      <Trash2 aria-hidden />
-                    </RowAction>
-                  </RowActions>
-                </ItemActions>
+                <div className="-my-1">
+                  <ItemActions>
+                    <RowActions label="Contact method actions">
+                      <RowAction label="Edit contact method" onClick={() => editMethod(identifier)}>
+                        <Pencil aria-hidden />
+                      </RowAction>
+                      <RowAction
+                        label="Remove contact method"
+                        destructive
+                        onClick={() => {
+                          mutation.reset();
+                          setDialog({ kind: "remove", record: identifier });
+                        }}
+                      >
+                        <Trash2 aria-hidden />
+                      </RowAction>
+                    </RowActions>
+                  </ItemActions>
+                </div>
               )}
             </li>
           </Item>
@@ -365,7 +378,7 @@ function ContactMethodEditor({
   onClose: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mutation = useRecordMutation(organizationId, "contacts");
+  const mutation = useContactMutation(organizationId);
   const defaultValues: ContactIdentifierFormValues = {
     type: record?.type ?? "email",
     value: record?.value ?? "",

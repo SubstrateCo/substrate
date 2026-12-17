@@ -39,7 +39,7 @@ export function AccessSheet({
             container={layer}
             side="right"
             aria-describedby={descriptionId}
-            className="w-full sm:w-2xl"
+            layout="access"
             {...modal.content}
           >
             <div className="grid shrink-0 gap-1.5 border-b px-5 pt-5 pr-14 pb-4 max-sm:px-4">

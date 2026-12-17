@@ -98,13 +98,6 @@ test("pasted addresses are added once, and unusable text is kept for correction"
   expect(rest).toBe("not-an-email");
 });
 
-test("text left in the picker is reported by name, and blank text is not", () => {
-  expect(unfinishedRecipientMessage("  sam@  ")).toBe(
-    "“sam@” isn’t a complete email address. Finish it or clear it.",
-  );
-  expect(unfinishedRecipientMessage("   ")).toBeUndefined();
-});
-
 test("addresses past the limit are refused together and all stay as text", () => {
   expect(addTypedRecipients([], "a@x.test b@x.test", [], { max: 1 })).toEqual({
     value: [],

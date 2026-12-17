@@ -96,6 +96,85 @@ const custom = {
   auth: { type: "none" },
 };
 
+test("an unreadable local OAuth vault entry does not hide other connections", async () => {
+  await store.mcpConnections.save(
+    "org-1",
+    {
+      ...custom,
+      id: "docs",
+      transport: "http",
+      auth: { type: "none" },
+    },
+    1,
+  );
+  await store.mcpConnections.save(
+    "org-1",
+    {
+      ...custom,
+      id: "oauth",
+      transport: "http",
+      name: "OAuth",
+      auth: { type: "oauth" },
+    },
+    2,
+  );
+  await store.mcpConnections.setOAuthState("org-1", "oauth", "unreadable", 2);
+  const mcp = createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async () => store.mcpConnections,
+    cipher: {
+      encrypt: (plaintext) => cipher.encrypt(plaintext),
+      decrypt: () => {
+        throw new Error("private vault data");
+      },
+    },
+    openBrowser: () => {},
+  });
+  expect(
+    (await mcp.list()).map(({ connection, signIn }) => ({ id: connection.id, signIn })),
+  ).toEqual([
+    { id: "docs", signIn: "not-required" },
+    { id: "oauth", signIn: "signed-out" },
+  ]);
+});
+
+test("unreadable saved local credentials never start an uncredentialed connection", async () => {
+  await store.mcpConnections.save(
+    "org-1",
+    {
+      ...custom,
+      id: "docs",
+      transport: "http",
+      auth: { type: "none" },
+      secretHeaders: ["Authorization"],
+    },
+    1,
+    { Authorization: "unreadable" },
+  );
+  const probes: ProbeTarget[] = [];
+  const mcp = createMcpConnectionService({
+    organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
+    store: async () => store.mcpConnections,
+    cipher: {
+      encrypt: (plaintext) => cipher.encrypt(plaintext),
+      decrypt: () => {
+        throw new Error("vault unavailable");
+      },
+    },
+    openBrowser: () => {},
+    probe: async (target) => {
+      probes.push(target);
+      return connected;
+    },
+  });
+  await rejects(
+    mcp.credentials({ organizationId: "org-1", connectionId: "docs" }),
+    /vault unavailable/,
+  );
+  expect((await mcp.test({ id: "docs" })).status).toBe("failed");
+  expect(probes).toEqual([]);
+});
+
 test("Connect follows the HTTP challenge and leaves OAuth sign-in to the owner", async () => {
   const server = Bun.serve({
     hostname: "127.0.0.1",

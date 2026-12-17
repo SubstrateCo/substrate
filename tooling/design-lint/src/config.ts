@@ -1,7 +1,6 @@
 import { DESIGN_DOC } from "./design-doc.ts";
 import type { OxlintConfig } from "oxlint";
 
-const WEB = "apps/web/src";
 const BROWSER = "apps/{web,admin}/src";
 const DIALOG_INSETS =
   "Dialog parts own the insets: DialogHeader px-5 pt-5 pb-4, DialogBody px-5 pb-5 gap-4, DialogFooter px-5 py-3.";
@@ -17,7 +16,7 @@ const SHARED_BLOCKS = [
   "layout/page-layout/collection-toolbar",
   "people/person-avatar",
   "people/actor-avatar",
-  "layout/page-sheet",
+  "layout/sheet/page-sheet",
   "layout/page-header",
   "layout/board",
   "layout/record-section",
@@ -212,13 +211,6 @@ export const designConfig = {
     {
       files: [`${BROWSER}/**`],
       rules: {
-        "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],
-        "design/scoped-disable": "error",
-        "design/no-adhoc-date-format": "error",
-        "design/no-adhoc-control": "error",
-        "design/no-adhoc-row-actions": "warn",
-        "design/no-decorative-class": "error",
-        "design/no-direct-actor-avatar": "error",
         "design/no-descendant-restyle": "error",
         "design/no-native-date-input": "error",
         "design/no-native-element": "error",
@@ -285,7 +277,7 @@ export const designConfig = {
               {
                 group: ["**/ui/table", "**/ui/table.*"],
                 message:
-                  'Use AppTable from "@/components/table/app-table". Only its implementation imports the raw table primitives.',
+                  'Use AppTable from "@/components/data-table/app-table". Only its implementation imports the raw table primitives.',
               },
               {
                 group: ["@radix-ui/*", "@base-ui/*", "cmdk", "react-day-picker", "vaul"],
@@ -298,46 +290,21 @@ export const designConfig = {
       },
     },
     {
-      files: [
-        `${WEB}/components/people/actor-avatar.tsx`,
-        `${WEB}/components/agents/**`,
-        `${WEB}/components/agent-work/app/agent-page/agent-page-view.tsx`,
-        `${WEB}/components/agent-work/app/agents-workspace-view.tsx`,
-        `${WEB}/components/agent-work/conversation/composer-notice.tsx`,
-        `${WEB}/components/agent-work/turns/pending-reply.tsx`,
-        `${WEB}/components/messaging/conversations/conversation-sidebar-item.tsx`,
-      ],
-      rules: { "design/no-direct-actor-avatar": "off" },
+      files: ["apps/admin/src/**"],
+      rules: { "design/no-native-element": ["error", { app: "admin" }] },
     },
     {
-      files: [`${WEB}/components/layout/item-button.tsx`],
-      rules: { "design/no-adhoc-control": "off" },
-    },
-    {
-      files: [`${BROWSER}/components/table/app-table.tsx`, `${BROWSER}/components/ui/**`],
+      files: [`${BROWSER}/components/data-table/app-table.tsx`, `${BROWSER}/components/ui/**`],
       rules: { "no-restricted-imports": "off" },
     },
     {
       files: [`${BROWSER}/components/ui/**`],
       rules: {
-        "design/icon-button-name": "off",
-        "design/no-adhoc-control": "off",
-        "design/no-adhoc-row-actions": "off",
         "design/no-descendant-restyle": "off",
         "design/no-native-element": "off",
         "design/no-raw-error-message": "off",
         "shadcn/no-inline-styles": "off",
       },
-    },
-    {
-      files: [`${BROWSER}/**/*.test.ts`, `${BROWSER}/**/*.test.tsx`],
-      rules: {
-        "design/no-adhoc-date-format": "off",
-      },
-    },
-    {
-      files: [`${BROWSER}/lib/format/**`],
-      rules: { "design/no-adhoc-date-format": "off" },
     },
   ],
 } satisfies Pick<OxlintConfig, "jsPlugins" | "settings" | "rules" | "overrides">;

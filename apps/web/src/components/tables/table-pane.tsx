@@ -1,25 +1,24 @@
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs } from "@substrate/contracts/access/levels";
 import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
-  canTitleRows,
   type TableColumn,
-  type TablesWrite,
   type TableView,
   type UpdateTable,
 } from "@substrate/contracts/tables/input";
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
 import { ColumnForm } from "./column-form";
 import { tableFilterFields, toTableFilters } from "./filters";
-import { TableGrid, type SaveCell } from "./grid/table-grid";
+import { TableGrid } from "./grid/table-grid";
 import { NameDialog } from "./name-dialog";
 import { rowCountCaption, tableRowLimit } from "./row-count";
+import { TableColumnsMenu } from "./table-columns-menu";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
-import { mutateTables } from "@/api/tables/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -27,28 +26,24 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
+import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageToolbar, PageToolbarActions } from "@/components/layout/page-layout";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
-import { useCursorPages } from "@/components/table";
+import { useCursorPages } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
-import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
+import { useTableWrites } from "@/queries/tables/mutations";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
-import { invalidateTableViews } from "@/queries/targets";
-import { BetweenVerticalEnd, Columns3, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { BetweenVerticalEnd, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 
 /** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
@@ -86,8 +81,10 @@ export function TablePane({
 }) {
   const { table, actors } = detail;
   const askAgent = useAgentAction();
-  const editable = table.level === "edit" || table.level === "owner";
-  const client = useQueryClient();
+  const { canEdit: editable, canManageAccess } = entityCapabilities({
+    level: table.level,
+    archived: false,
+  });
   const pages = useCursorPages<string>();
   const [ownViewId, setOwnViewId] = useState(viewId);
   const selectedViewId = onViewChange ? viewId : ownViewId;
@@ -96,8 +93,8 @@ export function TablePane({
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
   const { filters, additional, sort, visible } = query;
   const dirty = viewChanged(table.columns, query, view);
-  const mobile = useMediaQuery("(max-width: 767px)");
-  const viewSelect = useRef<HTMLSelectElement>(null);
+  const mobile = !useMinWidth("md");
+  const viewSelect = useRef<HTMLButtonElement>(null);
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();
@@ -130,59 +127,15 @@ export function TablePane({
     setPageSize(next);
     pages.reset();
   };
-  const mutation = useMutation({
-    mutationFn: (data: TablesWrite) => mutateTables({ data }),
-    onSuccess: () => pages.reset(),
-    onSettled: async (data, error, input) => {
-      if (!error && input.action === "deleteTable") return;
-      const rowIds =
-        input.action === "mutateRows"
-          ? input.mutations.flatMap((mutation) =>
-              mutation.action === "create" ? [] : [mutation.rowId],
-            )
-          : [];
-      if (!error && input.action === "mutateRows")
-        return invalidateRowWrite(client, organizationId, table.entityId, {
-          rowIds,
-          countChanged: input.mutations.some((mutation) => mutation.action !== "update"),
-          // SAFETY: a `mutateRows` write resolves to the rows it wrote.
-          written: (data as RowsWritten | undefined)?.rows,
-        });
-      await invalidateTableViews(client, organizationId, table.entityId, rowIds);
-    },
-  });
-  const write = mutation.mutateAsync;
-  const request = () => ({
-    organizationId,
-    tableId: table.entityId,
-    requestId: crypto.randomUUID(),
-  });
+  const writes = useTableWrites(organizationId, table.entityId, () => pages.reset());
+  const { mutation } = writes;
   const updateSchema = async (
     expectedSchemaVersion: number,
     change: Pick<UpdateTable, "columns" | "primaryColumnId" | "views">,
   ) => {
-    const result = await write({
-      action: "updateTable",
-      ...request(),
-      expectedSchemaVersion,
-      ...change,
-    });
+    const result = await writes.updateSchema(expectedSchemaVersion, change);
     if (viewBaseVersion.current === expectedSchemaVersion && "schemaVersion" in result)
       viewBaseVersion.current = result.schemaVersion;
-  };
-  const saveCell: SaveCell = async ({ expectedSchemaVersion, columnId, value, ...row }) => {
-    await write({
-      action: "mutateRows",
-      ...request(),
-      expectedSchemaVersion,
-      mutations: [
-        {
-          action: "update",
-          ...row,
-          ...(value === undefined ? { clear: [columnId] } : { set: { [columnId]: value } }),
-        },
-      ],
-    });
   };
   const chooseView = (id: string) => {
     setQuery(
@@ -205,7 +158,7 @@ export function TablePane({
     mutation.variables?.action === "mutateRows" &&
     mutation.variables.mutations.every((mutation) => mutation.action === "update");
   const showWriteError = mutation.error && !dialogActive && !cellWrite;
-  const canDelete = table.level === "owner" && !!onDeleted;
+  const canDelete = canManageAccess && !!onDeleted;
   const renamable = editable ? view : undefined;
   const openDialog = (next: PaneDialog) => {
     if (next.kind === "column" || next.kind === "saveView" || next.kind === "renameView") {
@@ -236,15 +189,9 @@ export function TablePane({
     dialog.open(next);
   };
   const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: dialog.close };
-  const addRow = () =>
-    mutation.mutate({
-      action: "mutateRows",
-      ...request(),
-      expectedSchemaVersion: table.schemaVersion,
-      mutations: [{ action: "create", values: {} }],
-    });
-  const shareLabel = table.level === "owner" ? "Share" : "View access";
-  const ShareIcon = table.level === "owner" ? UserPlus : Users;
+  const addRow = () => writes.addRow(table.schemaVersion);
+  const shareLabel = canManageAccess ? "Share" : "View access";
+  const ShareIcon = canManageAccess ? UserPlus : Users;
   const openShare = () => openDialog({ kind: "share" });
   const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
   const addRowDisabled = mutation.isPending || table.rowCount >= tableRowLimit;
@@ -321,19 +268,15 @@ export function TablePane({
         }
       />
       <PageToolbar>
-        <NativeSelect
-          ref={viewSelect}
-          aria-label="Saved view"
+        <OptionSelect
+          trigger={{ ref: viewSelect, "aria-label": "Saved view" }}
           value={view?.id ?? ""}
-          onChange={(event) => chooseView(event.target.value)}
-        >
-          <NativeSelectOption value="">All rows</NativeSelectOption>
-          {table.views.map((view) => (
-            <NativeSelectOption key={view.id} value={view.id}>
-              {view.name}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+          onChange={chooseView}
+          options={[
+            { value: "", label: "All rows" },
+            ...table.views.map((view) => ({ value: view.id, label: view.name })),
+          ]}
+        />
         <FilterBar
           fields={tableFilterFields(table.columns, actors).filter(
             (field) => !additional.some((filter) => filter.fieldId === field.id),
@@ -360,75 +303,21 @@ export function TablePane({
               {view ? "Save view changes" : "Save view"}
             </Button>
           )}
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm">
-                <Columns3 aria-hidden="true" />
-                Columns
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent>
-              <div className="grid max-h-80 gap-3 overflow-y-auto">
-                {editable && (
-                  <div className="grid gap-2">
-                    <Label htmlFor="primary-column">Row title</Label>
-                    <NativeSelect
-                      id="primary-column"
-                      value={table.primaryColumnId ?? ""}
-                      disabled={mutation.isPending}
-                      onChange={(event) => {
-                        mutation.reset();
-                        void updateSchema(table.schemaVersion, {
-                          primaryColumnId: event.target.value || null,
-                        }).catch(() => {});
-                      }}
-                    >
-                      <NativeSelectOption value="">No title</NativeSelectOption>
-                      {table.columns.filter(canTitleRows).map((column) => (
-                        <NativeSelectOption key={column.id} value={column.id}>
-                          {column.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <p className="text-sm text-muted-foreground">
-                      Rows are named by this column in links, search and row details.
-                    </p>
-                  </div>
-                )}
-                {table.columns.length === 0 && (
-                  <p className="text-sm text-muted-foreground">No columns yet.</p>
-                )}
-                {table.columns.map((column) => (
-                  <div key={column.id} className="flex items-center justify-between gap-2">
-                    <Label className="min-w-0">
-                      <Checkbox
-                        checked={visible.includes(column.id)}
-                        onCheckedChange={(checked) =>
-                          changeQuery({
-                            visible: checked
-                              ? [...visible, column.id]
-                              : visible.filter((id) => id !== column.id),
-                          })
-                        }
-                      />
-                      <span className="truncate">{column.name}</span>
-                    </Label>
-                    {editable && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
-                        }
-                      >
-                        Edit
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </PopoverContent>
-          </Popover>
+          <TableColumnsMenu
+            columns={table.columns}
+            primaryColumnId={table.primaryColumnId}
+            visible={visible}
+            editable={editable}
+            pending={mutation.isPending}
+            onPrimaryColumnChange={(primaryColumnId) => {
+              mutation.reset();
+              void updateSchema(table.schemaVersion, { primaryColumnId }).catch(() => {});
+            }}
+            onVisibleChange={(visible) => changeQuery({ visible })}
+            onEditColumn={(column) =>
+              openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
+            }
+          />
         </PageToolbarActions>
       </PageToolbar>
       {additional.length > 0 && (
@@ -455,7 +344,7 @@ export function TablePane({
         actors={actors}
         schemaVersion={table.schemaVersion}
         editable={editable}
-        onSave={saveCell}
+        onSave={writes.saveCell}
         onOpen={onOpenRow}
         onDelete={(row) => openDialog({ kind: "delete", row })}
         loading={rows.isPending}
@@ -505,7 +394,7 @@ export function TablePane({
       {dialog.value?.kind === "share" && (
         <ShareAccessSheet
           name={table.name}
-          canManage={table.level === "owner"}
+          canManage={canManageAccess}
           idPrefix="share"
           description="Share the whole table, not individual rows or views. Assignment alone never grants access."
           effect={(person, level) =>
@@ -519,7 +408,7 @@ export function TablePane({
           pending={mutation.isPending}
           onClose={dialog.close}
           onSave={async (actorEntityId, level) => {
-            await write({ action: "shareTable", ...request(), actorEntityId, level });
+            await writes.shareTable(actorEntityId, level);
           }}
         />
       )}
@@ -554,10 +443,7 @@ export function TablePane({
                   visibleColumnIds: visible,
                 };
                 const baseVersion = viewBaseVersion.current;
-                await write({
-                  action: "updateTable",
-                  ...request(),
-                  expectedSchemaVersion: baseVersion,
+                await writes.updateSchema(baseVersion, {
                   views: [...table.views.filter((existing) => existing.id !== saved.id), saved],
                 });
                 selectView(saved.id);
@@ -576,14 +462,8 @@ export function TablePane({
           confirmLabel="Delete row"
           {...dialogProps}
           onConfirm={() => {
-            void write({
-              action: "mutateRows",
-              ...request(),
-              expectedSchemaVersion: table.schemaVersion,
-              mutations: [
-                { action: "delete", rowId: deleting.entityId, expectedVersion: deleting.version },
-              ],
-            })
+            void writes
+              .deleteRow(table.schemaVersion, deleting.entityId, deleting.version)
               .then(dialog.close)
               .catch(() => {});
           }}
@@ -598,7 +478,8 @@ export function TablePane({
           {...dialogProps}
           errorDescription="Couldn't delete this table. Try again."
           onConfirm={() => {
-            void write({ action: "deleteTable", organizationId, tableId: table.entityId })
+            void writes
+              .deleteTable()
               .then(() => {
                 dialog.close();
                 onDeleted();

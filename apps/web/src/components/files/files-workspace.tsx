@@ -1,4 +1,4 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   listLibrary,
   type LibraryRecord,
@@ -14,6 +14,7 @@ import { FileNameDialog } from "./file-detail";
 import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
 import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
+import { fileViews } from "./file-views";
 import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
@@ -26,19 +27,10 @@ import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { IntentLink } from "@/components/layout/intent-link";
 import { PageHeader, BackLink } from "@/components/layout/page-header";
-import {
-  CollectionToolbar,
-  PageLayout,
-  PageContent,
-  PageSection,
-  PageSidebar,
-  PageSidebarHeader,
-  PageSidebarContent,
-  SidebarNav,
-} from "@/components/layout/page-layout";
-import { AppTable, tableLink } from "@/components/table/app-table";
-import { useCursorPages } from "@/components/table/pagination/use-cursor-pages";
-import { createAppColumnHelper } from "@/components/table/table";
+import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { AppTable, tableLink } from "@/components/data-table/app-table";
+import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
+import { createAppColumnHelper } from "@/components/data-table/table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -52,24 +44,8 @@ import {
   useFileLibraryMutations,
 } from "@/queries/files/library";
 import { useUploadLimit } from "@/queries/files/use-attachment-uploads";
-import {
-  Files,
-  Folder,
-  Info,
-  LayoutGrid,
-  List,
-  LockKeyhole,
-  Plus,
-  Upload,
-  Users,
-  UserRound,
-} from "lucide-react";
+import { Folder, Info, LayoutGrid, List, LockKeyhole, Plus, Upload } from "lucide-react";
 
-const views = [
-  { key: "all", label: "All files", icon: Files, search: {} },
-  { key: "mine", label: "My files", icon: UserRound, search: { view: "mine" } },
-  { key: "shared", label: "Shared with me", icon: Users, search: { view: "shared" } },
-] as const;
 const layouts = [
   { value: "list", label: "List", icon: List },
   { value: "grid", label: "Thumbnails", icon: LayoutGrid },
@@ -121,7 +97,8 @@ export function FilesWorkspace({
   // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
   const queryClient = useQueryClient();
-  const canEdit = !folderId || atLeast(folder.data?.level, "edit");
+  const canEdit =
+    !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
   const uploads = useMutation({
     mutationFn: async (files: File[]) => {
       for (const file of files) {
@@ -173,217 +150,200 @@ export function FilesWorkspace({
       <Info aria-hidden="true" />
     </RowAction>
   );
-  let title: string = views.find((item) => item.key === view)?.label ?? "All files";
+  let title: string = fileViews.find((item) => item.key === view)?.label ?? "All files";
   if (folderId) title = folder.data?.name ?? "Folder";
   return (
-    <PageLayout id="files" aria-label="Files application">
-      <PageSidebar aria-label="Files">
-        <PageSidebarHeader title="Files" className="max-md:hidden" />
-        <PageSidebarContent>
-          <SidebarNav
-            label="File views"
-            items={views.map(({ key, label, icon, search }) => ({
-              key,
-              label,
-              icon,
-              current: view === key,
-              link: { to: "/files", search: { workspaceId: organizationId, ...search } },
-            }))}
+    <>
+      {folderId && (
+        <div>
+          <BackLink>
+            <Link
+              to="/files"
+              search={{
+                workspaceId: organizationId,
+                folderId: folder.data?.parentFolderId ?? undefined,
+              }}
+            >
+              Back to parent folder
+            </Link>
+          </BackLink>
+        </div>
+      )}
+      <PageHeader
+        mobileSearch
+        title={title}
+        actions={
+          <>
+            {showStorage && (
+              <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
+            )}
+            {folderId && (
+              <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
+                <Info aria-hidden="true" />
+              </IconAction>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!canEdit}
+              onClick={() => {
+                mutations.create.reset();
+                setCreating(true);
+              }}
+            >
+              <Plus aria-hidden="true" />
+              New folder
+            </Button>
+            <PendingButton
+              size="sm"
+              pending={uploading}
+              disabled={!canEdit}
+              onClick={() => picker.current?.click()}
+            >
+              <Upload aria-hidden="true" />
+              Upload files
+            </PendingButton>
+          </>
+        }
+      />
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        className="hidden"
+        aria-label="Choose files to upload"
+        onChange={(event) => {
+          upload(Array.from(event.target.files ?? []));
+          event.target.value = "";
+        }}
+      />
+      {/* Below `lg` the chip would push the header actions under the title, and phones have no
+            hover: the usage gets its own line with the amounts, instead of crowding the actions. */}
+      {showStorage && (
+        <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
+      )}
+      <FormMessage error={sizeError ?? uploads.error} />
+      <FileDropZone
+        label="Files"
+        disabled={!canEdit || uploading}
+        onFiles={upload}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <PageSection>
+          <CollectionToolbar
+            search={{
+              label: "Search files",
+              placeholder: "Search files and folders",
+              value: query,
+              onChange: (value) => filter({ search: value || undefined }),
+            }}
+            filters={
+              <FilterBar
+                fields={fileFilterFields}
+                value={fileFilterValue(kind)}
+                onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
+              />
+            }
+            actions={
+              <SegmentedControl
+                aria-label="File layout"
+                iconOnly
+                value={layout}
+                options={layouts}
+                onValueChange={preferences.filesLayout.write}
+              />
+            }
           />
-        </PageSidebarContent>
-      </PageSidebar>
-      <PageContent variant="page">
-        {folderId && (
-          <div>
-            <BackLink>
-              <Link
-                to="/files"
-                search={{
-                  workspaceId: organizationId,
-                  folderId: folder.data?.parentFolderId ?? undefined,
-                }}
-              >
-                Back to parent folder
-              </Link>
-            </BackLink>
-          </div>
-        )}
-        <PageHeader
-          mobileSearch
-          title={title}
-          actions={
-            <>
-              {showStorage && (
-                <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
-              )}
-              {folderId && (
-                <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
-                  <Info aria-hidden="true" />
-                </IconAction>
-              )}
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!canEdit}
-                onClick={() => {
-                  mutations.create.reset();
-                  setCreating(true);
-                }}
-              >
-                <Plus aria-hidden="true" />
-                New folder
-              </Button>
-              <PendingButton
-                size="sm"
-                pending={uploading}
-                disabled={!canEdit}
-                onClick={() => picker.current?.click()}
-              >
-                <Upload aria-hidden="true" />
-                Upload files
-              </PendingButton>
-            </>
-          }
-        />
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          className="hidden"
-          aria-label="Choose files to upload"
-          onChange={(event) => {
-            upload(Array.from(event.target.files ?? []));
-            event.target.value = "";
+          {layout === "grid" ? (
+            <FilesGrid
+              items={items}
+              {...listState}
+              pager={
+                pages.pageIndex > 0 || hasNextPage
+                  ? {
+                      name: "Files",
+                      pageIndex: pages.pageIndex,
+                      pageCount: -1,
+                      canPrevious: pages.pageIndex > 0,
+                      canNext: hasNextPage,
+                      onPageChange: turnPage,
+                      disabled: list.isFetching,
+                    }
+                  : undefined
+              }
+              organizationId={organizationId}
+              actions={details}
+            />
+          ) : (
+            <AppTable
+              name="Files"
+              columns={fileColumns(organizationId)}
+              data={items}
+              getRowId={(item) => item.entityId}
+              {...listState}
+              pagination={{
+                mode: "server",
+                pageIndex: pages.pageIndex,
+                pageSize: 50,
+                hasNextPage,
+                onPageChange: turnPage,
+              }}
+              rowActions={{
+                label: (item) => `Details for ${item.name}`,
+                render: details,
+              }}
+              renderMobileRow={(item) => {
+                const Icon = fileIcon(item);
+                return (
+                  <Item>
+                    <FileVideoLink organizationId={organizationId} item={item}>
+                      <ItemMedia variant="icon">
+                        <Icon aria-hidden="true" />
+                      </ItemMedia>
+                    </FileVideoLink>
+                    <IntentLink
+                      {...fileLink(organizationId, item)}
+                      intent={recordIntent(organizationId, item)}
+                      aria-label={item.name}
+                      className="flex min-w-0 flex-1 items-center gap-2"
+                    >
+                      <ItemContent>
+                        <ItemTitle>{item.name}</ItemTitle>
+                        <ItemDescription>
+                          {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
+                          <Timestamp value={item.updatedAt} />
+                        </ItemDescription>
+                      </ItemContent>
+                      <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
+                    </IntentLink>
+                  </Item>
+                );
+              }}
+            />
+          )}
+        </PageSection>
+      </FileDropZone>
+      {creating && (
+        <FileNameDialog
+          pending={mutations.create.isPending}
+          error={mutations.create.error}
+          onClose={() => setCreating(false)}
+          onSave={async (name) => {
+            const created = await mutations.create.mutateAsync({
+              requestId: crypto.randomUUID(),
+              name,
+              parentFolderId: folderId ?? null,
+            });
+            setCreating(false);
+            pages.reset();
+            await navigate({
+              to: "/files",
+              search: { workspaceId: organizationId, folderId: created.entityId },
+            });
           }}
         />
-        {/* Below `lg` the chip would push the header actions under the title, and phones have no
-            hover: the usage gets its own line with the amounts, instead of crowding the actions. */}
-        {showStorage && (
-          <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
-        )}
-        <FormMessage error={sizeError ?? uploads.error} />
-        <FileDropZone
-          label="Files"
-          disabled={!canEdit || uploading}
-          onFiles={upload}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <PageSection>
-            <CollectionToolbar
-              search={{
-                label: "Search files",
-                placeholder: "Search files and folders",
-                value: query,
-                onChange: (value) => filter({ search: value || undefined }),
-              }}
-              filters={
-                <FilterBar
-                  fields={fileFilterFields}
-                  value={fileFilterValue(kind)}
-                  onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
-                />
-              }
-              actions={
-                <SegmentedControl
-                  aria-label="File layout"
-                  iconOnly
-                  value={layout}
-                  options={layouts}
-                  onValueChange={preferences.filesLayout.write}
-                />
-              }
-            />
-            {layout === "grid" ? (
-              <FilesGrid
-                items={items}
-                {...listState}
-                pager={
-                  pages.pageIndex > 0 || hasNextPage
-                    ? {
-                        name: "Files",
-                        pageIndex: pages.pageIndex,
-                        pageCount: -1,
-                        canPrevious: pages.pageIndex > 0,
-                        canNext: hasNextPage,
-                        onPageChange: turnPage,
-                        disabled: list.isFetching,
-                      }
-                    : undefined
-                }
-                organizationId={organizationId}
-                actions={details}
-              />
-            ) : (
-              <AppTable
-                name="Files"
-                columns={fileColumns(organizationId)}
-                data={items}
-                getRowId={(item) => item.entityId}
-                {...listState}
-                pagination={{
-                  mode: "server",
-                  pageIndex: pages.pageIndex,
-                  pageSize: 50,
-                  hasNextPage,
-                  onPageChange: turnPage,
-                }}
-                rowActions={{
-                  label: (item) => `Details for ${item.name}`,
-                  render: details,
-                }}
-                renderMobileRow={(item) => {
-                  const Icon = fileIcon(item);
-                  return (
-                    <Item>
-                      <FileVideoLink organizationId={organizationId} item={item}>
-                        <ItemMedia variant="icon">
-                          <Icon aria-hidden="true" />
-                        </ItemMedia>
-                      </FileVideoLink>
-                      <IntentLink
-                        {...fileLink(organizationId, item)}
-                        intent={recordIntent(organizationId, item)}
-                        aria-label={item.name}
-                        className="flex min-w-0 flex-1 items-center gap-2"
-                      >
-                        <ItemContent>
-                          <ItemTitle>{item.name}</ItemTitle>
-                          <ItemDescription>
-                            {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
-                            <Timestamp value={item.updatedAt} />
-                          </ItemDescription>
-                        </ItemContent>
-                        <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
-                      </IntentLink>
-                    </Item>
-                  );
-                }}
-              />
-            )}
-          </PageSection>
-        </FileDropZone>
-        {creating && (
-          <FileNameDialog
-            pending={mutations.create.isPending}
-            error={mutations.create.error}
-            onClose={() => setCreating(false)}
-            onSave={async (name) => {
-              const created = await mutations.create.mutateAsync({
-                requestId: crypto.randomUUID(),
-                name,
-                parentFolderId: folderId ?? null,
-              });
-              setCreating(false);
-              pages.reset();
-              await navigate({
-                to: "/files",
-                search: { workspaceId: organizationId, folderId: created.entityId },
-              });
-            }}
-          />
-        )}
-      </PageContent>
-    </PageLayout>
+      )}
+    </>
   );
 }
 

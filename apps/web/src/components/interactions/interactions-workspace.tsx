@@ -45,7 +45,7 @@ import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
@@ -98,7 +98,7 @@ export function InteractionsWorkspace({
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const activeDays = sectionDays(section, days);
   const showsProfile = !!profileId && (section === "person" || section === "company");
   const createInteraction = () => {
@@ -237,18 +237,18 @@ export function InteractionsWorkspace({
           <SidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent className="@container">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:gap-6 sm:p-6">
-          {!showsProfile &&
-            (mobile ? (
-              <Heading level={1} variant="page" className="sr-only">
+      <PageContent variant="page" className="@container">
+        {!showsProfile &&
+          (mobile ? (
+            <div className="sr-only">
+              <Heading level={1} variant="page">
                 {titles[section]}
               </Heading>
-            ) : (
-              <PageHeader title={titles[section]} actions={createButton} />
-            ))}
-          {content}
-        </div>
+            </div>
+          ) : (
+            <PageHeader title={titles[section]} actions={createButton} />
+          ))}
+        {content}
       </PageContent>
       {creating &&
         (section === "person" && profileId ? (

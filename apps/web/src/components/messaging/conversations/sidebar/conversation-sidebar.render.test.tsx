@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
 import type { SidebarOrganizer } from "./conversation-sidebar";
-import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
+import { appProviders, renderCounter } from "@/components/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
@@ -109,10 +109,6 @@ function Sidebar({
     </Providers>
   );
 }
-
-test("the sidebar is the compiled production component", () => {
-  expect(isCompiled(ConversationSidebar)).toBe(true);
-});
 
 test("partner channels use the opposing logo and fall back when it is missing or fails", () => {
   const shared: Conversation = {

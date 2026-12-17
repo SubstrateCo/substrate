@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { DateTimeDisplay } from "../../table/columns/date-time-cell";
+import { DateTimeDisplay } from "../../data-table/columns/date-time-cell";
 import type { InvitationDetail } from "./invitation-columns";
 import { invitationState } from "./invitation-state";
 import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
@@ -89,7 +89,9 @@ export function InvitationSkeleton() {
       <div className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
         <SkeletonPropertyRows count={3} />
       </div>
-      <Skeleton className="h-7 w-24" />
+      <div className="h-7 w-24">
+        <Skeleton />
+      </div>
     </>
   );
 }

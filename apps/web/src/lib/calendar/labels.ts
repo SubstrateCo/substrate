@@ -38,7 +38,7 @@ export const syncingLabel = { label: "Syncing", tone: "working" } as const satis
   tone: StatusTone;
 };
 
-export const meetingSkipReasonLabels: Record<MeetingSkipReason, string> = {
+const meetingSkipReasonLabels: Record<MeetingSkipReason, string> = {
   interactions_off: "Interactions are off for this calendar",
   before_interactions_from: "Ended before this calendar started creating interactions",
   not_a_meeting: "Not a meeting",

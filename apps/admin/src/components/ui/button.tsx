@@ -6,12 +6,11 @@ import { cn } from "cn";
 import { Slot } from "radix-ui";
 
 function Button({
-  className,
   variant = "default",
   size = "default",
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
+}: Omit<React.ComponentProps<"button">, "className" | "style"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
   }) {
@@ -22,8 +21,9 @@ function Button({
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      className={cn(buttonVariants({ variant, size }))}
+      style={undefined}
     />
   );
 }

@@ -9,13 +9,23 @@ const popoverVariants = cva(
   {
     variants: {
       variant: {
-        default: "w-72 gap-2.5 p-2.5",
-        menu: "w-64 max-w-(--radix-popover-content-available-width) gap-1 p-1",
+        default: "gap-2.5 p-2.5",
+        menu: "max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) gap-1 overflow-y-auto p-1",
         reference:
-          "w-104 max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-0 motion-reduce:animate-none",
+          "max-w-(--radix-popover-content-available-width) gap-0 overflow-hidden p-0 motion-reduce:animate-none",
+      },
+      width: {
+        default: "w-64",
+        content: "w-auto",
+        wide: "w-80 max-w-(--radix-popover-content-available-width)",
+      },
+      scroll: {
+        default: "",
+        auto: "overflow-y-auto",
+        contained: "overflow-y-auto overscroll-contain",
       },
     },
-    defaultVariants: { variant: "default" },
+    defaultVariants: { variant: "default", width: "default", scroll: "default" },
   },
 );
 
@@ -23,18 +33,29 @@ function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 
-function PopoverTrigger({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
+function PopoverTrigger({
+  ...props
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Trigger>, "className" | "style">) {
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="popover-trigger"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 function PopoverContent({
-  className,
   align = "center",
   sideOffset = 4,
   variant,
+  width,
+  scroll,
   forceMount,
   ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & VariantProps<typeof popoverVariants>) {
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Content>, "className" | "style"> &
+  VariantProps<typeof popoverVariants>) {
   return (
     <PopoverPrimitive.Portal forceMount={forceMount}>
       <PopoverPrimitive.Content
@@ -42,15 +63,28 @@ function PopoverContent({
         forceMount={forceMount}
         align={align}
         sideOffset={sideOffset}
-        className={cn(popoverVariants({ variant }), className)}
         {...props}
+        className={cn(
+          popoverVariants({ variant, width, scroll }),
+          forceMount && "data-[state=closed]:hidden",
+        )}
+        style={undefined}
       />
     </PopoverPrimitive.Portal>
   );
 }
 
-function PopoverAnchor({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
-  return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />;
+function PopoverAnchor({
+  ...props
+}: Omit<React.ComponentProps<typeof PopoverPrimitive.Anchor>, "className" | "style">) {
+  return (
+    <PopoverPrimitive.Anchor
+      data-slot="popover-anchor"
+      {...props}
+      className={undefined}
+      style={undefined}
+    />
+  );
 }
 
 export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };

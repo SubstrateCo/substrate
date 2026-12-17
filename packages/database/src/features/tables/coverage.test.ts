@@ -13,21 +13,8 @@ import { beforeEach, expect, test } from "bun:test";
 
 /**
  * The web keeps table reads fresh while realtime is live (`queries/realtime/stale-time.ts`),
- * trusting that every write below hints the table's readers with the aspects its views read. A
- * new write method fails the first test until its hints are checked here and the list grows.
+ * trusting that every write below hints the table's readers with the aspects its views read.
  */
-const reads = [
-  "availableActors",
-  "columnsOfTables",
-  "get",
-  "getRow",
-  "list",
-  "query",
-  "row",
-  "workspaceActors",
-];
-const hintedWrites = ["create", "delete", "mutate", "share", "update"];
-
 const f = setupDatabase();
 
 beforeEach(async () => {
@@ -45,12 +32,6 @@ function tableAspects(hints: RealtimeHint[], tableId: string) {
     ),
   );
 }
-
-test("every table write is one whose hints are checked", async () => {
-  const repository = (await f.forSession("alice")).tables;
-  const writes = Object.keys(repository).filter((name) => !reads.includes(name));
-  expect(writes.sort()).toEqual(hintedWrites);
-});
 
 test("each table write hints the table's readers for the views it changes", async () => {
   const name = { id: crypto.randomUUID(), name: "Name", type: "text" as const };

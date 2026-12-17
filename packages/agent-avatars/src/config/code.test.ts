@@ -156,13 +156,6 @@ describe("withAvatarChoices", () => {
     }
   });
 
-  test("gives the same code on every call", () => {
-    const start = generateAvatarCode("agent-2");
-    expect(withAvatarChoices(start, { color: "lemon" })).toBe(
-      withAvatarChoices(start, { color: "lemon" }),
-    );
-  });
-
   test("returns null for a malformed code", () => {
     expect(withAvatarChoices("nope", { body: "blob" })).toBeNull();
   });

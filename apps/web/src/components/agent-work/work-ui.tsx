@@ -85,7 +85,7 @@ export function WorkRowLoading() {
   return (
     <Item asChild size="xs">
       <li>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <p className="text-sm font-medium">
             <SkeletonText width="12rem" />
           </p>
@@ -116,23 +116,27 @@ export function AttentionAgentAvatar({
 
 export function TechnicalDetails({ children }: { children: string }) {
   return (
-    <Collapsible className="group/details min-w-0">
-      <CollapsibleTrigger asChild>
-        <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-          <ChevronRight
-            aria-hidden="true"
-            className="transition-transform duration-150 ease-out group-data-[state=open]/details:rotate-90 motion-reduce:transition-none"
-          />
-          Technical details
-        </Button>
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <CodeBlock size="sm" variant="muted" className="mt-1.5">
-          <CodeBlockContent wrap className="max-h-40">
-            {children}
-          </CodeBlockContent>
-        </CodeBlock>
-      </CollapsibleContent>
+    <Collapsible asChild>
+      <div className="group/details min-w-0">
+        <span className="-ml-2 inline-flex">
+          <CollapsibleTrigger asChild>
+            <Button type="button" variant="disclosure" size="xs">
+              <ChevronRight
+                aria-hidden="true"
+                className="transition-transform duration-150 ease-out group-data-[state=open]/details:rotate-90 motion-reduce:transition-none"
+              />
+              Technical details
+            </Button>
+          </CollapsibleTrigger>
+        </span>
+        <CollapsibleContent>
+          <div className="mt-1.5">
+            <CodeBlock size="sm" variant="muted" wrap viewport="compact">
+              <CodeBlockContent>{children}</CodeBlockContent>
+            </CodeBlock>
+          </div>
+        </CollapsibleContent>
+      </div>
     </Collapsible>
   );
 }

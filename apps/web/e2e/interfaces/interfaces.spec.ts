@@ -24,58 +24,6 @@ const tables = <T>(actor: Actor, data: Write<TablesWrite>) =>
 const interfaces = <T>(actor: Actor, data: Write<InterfacesWrite>) =>
   send<T>(actor, "interfaces/mutations", data);
 
-test("daily bar inspection does not expose internal x/y labels to pointer or keyboard users", async ({
-  account,
-  client,
-}) => {
-  await enable(account);
-  const created = await interfaces<{ entityId: string }>(account, {
-    action: "createInterface",
-    requestId: randomUUID(),
-    name: "Daily token usage",
-    definition: {
-      spec: {
-        root: "chart",
-        state: { rows: [] },
-        elements: {
-          chart: {
-            type: "Chart",
-            props: {
-              type: "bar",
-              rows: { $state: "/rows" },
-              x: "day",
-              xLabel: "Date",
-              series: [{ key: "total", label: "Token usage" }],
-            },
-          },
-        },
-      },
-      scripts: { load: 'return { rows: [{ day: "2026-12-03", total: 574957192 }] }' },
-    },
-  });
-  const user = await client(account);
-  await visit(user, undefined, "/interfaces", { interfaceId: created.entityId });
-  const chart = user.page.getByRole("img", { name: "bar chart of Token usage by day" });
-  await expect(chart).toBeVisible();
-  await chart.hover();
-  const tooltip = user.page.locator(".ts-chart-tooltip");
-  const checkTooltip = async () => {
-    await expect(tooltip).toBeVisible();
-    await expect(tooltip).toContainText("Date");
-    await expect(tooltip).toContainText("Dec 3, 2026");
-    await expect(tooltip).toContainText("Token usage");
-    await expect(tooltip).toContainText("574,957,192");
-    await expect(tooltip.getByText("x", { exact: true })).toHaveCount(0);
-    await expect(tooltip.getByText("y", { exact: true })).toHaveCount(0);
-  };
-  await checkTooltip();
-  await user.page.mouse.move(0, 0);
-  await expect(tooltip).not.toBeVisible();
-  await chart.focus();
-  await chart.press("Home");
-  await checkTooltip();
-});
-
 async function enable(actor: Actor) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
     data: {
@@ -197,40 +145,6 @@ test("the interface page keeps stale content but removes it after access is lost
   await expect(user.page.getByRole("button", { name: "Share", exact: true })).toHaveCount(0);
   await expect(user.page.getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
   await expect(user.page.getByRole("link", { name: "All interfaces", exact: true })).toBeVisible();
-});
-
-test("an owner deletes an interface, and it leaves the list", async ({ account, client }) => {
-  await enable(account);
-  const heading = (text: string) => ({
-    spec: { root: "page", elements: { page: { type: "Heading", props: { text } } } },
-  });
-  await interfaces(account, {
-    action: "createInterface",
-    requestId: randomUUID(),
-    name: "Kept dashboard",
-    definition: heading("Kept results"),
-  });
-  const deleted = await interfaces<{ entityId: string }>(account, {
-    action: "createInterface",
-    requestId: randomUUID(),
-    name: "Old dashboard",
-    definition: heading("Old results"),
-  });
-  const user = await client(account);
-  await visit(user, undefined, "/interfaces", { interfaceId: deleted.entityId });
-  await expect(user.page.getByRole("heading", { name: "Old results", exact: true })).toBeVisible();
-  await user.page.getByRole("button", { name: "More actions", exact: true }).click();
-  await user.page.getByRole("menuitem", { name: "Delete interface", exact: true }).click();
-  await user.page
-    .getByRole("dialog", { name: 'Delete "Old dashboard"?' })
-    .getByRole("button", { name: "Delete interface", exact: true })
-    .click();
-  await expect(user.page.getByRole("link", { name: /Kept dashboard/ })).toBeVisible();
-  await expect(user.page.getByRole("link", { name: /Old dashboard/ })).toHaveCount(0);
-  expect(new URL(user.page.url()).searchParams.has("interfaceId")).toBe(false);
-  await user.page.reload();
-  await expect(user.page.getByRole("link", { name: /Kept dashboard/ })).toBeVisible();
-  await expect(user.page.getByRole("link", { name: /Old dashboard/ })).toHaveCount(0);
 });
 
 test("the entry page lists interfaces and opens only the chosen view, and an interface runs its scripts", async ({

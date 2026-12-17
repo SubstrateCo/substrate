@@ -49,14 +49,14 @@ export function InteractionTimelineRow({
           </Heading>
         </div>
       )}
-      <Item className="items-start">
+      <Item alignment="start">
         <ItemMedia>
           <span className="flex size-8 items-center justify-center rounded-lg bg-muted">
             <Icon aria-hidden className={cn("size-4", textClass)} />
             <span className="sr-only">{label}</span>
           </span>
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <div className="flex min-w-0 items-baseline gap-4">
             <InteractionRecordLink
               entityId={row.entityId}

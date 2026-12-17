@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { initials } from "@/lib/people/initials";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -53,7 +53,7 @@ export function OrganizationSwitcher({
   const switchOrganization = useActivateOrganization();
   const meetingOpen = !!useMeetingWorkspace()?.selection;
   const pending = switchOrganization.isPending;
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const hasOtherAttention = attention.some(
     (row) => row.organizationId !== organizationId && row.count > 0,
   );
@@ -61,8 +61,7 @@ export function OrganizationSwitcher({
     <DropdownMenuTrigger asChild>
       <Button
         variant={mobile ? "ghost" : "rail"}
-        size={mobile ? "selection" : "icon-lg"}
-        className={cn("relative", mobile && "w-full min-w-0 justify-start")}
+        size={mobile ? "selection" : "icon"}
         aria-label={`Switch workspace, current: ${name}${hasOtherAttention ? ", unread activity in other workspaces" : ""}`}
         disabled={pending}
         aria-busy={pending}
@@ -77,7 +76,7 @@ export function OrganizationSwitcher({
           {pending ? (
             <Spinner aria-hidden="true" role="presentation" />
           ) : (
-            <Image src={logo} className="size-full object-contain" fallback={initials(name)} />
+            <Image src={logo} layout="fill" fit="contain" fallback={initials(name)} />
           )}
         </span>
         {mobile && (
@@ -88,6 +87,7 @@ export function OrganizationSwitcher({
         )}
         {hasOtherAttention && (
           <span
+            data-slot="button-badge"
             aria-hidden="true"
             className="absolute top-2 right-2 size-2 rounded-full bg-primary ring-2 ring-rail"
           />
@@ -98,27 +98,28 @@ export function OrganizationSwitcher({
   return (
     <div className="relative min-w-0 md:shrink-0">
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        {mobile ? (
-          trigger
-        ) : (
-          <ActionTooltip
-            label={
-              <>
-                {name}
-                {hasOtherAttention && " · Unread activity in other workspaces"}
-              </>
-            }
-            side="right"
-          >
-            {trigger}
-          </ActionTooltip>
-        )}
+        <span className={cn("inline-grid grid-cols-1", mobile && "w-full min-w-0")}>
+          {mobile ? (
+            trigger
+          ) : (
+            <ActionTooltip
+              label={
+                <>
+                  {name}
+                  {hasOtherAttention && " · Unread activity in other workspaces"}
+                </>
+              }
+              side="right"
+            >
+              {trigger}
+            </ActionTooltip>
+          )}
+        </span>
         <DropdownMenuContent
           align="start"
           side={mobile ? "bottom" : "right"}
           sideOffset={12}
-          // oxlint-disable-next-line shadcn/no-restyle -- Keep the workspace list and its meeting guidance at a stable, readable width.
-          className="w-80 max-w-sm"
+          width="wide"
         >
           <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
           {meetingOpen && (

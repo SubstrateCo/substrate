@@ -142,7 +142,7 @@ test("subscription reviews share one budget with standing rules and omit unrelat
     items: [
       f.control.item(
         session.id,
-        { source: "subscription_review", reason: "weekly", period: "2026-W23" },
+        { source: "subscription_review", reason: "weekly", period: "2026-W23", subscriptions },
         "Review.",
       ),
     ],
@@ -688,7 +688,12 @@ test("scoped notes accompany subscription and review items", async () => {
     items: [
       f.control.item(
         session.id,
-        { source: "subscription_review", reason: "weekly", period: "2026-W23" },
+        {
+          source: "subscription_review",
+          reason: "weekly",
+          period: "2026-W23",
+          subscriptions: [subscriptionId, otherId],
+        },
         "Review.",
       ),
     ],
@@ -861,6 +866,48 @@ test("a failed review leaves the cursor and waits thirty minutes, including afte
   await f.advance(30 * 60_000);
   await f.tick();
   expect(f.hostCalls("submitReflect")).toHaveLength(2);
+});
+
+test("a committed review survives a worker crash without another model turn or duplicate memory", async () => {
+  await f.runtime.start();
+  const first = await f.message();
+  await f.completeWithReply(first.turnId);
+  await f.advance(reflectionIdleMs);
+  await f.tick();
+  const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
+  expect(
+    await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: keeper.session.id,
+      turn: { turnId: keeper.turn.id, attempt: 1 },
+      tool: "update_memory",
+      input: {
+        operations: [
+          {
+            op: "add",
+            scope: { kind: "notes" },
+            text: "A durable result.",
+            sources: [{ kind: "turn", id: first.turnId }],
+          },
+        ],
+      },
+    }),
+  ).toMatchObject({ success: true });
+  const committed = await f.store.memoryReflections.get(organizationId, agentId);
+  expect(committed?.through).toBeTruthy();
+  // Work budget: recovery must acknowledge the durable commit without a second model turn.
+  const turns = () =>
+    f.commands.filter((command) => command.type === "turn" && command.turnId === keeper.turn.id);
+  expect(turns()).toHaveLength(1);
+  await f.emit(keeper.turn.id, { type: "session.closed", reason: "worker_exited" });
+  await f.tick();
+  expect(turns()).toHaveLength(1);
+  expect(f.finished(keeper.turn.id)).toMatchObject({ status: "completed" });
+  expect((await f.runtime.memoryList(agentId)).map((entry) => entry.text)).toEqual([
+    "A durable result.",
+  ]);
+  expect(await f.store.memoryReflections.get(organizationId, agentId)).toEqual(committed);
 });
 
 test("an automatic retry cannot read or consume the next direct turn's memory delta", async () => {

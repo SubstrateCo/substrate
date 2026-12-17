@@ -91,6 +91,7 @@ export function readOperations(
     const timeline = and(
       unreadFromOthers(),
       isNull(messagingMessages.threadId),
+      or(isNull(messagingMessages.settledAt), mentions(messagingMessages.body)),
       sql`${messagingMessages.createdAt} >= coalesce((SELECT bound.message_created_at
               FROM ${messagingReadPositions} bound
               WHERE bound.conversation_id = ${messagingConversations.id}
@@ -107,6 +108,11 @@ export function readOperations(
       and(
         unreadFromOthers(),
         isNotNull(messagingMessages.threadId),
+        or(
+          mentions(messagingMessages.body),
+          sql`EXISTS (SELECT 1 FROM ${messagingMessages} root
+            WHERE root.id = ${messagingMessages.threadId} AND root.settled_at IS NULL)`,
+        ),
         sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,

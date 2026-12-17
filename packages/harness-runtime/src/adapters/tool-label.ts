@@ -6,6 +6,7 @@ const { labelMaxCharacters } = runtimeLimits.transcript;
 export interface HostTools {
   server: string;
   title(tool: string): string | undefined;
+  replaySafe?(tool: string): boolean;
 }
 
 const shellFlags: ReadonlyMap<string, RegExp> = new Map([
@@ -273,7 +274,10 @@ export function callsHostTool(call: ToolCall, hostTools?: HostTools): boolean {
   const title = call.title?.trim() ?? "";
   const name = call.name ?? (/^[\w.:/-]+$/.test(title) ? title : undefined);
   const tool = name ? mcpTool(name, [], hostTools) : undefined;
-  return tool?.server.toLowerCase() === hostTools.server.toLowerCase();
+  return (
+    tool?.server.toLowerCase() === hostTools.server.toLowerCase() &&
+    hostTools.replaySafe?.(tool.tool) !== false
+  );
 }
 
 export function toolCallLabel(

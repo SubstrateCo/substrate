@@ -92,9 +92,10 @@ export function AttachmentList({
             asChild
             variant="outline"
             size={compact ? "xs" : "default"}
-            className={cn("group/row min-w-0 flex-nowrap", compact && "w-full max-w-md")}
+            wrap="never"
+            mediaAlignment={media ? "center" : "auto"}
           >
-            <li>
+            <li className={cn("group/row min-w-0", compact && "w-full max-w-md")}>
               <AttachmentLink
                 filename={attachment.filename}
                 contentType={attachment.contentType}
@@ -107,10 +108,7 @@ export function AttachmentList({
                 aria-label={`${action} ${attachment.filename}`}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               >
-                <ItemMedia
-                  variant="icon"
-                  className={media ? "translate-y-0! self-center!" : undefined}
-                >
+                <ItemMedia variant="icon">
                   {media ? (
                     <span className="flex size-11 items-center justify-center rounded-lg bg-muted">
                       <Icon aria-hidden="true" className="size-5 fill-current" />
@@ -119,10 +117,12 @@ export function AttachmentList({
                     <Icon aria-hidden="true" className="text-muted-foreground" />
                   )}
                 </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle className="max-w-full">
-                    <span className="truncate">{attachment.filename}</span>
-                  </ItemTitle>
+                <ItemContent>
+                  <div className="flex min-w-0">
+                    <ItemTitle>
+                      <span className="truncate">{attachment.filename}</span>
+                    </ItemTitle>
+                  </div>
                   <ItemDescription>
                     {label}
                     {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}

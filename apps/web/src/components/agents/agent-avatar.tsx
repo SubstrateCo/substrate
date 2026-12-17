@@ -50,18 +50,19 @@ export function AgentAvatarView({
   const look = useMemo(() => (avatar ? decodeAvatarCode(avatar) : null), [avatar]);
   if (!look)
     return (
-      <Avatar
-        role={label ? "img" : undefined}
-        aria-label={label}
-        aria-hidden={label ? undefined : true}
-        variant="agent"
-        size="sm"
-        className={cn(boxVariants({ size }), className)}
-      >
-        <AvatarFallback>
-          <Bot aria-hidden="true" className="size-3.5 group-data-[size=default]/avatar:size-5" />
-        </AvatarFallback>
-      </Avatar>
+      <span className={cn("relative inline-flex shrink-0", className)}>
+        <Avatar
+          role={label ? "img" : undefined}
+          aria-label={label}
+          aria-hidden={label ? undefined : true}
+          variant="agent"
+          size="sm"
+        >
+          <AvatarFallback>
+            <Bot aria-hidden="true" className="size-3.5 group-data-[size=default]/avatar:size-5" />
+          </AvatarFallback>
+        </Avatar>
+      </span>
     );
   return (
     <span

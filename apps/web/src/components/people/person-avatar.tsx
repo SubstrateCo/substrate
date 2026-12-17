@@ -52,11 +52,7 @@ export function PersonAvatar({
     <span
       className={cn("relative inline-flex shrink-0", personAvatarVariants({ size }), className)}
     >
-      <Avatar
-        aria-hidden="true"
-        size={size === "sm" || size === "xs" ? size : "default"}
-        className={personAvatarVariants({ size })}
-      >
+      <Avatar aria-hidden="true" size={size === "sm" || size === "xs" ? size : "fill"}>
         {image && <AvatarImage src={image} alt="" />}
         <AvatarFallback>
           {name?.trim() ? (
@@ -64,7 +60,7 @@ export function PersonAvatar({
           ) : (
             <UserRound
               aria-hidden="true"
-              className="size-3.5 group-data-[size=default]/avatar:size-5"
+              className="size-3.5 group-data-[size=fill]/avatar:size-5"
             />
           )}
         </AvatarFallback>

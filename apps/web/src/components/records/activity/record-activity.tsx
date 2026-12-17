@@ -88,17 +88,18 @@ export function RecordActivity({
       }
       more={
         query.hasNextPage && (
-          <PendingButton
-            variant="outline"
-            size="sm"
-            className="mt-2"
-            pending={query.isFetching && !query.isPending}
-            onClick={() => {
-              if (!query.isFetching) void query.fetchNextPage();
-            }}
-          >
-            Load more activity
-          </PendingButton>
+          <div className="mt-2 flex">
+            <PendingButton
+              variant="outline"
+              size="sm"
+              pending={query.isFetching && !query.isPending}
+              onClick={() => {
+                if (!query.isFetching) void query.fetchNextPage();
+              }}
+            >
+              Load more activity
+            </PendingButton>
+          </div>
         )
       }
     />

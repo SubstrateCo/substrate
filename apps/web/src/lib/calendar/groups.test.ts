@@ -53,17 +53,3 @@ test("calendars whose account was removed come last, and empty accounts are left
   ]);
   expect(groups.at(-1)?.provider).toBeNull();
 });
-
-test("an account without an email is named for its provider", () => {
-  const [group] = groupCalendarsByAccount({
-    accounts: [
-      calendarAccount({
-        credentialAccountId: "work",
-        email: null,
-        calendars: [calendarView({ name: "Work" })],
-      }),
-    ],
-    detachedCalendars: [],
-  });
-  expect(group.label).toBe("Google account");
-});

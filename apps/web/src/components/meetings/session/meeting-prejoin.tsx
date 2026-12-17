@@ -113,13 +113,11 @@ export function MeetingPrejoin({
           <MeetingControls {...controls} preview pending={pending} />
           {/* Floats over the preview, so a device or join error does not move the Join row. */}
           {error && (
-            <InlineNotice
-              icon={TriangleAlert}
-              tone="warning"
-              className="absolute inset-x-4 top-4 w-auto"
-            >
-              {error}
-            </InlineNotice>
+            <div className="absolute inset-x-4 top-4">
+              <InlineNotice icon={TriangleAlert} tone="warning">
+                {error}
+              </InlineNotice>
+            </div>
           )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-4">

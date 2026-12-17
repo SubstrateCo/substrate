@@ -1,8 +1,8 @@
 import { organizationApps } from "../../../core/apps/schema";
 import { member } from "../../../core/organizations/schema";
 import { PermissionRequiredError } from "../../../errors";
-import { setupDatabase } from "../../../testing/database/database";
 import { ownedAgent } from "../../../testing/agent-work/agents";
+import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";

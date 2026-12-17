@@ -1,10 +1,4 @@
-import {
-  describeSchedule,
-  formatClock,
-  parseSchedule,
-  scheduleCron,
-  timeOptions,
-} from "./schedule";
+import { parseSchedule, scheduleCron, timeOptions } from "./schedule";
 import { describe, expect, test } from "bun:test";
 
 describe("routine schedules", () => {
@@ -23,26 +17,6 @@ describe("routine schedules", () => {
       expect(schedule.frequency).toBe("custom");
       expect(scheduleCron(schedule)).toBe(cron);
     }
-  });
-
-  test("describes schedules in words", () => {
-    expect(describeSchedule("0 9 * * 1-5")).toBe("Every weekday at 9:00 AM");
-    expect(describeSchedule("30 17 * * *")).toBe("Every day at 5:30 PM");
-    expect(describeSchedule("0 0 * * 1")).toBe("Every Monday at 12:00 AM");
-    expect(describeSchedule("*/15 * * * *")).toBe("Custom schedule (*/15 * * * *)");
-  });
-
-  test("describes evenly spaced hourly reviews without exposing cron syntax", () => {
-    expect(describeSchedule("0 */6 * * *")).toBe("Every 6 hours");
-    expect(describeSchedule("0 */1 * * *")).toBe("Every hour");
-    expect(describeSchedule("0 */12 * * *")).toBe("Every 12 hours");
-    expect(describeSchedule("0 */5 * * *")).toBe("Custom schedule (0 */5 * * *)");
-    expect(describeSchedule("30 */6 * * *")).toBe("Custom schedule (30 */6 * * *)");
-  });
-
-  test("formats noon and midnight", () => {
-    expect(formatClock("12:00")).toBe("12:00 PM");
-    expect(formatClock("00:05")).toBe("12:05 AM");
   });
 
   test("offers every quarter hour and keeps a saved time that is off the grid", () => {

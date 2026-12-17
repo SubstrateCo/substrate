@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { activityTime } from "./activity-time";
-import { discussionConversationName } from "@/components/context/discussions/conversation-name";
+import { discussionConversationName } from "@/components/discussions/conversation-name";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -101,16 +101,17 @@ export function ActivityLog({
                   ))}
                 </ol>
                 {hidden > 0 && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="disclosure"
-                    className="mt-1 -ml-2"
-                    aria-expanded={expanded}
-                    onClick={() => setExpanded(!expanded)}
-                  >
-                    {expanded ? "Show less" : `Show ${hidden} more`}
-                  </Button>
+                  <div className="mt-1 -ml-2 flex">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="disclosure"
+                      aria-expanded={expanded}
+                      onClick={() => setExpanded(!expanded)}
+                    >
+                      {expanded ? "Show less" : `Show ${hidden} more`}
+                    </Button>
+                  </div>
                 )}
                 {(expanded || hidden <= 0) && more}
               </>
@@ -181,19 +182,21 @@ function ActivityRowLayout({
   meta: ReactNode;
 }) {
   return (
-    <Item asChild size="xs" className="-mx-2.5 w-auto">
-      <li>
+    <li className="-mx-2.5 w-auto">
+      <Item size="xs">
         <ItemMedia>{icon}</ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap">
             {content}
           </span>
         </ItemContent>
-        <ItemActions className="shrink-0">
-          <span className="text-xs text-muted-foreground">{meta}</span>
-        </ItemActions>
-      </li>
-    </Item>
+        <div className="shrink-0">
+          <ItemActions>
+            <span className="text-xs text-muted-foreground">{meta}</span>
+          </ItemActions>
+        </div>
+      </Item>
+    </li>
   );
 }
 

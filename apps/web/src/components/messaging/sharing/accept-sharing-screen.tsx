@@ -133,14 +133,13 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
               options={(organizations.data ?? [])
                 .filter((org) => org.id !== invitation.hostOrganizationId)
                 .map((org) => ({ value: org.id, label: org.name }))}
-              trigger={{ id: "sharing-organization", className: "w-full" }}
+              trigger={{ id: "sharing-organization", width: "fill" }}
               placeholder="Choose your workspace"
             />
           </Field>
           <FormMessage error={mutationError} />
           <div className="flex flex-col gap-2">
             <PendingButton
-              className="w-full"
               size="lg"
               pending={busy}
               disabled={!organizationId}
@@ -154,13 +153,7 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
             >
               Connect organizations
             </PendingButton>
-            <Button
-              variant="outline"
-              size="lg"
-              className="w-full"
-              disabled={busy}
-              onClick={() => decline.mutate()}
-            >
+            <Button variant="outline" size="lg" disabled={busy} onClick={() => decline.mutate()}>
               Decline invitation
             </Button>
           </div>
@@ -207,14 +200,11 @@ function InvitationOutcomeView({
     return (
       <>
         <FormMessage message="Invitation accepted." />
-        <PendingButton
-          className="w-full"
-          size="lg"
-          pending={opening}
-          onClick={() => onOpen(outcome.workspace)}
-        >
-          Continue setup
-        </PendingButton>
+        <div className="grid min-w-0 grid-cols-1">
+          <PendingButton size="lg" pending={opening} onClick={() => onOpen(outcome.workspace)}>
+            Continue setup
+          </PendingButton>
+        </div>
       </>
     );
   if (outcome.kind === "approval")
@@ -224,10 +214,12 @@ function InvitationOutcomeView({
           Approval requested. An owner or admin of your workspace must approve this connection in
           External collaboration settings. No access has been granted yet.
         </p>
-        <Button variant="outline" size="lg" className="w-full" onClick={onCheckApproval}>
-          <RefreshCw aria-hidden="true" />
-          Check approval
-        </Button>
+        <div className="grid min-w-0 grid-cols-1">
+          <Button variant="outline" size="lg" onClick={onCheckApproval}>
+            <RefreshCw aria-hidden="true" />
+            Check approval
+          </Button>
+        </div>
       </>
     );
   if (outcome.kind === "closed") return <WorkspacesLink />;
@@ -263,8 +255,10 @@ function InvitationLoadNotice({
 
 function WorkspacesLink() {
   return (
-    <Button asChild className="w-full" size="lg">
-      <Link to="/organizations">Go to your workspaces</Link>
-    </Button>
+    <div className="grid min-w-0 grid-cols-1">
+      <Button asChild size="lg">
+        <Link to="/organizations">Go to your workspaces</Link>
+      </Button>
+    </div>
   );
 }

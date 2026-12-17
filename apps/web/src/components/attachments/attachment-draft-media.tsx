@@ -13,14 +13,17 @@ import {
 import { Image } from "@/components/ui/image";
 import { ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { FileText, Play } from "lucide-react";
 
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
   const image = imagePreviewType(file.type, file.name);
   const [src, setSrc] = useState<string | null>(null);
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   useEffect(() => {
     if (!image && !fileMediaKind(file.type)) return;
     const url = URL.createObjectURL(file);
@@ -32,7 +35,7 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
   if (src && fileMediaKind(file.type))
     return (
-      <ItemMedia variant="icon" className={compact ? "size-10" : undefined}>
+      <ItemMedia variant="icon">
         <MediaPreviewLink
           href={src}
           playbackHref={src}
@@ -48,41 +51,50 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   if (phone && src && image)
     return (
       <Dialog>
-        <DialogTrigger asChild>
-          <Pressable type="button" aria-label={`Preview ${file.name}`} className="size-12 shrink-0">
-            <Image
-              src={src}
-              alt=""
-              className="size-full rounded-md object-cover"
-              fallback={fallback}
-            />
-          </Pressable>
-        </DialogTrigger>
+        <span className="grid size-12 shrink-0">
+          <DialogTrigger asChild>
+            <Pressable type="button" aria-label={`Preview ${file.name}`}>
+              <span className="block size-full overflow-hidden rounded-md">
+                <Image src={src} alt="" layout="fill" fit="cover" fallback={fallback} />
+              </span>
+            </Pressable>
+          </DialogTrigger>
+        </span>
         <DialogContent aria-describedby={undefined}>
           <DialogHeader>
-            <DialogTitle className="truncate">{file.name}</DialogTitle>
+            <DialogTitle>
+              <span className="block truncate">{file.name}</span>
+            </DialogTitle>
           </DialogHeader>
-          <Image
-            src={src}
-            alt={`Preview of ${file.name}`}
-            className="min-h-0 w-full object-contain"
-            fallback={fallback}
-          />
+          <div className="grid min-h-0 grid-rows-1 items-stretch">
+            <Image
+              src={src}
+              alt={`Preview of ${file.name}`}
+              layout="fluid"
+              fit="contain"
+              fallback={fallback}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     );
   return (
-    <ItemMedia
-      variant="icon"
-      className={cn(compact ? "size-10" : image && "h-20 w-28")}
-    >
-      <Image
-        src={src}
-        alt={`Preview of ${file.name}`}
-        loading="eager"
-        className={cn("rounded-md object-contain", compact ? "size-10" : "h-20 w-28")}
-        fallback={fallback}
-      />
+    <ItemMedia variant="icon">
+      <span
+        className={cn(
+          "flex items-center justify-center overflow-hidden rounded-md",
+          (compact || image) && "size-full",
+        )}
+      >
+        <Image
+          src={src}
+          alt={`Preview of ${file.name}`}
+          loading="eager"
+          layout="fill"
+          fit="contain"
+          fallback={fallback}
+        />
+      </span>
     </ItemMedia>
   );
 }

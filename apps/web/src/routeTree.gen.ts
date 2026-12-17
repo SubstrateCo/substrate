@@ -33,6 +33,7 @@ import { Route as AuthenticatedFrameWorkspaceMeetingRouteImport } from './routes
 import { Route as AuthenticatedFrameWorkspaceMessagesRouteImport } from './routes/_authenticated/_frame/_workspace/messages'
 import { Route as AuthenticatedFrameWorkspaceNotificationsRouteImport } from './routes/_authenticated/_frame/_workspace/notifications'
 import { Route as AuthenticatedFrameSettingsOrganizationRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/route'
+import { Route as AuthenticatedFrameSettingsUserRouteRouteImport } from './routes/_authenticated/_frame/settings/user/route'
 import { Route as AuthenticatedStandaloneAcceptInvitationInvitationIdRouteImport } from './routes/_authenticated/_standalone/accept-invitation/$invitationId'
 import { Route as AuthenticatedStandaloneAcceptSharingInvitationIdRouteImport } from './routes/_authenticated/_standalone/accept-sharing/$invitationId'
 import { Route as AuthenticatedStandaloneSetupCompleteRouteImport } from './routes/_authenticated/_standalone/setup/complete'
@@ -45,19 +46,20 @@ import { Route as AuthenticatedFrameWorkspaceInteractionsIndexRouteImport } from
 import { Route as AuthenticatedFrameWorkspaceInterfacesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interfaces/index'
 import { Route as AuthenticatedFrameWorkspaceTablesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tables/index'
 import { Route as AuthenticatedFrameWorkspaceTasksIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/index'
-import { Route as AuthenticatedFrameSettingsOrganizationIndexRouteImport } from './routes/_authenticated/_frame/settings/organization/index'
-import { Route as AuthenticatedFrameSettingsOrganizationAppsRouteImport } from './routes/_authenticated/_frame/settings/organization/apps'
-import { Route as AuthenticatedFrameSettingsOrganizationBillingRouteImport } from './routes/_authenticated/_frame/settings/organization/billing'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/route'
 import { Route as AuthenticatedFrameSettingsOrganizationConversationsRouteImport } from './routes/_authenticated/_frame/settings/organization/conversations'
-import { Route as AuthenticatedFrameSettingsOrganizationInvitationsRouteImport } from './routes/_authenticated/_frame/settings/organization/invitations'
-import { Route as AuthenticatedFrameSettingsOrganizationMembersRouteImport } from './routes/_authenticated/_frame/settings/organization/members'
-import { Route as AuthenticatedFrameSettingsOrganizationSharingRouteImport } from './routes/_authenticated/_frame/settings/organization/sharing'
 import { Route as AuthenticatedFrameSettingsUserIndexRouteImport } from './routes/_authenticated/_frame/settings/user/index'
 import { Route as AuthenticatedFrameSettingsUserDevicesRouteImport } from './routes/_authenticated/_frame/settings/user/devices'
 import { Route as AuthenticatedFrameSettingsUserInvitationsRouteImport } from './routes/_authenticated/_frame/settings/user/invitations'
 import { Route as AuthenticatedFrameSettingsUserMediaRouteImport } from './routes/_authenticated/_frame/settings/user/media'
 import { Route as AuthenticatedFrameSettingsUserNotificationsRouteImport } from './routes/_authenticated/_frame/settings/user/notifications'
 import { Route as AuthenticatedFrameSettingsUserPreferencesRouteImport } from './routes/_authenticated/_frame/settings/user/preferences'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingIndexRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/index'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingAppsRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/apps'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingBillingRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/billing'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingInvitationsRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/invitations'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingMembersRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/members'
+import { Route as AuthenticatedFrameSettingsOrganizationReadingSharingRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/sharing'
 
 const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
   id: '/_authenticated',
@@ -184,6 +186,12 @@ const AuthenticatedFrameSettingsOrganizationRouteRoute =
     path: '/organization',
     getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
   } as any)
+const AuthenticatedFrameSettingsUserRouteRoute =
+  AuthenticatedFrameSettingsUserRouteRouteImport.update({
+    id: '/user',
+    path: '/user',
+    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+  } as any)
 const AuthenticatedStandaloneAcceptInvitationInvitationIdRoute =
   AuthenticatedStandaloneAcceptInvitationInvitationIdRouteImport.update({
     id: '/accept-invitation/$invitationId',
@@ -256,22 +264,9 @@ const AuthenticatedFrameWorkspaceTasksIndexRoute =
     path: '/tasks/',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
-const AuthenticatedFrameSettingsOrganizationIndexRoute =
-  AuthenticatedFrameSettingsOrganizationIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
-  } as any)
-const AuthenticatedFrameSettingsOrganizationAppsRoute =
-  AuthenticatedFrameSettingsOrganizationAppsRouteImport.update({
-    id: '/apps',
-    path: '/apps',
-    getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
-  } as any)
-const AuthenticatedFrameSettingsOrganizationBillingRoute =
-  AuthenticatedFrameSettingsOrganizationBillingRouteImport.update({
-    id: '/billing',
-    path: '/billing',
+const AuthenticatedFrameSettingsOrganizationReadingRouteRoute =
+  AuthenticatedFrameSettingsOrganizationReadingRouteRouteImport.update({
+    id: '/_reading',
     getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsOrganizationConversationsRoute =
@@ -280,59 +275,83 @@ const AuthenticatedFrameSettingsOrganizationConversationsRoute =
     path: '/conversations',
     getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
   } as any)
-const AuthenticatedFrameSettingsOrganizationInvitationsRoute =
-  AuthenticatedFrameSettingsOrganizationInvitationsRouteImport.update({
-    id: '/invitations',
-    path: '/invitations',
-    getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
-  } as any)
-const AuthenticatedFrameSettingsOrganizationMembersRoute =
-  AuthenticatedFrameSettingsOrganizationMembersRouteImport.update({
-    id: '/members',
-    path: '/members',
-    getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
-  } as any)
-const AuthenticatedFrameSettingsOrganizationSharingRoute =
-  AuthenticatedFrameSettingsOrganizationSharingRouteImport.update({
-    id: '/sharing',
-    path: '/sharing',
-    getParentRoute: () => AuthenticatedFrameSettingsOrganizationRouteRoute,
-  } as any)
 const AuthenticatedFrameSettingsUserIndexRoute =
   AuthenticatedFrameSettingsUserIndexRouteImport.update({
-    id: '/user/',
-    path: '/user/',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameSettingsUserRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsUserDevicesRoute =
   AuthenticatedFrameSettingsUserDevicesRouteImport.update({
-    id: '/user/devices',
-    path: '/user/devices',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+    id: '/devices',
+    path: '/devices',
+    getParentRoute: () => AuthenticatedFrameSettingsUserRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsUserInvitationsRoute =
   AuthenticatedFrameSettingsUserInvitationsRouteImport.update({
-    id: '/user/invitations',
-    path: '/user/invitations',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+    id: '/invitations',
+    path: '/invitations',
+    getParentRoute: () => AuthenticatedFrameSettingsUserRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsUserMediaRoute =
   AuthenticatedFrameSettingsUserMediaRouteImport.update({
-    id: '/user/media',
-    path: '/user/media',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+    id: '/media',
+    path: '/media',
+    getParentRoute: () => AuthenticatedFrameSettingsUserRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsUserNotificationsRoute =
   AuthenticatedFrameSettingsUserNotificationsRouteImport.update({
-    id: '/user/notifications',
-    path: '/user/notifications',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AuthenticatedFrameSettingsUserRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsUserPreferencesRoute =
   AuthenticatedFrameSettingsUserPreferencesRouteImport.update({
-    id: '/user/preferences',
-    path: '/user/preferences',
-    getParentRoute: () => AuthenticatedFrameSettingsRouteRoute,
+    id: '/preferences',
+    path: '/preferences',
+    getParentRoute: () => AuthenticatedFrameSettingsUserRouteRoute,
+  } as any)
+const AuthenticatedFrameSettingsOrganizationReadingIndexRoute =
+  AuthenticatedFrameSettingsOrganizationReadingIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
+  } as any)
+const AuthenticatedFrameSettingsOrganizationReadingAppsRoute =
+  AuthenticatedFrameSettingsOrganizationReadingAppsRouteImport.update({
+    id: '/apps',
+    path: '/apps',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
+  } as any)
+const AuthenticatedFrameSettingsOrganizationReadingBillingRoute =
+  AuthenticatedFrameSettingsOrganizationReadingBillingRouteImport.update({
+    id: '/billing',
+    path: '/billing',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
+  } as any)
+const AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute =
+  AuthenticatedFrameSettingsOrganizationReadingInvitationsRouteImport.update({
+    id: '/invitations',
+    path: '/invitations',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
+  } as any)
+const AuthenticatedFrameSettingsOrganizationReadingMembersRoute =
+  AuthenticatedFrameSettingsOrganizationReadingMembersRouteImport.update({
+    id: '/members',
+    path: '/members',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
+  } as any)
+const AuthenticatedFrameSettingsOrganizationReadingSharingRoute =
+  AuthenticatedFrameSettingsOrganizationReadingSharingRouteImport.update({
+    id: '/sharing',
+    path: '/sharing',
+    getParentRoute: () =>
+      AuthenticatedFrameSettingsOrganizationReadingRouteRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -350,6 +369,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof PublicGuestSignupRoute
   '/oauth/consent': typeof PublicOauthConsentRoute
   '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
+  '/settings/user': typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
@@ -358,12 +378,7 @@ export interface FileRoutesByFullPath {
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
   '/share/$draftId': typeof AuthenticatedStandaloneShareDraftIdRoute
-  '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
-  '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
-  '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
-  '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
-  '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
   '/settings/user/devices': typeof AuthenticatedFrameSettingsUserDevicesRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
@@ -377,8 +392,13 @@ export interface FileRoutesByFullPath {
   '/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   '/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
-  '/settings/organization/': typeof AuthenticatedFrameSettingsOrganizationIndexRoute
   '/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
+  '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
+  '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
+  '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
+  '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
+  '/settings/organization/': typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof PublicIndexRoute
@@ -394,6 +414,7 @@ export interface FileRoutesByTo {
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
   '/oauth/consent': typeof PublicOauthConsentRoute
+  '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
@@ -402,12 +423,7 @@ export interface FileRoutesByTo {
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
   '/share/$draftId': typeof AuthenticatedStandaloneShareDraftIdRoute
-  '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
-  '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
   '/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
-  '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
-  '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
-  '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
   '/settings/user/devices': typeof AuthenticatedFrameSettingsUserDevicesRoute
   '/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
@@ -421,8 +437,12 @@ export interface FileRoutesByTo {
   '/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   '/tables': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
-  '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationIndexRoute
   '/settings/user': typeof AuthenticatedFrameSettingsUserIndexRoute
+  '/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
+  '/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
+  '/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  '/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
+  '/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -446,6 +466,7 @@ export interface FileRoutesById {
   '/_public/_guest/signup': typeof PublicGuestSignupRoute
   '/_public/oauth/consent': typeof PublicOauthConsentRoute
   '/_authenticated/_frame/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
+  '/_authenticated/_frame/settings/user': typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/_authenticated/_frame/_workspace/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/_authenticated/_frame/_workspace/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
@@ -454,12 +475,8 @@ export interface FileRoutesById {
   '/_authenticated/_standalone/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/_authenticated/_standalone/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
   '/_authenticated/_standalone/share/$draftId': typeof AuthenticatedStandaloneShareDraftIdRoute
-  '/_authenticated/_frame/settings/organization/apps': typeof AuthenticatedFrameSettingsOrganizationAppsRoute
-  '/_authenticated/_frame/settings/organization/billing': typeof AuthenticatedFrameSettingsOrganizationBillingRoute
+  '/_authenticated/_frame/settings/organization/_reading': typeof AuthenticatedFrameSettingsOrganizationReadingRouteRouteWithChildren
   '/_authenticated/_frame/settings/organization/conversations': typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
-  '/_authenticated/_frame/settings/organization/invitations': typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
-  '/_authenticated/_frame/settings/organization/members': typeof AuthenticatedFrameSettingsOrganizationMembersRoute
-  '/_authenticated/_frame/settings/organization/sharing': typeof AuthenticatedFrameSettingsOrganizationSharingRoute
   '/_authenticated/_frame/settings/user/devices': typeof AuthenticatedFrameSettingsUserDevicesRoute
   '/_authenticated/_frame/settings/user/invitations': typeof AuthenticatedFrameSettingsUserInvitationsRoute
   '/_authenticated/_frame/settings/user/media': typeof AuthenticatedFrameSettingsUserMediaRoute
@@ -473,8 +490,13 @@ export interface FileRoutesById {
   '/_authenticated/_frame/_workspace/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
   '/_authenticated/_frame/_workspace/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/_authenticated/_frame/_workspace/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
-  '/_authenticated/_frame/settings/organization/': typeof AuthenticatedFrameSettingsOrganizationIndexRoute
   '/_authenticated/_frame/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
+  '/_authenticated/_frame/settings/organization/_reading/apps': typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
+  '/_authenticated/_frame/settings/organization/_reading/billing': typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
+  '/_authenticated/_frame/settings/organization/_reading/invitations': typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  '/_authenticated/_frame/settings/organization/_reading/members': typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
+  '/_authenticated/_frame/settings/organization/_reading/sharing': typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
+  '/_authenticated/_frame/settings/organization/_reading/': typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -493,6 +515,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/oauth/consent'
     | '/settings/organization'
+    | '/settings/user'
     | '/agents'
     | '/meeting'
     | '/messages'
@@ -501,12 +524,7 @@ export interface FileRouteTypes {
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
     | '/share/$draftId'
-    | '/settings/organization/apps'
-    | '/settings/organization/billing'
     | '/settings/organization/conversations'
-    | '/settings/organization/invitations'
-    | '/settings/organization/members'
-    | '/settings/organization/sharing'
     | '/settings/user/devices'
     | '/settings/user/invitations'
     | '/settings/user/media'
@@ -520,8 +538,13 @@ export interface FileRouteTypes {
     | '/interfaces/'
     | '/tables/'
     | '/tasks/'
-    | '/settings/organization/'
     | '/settings/user/'
+    | '/settings/organization/apps'
+    | '/settings/organization/billing'
+    | '/settings/organization/invitations'
+    | '/settings/organization/members'
+    | '/settings/organization/sharing'
+    | '/settings/organization/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -537,6 +560,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/signup'
     | '/oauth/consent'
+    | '/settings/organization'
     | '/agents'
     | '/meeting'
     | '/messages'
@@ -545,12 +569,7 @@ export interface FileRouteTypes {
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
     | '/share/$draftId'
-    | '/settings/organization/apps'
-    | '/settings/organization/billing'
     | '/settings/organization/conversations'
-    | '/settings/organization/invitations'
-    | '/settings/organization/members'
-    | '/settings/organization/sharing'
     | '/settings/user/devices'
     | '/settings/user/invitations'
     | '/settings/user/media'
@@ -564,8 +583,12 @@ export interface FileRouteTypes {
     | '/interfaces'
     | '/tables'
     | '/tasks'
-    | '/settings/organization'
     | '/settings/user'
+    | '/settings/organization/apps'
+    | '/settings/organization/billing'
+    | '/settings/organization/invitations'
+    | '/settings/organization/members'
+    | '/settings/organization/sharing'
   id:
     | '__root__'
     | '/_authenticated'
@@ -588,6 +611,7 @@ export interface FileRouteTypes {
     | '/_public/_guest/signup'
     | '/_public/oauth/consent'
     | '/_authenticated/_frame/settings/organization'
+    | '/_authenticated/_frame/settings/user'
     | '/_authenticated/_frame/_workspace/agents'
     | '/_authenticated/_frame/_workspace/meeting'
     | '/_authenticated/_frame/_workspace/messages'
@@ -596,12 +620,8 @@ export interface FileRouteTypes {
     | '/_authenticated/_standalone/accept-sharing/$invitationId'
     | '/_authenticated/_standalone/setup/complete'
     | '/_authenticated/_standalone/share/$draftId'
-    | '/_authenticated/_frame/settings/organization/apps'
-    | '/_authenticated/_frame/settings/organization/billing'
+    | '/_authenticated/_frame/settings/organization/_reading'
     | '/_authenticated/_frame/settings/organization/conversations'
-    | '/_authenticated/_frame/settings/organization/invitations'
-    | '/_authenticated/_frame/settings/organization/members'
-    | '/_authenticated/_frame/settings/organization/sharing'
     | '/_authenticated/_frame/settings/user/devices'
     | '/_authenticated/_frame/settings/user/invitations'
     | '/_authenticated/_frame/settings/user/media'
@@ -615,8 +635,13 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/_workspace/interfaces/'
     | '/_authenticated/_frame/_workspace/tables/'
     | '/_authenticated/_frame/_workspace/tasks/'
-    | '/_authenticated/_frame/settings/organization/'
     | '/_authenticated/_frame/settings/user/'
+    | '/_authenticated/_frame/settings/organization/_reading/apps'
+    | '/_authenticated/_frame/settings/organization/_reading/billing'
+    | '/_authenticated/_frame/settings/organization/_reading/invitations'
+    | '/_authenticated/_frame/settings/organization/_reading/members'
+    | '/_authenticated/_frame/settings/organization/_reading/sharing'
+    | '/_authenticated/_frame/settings/organization/_reading/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -794,6 +819,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
     }
+    '/_authenticated/_frame/settings/user': {
+      id: '/_authenticated/_frame/settings/user'
+      path: '/user'
+      fullPath: '/settings/user'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsUserRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+    }
     '/_authenticated/_standalone/accept-invitation/$invitationId': {
       id: '/_authenticated/_standalone/accept-invitation/$invitationId'
       path: '/accept-invitation/$invitationId'
@@ -878,25 +910,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceTasksIndexRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
-    '/_authenticated/_frame/settings/organization/': {
-      id: '/_authenticated/_frame/settings/organization/'
-      path: '/'
-      fullPath: '/settings/organization/'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
-    }
-    '/_authenticated/_frame/settings/organization/apps': {
-      id: '/_authenticated/_frame/settings/organization/apps'
-      path: '/apps'
-      fullPath: '/settings/organization/apps'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationAppsRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
-    }
-    '/_authenticated/_frame/settings/organization/billing': {
-      id: '/_authenticated/_frame/settings/organization/billing'
-      path: '/billing'
-      fullPath: '/settings/organization/billing'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationBillingRouteImport
+    '/_authenticated/_frame/settings/organization/_reading': {
+      id: '/_authenticated/_frame/settings/organization/_reading'
+      path: ''
+      fullPath: '/settings/organization'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
     }
     '/_authenticated/_frame/settings/organization/conversations': {
@@ -906,68 +924,89 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationConversationsRouteImport
       parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
     }
-    '/_authenticated/_frame/settings/organization/invitations': {
-      id: '/_authenticated/_frame/settings/organization/invitations'
-      path: '/invitations'
-      fullPath: '/settings/organization/invitations'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationInvitationsRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
-    }
-    '/_authenticated/_frame/settings/organization/members': {
-      id: '/_authenticated/_frame/settings/organization/members'
-      path: '/members'
-      fullPath: '/settings/organization/members'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationMembersRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
-    }
-    '/_authenticated/_frame/settings/organization/sharing': {
-      id: '/_authenticated/_frame/settings/organization/sharing'
-      path: '/sharing'
-      fullPath: '/settings/organization/sharing'
-      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationSharingRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRoute
-    }
     '/_authenticated/_frame/settings/user/': {
       id: '/_authenticated/_frame/settings/user/'
-      path: '/user'
+      path: '/'
       fullPath: '/settings/user/'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+      parentRoute: typeof AuthenticatedFrameSettingsUserRouteRoute
     }
     '/_authenticated/_frame/settings/user/devices': {
       id: '/_authenticated/_frame/settings/user/devices'
-      path: '/user/devices'
+      path: '/devices'
       fullPath: '/settings/user/devices'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserDevicesRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+      parentRoute: typeof AuthenticatedFrameSettingsUserRouteRoute
     }
     '/_authenticated/_frame/settings/user/invitations': {
       id: '/_authenticated/_frame/settings/user/invitations'
-      path: '/user/invitations'
+      path: '/invitations'
       fullPath: '/settings/user/invitations'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserInvitationsRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+      parentRoute: typeof AuthenticatedFrameSettingsUserRouteRoute
     }
     '/_authenticated/_frame/settings/user/media': {
       id: '/_authenticated/_frame/settings/user/media'
-      path: '/user/media'
+      path: '/media'
       fullPath: '/settings/user/media'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserMediaRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+      parentRoute: typeof AuthenticatedFrameSettingsUserRouteRoute
     }
     '/_authenticated/_frame/settings/user/notifications': {
       id: '/_authenticated/_frame/settings/user/notifications'
-      path: '/user/notifications'
+      path: '/notifications'
       fullPath: '/settings/user/notifications'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserNotificationsRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+      parentRoute: typeof AuthenticatedFrameSettingsUserRouteRoute
     }
     '/_authenticated/_frame/settings/user/preferences': {
       id: '/_authenticated/_frame/settings/user/preferences'
-      path: '/user/preferences'
+      path: '/preferences'
       fullPath: '/settings/user/preferences'
       preLoaderRoute: typeof AuthenticatedFrameSettingsUserPreferencesRouteImport
-      parentRoute: typeof AuthenticatedFrameSettingsRouteRoute
+      parentRoute: typeof AuthenticatedFrameSettingsUserRouteRoute
+    }
+    '/_authenticated/_frame/settings/organization/_reading/': {
+      id: '/_authenticated/_frame/settings/organization/_reading/'
+      path: '/'
+      fullPath: '/settings/organization/'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingIndexRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
+    }
+    '/_authenticated/_frame/settings/organization/_reading/apps': {
+      id: '/_authenticated/_frame/settings/organization/_reading/apps'
+      path: '/apps'
+      fullPath: '/settings/organization/apps'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingAppsRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
+    }
+    '/_authenticated/_frame/settings/organization/_reading/billing': {
+      id: '/_authenticated/_frame/settings/organization/_reading/billing'
+      path: '/billing'
+      fullPath: '/settings/organization/billing'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingBillingRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
+    }
+    '/_authenticated/_frame/settings/organization/_reading/invitations': {
+      id: '/_authenticated/_frame/settings/organization/_reading/invitations'
+      path: '/invitations'
+      fullPath: '/settings/organization/invitations'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
+    }
+    '/_authenticated/_frame/settings/organization/_reading/members': {
+      id: '/_authenticated/_frame/settings/organization/_reading/members'
+      path: '/members'
+      fullPath: '/settings/organization/members'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingMembersRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
+    }
+    '/_authenticated/_frame/settings/organization/_reading/sharing': {
+      id: '/_authenticated/_frame/settings/organization/_reading/sharing'
+      path: '/sharing'
+      fullPath: '/settings/organization/sharing'
+      preLoaderRoute: typeof AuthenticatedFrameSettingsOrganizationReadingSharingRouteImport
+      parentRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRoute
     }
   }
 }
@@ -1020,32 +1059,47 @@ const AuthenticatedFrameWorkspaceRouteRouteWithChildren =
     AuthenticatedFrameWorkspaceRouteRouteChildren,
   )
 
+interface AuthenticatedFrameSettingsOrganizationReadingRouteRouteChildren {
+  AuthenticatedFrameSettingsOrganizationReadingAppsRoute: typeof AuthenticatedFrameSettingsOrganizationReadingAppsRoute
+  AuthenticatedFrameSettingsOrganizationReadingBillingRoute: typeof AuthenticatedFrameSettingsOrganizationReadingBillingRoute
+  AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute: typeof AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute
+  AuthenticatedFrameSettingsOrganizationReadingMembersRoute: typeof AuthenticatedFrameSettingsOrganizationReadingMembersRoute
+  AuthenticatedFrameSettingsOrganizationReadingSharingRoute: typeof AuthenticatedFrameSettingsOrganizationReadingSharingRoute
+  AuthenticatedFrameSettingsOrganizationReadingIndexRoute: typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
+}
+
+const AuthenticatedFrameSettingsOrganizationReadingRouteRouteChildren: AuthenticatedFrameSettingsOrganizationReadingRouteRouteChildren =
+  {
+    AuthenticatedFrameSettingsOrganizationReadingAppsRoute:
+      AuthenticatedFrameSettingsOrganizationReadingAppsRoute,
+    AuthenticatedFrameSettingsOrganizationReadingBillingRoute:
+      AuthenticatedFrameSettingsOrganizationReadingBillingRoute,
+    AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute:
+      AuthenticatedFrameSettingsOrganizationReadingInvitationsRoute,
+    AuthenticatedFrameSettingsOrganizationReadingMembersRoute:
+      AuthenticatedFrameSettingsOrganizationReadingMembersRoute,
+    AuthenticatedFrameSettingsOrganizationReadingSharingRoute:
+      AuthenticatedFrameSettingsOrganizationReadingSharingRoute,
+    AuthenticatedFrameSettingsOrganizationReadingIndexRoute:
+      AuthenticatedFrameSettingsOrganizationReadingIndexRoute,
+  }
+
+const AuthenticatedFrameSettingsOrganizationReadingRouteRouteWithChildren =
+  AuthenticatedFrameSettingsOrganizationReadingRouteRoute._addFileChildren(
+    AuthenticatedFrameSettingsOrganizationReadingRouteRouteChildren,
+  )
+
 interface AuthenticatedFrameSettingsOrganizationRouteRouteChildren {
-  AuthenticatedFrameSettingsOrganizationAppsRoute: typeof AuthenticatedFrameSettingsOrganizationAppsRoute
-  AuthenticatedFrameSettingsOrganizationBillingRoute: typeof AuthenticatedFrameSettingsOrganizationBillingRoute
+  AuthenticatedFrameSettingsOrganizationReadingRouteRoute: typeof AuthenticatedFrameSettingsOrganizationReadingRouteRouteWithChildren
   AuthenticatedFrameSettingsOrganizationConversationsRoute: typeof AuthenticatedFrameSettingsOrganizationConversationsRoute
-  AuthenticatedFrameSettingsOrganizationInvitationsRoute: typeof AuthenticatedFrameSettingsOrganizationInvitationsRoute
-  AuthenticatedFrameSettingsOrganizationMembersRoute: typeof AuthenticatedFrameSettingsOrganizationMembersRoute
-  AuthenticatedFrameSettingsOrganizationSharingRoute: typeof AuthenticatedFrameSettingsOrganizationSharingRoute
-  AuthenticatedFrameSettingsOrganizationIndexRoute: typeof AuthenticatedFrameSettingsOrganizationIndexRoute
 }
 
 const AuthenticatedFrameSettingsOrganizationRouteRouteChildren: AuthenticatedFrameSettingsOrganizationRouteRouteChildren =
   {
-    AuthenticatedFrameSettingsOrganizationAppsRoute:
-      AuthenticatedFrameSettingsOrganizationAppsRoute,
-    AuthenticatedFrameSettingsOrganizationBillingRoute:
-      AuthenticatedFrameSettingsOrganizationBillingRoute,
+    AuthenticatedFrameSettingsOrganizationReadingRouteRoute:
+      AuthenticatedFrameSettingsOrganizationReadingRouteRouteWithChildren,
     AuthenticatedFrameSettingsOrganizationConversationsRoute:
       AuthenticatedFrameSettingsOrganizationConversationsRoute,
-    AuthenticatedFrameSettingsOrganizationInvitationsRoute:
-      AuthenticatedFrameSettingsOrganizationInvitationsRoute,
-    AuthenticatedFrameSettingsOrganizationMembersRoute:
-      AuthenticatedFrameSettingsOrganizationMembersRoute,
-    AuthenticatedFrameSettingsOrganizationSharingRoute:
-      AuthenticatedFrameSettingsOrganizationSharingRoute,
-    AuthenticatedFrameSettingsOrganizationIndexRoute:
-      AuthenticatedFrameSettingsOrganizationIndexRoute,
   }
 
 const AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren =
@@ -1053,8 +1107,7 @@ const AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren =
     AuthenticatedFrameSettingsOrganizationRouteRouteChildren,
   )
 
-interface AuthenticatedFrameSettingsRouteRouteChildren {
-  AuthenticatedFrameSettingsOrganizationRouteRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
+interface AuthenticatedFrameSettingsUserRouteRouteChildren {
   AuthenticatedFrameSettingsUserDevicesRoute: typeof AuthenticatedFrameSettingsUserDevicesRoute
   AuthenticatedFrameSettingsUserInvitationsRoute: typeof AuthenticatedFrameSettingsUserInvitationsRoute
   AuthenticatedFrameSettingsUserMediaRoute: typeof AuthenticatedFrameSettingsUserMediaRoute
@@ -1063,10 +1116,8 @@ interface AuthenticatedFrameSettingsRouteRouteChildren {
   AuthenticatedFrameSettingsUserIndexRoute: typeof AuthenticatedFrameSettingsUserIndexRoute
 }
 
-const AuthenticatedFrameSettingsRouteRouteChildren: AuthenticatedFrameSettingsRouteRouteChildren =
+const AuthenticatedFrameSettingsUserRouteRouteChildren: AuthenticatedFrameSettingsUserRouteRouteChildren =
   {
-    AuthenticatedFrameSettingsOrganizationRouteRoute:
-      AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren,
     AuthenticatedFrameSettingsUserDevicesRoute:
       AuthenticatedFrameSettingsUserDevicesRoute,
     AuthenticatedFrameSettingsUserInvitationsRoute:
@@ -1079,6 +1130,24 @@ const AuthenticatedFrameSettingsRouteRouteChildren: AuthenticatedFrameSettingsRo
       AuthenticatedFrameSettingsUserPreferencesRoute,
     AuthenticatedFrameSettingsUserIndexRoute:
       AuthenticatedFrameSettingsUserIndexRoute,
+  }
+
+const AuthenticatedFrameSettingsUserRouteRouteWithChildren =
+  AuthenticatedFrameSettingsUserRouteRoute._addFileChildren(
+    AuthenticatedFrameSettingsUserRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameSettingsRouteRouteChildren {
+  AuthenticatedFrameSettingsOrganizationRouteRoute: typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
+  AuthenticatedFrameSettingsUserRouteRoute: typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
+}
+
+const AuthenticatedFrameSettingsRouteRouteChildren: AuthenticatedFrameSettingsRouteRouteChildren =
+  {
+    AuthenticatedFrameSettingsOrganizationRouteRoute:
+      AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren,
+    AuthenticatedFrameSettingsUserRouteRoute:
+      AuthenticatedFrameSettingsUserRouteRouteWithChildren,
   }
 
 const AuthenticatedFrameSettingsRouteRouteWithChildren =

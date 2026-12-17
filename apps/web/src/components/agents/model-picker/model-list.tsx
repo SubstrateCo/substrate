@@ -140,56 +140,64 @@ export function ModelList({
     >
       {state.kind === "sign-in" && <PickerSignIn label={name} />}
       {state.kind !== "sign-in" && state.kind !== "unavailable" && (
-        <Command className="min-h-0 flex-1" defaultValue={model ?? defaultValue} label={label}>
-          <div className="p-2">
-            <CommandInput
-              placeholder={`Search ${name} models`}
-              maxLength={500}
-              value={search}
-              onValueChange={setSearch}
-            />
-          </div>
-          <CommandList className={inline ? "h-64" : "min-h-0 flex-1"}>
-            <CommandEmpty>No models match “{query}”.</CommandEmpty>
-            <CommandGroup>
-              {!query && (memory || !choices.some((choice) => choice.id === "default")) && (
-                <CommandItem
-                  aria-label={memory ? sameModelLabel : defaultModelLabel}
-                  value={defaultValue}
-                  onSelect={() => onSelect(undefined)}
-                >
-                  <SelectionMark checked={!model} />
-                  <span className="grid min-w-0 gap-0.5">
-                    <span>{memory ? sameModelLabel : defaultModelLabel}</span>
-                    {!memory && (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {nativeDefault
-                          ? `Currently ${nativeDefault.name}`
-                          : `${name} picks its own default`}
+        <div className="grid min-h-0 flex-1">
+          <Command defaultValue={model ?? defaultValue} label={label} viewport="fill">
+            <div className="p-2">
+              <CommandInput
+                placeholder={`Search ${name} models`}
+                maxLength={500}
+                value={search}
+                onValueChange={setSearch}
+              />
+            </div>
+            <div
+              className={inline ? "flex h-64 flex-col" : "flex max-h-72 min-h-0 flex-1 flex-col"}
+            >
+              <CommandList>
+                <CommandEmpty>No models match “{query}”.</CommandEmpty>
+                <CommandGroup>
+                  {!query && (memory || !choices.some((choice) => choice.id === "default")) && (
+                    <CommandItem
+                      aria-label={memory ? sameModelLabel : defaultModelLabel}
+                      value={defaultValue}
+                      onSelect={() => onSelect(undefined)}
+                    >
+                      <SelectionMark checked={!model} />
+                      <span className="grid min-w-0 gap-0.5">
+                        <span>{memory ? sameModelLabel : defaultModelLabel}</span>
+                        {!memory && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {nativeDefault
+                              ? `Currently ${nativeDefault.name}`
+                              : `${name} picks its own default`}
+                          </span>
+                        )}
                       </span>
-                    )}
-                  </span>
-                </CommandItem>
-              )}
-              {choices.map((choice) => (
-                <ModelItem
-                  key={choice.id}
-                  choice={choice}
-                  checked={model === choice.id || (!memory && !model && choice.id === "default")}
-                  onSelect={() => onSelect(choice.id)}
-                />
-              ))}
-            </CommandGroup>
-            {customModelAllowed(harness, query) &&
-              !choices.some((choice) => choice.id === query) && (
-                <CommandGroup heading="Custom model">
-                  <CommandItem value={`Use ${query}`} onSelect={() => onSelect(query)}>
-                    <span className="truncate">Use “{query}”</span>
-                  </CommandItem>
+                    </CommandItem>
+                  )}
+                  {choices.map((choice) => (
+                    <ModelItem
+                      key={choice.id}
+                      choice={choice}
+                      checked={
+                        model === choice.id || (!memory && !model && choice.id === "default")
+                      }
+                      onSelect={() => onSelect(choice.id)}
+                    />
+                  ))}
                 </CommandGroup>
-              )}
-          </CommandList>
-        </Command>
+                {customModelAllowed(harness, query) &&
+                  !choices.some((choice) => choice.id === query) && (
+                    <CommandGroup heading="Custom model">
+                      <CommandItem value={`Use ${query}`} onSelect={() => onSelect(query)}>
+                        <span className="truncate">Use “{query}”</span>
+                      </CommandItem>
+                    </CommandGroup>
+                  )}
+              </CommandList>
+            </div>
+          </Command>
+        </div>
       )}
       <div className="flex shrink-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t px-3 py-2 sm:flex-nowrap">
         <ModelCatalogStatus

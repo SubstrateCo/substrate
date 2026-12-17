@@ -58,3 +58,4 @@ export * from "../features/crm/settings/settings.schema";
 export * from "../features/calendar/schema";
 export * from "../features/tables/schema";
 export * from "../features/interfaces/schema";
+export * from "../features/mcp-connections/schema";

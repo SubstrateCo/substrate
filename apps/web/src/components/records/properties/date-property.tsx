@@ -33,20 +33,16 @@ export function DateProperty({
   );
   if (!onChange) return content;
   return (
-    <RecordDatePicker value={value} onChange={onChange}>
-      <Button
-        type="button"
-        variant="property"
-        size="sm"
-        aria-label={`${label}: ${text}`}
-        className="group/property -ml-2.5 max-w-full min-w-0"
-      >
-        {content}
-        <ChevronDown
-          aria-hidden="true"
-          className="text-muted-foreground opacity-0 group-hover/property:opacity-100 group-focus-visible/property:opacity-100"
-        />
-      </Button>
-    </RecordDatePicker>
+    <span className="-ml-2.5 inline-grid max-w-full min-w-0 shrink-0 grid-cols-1">
+      <RecordDatePicker value={value} onChange={onChange}>
+        <Button type="button" variant="property" size="sm" aria-label={`${label}: ${text}`}>
+          {content}
+          <ChevronDown
+            aria-hidden="true"
+            className="text-muted-foreground opacity-0 group-hover/button:opacity-100 group-focus-visible/button:opacity-100"
+          />
+        </Button>
+      </RecordDatePicker>
+    </span>
   );
 }

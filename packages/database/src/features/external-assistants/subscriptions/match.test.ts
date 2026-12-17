@@ -16,8 +16,15 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities } from "../../activity/activity";
 import { admitSubscriptionMatches } from "../../agent-work/subscriptions/events/match";
+import { fireReviews } from "../../agent-work/subscriptions/review/review";
 import { assistantSettings } from "../identity/test-support";
-import { asAssistant, externalAssistant, inboxOf, joinConversation } from "../inbox/test-support";
+import {
+  asAssistant,
+  assistantDm,
+  externalAssistant,
+  inboxOf,
+  joinConversation,
+} from "../inbox/test-support";
 import { callAs, eventsBy, subscribedAssistant } from "./test-support";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -53,6 +60,19 @@ test("a burst of changes by the owner and another member is one item; the assist
     eventsMatched: heard.length,
     itemSequence: 1,
   });
+});
+
+test("an inbox match with an owner DM does not queue a managed weekly review", async () => {
+  const x = await subscribedAssistant(f);
+  await assistantDm(f, x.assistant);
+  await x.subscribe({ scope: "record", recordId: x.task.entityId });
+  await x.alice.tasks.update(x.task.entityId, { title: "Changed" });
+  expect(await x.items()).toHaveLength(1);
+
+  await fireReviews(f.db, new Date(Date.now() + 60_000));
+  expect(
+    await f.db.select().from(agentWorkItems).where(eq(agentWorkItems.userAgentId, x.assistant.id)),
+  ).toEqual([]);
 });
 
 test("replaying a matched event does not append it or advance the inbox revision", async () => {

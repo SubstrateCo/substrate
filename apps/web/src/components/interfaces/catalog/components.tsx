@@ -15,8 +15,9 @@ import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { OptionSelect } from "@/components/forms/option-select";
 import { DomainLink } from "@/components/links/domain-link";
-import { AppTable, createAppColumnHelper } from "@/components/table";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { TablePane } from "@/components/tables/table-pane";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
@@ -99,15 +99,21 @@ export function GridView({ element, children }: CatalogProps<"Grid">) {
 export function CardView({ element, children }: CatalogProps<"Card">) {
   const { title, description } = element.props;
   return (
-    <Card size="sm" className="min-w-0">
-      {(title || description) && (
-        <CardHeader>
-          {title && <CardTitle>{title}</CardTitle>}
-          {description && <CardDescription>{description}</CardDescription>}
-        </CardHeader>
-      )}
-      {children && <CardContent className="flex flex-col gap-4">{children}</CardContent>}
-    </Card>
+    <div className="min-w-0">
+      <Card size="sm">
+        {(title || description) && (
+          <CardHeader>
+            {title && <CardTitle>{title}</CardTitle>}
+            {description && <CardDescription>{description}</CardDescription>}
+          </CardHeader>
+        )}
+        {children && (
+          <CardContent>
+            <div className="flex flex-col gap-4">{children}</div>
+          </CardContent>
+        )}
+      </Card>
+    </div>
   );
 }
 
@@ -143,8 +149,8 @@ const alertTones = {
 export function HeadingView({ element }: CatalogProps<"Heading">) {
   const level = element.props.level ?? 2;
   return (
-    <Heading level={level} variant={headingVariants[level]} className="wrap-break-word">
-      {element.props.text}
+    <Heading level={level} variant={headingVariants[level]}>
+      <span className="wrap-break-word">{element.props.text}</span>
     </Heading>
   );
 }
@@ -376,16 +382,17 @@ const buttonVariants = {
 export function ButtonView({ element, emit, loading }: CatalogProps<"Button">) {
   const { label, variant = "primary", disabled } = element.props;
   return (
-    <Button
-      size="sm"
-      // A column stretches its children; a button keeps the width of its label.
-      className="w-fit"
-      variant={buttonVariants[variant]}
-      disabled={disabled || loading}
-      onClick={() => emit("press")}
-    >
-      {label}
-    </Button>
+    // A column stretches its children; a button keeps the width of its label.
+    <div className="flex w-fit shrink-0">
+      <Button
+        size="sm"
+        variant={buttonVariants[variant]}
+        disabled={disabled || loading}
+        onClick={() => emit("press")}
+      >
+        {label}
+      </Button>
+    </div>
   );
 }
 
@@ -425,21 +432,16 @@ export function SelectView({ element, bindings, emit }: CatalogProps<"Select">) 
   return (
     <div className="grid min-w-0 gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <NativeSelect
-        id={id}
-        value={value ?? ""}
-        onChange={(event) => {
-          setValue(event.target.value);
+      <OptionSelect
+        trigger={{ id }}
+        value={value ?? null}
+        options={options}
+        placeholder="Choose…"
+        onChange={(next) => {
+          setValue(next);
           emit("change");
         }}
-      >
-        {value === undefined && <NativeSelectOption value="">Choose…</NativeSelectOption>}
-        {options.map((option) => (
-          <NativeSelectOption key={option.value} value={option.value}>
-            {option.label}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
+      />
     </div>
   );
 }

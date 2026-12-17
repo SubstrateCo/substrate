@@ -7,6 +7,15 @@ import {
 import { describe, expect, test } from "bun:test";
 
 describe("desktop navigation", () => {
+  test("the MCP OAuth handoff opens externally even when the API shares the renderer origin", () => {
+    const renderer = "http://localhost:3000";
+    const start = `${renderer}/api/v1/mcp-connections/oauth/browser-start?ticket=opaque`;
+    expect(navigationTarget(start, renderer)).toBe("external");
+    expect(navigationTarget(start.replace("localhost", "user@localhost"), renderer)).toBe(
+      "blocked",
+    );
+    expect(navigationTarget(`${renderer}/agents`, renderer)).toBe("internal");
+  });
   test("only the trusted renderer can open the meeting route in a meeting window", () => {
     const renderer = "http://localhost:3000";
     const meeting = `${renderer}/meeting?workspaceId=org&conversationId=channel`;

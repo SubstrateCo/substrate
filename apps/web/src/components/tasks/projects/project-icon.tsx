@@ -14,7 +14,8 @@ export function ProjectIcon({ image, className }: { image?: string | null; class
       <Image
         src={image}
         alt=""
-        className="size-full object-cover"
+        layout="fill"
+        fit="cover"
         fallback={<FolderKanban className="size-full" />}
       />
     </span>

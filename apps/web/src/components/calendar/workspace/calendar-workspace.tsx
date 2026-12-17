@@ -45,7 +45,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import {
   eventRange,
   eventSpan,
@@ -247,7 +247,7 @@ function CalendarEvents({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const view = requestedView ?? preferences.calendarView.read() ?? (mobile ? "agenda" : "week");
   const hidden: ReadonlySet<string> = new Set(hiddenIds);
   const search = (next: { view?: CalendarViewMode; date?: string; hidden?: string[] }) =>
@@ -388,13 +388,15 @@ function CalendarEvents({
     </div>
   );
   const tabs = (
-    <TabsList variant="line" aria-label="Calendar view" className="max-md:flex-1">
-      {viewOptions.map(({ value, label }) => (
-        <TabsTrigger key={value} value={value}>
-          {label}
-        </TabsTrigger>
-      ))}
-    </TabsList>
+    <div className="grid h-8 max-md:flex-1">
+      <TabsList aria-label="Calendar view">
+        {viewOptions.map(({ value, label }) => (
+          <TabsTrigger key={value} value={value}>
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </div>
   );
   const todayButton = (
     <Button
@@ -413,19 +415,20 @@ function CalendarEvents({
       picker={
         !mobile &&
         calendarGroups.length > 0 && (
-          <Calendar
-            key={formatDateOnly(anchor)}
-            mode="single"
-            required
-            defaultMonth={anchor}
-            selected={anchor}
-            onSelect={pick}
-            className="mx-auto"
-            labels={{
-              labelNext: () => "Browse next month",
-              labelPrevious: () => "Browse previous month",
-            }}
-          />
+          <div className="flex justify-center">
+            <Calendar
+              key={formatDateOnly(anchor)}
+              mode="single"
+              required
+              defaultMonth={anchor}
+              selected={anchor}
+              onSelect={pick}
+              labels={{
+                labelNext: () => "Browse next month",
+                labelPrevious: () => "Browse previous month",
+              }}
+            />
+          </div>
         )
       }
       upcoming={
@@ -454,12 +457,15 @@ function CalendarEvents({
       }
     >
       <Tabs
+        variant="line"
+        listLayout="fill"
+        contentLayout="column"
         value={view}
         onValueChange={(value) => {
           const option = viewOptions.find((item) => item.value === value);
           if (option) changeView(option.value);
         }}
-        className="min-h-0 flex-1"
+        layout="fill"
       >
         {mobile ? (
           <>
@@ -505,7 +511,7 @@ function CalendarEvents({
             />
           </div>
         )}
-        <TabsContent value={view} className="flex min-h-0 flex-col">
+        <TabsContent value={view}>
           {strip && calendarGroups.length > 0 && (
             <ScheduleStrip
               {...grid}

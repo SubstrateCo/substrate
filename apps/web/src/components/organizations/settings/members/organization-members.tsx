@@ -12,7 +12,7 @@ import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { PersonAvatar } from "@/components/people/person-avatar";
-import { AppTable, createAppColumnHelper } from "@/components/table";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -163,7 +163,9 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
           mobileSkeleton={
             <>
               <div className="flex items-center gap-2">
-                <Skeleton className="size-6" />
+                <div className="size-6">
+                  <Skeleton />
+                </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex h-lh items-center">
                     <SkeletonText width="70%" />
@@ -265,20 +267,22 @@ function MemberRole({ member, disabled, onRoleChange }: RoleControl & { member: 
   if (!member.canChangeRole)
     return <span className="px-2.5 text-muted-foreground">{roleLabel(member.role)}</span>;
   return (
-    <OptionSelect
-      value={role}
-      disabled={disabled}
-      options={organizationRoles}
-      onChange={(value) => {
-        if (value !== role) onRoleChange(member, value);
-      }}
-      trigger={{
-        variant: "ghost",
-        size: "sm",
-        className: "w-28",
-        "aria-label": `Role for ${member.name}`,
-      }}
-    />
+    <div className="grid w-28">
+      <OptionSelect
+        value={role}
+        disabled={disabled}
+        options={organizationRoles}
+        onChange={(value) => {
+          if (value !== role) onRoleChange(member, value);
+        }}
+        trigger={{
+          variant: "ghost",
+          size: "sm",
+          width: "fill",
+          "aria-label": `Role for ${member.name}`,
+        }}
+      />
+    </div>
   );
 }
 

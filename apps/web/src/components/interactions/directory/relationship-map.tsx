@@ -9,7 +9,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 
 import "@xyflow/react/base.css";
 import { InteractionRecordLink } from "../interaction-link";
 import type { getInteractionProfile } from "@/api/context/interactions";
-import { entityKinds } from "@/components/context/entity-kinds";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";

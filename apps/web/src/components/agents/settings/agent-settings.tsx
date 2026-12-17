@@ -43,13 +43,12 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   mcps: Blocks,
 };
 
-const pageDescriptions: Record<AgentSettingsPage, string> = {
+const pageDescriptions: Record<Exclude<AgentSettingsPage, "mcps">, string> = {
   overview: "Its name, model and instructions.",
   appearance: "How it looks in messages, lists and pickers.",
   running:
     "Where it runs and which of your messages start its work. Its home desktop keeps each turn’s steps for 90 days after the turn ends.",
   skills: "Substrate apps and the skills it can load when a task needs them.",
-  mcps: "Services it can use through MCP. Connections stay on its desktop.",
 };
 
 function AgentGeneralSettings({
@@ -177,7 +176,7 @@ export function AgentSettings({
       items: nav.filter((item) => ["overview", "appearance", "running"].includes(item.key)),
     },
     {
-      label: "Home desktop",
+      label: "Tools",
       items: nav.filter((item) => ["skills", "mcps"].includes(item.key)),
     },
   ];
@@ -237,7 +236,10 @@ export function AgentSettings({
           </div>
         </div>
         <PageBody width="reading">
-          <SettingsPanel title={agentSettingsPageLabels[page]} description={pageDescriptions[page]}>
+          <SettingsPanel
+            title={agentSettingsPageLabels[page]}
+            description={page === "mcps" ? `Agent: ${agent.name}` : pageDescriptions[page]}
+          >
             {pageBody()}
           </SettingsPanel>
         </PageBody>

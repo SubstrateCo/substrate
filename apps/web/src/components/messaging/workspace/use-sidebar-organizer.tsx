@@ -39,29 +39,34 @@ export function useSidebarOrganizer(
   const removed = (conversationId: string) => latestOnRemoved.current(conversationId);
   const failed = (fallback: string) => (error: Error) =>
     toast.error(actionErrorMessage(error, fallback));
+  const move = actions.move.mutate;
+  const place = actions.place.mutate;
+  const reorder = actions.reorder.mutate;
+  const hideConversation = actions.hide.mutateAsync;
+  const openDialog = dialog.open;
   const organizer: SidebarOrganizer = {
     sections: sections.data ?? [],
     onMove: (conversationId, sectionId) =>
-      actions.move.mutate(
+      move(
         { conversationId, sectionId },
         { onError: failed("We couldn’t move this conversation. Try again.") },
       ),
     onPlace: (conversationId, sectionId, afterConversationId) =>
-      actions.place.mutate(
+      place(
         { conversationId, sectionId, afterConversationId },
         { onError: failed("We couldn’t move this conversation. Try again.") },
       ),
     onCreate: (conversation) =>
-      dialog.open({ kind: "create", conversation }, document.activeElement),
-    onRename: (section) => dialog.open({ kind: "rename", section }, document.activeElement),
-    onDelete: (section) => dialog.open({ kind: "delete", section }, document.activeElement),
+      openDialog({ kind: "create", conversation }, document.activeElement),
+    onRename: (section) => openDialog({ kind: "rename", section }, document.activeElement),
+    onDelete: (section) => openDialog({ kind: "delete", section }, document.activeElement),
     onReorder: (sectionIds) =>
-      actions.reorder.mutate(sectionIds, {
+      reorder(sectionIds, {
         onError: failed("We couldn’t reorder your sections. Try again."),
       }),
     onHide: (conversation) => {
       const hide = (hidden: boolean) =>
-        actions.hide.mutateAsync({ conversationId: conversation.id, hidden });
+        hideConversation({ conversationId: conversation.id, hidden });
       hide(true)
         .then(() => {
           toast.success(`${conversationName(conversation)} hidden`, {

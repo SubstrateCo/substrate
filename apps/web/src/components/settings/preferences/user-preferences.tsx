@@ -16,7 +16,7 @@ import { KeyboardShortcutsSettings } from "@/components/settings/preferences/key
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { Plus, RotateCcw, X } from "lucide-react";
 
@@ -27,7 +27,7 @@ const openingOptions = [
 
 export function UserPreferences({ organizationId }: { organizationId: string | null }) {
   const opening = usePreference(preferences.conversationOpening);
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const quickReactions = useQuickReactionSlots();
   const emojis = quickReactions.map((item) => item?.emoji ?? "");
   return (
@@ -103,8 +103,6 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
                               type="button"
                               variant="outline"
                               size="icon-xs"
-                              // oxlint-disable-next-line shadcn/no-restyle -- This slot's hover remove control is explicitly a small circular badge.
-                              className="size-5 rounded-full"
                               onClick={() =>
                                 setQuickReactions(
                                   emojis.map((emoji, index) => (index === slot ? "" : emoji)),

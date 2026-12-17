@@ -7,9 +7,8 @@ import {
   type PagePane,
 } from "./page-layout-context";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences } from "@/lib/device-preferences";
-import { cn } from "cn";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
 const savedPanes: PagePane[] = ["sidebar", "aside"];
@@ -32,7 +31,7 @@ export function PageLayout({
   const parent = useContext(PageLayoutContext);
   const [hasAside, setHasAside] = useState(false);
   const [mobileActions, setMobileActions] = useState<HTMLElement | null>(null);
-  const wide = useMediaQuery("(min-width: 1024px)");
+  const wide = useMinWidth("lg");
   const panes = useRef(new Map<PagePane, HTMLDivElement>());
   const registerPane = (pane: PagePane, element: HTMLDivElement | null) => {
     if (element) panes.current.set(pane, element);
@@ -77,12 +76,7 @@ export function PageLayout({
           id={`page-layout-${id}`}
           orientation="horizontal"
           onLayoutChanged={saveWidths}
-          className={cn(
-            "min-h-0 min-w-0 flex-1",
-            hasAside
-              ? "max-lg:contents! max-lg:*:data-panel:*:contents! max-lg:*:data-panel:contents!"
-              : "max-md:contents! max-md:*:data-panel:*:contents! max-md:*:data-panel:contents!",
-          )}
+          flattenBelow={hasAside ? "lg" : "md"}
         >
           {children}
         </ResizablePanelGroup>

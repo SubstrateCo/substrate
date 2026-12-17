@@ -76,7 +76,7 @@ export function AccessList({
                     size: "sm",
                     variant: "ghost",
                     "aria-label": `${person.name} permission`,
-                    className: "w-30",
+                    width: "fill",
                   }}
                   content={{ position: "popper", align: "end" }}
                 />

@@ -223,7 +223,8 @@ function callTool<Binding>(
         },
       }),
     );
-    if (!live()) throw new Error("Credential revoked or expired");
+    if (!live() || lease.context !== turn)
+      throw new Error("The result belongs to an inactive turn.");
     if (!result.success) {
       // The code only: a message can carry workspace content.
       failed("mcp.tool.rejected", "warn", { code: result.error.code });
@@ -431,6 +432,8 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
                 return jsonResult(discoverTools(discovery.operations, input));
               if (name === discovery.execute) {
                 const selected = selectedOperation(discovery.operations, input);
+                if (provider.replaySafe?.(selected.name) === false)
+                  throw new Error("Call this tool directly, not through execute.");
                 return runTool(callTool(state, provider, live, selected.name, selected.input, log));
               }
               return runTool(callTool(state, provider, live, name, input, log));

@@ -142,7 +142,11 @@ export function ProjectForm({
                   <SettingsDetail title="Name" description="The name everyone with access sees.">
                     {nameField}
                   </SettingsDetail>
-                  <SettingsDetail title="Description">{descriptionField}</SettingsDetail>
+                  <SettingsDetail title="Description">
+                    <div className="max-h-64 overflow-y-auto overscroll-contain">
+                      {descriptionField}
+                    </div>
+                  </SettingsDetail>
                 </fieldset>
               </SettingsCard>
             </>

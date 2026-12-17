@@ -54,7 +54,8 @@ export function NativeForm({
 type ControlProps = Omit<
   ComponentProps<typeof Input> & ComponentProps<typeof Textarea>,
   "id" | "onChange" | "aria-invalid" | "aria-describedby" | "required"
->;
+> &
+  ({ multiline: true } | { multiline?: false });
 
 type MissingValue =
   | { required: true; missingMessage: string }
@@ -76,7 +77,6 @@ export function NativeField({
     label: string;
     description?: ReactNode;
     labelAction?: ReactNode;
-    multiline?: boolean;
     onChange?: ChangeEventHandler<HTMLInputElement | HTMLTextAreaElement>;
   }) {
   const validation = useContext(NativeValidation);

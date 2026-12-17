@@ -57,12 +57,13 @@ export function StorageUsageIndicator({
         {level === "full" && (
           <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
         )}
-        <Progress
-          value={bar}
-          aria-label="Workspace storage"
-          getValueLabel={() => `${percent}%, ${label}`}
-          className={amounts ? "w-16" : "h-1.5 w-20"}
-        />
+        <div className={amounts ? "w-16" : "w-20"}>
+          <Progress
+            value={bar}
+            aria-label="Workspace storage"
+            getValueLabel={() => `${percent}%, ${label}`}
+          />
+        </div>
         <span
           aria-hidden="true"
           className={cn(

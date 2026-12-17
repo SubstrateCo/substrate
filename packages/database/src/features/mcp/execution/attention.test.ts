@@ -14,9 +14,9 @@ import {
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { claimThreadReply } from "../../agent-work/admission/messages/decision";
+import { finishTurn } from "../../agent-work/host/lifecycle/finish";
 import { startTurn } from "../../agent-work/host/lifecycle/lifecycle";
 import { fireDueRoutines } from "../../agent-work/routines/scheduler";
-import { ensureThreadFollow } from "../../agent-work/subscriptions/automatic";
 import { executeOwnerInstruction } from "./execution";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -88,13 +88,23 @@ test("an agent-created Bugs watch can read, file and reply in the triggering thr
 test("a followed thread can receive replies without another approval", async () => {
   const x = await conversationSubscriptionFixture(f);
   await f.messaging("alice").addAgent(x.channel.id, x.agent.agentId);
-  const root = await x.post({ userId: "alice" }, "Check tasks");
-  await x.run((tx) => ensureThreadFollow(tx, x.agentRef, x.channel.id, root.id, new Date()));
-  await x.post({ userId: "bob" }, "How many are ready?", root.id);
-  expect(await x.claim()).toEqual([]);
-  const decision = await claimThreadReply(f.db);
-  expect(decision?.candidateIds).toEqual([x.agent.actorId]);
-  expect((await decision!.complete(0)).result).toBe("admitted");
+  const root = await x.post({ userId: "alice" }, `@[agent:${x.agent.actorId}] Check tasks`);
+  const initial = await start(x, new Date());
+  const initialTurn = await x.turnRow(initial.turn.turnId);
+  await x.run((tx) =>
+    finishTurn(
+      tx,
+      initialTurn,
+      { status: "completed", outcome: "silent" },
+      x.identity.deviceId,
+      new Date(),
+    ),
+  );
+  const question = await x.post({ userId: "bob" }, "How many are ready?", root.id);
+  await (await claimThreadReply(f.db))!.complete(0);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ source: "subscription_event", messageIds: [question.id] }),
+  ]);
   const { caller, turn, posts } = await start(x, new Date(Date.now() + 90_000));
   const reply = (explicit: boolean) => {
     const input = { requestId: crypto.randomUUID(), body: "Twelve" };

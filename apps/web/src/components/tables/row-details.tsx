@@ -1,4 +1,4 @@
-import { atLeast } from "@substrate/contracts/access/levels";
+import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import { cellReferences } from "@substrate/contracts/tables/input";
 
 import { useQuery } from "@tanstack/react-query";
@@ -10,8 +10,8 @@ import { actorNames, cellText } from "./grid/cell-value";
 import { RecordTags } from "./grid/record-cell";
 import type { TableDetail } from "./types";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import { RecordDiscussion } from "@/components/context/discussions/record-discussion";
-import { WorkDiscussions } from "@/components/context/discussions/work-discussions";
+import { RecordDiscussion } from "@/components/discussions/record-discussion";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Property } from "@/components/layout/record-section";
@@ -40,6 +40,7 @@ export function RowDetailsContent({
   const row = useQuery(tableRowQueryOptions(organizationId, rowId));
   const state = resourceState(row);
   const data = state.data;
+  const { canEdit } = entityCapabilities({ level: detail.table.level, archived: false });
   const names = useMemo(() => actorNames(detail.actors), [detail.actors]);
   const sectionsPending = useRecordSectionsPending(organizationId, rowId, false);
   if (data && sectionsPending) return <RecordDetailLoading label="row" />;
@@ -87,17 +88,9 @@ export function RowDetailsContent({
             </RecordProperties>
           }
         >
-          <RecordAttachments
-            entityType="table_row"
-            entityId={rowId}
-            canEdit={atLeast(detail.table.level, "edit")}
-          />
+          <RecordAttachments entityType="table_row" entityId={rowId} canEdit={canEdit} />
           <RecordDiscussion entityId={rowId} />
-          <RelatedPanel
-            entityId={rowId}
-            show="links"
-            canEdit={atLeast(detail.table.level, "edit")}
-          />
+          <RelatedPanel entityId={rowId} show="links" canEdit={canEdit} />
           <WorkDiscussions entityId={rowId} label="Linked messages" />
           <RecordActivity entityId={rowId} />
         </RecordDetailLayout>

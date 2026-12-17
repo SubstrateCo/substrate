@@ -1,6 +1,11 @@
 import { hostSubmitReflectInput } from "./control/input.ts";
 import { hostItem } from "./control/items.ts";
-import { memoryScopeKey, memoryScopeSchema } from "./memory.ts";
+import {
+  MemoryCapacityError,
+  memoryCapacityDetails,
+  memoryScopeKey,
+  memoryScopeSchema,
+} from "./memory.ts";
 import { folderKeys, sessionKeys } from "./sessions/wakes.ts";
 import { wakeDedupeKeys } from "./sessions/wakes.ts";
 import { triggerRegistry } from "./triggers/registry.ts";
@@ -16,6 +21,25 @@ test("memory scope keys keep record kinds distinct and reject an unscoped record
   ]).toEqual(["profile", "notes", `subscription:${id}`, `routine:${id}`]);
   expect(memoryScopeSchema.safeParse({ kind: "subscription" }).success).toBe(false);
   expect(memoryScopeSchema.safeParse({ kind: "profile", id }).success).toBe(false);
+});
+
+test("capacity notices distinguish the exact jobs that need space without exposing raw keys in labels", () => {
+  const routine = crypto.randomUUID();
+  const subscription = crypto.randomUUID();
+  const error = new MemoryCapacityError([
+    { key: `routine:${routine}`, amount: 12 },
+    { key: `subscription:${subscription}`, amount: 1 },
+    { key: "notes", amount: 2 },
+  ]);
+  const { message, scopes } = memoryCapacityDetails(error.message);
+  expect(message).toContain(`12 more routine characters (${routine.slice(0, 8)})`);
+  expect(message).toContain(`1 more subscription character (${subscription.slice(0, 8)})`);
+  expect(message).toContain("2 more note slots");
+  expect(scopes).toEqual([
+    { kind: "routine", id: routine },
+    { kind: "subscription", id: subscription },
+  ]);
+  expect(memoryCapacityDetails("[routine:invalid]").scopes).toEqual([]);
 });
 
 test("reflection uses a separate folder and a host-only non-steerable background trigger", () => {

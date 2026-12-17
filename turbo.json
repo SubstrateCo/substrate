@@ -1,6 +1,12 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
+    "@substrate/contracts#test": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.json", "$TURBO_ROOT$/skills/agents/**"],
+      "outputLogs": "errors-only",
+      "outputs": []
+    },
     "@substrate/architecture-lint#test": {
       "dependsOn": ["transit"],
       "inputs": [

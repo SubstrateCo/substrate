@@ -154,10 +154,7 @@ export function WorkspaceAttentionDock({
               sideOffset={8}
               collisionPadding={12}
               variant="reference"
-              className={cn(
-                "max-h-(--radix-popover-content-available-height) w-120 data-[state=closed]:hidden",
-                count > 0 && "h-116",
-              )}
+              width="content"
               aria-label="Needs you"
               tabIndex={-1}
               onOpenAutoFocus={(event) => {
@@ -170,51 +167,58 @@ export function WorkspaceAttentionDock({
                 if (target?.isConnected) target.focus({ preventScroll: true });
               }}
             >
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Hand aria-hidden="true" className="size-4 text-warning-text" />
-                  <Heading level={2}>Needs you</Heading>
-                  {count > 0 && (
-                    <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
-                  )}
+              <div
+                className={cn(
+                  "flex max-h-(--radix-popover-content-available-height) min-h-0 w-120 max-w-full min-w-0 flex-col",
+                  count > 0 && "h-116",
+                )}
+              >
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Hand aria-hidden="true" className="size-4 text-warning-text" />
+                    <Heading level={2}>Needs you</Heading>
+                    {count > 0 && (
+                      <span className="text-xs text-muted-foreground tabular-nums">{count}</span>
+                    )}
+                  </div>
+                  <IconAction label="Close needs you" onClick={() => changeOpen(false)}>
+                    <X aria-hidden="true" />
+                  </IconAction>
                 </div>
-                <IconAction label="Close needs you" onClick={() => changeOpen(false)}>
-                  <X aria-hidden="true" />
-                </IconAction>
-              </div>
-              <AgentDecisionDeck
-                groups={rail}
-                state={deck}
-                visited={visited}
-                turn={turn}
-                disabled={!!query.error}
-                notice={
-                  state.status === "error" ? (
-                    <div className="p-4">
-                      <ErrorState
-                        variant="compact"
-                        title="Couldn’t load decisions"
-                        onRetry={() => void query.refetch()}
-                      />
-                    </div>
-                  ) : (
-                    query.error && (
+                <AgentDecisionDeck
+                  groups={rail}
+                  state={deck}
+                  visited={visited}
+                  turn={turn}
+                  disabled={!!query.error}
+                  notice={
+                    state.status === "error" ? (
                       <div className="p-4">
-                        <StaleNotice
-                          title="Decisions may be out of date."
+                        <ErrorState
+                          variant="compact"
+                          title="Couldn’t load decisions"
                           onRetry={() => void query.refetch()}
                         />
                       </div>
+                    ) : (
+                      query.error && (
+                        <div className="p-4">
+                          <StaleNotice
+                            title="Decisions may be out of date."
+                            onRetry={() => void query.refetch()}
+                          />
+                        </div>
+                      )
                     )
-                  )
-                }
-                avatarFor={(id) =>
-                  catalog.data?.agents.find((agent) => agent.id === id)?.avatar ?? null
-                }
-                onSelectAgent={chooseAgent}
-                onSelectEntry={chooseEntry}
-                renderDecision={(entry) => <DecisionBody entry={entry} />}
-              />
+                  }
+                  avatarFor={(id) =>
+                    catalog.data?.agents.find((agent) => agent.id === id)?.avatar ?? null
+                  }
+                  onSelectAgent={chooseAgent}
+                  onSelectEntry={chooseEntry}
+                  renderDecision={(entry) => <DecisionBody entry={entry} />}
+                />
+              </div>
             </PopoverContent>
           </Popover>
         </div>

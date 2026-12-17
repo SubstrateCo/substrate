@@ -195,18 +195,22 @@ function ArchivedProjects({
       }}
     >
       <section aria-label="Archived projects" className="group/archived flex flex-col gap-0.5">
-        <Heading level={3} variant="inherit" className="flex h-7 items-center px-2">
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="disclosure" size="xs" className="-ml-2">
-              Archived
-              <span className="font-normal tabular-nums">{projects.length}</span>
-              <ChevronRight
-                aria-hidden="true"
-                className="transition-transform duration-150 ease-out group-data-[state=open]/archived:rotate-90"
-              />
-            </Button>
-          </CollapsibleTrigger>
-        </Heading>
+        <div className="flex h-7 items-center px-2">
+          <Heading level={3} variant="inherit">
+            <span className="-ml-2 inline-flex">
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="disclosure" size="xs">
+                  Archived
+                  <span className="font-normal tabular-nums">{projects.length}</span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="transition-transform duration-150 ease-out group-data-[state=open]/archived:rotate-90"
+                  />
+                </Button>
+              </CollapsibleTrigger>
+            </span>
+          </Heading>
+        </div>
         <CollapsibleContent>
           <div className="flex flex-col gap-0.5">
             {projects.map((project) => (
@@ -257,14 +261,16 @@ function ProjectSidebarItem(
         aria-hidden="true"
         className={cn(buttonVariants({ variant: "sidebar" }), className, "pointer-events-none")}
       >
-        <Skeleton className="size-4 shrink-0" />
+        <div className="size-4 shrink-0">
+          <Skeleton />
+        </div>
         <span className="truncate">
           <SkeletonText width={props.width} />
         </span>
       </div>
     );
   }
-  return <ProjectNavigationItem {...props} className={className} />;
+  return <ProjectNavigationItem {...props} />;
 }
 
 function ProjectNavigationItem({
@@ -273,32 +279,40 @@ function ProjectNavigationItem({
   onClick,
   link,
   fill,
-  className,
 }: {
   project: Project;
   selected: boolean;
   onClick: () => void;
   link: LinkProps;
   fill?: boolean;
-  className: string;
 }) {
   const { organizationId } = useWorkspaceScope();
   return (
-    <Button asChild variant="sidebar" className={cn(className, fill && "flex-1 shrink")}>
-      <IntentLink
-        {...link}
-        intent={{
-          organizationId,
-          kind: "project",
-          id: project.entityId,
-          enabled: !selected && !!project.level,
-        }}
-        aria-current={selected ? "page" : undefined}
-        onClick={onClick}
-      >
-        <ProjectIcon image={project.image} />
-        <span className="truncate">{project.name}</span>
-      </IntentLink>
-    </Button>
+    <div
+      className={cn(
+        "grid max-w-full min-w-0 shrink-0 grid-cols-1 md:w-full",
+        fill && "flex-1 shrink",
+      )}
+    >
+      <Button asChild variant="sidebar">
+        <IntentLink
+          {...link}
+          intent={{
+            organizationId,
+            kind: "project",
+            id: project.entityId,
+            enabled: !selected && !!project.level,
+          }}
+          aria-current={selected ? "page" : undefined}
+          onClick={onClick}
+        >
+          {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Inherit the Button size's row and column gaps while the native row owns start alignment. */}
+          <span className="flex w-full min-w-0 items-center gap-[inherit]">
+            <ProjectIcon image={project.image} />
+            <span className="truncate">{project.name}</span>
+          </span>
+        </IntentLink>
+      </Button>
+    </div>
   );
 }

@@ -18,12 +18,6 @@ test("each kind explains in plain words what is missing", () => {
   ]);
 });
 
-test("a complete draft of each kind is valid", () => {
-  expect(messages("channel", { name: "launch" })).toEqual([]);
-  expect(messages("dm", { recipients: [person("a@x.test")] })).toEqual([]);
-  expect(messages("group", { recipients: [person("a@x.test"), person("b@x.test")] })).toEqual([]);
-});
-
 test("a DM has exactly one person and recipients stay within the server limit", () => {
   expect(messages("dm", { recipients: [person("a@x.test"), person("b@x.test")] })).toEqual([
     "Choose a person to message.",

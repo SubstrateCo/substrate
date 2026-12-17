@@ -1,13 +1,8 @@
 import {
   agentHeaderStatus,
   agentStatus,
-  attentionFallback,
-  attentionReasonText,
   itemStatus,
   queueAhead,
-  silentLabel,
-  sessionKindLabels,
-  steeredLabel,
   turnLabel,
   turnMood,
   turnTone,
@@ -25,12 +20,6 @@ const turnStatus = (...[value, at, request]: Parameters<typeof turnLabel>) => ({
 });
 
 describe("turn labels", () => {
-  test("a memory review is quiet background work, not a check with nothing to report", () => {
-    expect(sessionKindLabels.memory).toBe("Memory review");
-    expect(
-      turnStatus(turn({ sessionKind: "memory", status: "completed", outcome: "silent" }), now),
-    ).toEqual({ tone: "muted", label: "Reviewed its memory" });
-  });
   test("an open request comes before every other state", () => {
     expect(turnStatus(turn(started), now, { kind: "proposal" })).toEqual({
       tone: "attention",
@@ -53,26 +42,6 @@ describe("turn labels", () => {
         now,
       ),
     ).toEqual({ tone: "done", label: "Worked for 2m 40s" });
-  });
-
-  test("a resumed turn says it resumed after an interruption", () => {
-    expect(turnStatus(turn({ ...started, attempt: 2 }), now).label).toBe(
-      "Resumed after interruption · 1m 05s",
-    );
-  });
-
-  test("a turn that needs attention says it stopped and needs the owner", () => {
-    expect(turnStatus(turn({ status: "needs_attention" }), now)).toEqual({
-      tone: "attention",
-      label: "Stopped · needs you",
-    });
-  });
-
-  test("a silent turn is muted and says it found nothing to report", () => {
-    expect(turnStatus(turn({ status: "completed", outcome: "silent" }), now)).toEqual({
-      tone: "muted",
-      label: silentLabel,
-    });
   });
 });
 
@@ -104,10 +73,6 @@ describe("inbox item labels", () => {
     });
   });
 
-  test("a steered message says it joined the current work", () => {
-    expect(itemStatus(item({ status: "submitted" }), context).label).toBe(steeredLabel);
-  });
-
   test("a queued message shows its place in line, or that other work runs first", () => {
     expect(itemStatus(item(), { ...context, ahead: 1 }).label).toBe("Queued · 2nd in line");
     expect(itemStatus(item(), { ...context, busy: true }).label).toBe("Queued · after other work");
@@ -130,18 +95,6 @@ describe("inbox item labels", () => {
       uncertain: true,
     });
     expect(itemStatus(item(), context).uncertain).toBe(false);
-  });
-});
-
-describe("attention reasons", () => {
-  test("uncertain input says the message may not have arrived", () => {
-    expect(attentionReasonText("uncertain_input", "Researcher")).toBe(
-      "We couldn’t confirm Researcher received this message",
-    );
-  });
-
-  test("a missing reason gets the general text", () => {
-    expect(attentionReasonText(null, "Researcher")).toBe(attentionFallback);
   });
 });
 

@@ -1,10 +1,15 @@
 import type {
+  ManagedGatewayPort,
+  ManagedGatewayRequest,
+} from "@substrate/contracts/agent-tools/gateway";
+import type {
   LocalToolProxy,
   LocalToolRequest,
   WorkspaceApiRequest,
   WorkspaceApiResult,
   WorkspaceApiProxy,
 } from "@substrate/contracts/agent-tools/mcp";
+import type { ToolCallResult } from "@substrate/contracts/harness-runtime";
 import type { McpCredentialRequest, McpCredentials } from "@substrate/contracts/harness-runtime";
 import { mcpCredentialsSchema } from "@substrate/contracts/harness-runtime";
 
@@ -24,6 +29,10 @@ export type LocalToolResponse = { localResponse: number } & (
 );
 export type CredentialResponse = { credentialResponse: number } & (
   | { result: McpCredentials; error?: undefined }
+  | { error: string }
+);
+export type GatewayResponse = { gatewayResponse: number } & (
+  | { result: ToolCallResult; error?: undefined }
   | { error: string }
 );
 
@@ -81,6 +90,21 @@ export function createWorkspaceProxy(
   return {
     request,
     receive: (data: WorkspaceApiResponse) => proxy.receive(data.apiResponse, data),
+    dispose: proxy.dispose,
+  };
+}
+
+export function createGatewayProxy(
+  postMessage: (message: { id: number; gateway: ManagedGatewayRequest }) => void,
+) {
+  const proxy = outbound<ManagedGatewayRequest, ToolCallResult>(
+    (id, gateway) => postMessage({ id, gateway }),
+    workspaceRequestTimeoutMs,
+  );
+  const request: ManagedGatewayPort = proxy.request;
+  return {
+    request,
+    receive: (data: GatewayResponse) => proxy.receive(data.gatewayResponse, data),
     dispose: proxy.dispose,
   };
 }

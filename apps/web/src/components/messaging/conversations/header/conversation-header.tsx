@@ -21,7 +21,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
@@ -95,7 +95,7 @@ export function MembersButton(props: MemberListProps) {
       <PopoverContent
         variant="reference"
         align="end"
-        className="w-80"
+        width="wide"
         aria-label="Members"
         onCloseAutoFocus={(event) => {
           if (!inviting.current) return;
@@ -143,7 +143,7 @@ export function ConversationPeopleSheets({
   return peopleSheets.map(({ id, title, List }) => (
     <PageSheet key={id} open={panel === id} onOpenChange={onOpenChange} label={title} transient>
       <PageSheetHeader title={title} />
-      <PageSheetBody className="p-0">{panel === id && <List {...props} />}</PageSheetBody>
+      <PageSheetBody>{panel === id && <List {...props} />}</PageSheetBody>
     </PageSheet>
   ));
 }
@@ -225,10 +225,13 @@ function MemberRows({
         )}
       </ul>
       {onInvite && (
-        <div className="border-t p-1">
-          <Button variant="ghost" className="w-full justify-start" onClick={() => onInvite()}>
-            <UserPlus aria-hidden="true" />
-            Invite people and agents
+        <div className="grid grid-cols-1 border-t p-1">
+          <Button variant="ghost" onClick={() => onInvite()}>
+            {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+            <span className="flex w-full min-w-0 items-center gap-[inherit]">
+              <UserPlus aria-hidden="true" />
+              Invite people and agents
+            </span>
           </Button>
         </div>
       )}
@@ -253,7 +256,7 @@ function ConversationOrganizations(props: OrganizationListProps) {
       <PopoverContent
         variant="reference"
         align="end"
-        className="w-80"
+        width="wide"
         aria-label="Organizations in this channel"
       >
         <OrganizationList {...props} />
@@ -309,7 +312,7 @@ export function ConversationHeader({
   actions?: ReactNode;
 }) {
   // On mobile the pane moves these controls into its More menu, so the name keeps the room.
-  const wide = useMediaQuery("(min-width: 768px)");
+  const wide = useMinWidth("md");
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");
@@ -329,7 +332,11 @@ export function ConversationHeader({
             />
           ) : (
             visibility && (
-              <ConversationKindIcon kind={visibility.kind} private={visibility.private} />
+              <ConversationKindIcon
+                kind={visibility.kind}
+                private={visibility.private}
+                className="size-4 shrink-0"
+              />
             )
           )
         }

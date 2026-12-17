@@ -12,12 +12,10 @@ export function PeopleFilter({
   label,
   value,
   onChange,
-  className,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  className?: string;
 }) {
   return (
     <Input
@@ -25,7 +23,6 @@ export function PeopleFilter({
       aria-label={label}
       placeholder="Filter by name or email"
       value={value}
-      className={className}
       onChange={(event) => onChange(event.target.value)}
     />
   );
@@ -57,12 +54,9 @@ export function PeopleList<T>({
   return (
     <div className={cn("min-w-0 gap-2", fill ? "flex min-h-0 flex-1 flex-col" : "grid")}>
       {long && (
-        <PeopleFilter
-          label={`Filter ${label.toLowerCase()}`}
-          value={query}
-          onChange={setQuery}
-          className="shrink-0"
-        />
+        <div className="flex w-full min-w-0 shrink-0">
+          <PeopleFilter label={`Filter ${label.toLowerCase()}`} value={query} onChange={setQuery} />
+        </div>
       )}
       <ul
         aria-label={label}

@@ -20,15 +20,11 @@ export function ForgotPasswordForm({ redirect }: { redirect: string }) {
         description="If an account exists for that email, we sent a link to choose a new password."
         footer={footer}
       >
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          className="w-full"
-          onClick={() => reset.reset()}
-        >
-          Use a different email
-        </Button>
+        <div className="grid grid-cols-1">
+          <Button type="button" variant="outline" size="lg" onClick={() => reset.reset()}>
+            Use a different email
+          </Button>
+        </div>
       </AuthFrame>
     );
   return (
@@ -42,9 +38,11 @@ export function ForgotPasswordForm({ redirect }: { redirect: string }) {
           error={reset.error}
           errorDescription="We couldn’t send a reset link. Please try again."
         />
-        <PendingButton className="w-full" size="lg" pending={reset.isPending}>
-          Send reset link
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton size="lg" pending={reset.isPending}>
+            Send reset link
+          </PendingButton>
+        </div>
       </NativeForm>
     </AuthFrame>
   );

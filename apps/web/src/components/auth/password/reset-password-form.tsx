@@ -33,18 +33,22 @@ export function ResetPasswordForm({
         description="It may have expired or already been used."
         footer={backToSignIn}
       >
-        <Button asChild size="lg" className="w-full">
-          <Link {...requestResetLink}>Request a new link</Link>
-        </Button>
+        <div className="grid grid-cols-1">
+          <Button asChild size="lg">
+            <Link {...requestResetLink}>Request a new link</Link>
+          </Button>
+        </div>
       </AuthFrame>
     );
 
   if (reset.isSuccess)
     return (
       <AuthFrame title="Password changed">
-        <Button asChild size="lg" className="w-full">
-          <Link {...loginLink}>Sign in</Link>
-        </Button>
+        <div className="grid grid-cols-1">
+          <Button asChild size="lg">
+            <Link {...loginLink}>Sign in</Link>
+          </Button>
+        </div>
       </AuthFrame>
     );
 
@@ -89,9 +93,11 @@ export function ResetPasswordForm({
           error={reset.error}
           errorDescription="We couldn’t reset your password. Try again, or request a new reset link."
         />
-        <PendingButton className="w-full" size="lg" pending={reset.isPending}>
-          Save new password
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton size="lg" pending={reset.isPending}>
+            Save new password
+          </PendingButton>
+        </div>
       </NativeForm>
     </AuthFrame>
   );

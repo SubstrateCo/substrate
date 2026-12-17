@@ -373,35 +373,36 @@ function TaskScheduleFields({
           const actor = actors.find((candidate) => candidate.entityId === value);
           const invalid = field.state.meta.errors.length > 0;
           return (
-            <Field className="min-w-0" data-invalid={invalid}>
-              <FieldLabel htmlFor={`${id}-assignee`}>Assignee</FieldLabel>
-              <ActorSelect
-                value={value}
-                actors={assignees}
-                onChange={(next) => {
-                  field.handleChange(next ?? "unassigned");
-                  void field.validate("blur");
-                }}
-                trigger={
-                  <Button
-                    id={`${id}-assignee`}
-                    type="button"
-                    role="combobox"
-                    variant="field"
-                    className="min-w-0"
-                    onBlur={field.handleBlur}
-                    aria-invalid={invalid}
-                    aria-describedby={invalid ? `${id}-assignee-error` : undefined}
-                  />
-                }
-              >
-                <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
-                <span className="min-w-0 flex-1 truncate text-left">
-                  {value ? (actor?.name ?? "Former member. Choose someone else.") : "Unassigned"}
-                </span>
-              </ActorSelect>
-              <FieldError id={`${id}-assignee-error`} errors={field.state.meta.errors} />
-            </Field>
+            <div className="min-w-0">
+              <Field data-invalid={invalid}>
+                <FieldLabel htmlFor={`${id}-assignee`}>Assignee</FieldLabel>
+                <ActorSelect
+                  value={value}
+                  actors={assignees}
+                  onChange={(next) => {
+                    field.handleChange(next ?? "unassigned");
+                    void field.validate("blur");
+                  }}
+                  trigger={
+                    <Button
+                      id={`${id}-assignee`}
+                      type="button"
+                      role="combobox"
+                      variant="field"
+                      onBlur={field.handleBlur}
+                      aria-invalid={invalid}
+                      aria-describedby={invalid ? `${id}-assignee-error` : undefined}
+                    />
+                  }
+                >
+                  <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
+                  <span className="min-w-0 flex-1 truncate text-left">
+                    {value ? (actor?.name ?? "Former member. Choose someone else.") : "Unassigned"}
+                  </span>
+                </ActorSelect>
+                <FieldError id={`${id}-assignee-error`} errors={field.state.meta.errors} />
+              </Field>
+            </div>
           );
         }}
       </form.Field>

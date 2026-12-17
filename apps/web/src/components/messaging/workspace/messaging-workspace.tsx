@@ -13,7 +13,7 @@ import { PaneState } from "../../feedback/states/pane-state";
 import { ConversationPane } from "../conversations/conversation-pane";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
@@ -79,7 +79,7 @@ export function MessagingWorkspace({
   const lastConversationId = usePreference(
     preferences.lastConversation({ userId, organizationId }),
   );
-  const isMobile = useMediaQuery("(max-width: 767px)");
+  const isMobile = !useMinWidth("md");
   const [messageMenuOpen, setMessageMenuOpen] = useState(false);
   const {
     people,
@@ -88,14 +88,12 @@ export function MessagingWorkspace({
   } = useDirectMessageTargets(organizationId, userId, messageMenuOpen);
   const navigate = useNavigate({ from: "/messages" });
   const dismiss = usePanelReturn();
-  const [sidebarOpen, setSidebarOpen] = useState(
-    () => !conversationId && window.matchMedia("(max-width: 767px)").matches,
-  );
+  const [sidebarOpen, setSidebarOpen] = useState(() => !conversationId && isMobile);
   // Keep the list visible until navigation commits, so the phone slide captures it.
   const [shownConversationId, setShownConversationId] = useState(conversationId);
   if (shownConversationId !== conversationId) {
     setShownConversationId(conversationId);
-    if (window.matchMedia("(max-width: 767px)").matches) setSidebarOpen(!conversationId);
+    if (isMobile) setSidebarOpen(!conversationId);
   }
   const open = (id: string) => {
     void navigate({
@@ -327,7 +325,7 @@ function WorkspaceSelection({
 
 function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKind) => void }) {
   const { openSearch } = useWorkspaceSearch();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   return (
     <ContentNotice
       icon={MessageCircle}

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
+import { OrganizationDangerZone } from "./organization-danger-zone";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SettingsPanel } from "@/components/layout/settings-page";
 import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
@@ -12,7 +13,13 @@ import { usePictureMutations } from "@/queries/files/mutations";
 import { useOrganizationMutations } from "@/queries/organizations/mutations";
 import { organizationQueryOptions } from "@/queries/organizations/options";
 
-export function OrganizationGeneral({ organizationId }: { organizationId: string }) {
+export function OrganizationGeneral({
+  organizationId,
+  isOwner,
+}: {
+  organizationId: string;
+  isOwner: boolean;
+}) {
   const organization = useQuery(organizationQueryOptions(organizationId));
   const { rename } = useOrganizationMutations(organizationId);
   const resource = resourceState(organization);
@@ -44,7 +51,9 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
             <SettingsDetail title="Name" description="Usually your company or team name.">
               {organization.isPending ? (
                 <div role="status" aria-label="Loading organization name" className="max-w-xl">
-                  <Skeleton className="h-8 w-full" />
+                  <div className="h-8 w-full">
+                    <Skeleton />
+                  </div>
                 </div>
               ) : (
                 <ErrorState
@@ -68,6 +77,7 @@ export function OrganizationGeneral({ organizationId }: { organizationId: string
           />
         </div>
       </SettingsCard>
+      {isOwner && <OrganizationDangerZone organizationId={organizationId} />}
     </SettingsPanel>
   );
 }

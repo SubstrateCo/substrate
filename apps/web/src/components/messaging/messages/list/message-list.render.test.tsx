@@ -1,6 +1,6 @@
 import type { Message } from "@/api/messaging/requests";
-import type { MessageContextState } from "@/components/context/references/use-message-references";
-import { appProviders, isCompiled, renderCounter } from "@/components/test-support";
+import type { MessageContextState } from "@/components/references/use-message-references";
+import { appProviders, renderCounter } from "@/components/test-support";
 import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { expect, mock, spyOn, test } from "bun:test";
 
@@ -16,11 +16,13 @@ await mock.module("../item/message-item", () => ({
     message,
     arriving = false,
     activeThread = false,
+    highlighted = false,
     context,
   }: {
     message: Message;
     arriving?: boolean;
     activeThread?: boolean;
+    highlighted?: boolean;
     context: MessageContextState;
   }) => {
     rows.hit(message.id);
@@ -30,6 +32,7 @@ await mock.module("../item/message-item", () => ({
       <article
         data-arriving={arriving}
         data-active-thread={activeThread}
+        data-highlighted={highlighted}
         data-first={reactions[0]?.emoji}
       >
         {message.body}
@@ -39,13 +42,6 @@ await mock.module("../item/message-item", () => ({
 }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "viewer" }),
-}));
-const router = { ...(await import("@tanstack/react-router")) };
-let linkedMessageId: string | undefined;
-await mock.module("@tanstack/react-router", () => ({
-  ...router,
-  useSearch: ({ select }: { select?: (search: { messageId?: string }) => string | undefined }) =>
-    select?.({ messageId: linkedMessageId }),
 }));
 const links = { ...(await import("@/queries/context/links")) };
 let contextGate: Promise<void> | undefined;
@@ -100,6 +96,8 @@ function List({
   positionReady = true,
   olderPage = false,
   activeThreadId,
+  linkedMessageId,
+  highlightedMessageId,
   firstUnreadMessageId,
 }: {
   messages: Message[];
@@ -107,6 +105,8 @@ function List({
   positionReady?: boolean;
   olderPage?: boolean;
   activeThreadId?: string;
+  linkedMessageId?: string;
+  highlightedMessageId?: string;
   firstUnreadMessageId?: string;
 }) {
   return (
@@ -117,15 +117,13 @@ function List({
         positionReady={positionReady}
         olderPage={olderPage}
         activeThreadId={activeThreadId}
+        linkedMessageId={linkedMessageId}
+        highlightedMessageId={highlightedMessageId}
         firstUnreadMessageId={firstUnreadMessageId}
       />
     </Providers>
   );
 }
-
-test("the message list is the compiled production component", () => {
-  expect(isCompiled(MessageList)).toBe(true);
-});
 
 test("finishing an older history page restores the anchor before measuring the ready view", () => {
   const view = render(<List messages={history.slice(20, 50)} />);
@@ -226,6 +224,30 @@ test("the active thread follows selection, clears on close, and keeps settled ro
   expect(view.getByText(first.body).getAttribute("data-active-thread")).toBe("false");
   expect(view.queryByText(second.body)).toBeNull();
   view.unmount();
+});
+
+test("linked target pinning is separate from highlighting and follows explicit selection", () => {
+  const first = message(1);
+  const second = message(2);
+  const messages = [first, second];
+  const view = render(<List messages={messages} linkedMessageId={first.id} />);
+  try {
+    expect(view.getByText(first.body).getAttribute("data-highlighted")).toBe("false");
+    view.rerender(
+      <List messages={messages} linkedMessageId={first.id} highlightedMessageId={first.id} />,
+    );
+    expect(view.getByText(first.body).getAttribute("data-highlighted")).toBe("true");
+    expect(view.getByText(second.body).getAttribute("data-highlighted")).toBe("false");
+    view.rerender(
+      <List messages={messages} linkedMessageId={second.id} highlightedMessageId={second.id} />,
+    );
+    expect(view.getByText(first.body).getAttribute("data-highlighted")).toBe("false");
+    expect(view.getByText(second.body).getAttribute("data-highlighted")).toBe("true");
+    view.rerender(<List messages={messages} />);
+    expect(view.getByText(second.body).getAttribute("data-highlighted")).toBe("false");
+  } finally {
+    view.unmount();
+  }
 });
 
 test("only appended live IDs arrive, equally for humans and agents even with old timestamps", () => {
@@ -376,10 +398,10 @@ for (const reason of ["live replies", "link", "active thread", "unread divider"]
       hasLiveReplies: reason === "live replies",
     };
     const last = { ...message(3), ...deleted };
-    linkedMessageId = reason === "link" ? target.id : undefined;
     const view = render(
       <List
         messages={[first, target, last]}
+        linkedMessageId={reason === "link" ? target.id : undefined}
         activeThreadId={reason === "active thread" ? target.id : undefined}
         firstUnreadMessageId={reason === "unread divider" ? target.id : undefined}
       />,
@@ -389,7 +411,6 @@ for (const reason of ["live replies", "link", "active thread", "unread divider"]
       if (reason === "unread divider")
         expect(view.getByRole("separator", { name: "New messages" })).toBeTruthy();
     } finally {
-      linkedMessageId = undefined;
       view.unmount();
     }
   });
@@ -399,14 +420,12 @@ test("a linked settled message stays reachable while adjacent settled messages r
   const first = { ...message(1), settledAt };
   const target = { ...message(2), settledAt };
   const last = { ...message(3), settledAt };
-  linkedMessageId = target.id;
-  const view = render(<List messages={[first, target, last]} />);
+  const view = render(<List messages={[first, target, last]} linkedMessageId={target.id} />);
   try {
     expect(view.getByText(target.body)).toBeTruthy();
     expect(view.queryByText(first.body)).toBeNull();
     expect(view.queryByText(last.body)).toBeNull();
   } finally {
-    linkedMessageId = undefined;
     view.unmount();
   }
 });

@@ -48,15 +48,11 @@ export function VerifyEmailScreen({
         }
         footer={footer}
       >
-        <Button
-          type="button"
-          variant="outline"
-          size="lg"
-          className="w-full"
-          onClick={() => resend.reset()}
-        >
-          Use a different email
-        </Button>
+        <div className="grid grid-cols-1">
+          <Button type="button" variant="outline" size="lg" onClick={() => resend.reset()}>
+            Use a different email
+          </Button>
+        </div>
       </AuthFrame>
     );
   const copy = error ? invalidLinkCopy : verifyCopy;
@@ -71,9 +67,11 @@ export function VerifyEmailScreen({
           error={resend.error}
           errorDescription="We couldn’t send a verification email. Please try again."
         />
-        <PendingButton className="w-full" size="lg" pending={resend.isPending}>
-          {copy.action}
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton size="lg" pending={resend.isPending}>
+            {copy.action}
+          </PendingButton>
+        </div>
       </NativeForm>
     </AuthFrame>
   );

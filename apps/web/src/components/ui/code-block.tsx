@@ -19,46 +19,49 @@ const codeBlockVariants = cva(
 );
 
 function CodeBlock({
-  className,
   variant = "default",
   size = "default",
+  wrap = false,
+  viewport = "unlimited",
   ...props
-}: React.ComponentProps<"div"> &
-  VariantProps<typeof codeBlockVariants> & { size?: "default" | "sm" }) {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> &
+  VariantProps<typeof codeBlockVariants> & {
+    size?: "default" | "sm";
+    wrap?: boolean;
+    viewport?: "unlimited" | "compact" | "expanded" | "log";
+  }) {
   return (
     <div
       data-slot="code-block"
       data-variant={variant}
       data-size={size}
-      className={cn(codeBlockVariants({ variant }), className)}
       {...props}
+      data-wrap={wrap || undefined}
+      data-viewport={viewport}
+      className={codeBlockVariants({ variant })}
+      style={undefined}
     />
   );
 }
 
 function CodeBlockContent({
-  className,
   children,
-  wrap = false,
   ...props
-}: React.ComponentProps<"pre"> & {
-  wrap?: boolean;
-}) {
+}: Omit<React.ComponentProps<"pre">, "className" | "style">) {
   return (
     <pre
       data-slot="code-block-content"
-      data-wrap={wrap || undefined}
       dir="ltr"
       tabIndex={0}
-      className={cn(
-        "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
-        className,
-      )}
       {...props}
+      className={cn(
+        "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-data-wrap/code-block:wrap-break-word group-data-wrap/code-block:whitespace-pre-wrap group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[viewport=compact]/code-block:max-h-40 group-data-[viewport=expanded]/code-block:max-h-64 group-data-[viewport=log]/code-block:max-h-72 group-data-[viewport=log]/code-block:min-h-32",
+      )}
+      style={undefined}
     >
       <code
         data-slot="code-block-code"
-        className="grid min-h-lh min-w-max content-start in-data-wrap:min-w-0"
+        className="grid min-h-lh min-w-max content-start group-data-wrap/code-block:min-w-0"
       >
         {children}
       </code>

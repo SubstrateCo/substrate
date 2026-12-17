@@ -97,7 +97,9 @@ function ReactionPreview({
       <div className="min-w-0">
         {people.isPending && (
           <div className="py-0.5" aria-label="Loading reactions" aria-busy="true">
-            <Skeleton className="h-4 w-24" />
+            <div className="h-4 w-24">
+              <Skeleton />
+            </div>
           </div>
         )}
         {!people.isPending && people.isError && (
@@ -119,10 +121,12 @@ function ReactionPreview({
           </p>
         )}
         {(count > 3 || message.reactions.length > 1) && (
-          <Button variant="link" size="xs" className="-ml-2" onClick={onViewAll}>
-            View all reactions
-            <ArrowRight aria-hidden="true" />
-          </Button>
+          <div className="-ml-2 flex">
+            <Button variant="link" size="xs" onClick={onViewAll}>
+              View all reactions
+              <ArrowRight aria-hidden="true" />
+            </Button>
+          </div>
         )}
       </div>
     </div>
@@ -147,23 +151,22 @@ export function ReactionPeopleDialog({
       <DialogContent {...modal.content}>
         <DialogHeader>
           <DialogTitle>Reactions</DialogTitle>
-          <Tabs value={emoji} onValueChange={setEmoji} className="mt-2">
-            <TabsList
-              aria-label="Filter reactions"
-              className="max-w-full justify-start overflow-x-auto"
-            >
-              <TabsTrigger value="">All</TabsTrigger>
-              {message.reactions.map((reaction) => (
-                <TabsTrigger
-                  key={reaction.emoji}
-                  value={reaction.emoji}
-                  aria-label={`${reaction.emoji}, ${reaction.count}`}
-                >
-                  {reaction.emoji} <span className="text-muted-foreground">{reaction.count}</span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <div className="mt-2">
+            <Tabs value={emoji} onValueChange={setEmoji} listLayout="scroll">
+              <TabsList aria-label="Filter reactions">
+                <TabsTrigger value="">All</TabsTrigger>
+                {message.reactions.map((reaction) => (
+                  <TabsTrigger
+                    key={reaction.emoji}
+                    value={reaction.emoji}
+                    aria-label={`${reaction.emoji}, ${reaction.count}`}
+                  >
+                    {reaction.emoji} <span className="text-muted-foreground">{reaction.count}</span>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
         </DialogHeader>
         <DialogBody>
           <ReactionList key={emoji} message={message} emoji={emoji || undefined} />
@@ -199,15 +202,16 @@ function ReactionList({ message, emoji }: { message: Message; emoji?: string }) 
         </p>
       )}
       {hasNextPage && (
-        <PendingButton
-          size="sm"
-          variant="ghost"
-          className="mt-2 w-full"
-          pending={isFetchingNextPage}
-          onClick={() => void fetchNextPage({ cancelRefetch: false })}
-        >
-          Load more
-        </PendingButton>
+        <div className="mt-2 grid min-w-0 grid-cols-1">
+          <PendingButton
+            size="sm"
+            variant="ghost"
+            pending={isFetchingNextPage}
+            onClick={() => void fetchNextPage({ cancelRefetch: false })}
+          >
+            Load more
+          </PendingButton>
+        </div>
       )}
     </div>
   );
@@ -221,7 +225,7 @@ function ReactionPerson({ person, showEmojis = false }: { person: Reactor; showE
         <ItemMedia>
           <ActorAvatar actor={actor} />
         </ItemMedia>
-        <ItemContent className="min-w-0">
+        <ItemContent>
           <PersonCardTarget actorId={person.actorId} name={person.name}>
             <span className="block truncate rounded-sm text-sm underline-offset-2 hover:underline">
               {person.self ? "You" : person.name}
@@ -229,11 +233,13 @@ function ReactionPerson({ person, showEmojis = false }: { person: Reactor; showE
           </PersonCardTarget>
         </ItemContent>
         {showEmojis && (
-          <ItemActions className="max-w-1/2">
-            <span className="text-right wrap-anywhere" aria-label="Reactions">
-              {person.emojis.join(" ")}
-            </span>
-          </ItemActions>
+          <div className="max-w-1/2">
+            <ItemActions>
+              <span className="text-right wrap-anywhere" aria-label="Reactions">
+                {person.emojis.join(" ")}
+              </span>
+            </ItemActions>
+          </div>
         )}
       </li>
     </Item>

@@ -819,6 +819,29 @@ test("private source activity is filtered independently from ordinary task activ
   expect((await activity("bob", task.entityId)).map((event) => event.action)).toEqual(["created"]);
 });
 
+test("mark all read clears settled-thread mentions and message badges without reading later replies", async () => {
+  await f.verifyEmails();
+  const alice = f.messaging("alice");
+  const bob = f.messaging("bob");
+  const dm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const root = await alice.sendMessage(dm.id, "Done");
+  const reply = await alice.sendMessage(dm.id, `@[person:${f.bob}] Check this`, root.id);
+  await alice.settleMessage(root.id);
+  expect(await feed("bob").hasUnread()).toBe(true);
+  await feed("bob").markAllRead();
+  expect(await feed("bob").hasUnread()).toBe(false);
+  expect(await bob.unreadCounts()).toEqual([]);
+  expect(await bob.unreadMessageIds()).toEqual([]);
+  const [notice] = await f.db
+    .select()
+    .from(notifications)
+    .where(eq(notifications.messageId, reply.id));
+  expect(notice!.readAt).toBeInstanceOf(Date);
+  await alice.reopenMessage(root.id);
+  const later = await alice.sendMessage(dm.id, "New reply", root.id);
+  expect(await bob.unreadMessageIds()).toEqual([later.id]);
+});
+
 test("mark all read covers more than one page, preserves read timestamps, and isolates recipients and workspaces", async () => {
   const { alice, project } = await setup();
   const task = await alice.tasks.create({

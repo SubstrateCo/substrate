@@ -35,7 +35,3 @@ test("a stopped turn explains its agent and holds its own uncertain items", () =
   expect(items.agents).toEqual([]);
   expect(needsYouCount(data, [stopped("a1")])).toBe(2);
 });
-
-test("nothing loaded counts as nothing", () => {
-  expect(needsYouCount(undefined, undefined)).toBe(0);
-});

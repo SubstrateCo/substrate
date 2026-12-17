@@ -94,7 +94,7 @@ export function QuestionsRequest({
     const optionId = `${id}-${step}-${index}`;
     return (
       <FieldLabel key={option.label} htmlFor={optionId}>
-        <Field orientation="horizontal" className="[@media(pointer:coarse)]:min-h-11">
+        <Field orientation="horizontal" touchTarget="medium">
           {question.multiSelect ? (
             <Checkbox
               id={optionId}
@@ -105,10 +105,10 @@ export function QuestionsRequest({
           ) : (
             <RadioGroupItem id={optionId} value={option.label} />
           )}
-          <FieldContent className="min-w-0 wrap-anywhere">
-            <span>{option.label}</span>
+          <FieldContent>
+            <span className="wrap-anywhere">{option.label}</span>
             {option.description && (
-              <span className="text-xs font-normal text-muted-foreground">
+              <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
                 {option.description}
               </span>
             )}
@@ -170,15 +170,16 @@ export function QuestionsRequest({
           {options}
         </div>
       ) : (
-        <RadioGroup
-          className="min-w-0 grid-cols-1"
-          aria-labelledby={`${id}-question`}
-          value={draft?.selected[0] ?? ""}
-          disabled={pending}
-          onValueChange={choose}
-        >
-          {options}
-        </RadioGroup>
+        <div className="min-w-0">
+          <RadioGroup
+            aria-labelledby={`${id}-question`}
+            value={draft?.selected[0] ?? ""}
+            disabled={pending}
+            onValueChange={choose}
+          >
+            <div className="grid min-w-0 grid-cols-1 gap-2">{options}</div>
+          </RadioGroup>
+        </div>
       )}
       {question.allowCustom && (
         <Input

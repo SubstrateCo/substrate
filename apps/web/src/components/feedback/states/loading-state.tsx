@@ -36,15 +36,29 @@ export function LoadingState({
             )}
           >
             {variant !== "table" && (
-              <Skeleton className={cn("shrink-0", variant === "compact" ? "size-7" : "size-9")} />
+              <div className={cn("shrink-0", variant === "compact" ? "size-7" : "size-9")}>
+                <Skeleton />
+              </div>
             )}
             <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className={cn("h-3", index % 2 === 0 ? "w-2/5" : "w-1/3")} />
-              {variant !== "compact" && <Skeleton className="h-3 w-3/4" />}
-              {variant === "messages" && <Skeleton className="h-3 w-1/2" />}
+              <div className={cn("h-3", index % 2 === 0 ? "w-2/5" : "w-1/3")}>
+                <Skeleton />
+              </div>
+              {variant !== "compact" && (
+                <div className="h-3 w-3/4">
+                  <Skeleton />
+                </div>
+              )}
+              {variant === "messages" && (
+                <div className="h-3 w-1/2">
+                  <Skeleton />
+                </div>
+              )}
             </div>
             {(variant === "list" || variant === "table") && (
-              <Skeleton className="h-7 w-16 shrink-0" />
+              <div className="h-7 w-16 shrink-0">
+                <Skeleton />
+              </div>
             )}
           </div>
         ))}

@@ -51,17 +51,15 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
     if (element && following.current) element.scrollTop = element.scrollHeight;
   }, [output]);
   return (
-    <CodeBlock size="sm">
+    <CodeBlock size="sm" wrap viewport="log">
       <CodeBlockContent
         ref={log}
         role="log"
         aria-label={label}
-        wrap
         onScroll={(event) => {
           const element = event.currentTarget;
           following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 16;
         }}
-        className="max-h-72 min-h-32"
       >
         {output ? (
           positionedSegments(output).map((segment) =>

@@ -188,38 +188,42 @@ export function OrganizationApps({
                             <Icon className="size-5" aria-hidden />
                           </div>
                         </ItemMedia>
-                        <ItemContent className="min-w-0 basis-48">
-                          <ItemTitle>
-                            {optional && canManage ? (
-                              <Label htmlFor={controlId}>{label}</Label>
-                            ) : (
-                              label
-                            )}
-                            {isExperimentalApp(id) && <Tag>Experimental</Tag>}
-                          </ItemTitle>
-                          <p className="text-sm text-muted-foreground">{description}</p>
-                        </ItemContent>
-                        <ItemActions className="ml-auto">
-                          {skill && <AppAgentSupportFooter app={label} skill={skill} />}
-                          <div className="flex w-20 justify-end">
-                            {!optional && <Tag>Required</Tag>}
-                            {optional && !canManage && (
-                              <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
-                            )}
-                            {optional && canManage && (
-                              <Switch
-                                id={controlId}
-                                checked={enabled}
-                                disabled={pending}
-                                onCheckedChange={(checked) => {
-                                  organizationMutation.reset();
-                                  if (checked) change(id, true);
-                                  else setDisabling({ id, label });
-                                }}
-                              />
-                            )}
-                          </div>
-                        </ItemActions>
+                        <div className="min-w-0 flex-1 basis-48">
+                          <ItemContent>
+                            <ItemTitle>
+                              {optional && canManage ? (
+                                <Label htmlFor={controlId}>{label}</Label>
+                              ) : (
+                                label
+                              )}
+                              {isExperimentalApp(id) && <Tag>Experimental</Tag>}
+                            </ItemTitle>
+                            <p className="text-sm text-muted-foreground">{description}</p>
+                          </ItemContent>
+                        </div>
+                        <div className="ml-auto">
+                          <ItemActions>
+                            {skill && <AppAgentSupportFooter app={label} skill={skill} />}
+                            <div className="flex w-20 justify-end">
+                              {!optional && <Tag>Required</Tag>}
+                              {optional && !canManage && (
+                                <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
+                              )}
+                              {optional && canManage && (
+                                <Switch
+                                  id={controlId}
+                                  checked={enabled}
+                                  disabled={pending}
+                                  onCheckedChange={(checked) => {
+                                    organizationMutation.reset();
+                                    if (checked) change(id, true);
+                                    else setDisabling({ id, label });
+                                  }}
+                                />
+                              )}
+                            </div>
+                          </ItemActions>
+                        </div>
                       </Item>
                     </section>
                   );
@@ -249,18 +253,20 @@ export function OrganizationApps({
 
 function AppAgentSupportFooter({ app, skill }: { app: string; skill: string }) {
   return (
-    <ItemFooter className="basis-auto justify-end">
-      <ul aria-label={`${app} agent support`} className="flex items-center gap-1">
-        <SupportIcon
-          icon={Blocks}
-          label={`MCP enabled. Agents can read and change ${app} through MCP tools.`}
-        />
-        <SupportIcon
-          icon={Sparkles}
-          label={`Skill included. Agents get the ${skill} skill, a guide to working in ${app}.`}
-        />
-      </ul>
-    </ItemFooter>
+    <div className="flex basis-auto justify-end">
+      <ItemFooter>
+        <ul aria-label={`${app} agent support`} className="flex items-center gap-1">
+          <SupportIcon
+            icon={Blocks}
+            label={`MCP enabled. Agents can read and change ${app} through MCP tools.`}
+          />
+          <SupportIcon
+            icon={Sparkles}
+            label={`Skill included. Agents get the ${skill} skill, a guide to working in ${app}.`}
+          />
+        </ul>
+      </ItemFooter>
+    </div>
   );
 }
 

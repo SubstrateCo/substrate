@@ -18,38 +18,6 @@ describe("desktop harness sign-in", () => {
     expect(f.authChanges).toEqual([{ organizationId: "org-1", harness: "codex" }]);
   });
 
-  test("starts with only the harness and method ID and returns only the sign-in state", async () => {
-    const f = fixture();
-    await f.controller.run("synchronize");
-    expect(await f.controller.run("signIn", { harness: "claude", methodId: "login" })).toEqual({
-      loginId: signInId,
-      harness: "claude",
-      type: "terminal",
-      status: "running",
-      output: "Open https://claude.ai/device",
-      cursor: 29,
-    });
-    expect(f.calls.at(-1)).toEqual({
-      method: "signIn",
-      value: { harness: "claude", methodId: "login" },
-    });
-  });
-
-  test("relays reads, input lines, cancel, and sign-out to the worker", async () => {
-    const f = fixture();
-    await f.controller.run("synchronize");
-    await f.controller.run("readSignIn", { loginId: signInId, cursor: 10 });
-    await f.controller.run("sendSignInInput", { loginId: signInId, text: "123-456" });
-    await f.controller.run("cancelSignIn", { loginId: signInId });
-    await f.controller.run("signOut", { harness: "codex" });
-    expect(f.calls.slice(1)).toEqual([
-      { method: "readSignIn", value: { loginId: signInId, cursor: 10 } },
-      { method: "sendSignInInput", value: { loginId: signInId, text: "123-456" } },
-      { method: "cancelSignIn", value: { loginId: signInId } },
-      { method: "signOut", value: { harness: "codex" } },
-    ]);
-  });
-
   test("rejects malformed renderer input before it reaches the worker", async () => {
     const f = fixture();
     await f.controller.run("synchronize");

@@ -224,10 +224,8 @@ function ApprovalRequest({
   return (
     <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
-        <CodeBlock size="sm">
-          <CodeBlockContent wrap className="max-h-48">
-            {payload.detail}
-          </CodeBlockContent>
+        <CodeBlock size="sm" wrap viewport="expanded">
+          <CodeBlockContent>{payload.detail}</CodeBlockContent>
         </CodeBlock>
       )}
       <DecisionActions>
@@ -237,7 +235,6 @@ function ApprovalRequest({
               key={option.id}
               type="button"
               size="sm-wrap"
-              className="max-w-full"
               touchTarget="coarse"
               variant={option.style === "approve" ? "default" : "outline"}
               disabled={pending}

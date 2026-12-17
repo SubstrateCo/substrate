@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { defaultSectionState, panelNouns, panelSections } from "@/lib/records/panel-sections";
 import { Ellipsis, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 
@@ -41,7 +41,7 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const trigger = panel.menuTrigger;
   const focusAfterRender = useFocusAfterRender();
-  const mobile = useMediaQuery("(max-width: 639px)");
+  const mobile = !useMinWidth("sm");
   const sheet = usePageSheet();
   const label = mobile ? "Task actions" : "Add to task";
   return (
@@ -77,7 +77,6 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
           variant="menu"
           align="end"
           aria-label={label}
-          className="group/add-menu max-h-(--radix-popover-content-available-height) overflow-y-auto data-[state=closed]:hidden"
           onOpenAutoFocus={(event) => event.preventDefault()}
           onEscapeKeyDown={(event) => {
             if (!open) {
@@ -94,26 +93,28 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
             setOpen(false);
           }}
         >
-          <div
-            ref={panel.setAddBar}
-            role="group"
-            aria-label="Add to task"
-            className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
-          />
-          <p className="p-2 text-xs text-muted-foreground group-has-[a]/add-menu:hidden group-has-[button]/add-menu:hidden">
-            Add items from their section, or show more sections in Customize panel.
-          </p>
-          {mobile && (
-            <>
-              <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
-                {children}
-              </div>
-              <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
-                <div ref={panel.setToolBar} className="contents" />
-                <CustomizePanel labelled />
-              </div>
-            </>
-          )}
+          <div className="group/add-menu flex flex-col gap-1">
+            <div
+              ref={panel.setAddBar}
+              role="group"
+              aria-label="Add to task"
+              className="grid gap-1 empty:hidden [&>*]:w-full [&>*]:justify-start"
+            />
+            <p className="p-2 text-xs text-muted-foreground group-has-[a]/add-menu:hidden group-has-[button]/add-menu:hidden">
+              Add items from their section, or show more sections in Customize panel.
+            </p>
+            {mobile && (
+              <>
+                <div className="grid gap-1 border-t pt-1 [&_button]:w-full [&_button]:justify-start">
+                  {children}
+                </div>
+                <div data-slot="panel-options" className="grid gap-1 border-t pt-1">
+                  <div ref={panel.setToolBar} className="contents" />
+                  <CustomizePanel labelled />
+                </div>
+              </>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
       {!mobile && (
@@ -134,20 +135,24 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
   const { type } = panel;
   return (
     <Popover>
-      <ActionTooltip label="Customize panel">
-        <PopoverTrigger asChild>
-          <Button
-            variant="ghost"
-            size={labelled ? "sm" : "icon-sm"}
-            aria-label="Customize panel"
-            className={labelled ? "w-full justify-start" : "ml-auto"}
-          >
-            <SlidersHorizontal aria-hidden="true" />
-            {labelled && "Customize panel"}
-          </Button>
-        </PopoverTrigger>
-      </ActionTooltip>
-      <PopoverContent align="end" className="w-64">
+      <div className={labelled ? "grid min-w-0 grid-cols-1" : "ml-auto flex shrink-0"}>
+        <ActionTooltip label="Customize panel">
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size={labelled ? "sm" : "icon-sm"} aria-label="Customize panel">
+              {labelled ? (
+                // oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap.
+                <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                  <SlidersHorizontal aria-hidden="true" />
+                  Customize panel
+                </span>
+              ) : (
+                <SlidersHorizontal aria-hidden="true" />
+              )}
+            </Button>
+          </PopoverTrigger>
+        </ActionTooltip>
+      </div>
+      <PopoverContent align="end">
         <div className="grid gap-4">
           <FieldSet>
             <FieldLegend>Show on every {panelNouns[type]}</FieldLegend>
@@ -169,10 +174,12 @@ function CustomizePanel({ labelled = false }: { labelled?: boolean }) {
               ))}
             </div>
           </FieldSet>
-          <Button variant="outline" size="sm" className="justify-self-start" onClick={panel.reset}>
-            <RotateCcw aria-hidden="true" />
-            Reset to default
-          </Button>
+          <div className="flex justify-self-start">
+            <Button variant="outline" size="sm" onClick={panel.reset}>
+              <RotateCcw aria-hidden="true" />
+              Reset to default
+            </Button>
+          </div>
         </div>
       </PopoverContent>
     </Popover>

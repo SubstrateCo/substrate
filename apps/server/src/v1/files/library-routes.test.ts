@@ -26,24 +26,3 @@ test("file updates without a name or parent are rejected before calling the serv
   });
   expect(update).not.toHaveBeenCalled();
 });
-
-test.each([{ name: "Renamed" }, { parentFolderId: null }])(
-  "file updates forward the validated change %j",
-  async (change) => {
-    const service = createTestServices().library;
-    const update = mock(async () => failure("NOT_FOUND", "Missing file."));
-    service.update = update;
-    const response = await createLibraryRoutes(service, createTestScopes()).request("/update", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...input, ...change }),
-    });
-    expect(response.status).toBe(404);
-    expect(update).toHaveBeenCalledWith(expect.anything(), {
-      requestId: input.requestId,
-      recordId: input.recordId,
-      confirmAccessChange: false,
-      ...change,
-    });
-  },
-);

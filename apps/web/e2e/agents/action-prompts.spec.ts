@@ -86,13 +86,29 @@ test("a default changed on another device does not send the next draft to the pr
   await visit(user, undefined, "/tasks");
   const create = user.page.getByRole("button", { name: "New project", exact: true }).first();
   await create.click();
-  await expect(user.page.getByRole("textbox", { name: `Message ${first.name}` })).toContainText(
-    "Create a project",
-  );
+  const firstEditor = user.page.getByRole("textbox", {
+    name: `Message ${first.name}`,
+    exact: true,
+  });
+  await expect(firstEditor).toContainText("Create a project");
+  const firstDm = new URL(user.page.url()).searchParams.get("conversationId");
+  expect(firstDm).toBeTruthy();
+  await firstEditor.fill("Keep this draft with First helper");
   await user.page.getByRole("link", { name: "Tasks", exact: true }).click();
   const next = await createDefaultAgent(account, "Next helper");
+  const sends: string[] = [];
+  user.page.on("request", (request) => {
+    if (request.url().endsWith("/messaging/messages") && request.method() === "POST")
+      sends.push(request.postData() ?? "");
+  });
   await create.click();
   await expect(user.page.getByRole("textbox", { name: `Message ${next.name}` })).toContainText(
     "Create a project",
   );
+  expect(new URL(user.page.url()).searchParams.get("conversationId")).not.toBe(firstDm);
+  await expect(user.page.getByRole("article")).toHaveCount(0);
+  await user.page.getByRole("link", { name: first.name, exact: true }).click();
+  await expect(firstEditor).toHaveText("Keep this draft with First helper");
+  expect(new URL(user.page.url()).searchParams.get("conversationId")).toBe(firstDm);
+  expect(sends).toEqual([]);
 });

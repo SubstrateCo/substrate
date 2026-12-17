@@ -15,7 +15,7 @@ async function create(actor: Actor, endpoint: string, input: CreateInput) {
     headers: { origin: appOrigin },
     data: { organizationId: actor.organizationId, ...input },
   });
-  expect(response.ok()).toBe(true);
+  expect(response.status(), `${endpoint}: ${await response.text()}`).toBe(200);
   const result: ServiceResult<{ id: string }> = await response.json();
   if (!result.success) throw new Error(result.error.message);
   return result.data;
@@ -63,7 +63,7 @@ test("link discovery checks conversation and workspace access before returning m
 });
 
 test("link discovery reads past messages without links instead of returning an empty page", async ({
-  actors: { owner },
+  account: owner,
 }) => {
   const channel = await create(owner, "conversations", { kind: "channel", name: "Quiet links" });
   const message = await create(owner, "messages", {

@@ -51,14 +51,14 @@ export function AuthFrame({
             </span>
           </div>
           <Card>
-            <CardHeader className="px-4 sm:px-6">
+            <CardHeader>
               <Heading level={1} variant="page">
                 {title}
               </Heading>
               {description && <CardDescription>{description}</CardDescription>}
             </CardHeader>
             {children && (
-              <CardContent className="px-4 sm:px-6">
+              <CardContent>
                 <div className="min-w-0 space-y-5">{children}</div>
               </CardContent>
             )}

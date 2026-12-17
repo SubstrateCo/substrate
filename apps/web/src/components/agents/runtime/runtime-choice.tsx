@@ -25,7 +25,7 @@ const readinessTags: Record<
 };
 
 function readinessIcon(readiness: HarnessReadiness) {
-  if (readiness === "checking") return <Spinner aria-hidden="true" className="size-3" />;
+  if (readiness === "checking") return <Spinner aria-hidden="true" />;
   if (readiness === "ready") return <Check aria-hidden="true" className="size-3" />;
   return undefined;
 }
@@ -66,9 +66,9 @@ export function RuntimeChoice({
     >
       {harnessOptions.map((option) => (
         <FieldLabel key={option.value} htmlFor={`${id}-${option.value}`}>
-          <Field orientation="horizontal" className="items-center">
+          <Field orientation="horizontal">
             <HarnessIcon harness={option.value} />
-            <FieldContent className="min-w-0">
+            <FieldContent>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{option.label}</span>
                 <ReadinessTag readiness={readiness[option.value]} />

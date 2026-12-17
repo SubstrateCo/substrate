@@ -109,7 +109,7 @@ export function composeDesktop(options: {
       nextChange: (organizationId, milliseconds) =>
         agentWork.nextChange(organizationId, milliseconds),
     },
-    createWorker: (directory, proxy, localTools, onAuthChange, onStatusChange) =>
+    createWorker: (directory, proxy, localTools, onAuthChange, onStatusChange, gateway) =>
       createHarnessProcess(
         utilityProcess,
         options.workerEntry,
@@ -117,7 +117,7 @@ export function composeDesktop(options: {
         (event) => agentWork.onHarnessEvent(event),
         proxy,
         localTools,
-        { log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")) },
+        { log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")), gateway },
         (request) => mcp.credentials(request),
         onAuthChange,
         onStatusChange,

@@ -2,7 +2,7 @@ import "@/components/test-support";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 
 import type { AgentSection } from "./configuration-sections";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, mock, test } from "bun:test";
 
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
@@ -60,6 +60,10 @@ function fixture() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
+  client.setQueryData(queryKeys.managedMcpConnections("user", "org"), {
+    connections: [],
+    canPublish: true,
+  });
   function page(section: AgentSection, current = true) {
     return (
       <QueryClientProvider client={client}>
@@ -82,7 +86,12 @@ function fixture() {
 
 test("agent configuration MCP view reads connections with zero skill reads or subscriptions", async () => {
   const f = fixture();
-  render(f.page("mcps"));
+  const view = render(f.page("mcps"));
+  expect(f.bridge.mcp.list).toHaveBeenCalledTimes(0);
+  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+    button: 0,
+    ctrlKey: false,
+  });
   await waitFor(() => expect(f.bridge.mcp.list).toHaveBeenCalledTimes(1));
   await waitFor(() =>
     expect(f.client.getQueryData(queryKeys.mcpConnections("user", "org"))).toEqual([]),
@@ -100,6 +109,10 @@ test("agent configuration MCP view reads connections with zero skill reads or su
 test("agent configuration navigation loads Skills and refreshes only while Skills is active", async () => {
   const f = fixture();
   const view = render(f.page("mcps"));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+    button: 0,
+    ctrlKey: false,
+  });
   await waitFor(() => expect(f.bridge.mcp.list).toHaveBeenCalledTimes(1));
   view.rerender(f.page("skills"));
   await waitFor(() => expect(view.getByText("release-notes")).toBeDefined());
@@ -116,6 +129,10 @@ test("agent configuration navigation loads Skills and refreshes only while Skill
   await waitFor(() => expect(f.bridge.scanConfiguration).toHaveBeenCalledTimes(2));
   expect(f.bridge.scanSkillPackages).toHaveBeenCalledTimes(2);
   view.rerender(f.page("mcps"));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+    button: 0,
+    ctrlKey: false,
+  });
   expect(f.listeners.size).toBe(0);
   await act(async () => {
     f.changed();
@@ -132,6 +149,10 @@ test("agent configuration navigation loads Skills and refreshes only while Skill
 test("agent configuration away from home does not read local skills or MCP connections", async () => {
   const f = fixture();
   const view = render(f.page("mcps", false));
+  fireEvent.mouseDown(view.getByRole("tab", { name: "This desktop" }), {
+    button: 0,
+    ctrlKey: false,
+  });
   await act(async () => {});
   expect(f.bridge.mcp.list).toHaveBeenCalledTimes(0);
   expect(f.bridge.mcp.catalogLogos).toHaveBeenCalledTimes(0);

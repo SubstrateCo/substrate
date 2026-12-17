@@ -47,7 +47,6 @@ function SignInButton({
       type="button"
       size="xs"
       variant="outline"
-      className="w-fit"
       disabled={disabled}
       onClick={single ? () => onSignIn(methods[0]) : undefined}
     >
@@ -56,18 +55,20 @@ function SignInButton({
       {!single && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
     </Button>
   );
-  if (single) return button;
+  if (single) return <div className="flex w-fit shrink-0">{button}</div>;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {methods.map((method) => (
-          <DropdownMenuItem key={method.id} onSelect={() => onSignIn(method)}>
-            {method.name}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex w-fit shrink-0">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          {methods.map((method) => (
+            <DropdownMenuItem key={method.id} onSelect={() => onSignIn(method)}>
+              {method.name}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 

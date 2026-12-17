@@ -79,15 +79,16 @@ function UpdateNoticeToast({ bridge }: { bridge: DesktopUpdatesAPI }) {
             </div>
           )}
         </div>
-        <IconAction
-          label="Close"
-          type="button"
-          size="icon-xs"
-          className="absolute top-2 right-2"
-          onClick={() => toast.dismiss(toastId)}
-        >
-          <X aria-hidden="true" />
-        </IconAction>
+        <div className="absolute top-2 right-2 flex">
+          <IconAction
+            label="Close"
+            type="button"
+            size="icon-xs"
+            onClick={() => toast.dismiss(toastId)}
+          >
+            <X aria-hidden="true" />
+          </IconAction>
+        </div>
       </div>
     ) : null,
     () => {
@@ -128,8 +129,13 @@ export function DesktopUpdateRail() {
   if (!label) return null;
   return (
     <ActionTooltip label={label} side="right">
-      <Button variant="rail" size="icon-lg" className="relative" asChild>
-        <Link to="/settings/user/preferences" hash="updates" aria-label={label}>
+      <Button variant="rail" size="icon" asChild>
+        <Link
+          to="/settings/user/preferences"
+          hash="updates"
+          aria-label={label}
+          className="relative"
+        >
           <CircleArrowUp aria-hidden="true" className="size-4" />
           <span
             aria-hidden="true"

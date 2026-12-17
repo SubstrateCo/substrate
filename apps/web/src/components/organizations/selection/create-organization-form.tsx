@@ -44,14 +44,15 @@ export function CreateOrganizationForm({ destination = "/messages" }: { destinat
           error={activate.error}
           errorDescription="Your workspace was created, but we couldn’t open it. Try again without creating another one."
         />
-        <PendingButton
-          className="w-full"
-          size="lg"
-          pending={activate.isPending}
-          onClick={() => activate.mutate(created.id)}
-        >
-          Continue setup
-        </PendingButton>
+        <div className="grid grid-cols-1">
+          <PendingButton
+            size="lg"
+            pending={activate.isPending}
+            onClick={() => activate.mutate(created.id)}
+          >
+            Continue setup
+          </PendingButton>
+        </div>
       </div>
     );
   }
@@ -118,9 +119,11 @@ export function CreateOrganizationForm({ destination = "/messages" }: { destinat
         error={create.error}
         errorDescription="We couldn’t create your workspace. Check the name and slug, then try again."
       />
-      <PendingButton className="w-full" size="lg" pending={create.isPending}>
-        Create workspace
-      </PendingButton>
+      <div className="grid grid-cols-1">
+        <PendingButton size="lg" pending={create.isPending}>
+          Create workspace
+        </PendingButton>
+      </div>
     </form>
   );
 }

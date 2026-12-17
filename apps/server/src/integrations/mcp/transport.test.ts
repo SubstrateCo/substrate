@@ -1,0 +1,261 @@
+import { isPublicAddress, safeFetch, validateEndpoint } from "./egress";
+import { boundedSchemaValidator, isReadOnlyTool, validateToolArguments } from "./tool-policy";
+import { createRemoteTransport } from "./transport";
+import {
+  JSONRPCMessageSchema,
+  type JSONRPCRequest,
+  type InitializeResult,
+  type ListToolsResult,
+  type CallToolResult,
+  type Tool,
+} from "@modelcontextprotocol/sdk/types.js";
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+
+async function failure<T>(operation: Promise<T>): Promise<Error> {
+  return operation.then(
+    () => {
+      throw new Error("Expected the operation to fail.");
+    },
+    (error: Error) => error,
+  );
+}
+
+const endpoint = "https://tools.example.com/mcp";
+const schema = {
+  type: "object",
+  properties: { query: { type: "string", maxLength: 20 } },
+  required: ["query"],
+  additionalProperties: false,
+} satisfies Tool["inputSchema"];
+
+function upstream(
+  options: {
+    tools?: Tool[];
+    nextCursor?: string;
+    sse?: boolean;
+    fail?: boolean;
+  } = {},
+) {
+  const calls: Array<Pick<JSONRPCRequest, "method" | "params">> = [];
+  const fetch = async (_url: string, init: RequestInit): Promise<Response> => {
+    if (options.fail) throw new Error("secret-token in upstream error");
+    const message = JSONRPCMessageSchema.parse(JSON.parse(z.string().parse(init.body)));
+    if (!("method" in message)) throw new Error("Expected a request or notification.");
+    calls.push(message);
+    if (!("id" in message)) return new Response(null, { status: 202 });
+    let result: InitializeResult | ListToolsResult | CallToolResult;
+    if (message.method === "initialize") {
+      result = {
+        protocolVersion: "2025-11-25",
+        capabilities: { tools: {} },
+        serverInfo: { name: "fixture", version: "1" },
+      };
+    } else if (message.method === "tools/list") {
+      result = {
+        tools: options.tools ?? [
+          { name: "search", annotations: { readOnlyHint: true }, inputSchema: schema },
+        ],
+      };
+      if (options.nextCursor) result.nextCursor = options.nextCursor;
+    } else if (message.method === "tools/call") {
+      result = { content: [{ type: "text", text: "safe result" }] };
+    } else {
+      throw new Error(`Unexpected method ${message.method}`);
+    }
+    const body = JSON.stringify({ jsonrpc: "2.0", id: message.id, result });
+    return new Response(options.sse ? `event: message\ndata: ${body}\n\n` : body, {
+      headers: { "content-type": options.sse ? "text/event-stream" : "application/json" },
+    });
+  };
+  return { calls, transport: createRemoteTransport(fetch) };
+}
+
+describe("managed MCP transport", () => {
+  test.each([false, true])("reads through JSON or request-scoped SSE (%s)", async (sse) => {
+    const { transport, calls } = upstream({ sse });
+    expect(
+      await transport.callTool({
+        endpoint,
+        headers: {},
+        tool: "search",
+        arguments: { query: "hello" },
+      }),
+    ).toMatchObject({ content: [{ text: "safe result" }] });
+    expect(calls.filter((call) => call.method === "tools/call")).toEqual([
+      expect.objectContaining({ params: { name: "search", arguments: { query: "hello" } } }),
+    ]);
+  });
+
+  test("invalid arguments never dispatch a tool", async () => {
+    const { transport, calls } = upstream();
+    expect(
+      await failure(
+        transport.callTool({ endpoint, headers: {}, tool: "search", arguments: { query: 42 } }),
+      ),
+    ).toMatchObject({ code: "arguments" });
+    expect(calls.filter((call) => call.method === "tools/call")).toHaveLength(0);
+  });
+
+  test("schema drift never dispatches a tool", async () => {
+    const { transport, calls } = upstream();
+    expect(
+      await failure(
+        transport.callTool({
+          endpoint,
+          headers: {},
+          tool: "search",
+          arguments: { query: "hello" },
+          expectedInputSchema: { type: "object" },
+        }),
+      ),
+    ).toMatchObject({ code: "schema_changed" });
+    expect(calls.filter((call) => call.method === "tools/call")).toHaveLength(0);
+  });
+
+  test("revocation after discovery prevents dispatch", async () => {
+    const { transport, calls } = upstream();
+    expect(
+      await failure(
+        transport.callTool({
+          endpoint,
+          headers: {},
+          tool: "search",
+          arguments: { query: "hello" },
+          beforeDispatch: async () => {
+            throw new Error("No longer authorized.");
+          },
+        }),
+      ),
+    ).toMatchObject({ message: "No longer authorized." });
+    expect(calls.filter((call) => call.method === "tools/list")).toHaveLength(1);
+    expect(calls.filter((call) => call.method === "tools/call")).toHaveLength(0);
+  });
+
+  test.each(["hidden", "write", "execute"])("%s tools never dispatch", async (tool) => {
+    const { transport, calls } = upstream({
+      tools: [
+        { name: "write", inputSchema: schema },
+        { name: "execute", annotations: { readOnlyHint: true }, inputSchema: schema },
+      ],
+    });
+    expect(
+      await failure(
+        transport.callTool({ endpoint, headers: {}, tool, arguments: { query: "hello" } }),
+      ),
+    ).toMatchObject({ code: "read_only" });
+    expect(calls.filter((call) => call.method === "tools/call")).toHaveLength(0);
+  });
+
+  test("repeated cursors stop discovery after two pages", async () => {
+    const { transport, calls } = upstream({ tools: [], nextCursor: "repeat" });
+    expect(await failure(transport.discoverTools({ endpoint, headers: {} }))).toMatchObject({
+      code: "pagination",
+    });
+    expect(calls.filter((call) => call.method === "tools/list")).toHaveLength(2);
+  });
+
+  test("upstream errors never expose credentials", async () => {
+    const { transport } = upstream({ fail: true });
+    expect(await failure(transport.discoverTools({ endpoint, headers: {} }))).toMatchObject({
+      message: "Managed MCP request failed (upstream).",
+    });
+  });
+});
+
+describe("managed egress", () => {
+  test.each([
+    "http://example.com/mcp",
+    "https://user:secret@example.com/mcp",
+    "https://example.com/mcp#fragment",
+  ])("rejects unsafe endpoints: %s", (url) => {
+    expect(() => validateEndpoint(url)).toThrow();
+  });
+
+  test.each([
+    "127.0.0.1",
+    "10.0.0.1",
+    "172.16.0.1",
+    "192.168.1.1",
+    "169.254.169.254",
+    "168.63.129.16",
+    "100.100.100.200",
+    "0.0.0.0",
+    "198.18.0.1",
+    "192.0.0.1",
+    "224.0.0.1",
+    "::1",
+    "::ffff:127.0.0.1",
+    "2001:db8::1",
+  ])("blocks non-public destinations: %s", (address) => {
+    expect(isPublicAddress(address)).toBe(false);
+  });
+
+  test("accepts a public IPv4 destination", () => {
+    expect(isPublicAddress("8.8.8.8")).toBe(true);
+  });
+
+  test("a private literal cannot be fetched", async () => {
+    expect(await failure(safeFetch("https://127.0.0.1/mcp", {}))).toMatchObject({
+      code: "destination",
+    });
+  });
+
+  test("caller-controlled routing headers cannot be sent", async () => {
+    expect(await failure(safeFetch(endpoint, { headers: { host: "localhost" } }))).toMatchObject({
+      code: "header",
+    });
+  });
+});
+
+test("provider compatibility allows only reviewed reads on exact endpoints", () => {
+  expect(isReadOnlyTool("https://mcp.exa.ai/mcp", { name: "web_search_exa" })).toBe(true);
+  expect(isReadOnlyTool("https://mcp.exa.ai/mcp", { name: "web_fetch_exa" })).toBe(true);
+  expect(
+    isReadOnlyTool(endpoint, { name: "web_fetch_exa", annotations: { readOnlyHint: true } }),
+  ).toBe(false);
+  expect(
+    isReadOnlyTool("https://mcp.exa.ai/mcp", {
+      name: "web_fetch_exa",
+      annotations: { destructiveHint: true },
+    }),
+  ).toBe(false);
+  expect(isReadOnlyTool("https://mcp.exa.ai/mcp", { name: "deep_researcher_start" })).toBe(false);
+  expect(
+    isReadOnlyTool("https://sheetsmcp.googleapis.com/mcp/v1", { name: "sheets.get_values" }),
+  ).toBe(true);
+  expect(
+    isReadOnlyTool("https://sheetsmcp.googleapis.com/mcp/v1", {
+      name: "update_values",
+      annotations: { readOnlyHint: true },
+    }),
+  ).toBe(false);
+  expect(isReadOnlyTool(endpoint, { name: "get_values" })).toBe(false);
+});
+
+test.each([
+  { type: "object", $ref: "https://internal.example/schema" },
+  { type: "object", properties: { query: { type: "string", pattern: "(a+)+$" } } },
+])("untrusted schemas cannot run external lookups or regular expressions", (inputSchema) => {
+  expect(() => validateToolArguments(inputSchema, { query: "hello" })).toThrow();
+});
+
+test("output schemas use the same bounded validator as input schemas", () => {
+  expect(() =>
+    boundedSchemaValidator.getValidator({
+      type: "object",
+      properties: { value: { type: "string", pattern: "(a+)+$" } },
+    }),
+  ).toThrow();
+});
+
+test("supported draft 2020 schemas enforce argument constraints", () => {
+  const inputSchema = {
+    ...schema,
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+  };
+  expect(() => validateToolArguments(inputSchema, { query: "hello" })).not.toThrow();
+  expect(() =>
+    validateToolArguments(inputSchema, { query: "hello", extra: "not permitted" }),
+  ).toThrow();
+});

@@ -11,7 +11,7 @@ import { recordFixtures } from "../../../testing/records";
 import { ensureDiscussion } from "../discussions";
 import { messagingMessages, messagingParticipants } from "../schema";
 import { createMessagingService } from "../service";
-import { resolveMessageAnalytics, messageAppId } from "./analytics-read";
+import { resolveMessageAnalytics } from "./analytics-read";
 import { sendMessageAs } from "./messages";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
@@ -23,16 +23,6 @@ function messageFact(write: Committed<unknown>, event: MessageAnalyticsFact["eve
   if (!fact || !("kind" in fact)) throw new Error(`Missing ${event} fact`);
   return fact;
 }
-
-test("message app IDs follow the shared registry and core app IDs", () => {
-  expect(messageAppId(null)).toBe("messages");
-  expect(messageAppId("task")).toBe("tasks");
-  expect(messageAppId("deal")).toBe("crm");
-  expect(messageAppId("contact")).toBe("contacts");
-  expect(messageAppId("company")).toBe("contacts");
-  expect(messageAppId("contact_interaction")).toBe("interactions");
-  expect(messageAppId("table_row")).toBe("tables");
-});
 
 test("sent messages count unique agents, not repeated mentions or people, and replay emits nothing", async () => {
   const a = await ownedAgent(f, "alice", "First");

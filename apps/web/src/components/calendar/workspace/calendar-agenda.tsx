@@ -44,13 +44,15 @@ export function CalendarAgenda({
           const today = isSameDay(group.day, now);
           return (
             <li key={group.key} aria-labelledby={`agenda-${group.key}`} className="space-y-2">
-              <Heading level={2} id={`agenda-${group.key}`} className="flex items-baseline gap-2">
-                <span className={cn(today && "text-primary")}>{label}</span>
-                {(label === "Today" || label === "Yesterday") && (
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {formatShortDate(group.day, now)}
-                  </span>
-                )}
+              <Heading level={2} id={`agenda-${group.key}`}>
+                <span className="flex items-baseline gap-2">
+                  <span className={cn(today && "text-primary")}>{label}</span>
+                  {(label === "Today" || label === "Yesterday") && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {formatShortDate(group.day, now)}
+                    </span>
+                  )}
+                </span>
               </Heading>
               {events.length === 0 ? (
                 <ContentNotice variant="inline" title="No events" />
@@ -132,26 +134,32 @@ export function EventRow({
               "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
           )}
         >
-          <ItemMedia className="w-20 justify-start @min-[32rem]:w-36">
-            <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
-          </ItemMedia>
+          <div className="flex w-20 shrink-0 justify-start @min-[32rem]:w-36">
+            <ItemMedia>
+              <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
+            </ItemMedia>
+          </div>
           <span
             aria-hidden
             style={{ "--calendar-color": event.color ?? "var(--primary)" }}
             className="w-1 self-stretch rounded-full bg-(--calendar-color)"
           />
-          <ItemContent className="min-w-0">
-            <ItemTitle className="max-w-full flex-wrap">
-              <span
-                className={cn(
-                  "truncate text-sm font-medium",
-                  rowTitleVariants({ state, selected }),
-                )}
-              >
-                {title}
-              </span>
-              {cancelled && <Tag>Cancelled</Tag>}
-            </ItemTitle>
+          <ItemContent>
+            <div className="flex min-w-0">
+              <ItemTitle>
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span
+                    className={cn(
+                      "truncate text-sm font-medium",
+                      rowTitleVariants({ state, selected }),
+                    )}
+                  >
+                    {title}
+                  </span>
+                  {cancelled && <Tag>Cancelled</Tag>}
+                </span>
+              </ItemTitle>
+            </div>
             <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
               {showCalendar && <span className="truncate">{event.calendarName}</span>}
               {event.location && (

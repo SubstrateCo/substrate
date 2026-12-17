@@ -2,6 +2,7 @@ import type { AgentConfiguration } from "../agents/input.ts";
 import type { AppId } from "../apps/index.ts";
 import type { HarnessAgent, HarnessConfiguration } from "../harness-runtime/configuration.ts";
 import { startupInstructions } from "./defaults.ts";
+import { gatewayToolNames } from "./gateway.ts";
 import { enabledStartupSkills, retiredStartupSkillIds, startupSkills } from "./skills/registry.ts";
 import { leaseTools } from "./tools/registry.ts";
 
@@ -60,7 +61,7 @@ function harnessAgent(
       })),
     ],
     tools: {
-      main: leaseTools("main", apps),
+      main: [...leaseTools("main", apps), ...gatewayToolNames],
       keeper: leaseTools("keeper", apps),
     },
   };

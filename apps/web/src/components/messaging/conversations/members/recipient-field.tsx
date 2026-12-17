@@ -43,9 +43,13 @@ export function RecipientField({
   else if (allowEmail) placeholder = "Search people and agents, or type a partner’s email";
   return (
     <Field data-invalid={invalid}>
-      <FieldLabel htmlFor={id} className={label ? undefined : "sr-only"}>
-        {label ?? "People and agents"}
-      </FieldLabel>
+      {label ? (
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      ) : (
+        <div className="sr-only">
+          <FieldLabel htmlFor={id}>{label ?? "People and agents"}</FieldLabel>
+        </div>
+      )}
       <PeoplePicker
         {...picker}
         id={id}

@@ -12,9 +12,9 @@ export function FormMessage({
   if (!error) return null;
   const content = error instanceof Error ? actionErrorMessage(error, errorDescription) : error;
   return (
-    <Alert variant="destructive" presentation="inline" role="alert">
+    <Alert role="alert">
       <CircleAlert className="text-destructive" />
-      <AlertDescription className="min-w-0 wrap-break-word">{content}</AlertDescription>
+      <AlertDescription>{content}</AlertDescription>
     </Alert>
   );
 }

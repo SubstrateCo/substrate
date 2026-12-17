@@ -6,9 +6,9 @@ import type { MediaContent, PlaybackRequest } from "./media-content";
 import type { Context } from "hono";
 
 /**
- * Image previews are WebP files made once from an original that never changes, and each preview
- * URL names one attachment or library file, which never points to other bytes. The browser keeps
- * them privately for a day (D13): after access is revoked, a device can re-show previews it has
+ * Attachment image previews are WebP files made once from an original that never changes.
+ * Library file URLs can point to replacement bytes and must not use this cache lifetime.
+ * The browser keeps attachment previews privately for a day (D13): after access is revoked, a device can re-show previews it has
  * already shown until then, but cannot fetch new ones. Sign-out clears the cache.
  */
 export const previewKeepSeconds = 24 * 60 * 60;

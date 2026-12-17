@@ -19,12 +19,9 @@ const deals = Array.from({ length: 100 }, (_, i) => ({
   },
 }));
 const pipeline = { stages, board: { deals, truncated: false } };
-await mock.module("@/components/records/collection/record-collection", () => ({
-  RecordCollection: ({
-    renderPipeline,
-  }: {
-    renderPipeline: (props: typeof pipeline) => ReactNode;
-  }) => renderPipeline(pipeline),
+await mock.module("./deals/deal-collection", () => ({
+  DealCollection: ({ renderPipeline }: { renderPipeline: (props: typeof pipeline) => ReactNode }) =>
+    renderPipeline(pipeline),
 }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org" }),

@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useInstallOffer } from "@/hooks/use-install-offer";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { initials } from "@/lib/people/initials";
 import { promptInstall } from "@/lib/pwa/install";
 import {
@@ -70,11 +70,11 @@ export function UserMenu({
   presence?: PresenceState | "unknown";
 }) {
   const [open, setOpen] = useState(false);
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const installOffer = useInstallOffer();
   const avatar = (compact = false) => (
     <span className="relative block size-full">
-      <Avatar variant="user" className="size-full">
+      <Avatar variant="user" size="fill">
         <AvatarImage src={image ?? undefined} alt="" />
         <AvatarFallback>{initials(name)}</AvatarFallback>
       </Avatar>
@@ -84,18 +84,17 @@ export function UserMenu({
   const close = () => setOpen(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Pressable className="size-8 cursor-pointer" aria-label={`Signed in as ${name}`}>
-          {avatar(true)}
-        </Pressable>
-      </PopoverTrigger>
+      <span className="grid size-8 cursor-pointer">
+        <PopoverTrigger asChild>
+          <Pressable aria-label={`Signed in as ${name}`}>{avatar(true)}</Pressable>
+        </PopoverTrigger>
+      </span>
       <PopoverContent
         aria-label="User actions"
         side={desktop ? "right" : "top"}
         align="end"
         sideOffset={12}
         variant="menu"
-        className="max-h-(--radix-popover-content-available-height) overflow-y-auto"
         onKeyDown={moveFocusWithArrows}
       >
         <div className="flex min-w-0 items-center gap-2.5 p-2">
@@ -115,31 +114,39 @@ export function UserMenu({
           </>
         )}
         <div data-user-menu-navigation="" className="flex flex-col [&_svg]:text-muted-foreground">
-          <Button variant="ghost" className="w-full justify-start" asChild>
+          <Button variant="ghost" asChild>
             <Link to="/settings/user" onClick={close}>
-              <Settings aria-hidden="true" />
-              User settings
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <Settings aria-hidden="true" />
+                User settings
+              </span>
             </Link>
           </Button>
           {showOrganizationSettings && (
-            <Button variant="ghost" className="w-full justify-start" asChild>
+            <Button variant="ghost" asChild>
               <Link to="/settings/organization" onClick={close}>
-                <Building2 aria-hidden="true" />
-                Organization settings
+                {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                  <Building2 aria-hidden="true" />
+                  Organization settings
+                </span>
               </Link>
             </Button>
           )}
           {installOffer === "prompt" && (
             <Button
               variant="ghost"
-              className="w-full justify-start"
               onClick={() => {
                 close();
                 void promptInstall();
               }}
             >
-              <Download aria-hidden="true" />
-              Install app
+              {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+              <span className="flex w-full min-w-0 items-center gap-[inherit]">
+                <Download aria-hidden="true" />
+                Install app
+              </span>
             </Button>
           )}
         </div>
@@ -176,7 +183,7 @@ function PresenceControls({ organizationId }: { organizationId: string }) {
             update.mutate(availabilityChange(availabilityChoiceSchema.parse(value)))
           }
         >
-          <SelectTrigger aria-label="Availability" variant="ghost" className="w-full">
+          <SelectTrigger aria-label="Availability" variant="ghost" width="fill">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -4,22 +4,6 @@ const dwellMs = 120;
 const requestTimeoutMs = 5_000;
 const maxRequests = 2;
 
-export type NavigationIntent = {
-  organizationId: string;
-  kind:
-    | "conversation"
-    | "project"
-    | "task"
-    | "contact"
-    | "company"
-    | "deal"
-    | "record"
-    | "calendar_event"
-    | "contact_interaction";
-  id: string;
-  enabled?: boolean;
-};
-
 type Request = {
   users: Set<symbol>;
   adopted: boolean;

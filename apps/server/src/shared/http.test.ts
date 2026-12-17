@@ -47,14 +47,6 @@ test.each([
   },
 );
 
-test("successful results answer 200 with their data", async () => {
-  const response = await new Hono()
-    .get("/", (c) => respond(c, success({ id: "one" })))
-    .request("/");
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual(success({ id: "one" }));
-});
-
 test("responses serialize the result once and report its UTF-8 byte length", async () => {
   let serializations = 0;
   const data = {

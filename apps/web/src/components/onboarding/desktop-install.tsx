@@ -11,7 +11,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { safeRedirect } from "@/lib/auth/navigation";
 import {
   browserInstallerPlatform,
@@ -58,7 +58,7 @@ export function DesktopInstall({
   const others = mobile ? [] : installers.others;
   const onRetry = () => void release.refetch();
   const loading = mode.kind === "loading";
-  const phone = useMediaQuery("(max-width: 767px)") || mobile;
+  const phone = !useMinWidth("md") || mobile;
   const { title, description } = phone
     ? {
         title: "Continue in your browser",
@@ -85,9 +85,8 @@ export function DesktopInstall({
             <Laptop className="size-4" />
           </span>
           <div className="min-w-0 space-y-1">
-            {/* oxlint-disable-next-line shadcn/no-restyle -- Balance mobile line breaks without changing the heading's type role. */}
-            <Heading level={2} id="desktop-install-title" className="max-sm:text-balance">
-              {title}
+            <Heading level={2} id="desktop-install-title">
+              <span className="block max-sm:text-balance">{title}</span>
             </Heading>
             {summary}
           </div>

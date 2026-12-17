@@ -1,17 +1,18 @@
 import { needsYouCount } from "@substrate/contracts/agent-work";
 import { isOptionalApp } from "@substrate/contracts/apps";
-import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate, type LinkProps } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate } from "@tanstack/react-router";
 
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ErrorState } from "../feedback/states/error-state";
 import { notificationsApp, workspaceApps, type WorkspaceAppId } from "./apps/workspace-apps";
+import { DesktopWorkspaceNav } from "./desktop-workspace-nav";
 import { MobileWorkspaceHeader, MobileWorkspaceSearch } from "./mobile-workspace-header";
-import { MobileWorkspaceNav, type AppBadge } from "./mobile-workspace-nav";
+import { MobileWorkspaceNav } from "./mobile-workspace-nav";
+import type { AppBadge } from "./workspace-navigation";
 import { isAccessFailure, isBillingRequired } from "@/api/access-failure";
 import { WorkspaceAttentionDock } from "@/components/agent-work/attention/workspace-attention-dock";
 import type { HeaderAgentActivity } from "@/components/agent-work/conversation/header-activity";
@@ -20,13 +21,6 @@ import {
   MobileActivityTargets,
   WorkspaceActivityContext,
 } from "@/components/agent-work/workspace-activity-context";
-import { useWorkspaceSearch } from "@/components/context/search/workspace-search-request";
-import {
-  WorkspaceSearchProvider,
-  WorkspaceTools,
-} from "@/components/context/search/workspace-tools";
-import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
 import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
@@ -41,14 +35,11 @@ import { OrganizationSwitcher } from "@/components/organizations/switcher/organi
 import { useActorPresence } from "@/components/presence/use-presence";
 import { phoneViewport } from "@/components/pwa/phone-viewport";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
+import { WorkspaceSearchProvider, WorkspaceTools } from "@/components/search/workspace-tools";
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
-import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
-import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
-import { Button } from "@/components/ui/button";
-import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { attentionBridge, windowBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
@@ -62,8 +53,6 @@ import { currentOrganizationQueryOptions } from "@/queries/organizations/options
 import { trialExpiryDelay } from "@/queries/organizations/trial-expiry";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
-import type { LucideIcon } from "lucide-react";
-import { Search } from "lucide-react";
 
 export function WorkspaceFrame({
   userId,
@@ -118,7 +107,7 @@ export function WorkspaceFrame({
   const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
   const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const apps = useOrganizationApps();
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const [chatPosition] = useState(createChatPositions);
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
   const [desktopActivity, setDesktopActivity] = useState<HTMLElement | null>(null);
@@ -190,28 +179,14 @@ export function WorkspaceFrame({
                 )}
               >
                 {desktop ? (
-                  <nav
-                    aria-label="Apps"
-                    className="z-20 flex min-h-0 w-full shrink-0 items-center gap-2 bg-rail px-2 pt-2 pb-safe-2 text-rail-foreground md:w-14 md:flex-col md:gap-3 md:overflow-x-hidden md:overflow-y-auto md:px-0 md:py-3 [&>*]:shrink-0"
-                  >
-                    {switcher}
-                    <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
-                      {visibleApps.map(({ id, ...app }) => (
-                        <WorkspaceAppButton
-                          key={id}
-                          {...app}
-                          {...badges[id]}
-                          experimental={isExperimentalApp(id)}
-                        />
-                      ))}
-                      <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
-                        {showSearch && <WorkspaceSearchButton />}
-                        <DesktopUpdateRail />
-                        <WorkspaceAppButton {...notificationsApp} {...inboxBadge} />
-                      </div>
-                    </div>
-                    {userMenu}
-                  </nav>
+                  <DesktopWorkspaceNav
+                    apps={visibleApps}
+                    badges={badges}
+                    inboxBadge={inboxBadge}
+                    switcher={switcher}
+                    userMenu={userMenu}
+                    searchable={showSearch}
+                  />
                 ) : (
                   <MobileWorkspaceNav
                     apps={visibleApps}
@@ -294,87 +269,6 @@ export function WorkspaceFrame({
         </WorkspaceActivityContext>
       </WorkspaceSheets>
     </WorkspaceDockPosition>
-  );
-}
-
-function WorkspaceAppButton({
-  label,
-  icon: Icon,
-  to,
-  shortcut,
-  experimental = false,
-  unread = false,
-  unreadLabel = "unread notifications",
-  dotTone = "primary",
-}: {
-  label: string;
-  icon: LucideIcon;
-  to: NonNullable<LinkProps["to"]>;
-  shortcut: ShortcutId;
-  experimental?: boolean;
-  unread?: boolean;
-  unreadLabel?: string;
-  dotTone?: AppBadge["dotTone"];
-}) {
-  const hotkey = useShortcut(shortcut);
-  const accessibleLabel = experimental ? `${label} (Experimental)` : label;
-  return (
-    <ActionTooltip
-      label={
-        <>
-          {accessibleLabel}
-          {hotkey && <ShortcutKeys hotkey={hotkey} />}
-        </>
-      }
-      side="right"
-    >
-      <Button variant="rail" size="icon-lg" className="relative" asChild>
-        <Link
-          to={to}
-          activeOptions={{ includeSearch: false }}
-          activeProps={{ "aria-current": "page" }}
-          aria-label={unread ? `${accessibleLabel}, ${unreadLabel}` : accessibleLabel}
-          aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
-        >
-          <Icon className="size-4" />
-          {unread && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "absolute top-2 right-2 size-2 rounded-full ring-2 ring-rail",
-                dotTone === "warning" ? "bg-warning" : "bg-primary",
-              )}
-            />
-          )}
-        </Link>
-      </Button>
-    </ActionTooltip>
-  );
-}
-
-function WorkspaceSearchButton() {
-  const search = useWorkspaceSearch();
-  const hotkey = useShortcut("search.open");
-  return (
-    <ActionTooltip
-      label={
-        <>
-          Search
-          {hotkey && <ShortcutKeys hotkey={hotkey} />}
-        </>
-      }
-      side="right"
-    >
-      <Button
-        variant="rail"
-        size="icon-lg"
-        aria-label="Search"
-        aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
-        onClick={() => search.openSearch("all")}
-      >
-        <Search aria-hidden="true" className="size-4" />
-      </Button>
-    </ActionTooltip>
   );
 }
 

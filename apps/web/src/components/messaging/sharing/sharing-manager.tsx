@@ -177,11 +177,13 @@ function Row({
   actions?: ReactNode;
 }) {
   return (
-    <Item asChild size="xs" className="group/row">
-      <li>
+    <Item asChild size="xs">
+      <li className="group/row">
         <ItemMedia>{icon}</ItemMedia>
-        <ItemContent className="min-w-0">
-          <ItemTitle className="max-w-full">{title}</ItemTitle>
+        <ItemContent>
+          <div className="flex min-w-0">
+            <ItemTitle>{title}</ItemTitle>
+          </div>
           <ItemDescription>{status}</ItemDescription>
         </ItemContent>
         {actions && <ItemActions>{actions}</ItemActions>}
@@ -199,7 +201,11 @@ function SharingDetailsLoading() {
         {[0, 1].map((index) => (
           <Row
             key={index}
-            icon={<Skeleton className="size-6 shrink-0" />}
+            icon={
+              <div className="size-6 shrink-0">
+                <Skeleton />
+              </div>
+            }
             title={<SkeletonText width="8rem" />}
             status={<SkeletonText width="6rem" />}
           />

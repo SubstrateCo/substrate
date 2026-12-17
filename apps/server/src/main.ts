@@ -1,4 +1,4 @@
-import { createRepositories } from "@substrate/database";
+import { createRepositories, managedMcp } from "@substrate/database";
 import {
   claimOutbox,
   finishOutbox,
@@ -19,6 +19,8 @@ import { cacheSessions } from "./auth/session-cache";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
 import { runServer } from "./infrastructure/lifecycle";
+import { createMcpBrowserHandoff } from "./integrations/mcp/browser-handoff";
+import { startOAuth, completeOAuth } from "./integrations/mcp/oauth";
 import { createAnalytics } from "./integrations/posthog/analytics";
 import { createPostHog } from "./integrations/posthog/client";
 import { createStripeBilling } from "./integrations/stripe/client";
@@ -224,6 +226,14 @@ const program = runServer(
         googleLink: createGoogleLinkTickets(auth, {
           apiURL: environment.apiURL,
           webURL: environment.webURL,
+        }),
+        mcpBrowserHandoff: createMcpBrowserHandoff(auth, {
+          apiURL: environment.apiURL,
+          authorize: async (identity) => {
+            await managedMcp.resolve(db, identity);
+          },
+          start: (input) => startOAuth(db, input),
+          complete: (input) => completeOAuth(db, input),
         }),
         pushPublicKey: environment.push.publicKey,
         skillCatalogURL: environment.skillCatalogURL,

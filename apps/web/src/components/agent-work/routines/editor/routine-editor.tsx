@@ -151,7 +151,7 @@ export function RoutineEditor({
           />
           {fieldError("prompt")}
         </Field>
-        <FieldSet className="min-w-0">
+        <FieldSet>
           <FieldLegend>Schedule</FieldLegend>
           {summary && <FieldDescription aria-live="polite">{summary}</FieldDescription>}
           <SegmentedControl
@@ -213,7 +213,7 @@ export function RoutineEditor({
             }}
           />
         </FieldSet>
-        <Field orientation="horizontal" className="items-center">
+        <Field orientation="horizontal">
           <FieldContent>
             <FieldLabel htmlFor={`${id}-enabled`}>Active</FieldLabel>
             {draft.enabled && <SourceWarning source="schedule" />}
