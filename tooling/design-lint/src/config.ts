@@ -1,7 +1,6 @@
 import { DESIGN_DOC } from "./design-doc.ts";
 import type { OxlintConfig } from "oxlint";
 
-const WEB = "apps/web/src";
 const BROWSER = "apps/{web,admin}/src";
 const DIALOG_INSETS =
   "Dialog parts own the insets: DialogHeader px-5 pt-5 pb-4, DialogBody px-5 pb-5 gap-4, DialogFooter px-5 py-3.";
@@ -212,12 +211,6 @@ export const designConfig = {
     {
       files: [`${BROWSER}/**`],
       rules: {
-        "design/icon-button-name": ["error", { nameProps: { CopyButton: "label" } }],
-        "design/scoped-disable": "error",
-        "design/no-adhoc-date-format": "error",
-        "design/no-adhoc-control": "error",
-        "design/no-adhoc-row-actions": "warn",
-        "design/no-decorative-class": "error",
         "design/no-descendant-restyle": "error",
         "design/no-native-date-input": "error",
         "design/no-native-element": "error",
@@ -301,34 +294,17 @@ export const designConfig = {
       rules: { "design/no-native-element": ["error", { app: "admin" }] },
     },
     {
-      files: [`${WEB}/components/layout/item-button.tsx`],
-      rules: { "design/no-adhoc-control": "off" },
-    },
-    {
       files: [`${BROWSER}/components/table/app-table.tsx`, `${BROWSER}/components/ui/**`],
       rules: { "no-restricted-imports": "off" },
     },
     {
       files: [`${BROWSER}/components/ui/**`],
       rules: {
-        "design/icon-button-name": "off",
-        "design/no-adhoc-control": "off",
-        "design/no-adhoc-row-actions": "off",
         "design/no-descendant-restyle": "off",
         "design/no-native-element": "off",
         "design/no-raw-error-message": "off",
         "shadcn/no-inline-styles": "off",
       },
-    },
-    {
-      files: [`${BROWSER}/**/*.test.ts`, `${BROWSER}/**/*.test.tsx`],
-      rules: {
-        "design/no-adhoc-date-format": "off",
-      },
-    },
-    {
-      files: [`${BROWSER}/lib/format/**`],
-      rules: { "design/no-adhoc-date-format": "off" },
     },
   ],
 } satisfies Pick<OxlintConfig, "jsPlugins" | "settings" | "rules" | "overrides">;

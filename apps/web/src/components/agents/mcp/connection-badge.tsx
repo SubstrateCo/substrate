@@ -23,7 +23,6 @@ export function ConnectionBadge({
 }) {
   const Glyph = transport === "stdio" ? SquareTerminal : Globe;
   const initial = !icon && entry;
-  // oxlint-disable-next-line design/no-decorative-class -- The badge shows the entry's initial.
   const letter = "bg-(--badge-color) text-sm font-semibold text-white";
   const logo = "overflow-hidden border bg-white p-1";
   const fallback = entry ? letter : "border bg-muted text-muted-foreground";
