@@ -30,7 +30,7 @@ async function probeCapture(page: Page) {
 test.use({ channel: "chromium", launchOptions: { args: realMediaBrowserArgs } });
 
 for (const dismissal of ["decline", "expiry", "withdrawal"] as const) {
-  test(`${dismissal} releases automatic preview capture without closing the window`, async ({
+  test(`${dismissal} closes the unanswered automatic preview window`, async ({
     actors,
     client,
   }) => {
@@ -69,9 +69,12 @@ for (const dismissal of ["decline", "expiry", "withdrawal"] as const) {
         .getByRole("button", { name: "End meeting", exact: true })
         .click();
     }
-    await expect.poll(() => liveTracks(preview)).toBe(0);
-    expect(preview.isClosed()).toBe(false);
-    await expect(preview.getByRole("button", { name: "Close window", exact: true })).toBeVisible();
+    await expect.poll(() => preview.isClosed()).toBe(true);
+    await expect(
+      recipient.page
+        .getByRole("group", { name: "Conversation call", exact: true })
+        .getByRole("button", { name: "Return to call", exact: true }),
+    ).toHaveCount(0);
   });
 }
 

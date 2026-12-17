@@ -143,10 +143,9 @@ for (const theme of reviewThemes("light")) {
     });
     await incoming.getByRole("button", { name: "Decline", exact: true }).click();
     await expect(incoming).toHaveCount(0);
-    await expect(preview.getByRole("button", { name: "Close window", exact: true })).toBeVisible();
+    await expect.poll(() => preview.isClosed()).toBe(true);
     await expect(room.getByText(`${actors.member.name} declined.`, { exact: true })).toBeVisible();
     await expect(room.getByRole("button", { name: "Call again", exact: true })).toBeVisible();
-    await preview.close();
 
     await visit(recipient, other.id);
     const recipientMeeting = await openMeetingWindow(

@@ -205,7 +205,8 @@ export function MeetingSession({
     if (!cancelPreview || joining.current) return;
     void controller.leave();
     setEndReason("ended");
-  }, [cancelPreview, controller]);
+    onClose();
+  }, [cancelPreview, controller, onClose]);
   const canJoin = !joinDisabled && !endReason && !abandoned;
   const join = () => {
     if (!canJoin || joining.current || joined) return;

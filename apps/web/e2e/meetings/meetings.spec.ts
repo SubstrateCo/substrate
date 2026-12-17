@@ -222,19 +222,15 @@ for (const theme of reviewThemes("light")) {
       ).toBeVisible();
       await captureMeetingScreen(meeting, theme, "outgoing-call-synthetic-media");
       await captureMeetingScreen(guest.page, theme, "incoming-call");
-      await incoming.getByRole("button", { name: "Decline", exact: true }).click();
-      await expect(incoming).toHaveCount(0);
-      await expect(absentMember.getByText("Declined", { exact: true })).toBeVisible();
-      await expect(callAgain).toBeEnabled();
       const declinedPreview = guest.page
         .context()
         .pages()
         .find((page) => new URL(page.url()).pathname === "/meeting");
       expect(declinedPreview).toBeDefined();
-      await expect(
-        declinedPreview!.getByRole("heading", { name: "This meeting has ended", exact: true }),
-      ).toBeVisible();
-      await declinedPreview!.getByRole("button", { name: "Close window", exact: true }).click();
+      await incoming.getByRole("button", { name: "Decline", exact: true }).click();
+      await expect(incoming).toHaveCount(0);
+      await expect(absentMember.getByText("Declined", { exact: true })).toBeVisible();
+      await expect(callAgain).toBeEnabled();
       await expect.poll(() => declinedPreview!.isClosed()).toBe(true);
       await expect(
         guest.page
