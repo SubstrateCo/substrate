@@ -2,7 +2,7 @@ import { meetingWindowPath } from "@substrate/contracts/desktop/links";
 import type { MeetingDurationMinutes } from "@substrate/contracts/meetings";
 
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import { useEffect, useState } from "react";
 
@@ -44,6 +44,7 @@ export function MeetingWindow({
   durationMinutes?: MeetingDurationMinutes;
 }) {
   const router = useRouter();
+  const navigate = useNavigate({ from: "/meeting" });
   const [ended, setEnded] = useState(false);
   const conversations = useQuery({
     ...conversationsQueryOptions(organizationId, conversationId),
@@ -96,6 +97,13 @@ export function MeetingWindow({
         durationMinutes={durationMinutes}
         onClose={closeWindow}
         onEnded={() => setEnded(true)}
+        onJoinSuccess={() => {
+          if (!ringId) return;
+          void navigate({
+            search: (previous) => ({ ...previous, ringId: undefined }),
+            replace: true,
+          });
+        }}
       />
     );
   else if (conversations.isPending) content = <LoadingState label="Loading meeting" />;

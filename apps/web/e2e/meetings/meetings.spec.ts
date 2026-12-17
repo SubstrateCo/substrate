@@ -226,6 +226,21 @@ for (const theme of reviewThemes("light")) {
       await expect(incoming).toHaveCount(0);
       await expect(absentMember.getByText("Declined", { exact: true })).toBeVisible();
       await expect(callAgain).toBeEnabled();
+      const declinedPreview = guest.page
+        .context()
+        .pages()
+        .find((page) => new URL(page.url()).pathname === "/meeting");
+      expect(declinedPreview).toBeDefined();
+      await expect(
+        declinedPreview!.getByRole("heading", { name: "This meeting has ended", exact: true }),
+      ).toBeVisible();
+      await declinedPreview!.getByRole("button", { name: "Close window", exact: true }).click();
+      await expect.poll(() => declinedPreview!.isClosed()).toBe(true);
+      await expect(
+        guest.page
+          .getByRole("group", { name: "Conversation call", exact: true })
+          .getByRole("button", { name: "Join call", exact: true }),
+      ).toBeVisible();
       await captureMeetingScreen(meeting, theme, "declined-call-again-synthetic-media");
       if (chatOpen) await room.getByRole("button", { name: "Meeting chat", exact: true }).click();
       else await people.getByRole("button", { name: "Close participants", exact: true }).click();

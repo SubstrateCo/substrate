@@ -124,6 +124,7 @@ export function MeetingSession({
   durationMinutes,
   onClose,
   onEnded,
+  onJoinSuccess,
 }: {
   userId: string;
   sounds: MeetingSoundController;
@@ -135,6 +136,7 @@ export function MeetingSession({
   durationMinutes?: MeetingDurationMinutes;
   onClose: () => void;
   onEnded: () => void;
+  onJoinSuccess: () => void;
 }) {
   const client = useQueryClient();
   const [controller] = useState(() => new MeetingMediaController());
@@ -163,6 +165,7 @@ export function MeetingSession({
     );
     controller.setParticipantCount(result.snapshot.call?.participants.length ?? 1);
     void controller.attachSignaling(signaling, result.iceServers);
+    onJoinSuccess();
   };
   const media = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const actions = useMeetingActions(
