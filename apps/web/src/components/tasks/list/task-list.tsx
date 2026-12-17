@@ -34,7 +34,7 @@ import { Heading } from "@/components/ui/heading";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useLatestCallback } from "@/hooks/use-latest-callback";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
@@ -101,7 +101,7 @@ export function TaskList({
   const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
   const swimlane = usePreference(preferences.taskSwimlane);
   const update = useTaskUpdate(organizationId, detail.project.entityId);
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const viewControl = (
     <>
       {view === "board" && (

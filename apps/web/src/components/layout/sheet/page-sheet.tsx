@@ -22,7 +22,7 @@ import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-c
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { ArrowLeft, X } from "lucide-react";
 
@@ -71,7 +71,7 @@ export function PageSheet({
   }, [sheets, id, requestedOpen, suspended, label, transient]);
   const active = !sheets || state.active === id;
   const open = requestedOpen && !suspended && active;
-  const wide = useMediaQuery("(min-width: 1024px)");
+  const wide = useMinWidth("lg");
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [previous, setPrevious] = useState(children);
   if (open && previous !== children) setPrevious(children);

@@ -42,7 +42,7 @@ import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-bu
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
@@ -135,7 +135,7 @@ export function AgentsWorkspace({
   const draft = routineDraft ? marketplaceRoutineDraft(routineDraft) : undefined;
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const needingAgents = useNeedsYouAgents(needsYou.data, statuses);
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const go = ({ agentId: id, ...target }: AgentsSearch) =>
     void navigate(agentLink(organizationId, id, target));
   // The Needs you agent filter stays while the owner opens and closes items.

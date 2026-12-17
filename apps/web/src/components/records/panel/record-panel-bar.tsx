@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { defaultSectionState, panelNouns, panelSections } from "@/lib/records/panel-sections";
 import { Ellipsis, Plus, RotateCcw, SlidersHorizontal } from "lucide-react";
 
@@ -41,7 +41,7 @@ function TaskPanelActions({ children }: { children?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const trigger = panel.menuTrigger;
   const focusAfterRender = useFocusAfterRender();
-  const mobile = useMediaQuery("(max-width: 639px)");
+  const mobile = !useMinWidth("sm");
   const sheet = usePageSheet();
   const label = mobile ? "Task actions" : "Add to task";
   return (

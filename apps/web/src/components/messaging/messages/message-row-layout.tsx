@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode } from "react";
 
 import { useMessageTouch } from "./use-message-touch";
 import { enterMotion } from "@/components/motion/motion";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { cn } from "cn";
 import { Reply } from "lucide-react";
 
@@ -31,7 +31,7 @@ export function MessageRowLayout({
   arriving?: boolean;
 }) {
   const continued = "continued" in author;
-  const touch = useMediaQuery("(pointer: coarse)");
+  const touch = useCoarsePointer();
   const gesture = useMessageTouch({
     onLongPress: touch && !actionsOpen ? onLongPress : undefined,
     onReply: touch && !actionsOpen ? onReply : undefined,

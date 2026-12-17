@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { initials } from "@/lib/people/initials";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -53,7 +53,7 @@ export function OrganizationSwitcher({
   const switchOrganization = useActivateOrganization();
   const meetingOpen = !!useMeetingWorkspace()?.selection;
   const pending = switchOrganization.isPending;
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const hasOtherAttention = attention.some(
     (row) => row.organizationId !== organizationId && row.count > 0,
   );

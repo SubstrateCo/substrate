@@ -19,7 +19,7 @@ import { PresenceContext } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { realtimeBridge } from "@/lib/desktop/bridges";
 import { createBrowserPresenceActivity } from "@/lib/presence/activity";
 import { watchNotificationTray } from "@/lib/push/tray";
@@ -241,7 +241,7 @@ function RealtimeStatusNotice({
 }) {
   // A normal launch or quick resume should not flash a warning over the composer.
   const online = useSyncExternalStore(subscribeOnline, isOnline);
-  const phone = useMediaQuery("(max-width: 767px)");
+  const phone = !useMinWidth("md");
   const state = phone && !online && status !== "forbidden" ? "offline" : status;
   const delayed = state === "offline" || state === "connecting";
   const visible = useDelayedLoading(delayed, 500);

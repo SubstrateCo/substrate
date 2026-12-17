@@ -21,7 +21,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
@@ -312,7 +312,7 @@ export function ConversationHeader({
   actions?: ReactNode;
 }) {
   // On mobile the pane moves these controls into its More menu, so the name keeps the room.
-  const wide = useMediaQuery("(min-width: 768px)");
+  const wide = useMinWidth("md");
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
   const presence = useActorPresence(actorId ? [actorId] : [], "foreground");

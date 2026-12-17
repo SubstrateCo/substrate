@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences } from "@/lib/device-preferences";
 import { cn } from "cn";
 
@@ -29,7 +29,7 @@ export function PageSidebar({
   const [saved] = useState(() =>
     preferences.paneWidth({ layoutId: layout.id, pane: "sidebar" }).read(),
   );
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const covered = layout.hasAside && layout.asideCovers;
   if (!desktop && mobileNavigation) return covered ? null : mobileNavigation;
   return (

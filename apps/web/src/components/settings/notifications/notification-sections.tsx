@@ -17,7 +17,7 @@ import {
 } from "@/components/layout/settings-section";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { attentionBridge } from "@/lib/desktop/bridges";
 import { formatDateTime, formatTimeZone, localTimeZone } from "@/lib/format/date";
 import {
@@ -81,7 +81,7 @@ function pauseDescription(state: MuteState) {
 
 export function AlertSettings(props: AccountSettingsProps) {
   const { preferences, pending, onChange } = props;
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const off = !preferences.alertsEnabled;
   const pause = muteState(preferences.pausedUntil);
   return (
@@ -122,7 +122,7 @@ export function AlertSettings(props: AccountSettingsProps) {
 }
 
 export function AlertAppearanceSettings({ preferences, pending, onChange }: AccountSettingsProps) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   return (
     <SettingsSection title="Appearance">
       <SettingsCard>

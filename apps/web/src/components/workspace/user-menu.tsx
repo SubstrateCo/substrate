@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useInstallOffer } from "@/hooks/use-install-offer";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { initials } from "@/lib/people/initials";
 import { promptInstall } from "@/lib/pwa/install";
 import {
@@ -70,7 +70,7 @@ export function UserMenu({
   presence?: PresenceState | "unknown";
 }) {
   const [open, setOpen] = useState(false);
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const installOffer = useInstallOffer();
   const avatar = (compact = false) => (
     <span className="relative block size-full">

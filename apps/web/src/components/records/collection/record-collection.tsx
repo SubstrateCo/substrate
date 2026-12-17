@@ -37,7 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { crmSettingsOptions } from "@/queries/crm/options";
@@ -80,7 +80,7 @@ export function RecordCollection({
   renderPipeline?: (props: RecordPipelineProps) => ReactNode;
   pipelineLoading?: ReactNode;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const sectionActions = useMobileSectionActions();
   const { organizationId } = useWorkspaceScope();
   const debounced = useSearchDebounce(search, JSON.stringify([organizationId, kind, archived]));

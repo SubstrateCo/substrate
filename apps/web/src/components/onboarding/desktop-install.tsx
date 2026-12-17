@@ -11,7 +11,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { safeRedirect } from "@/lib/auth/navigation";
 import {
   browserInstallerPlatform,
@@ -58,7 +58,7 @@ export function DesktopInstall({
   const others = mobile ? [] : installers.others;
   const onRetry = () => void release.refetch();
   const loading = mode.kind === "loading";
-  const phone = useMediaQuery("(max-width: 767px)") || mobile;
+  const phone = !useMinWidth("md") || mobile;
   const { title, description } = phone
     ? {
         title: "Continue in your browser",

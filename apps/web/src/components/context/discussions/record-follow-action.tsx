@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useRecordPanel } from "@/components/records/panel/record-panel-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { useFollowRecord } from "@/queries/context/link-mutations";
 import { recordFollowingOptions } from "@/queries/context/links";
 import { Bell, BellOff } from "lucide-react";
@@ -19,7 +19,7 @@ export function RecordFollowAction({
   entityId: string;
   visible: boolean;
 }) {
-  const mobile = useMediaQuery("(max-width: 639px)");
+  const mobile = !useMinWidth("sm");
   const labelled = useRecordPanel()?.type === "task" && mobile;
   const state = useQuery({ ...recordFollowingOptions(organizationId, entityId), enabled: visible });
   const follow = useFollowRecord(organizationId, entityId);

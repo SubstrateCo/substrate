@@ -1,10 +1,13 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { dismissPhoneOverlay, watchBack } from "@/lib/navigation/phone-overlay";
 
 export function PhoneOverlay({ draggable = false }: { draggable?: boolean }) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   const drag = useRef<{ start: number; time: number; panel: HTMLElement } | null>(null);
   const settling = useRef<Animation | null>(null);
   useEffect(() => {

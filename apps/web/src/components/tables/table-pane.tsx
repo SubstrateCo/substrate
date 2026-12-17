@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { invalidateRowWrite, type RowsWritten } from "@/queries/tables/invalidation";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
@@ -96,7 +96,7 @@ export function TablePane({
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
   const { filters, additional, sort, visible } = query;
   const dirty = viewChanged(table.columns, query, view);
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const viewSelect = useRef<HTMLButtonElement>(null);
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);

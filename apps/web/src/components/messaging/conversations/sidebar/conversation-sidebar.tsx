@@ -42,7 +42,7 @@ import { Heading } from "@/components/ui/heading";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
@@ -151,7 +151,7 @@ export function ConversationSidebar({
   onCreate?: () => void;
 }) {
   const showList = state !== "unavailable" && state !== "error";
-  const mobile = useMediaQuery("(width < 48rem)");
+  const mobile = !useMinWidth("md");
   const title = mobile ? "Chat" : "Messages";
   const rowContext = { ...links, mobile };
   const { organizationId, userId } = useWorkspaceScope();

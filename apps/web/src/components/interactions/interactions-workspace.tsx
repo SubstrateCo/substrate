@@ -45,7 +45,7 @@ import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
@@ -98,7 +98,7 @@ export function InteractionsWorkspace({
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const activeDays = sectionDays(section, days);
   const showsProfile = !!profileId && (section === "person" || section === "company");
   const createInteraction = () => {

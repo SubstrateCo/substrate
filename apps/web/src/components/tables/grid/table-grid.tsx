@@ -28,7 +28,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -333,7 +333,7 @@ function CellEditor({
   actors: TableActor[];
   onChange: (value: CellValue) => void;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   if (column.type === "record")
     return (
       <RecordPicker

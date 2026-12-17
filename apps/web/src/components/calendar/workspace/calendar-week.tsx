@@ -6,7 +6,7 @@ import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
 import { IntentLink } from "@/components/layout/intent-link";
 import { useNow } from "@/hooks/timing/use-now";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { eventsByDay, eventEnded, eventTitle } from "@/lib/calendar/events/days";
 import {
   dayMinutes,
@@ -48,7 +48,7 @@ export function CalendarWeek({
   eventLink,
   anchor,
 }: CalendarGridProps & { anchor?: Date }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const single = days.length === 1;
   const track = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);

@@ -19,7 +19,7 @@ import { FilterBar, SortControl, type FilterField, type SortOption } from "@/com
 import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/table";
 import { Input } from "@/components/ui/input";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
 import { Building2, Users, Hash } from "lucide-react";
 
@@ -100,7 +100,7 @@ export function InteractionDirectory({
     countUntil: params.countUntil,
   };
   const sort: DirectorySort = params.directorySort ?? "latest";
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const calendarFields = useSourceCalendarField();
   const [pageSize, setPageSize] = useState<number>();
   const debounced = useSearchDebounce(search, `${repeat}:${sort}`);

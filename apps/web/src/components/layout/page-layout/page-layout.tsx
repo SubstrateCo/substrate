@@ -7,7 +7,7 @@ import {
   type PagePane,
 } from "./page-layout-context";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences } from "@/lib/device-preferences";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
@@ -31,7 +31,7 @@ export function PageLayout({
   const parent = useContext(PageLayoutContext);
   const [hasAside, setHasAside] = useState(false);
   const [mobileActions, setMobileActions] = useState<HTMLElement | null>(null);
-  const wide = useMediaQuery("(min-width: 1024px)");
+  const wide = useMinWidth("lg");
   const panes = useRef(new Map<PagePane, HTMLDivElement>());
   const registerPane = (pane: PagePane, element: HTMLDivElement | null) => {
     if (element) panes.current.set(pane, element);

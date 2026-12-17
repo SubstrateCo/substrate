@@ -34,7 +34,8 @@ import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 
@@ -125,7 +126,9 @@ export function Composer({
     editor.current?.focusAt(focusRequest.caret);
     appliedFocus.current = focusRequest;
   }, [focusRequest, pending]);
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&
@@ -173,9 +176,6 @@ export function Composer({
   };
   const [references, setReferences] = useState(false);
   const dismissedAt = useRef<number>(undefined);
-  // A soft keyboard has no Shift key, so Return must insert a new line on touch devices.
-  // The Send button sends there.
-  const coarsePointer = useMediaQuery("(pointer: coarse)");
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
@@ -315,6 +315,8 @@ export function Composer({
                         insert(shortcut.prefix, shortcut.suffix);
                         return;
                       }
+                      // A soft keyboard has no Shift key, so Return inserts a new line on touch
+                      // devices. The Send button sends there.
                       if (composerSendKey(event, coarsePointer)) {
                         event.preventDefault();
                         submit();

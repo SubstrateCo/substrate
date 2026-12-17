@@ -2,7 +2,8 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { cn } from "cn";
 import { Download, X } from "lucide-react";
 
@@ -36,7 +37,9 @@ export function AttachmentViewerHeader({
   closeLabel: string;
   className?: string;
 }) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   return (
     <header
       data-viewer-controls
@@ -65,7 +68,9 @@ export function AttachmentViewerHeader({
 }
 
 export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"footer">) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   return (
     <footer
       {...props}
@@ -80,7 +85,9 @@ export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"
 }
 
 export function AttachmentViewerDownload({ href, filename }: { href: string; filename: string }) {
-  const phone = useMediaQuery("(max-width: 767px) and (pointer: coarse)");
+  const narrow = !useMinWidth("md");
+  const coarsePointer = useCoarsePointer();
+  const phone = narrow && coarsePointer;
   return (
     <IconAction label="Download" size={phone ? "icon-touch" : "icon-sm"} asChild>
       <a href={href} download={filename}>

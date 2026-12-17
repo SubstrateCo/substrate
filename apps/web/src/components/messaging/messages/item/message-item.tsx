@@ -60,7 +60,7 @@ import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 import { useToggleReaction } from "@/queries/messaging/messages/reactions";
@@ -138,7 +138,7 @@ export function MessageItem({
     restoreFocus,
   } = useStateDialog<MessageDialog>(actionsTrigger);
   const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
-  const touch = useMediaQuery("(pointer: coarse)");
+  const touch = useCoarsePointer();
   const replyTarget = useContext(ReplyTarget);
   const reply = replyTarget ?? onThread;
   const [sheetOpen, setSheetOpen] = useState(false);

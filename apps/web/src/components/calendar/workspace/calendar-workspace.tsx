@@ -45,7 +45,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import {
   eventRange,
   eventSpan,
@@ -247,7 +247,7 @@ function CalendarEvents({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/calendar/" });
   const dismiss = usePanelReturn();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const view = requestedView ?? preferences.calendarView.read() ?? (mobile ? "agenda" : "week");
   const hidden: ReadonlySet<string> = new Set(hiddenIds);
   const search = (next: { view?: CalendarViewMode; date?: string; hidden?: string[] }) =>

@@ -48,7 +48,7 @@ import { Button } from "@/components/ui/button";
 import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { attentionBridge, windowBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
@@ -118,7 +118,7 @@ export function WorkspaceFrame({
   const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
   const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const apps = useOrganizationApps();
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const [chatPosition] = useState(createChatPositions);
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
   const [desktopActivity, setDesktopActivity] = useState<HTMLElement | null>(null);

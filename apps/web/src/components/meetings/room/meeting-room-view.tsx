@@ -7,7 +7,7 @@ import type { MeetingActiveConnectionState } from "@/components/meetings/media/t
 import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
 import { Button } from "@/components/ui/button";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import {
   MessageSquareText,
   Users,
@@ -164,10 +164,8 @@ export function MeetingRoomView({
   accessibility: MeetingSessionAccessibility;
 }) {
   const { participants } = stage;
-  const [panel, setPanel] = useState<"chat" | "people" | null>(() =>
-    window.matchMedia("(min-width: 1024px)").matches ? "chat" : null,
-  );
-  const desktop = useMediaQuery("(min-width: 1024px)");
+  const desktop = useMinWidth("lg");
+  const [panel, setPanel] = useState<"chat" | "people" | null>(() => (desktop ? "chat" : null));
   useEffect(() => {
     onStageVisibleChange?.(desktop || !panel);
   }, [desktop, onStageVisibleChange, panel]);

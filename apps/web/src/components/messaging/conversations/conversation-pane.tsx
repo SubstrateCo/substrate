@@ -50,7 +50,7 @@ import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import {
   conversationLabel,
@@ -132,7 +132,7 @@ export function ConversationPane({
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
   >();
   const addingMembers = dialog.value?.kind === "addMembers";
-  const wide = useMediaQuery("(min-width: 768px)");
+  const wide = useMinWidth("md");
   const [panel, setPanel] = useState<"members" | "organizations" | "links">();
   const opening = useOpeningUnread(
     organizationId,

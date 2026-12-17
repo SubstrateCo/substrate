@@ -35,7 +35,7 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { contactOptions } from "@/queries/contacts/options";
 import { interactionsOptions } from "@/queries/context/interactions";
@@ -230,7 +230,7 @@ function ContactMethods({
   identifiers: Identifier[];
   canEdit: boolean;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const { organizationId } = useWorkspaceScope();
   const [dialog, setDialog] = useState<
     { kind: "edit"; record?: Identifier } | { kind: "remove"; record: Identifier } | null

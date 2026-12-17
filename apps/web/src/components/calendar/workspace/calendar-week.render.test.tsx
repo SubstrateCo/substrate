@@ -4,13 +4,13 @@ import { expect, jest, mock, test } from "bun:test";
 
 const renders = renderCounter();
 // The week reads the phone layout query once per render; the now line does not.
-const media = { ...(await import("@/hooks/use-media-query")) };
-const { useMediaQuery } = media;
-await mock.module("@/hooks/use-media-query", () => ({
+const media = { ...(await import("@/hooks/use-min-width")) };
+const { useMinWidth } = media;
+await mock.module("@/hooks/use-min-width", () => ({
   ...media,
-  useMediaQuery: (query: string) => {
+  useMinWidth: (breakpoint: Parameters<typeof useMinWidth>[0]) => {
     renders.hit("week");
-    return useMediaQuery(query);
+    return useMinWidth(breakpoint);
   },
 }));
 const { CalendarWeek } = await import("./calendar-week");

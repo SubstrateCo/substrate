@@ -45,7 +45,7 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { useShareLink } from "@/hooks/use-share-link";
 import { messageLink, workLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask } from "@/lib/tasks/task-status";
@@ -162,7 +162,7 @@ export function TaskDetailContent({
   visible: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const mobile = useMediaQuery("(max-width: 639px)");
+  const mobile = !useMinWidth("sm");
   const archive = useTaskArchive(organizationId);
   const parentId = task.parentTaskEntityId;
   const archivedParents = detail.archivedParents ?? [];

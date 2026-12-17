@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import { workLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";
@@ -41,7 +41,7 @@ export function TasksWorkspace({
   tab?: ProjectTab;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
   const projects = useQuery(projectsQueryOptions(organizationId));
   const navigate = useNavigate({ from: "/tasks/" });

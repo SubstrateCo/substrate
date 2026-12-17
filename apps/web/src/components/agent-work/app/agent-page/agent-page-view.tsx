@@ -13,7 +13,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
@@ -68,7 +68,7 @@ export function AgentPage({
   const { organizationId } = useWorkspaceScope();
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
   const header = agentHeaderStatus(status, agentDirectMessage(conversations, agentId)?.id, enabled);
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   const current = settingsOpen ? "settings" : view;
   const changeView = (next: string) => {
     const option = viewOptions.find((candidate) => candidate.value === next);

@@ -14,7 +14,7 @@ import { FilterBar, SortControl, type FilterField, type SortOption } from "@/com
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Input } from "@/components/ui/input";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { ListTodo, Search, Tag, UserRound } from "lucide-react";
 
 const sortOptions: SortOption<TaskSort>[] = [
@@ -101,7 +101,7 @@ export function TaskListToolbar({
   viewControl: ReactNode;
 }) {
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const [searchOpen, setSearchOpen] = useState(false);
   return (
     <TaskFilterLayout toolbar>

@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
@@ -57,7 +57,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   const restore = useProjectRestore(organizationId);
   const navigate = useNavigate();
   const dismiss = usePanelReturn();
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const [creating, setCreating] = useState<{
     parentTaskEntityId?: string;
     status?: TaskStatus;
@@ -297,7 +297,7 @@ function ProjectPaneHeader({
   newTaskButton: RefObject<HTMLButtonElement | null>;
   onCreateTask?: () => void;
 }) {
-  const mobile = useMediaQuery("(max-width: 767px)");
+  const mobile = !useMinWidth("md");
   const inSectionBar = useMobileSectionActions();
   const tools = (
     <div role="group" aria-label="Project actions" className="flex items-center gap-2">

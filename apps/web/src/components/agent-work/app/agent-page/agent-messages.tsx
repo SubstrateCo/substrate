@@ -11,7 +11,7 @@ import { ConversationPane } from "@/components/messaging/conversations/conversat
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useMinWidth } from "@/hooks/use-min-width";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { MessageCircle } from "lucide-react";
@@ -52,7 +52,7 @@ export function AgentMessages({
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const conversation = agentDirectMessage(conversations.data ?? [], agentId);
   const { mutate, isPending, error } = useDirectMessage(organizationId);
-  const desktop = useMediaQuery("(min-width: 768px)");
+  const desktop = useMinWidth("md");
   if (conversation)
     return (
       <ConversationPane
