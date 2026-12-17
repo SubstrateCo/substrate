@@ -123,12 +123,12 @@ function ItemActions({ className, ...props }: Omit<React.ComponentProps<"div">, 
   );
 }
 
-function ItemFooter({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
+function ItemFooter(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
-      data-slot="item-footer"
-      className={cn("flex basis-full items-center justify-between gap-2", className)}
       {...props}
+      data-slot="item-footer"
+      className="flex basis-full items-center justify-between gap-2"
       style={undefined}
     />
   );

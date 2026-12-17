@@ -249,18 +249,20 @@ export function OrganizationApps({
 
 function AppAgentSupportFooter({ app, skill }: { app: string; skill: string }) {
   return (
-    <ItemFooter className="basis-auto justify-end">
-      <ul aria-label={`${app} agent support`} className="flex items-center gap-1">
-        <SupportIcon
-          icon={Blocks}
-          label={`MCP enabled. Agents can read and change ${app} through MCP tools.`}
-        />
-        <SupportIcon
-          icon={Sparkles}
-          label={`Skill included. Agents get the ${skill} skill, a guide to working in ${app}.`}
-        />
-      </ul>
-    </ItemFooter>
+    <div className="flex basis-auto justify-end">
+      <ItemFooter>
+        <ul aria-label={`${app} agent support`} className="flex items-center gap-1">
+          <SupportIcon
+            icon={Blocks}
+            label={`MCP enabled. Agents can read and change ${app} through MCP tools.`}
+          />
+          <SupportIcon
+            icon={Sparkles}
+            label={`Skill included. Agents get the ${skill} skill, a guide to working in ${app}.`}
+          />
+        </ul>
+      </ItemFooter>
+    </div>
   );
 }
 
