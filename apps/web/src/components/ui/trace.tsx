@@ -92,20 +92,26 @@ function TraceCollapsible({
 
 function TraceCollapsibleTrigger({
   children,
+  type = "button",
   ...props
 }: Omit<React.ComponentProps<typeof CollapsibleTrigger>, "asChild" | "className" | "style">) {
   return (
     <CollapsibleTrigger
       data-slot="trace-collapsible-trigger"
       {...props}
-      className={cn(
-        "group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 has-[[data-status=error]]:text-destructive",
-      )}
+      asChild
     >
-      {children}
-      <TraceIcon>
-        <ChevronRightIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90" />
-      </TraceIcon>
+      <button
+        type={type}
+        className={cn(
+          "group/trace-collapsible-trigger flex w-fit max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-md text-left text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 has-[[data-status=error]]:text-destructive",
+        )}
+      >
+        {children}
+        <TraceIcon>
+          <ChevronRightIcon className="transition-transform group-aria-expanded/trace-collapsible-trigger:rotate-90" />
+        </TraceIcon>
+      </button>
     </CollapsibleTrigger>
   );
 }

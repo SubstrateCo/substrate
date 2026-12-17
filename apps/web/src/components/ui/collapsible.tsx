@@ -16,11 +16,15 @@ function Collapsible({
 
 function CollapsibleTrigger({
   ...props
-}: Omit<React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>, "style">) {
+}: Omit<
+  React.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>,
+  "className" | "style"
+>) {
   return (
     <CollapsiblePrimitive.CollapsibleTrigger
       data-slot="collapsible-trigger"
       {...props}
+      className={undefined}
       style={undefined}
     />
   );
