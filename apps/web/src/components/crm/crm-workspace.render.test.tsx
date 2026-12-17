@@ -35,7 +35,7 @@ const layout = ({ children }: { children: ReactNode }) => children;
 await mock.module("@/components/layout/page-layout", () => ({
   PageLayout: layout,
   PageContent: layout,
-  SectionSidebar: () => null,
+  PageNavigationSidebar: () => null,
 }));
 const router = { ...(await import("@tanstack/react-router")) };
 await mock.module("@tanstack/react-router", () => ({

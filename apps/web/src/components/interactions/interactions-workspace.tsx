@@ -37,7 +37,7 @@ import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  SidebarNav,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
@@ -234,7 +234,7 @@ export function InteractionsWorkspace({
       >
         <PageSidebarHeader title="Interactions" />
         <PageSidebarContent>
-          <SidebarNav label="Interactions views" items={items} />
+          <PageSidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
       <PageContent variant="page">

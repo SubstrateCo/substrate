@@ -19,7 +19,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
@@ -144,7 +144,7 @@ function InterfaceList({
 
   return (
     <PageSection>
-      <CollectionToolbar
+      <PageToolbar
         search={{
           label: "Search interfaces",
           placeholder: "Search interfaces",

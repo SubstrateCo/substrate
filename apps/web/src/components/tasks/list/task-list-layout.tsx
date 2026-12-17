@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PageToolbarBand } from "@/components/layout/page-layout";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { useMinWidth } from "@/hooks/media/use-min-width";
 
 export function TaskFilterLayout({
@@ -12,12 +12,9 @@ export function TaskFilterLayout({
 }) {
   const mobile = !useMinWidth("md");
   return (
-    <PageToolbarBand
-      variant={mobile ? "pane" : "page"}
-      label={toolbar ? "Task filters" : undefined}
-    >
+    <PageToolbar variant={mobile ? "pane" : "page"} label={toolbar ? "Task filters" : undefined}>
       {children}
-    </PageToolbarBand>
+    </PageToolbar>
   );
 }
 

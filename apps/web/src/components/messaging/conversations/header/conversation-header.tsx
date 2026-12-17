@@ -11,7 +11,7 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { MobileBackButton } from "@/components/layout/page-layout";
+import { PageMobileBackButton } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
@@ -320,7 +320,7 @@ export function ConversationHeader({
     <ControlTarget asChild mode="phone-icons" compactGroups>
       <PageHeader
         variant="pane"
-        leading={<MobileBackButton label="Back to conversations" />}
+        leading={<PageMobileBackButton label="Back to conversations" />}
         title={title}
         icon={
           visibility && visibility.kind !== "channel" && members.length > 0 ? (

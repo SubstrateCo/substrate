@@ -21,7 +21,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageAside } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
-import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
+import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
 import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
@@ -244,7 +244,7 @@ function ThreadAside({
 }) {
   const { organizationId } = useWorkspaceScope();
   const close = useRef<HTMLButtonElement>(null);
-  useAsideDismiss(onClose, true, "Thread");
+  usePageAsideDismiss(onClose, true, "Thread");
   useEffect(() => {
     const previous = document.activeElement;
     return () => {

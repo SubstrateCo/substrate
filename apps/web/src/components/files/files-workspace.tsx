@@ -28,7 +28,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { PageHeader, BackLink } from "@/components/layout/page-layout/page-header";
 import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
@@ -230,7 +230,7 @@ export function FilesWorkspace({
         className="flex min-h-0 flex-1 flex-col"
       >
         <PageSection>
-          <CollectionToolbar
+          <PageToolbar
             search={{
               label: "Search files",
               placeholder: "Search files and folders",

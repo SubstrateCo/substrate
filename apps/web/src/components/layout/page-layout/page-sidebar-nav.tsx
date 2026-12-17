@@ -4,7 +4,7 @@ import { PageSidebarGroupTitle } from "./page-sidebar";
 import { Button } from "@/components/ui/button";
 import type { LucideIcon } from "lucide-react";
 
-export type SidebarNavItem = {
+export type PageSidebarNavItem = {
   key: string;
   label: string;
   icon: LucideIcon;
@@ -12,16 +12,16 @@ export type SidebarNavItem = {
   current?: boolean;
 };
 
-type SidebarNavGroup = { label: string; items: readonly SidebarNavItem[] };
+type PageSidebarNavGroup = { label: string; items: readonly PageSidebarNavItem[] };
 
-export function SidebarNav({
+export function PageSidebarNav({
   label,
   ...list
 }: {
   label: string;
 } & (
-  | { items: readonly SidebarNavItem[]; groups?: never }
-  | { groups: readonly SidebarNavGroup[]; items?: never }
+  | { items: readonly PageSidebarNavItem[]; groups?: never }
+  | { groups: readonly PageSidebarNavGroup[]; items?: never }
 )) {
   return (
     <nav aria-label={label} className="space-y-5">
@@ -31,17 +31,17 @@ export function SidebarNav({
             <PageSidebarGroupTitle>
               <span className="truncate">{group.label}</span>
             </PageSidebarGroupTitle>
-            <SidebarNavList items={group.items} />
+            <PageSidebarNavList items={group.items} />
           </div>
         ))
       ) : (
-        <SidebarNavList items={list.items} />
+        <PageSidebarNavList items={list.items} />
       )}
     </nav>
   );
 }
 
-function SidebarNavList({ items }: { items: readonly SidebarNavItem[] }) {
+function PageSidebarNavList({ items }: { items: readonly PageSidebarNavItem[] }) {
   return (
     <ul className="flex gap-0.5 overflow-x-auto md:flex-col">
       {items.map(({ key, label, icon: Icon, link, current }) => (

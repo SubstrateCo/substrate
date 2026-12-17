@@ -17,12 +17,7 @@ import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-co
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FilterBar, type FilterField } from "@/components/filters";
-import {
-  PageContent,
-  PageLayout,
-  PageTabBar,
-  PageToolbarBand,
-} from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -273,7 +268,7 @@ export function NotificationList() {
                   </PageTabBar>
                 </Tabs>
                 {section === "updates" && (
-                  <PageToolbarBand>
+                  <PageToolbar variant="pane">
                     <div className="min-w-0 flex-1">
                       <FilterBar
                         aria-label="Update filters"
@@ -304,7 +299,7 @@ export function NotificationList() {
                         <span className="sm:hidden">Read all</span>
                       </PendingButton>
                     </div>
-                  </PageToolbarBand>
+                  </PageToolbar>
                 )}
               </>
             }

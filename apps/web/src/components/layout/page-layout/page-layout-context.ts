@@ -25,15 +25,15 @@ export function usePageLayout(component: string) {
   return context;
 }
 
-export function useAsideCovers() {
-  return usePageLayout("useAsideCovers").asideCovers;
+export function usePageAsideCovers() {
+  return usePageLayout("usePageAsideCovers").asideCovers;
 }
 
 /** Whether the page shows a phone section bar that can hold the content's tools. */
-export function useMobileSectionActions() {
+export function usePageMobileSectionActions() {
   return Boolean(useContext(PageLayoutContext)?.mobileActions);
 }
 
-export function panelId(layoutId: string, pane: PagePane) {
+export function pagePanelId(layoutId: string, pane: PagePane) {
   return `${layoutId}-${pane}`;
 }

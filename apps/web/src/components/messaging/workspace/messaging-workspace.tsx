@@ -18,7 +18,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageSidebarNav } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { DirectMessageCreateMenu } from "@/components/messaging/conversations/create/conversation-create-menu";
 import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
@@ -368,7 +368,7 @@ function SharingInbox({ organizationId }: { organizationId: string }) {
     }));
   if (!items.length) return null;
   return (
-    <SidebarNav
+    <PageSidebarNav
       label="Sharing invitations"
       groups={[{ label: `Invitations (${items.length})`, items }]}
     />

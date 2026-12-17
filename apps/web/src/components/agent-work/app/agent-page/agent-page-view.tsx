@@ -10,8 +10,8 @@ import { AgentHeaderStatus } from "../../agent-header-status";
 import { WorkIndicator } from "../../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { PageTabBar } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-min-width";
@@ -90,7 +90,7 @@ export function AgentPage({
     <PageHeader
       variant="pane"
       bordered={desktop}
-      leading={<MobileBackButton label="Back to agents" />}
+      leading={<PageMobileBackButton label="Back to agents" />}
       title={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
           <span className="max-w-full truncate">{name}</span>

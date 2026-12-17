@@ -17,9 +17,9 @@ import { CatalogRow } from "@/components/agents/device/configuration-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
-import { CollectionToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { PageToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
@@ -105,7 +105,7 @@ export function AgentMarketplace({
   else
     content = (
       <PageSection>
-        <CollectionToolbar
+        <PageToolbar
           search={{
             label: "Search marketplace",
             placeholder: "Search agents or skills",
@@ -180,7 +180,7 @@ export function AgentMarketplace({
           </div>
         )}
         <PageHeader
-          leading={!selected ? <MobileBackButton label="Back to agents" /> : undefined}
+          leading={!selected ? <PageMobileBackButton label="Back to agents" /> : undefined}
           title={selected?.name ?? "Marketplace"}
           description={
             selected?.summary ??

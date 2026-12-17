@@ -110,7 +110,7 @@ await mock.module("@/components/layout/page-layout", () => ({
   PageLayout: childrenOnly,
   PageContent: childrenOnly,
   PageTabBar: childrenOnly,
-  PageToolbarBand: childrenOnly,
+  PageToolbar: childrenOnly,
 }));
 await mock.module("@/components/agent-work/app/needs-you/work-console-layout", () => ({
   WorkConsoleLayout: ({

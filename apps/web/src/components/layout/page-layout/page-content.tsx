@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { panelId, usePageLayout } from "./page-layout-context";
+import { pagePanelId, usePageLayout } from "./page-layout-context";
 import { PageBody } from "@/components/layout/page-layout/page-body";
 import { ResizablePanel } from "@/components/ui/resizable";
 import { cva } from "class-variance-authority";
@@ -36,7 +36,7 @@ export function PageContent({
   const covered = layout.hasAside && layout.asideCovers;
   return (
     <ResizablePanel
-      id={panelId(layout.id, "content")}
+      id={pagePanelId(layout.id, "content")}
       elementRef={(element) => layout.registerPane("content", element)}
       minSize={minWidth}
     >

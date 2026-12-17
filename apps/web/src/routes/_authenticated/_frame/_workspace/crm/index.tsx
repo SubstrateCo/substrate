@@ -6,7 +6,7 @@ import {
 } from "@/components/crm-records/collection/record-collection-search";
 import { crmSections } from "@/components/crm-records/record-kinds";
 import { CrmWorkspace } from "@/components/crm/crm-workspace";
-import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageNavigationSidebar } from "@/components/layout/page-layout";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { Handshake, Settings } from "lucide-react";
 import { z } from "zod";
@@ -40,7 +40,7 @@ function CrmRoute() {
   return (
     <AppAvailability app="crm">
       <PageLayout id="crm" aria-label="CRM workspace">
-        <SectionSidebar
+        <PageNavigationSidebar
           title="CRM"
           items={sections.map(({ value, label, icon }) => ({
             key: value,

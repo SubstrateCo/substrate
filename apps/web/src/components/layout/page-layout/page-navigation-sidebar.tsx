@@ -1,13 +1,13 @@
 import { PageSidebar, PageSidebarContent, PageSidebarHeader } from "./page-sidebar";
-import { SidebarNav, type SidebarNavItem } from "./sidebar-nav";
+import { PageSidebarNav, type PageSidebarNavItem } from "./page-sidebar-nav";
 import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 
-export function SectionSidebar({
+export function PageNavigationSidebar({
   title,
   items,
 }: {
   title: string;
-  items: readonly SidebarNavItem[];
+  items: readonly PageSidebarNavItem[];
 }) {
   return (
     <PageSidebar
@@ -25,7 +25,7 @@ export function SectionSidebar({
     >
       <PageSidebarHeader title={title} />
       <PageSidebarContent>
-        <SidebarNav label={title} items={items} />
+        <PageSidebarNav label={title} items={items} />
       </PageSidebarContent>
     </PageSidebar>
   );

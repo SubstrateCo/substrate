@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { Fragment } from "react";
 
-import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
+import type { PageSidebarNavItem } from "@/components/layout/page-layout/page-sidebar-nav";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,7 +16,7 @@ import { Check, ChevronDown } from "lucide-react";
 export function SettingsSectionMenu({
   groups,
 }: {
-  groups: readonly { label?: string; items: readonly SidebarNavItem[] }[];
+  groups: readonly { label?: string; items: readonly PageSidebarNavItem[] }[];
 }) {
   const current = groups.flatMap((group) => group.items).find((item) => item.current);
   return (

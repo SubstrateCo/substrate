@@ -16,7 +16,7 @@ import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
-import { ProjectLoading } from "./project-layout";
+import { ProjectHeaderLayout, ProjectLoading } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
@@ -29,9 +29,8 @@ import { MobileSectionActions } from "@/components/layout/navigation/mobile-sect
 import {
   PageBody,
   PageContent,
-  PageHeaderBand,
   PageTabBar,
-  useMobileSectionActions,
+  usePageMobileSectionActions,
 } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -126,7 +125,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             scroll="content"
             header={
               <>
-                <PageHeaderBand variant={mobile ? "pane" : "page"}>
+                <ProjectHeaderLayout>
                   <ProjectPaneHeader
                     project={detail.project}
                     actions={
@@ -140,7 +139,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     newTaskButton={newTaskButton}
                     onCreateTask={canEdit ? createTask : undefined}
                   />
-                </PageHeaderBand>
+                </ProjectHeaderLayout>
                 <PageTabBar variant={mobile ? "pane" : "page"}>
                   <TabsList>
                     {projectTabs.map(({ value, label }) => (
@@ -300,7 +299,7 @@ function ProjectPaneHeader({
   onCreateTask?: () => void;
 }) {
   const mobile = !useMinWidth("md");
-  const inSectionBar = useMobileSectionActions();
+  const inSectionBar = usePageMobileSectionActions();
   const tools = (
     <div role="group" aria-label="Project actions" className="flex items-center gap-2">
       <div className="flex items-center gap-0.5">{actions}</div>

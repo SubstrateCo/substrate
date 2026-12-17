@@ -22,7 +22,7 @@ import {
   tableLink,
 } from "@/components/data-table";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { useMinWidth } from "@/hooks/media/use-min-width";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
@@ -117,7 +117,7 @@ export function InteractionDirectory({
   };
   return (
     <PageSection>
-      <CollectionToolbar
+      <PageToolbar
         search={{
           label: type === "people" ? "Search people" : "Search organizations",
           value: search,

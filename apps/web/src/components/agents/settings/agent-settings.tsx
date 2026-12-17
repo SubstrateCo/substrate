@@ -19,8 +19,8 @@ import {
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { PageBody, SidebarNav } from "@/components/layout/page-layout";
-import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
+import { PageBody, PageSidebarNav } from "@/components/layout/page-layout";
+import type { PageSidebarNavItem } from "@/components/layout/page-layout/page-sidebar-nav";
 import {
   SettingsPanel,
   SettingsCard,
@@ -197,7 +197,7 @@ export function AgentSettings({
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
 }) {
-  const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
+  const nav: PageSidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,
     label: agentSettingsPageLabels[item],
     icon: pageIcons[item],
@@ -266,7 +266,7 @@ export function AgentSettings({
             <SettingsSectionMenu groups={groups} />
           </div>
           <div className="hidden @3xl/settings:block">
-            <SidebarNav label="Settings sections" groups={groups} />
+            <PageSidebarNav label="Settings sections" groups={groups} />
           </div>
         </div>
         <PageBody width="reading">

@@ -39,8 +39,8 @@ import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  PageToolbarBand,
-  SidebarNav,
+  PageToolbar,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -225,7 +225,7 @@ function CalendarFrame({
       >
         <PageSidebarHeader title="Calendar" />
         <PageSidebarContent>
-          <SidebarNav label="Calendar sections" items={items} />
+          <PageSidebarNav label="Calendar sections" items={items} />
           {picker}
           {showsCalendars && filter}
           {upcoming}
@@ -503,7 +503,7 @@ function CalendarEvents({
                   }
                 />
                 {(health || !noCalendars) && (
-                  <PageToolbarBand>
+                  <PageToolbar variant="pane">
                     {calendarGroups.length > 0 && (
                       <FilterBar
                         aria-label="Calendar filters"
@@ -515,7 +515,7 @@ function CalendarEvents({
                     {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
                     {health && <CalendarHealthChip health={health} mobile={mobile} />}
                     {!noCalendars && tabs}
-                  </PageToolbarBand>
+                  </PageToolbar>
                 )}
               </>
             )

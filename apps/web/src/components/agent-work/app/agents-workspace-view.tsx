@@ -18,8 +18,8 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageContent, PageBody, PageLayout } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -37,7 +37,7 @@ function FirstAgent({ onCreate }: { onCreate: () => void }) {
   return (
     <PageBody width="reading">
       <div>
-        <MobileBackButton label="Back to agents" />
+        <PageMobileBackButton label="Back to agents" />
       </div>
       <div className="m-auto grid w-full justify-items-start gap-5">
         <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
@@ -136,7 +136,7 @@ export function AgentsWorkspace({
     content = (
       <PageBody width="reading">
         <PageHeader
-          leading={<MobileBackButton label="Back to agents" />}
+          leading={<PageMobileBackButton label="Back to agents" />}
           title="Connections"
           description="Set up a connection once, then choose which agents can use it in their settings."
         />

@@ -19,8 +19,10 @@ ruleTester.run("no-layout-overrides", noLayoutOverrides, {
       errors: [{ messageId: "override", data: { component: "PageSheetBody", prop: "style" } }],
     },
     {
-      code: 'import { SidebarNav } from "@/components/layout/page-layout"; <SidebarNav listClassName="gap-8" />;',
-      errors: [{ messageId: "override", data: { component: "SidebarNav", prop: "listClassName" } }],
+      code: 'import { PageSidebarNav } from "@/components/layout/page-layout"; <PageSidebarNav listClassName="gap-8" />;',
+      errors: [
+        { messageId: "override", data: { component: "PageSidebarNav", prop: "listClassName" } },
+      ],
     },
     {
       code: 'import * as Layout from "@/components/layout/page-layout"; <Layout.PageContent className="p-8" />;',

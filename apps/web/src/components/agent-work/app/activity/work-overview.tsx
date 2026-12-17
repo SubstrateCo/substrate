@@ -4,7 +4,7 @@ import { WorkList, type WorkListGroup, type WorkListRow } from "../work-list";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
+import { PageToolbar, PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -106,7 +106,7 @@ export function WorkOverview({
                   {loading || error ? "—" : visible.length} on this page
                 </span>
               </div>
-              <CollectionToolbar
+              <PageToolbar
                 search={{
                   label: "Search work history",
                   placeholder: "Search activity on this page…",

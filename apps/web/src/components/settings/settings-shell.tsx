@@ -11,7 +11,7 @@ import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  SidebarNav,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
 import { SettingsSectionMenu } from "@/components/layout/settings";
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
@@ -92,7 +92,7 @@ export function SettingsShell({
         </div>
         <PageSidebarHeader title="Settings" desktopOnly />
         <PageSidebarContent desktopOnly>
-          <SidebarNav label="Settings sections" groups={navigation} />
+          <PageSidebarNav label="Settings sections" groups={navigation} />
         </PageSidebarContent>
       </PageSidebar>
       <PageContent>{children}</PageContent>

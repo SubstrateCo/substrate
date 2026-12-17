@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 
 /** On phones, returns from the content to the page's sidebar list. Hidden on wider screens. */
-export function MobileBackButton({ label }: { label: string }) {
+export function PageMobileBackButton({ label }: { label: string }) {
   const onBack = useContext(PageLayoutContext)?.onMobileBack;
   if (!onBack) return null;
   return (

@@ -17,9 +17,9 @@ import { useCursorPages, type AppTablePagination } from "@/components/data-table
 import { FilterBar, type FilterField } from "@/components/filters";
 import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
 import {
-  CollectionToolbar,
+  PageToolbar,
   PageSection,
-  useMobileSectionActions,
+  usePageMobileSectionActions,
 } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
@@ -82,7 +82,7 @@ export function RecordCollection({
   resultCount?: number;
 }) {
   const mobile = !useMinWidth("md");
-  const sectionActions = useMobileSectionActions();
+  const sectionActions = usePageMobileSectionActions();
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const rows = state.data ?? [];
@@ -125,7 +125,7 @@ export function RecordCollection({
         <PageHeader title={sectionLabels[kind]} actions={actions} />
       )}
       <PageSection>
-        <CollectionToolbar
+        <PageToolbar
           search={{
             label: `Search ${kind}`,
             placeholder: `Search ${kind}`,

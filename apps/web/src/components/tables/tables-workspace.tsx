@@ -19,7 +19,7 @@ import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/data-table";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
@@ -133,7 +133,7 @@ function TableList({
         }
       />
       <PageSection>
-        <CollectionToolbar
+        <PageToolbar
           search={{
             label: "Search tables",
             value: query,

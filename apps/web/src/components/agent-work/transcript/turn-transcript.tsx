@@ -17,7 +17,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageAside } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
-import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
+import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useFocusWhenCovered } from "@/hooks/interaction/use-focus-when-covered";
 import { useNow } from "@/hooks/timing/use-now";
@@ -154,7 +154,7 @@ function TurnTranscript({
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const close = useRef<HTMLButtonElement>(null);
-  useAsideDismiss(onClose, !standalone, "Agent transcript");
+  usePageAsideDismiss(onClose, !standalone, "Agent transcript");
   const canOpenConversation = (conversationId: string) =>
     conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
   const openRequest = requests.find((entry) => entry.turnId === turn?.id && isOpenRequest(entry));

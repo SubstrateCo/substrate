@@ -29,12 +29,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import {
-  PageSection,
-  PageStack,
-  PageToolbar,
-  PageToolbarActions,
-} from "@/components/layout/page-layout";
+import { PageSection, PageStack, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
@@ -273,59 +268,69 @@ export function TablePane({
         }
       />
       <PageSection>
-        <PageToolbar>
-          <OptionSelect
-            trigger={{ ref: viewSelect, "aria-label": "Saved view" }}
-            value={view?.id ?? ""}
-            onChange={chooseView}
-            options={[
-              { value: "", label: "All rows" },
-              ...table.views.map((view) => ({ value: view.id, label: view.name })),
-            ]}
-          />
-          <FilterBar
-            fields={tableFilterFields(table.columns, actors).filter(
-              (field) => !additional.some((filter) => filter.fieldId === field.id),
-            )}
-            value={filters}
-            onValueChange={(value) => changeQuery({ filters: value })}
-          />
-          <PageToolbarActions>
-            {dirty && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  chooseView(view?.id ?? "");
-                  // The button leaves with the changes it discarded; keep focus in the toolbar.
-                  viewSelect.current?.focus();
+        <PageToolbar
+          filters={
+            <>
+              <OptionSelect
+                trigger={{ ref: viewSelect, "aria-label": "Saved view" }}
+                value={view?.id ?? ""}
+                onChange={chooseView}
+                options={[
+                  { value: "", label: "All rows" },
+                  ...table.views.map((view) => ({ value: view.id, label: view.name })),
+                ]}
+              />
+              <FilterBar
+                fields={tableFilterFields(table.columns, actors).filter(
+                  (field) => !additional.some((filter) => filter.fieldId === field.id),
+                )}
+                value={filters}
+                onValueChange={(value) => changeQuery({ filters: value })}
+              />
+            </>
+          }
+          actions={
+            <>
+              {dirty && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    chooseView(view?.id ?? "");
+                    // The button leaves with the changes it discarded; keep focus in the toolbar.
+                    viewSelect.current?.focus();
+                  }}
+                >
+                  Reload view
+                </Button>
+              )}
+              {dirty && editable && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => openDialog({ kind: "saveView" })}
+                >
+                  {view ? "Save view changes" : "Save view"}
+                </Button>
+              )}
+              <TableColumnsMenu
+                columns={table.columns}
+                primaryColumnId={table.primaryColumnId}
+                visible={visible}
+                editable={editable}
+                pending={mutation.isPending}
+                onPrimaryColumnChange={(primaryColumnId) => {
+                  mutation.reset();
+                  void updateSchema(table.schemaVersion, { primaryColumnId }).catch(() => {});
                 }}
-              >
-                Reload view
-              </Button>
-            )}
-            {dirty && editable && (
-              <Button variant="outline" size="sm" onClick={() => openDialog({ kind: "saveView" })}>
-                {view ? "Save view changes" : "Save view"}
-              </Button>
-            )}
-            <TableColumnsMenu
-              columns={table.columns}
-              primaryColumnId={table.primaryColumnId}
-              visible={visible}
-              editable={editable}
-              pending={mutation.isPending}
-              onPrimaryColumnChange={(primaryColumnId) => {
-                mutation.reset();
-                void updateSchema(table.schemaVersion, { primaryColumnId }).catch(() => {});
-              }}
-              onVisibleChange={(visible) => changeQuery({ visible })}
-              onEditColumn={(column) =>
-                openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
-              }
-            />
-          </PageToolbarActions>
-        </PageToolbar>
+                onVisibleChange={(visible) => changeQuery({ visible })}
+                onEditColumn={(column) =>
+                  openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
+                }
+              />
+            </>
+          }
+        />
         {additional.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-sm text-muted-foreground">

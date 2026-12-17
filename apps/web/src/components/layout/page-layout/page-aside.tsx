@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type ComponentProps } from "react";
 
-import { panelId, usePageLayout } from "./page-layout-context";
+import { pagePanelId, usePageLayout } from "./page-layout-context";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { preferences } from "@/lib/device-preferences";
 import { cva } from "class-variance-authority";
@@ -56,7 +56,7 @@ export function PageAside({
     <>
       <ResizableHandle aria-label={`Resize ${label.toLowerCase()}`} visibleFrom="lg" />
       <ResizablePanel
-        id={panelId(layout.id, "aside")}
+        id={pagePanelId(layout.id, "aside")}
         elementRef={(element) => layout.registerPane("aside", element)}
         defaultSize={saved ?? width.default}
         minSize={width.min}

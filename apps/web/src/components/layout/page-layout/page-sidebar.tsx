@@ -1,6 +1,6 @@
 import { useContext, useState, type ComponentProps, type ReactNode } from "react";
 
-import { PageLayoutContext, panelId, usePageLayout } from "./page-layout-context";
+import { PageLayoutContext, pagePanelId, usePageLayout } from "./page-layout-context";
 import { Tag } from "@/components/feedback/badges/tag";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
@@ -55,7 +55,7 @@ export function PageSidebar({
   return (
     <>
       <ResizablePanel
-        id={panelId(layout.id, "sidebar")}
+        id={pagePanelId(layout.id, "sidebar")}
         elementRef={(element) => layout.registerPane("sidebar", element)}
         defaultSize={saved ?? defaultWidth}
         minSize={width.min}

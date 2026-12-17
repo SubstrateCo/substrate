@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { ContactsWorkspace } from "@/components/contacts/contacts-workspace";
 import { recordCollectionSearch } from "@/components/crm-records/collection/record-collection-search";
-import { PageContent, PageLayout, SectionSidebar } from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageNavigationSidebar } from "@/components/layout/page-layout";
 import { contactsSections } from "@/lib/contacts/sections";
 import { preferences } from "@/lib/device-preferences";
 import { Building2, Users } from "lucide-react";
@@ -38,7 +38,7 @@ function ContactsRoute() {
   const { section, recordId, search, archived } = Route.useSearch();
   return (
     <PageLayout id="contacts" aria-label="Contacts">
-      <SectionSidebar
+      <PageNavigationSidebar
         title="Contacts"
         items={sections.map(({ value, label, icon }) => ({
           key: value,

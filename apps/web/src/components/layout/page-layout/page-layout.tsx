@@ -2,7 +2,7 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   PageLayoutContext,
-  panelId,
+  pagePanelId,
   type PageLayoutContextValue,
   type PagePane,
 } from "./page-layout-context";
@@ -57,7 +57,7 @@ export function PageLayout({
     for (const element of panes.current.values()) available += element.offsetWidth;
     if (!available) return;
     for (const pane of savedPanes) {
-      const key = panelId(id, pane);
+      const key = pagePanelId(id, pane);
       if (key in layout)
         preferences
           .paneWidth({ layoutId: id, pane })

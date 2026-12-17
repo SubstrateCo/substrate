@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import {
   TaskFilterLayout,
   TaskGroupHeaderLayout,
@@ -8,12 +10,23 @@ import {
 } from "../list/task-list-layout";
 import { projectTabs } from "../types";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { PageHeaderBand, PageTabBar } from "@/components/layout/page-layout";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { pageSpacing } from "@/components/layout/page-layout/page-spacing";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMinWidth } from "@/hooks/media/use-min-width";
+import { cva } from "class-variance-authority";
 
 const rows = [48, 64, 40, 56, 72];
+
+const headerVariants = cva("shrink-0", {
+  variants: { desktop: { true: pageSpacing.inset } },
+});
+
+export function ProjectHeaderLayout({ children }: { children: ReactNode }) {
+  const desktop = useMinWidth("md");
+  return <div className={headerVariants({ desktop })}>{children}</div>;
+}
 
 export function ProjectLoading() {
   const mobile = !useMinWidth("md");
@@ -24,7 +37,7 @@ export function ProjectLoading() {
       className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
-        <PageHeaderBand variant={mobile ? "pane" : "page"}>
+        <ProjectHeaderLayout>
           <PageHeader
             variant={mobile ? "pane" : "page"}
             bordered={false}
@@ -35,7 +48,7 @@ export function ProjectLoading() {
             }
             title={<SkeletonText width="12rem" />}
           />
-        </PageHeaderBand>
+        </ProjectHeaderLayout>
         <PageTabBar variant={mobile ? "pane" : "page"}>
           <div className="flex h-8 items-center gap-1 p-0.75 text-sm font-medium text-muted-foreground">
             {projectTabs.map(({ value, label }) => (

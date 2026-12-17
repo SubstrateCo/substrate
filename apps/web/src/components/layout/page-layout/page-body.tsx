@@ -81,15 +81,3 @@ export function PageStack({ children, label }: { children: ReactNode; label?: st
     </section>
   );
 }
-
-export function PageToolbar({ children }: { children: ReactNode }) {
-  return (
-    <div data-slot="page-toolbar" className="flex shrink-0 flex-wrap items-center gap-2">
-      {children}
-    </div>
-  );
-}
-
-export function PageToolbarActions({ children }: { children: ReactNode }) {
-  return <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>;
-}

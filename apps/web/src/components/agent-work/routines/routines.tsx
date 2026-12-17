@@ -26,7 +26,7 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { CollectionToolbar } from "@/components/layout/page-layout";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
@@ -233,7 +233,7 @@ function RoutineList({
   return (
     <div className="@container/routines grid min-w-0 gap-4">
       {routines.length > 0 && (
-        <CollectionToolbar
+        <PageToolbar
           search={{
             label: "Search routines",
             placeholder: `Search ${routines.length} routines`,
