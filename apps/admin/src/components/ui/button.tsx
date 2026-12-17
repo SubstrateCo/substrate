@@ -11,7 +11,7 @@ function Button({
   size = "default",
   asChild = false,
   ...props
-}: React.ComponentProps<"button"> &
+}: Omit<React.ComponentProps<"button">, "style"> &
   VariantProps<typeof buttonVariants> & {
     asChild?: boolean;
   }) {
@@ -24,6 +24,7 @@ function Button({
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
+      style={undefined}
     />
   );
 }

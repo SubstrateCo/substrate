@@ -19,27 +19,28 @@ const itemVariants = cva(
 );
 
 function Item({
-  className,
   variant = "default",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof itemVariants>) {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> & VariantProps<typeof itemVariants>) {
   return (
     <div
       data-slot="item"
       data-variant={variant}
       data-size="default"
-      className={cn(itemVariants({ variant }), "gap-2.5 px-3 py-2.5", className)}
       {...props}
+      className={cn(itemVariants({ variant }), "gap-2.5 px-3 py-2.5")}
+      style={undefined}
     />
   );
 }
 
-function ItemContent({ className, ...props }: React.ComponentProps<"div">) {
+function ItemContent(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="item-content"
-      className={cn("flex flex-1 flex-col gap-1 [&+[data-slot=item-content]]:flex-none", className)}
       {...props}
+      className="flex flex-1 flex-col gap-1 [&+[data-slot=item-content]]:flex-none"
+      style={undefined}
     />
   );
 }

@@ -13,18 +13,15 @@ function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
 }
 
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+function DialogOverlay(
+  props: Omit<React.ComponentProps<typeof DialogPrimitive.Overlay>, "className" | "style">,
+) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 isolate z-50 bg-overlay duration-200 ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0",
-        className,
-      )}
       {...props}
+      className="fixed inset-0 isolate z-50 bg-overlay duration-200 ease-out data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0"
+      style={undefined}
     />
   );
 }
@@ -36,13 +33,12 @@ function DialogOverlay({
  * `event.preventDefault()` to focus a stable launcher instead.
  */
 function DialogContent({
-  className,
   children,
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "className" | "style"> & {
   showCloseButton?: boolean;
 }) {
   const opener = React.useRef<Element | null>(null);
@@ -51,10 +47,8 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        className={cn(
-          "fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width max-w-lg -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 [&>form]:contents",
-          className,
-        )}
+        {...props}
+        className="fixed top-dialog-top left-1/2 z-50 flex max-h-dialog-height w-overlay-width max-w-lg -translate-x-1/2 flex-col rounded-xl border bg-popover text-sm text-popover-foreground shadow-floating duration-200 ease-out outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-97 data-closed:animate-out data-closed:duration-150 data-closed:fade-out-0 data-closed:zoom-out-97 [&>form]:contents"
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement;
           onOpenAutoFocus?.(event);
@@ -69,7 +63,7 @@ function DialogContent({
             target.focus();
           }
         }}
-        {...props}
+        style={undefined}
       >
         {children}
         {showCloseButton && (
@@ -100,20 +94,18 @@ function DialogHeader(props: Omit<React.ComponentProps<"div">, "className" | "st
   );
 }
 
-function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+function DialogBody(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
   return (
     <div
       data-slot="dialog-body"
-      className={cn(
-        "grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5 max-sm:px-4 max-sm:pb-4",
-        className,
-      )}
       {...props}
+      className="grid min-h-0 min-w-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-5 pb-5 max-sm:px-4 max-sm:pb-4"
+      style={undefined}
     />
   );
 }
 
-function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
+function DialogFooter({ className, ...props }: Omit<React.ComponentProps<"div">, "style">) {
   return (
     <div
       data-slot="dialog-footer"
@@ -122,6 +114,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
         className,
       )}
       {...props}
+      style={undefined}
     />
   );
 }
