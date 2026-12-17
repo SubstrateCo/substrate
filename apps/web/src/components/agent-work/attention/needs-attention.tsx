@@ -1,4 +1,4 @@
-import type { AgentWorkTurnView } from "@substrate/contracts/agent-work";
+import { memoryCapacityDetails, type AgentWorkTurnView } from "@substrate/contracts/agent-work";
 
 import { Link } from "@tanstack/react-router";
 
@@ -60,7 +60,10 @@ export function NeedsAttention({
   const uncertain = turn.attentionReason === "uncertain_input" && uncertainItemIds.length > 0;
   const error = turn.error ?? null;
   const quota = turn.quotaFailure;
-  const capacity = turn.attentionReason === "memory_capacity";
+  const capacity =
+    turn.attentionReason === "memory_capacity"
+      ? memoryCapacityDetails(error ?? "Memory is full.")
+      : null;
   const reason = quota
     ? `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`
     : attentionReasonText(turn.attentionReason, agentName);
@@ -69,12 +72,27 @@ export function NeedsAttention({
       {quota && turn.userAgentId && <QuotaLimit agentId={turn.userAgentId} failure={quota} />}
       <p className="text-sm wrap-anywhere">
         {capacity
-          ? `${agentName}’s memory review paused. ${error ?? "Memory is full."} Free space on the home desktop to resume automatically, or retry.`
+          ? `${agentName}’s memory review paused. ${capacity.message} Free space on the home desktop to resume automatically, or retry.`
           : reason}
       </p>
       {!capacity && error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
       {capacity && turn.userAgentId && (
         <div className="flex flex-wrap gap-3 text-sm text-primary">
+          {capacity.scopes.map(({ kind, id }) => (
+            <Link
+              key={`${kind}:${id}`}
+              {...agentLink(
+                organizationId,
+                turn.userAgentId,
+                kind === "routine"
+                  ? { view: "routines", routineId: id }
+                  : { view: "subscriptions", subscriptionId: id },
+              )}
+              className="hover:underline"
+            >
+              Manage {kind} {id.slice(0, 8)}
+            </Link>
+          ))}
           <Link
             {...agentLink(organizationId, turn.userAgentId, { view: "work" })}
             className="hover:underline"

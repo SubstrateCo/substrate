@@ -192,11 +192,8 @@ export function createLocalTools(
               const action = review.correctionUsed
                 ? "Stop now. The review will pause."
                 : "Nothing was saved. Retry the complete batch once, merging duplicates or clearing confirmed resolved notes. Preserve active commitments and rules. If unsafe, stop.";
-              const scopes = error.shortages
-                .filter(({ key }) => key.includes(":"))
-                .map(({ key, amount }) => `${key} needs ${amount} characters`);
               return new RuntimeWorkError({
-                cause: new ToolError("INVALID_INPUT", [error.message, ...scopes, action].join(" ")),
+                cause: new ToolError("INVALID_INPUT", `${error.message} ${action}`),
               });
             }
             return new RuntimeWorkError({

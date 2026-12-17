@@ -19,6 +19,7 @@ import {
 } from "../../../errors";
 import { collaborationHeld } from "../admission/collaboration";
 import { homeDeviceOf } from "../device/home";
+import { backgroundSlot } from "../host/claims/claim";
 import { availableAgentSlotsEffect } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
 import { leaseUntil } from "../host/leases/lease-time";
@@ -115,7 +116,7 @@ export const rerun = Effect.fn("rerun")(function* (
   db: DatabaseExecutor,
   turn: TurnRow,
   now: Date,
-  resetGeneration?: number,
+  options: { automatic?: boolean; resetGeneration?: number } = {},
 ) {
   if (turn.collaborationRootTurnId) {
     const [chain] = yield* step(() =>
@@ -133,7 +134,7 @@ export const rerun = Effect.fn("rerun")(function* (
   }
   const [agent] = yield* step(() =>
     db
-      .select({ enabled: userAgents.enabled })
+      .select({ enabled: userAgents.enabled, limit: userAgents.maxConcurrentTurns })
       .from(userAgents)
       .where(eq(userAgents.id, turn.userAgentId)),
   );
@@ -156,11 +157,16 @@ export const rerun = Effect.fn("rerun")(function* (
   );
   if (live) return yield* failWork(new ConflictError(busy));
   const [executionSlot] = yield* availableAgentSlotsEffect(db, turn.userAgentId);
+  if (
+    options.automatic &&
+    (executionSlot === undefined || !backgroundSlot(executionSlot, agent.limit))
+  )
+    return false;
   if (executionSlot === undefined)
     return yield* failWork(new ConflictError("The agent is at its concurrency limit."));
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
-    interruption: null,
+    interruption: options.automatic ? "app" : null,
     executionSlot,
     attempt: turn.attempt + 1,
     startedAt: null,
@@ -173,7 +179,7 @@ export const rerun = Effect.fn("rerun")(function* (
     leaseDeviceId: home,
     leaseExpiresAt: leaseUntil(now),
   };
-  if (resetGeneration !== undefined) values.resetGeneration = resetGeneration;
+  if (options.resetGeneration !== undefined) values.resetGeneration = options.resetGeneration;
   const retried = yield* step(() =>
     db
       .update(agentTurns)
@@ -200,6 +206,7 @@ export const rerun = Effect.fn("rerun")(function* (
   );
   if (!retried.length) return yield* failWork(new ConflictError("This work does not need you."));
   yield* step(() => setSessionStatus(db, turn.sessionId, "work", now));
+  return true;
 });
 
 /** Queues uncertain items to run again now, detached from their turn. */
@@ -320,7 +327,7 @@ const startFreshEffect = Effect.fn("startFresh")(function* (
 ) {
   const turn = yield* attentionTurn(db, identity, turnId);
   const [session] = yield* step(() => resetSessions(db, [turn.sessionId], "start_fresh", now));
-  yield* rerun(db, turn, now, session!.resetGeneration);
+  yield* rerun(db, turn, now, { resetGeneration: session!.resetGeneration });
   changed(db, identity);
 });
 

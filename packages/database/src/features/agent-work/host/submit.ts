@@ -79,15 +79,15 @@ const submitReflectEffect = Effect.fn("AgentWork.submitReflect")(function* (
           ),
         ),
     );
-    if (blocked) {
-      yield* rerun(db, blocked.turn, now);
+    if (!blocked) return { created: false };
+    const created = yield* rerun(db, blocked.turn, now, { automatic: true });
+    if (created)
       effectsFor(db).hint({
         audience: realtimeKeys.user(identity.userId),
         domain: "agent-work",
         workOrganizationId: identity.organizationId,
       });
-      return { created: true };
-    }
+    return { created };
   }
   const { items, hints } = yield* admitEffect(
     db,

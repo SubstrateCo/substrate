@@ -351,6 +351,7 @@ function fakeControlPlane(clock: () => number) {
         retry(paused.turn.id);
         return true;
       }
+      if (input.capacityRestored) return false;
       if (
         [...turns.values()].some(
           (turn) =>

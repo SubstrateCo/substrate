@@ -210,7 +210,8 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
       staleReview = true;
   }
   const defer = Effect.gen(function* () {
-    if (neverStarted(turn)) {
+    // A deferred automatic memory retry still has its original submitted reflect item.
+    if (neverStarted(turn) || (automatic && session?.kind === "memory")) {
       yield* requeueTurnEffect(db, turn, now, now, "start_policy");
       if (inputs.some((item) => item.held && item.source === "subscription_event"))
         yield* step(() => discardObservations(db, eq(agentWorkItems.sessionId, turn.sessionId)));

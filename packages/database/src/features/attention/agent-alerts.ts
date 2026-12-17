@@ -1,6 +1,7 @@
 import type { AgentRequestView } from "@substrate/contracts/agent-work";
 import {
   hiddenConversation,
+  memoryCapacityDetails,
   needsYouItems,
   recoverySubject,
   stoppedAgentSubject,
@@ -156,7 +157,10 @@ export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Pro
           `turn:${turn.id}`,
           turn.agent.name,
           turn.memoryReview
-            ? `Memory review paused${turn.error ? `: ${turn.error}` : ""}`.slice(0, bodyLength)
+            ? `Memory review paused${turn.error ? `: ${memoryCapacityDetails(turn.error).message}` : ""}`.slice(
+                0,
+                bodyLength,
+              )
             : recoverySubject(turn.attentionReason),
           turn.finishedAt ?? turn.createdAt,
         ),

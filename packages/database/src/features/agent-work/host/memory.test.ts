@@ -2,7 +2,7 @@ import { sessionKeys } from "@substrate/contracts/agent-work";
 
 import { registerDevice } from "../../../core/devices/repository";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { member } from "../../../schema";
+import { desktopDevices, member } from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
@@ -11,6 +11,7 @@ import { rejection } from "../../../testing/rejection";
 import { createAgentRepository } from "../../agents/repository";
 import { agentWorkAlerts } from "../../attention/agent-alerts";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 
 const f = setupDatabase();
@@ -212,7 +213,42 @@ test("capacity pauses immediately across cursors and resumes only the matching a
   await host.start(turnId, { attempt: 2, droppedItemIds: [] });
   await host.finish(turnId, { ...finished, attempt: 2 });
   expect((await owner.listNeedsYou()).turns).toEqual([]);
+  expect(
+    (await host.submitReflect({ ...input, through: "2", capacityRestored: { turnId, attempt: 1 } }))
+      .result.created,
+  ).toBe(false);
   expect((await host.submitReflect(input)).result.created).toBe(false);
+  expect((await host.submitReflect({ ...input, through: "2" })).result.created).toBe(true);
+});
+
+test("a background pause before automatic recovery starts preserves the original review cursor", async () => {
+  const x = await hostFixture(f);
+  const host = await hostWork(f.db, x.agent.identity);
+  const userAgentId = x.agent.agentId;
+  await host.submitReflect({ userAgentId, through: "42" });
+  const [review] = await x.claim();
+  const turnId = review!.turn.id;
+  await host.start(turnId, { attempt: 1, droppedItemIds: [] });
+  await host.finish(turnId, { ...finished, status: "failed", attentionReason: "memory_capacity" });
+  await host.submitReflect({
+    userAgentId,
+    through: "99",
+    capacityRestored: { turnId, attempt: 1 },
+  });
+  const pause = (backgroundPaused: boolean) =>
+    f.db
+      .update(desktopDevices)
+      .set({ backgroundPaused })
+      .where(eq(desktopDevices.id, x.identity.deviceId));
+  await pause(true);
+  await host.start(turnId, { attempt: 2, droppedItemIds: [] });
+  expect((await x.turnRow(turnId)).status).toBe("cancelled");
+  expect(await x.claim()).toEqual([]);
+  await pause(false);
+  const [resumed] = await x.claim();
+  expect(resumed!.items).toMatchObject([
+    { id: review!.items[0]!.id, sourceRef: { source: "reflect", through: "42" } },
+  ]);
 });
 
 for (const command of ["disable", "delete"] as const) {
