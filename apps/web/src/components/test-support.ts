@@ -57,11 +57,6 @@ export async function appProviders() {
   };
 }
 
-/** Whether the React Compiler memoised this component (its body reads the memo cache). */
-export function isCompiled(component: (props: never) => ReactNode) {
-  return /\$\[\d+\]/.test(component.toString());
-}
-
 /** Counts renders by key, such as one key per list row. */
 export function renderCounter() {
   const counts = new Map<string, number>();

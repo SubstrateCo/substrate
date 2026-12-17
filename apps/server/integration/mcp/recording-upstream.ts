@@ -21,7 +21,7 @@ type OAuthToken = {
   scope?: string;
 };
 
-export type UpstreamRequest = {
+type UpstreamRequest = {
   method: string;
   params?: z.infer<typeof requestParams>;
   headers: IncomingHttpHeaders;

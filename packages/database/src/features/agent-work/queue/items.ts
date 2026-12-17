@@ -69,19 +69,6 @@ export function setItemStatus(...args: Parameters<typeof setItemStatusEffect>) {
   return runWorkflow(setItemStatusEffect(...args));
 }
 
-export function itemsInSession(
-  db: DatabaseExecutor,
-  session: { userAgentId: string; key: string },
-) {
-  const sessions = db
-    .select({ id: agentSessions.id })
-    .from(agentSessions)
-    .where(
-      and(eq(agentSessions.userAgentId, session.userAgentId), eq(agentSessions.key, session.key)),
-    );
-  return inArray(agentWorkItems.sessionId, sessions);
-}
-
 export interface NewWorkItem {
   session: SessionRow;
   parentTurnId?: string;

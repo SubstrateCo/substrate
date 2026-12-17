@@ -23,7 +23,7 @@ const coreMessageApps: Partial<Record<EntityType, AppId>> = {
   actor: "agents",
 };
 
-export function messageAppId(subjectType: EntityType | null): AppId {
+function messageAppId(subjectType: EntityType | null): AppId {
   return subjectType
     ? (recordTypes[subjectType].apps[0] ?? coreMessageApps[subjectType] ?? "messages")
     : "messages";

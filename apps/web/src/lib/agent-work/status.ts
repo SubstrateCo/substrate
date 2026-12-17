@@ -12,8 +12,8 @@ import { formatDuration, ordinal } from "./time";
 export type WorkTone = "idle" | "working" | "attention" | "done" | "failed" | "muted";
 export type WorkStatus = { tone: WorkTone; label: string };
 
-export const silentLabel = "Checked · nothing to report";
-export const steeredLabel = "Added to current work";
+const silentLabel = "Checked · nothing to report";
+const steeredLabel = "Added to current work";
 const noDesktopLabel = "No desktop runs this agent";
 
 export const transcriptNotice = (deviceName?: string) =>
@@ -119,7 +119,7 @@ const attentionReasons = {
   failed: () => "The work failed.",
   refused: (agentName) => `The model provider refused this request, so ${agentName} stopped.`,
 } satisfies Record<TurnAttentionReason, (agentName: string) => string>;
-export const attentionFallback = "The work stopped and needs you to decide what happens next.";
+const attentionFallback = "The work stopped and needs you to decide what happens next.";
 
 export function attentionReasonText(reason: TurnAttentionReason | null, agentName: string) {
   return reason ? attentionReasons[reason](agentName) : attentionFallback;

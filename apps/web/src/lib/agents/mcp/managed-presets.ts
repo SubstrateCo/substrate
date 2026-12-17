@@ -10,7 +10,7 @@ export type ManagedMcpPreset = {
   setup: Pick<CreateManagedConnection, "name" | "endpoint" | "auth" | "headerName" | "oauth">;
 };
 
-export const managedMcpPresets: ManagedMcpPreset[] = [
+const managedMcpPresets: ManagedMcpPreset[] = [
   {
     name: "Excel via Microsoft Graph",
     description: "Read ranges from Excel workbooks.",

@@ -4,7 +4,6 @@ import {
   subscriptionTiming,
   type RecordSubscriptionScope,
   type SubscriptionCreator,
-  type SubscriptionFigures,
   type SubscriptionView,
 } from "@substrate/contracts/agent-work";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
@@ -132,20 +131,6 @@ const conversationTargetText = ({
 }) => `Messages in ${kind === "channel" ? `#${title}` : title}`;
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-
-const count = (value: number, one: string, many: string) =>
-  `${value.toLocaleString("en-US")} ${value === 1 ? one : many}`;
-
-/** What a subscription did: events it heard, and turns it ran in the last 30 days. */
-export function describeSubscriptionFigures(figures: SubscriptionFigures) {
-  return [
-    count(figures.eventsMatched, "event", "events"),
-    `${count(figures.turns, "run", "runs")} in 30 days`,
-    ...(figures.eventsSkipped
-      ? [`${count(figures.eventsSkipped, "event", "events")} skipped`]
-      : []),
-  ];
-}
 
 /** When the run its events queued starts, and why it waits. */
 export function describeNextRun(
