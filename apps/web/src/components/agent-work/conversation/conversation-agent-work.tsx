@@ -59,7 +59,7 @@ export function ConversationAgentWork({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
-  const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
+  const conversationsQuery = useQuery(conversationsQueryOptions(organizationId));
   const realtimeLive = useRealtimeLive(organizationId);
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
@@ -70,6 +70,7 @@ export function ConversationAgentWork({
   });
   const statusData = statusQuery.data;
   // Values the renderer captures come after the last hook, so the compiler can memoise them.
+  const conversations = conversationsQuery.data ?? [];
   const members = conversation.members.flatMap((member) =>
     member.type === "agent" && member.agentId
       ? [{ agentId: member.agentId, name: member.name }]
