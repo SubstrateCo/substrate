@@ -173,17 +173,18 @@ export function AgentForm({
                 <SettingsDetail title="Name">
                   <form.Field name="name">
                     {(field) => (
-                      <FormTextField
-                        field={field}
-                        id={`${formId}-name`}
-                        label="Agent name"
-                        hideLabel
-                        fieldClassName="min-w-0"
-                        form={formId}
-                        required
-                        maxLength={200}
-                        placeholder="For example: Release helper"
-                      />
+                      <div className="min-w-0">
+                        <FormTextField
+                          field={field}
+                          id={`${formId}-name`}
+                          label="Agent name"
+                          hideLabel
+                          form={formId}
+                          required
+                          maxLength={200}
+                          placeholder="For example: Release helper"
+                        />
+                      </div>
                     )}
                   </form.Field>
                 </SettingsDetail>

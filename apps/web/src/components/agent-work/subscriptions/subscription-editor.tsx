@@ -277,7 +277,7 @@ export function SubscriptionEditor({
         <SourceWarning source={draft.standing ? "instruction" : "watch"} />
       )}
       {draft.standing !== undefined && (
-        <Field orientation="horizontal" className="items-center">
+        <Field orientation="horizontal">
           <FieldContent>
             <FieldLabel htmlFor={fieldId("standing")}>Standing instruction</FieldLabel>
             <FieldDescription>

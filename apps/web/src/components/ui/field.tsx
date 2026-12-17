@@ -33,24 +33,33 @@ const fieldVariants = cva("group/field flex w-full gap-2", {
       horizontal:
         "flex-row items-center has-[>[data-slot=field-content]]:items-start *:data-[slot=field-label]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
     },
+    touchTarget: {
+      medium: "[@media(pointer:coarse)]:min-h-11",
+    },
+    layout: {
+      default: "",
+      "responsive-subgrid": "min-w-0 @2xl:row-span-3 @2xl:grid @2xl:grid-rows-subgrid",
+    },
   },
   defaultVariants: {
     orientation: "vertical",
+    layout: "default",
   },
 });
 
 function Field({
-  className,
   orientation = "vertical",
+  touchTarget,
+  layout = "default",
   ...props
-}: Omit<React.ComponentProps<"div">, "style"> & VariantProps<typeof fieldVariants>) {
+}: Omit<React.ComponentProps<"div">, "className" | "style"> & VariantProps<typeof fieldVariants>) {
   return (
     <div
       role="group"
       data-slot="field"
       data-orientation={orientation}
-      className={cn(fieldVariants({ orientation }), className)}
       {...props}
+      className={fieldVariants({ orientation, touchTarget, layout })}
       style={undefined}
     />
   );

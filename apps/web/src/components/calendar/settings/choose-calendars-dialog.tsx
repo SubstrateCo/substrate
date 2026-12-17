@@ -85,7 +85,7 @@ export function ChooseCalendars({
           const connected = !!option.connectedEntityId;
           return (
             <FieldLabel key={option.providerCalendarId} htmlFor={`${id}-${index}`}>
-              <Field orientation="horizontal" className="min-w-0">
+              <Field orientation="horizontal">
                 <Checkbox
                   id={`${id}-${index}`}
                   checked={connected || selected.has(option.providerCalendarId)}

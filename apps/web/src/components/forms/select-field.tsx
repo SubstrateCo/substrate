@@ -35,39 +35,41 @@ export function SelectField<T extends string>({
   const describedBy = invalid ? `${id}-error` : undefined;
   const known = options.some((option) => option.value === value);
   return (
-    <Field className="min-w-0" data-invalid={invalid}>
-      {hideLabel ? (
-        <div className="sr-only">
+    <div className="min-w-0">
+      <Field data-invalid={invalid}>
+        {hideLabel ? (
+          <div className="sr-only">
+            <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          </div>
+        ) : (
           <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        </div>
-      ) : (
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      )}
-      <OptionSelect
-        value={known ? value || empty : ""}
-        disabled={disabled}
-        options={options.map((option) => ({ ...option, value: option.value || empty }))}
-        onChange={(next) => {
-          const option = options.find((candidate) => (candidate.value || empty) === next);
-          if (option) onChange(option.value);
-        }}
-        trigger={{
-          id,
-          className: "w-full min-w-0",
-          onBlur,
-          "aria-invalid": invalid,
-          "aria-describedby": describedBy,
-          children: <SelectValue className="min-w-0" />,
-        }}
-        content={{
-          position: "popper",
-          align: "start",
-          className: "w-(--radix-select-trigger-width) max-w-dvw",
-        }}
-        itemClassName="wrap-anywhere whitespace-normal"
-      />
-      {invalid && <FieldError id={`${id}-error`} errors={errors} />}
-    </Field>
+        )}
+        <OptionSelect
+          value={known ? value || empty : ""}
+          disabled={disabled}
+          options={options.map((option) => ({ ...option, value: option.value || empty }))}
+          onChange={(next) => {
+            const option = options.find((candidate) => (candidate.value || empty) === next);
+            if (option) onChange(option.value);
+          }}
+          trigger={{
+            id,
+            className: "w-full min-w-0",
+            onBlur,
+            "aria-invalid": invalid,
+            "aria-describedby": describedBy,
+            children: <SelectValue className="min-w-0" />,
+          }}
+          content={{
+            position: "popper",
+            align: "start",
+            className: "w-(--radix-select-trigger-width) max-w-dvw",
+          }}
+          itemClassName="wrap-anywhere whitespace-normal"
+        />
+        {invalid && <FieldError id={`${id}-error`} errors={errors} />}
+      </Field>
+    </div>
   );
 }
 

@@ -66,7 +66,7 @@ export function RuntimeChoice({
     >
       {harnessOptions.map((option) => (
         <FieldLabel key={option.value} htmlFor={`${id}-${option.value}`}>
-          <Field orientation="horizontal" className="items-center">
+          <Field orientation="horizontal">
             <HarnessIcon harness={option.value} />
             <FieldContent>
               <span className="flex flex-wrap items-center gap-2">

@@ -94,7 +94,7 @@ export function QuestionsRequest({
     const optionId = `${id}-${step}-${index}`;
     return (
       <FieldLabel key={option.label} htmlFor={optionId}>
-        <Field orientation="horizontal" className="[@media(pointer:coarse)]:min-h-11">
+        <Field orientation="horizontal" touchTarget="medium">
           {question.multiSelect ? (
             <Checkbox
               id={optionId}

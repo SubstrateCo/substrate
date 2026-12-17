@@ -116,22 +116,24 @@ function ShareChannelDialog({
                     if (selected && !pending) onShare(selected, () => setSelected(""));
                   }}
                 >
-                  <Field className="min-w-0 flex-1 basis-48">
-                    <FieldLabel htmlFor="sharing-partner">Organization</FieldLabel>
-                    <OptionSelect
-                      value={selected}
-                      onChange={setSelected}
-                      options={partners.map((partner) => ({
-                        value: partner.partnerOrganizationId,
-                        label: partner.name,
-                      }))}
-                      trigger={{ id: "sharing-partner", className: "w-full" }}
-                      placeholder={
-                        connections.isPending ? "Loading organizations" : "Choose an organization"
-                      }
-                      disabled={pending || connections.isPending}
-                    />
-                  </Field>
+                  <div className="min-w-0 flex-1 basis-48">
+                    <Field>
+                      <FieldLabel htmlFor="sharing-partner">Organization</FieldLabel>
+                      <OptionSelect
+                        value={selected}
+                        onChange={setSelected}
+                        options={partners.map((partner) => ({
+                          value: partner.partnerOrganizationId,
+                          label: partner.name,
+                        }))}
+                        trigger={{ id: "sharing-partner", className: "w-full" }}
+                        placeholder={
+                          connections.isPending ? "Loading organizations" : "Choose an organization"
+                        }
+                        disabled={pending || connections.isPending}
+                      />
+                    </Field>
+                  </div>
                   <PendingButton type="submit" pending={pending} disabled={!selected}>
                     Share
                   </PendingButton>

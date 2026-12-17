@@ -161,19 +161,20 @@ function SkillEditor({
           </form.Field>
           <form.Field name="content">
             {(field) => (
-              <FormTextField
-                field={field}
-                id="skill-content"
-                label="Instructions"
-                fieldClassName="max-h-96"
-                description={contentHint(field.state.value.length)}
-                placeholder={
-                  "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
-                }
-                multiline
-                rows={12}
-                maxLength={contentLimit}
-              />
+              <div className="grid max-h-96 grid-rows-1">
+                <FormTextField
+                  field={field}
+                  id="skill-content"
+                  label="Instructions"
+                  description={contentHint(field.state.value.length)}
+                  placeholder={
+                    "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
+                  }
+                  multiline
+                  rows={12}
+                  maxLength={contentLimit}
+                />
+              </div>
             )}
           </form.Field>
         </FormDialog>

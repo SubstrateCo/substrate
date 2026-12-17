@@ -89,17 +89,10 @@ export function InstructionsField({
       className={cn(
         "grid gap-3",
         compact &&
-          "max-md:group-has-[textarea:focus]/agent-creator:flex max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:flex-col",
+          "max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1 max-md:group-has-[textarea:focus]/agent-creator:grid-rows-1",
       )}
     >
-      <Field
-        data-invalid={invalid}
-        className={
-          compact
-            ? "max-md:group-has-[textarea:focus]/agent-creator:min-h-0 max-md:group-has-[textarea:focus]/agent-creator:flex-1"
-            : undefined
-        }
-      >
+      <Field data-invalid={invalid}>
         <FieldLabel htmlFor={id}>{label}</FieldLabel>
         <div
           className={cn(

@@ -280,17 +280,19 @@ function InvitationForm({
       >
         <form.Field name="email">
           {(field) => (
-            <FormTextField
-              field={field}
-              fieldClassName={`${subgridField} ${emailColumn}`}
-              id={`${id}-email`}
-              name="email"
-              type="email"
-              label="Email"
-              autoComplete="email"
-              placeholder="name@company.com"
-              aria-required
-            />
+            <div className={`${subgridField} ${emailColumn}`}>
+              <FormTextField
+                field={field}
+                fieldLayout="responsive-subgrid"
+                id={`${id}-email`}
+                name="email"
+                type="email"
+                label="Email"
+                autoComplete="email"
+                placeholder="name@company.com"
+                aria-required
+              />
+            </div>
           )}
         </form.Field>
         <form.Field name="role">
@@ -298,21 +300,23 @@ function InvitationForm({
             const roleOption = roleOptionFor(field.state.value);
             return (
               <>
-                <Field className={`${subgridField} ${roleColumn}`}>
-                  <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-                  <OptionSelect
-                    value={roleOption.value}
-                    options={roles}
-                    onChange={field.handleChange}
-                    trigger={{
-                      id: `${id}-role`,
-                      className: "w-full",
-                      "aria-describedby": roleOption.description
-                        ? `${id}-role-description`
-                        : undefined,
-                    }}
-                  />
-                </Field>
+                <div className={`${subgridField} ${roleColumn}`}>
+                  <Field layout="responsive-subgrid">
+                    <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
+                    <OptionSelect
+                      value={roleOption.value}
+                      options={roles}
+                      onChange={field.handleChange}
+                      trigger={{
+                        id: `${id}-role`,
+                        className: "w-full",
+                        "aria-describedby": roleOption.description
+                          ? `${id}-role-description`
+                          : undefined,
+                      }}
+                    />
+                  </Field>
+                </div>
                 {roleOption.description && (
                   <div className="-mt-1 @2xl:col-span-12 @2xl:row-start-4">
                     <FieldDescription id={`${id}-role-description`}>
