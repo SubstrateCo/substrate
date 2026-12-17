@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from "react";
 
-import { MobileWorkspaceControls } from "./mobile-workspace-controls";
+import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { cn } from "cn";

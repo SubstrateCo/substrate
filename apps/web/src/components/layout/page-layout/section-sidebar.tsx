@@ -1,6 +1,6 @@
 import { PageSidebar, PageSidebarContent, PageSidebarHeader } from "./page-sidebar";
 import { SidebarNav, type SidebarNavItem } from "./sidebar-nav";
-import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
+import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 
 export function SectionSidebar({
   title,

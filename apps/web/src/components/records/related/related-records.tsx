@@ -2,11 +2,11 @@ import type { ReactNode } from "react";
 
 import { relationCaption } from "./relation-label";
 import type { getRelatedContext } from "@/api/context/links";
-import { entityKinds } from "@/components/records/entity-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { recordRows } from "@/components/layout/record-section";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordIntent, recordLink } from "@/lib/navigation/record-links";

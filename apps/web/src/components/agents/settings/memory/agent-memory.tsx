@@ -12,7 +12,7 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { SettingsSection } from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";

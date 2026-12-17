@@ -15,13 +15,13 @@ import {
 } from "@/components/crm-records/collection/record-filters";
 import { useCursorPages, type AppTablePagination } from "@/components/data-table";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
+import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
 import {
   CollectionToolbar,
   PageSection,
   useMobileSectionActions,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";

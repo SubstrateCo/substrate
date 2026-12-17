@@ -6,9 +6,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { useId, useRef, useState } from "react";
 
+import { AppTable, createAppColumnHelper } from "../../data-table/index";
 import { CopyButton } from "../../feedback/actions/copy-button";
 import { ConfirmDialog } from "../../feedback/dialogs/confirm-dialog";
-import { AppTable, createAppColumnHelper } from "../../data-table/index";
 import { invitationDetailColumns } from "./invitation-columns";
 import { InvitationDetails, InvitationSkeleton } from "./invitation-details";
 import { useInvitationRows } from "./use-user-invitations";
@@ -20,7 +20,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { GroupTitle, SettingsCard } from "@/components/layout/settings-section";
+import { GroupTitle, SettingsCard } from "@/components/layout/settings";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { Spinner } from "@/components/ui/spinner";

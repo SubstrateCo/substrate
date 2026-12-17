@@ -17,13 +17,13 @@ import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SelectField, SelectFieldLoading } from "@/components/forms/select-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsPanel } from "@/components/layout/settings-page";
 import {
+  SettingsPanel,
   SettingsCard,
   SettingsDetail,
   SettingsFooter,
   SettingsSection,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

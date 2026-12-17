@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 
 import { WorkList, type WorkListGroup, type WorkListRow } from "../work-list";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
 import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
-import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Check, History, Laptop, ListTodo, MessageSquare } from "lucide-react";

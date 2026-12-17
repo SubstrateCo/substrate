@@ -1,11 +1,11 @@
 import type { ReferenceKind } from "@substrate/contracts/messaging/references";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { entityKinds } from "@/components/records/entity-kinds";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { PersonCardTarget } from "@/components/messaging/people/person-card";
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
 import { plainReferenceText } from "@/lib/messaging/reference-token";

@@ -25,8 +25,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
-import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
+import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
 import {
   PageBody,
   PageContent,
@@ -34,6 +33,7 @@ import {
   PageTabBar,
   useMobileSectionActions,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";

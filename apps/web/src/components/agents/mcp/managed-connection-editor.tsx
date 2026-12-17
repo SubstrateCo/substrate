@@ -11,7 +11,7 @@ import { GoogleWorkspaceConnectionEditor } from "./google-workspace-connection-e
 import { ManagedProviderEditor } from "./managed-provider-editor";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Field, FieldLabel } from "@/components/ui/field";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import { Info } from "lucide-react";

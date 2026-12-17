@@ -5,15 +5,15 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { MediaDeviceSelect } from "./media-device-select";
 import { MediaTestSession } from "./media-test-session";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
-import { SettingsPanel } from "@/components/layout/settings-page";
 import {
+  SettingsPanel,
   SettingsCard,
   SettingsFooter,
   SettingsNote,
   SettingsRow,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useMediaDevices } from "@/hooks/media/use-media-devices";

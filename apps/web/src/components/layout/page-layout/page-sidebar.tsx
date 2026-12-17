@@ -2,7 +2,7 @@ import { useContext, useState, type ComponentProps, type ReactNode } from "react
 
 import { PageLayoutContext, panelId, usePageLayout } from "./page-layout-context";
 import { Tag } from "@/components/feedback/badges/tag";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { workspaceApps } from "@/components/workspace/apps/workspace-apps";

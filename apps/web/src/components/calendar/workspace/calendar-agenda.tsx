@@ -3,9 +3,9 @@ import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 import type { CalendarGridProps } from "./calendar-week";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { rowTitleVariants } from "@/components/layout/row-state";
-import { SettingsList } from "@/components/layout/settings-section";
+import { SettingsList } from "@/components/layout/settings";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import {

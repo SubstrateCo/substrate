@@ -1,8 +1,8 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageLayout, PageContent, PageAside } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
 import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";

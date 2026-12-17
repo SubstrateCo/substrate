@@ -8,8 +8,8 @@ import {
 } from "../list/task-list-layout";
 import { projectTabs } from "../types";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageHeaderBand, PageTabBar } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useMinWidth } from "@/hooks/media/use-min-width";
 

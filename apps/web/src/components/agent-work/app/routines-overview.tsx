@@ -9,12 +9,12 @@ import { workEntryRow } from "./activity/work-entry-row";
 import { UpcomingRoutines } from "./upcoming-routines";
 import { useAgentsSearch } from "./use-agents-search";
 import { WorkList, type WorkListGroup } from "./work-list";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar, type FilterValue } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
 import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
-import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

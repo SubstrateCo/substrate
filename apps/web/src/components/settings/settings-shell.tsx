@@ -5,7 +5,6 @@ import { useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useContext, type ReactNode } from "react";
 
-import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
 import {
   PageContent,
   PageLayout,
@@ -14,7 +13,8 @@ import {
   PageSidebarHeader,
   SidebarNav,
 } from "@/components/layout/page-layout";
-import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
+import { SettingsSectionMenu } from "@/components/layout/settings";
+import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {
   Bell,

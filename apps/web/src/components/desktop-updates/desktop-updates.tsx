@@ -16,7 +16,7 @@ import {
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

@@ -14,6 +14,7 @@ import { RoutineApprovalView } from "./routine-approval-view";
 import { describeSchedule } from "./schedule";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
+import { Pager } from "@/components/data-table/pagination/table-pagination";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -26,8 +27,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { CollectionToolbar } from "@/components/layout/page-layout";
-import { SettingsList } from "@/components/layout/settings-section";
-import { Pager } from "@/components/data-table/pagination/table-pagination";
+import { SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   Item,

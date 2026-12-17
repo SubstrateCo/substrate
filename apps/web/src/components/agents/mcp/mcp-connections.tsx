@@ -29,7 +29,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
+import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {

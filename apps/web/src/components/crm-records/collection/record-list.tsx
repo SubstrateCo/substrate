@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 
 import { singularLabels, type CrmKind } from "../record-kinds";
-import { IntentLink } from "@/components/layout/intent-link";
 import {
   AppTable,
   createAppColumnHelper,
   tableLink,
   type AppTablePagination,
 } from "@/components/data-table";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { directoryLink } from "@/lib/navigation/record-links";

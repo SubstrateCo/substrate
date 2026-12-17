@@ -7,7 +7,7 @@ import { WorkspaceCacheStorage } from "./workspace-cache-storage";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsCard, SettingsSection } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { queryKeys } from "@/queries/keys";
 import { useRealtimeLive } from "@/queries/realtime/health";

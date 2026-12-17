@@ -22,7 +22,7 @@ import {
   SettingsList,
   SettingsRow,
   SettingsSection,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";

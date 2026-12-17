@@ -5,14 +5,14 @@ import { Link } from "@tanstack/react-router";
 
 import { useMemo, useRef } from "react";
 
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsPanel } from "@/components/layout/settings-page";
+import { SettingsPanel } from "@/components/layout/settings";
 import { PersonAvatar } from "@/components/people/person-avatar";
-import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";

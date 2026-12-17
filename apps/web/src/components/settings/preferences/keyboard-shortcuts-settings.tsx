@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings";
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { hotkeySteps, useShortcutLabel } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";

@@ -6,7 +6,7 @@ import {
 
 import { useId } from "react";
 
-import { GroupTitle, SettingsRow } from "@/components/layout/settings-section";
+import { GroupTitle, SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError, FieldLabel } from "@/components/ui/field";

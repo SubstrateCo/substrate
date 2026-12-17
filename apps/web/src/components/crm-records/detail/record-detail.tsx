@@ -18,7 +18,7 @@ import { singularLabels } from "@/components/crm-records/record-kinds";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
-import { BackLink } from "@/components/layout/page-header";
+import { BackLink } from "@/components/layout/page-layout/page-header";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import { RecordDescription } from "@/components/records/detail/record-description";
 import {

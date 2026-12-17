@@ -24,7 +24,7 @@ import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsList, SettingsNote } from "@/components/layout/settings-section";
+import { SettingsList, SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

@@ -30,8 +30,7 @@ import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
+import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
   PageContent,
   PageLayout,
@@ -40,6 +39,7 @@ import {
   PageSidebarHeader,
   SidebarNav,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";

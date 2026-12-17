@@ -24,7 +24,7 @@ import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import {
   PageSidebar,
   PageSidebarContent,

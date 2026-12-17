@@ -1,8 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { Tag } from "@/components/feedback/badges/tag";
-import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
+import { SettingsPanel, SettingsCard, SettingsDetail } from "@/components/layout/settings";
 import { PresenceSettings } from "@/components/presence/presence-settings";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
 import { PasswordSettings } from "@/components/settings/profile/password-settings";

@@ -2,8 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { OrganizationDangerZone } from "./organization-danger-zone";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
+import { SettingsPanel, SettingsCard, SettingsDetail } from "@/components/layout/settings";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { Skeleton } from "@/components/ui/skeleton";

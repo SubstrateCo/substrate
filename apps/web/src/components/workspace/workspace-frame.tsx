@@ -23,9 +23,9 @@ import {
 } from "@/components/agent-work/workspace-activity-context";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
-import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
 import { WorkspaceSheets, WorkspaceSheetLayer } from "@/components/layout/sheet/workspace-sheets";
-import { WorkspaceDockPosition } from "@/components/layout/workspace-dock-position";
+import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
+import { WorkspaceDockPosition } from "@/components/layout/workspace/workspace-dock-position";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import {
   MobileChatPosition,

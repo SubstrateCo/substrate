@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 
 import { ConfirmDialog } from "./confirm-dialog";
 import { useFocusReturn } from "./use-focus-return";
-import { SettingsCard } from "@/components/layout/settings-section";
+import { SettingsCard } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Trash2, type LucideIcon } from "lucide-react";
 

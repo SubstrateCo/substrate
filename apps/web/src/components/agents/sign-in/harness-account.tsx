@@ -6,7 +6,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { SignInDialog } from "./sign-in-dialog";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

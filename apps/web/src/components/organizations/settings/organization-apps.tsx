@@ -12,8 +12,7 @@ import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import {
   Item,
   ItemActions,

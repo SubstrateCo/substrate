@@ -1,6 +1,6 @@
 import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Bot } from "lucide-react";
 
 /**

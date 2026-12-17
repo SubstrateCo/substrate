@@ -14,7 +14,7 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMinWidth } from "@/hooks/media/use-min-width";

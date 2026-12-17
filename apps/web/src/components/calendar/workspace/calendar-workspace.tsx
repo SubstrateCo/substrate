@@ -28,8 +28,10 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions, MobileSectionNav } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
+import {
+  MobileSectionActions,
+  MobileSectionNav,
+} from "@/components/layout/navigation/mobile-section-nav";
 import {
   PageBody,
   PageContent,
@@ -40,6 +42,7 @@ import {
   PageToolbarBand,
   SidebarNav,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";

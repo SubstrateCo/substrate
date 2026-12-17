@@ -10,7 +10,7 @@ import { useId, useState } from "react";
 import { TextField } from "./form-fields";
 import { ManagedOAuthCallback } from "./managed-oauth-callback";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { TextLink } from "@/components/ui/text-link";
 import { Info } from "lucide-react";
 import { z } from "zod";

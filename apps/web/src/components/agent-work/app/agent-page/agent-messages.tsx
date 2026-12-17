@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ConversationPane } from "@/components/messaging/conversations/conversation-pane";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";

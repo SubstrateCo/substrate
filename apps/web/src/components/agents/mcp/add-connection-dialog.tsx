@@ -16,7 +16,7 @@ import { RedirectUri, TextField } from "./form-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { SegmentedControl } from "@/components/forms/segmented-control";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,

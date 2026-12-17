@@ -3,8 +3,8 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { MobileWorkspaceControls } from "./mobile-workspace-controls";
 import { PageLayoutContext } from "@/components/layout/page-layout/page-layout-context";
+import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

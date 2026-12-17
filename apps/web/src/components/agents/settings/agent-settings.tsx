@@ -21,13 +21,13 @@ import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PageBody, SidebarNav } from "@/components/layout/page-layout";
 import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
-import { SettingsPanel } from "@/components/layout/settings-page";
 import {
+  SettingsPanel,
   SettingsCard,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
-import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
+  SettingsSectionMenu,
+} from "@/components/layout/settings";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {

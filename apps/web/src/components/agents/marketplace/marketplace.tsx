@@ -17,10 +17,10 @@ import { CatalogRow } from "@/components/agents/device/configuration-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
 import { CollectionToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
 import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
-import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

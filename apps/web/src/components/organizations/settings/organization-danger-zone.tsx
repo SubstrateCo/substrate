@@ -1,5 +1,5 @@
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { SettingsSection } from "@/components/layout/settings";
 import { useDeleteOrganization } from "@/queries/organizations/mutations";
 
 export function OrganizationDangerZone({ organizationId }: { organizationId: string }) {

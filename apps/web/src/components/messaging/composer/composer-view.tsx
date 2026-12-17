@@ -28,7 +28,7 @@ import { messageMaxLength, useComposerSend } from "./use-composer-send";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { useWorkspaceDockObstacle } from "@/components/layout/workspace-dock-context";
+import { useWorkspaceDockObstacle } from "@/components/layout/workspace/workspace-dock-context";
 import { ReferencePicker } from "@/components/references/reference-picker";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";

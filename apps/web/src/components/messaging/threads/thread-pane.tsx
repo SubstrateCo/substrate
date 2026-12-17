@@ -19,8 +19,8 @@ import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-ta
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageAside } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
 import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";

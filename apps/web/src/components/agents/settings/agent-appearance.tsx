@@ -19,7 +19,7 @@ import type { ReactNode } from "react";
 
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { SettingsCard } from "@/components/layout/settings-section";
+import { SettingsCard } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { FieldLegend, FieldSet } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";

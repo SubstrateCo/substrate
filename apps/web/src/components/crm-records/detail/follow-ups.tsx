@@ -6,7 +6,7 @@ import { FollowUpEditor } from "./follow-up-editor";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { recordRows } from "@/components/layout/record-section";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
 import { PanelSection } from "@/components/records/panel/panel-section";

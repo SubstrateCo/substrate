@@ -29,13 +29,13 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import { PageHeader } from "@/components/layout/page-header";
 import {
   PageSection,
   PageStack,
   PageToolbar,
   PageToolbarActions,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
 import {

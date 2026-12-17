@@ -12,7 +12,7 @@ import type { Project, ProjectTab } from "../types";
 import { ProjectSidebar } from "./project-sidebar";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/layout/navigation/intent-link";
 import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";

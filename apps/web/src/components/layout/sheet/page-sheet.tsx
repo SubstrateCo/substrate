@@ -11,7 +11,7 @@ import {
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { launcherOf } from "@/components/feedback/dialogs/use-focus-return";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import {
   PageSheetContext,
   PageSheetSuspendedContext,

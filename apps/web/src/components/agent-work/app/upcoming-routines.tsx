@@ -4,7 +4,7 @@ import type { AgentConfiguration } from "@substrate/contracts/agents";
 import { describeSchedule } from "../routines/schedule";
 import { AttentionAgentAvatar } from "../work-ui";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { SettingsSection } from "@/components/layout/settings";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";

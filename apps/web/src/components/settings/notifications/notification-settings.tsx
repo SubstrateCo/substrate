@@ -9,12 +9,12 @@ import {
 } from "./notification-sections";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { SettingsPanel } from "@/components/layout/settings-page";
 import {
+  SettingsPanel,
   SettingsCard,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { isDesktop } from "@/lib/desktop/auth";
 import type { PushState } from "@/lib/push/support";
 import { resourceState } from "@/lib/resource-state";

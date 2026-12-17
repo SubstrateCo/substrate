@@ -6,7 +6,7 @@ import { TextField } from "./form-fields";
 import type { ManagedEditorProps } from "./managed-connection-editor";
 import { ManagedOAuthCallback } from "./managed-oauth-callback";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
