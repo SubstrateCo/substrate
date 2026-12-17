@@ -145,33 +145,36 @@ export function SearchResult({
   const channel = item.kind === "channel";
   return (
     <SearchRowFrame>
-      <CommandItem
-        value={item.id}
-        onSelect={() => link.current?.click()}
-        // oxlint-disable-next-line shadcn/require-static-classes -- The shared classes match the command item's default geometry for inert rows.
-        className={channel ? searchRowClass : `${searchRowClass} items-start`}
-      >
-        <SearchResultContent
-          icon={icon}
-          detail={detail}
-          action={channel && <ChannelAction item={item} joining={joining} onJoin={onJoin} />}
+      <CommandItem value={item.id} onSelect={() => link.current?.click()} touchTarget="medium">
+        <div
+          className={
+            channel
+              ? "flex w-full min-w-0 items-center gap-2"
+              : "flex w-full min-w-0 items-start gap-2"
+          }
         >
-          <IntentLink
-            ref={link}
-            intent={item.intent}
-            active={selected}
-            className={
-              channel
-                ? "block truncate outline-none focus-visible:underline max-sm:wrap-anywhere max-sm:whitespace-normal"
-                : "line-clamp-2 block wrap-anywhere outline-none group-data-[selected=true]/command-item:line-clamp-none focus-visible:underline"
-            }
-            {...item.link}
-            aria-label={`${kind}: ${title}`}
-            onClick={(event) => event.stopPropagation()}
+          <SearchResultContent
+            icon={icon}
+            detail={detail}
+            action={channel && <ChannelAction item={item} joining={joining} onJoin={onJoin} />}
           >
-            {channel ? title : <Highlight text={title} query={query} />}
-          </IntentLink>
-        </SearchResultContent>
+            <IntentLink
+              ref={link}
+              intent={item.intent}
+              active={selected}
+              className={
+                channel
+                  ? "block truncate outline-none focus-visible:underline max-sm:wrap-anywhere max-sm:whitespace-normal"
+                  : "line-clamp-2 block wrap-anywhere outline-none group-data-[selected=true]/command-item:line-clamp-none focus-visible:underline"
+              }
+              {...item.link}
+              aria-label={`${kind}: ${title}`}
+              onClick={(event) => event.stopPropagation()}
+            >
+              {channel ? title : <Highlight text={title} query={query} />}
+            </IntentLink>
+          </SearchResultContent>
+        </div>
       </CommandItem>
     </SearchRowFrame>
   );

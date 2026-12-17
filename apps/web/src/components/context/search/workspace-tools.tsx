@@ -101,95 +101,94 @@ export function WorkspaceTools({
         <div className="sr-only">
           <DialogTitle>Search workspace</DialogTitle>
         </div>
-        <Command
-          shouldFilter={false}
-          label="Search workspace"
-          onValueChange={setSelectedId}
-          className="max-md:h-128"
-        >
-          <div className="flex shrink-0 items-center gap-1 border-b p-3 [&>[data-slot=command-input-wrapper]]:flex-1">
-            <CommandInput
-              ref={input}
-              aria-label="Search workspace"
-              placeholder="Search workspace"
-              enterKeyHint="search"
-              autoCapitalize="none"
-              autoCorrect="off"
-              value={query}
-              onValueChange={setQuery}
-            >
-              <span className="hidden md:inline-flex">
-                <Kbd>Esc</Kbd>
-              </span>
-            </CommandInput>
-            {query && (
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                className="md:hidden"
-                aria-label="Clear search"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setQuery("");
-                  input.current?.focus();
-                }}
-              >
-                <X aria-hidden="true" />
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="selection"
-              className="md:hidden"
-              onClick={() => setOpen(false)}
-            >
-              Close
-            </Button>
-          </div>
-          {!query && lastSearch && request?.kind === "all" && (
-            <div className="flex shrink-0 items-center border-b px-2 md:hidden">
+        <div className="grid min-h-0 max-md:h-128">
+          <Command shouldFilter={false} label="Search workspace" onValueChange={setSelectedId}>
+            <div className="flex shrink-0 items-center gap-1 border-b p-3">
+              <div className="min-w-0 flex-1">
+                <CommandInput
+                  ref={input}
+                  aria-label="Search workspace"
+                  placeholder="Search workspace"
+                  enterKeyHint="search"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  value={query}
+                  onValueChange={setQuery}
+                >
+                  <span className="hidden md:inline-flex">
+                    <Kbd>Esc</Kbd>
+                  </span>
+                </CommandInput>
+              </div>
+              {query && (
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  className="md:hidden"
+                  aria-label="Clear search"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setQuery("");
+                    input.current?.focus();
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="selection"
-                className="min-w-0 flex-1 justify-start"
-                aria-label={`Repeat search: ${lastSearch}`}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  setQuery(lastSearch);
-                  input.current?.focus();
-                }}
+                className="md:hidden"
+                onClick={() => setOpen(false)}
               >
-                <History aria-hidden="true" />
-                <span className="truncate">{lastSearch}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                aria-label="Forget last search"
-                onClick={() => setLastSearch("")}
-              >
-                <X aria-hidden="true" />
+                Close
               </Button>
             </div>
-          )}
-          <div
-            data-workspace-search-results
-            className="min-h-0 overflow-y-auto max-md:flex max-md:flex-1 max-md:flex-col"
-          >
-            <Suspense fallback={null}>
-              <LazyWorkspaceSearch
-                key={request?.id ?? 0}
-                organizationId={organizationId}
-                userId={userId}
-                kind={kind}
-                onKindChange={setKind}
-                query={query}
-                selectedId={selectedId}
-                onClose={() => setOpen(false)}
-              />
-            </Suspense>
-          </div>
-        </Command>
+            {!query && lastSearch && request?.kind === "all" && (
+              <div className="flex shrink-0 items-center border-b px-2 md:hidden">
+                <Button
+                  variant="ghost"
+                  size="selection"
+                  className="min-w-0 flex-1 justify-start"
+                  aria-label={`Repeat search: ${lastSearch}`}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    setQuery(lastSearch);
+                    input.current?.focus();
+                  }}
+                >
+                  <History aria-hidden="true" />
+                  <span className="truncate">{lastSearch}</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  aria-label="Forget last search"
+                  onClick={() => setLastSearch("")}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            )}
+            <div
+              data-workspace-search-results
+              className="min-h-0 overflow-y-auto max-md:flex max-md:flex-1 max-md:flex-col"
+            >
+              <Suspense fallback={null}>
+                <LazyWorkspaceSearch
+                  key={request?.id ?? 0}
+                  organizationId={organizationId}
+                  userId={userId}
+                  kind={kind}
+                  onKindChange={setKind}
+                  query={query}
+                  selectedId={selectedId}
+                  onClose={() => setOpen(false)}
+                />
+              </Suspense>
+            </div>
+          </Command>
+        </div>
       </DialogContent>
     </Dialog>
   );

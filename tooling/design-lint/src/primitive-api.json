@@ -296,7 +296,13 @@
     "prop | CommandInput | children | optional | type:React.ReactNode",
     "prop | CommandItem | size | optional",
     "prop | CommandItem | size | optional | default",
-    "prop | CommandItem | size | optional | touch"
+    "prop | CommandItem | size | optional | touch",
+    "prop | CommandItem | touchTarget | optional",
+    "prop | CommandItem | touchTarget | optional | medium",
+    "prop | CommandList | viewport | optional",
+    "prop | CommandList | viewport | optional | default",
+    "prop | CommandList | viewport | optional | expanded",
+    "prop | CommandList | viewport | optional | fill"
   ],
   "apps/web/src/components/ui/context-menu.tsx": [
     "export | ContextMenu",

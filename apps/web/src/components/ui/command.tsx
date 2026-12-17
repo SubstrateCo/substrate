@@ -5,17 +5,13 @@ import { cn } from "cn";
 import { SearchIcon } from "lucide-react";
 
 function Command({
-  className,
   ...props
-}: Omit<React.ComponentProps<typeof CommandPrimitive>, "style">) {
+}: Omit<React.ComponentProps<typeof CommandPrimitive>, "className" | "style">) {
   return (
     <CommandPrimitive
       data-slot="command"
-      className={cn(
-        "flex min-h-0 w-full min-w-0 flex-col rounded-xl bg-popover text-popover-foreground",
-        className,
-      )}
       {...props}
+      className="flex min-h-0 w-full min-w-0 flex-col rounded-xl bg-popover text-popover-foreground"
       style={undefined}
     />
   );
@@ -47,17 +43,21 @@ function CommandInput({
 }
 
 function CommandList({
-  className,
+  viewport = "default",
   ...props
-}: Omit<React.ComponentProps<typeof CommandPrimitive.List>, "style">) {
+}: Omit<React.ComponentProps<typeof CommandPrimitive.List>, "className" | "style"> & {
+  viewport?: "default" | "expanded" | "fill";
+}) {
   return (
     <CommandPrimitive.List
       data-slot="command-list"
-      className={cn(
-        "no-scrollbar max-h-72 min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",
-        className,
-      )}
       {...props}
+      className={cn(
+        "no-scrollbar min-h-0 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",
+        viewport === "default" && "max-h-72",
+        viewport === "expanded" && "max-h-80",
+        viewport === "fill" && "max-h-none flex-1",
+      )}
       style={undefined}
     />
   );
@@ -92,21 +92,22 @@ function CommandGroup({
 }
 
 function CommandItem({
-  className,
   size = "default",
+  touchTarget,
   ...props
-}: Omit<React.ComponentProps<typeof CommandPrimitive.Item>, "style"> & {
+}: Omit<React.ComponentProps<typeof CommandPrimitive.Item>, "className" | "style"> & {
   size?: "default" | "touch";
+  touchTarget?: "medium";
 }) {
   return (
     <CommandPrimitive.Item
       data-slot="command-item"
+      {...props}
       className={cn(
         size === "touch" && "min-h-11",
+        touchTarget === "medium" && "max-sm:min-h-11",
         "group/command-item relative flex min-w-0 cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-sm wrap-anywhere outline-none select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-row-highlight [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
       )}
-      {...props}
       style={undefined}
     />
   );

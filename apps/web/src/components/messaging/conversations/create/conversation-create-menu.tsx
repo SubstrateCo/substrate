@@ -128,7 +128,7 @@ export function DirectMessageCreateMenu({
                 onValueChange={setQuery}
               />
             </div>
-            <CommandList aria-label="New message" className="max-h-80">
+            <CommandList aria-label="New message" viewport="expanded">
               {onNewChannel && !search && (
                 <CommandGroup>
                   <CommandItem

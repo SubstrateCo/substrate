@@ -12,7 +12,7 @@ import {
   type PersonSearchMatch,
 } from "./results/search-items";
 import { SearchResult, SearchResultLoading } from "./results/search-result";
-import { searchRowClass, SearchRowFrame } from "./results/search-row";
+import { SearchRowFrame } from "./results/search-row";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -157,8 +157,7 @@ export function WorkspaceSearch({
             aria-busy={pendingId === match.item.id || undefined}
             disabled={!!pendingId}
             onSelect={() => openDirectMessage(match)}
-            // oxlint-disable-next-line shadcn/require-static-classes -- The shared classes match the other search rows.
-            className={searchRowClass}
+            touchTarget="medium"
           >
             <ActorAvatar actor={match.item.actor} />
             <span className="min-w-0 flex-1">
@@ -292,7 +291,7 @@ export function WorkspaceSearch({
           </TabsList>
         </div>
         <TabsContent value={kind} className="flex min-h-0 flex-col">
-          <CommandList label="Search results" className="max-h-none min-h-0 flex-1">
+          <CommandList label="Search results" viewport="fill">
             {list}
           </CommandList>
         </TabsContent>
