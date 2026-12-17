@@ -53,7 +53,7 @@ function StartupInstructions({
         </p>
       </div>
       <CodeBlock size="sm" variant="muted">
-        <CodeBlockContent wrap className="max-h-64">
+        <CodeBlockContent wrap viewport="expanded">
           {text}
         </CodeBlockContent>
       </CodeBlock>

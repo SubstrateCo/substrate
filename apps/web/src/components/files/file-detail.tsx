@@ -201,7 +201,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                   return (
                     <>
                       <CodeBlock>
-                        <CodeBlockContent wrap className="max-h-64">
+                        <CodeBlockContent wrap viewport="expanded">
                           {data.text}
                         </CodeBlockContent>
                       </CodeBlock>

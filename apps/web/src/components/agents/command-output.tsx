@@ -61,7 +61,7 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
           const element = event.currentTarget;
           following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 16;
         }}
-        className="max-h-72 min-h-32"
+        viewport="log"
       >
         {output ? (
           positionedSegments(output).map((segment) =>

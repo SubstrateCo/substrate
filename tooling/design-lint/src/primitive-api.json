@@ -237,6 +237,12 @@
     "prop | CodeBlock | size | optional",
     "prop | CodeBlock | size | optional | default",
     "prop | CodeBlock | size | optional | sm",
+    "prop | CodeBlockContent | viewport | optional",
+    "prop | CodeBlockContent | viewport | optional | compact",
+    "prop | CodeBlockContent | viewport | optional | expanded",
+    "prop | CodeBlockContent | viewport | optional | log",
+    "prop | CodeBlockContent | viewport | optional | medium",
+    "prop | CodeBlockContent | viewport | optional | unlimited",
     "prop | CodeBlockContent | wrap | optional",
     "prop | CodeBlockContent | wrap | optional | false",
     "prop | CodeBlockContent | wrap | optional | true"

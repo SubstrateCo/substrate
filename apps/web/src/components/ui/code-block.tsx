@@ -36,13 +36,22 @@ function CodeBlock({
   );
 }
 
+const codeBlockViewportClasses = {
+  unlimited: "",
+  compact: "max-h-40",
+  medium: "max-h-48",
+  expanded: "max-h-64",
+  log: "max-h-72 min-h-32",
+};
+
 function CodeBlockContent({
-  className,
   children,
   wrap = false,
+  viewport = "unlimited",
   ...props
-}: Omit<React.ComponentProps<"pre">, "style"> & {
+}: Omit<React.ComponentProps<"pre">, "className" | "style"> & {
   wrap?: boolean;
+  viewport?: "unlimited" | "compact" | "medium" | "expanded" | "log";
 }) {
   return (
     <pre
@@ -50,11 +59,11 @@ function CodeBlockContent({
       data-wrap={wrap || undefined}
       dir="ltr"
       tabIndex={0}
+      {...props}
       className={cn(
         "min-h-0 min-w-0 overflow-auto px-3 py-3 text-start font-mono leading-relaxed outline-none group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 data-wrap:wrap-break-word data-wrap:whitespace-pre-wrap",
-        className,
+        codeBlockViewportClasses[viewport],
       )}
-      {...props}
       style={undefined}
     >
       <code

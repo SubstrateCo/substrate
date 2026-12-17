@@ -129,7 +129,7 @@ export function TechnicalDetails({ children }: { children: string }) {
       <CollapsibleContent>
         <div className="mt-1.5">
           <CodeBlock size="sm" variant="muted">
-            <CodeBlockContent wrap className="max-h-40">
+            <CodeBlockContent wrap viewport="compact">
               {children}
             </CodeBlockContent>
           </CodeBlock>
