@@ -9,8 +9,8 @@ import { useHasPersonCard } from "@/components/messaging/people/person-card-cont
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Spinner } from "@/components/ui/spinner";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
-import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import type { RecordLink } from "@/lib/navigation/record-links";
+import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 import { AtSign, LockKeyhole } from "lucide-react";
 
 export type WorkspaceReference = {

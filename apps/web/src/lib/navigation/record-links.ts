@@ -3,7 +3,6 @@ import type { CrmExport, CrmRecordKind } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
 
-import type { NavigationIntent } from "./intent-prefetch";
 import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 
 export function workLink(organizationId: string, projectEntityId: string, taskEntityId?: string) {
@@ -45,12 +44,9 @@ export function recordLink(organizationId: string, record: RecordTarget): Record
 }
 
 /** Match the actual destination: a project's app, or the resolver-backed record sheet. */
-export function recordIntent(
-  organizationId: string,
-  record: RecordTarget,
-): NavigationIntent | undefined {
+export function recordIntent(organizationId: string, record: RecordTarget) {
   if (record.entityType === "project")
-    return { organizationId, kind: "project", id: record.entityId };
+    return { organizationId, kind: "project" as const, id: record.entityId };
   switch (record.entityType) {
     case "task":
     case "contact":
@@ -60,7 +56,7 @@ export function recordIntent(
     case "calendar_event":
     case "file":
     case "table_row":
-      return { organizationId, kind: "record", id: record.entityId };
+      return { organizationId, kind: "record" as const, id: record.entityId };
     case "file_folder":
     case "interface":
     case "table":

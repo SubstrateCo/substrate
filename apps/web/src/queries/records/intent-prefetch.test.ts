@@ -62,6 +62,7 @@ await mock.module("@/api/tasks/requests", () => ({
 }));
 
 const { recordSheetPrefetch } = await import("./intent-prefetch");
+const { prefetchNavigationIntent } = await import("../navigation/intent-prefetch");
 const { recordLabelsOptions } = await import("../context/links");
 const { taskQueryOptions } = await import("../tasks/options");
 const { taskInspectorQueryOptions } = await import("../tasks/use-task-inspector");
@@ -89,7 +90,7 @@ function fixture(organizationId = "org") {
   clients.push(client);
   return {
     client,
-    intent: recordSheetPrefetch(client, organizationId, "task"),
+    intent: prefetchNavigationIntent(client, organizationId, "record", "task"),
     async open() {
       const labels = await client.query(recordLabelsOptions(organizationId, ["task"]));
       const record = labels.find((label) => label.id === "task");

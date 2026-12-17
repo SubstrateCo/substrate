@@ -14,8 +14,8 @@ import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { CommandItem } from "@/components/ui/command";
 import { formatFullTimestamp, formatRelativeTime } from "@/lib/format/date";
 import { conversationLabel } from "@/lib/messaging/conversations";
-import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import type { RecordLink } from "@/lib/navigation/record-links";
+import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 import { CornerDownLeft, LockKeyhole, type LucideIcon } from "lucide-react";
 
 export type SearchResultItem = {

@@ -2,14 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useMemo } from "react";
 
-import { navigationPrefetch, type NavigationIntent } from "@/lib/navigation/intent-prefetch";
-import { calendarEventOptions } from "@/queries/calendar/options";
-import { contactOptions, companyOptions } from "@/queries/contacts/options";
-import { interactionRecordOptions } from "@/queries/context/interactions";
-import { dealOptions } from "@/queries/crm/options";
-import { messagesQueryOptions } from "@/queries/messaging/options";
-import { recordSheetPrefetch } from "@/queries/records/intent-prefetch";
-import { projectQueryOptions, taskQueryOptions } from "@/queries/tasks/options";
+import {
+  prefetchNavigationIntent,
+  type NavigationIntent,
+} from "@/queries/navigation/intent-prefetch";
 
 /** Call only for access-resolved records. Never infer access from a URL. */
 export function useNavigationPrefetch(
@@ -22,27 +18,7 @@ export function useNavigationPrefetch(
   const client = useQueryClient();
   const intent = useMemo(() => {
     if (!enabled) return;
-    const prefetch = navigationPrefetch(client);
-    switch (kind) {
-      case "conversation":
-        return prefetch(messagesQueryOptions(organizationId, id));
-      case "project":
-        return prefetch(projectQueryOptions(organizationId, id));
-      case "task":
-        return prefetch(taskQueryOptions(organizationId, id));
-      case "contact":
-        return prefetch(contactOptions(organizationId, id));
-      case "company":
-        return prefetch(companyOptions(organizationId, id));
-      case "deal":
-        return prefetch(dealOptions(organizationId, id));
-      case "record":
-        return recordSheetPrefetch(client, organizationId, id);
-      case "calendar_event":
-        return prefetch(calendarEventOptions(organizationId, id));
-      case "contact_interaction":
-        return prefetch(interactionRecordOptions(organizationId, id));
-    }
+    return prefetchNavigationIntent(client, organizationId, kind, id);
   }, [client, organizationId, kind, id, enabled]);
   useEffect(() => () => intent?.dispose(), [intent]);
 

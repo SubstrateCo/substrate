@@ -4,13 +4,13 @@ import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/pick
 import type { EntityType } from "@substrate/contracts/records";
 
 import { actorIdentity, type ActorIdentity } from "@/lib/actors/identity";
-import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
 import {
   messageLink,
   recordIntent,
   recordLink,
   type RecordLink,
 } from "@/lib/navigation/record-links";
+import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 
 type SearchHit = {
   id: string;
@@ -36,7 +36,8 @@ export function searchResultItems<T extends SearchHit>(
         location: item.location,
       };
       const link = recordLink(organizationId, target);
-      return [{ ...item, link, intent: recordIntent(organizationId, target) }];
+      const intent: NavigationIntent | undefined = recordIntent(organizationId, target);
+      return [{ ...item, link, intent }];
     }
     if (!item.conversationId) return [];
     const link = messageLink(

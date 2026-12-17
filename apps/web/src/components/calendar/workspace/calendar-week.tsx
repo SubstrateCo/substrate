@@ -22,7 +22,7 @@ import {
   formatWeekdayShort,
   isSameDay,
 } from "@/lib/format/date";
-import type { NavigationIntent } from "@/lib/navigation/intent-prefetch";
+import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 import { cn } from "cn";
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
