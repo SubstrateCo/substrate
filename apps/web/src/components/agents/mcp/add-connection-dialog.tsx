@@ -355,22 +355,24 @@ export function AddConnection({
               />
             )}
           </DialogBody>
-          <DialogFooter className="sm:justify-between">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={saving}
-              onClick={() => {
-                onResetSave();
-                setEntry(undefined);
-              }}
-            >
-              <ArrowLeft />
-              Back
-            </Button>
-            <PendingButton type="submit" pending={saving}>
-              {catalogSignsIn(auth) ? "Add and sign in" : "Add"}
-            </PendingButton>
+          <DialogFooter>
+            <section className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving}
+                onClick={() => {
+                  onResetSave();
+                  setEntry(undefined);
+                }}
+              >
+                <ArrowLeft />
+                Back
+              </Button>
+              <PendingButton type="submit" pending={saving}>
+                {catalogSignsIn(auth) ? "Add and sign in" : "Add"}
+              </PendingButton>
+            </section>
           </DialogFooter>
         </form>
       )}

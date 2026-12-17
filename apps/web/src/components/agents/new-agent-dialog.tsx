@@ -72,21 +72,27 @@ export function NewAgentDialog({
             </div>
             {wizard.fields}
           </DialogBody>
-          <DialogFooter className="flex-row items-center justify-between">
-            {wizard.back && <div>{wizard.back}</div>}
-            <div className="ml-auto flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                className="max-md:group-has-[textarea:focus]/agent-creator:hidden"
-                disabled={pending}
-                onPointerDown={keepFocusOnPointerDown}
-                onClick={onClose}
-              >
-                Cancel
-              </Button>
-              {wizard.submit}
-            </div>
+          <DialogFooter>
+            <section className="flex w-full items-center justify-between gap-2">
+              {wizard.back && (
+                <div className="max-sm:[@media(max-height:500px)]:grid max-sm:[@media(max-height:500px)]:grid-cols-2">
+                  {wizard.back}
+                </div>
+              )}
+              <div className="ml-auto flex gap-2 max-sm:[@media(max-height:500px)]:grid max-sm:[@media(max-height:500px)]:grid-cols-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="max-md:group-has-[textarea:focus]/agent-creator:hidden"
+                  disabled={pending}
+                  onPointerDown={keepFocusOnPointerDown}
+                  onClick={onClose}
+                >
+                  Cancel
+                </Button>
+                {wizard.submit}
+              </div>
+            </section>
           </DialogFooter>
         </form>
       </DialogContent>

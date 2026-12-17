@@ -81,32 +81,34 @@ export function FormDialog({
             </FieldSet>
             <FormMessage error={error} errorDescription={errorDescription} />
           </DialogBody>
-          <DialogFooter
-            className={status !== undefined ? "sm:flex-wrap sm:justify-between" : undefined}
-          >
-            {status !== undefined && (
-              <p
-                className="min-w-0 text-sm wrap-anywhere text-muted-foreground sm:flex-1"
-                aria-live="polite"
-              >
-                {status}
-              </p>
-            )}
-            <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-              <Button
-                type="button"
-                size="wrap"
-                variant="outline"
-                disabled={pending}
-                onPointerDown={keepFocusOnPointerDown}
-                onClick={onClose}
-              >
-                Cancel
-              </Button>
-              <PendingButton type="submit" size="wrap" disabled={disabled} pending={pending}>
-                {saveLabel}
-              </PendingButton>
-            </div>
+          <DialogFooter>
+            <section
+              className={`flex w-full flex-col-reverse gap-2 sm:flex-row sm:items-center ${status !== undefined ? "sm:flex-wrap sm:justify-between" : "sm:justify-end"}`}
+            >
+              {status !== undefined && (
+                <p
+                  className="min-w-0 text-sm wrap-anywhere text-muted-foreground sm:flex-1"
+                  aria-live="polite"
+                >
+                  {status}
+                </p>
+              )}
+              <div className="flex w-full max-w-full min-w-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row sm:flex-wrap max-sm:[@media(max-height:500px)]:grid max-sm:[@media(max-height:500px)]:grid-cols-2">
+                <Button
+                  type="button"
+                  size="wrap"
+                  variant="outline"
+                  disabled={pending}
+                  onPointerDown={keepFocusOnPointerDown}
+                  onClick={onClose}
+                >
+                  Cancel
+                </Button>
+                <PendingButton type="submit" size="wrap" disabled={disabled} pending={pending}>
+                  {saveLabel}
+                </PendingButton>
+              </div>
+            </section>
           </DialogFooter>
         </form>
       </DialogContent>
