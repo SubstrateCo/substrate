@@ -11,6 +11,7 @@ import { TextField } from "./form-fields";
 import { ManagedOAuthCallback } from "./managed-oauth-callback";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SettingsNote } from "@/components/layout/settings-section";
+import { TextLink } from "@/components/ui/text-link";
 import { Info } from "lucide-react";
 import { z } from "zod";
 
@@ -35,7 +36,7 @@ export function ExcelConnectionEditor({
   const [errors, setErrors] = useState<Record<string, string>>({});
   return (
     <FormDialog
-      title="New remote connection"
+      title="New Excel connection"
       saveLabel="Create connection"
       pending={pending}
       error={error}
@@ -64,6 +65,20 @@ export function ExcelConnectionEditor({
         }
       }}
     >
+      <ol className="grid list-decimal gap-2 pl-4 text-sm text-muted-foreground">
+        <li>
+          In <TextLink href="https://entra.microsoft.com/">Microsoft Entra</TextLink>, register a
+          single-tenant application.
+        </li>
+        <li>Add a Web redirect URI using the server callback URL below.</li>
+        <li>
+          Add delegated Microsoft Graph Files.ReadWrite and offline_access permissions. Grant your
+          organization&apos;s required consent. Microsoft requires write consent even though this
+          adapter only reads.
+        </li>
+        <li>Create a client secret. Copy its value, not its secret ID.</li>
+      </ol>
+      <ManagedOAuthCallback id={`${id}-callback`} />
       <TextField
         id={`${id}-name`}
         label="Name"
@@ -96,7 +111,6 @@ export function ExcelConnectionEditor({
         error={errors.secret}
         description="Required; not a user access or refresh token."
       />
-      <ManagedOAuthCallback id={`${id}-callback`} />
       <SettingsNote icon={<Info />}>
         {EXCEL_CONSENT_NOTICE} Up to {EXCEL_MAX_CELLS} cells per read.
       </SettingsNote>

@@ -21,20 +21,13 @@ import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
 import { mcpCatalogLogosOptions } from "@/queries/agents/mcp-connections";
 import { Globe, Plus } from "lucide-react";
-import { toast } from "sonner";
 
 type Dialog =
   | { kind: "catalog" }
   | { kind: "setup"; preset?: ManagedMcpPreset; connectionId?: string }
   | { kind: "remove" | "disconnect" | "rotate"; connection: ManagedConnection };
 
-export function ManagedMcpConnections({
-  tier,
-  agentId,
-}: {
-  tier: "workspace" | "personal";
-  agentId: string;
-}) {
+export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal" }) {
   const { userId, organizationId } = useWorkspaceScope();
   const logos = useQuery(
     mcpCatalogLogosOptions(userId, desktopMcpConnections(organizationId)),
@@ -55,15 +48,18 @@ export function ManagedMcpConnections({
     mutations.rotate.reset();
     mutations.tools.reset();
   };
-  const onError = (error: Error) =>
-    toast.error(actionErrorMessage(error, "Couldn't change this connection. Try again."));
   const failed = !!list.error && !list.data;
   const accessError = mutations.remove.error ?? mutations.disconnect.error;
 
   return (
     <div className="grid min-w-0 gap-6">
       <SettingsSection
-        title="Configured connections"
+        title={tier === "personal" ? "Personal connections" : "Workspace connections"}
+        description={
+          tier === "personal"
+            ? "Owned by you. Available only to your agents in this workspace."
+            : "Published for this workspace. Each person signs in with their own account when needed."
+        }
         actions={
           canCreate && (
             <>
@@ -97,14 +93,7 @@ export function ManagedMcpConnections({
                 key={connection.id}
                 connection={connection}
                 logos={logos}
-                agentId={agentId}
                 busy={busy}
-                onAssign={(enabled) =>
-                  mutations.assign.mutate(
-                    { connectionId: connection.id, agentId, enabled },
-                    { onError },
-                  )
-                }
                 onConnect={() => setDialog({ kind: "setup", connectionId: connection.id })}
                 onProbe={() => setDialog({ kind: "setup", connectionId: connection.id })}
                 onRemove={() => setDialog({ kind: "remove", connection })}

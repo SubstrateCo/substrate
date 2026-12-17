@@ -1,7 +1,7 @@
 export const agentViews = ["messages", "work", "routines", "subscriptions", "profile"] as const;
 export type AgentView = (typeof agentViews)[number];
 
-export const agentSections = ["routines", "needs-you", "marketplace"] as const;
+export const agentSections = ["routines", "needs-you", "marketplace", "connections"] as const;
 export type AgentSection = (typeof agentSections)[number];
 
 export const agentSettingsPages = ["overview", "appearance", "running", "skills", "mcps"] as const;
@@ -12,5 +12,5 @@ export const agentSettingsPageLabels: Record<AgentSettingsPage, string> = {
   appearance: "Appearance",
   running: "When it runs",
   skills: "Skills",
-  mcps: "MCP connections",
+  mcps: "Connections",
 };

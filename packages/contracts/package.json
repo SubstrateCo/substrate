@@ -10,6 +10,7 @@
     "./connections": "./src/connections.ts",
     "./mcp-connections": "./src/mcp-connections/index.ts",
     "./mcp-connections/excel": "./src/mcp-connections/excel.ts",
+    "./mcp-connections/google": "./src/mcp-connections/google.ts",
     "./urls": "./src/urls/recognition.ts",
     "./urls/input": "./src/urls/input.ts",
     "./urls/public-address": "./src/urls/public-address.ts",

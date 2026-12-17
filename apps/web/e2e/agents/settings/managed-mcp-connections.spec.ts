@@ -5,7 +5,7 @@ import {
   managedConnections,
   visitManagedConnections,
 } from "../../test-support/agents/managed-mcp";
-import { test } from "../../test-support/fixtures";
+import { test, visit } from "../../test-support/fixtures";
 import { expect, type Page } from "@playwright/test";
 
 const connectionRow = (page: Page, name: string) =>
@@ -15,20 +15,19 @@ test("saved credentials are never returned to the renderer when rotated or delet
   account,
   client,
 }) => {
-  const agent = await createAgent(account);
   const original = `original-${crypto.randomUUID()}`;
   const replacement = `replacement-${crypto.randomUUID()}`;
   const name = `Write-only credential ${crypto.randomUUID()}`;
   const user = await client(account);
   const { page } = user;
-  await visitManagedConnections(user, agent.id);
+  await visitManagedConnections(user);
   await page.getByRole("button", { name: "Add custom", exact: true }).click();
-  const create = page.getByRole("dialog", { name: "New remote connection", exact: true });
+  const create = page.getByRole("dialog", { name: "New custom connection", exact: true });
   await create.getByLabel("Name", { exact: true }).fill(name);
   await create.getByLabel("HTTPS endpoint", { exact: true }).fill("https://mcp.example.test/mcp");
   await create.getByRole("combobox", { name: "Authentication", exact: true }).click();
   await page.getByRole("option", { name: "Bearer token", exact: true }).click();
-  await create.getByLabel("Secret", { exact: true }).fill(original);
+  await create.getByLabel("Bearer token", { exact: true }).fill(original);
   const creation = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname.replace(/\/$/, "") === "/api/v1/mcp-connections" &&
@@ -95,7 +94,6 @@ test("workspace members cannot see or manage another member's personal connectio
   actors,
   client,
 }) => {
-  const ownerAgent = await createAgent(actors.sender);
   const memberAgent = await createAgent(actors.member);
   const shared = await createManagedConnection(actors.sender, {
     tier: "workspace",
@@ -105,18 +103,15 @@ test("workspace members cannot see or manage another member's personal connectio
   const memberPrivate = await createManagedConnection(actors.member);
   const owner = await client(actors.sender);
   const member = await client(actors.member);
-  await visitManagedConnections(owner, ownerAgent.id);
+  await visitManagedConnections(owner);
   await expect(connectionRow(owner.page, ownerPrivate.name)).toBeVisible();
   await expect(connectionRow(owner.page, memberPrivate.name)).toHaveCount(0);
-  await visitManagedConnections(member, memberAgent.id);
+  await visitManagedConnections(member);
   await expect(connectionRow(member.page, memberPrivate.name)).toBeVisible();
   await expect(connectionRow(member.page, ownerPrivate.name)).toHaveCount(0);
   await member.page.getByRole("tab", { name: "Workspace", exact: true }).click();
   const sharedRow = connectionRow(member.page, shared.name);
   await expect(sharedRow).toBeVisible();
-  await expect(
-    sharedRow.getByRole("button", { name: `Attach ${shared.name}`, exact: true }),
-  ).toBeEnabled();
   await expect(
     sharedRow.getByRole("button", { name: `Delete ${shared.name}`, exact: true }),
   ).toHaveCount(0);
@@ -124,6 +119,11 @@ test("workspace members cannot see or manage another member's personal connectio
     sharedRow.getByRole("button", { name: `Rotate credential for ${shared.name}`, exact: true }),
   ).toHaveCount(0);
   await expect(member.page.getByRole("button", { name: "Add custom", exact: true })).toHaveCount(0);
+  await visit(member, undefined, "/agents", { agentId: memberAgent.id, settings: "mcps" });
+  await expect(
+    sharedRow.getByRole("button", { name: `Attach ${shared.name}`, exact: true }),
+  ).toBeEnabled();
+  await expect(connectionRow(member.page, ownerPrivate.name)).toHaveCount(0);
 });
 
 test("editing tools and unassigning a connection preserves other agents' assignments", async ({
@@ -135,7 +135,7 @@ test("editing tools and unassigning a connection preserves other agents' assignm
   const connection = await createManagedConnection(account, { tools: ["search"] });
   const firstClient = await client(account);
   const secondClient = await client(account);
-  await visitManagedConnections(firstClient, first.id);
+  await visit(firstClient, undefined, "/agents", { agentId: first.id, settings: "mcps" });
   await connectionRow(firstClient.page, connection.name)
     .getByRole("button", { name: `Attach ${connection.name}`, exact: true })
     .click();
@@ -146,7 +146,7 @@ test("editing tools and unassigning a connection preserves other agents' assignm
           ?.agentIds,
     )
     .toEqual([first.id]);
-  await visitManagedConnections(secondClient, second.id);
+  await visit(secondClient, undefined, "/agents", { agentId: second.id, settings: "mcps" });
   await connectionRow(secondClient.page, connection.name)
     .getByRole("button", { name: `Attach ${connection.name}`, exact: true })
     .click();
@@ -157,8 +157,7 @@ test("editing tools and unassigning a connection preserves other agents' assignm
         ?.agentIds.toSorted(),
     )
     .toEqual([first.id, second.id].toSorted());
-  await firstClient.page.reload();
-  await firstClient.page.getByRole("tab", { name: "Personal", exact: true }).click();
+  await firstClient.page.getByRole("link", { name: "Manage connections", exact: true }).click();
   await connectionRow(firstClient.page, connection.name)
     .getByRole("button", { name: `Tools for ${connection.name}`, exact: true })
     .click();
@@ -179,6 +178,7 @@ test("editing tools and unassigning a connection preserves other agents' assignm
   );
   expect(updated?.tools.toSorted()).toEqual(["read_record", "search"]);
   expect(updated?.agentIds.toSorted()).toEqual([first.id, second.id].toSorted());
+  await visit(firstClient, undefined, "/agents", { agentId: first.id, settings: "mcps" });
   await connectionRow(firstClient.page, connection.name)
     .getByRole("button", { name: `Detach ${connection.name}`, exact: true })
     .click();
@@ -190,7 +190,6 @@ test("editing tools and unassigning a connection preserves other agents' assignm
     )
     .toEqual([second.id]);
   await secondClient.page.reload();
-  await secondClient.page.getByRole("tab", { name: "Personal", exact: true }).click();
   await expect(
     connectionRow(secondClient.page, connection.name).getByRole("button", {
       name: `Detach ${connection.name}`,
@@ -203,7 +202,6 @@ test("switching workspaces cannot reuse the previous workspace's personal catalo
   account,
   client,
 }) => {
-  const agent = await createAgent(account);
   const first = await createManagedConnection(account);
   const firstOrganizationId = account.organizationId;
   const secondName = `Other workspace ${crypto.randomUUID()}`;
@@ -213,7 +211,6 @@ test("switching workspaces cannot reuse the previous workspace's personal catalo
     `mcp-${crypto.randomUUID()}`,
   );
   account.organizationId = secondOrganization.id;
-  const secondAgent = await createAgent(account);
   const second = await createManagedConnection(account);
   const activated = await account.request.post("/api/auth/organization/set-active", {
     data: { organizationId: firstOrganizationId },
@@ -223,7 +220,7 @@ test("switching workspaces cannot reuse the previous workspace's personal catalo
   account.state = await account.request.storageState();
   const user = await client(account);
   const { page } = user;
-  await visitManagedConnections(user, agent.id);
+  await visitManagedConnections(user);
   await expect(connectionRow(page, first.name)).toBeVisible();
   await page
     .getByRole("button", {
@@ -239,12 +236,7 @@ test("switching workspaces cannot reuse the previous workspace's personal catalo
     .getByRole("navigation", { name: "Apps", exact: true })
     .getByRole("link", { name: /^Agents/ })
     .click();
-  await page.getByRole("link", { name: secondAgent.name, exact: true }).click();
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("region", { name: "Agent settings", exact: true })
-    .getByRole("link", { name: "MCP connections", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Connections", exact: true }).click();
   await page.getByRole("tab", { name: "Personal", exact: true }).click();
   await expect(connectionRow(page, second.name)).toBeVisible();
   await expect(connectionRow(page, first.name)).toHaveCount(0);

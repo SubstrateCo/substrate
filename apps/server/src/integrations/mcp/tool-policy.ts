@@ -1,3 +1,5 @@
+import { googleWorkspaceProducts } from "@substrate/contracts/mcp-connections/google";
+
 import { ManagedMcpTransportError } from "./egress";
 import type { CallToolRequest } from "@modelcontextprotocol/sdk/types.js";
 import type {
@@ -29,11 +31,14 @@ const providerReads = new Map([
       "crawling_exa",
     ]),
   ],
-  [
-    "https://sheetsmcp.googleapis.com/mcp/v1",
-    new Set(["get_spreadsheet", "get_values", "sheets.get_spreadsheet", "sheets.get_values"]),
-  ],
 ]);
+
+for (const [service, product] of Object.entries(googleWorkspaceProducts)) {
+  providerReads.set(
+    product.endpoint,
+    new Set(product.tools.flatMap((name) => [name, `${service}.${name}`])),
+  );
+}
 
 export function isReadOnlyTool(
   endpoint: string,

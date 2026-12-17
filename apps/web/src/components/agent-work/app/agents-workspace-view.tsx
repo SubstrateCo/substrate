@@ -12,6 +12,7 @@ import { AgentsWorkspaceSidebar } from "./agents-workspace-sidebar";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
+import { ConnectionsManager } from "@/components/agents/mcp/connection-catalogs";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
@@ -126,12 +127,23 @@ export function AgentsWorkspace({
     go({});
     focusAfterRender(() => newAgentButton.current);
   };
-  const routinesSelected = section === "routines" && !agentId;
-  const marketplaceSelected = section === "marketplace" && !agentId;
-  const needsYouSelected = section === "needs-you" || !!attentionId;
+  const selectedSection = agentId
+    ? undefined
+    : (section ?? (attentionId ? "needs-you" : undefined));
   const pendingCount = needsYouCount(needsYou.data, needingAgents);
   let content: ReactNode;
-  if (marketplaceSelected)
+  if (selectedSection === "connections")
+    content = (
+      <PageBody width="reading">
+        <PageHeader
+          leading={<MobileBackButton label="Back to agents" />}
+          title="Connections"
+          description="Set up a connection once, then choose which agents can use it in their settings."
+        />
+        <ConnectionsManager key={organizationId} />
+      </PageBody>
+    );
+  else if (selectedSection === "marketplace")
     content = (
       <AgentMarketplace
         key={organizationId}
@@ -142,7 +154,7 @@ export function AgentsWorkspace({
         }
       />
     );
-  else if (routinesSelected)
+  else if (selectedSection === "routines")
     content = (
       <RoutinesOverview
         agents={agents}
@@ -207,11 +219,7 @@ export function AgentsWorkspace({
         id="agents"
         mobileNavigation
         aria-label="Agents"
-        mobileView={
-          agentId || routinesSelected || needsYouSelected || marketplaceSelected
-            ? "content"
-            : "sidebar"
-        }
+        mobileView={agentId || selectedSection ? "content" : "sidebar"}
         onMobileBack={() => go({})}
       >
         <AgentsWorkspaceSidebar
@@ -221,9 +229,7 @@ export function AgentsWorkspace({
           catalog={catalogState}
           status={status}
           desktop={desktop}
-          routinesSelected={routinesSelected}
-          marketplaceSelected={marketplaceSelected}
-          needsYouSelected={needsYouSelected}
+          selectedSection={selectedSection ?? (!agentId && desktop ? "needs-you" : undefined)}
           pendingCount={pendingCount}
           newAgentButton={newAgentButton}
           onCreate={() => setCreating(true)}

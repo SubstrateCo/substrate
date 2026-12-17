@@ -23,7 +23,7 @@ export function CapabilityPicker({
   loading: boolean;
   disabled: boolean;
   onChange: (value: string) => void;
-  onAdd: () => void;
+  onAdd?: () => void;
 }) {
   return (
     <Field>
@@ -42,9 +42,11 @@ export function CapabilityPicker({
             onChange={onChange}
           />
         </div>
-        <Button type="button" variant="outline" disabled={disabled} onClick={onAdd}>
-          Add connection
-        </Button>
+        {onAdd && (
+          <Button type="button" variant="outline" disabled={disabled} onClick={onAdd}>
+            Add personal connection
+          </Button>
+        )}
       </div>
     </Field>
   );

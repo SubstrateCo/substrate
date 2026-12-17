@@ -1,39 +1,42 @@
 import { mcpCatalog, type McpCatalogEntry } from "@substrate/contracts/harness-runtime";
-import type { CreateManagedConnection } from "@substrate/contracts/mcp-connections";
+import {
+  createManagedConnection,
+  type CreateManagedConnection,
+} from "@substrate/contracts/mcp-connections";
 import { EXCEL_GRAPH_ENDPOINT } from "@substrate/contracts/mcp-connections/excel";
+import { GOOGLE_WORKSPACE_ENDPOINT } from "@substrate/contracts/mcp-connections/google";
 
 export type ManagedMcpPreset = {
   name: string;
   description: string;
-  provider?: "excel";
+  provider?: "excel" | "google-workspace" | "exa" | "google-developer-knowledge" | "github";
   catalogEntry?: McpCatalogEntry;
   setup: Pick<CreateManagedConnection, "name" | "endpoint" | "auth" | "headerName" | "oauth">;
 };
 
-const managedMcpPresets: ManagedMcpPreset[] = [
+const presets: ManagedMcpPreset[] = [
+  {
+    name: "Google Workspace",
+    description: "Read files, mail, events and spreadsheets with one sign-in.",
+    provider: "google-workspace",
+    setup: { name: "Google Workspace", endpoint: GOOGLE_WORKSPACE_ENDPOINT, auth: "oauth" },
+  },
   {
     name: "Excel via Microsoft Graph",
-    description: "Read ranges from Excel workbooks.",
+    description: "Read ranges from Excel workbooks in OneDrive and SharePoint.",
     provider: "excel",
-    setup: {
-      name: "Excel via Microsoft Graph",
-      endpoint: EXCEL_GRAPH_ENDPOINT,
-      auth: "oauth",
-    },
+    setup: { name: "Excel via Microsoft Graph", endpoint: EXCEL_GRAPH_ENDPOINT, auth: "oauth" },
   },
   {
     name: "Exa",
-    description: "Search the web and read page content.",
-    setup: {
-      name: "Exa",
-      endpoint: "https://mcp.exa.ai/mcp",
-      auth: "header",
-      headerName: "x-api-key",
-    },
+    description: "Search the web and read page content. Start free or use your API key.",
+    provider: "exa",
+    setup: { name: "Exa", endpoint: "https://mcp.exa.ai/mcp", auth: "none" },
   },
   {
     name: "Google Developer Knowledge",
-    description: "Search Google developer documentation.",
+    description: "Search Google developer docs with an API key.",
+    provider: "google-developer-knowledge",
     setup: {
       name: "Google Developer Knowledge",
       endpoint: "https://developerknowledge.googleapis.com/mcp",
@@ -42,90 +45,98 @@ const managedMcpPresets: ManagedMcpPreset[] = [
     },
   },
   {
-    name: "Google Sheets",
-    description: "Read Google Sheets spreadsheets.",
-    setup: {
-      name: "Google Sheets",
-      endpoint: "https://sheetsmcp.googleapis.com/mcp/v1",
-      auth: "oauth",
-      oauth: {
-        clientId: "",
-        authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-        tokenUrl: "https://oauth2.googleapis.com/token",
-        scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-      },
-    },
+    name: "GitHub",
+    description: "Read repositories, issues and pull requests with a token.",
+    provider: "github",
+    setup: { name: "GitHub", endpoint: "https://api.githubcopilot.com/mcp/", auth: "bearer" },
   },
 ];
 
-export const managedCatalogEntries: readonly McpCatalogEntry[] = [
-  ...mcpCatalog,
-  ...managedMcpPresets.flatMap((preset): McpCatalogEntry[] => {
-    if (mcpCatalog.some((entry) => entry.name === preset.name)) return [];
+function catalogAuth(preset: ManagedMcpPreset): McpCatalogEntry["auth"] {
+  if (preset.setup.auth === "oauth")
     return [
       {
-        id: `managed-${preset.name.toLowerCase().replaceAll(" ", "-")}`,
-        name: preset.name,
-        publisher: preset.name.startsWith("Google") ? "Google" : "Microsoft",
-        description: preset.description,
-        category: preset.provider === "excel" ? "Finance" : "Docs and knowledge",
-        color: "#6B7280",
-        logoUrl: "",
-        transport: "http",
-        url: preset.setup.endpoint,
-        auth:
-          preset.setup.auth === "oauth"
-            ? [
-                {
-                  type: "oauth-client",
-                  clientSecret: "required",
-                  setupUrl:
-                    preset.provider === "excel"
-                      ? "https://entra.microsoft.com/"
-                      : "https://console.cloud.google.com/",
-                },
-              ]
-            : [
-                {
-                  type: "token",
-                  header: preset.setup.headerName ?? "",
-                  prefix: "",
-                  label: "API key",
-                  setupUrl: "https://console.cloud.google.com/",
-                },
-              ],
-        docsUrl:
-          preset.provider === "excel"
-            ? "https://learn.microsoft.com/graph/api/resources/excel"
-            : "https://developers.google.com/workspace/guides/configure-mcp-servers",
+        type: "oauth-client",
+        clientSecret: "required",
+        setupUrl:
+          preset.provider === "google-workspace"
+            ? "https://console.cloud.google.com/auth/clients"
+            : "https://entra.microsoft.com/",
       },
     ];
-  }),
-];
+  if (preset.provider === "exa")
+    return [
+      { type: "none", limits: "Free access has shared rate limits." },
+      {
+        type: "token",
+        label: "API key",
+        header: "x-api-key",
+        prefix: "",
+        setupUrl: "https://dashboard.exa.ai/api-keys",
+      },
+    ];
+  return [
+    {
+      type: "token",
+      label: preset.provider === "github" ? "Personal access token" : "API key",
+      header: preset.setup.headerName ?? "Authorization",
+      prefix: preset.setup.auth === "bearer" ? "Bearer " : "",
+      setupUrl:
+        preset.provider === "github"
+          ? "https://github.com/settings/personal-access-tokens"
+          : "https://console.cloud.google.com/apis/credentials",
+    },
+  ];
+}
+
+export const managedCatalogEntries: readonly McpCatalogEntry[] = presets.map((preset) => {
+  const existing = mcpCatalog.find((entry) => entry.name === preset.name);
+  const google = preset.provider?.startsWith("google");
+  return {
+    id: existing?.id ?? `managed-${preset.provider}`,
+    name: preset.name,
+    publisher: existing?.publisher ?? (google ? "Google" : "Microsoft"),
+    description: preset.description,
+    category:
+      existing?.category ?? (preset.provider === "excel" ? "Finance" : "Docs and knowledge"),
+    color: existing?.color ?? (preset.provider === "excel" ? "#217346" : "#4285F4"),
+    logoUrl: existing?.logoUrl ?? "",
+    transport: "http",
+    url: preset.setup.endpoint,
+    auth: catalogAuth(preset),
+    docsUrl:
+      existing?.docsUrl ??
+      (preset.provider === "excel"
+        ? "https://learn.microsoft.com/graph/api/resources/excel"
+        : "https://developers.google.com/workspace/guides/configure-mcp-servers"),
+  };
+});
 
 export function managedCatalogPreset(entry: McpCatalogEntry): ManagedMcpPreset {
-  const preset = managedMcpPresets.find((item) => item.name === entry.name);
-  if (preset) return { ...preset, catalogEntry: entry };
-  const method = entry.auth[0];
-  const setup: ManagedMcpPreset["setup"] = { name: entry.name, endpoint: entry.url, auth: "oauth" };
-  if (method.type === "none") setup.auth = "none";
-  else if (
-    method.type === "token" &&
-    method.header.toLowerCase() === "authorization" &&
-    method.prefix === "Bearer "
-  )
-    setup.auth = "bearer";
-  else if (method.type === "token" && !method.prefix) {
-    setup.auth = "header";
-    setup.headerName = method.header;
-  } else {
-    setup.oauth = {
-      clientId: "",
-      authorizationUrl: "",
-      tokenUrl: "",
-      scopes:
-        method.type === "oauth" || method.type === "oauth-client" ? (method.scopes ?? []) : [],
-    };
-  }
-  return { name: entry.name, description: entry.description, setup, catalogEntry: entry };
+  const preset = presets.find((item) => item.name === entry.name);
+  if (!preset) throw new Error("This provider is not supported for managed connections.");
+  return { ...preset, catalogEntry: entry };
+}
+
+export function managedProviderConnection(
+  preset: ManagedMcpPreset,
+  tier: CreateManagedConnection["tier"],
+  secret: string,
+  auth = preset.setup.auth,
+): CreateManagedConnection {
+  if (!["exa", "google-developer-knowledge", "github"].includes(preset.provider ?? ""))
+    throw new Error("Use this provider's setup form.");
+  const allowed = preset.provider === "exa" ? ["none", "header"] : [preset.setup.auth];
+  if (!allowed.includes(auth)) throw new Error("This authentication method is not supported.");
+  const input: CreateManagedConnection = {
+    name: preset.name,
+    endpoint: preset.setup.endpoint,
+    tier,
+    auth,
+    tools: [],
+  };
+  if (auth === "header")
+    input.headerName = preset.provider === "exa" ? "x-api-key" : preset.setup.headerName;
+  if (auth !== "none") input.secret = secret;
+  return createManagedConnection.parse(input);
 }

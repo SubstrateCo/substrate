@@ -1,4 +1,5 @@
 import { excelOAuthTenant } from "./excel";
+import { selectedGoogleWorkspaceServices } from "./google";
 import { z } from "zod";
 
 const id = z.string().min(1).max(200);
@@ -105,12 +106,23 @@ export const createManagedConnection = z
       context.addIssue({ code: "custom", path: ["tools"], message: "Choose each tool only once." });
     }
     try {
-      excelOAuthTenant(input);
+      const excel = excelOAuthTenant(input);
+      const google = selectedGoogleWorkspaceServices(input);
+      if (input.auth === "oauth" && !excel && !google) {
+        throw new Error("Unsupported OAuth provider.");
+      }
+      if (google && !input.secret) {
+        context.addIssue({
+          code: "custom",
+          path: ["secret"],
+          message: "A Google client secret is required.",
+        });
+      }
     } catch {
       context.addIssue({
         code: "custom",
         path: ["oauth"],
-        message: "Use the tenant-specific Excel OAuth preset.",
+        message: "Use the Excel or Google Workspace OAuth preset.",
       });
     }
   });

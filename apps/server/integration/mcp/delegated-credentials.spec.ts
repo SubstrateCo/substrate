@@ -1,5 +1,6 @@
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
+import { existingOAuthConnection } from "./existing-oauth";
 import { dispatch, mutation, runningTurn } from "./managed-support";
 import { recordingUpstream } from "./recording-upstream";
 import { expect } from "@playwright/test";
@@ -30,26 +31,23 @@ test("one workspace client keeps employee grants separate across refresh, callba
   });
   const { tokenRequests: exchanges, origin: issuer } = provider;
   try {
-    const created = await admin.request.post(base, {
-      headers,
-      data: {
-        name: "Delegated search",
-        tier: "workspace",
-        auth: "oauth",
-        endpoint: provider.endpoint,
-        tools: ["read_record"],
-        secret: "confidential-registration",
-        oauth: {
-          clientId: "workspace-client",
-          authorizationUrl: `${issuer}/authorize`,
-          tokenUrl: `${issuer}/token`,
-          scopes: ["read"],
-        },
+    const connection = await existingOAuthConnection(admin.request, admin.organizationId, {
+      name: "Delegated search",
+      tier: "workspace",
+      auth: "oauth",
+      endpoint: provider.endpoint,
+      tools: ["read_record"],
+      secret: "confidential-registration",
+      oauth: {
+        clientId: "workspace-client",
+        authorizationUrl: `${issuer}/authorize`,
+        tokenUrl: `${issuer}/token`,
+        scopes: ["read"],
       },
     });
-    expect(created.ok(), await created.text()).toBe(true);
     const catalog = await employee.request.get(base);
-    const id: string = (await catalog.json()).data.connections[0].id;
+    const id = connection.id;
+    expect((await catalog.json()).data.connections).toContainEqual(expect.objectContaining({ id }));
     const path = `${base}/${id}`;
     const probe = (actor: typeof admin) => actor.request.post(`${path}/probe`, { headers });
 

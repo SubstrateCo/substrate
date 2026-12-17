@@ -4,11 +4,16 @@ import type {
   UpdateManagedConnectionTools,
 } from "@substrate/contracts/mcp-connections";
 import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
+import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
 import { managedMcp } from "@substrate/database";
 import type { Database } from "@substrate/database/trusted";
 
-import type { McpBrowserHandoff } from "../../integrations/mcp/browser-handoff";
+import {
+  mcpBrowserCallbackPath,
+  type McpBrowserHandoff,
+} from "../../integrations/mcp/browser-handoff";
 import { discoverExcelTools } from "../../integrations/mcp/excel";
+import { discoverGoogleWorkspaceTools } from "../../integrations/mcp/google";
 import {
   startOAuth,
   completeOAuth,
@@ -69,8 +74,9 @@ export async function connectionHeaders(
 ): Promise<{ headers: Record<string, string>; grantVersion: number }> {
   try {
     excelOAuthTenant(connection);
+    selectedGoogleWorkspaceServices(connection);
   } catch {
-    throw new ServiceError("INVALID_INPUT", "Use the tenant-specific Excel OAuth preset.");
+    throw new ServiceError("INVALID_INPUT", "Use the Excel or Google Workspace OAuth preset.");
   }
   if (connection.auth === "oauth")
     return upstream(() => oauthHeaders(db, { ...owner, connectionId: connection.id }));
@@ -101,6 +107,10 @@ export function createManagedConnectionService({
   mcpBrowserHandoff?: McpBrowserHandoff;
 }) {
   const redirectUri = new URL("/api/v1/mcp-connections/oauth/callback", apiURL).href;
+  const oauthRedirectUri = new URL(
+    mcpBrowserHandoff ? mcpBrowserCallbackPath : "/api/v1/mcp-connections/oauth/callback",
+    apiURL,
+  ).href;
   const owner = (scope: WorkspaceScope) => ({
     organizationId: scope.organizationId,
     userId: scope.userId,
@@ -110,11 +120,13 @@ export function createManagedConnectionService({
     connection: Awaited<ReturnType<typeof managedMcp.resolve>>,
   ) {
     const { headers } = await connectionHeaders(db, owner(scope), connection);
-    const tools = await upstream(() =>
-      excelOAuthTenant(connection)
-        ? discoverExcelTools({ endpoint: connection.endpoint, headers })
-        : discoverTools({ endpoint: connection.endpoint, headers }),
-    );
+    const tools = await upstream(() => {
+      if (excelOAuthTenant(connection))
+        return discoverExcelTools({ endpoint: connection.endpoint, headers });
+      if (selectedGoogleWorkspaceServices(connection))
+        return discoverGoogleWorkspaceTools({ connection, headers });
+      return discoverTools({ endpoint: connection.endpoint, headers });
+    });
     const secrets = headerSecrets(headers);
     return tools
       .filter((tool) => tool.readOnly && redactText(tool.name, secrets) === tool.name)
@@ -127,7 +139,7 @@ export function createManagedConnectionService({
     list(scope: WorkspaceScope) {
       return serviceResult(async () => {
         const result = await managedMcp.list(db, owner(scope));
-        return { ...result, connections: result.connections.map(connectionView) };
+        return { ...result, oauthRedirectUri, connections: result.connections.map(connectionView) };
       });
     },
     create(scope: WorkspaceScope, input: CreateManagedConnection) {

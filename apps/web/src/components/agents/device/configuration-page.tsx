@@ -154,19 +154,26 @@ export function ConfigurationStatus({
   section: AgentSection;
   query: Pick<UseQueryResult, "isPending" | "error" | "refetch">;
 }) {
-  if (!available)
+  if (!available) {
+    const title =
+      section === "mcps" ? "Desktop connections unavailable" : "A home desktop is needed";
+    const instructions =
+      section === "mcps"
+        ? "to attach connections stored on that desktop."
+        : "to view and edit this agent’s skills. These files stay on that desktop.";
     return (
       <ContentNotice
         variant="compact"
         icon={Laptop}
-        title={homeDeviceName ? `Edit on ${homeDeviceName}` : "A home desktop is needed"}
+        title={homeDeviceName ? `Edit on ${homeDeviceName}` : title}
         description={
           homeDeviceName
-            ? `Open Substrate on ${homeDeviceName} to view and edit ${section === "mcps" ? "MCP connections" : "this agent’s skills"}. These files stay on that desktop.`
+            ? `Open Substrate on ${homeDeviceName} ${instructions}`
             : "Choose a home desktop in this agent’s “When it runs” settings."
         }
       />
     );
+  }
   if (query.error)
     return (
       <ErrorState

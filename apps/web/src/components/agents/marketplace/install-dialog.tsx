@@ -1,5 +1,6 @@
 import {
   marketplaceConnectionMatches,
+  marketplaceEndpointMatches,
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
@@ -8,10 +9,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
-import { AddCapabilityConnection } from "./add-capability-connection";
 import { CapabilityPicker } from "./capability-picker";
 import { useCapabilityConnections } from "./use-capability-connections";
 import { saveAgent, setAgentAvatar } from "@/api/agents/requests";
+import { ManagedMcpSetupDialog } from "@/components/agents/mcp/managed-mcp-setup-dialog";
 import { ModelList } from "@/components/agents/model-picker/model-list";
 import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
 import { RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
@@ -22,6 +23,11 @@ import { NativeField } from "@/components/forms/native-form";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { defaultHarness } from "@/lib/agents/harness/harness-readiness";
 import { setUpBlueprint } from "@/lib/agents/install-blueprint";
+import {
+  managedCatalogEntries,
+  managedCatalogPreset,
+  type ManagedMcpPreset,
+} from "@/lib/agents/mcp/managed-presets";
 import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configuration";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { harnessBridge } from "@/lib/desktop/bridges";
@@ -52,7 +58,7 @@ export function MarketplaceInstallDialog({
   const [name, setName] = useState(template.name);
   const [picked, setPicked] = useState<HarnessKind>();
   const [model, setModel] = useState<string>();
-  const [adding, setAdding] = useState<string>();
+  const [adding, setAdding] = useState<{ requirementId: string; preset: ManagedMcpPreset }>();
   const connections = useCapabilityConnections(userId, organizationId, template.requirements);
   /** Created identity, retained for this dialog's lifetime. */
   const [created, setCreated] = useState<{ id: string; harness: HarnessKind }>();
@@ -137,39 +143,52 @@ export function MarketplaceInstallDialog({
             onRetry={() => void connections.refresh()}
           />
         )}
-        {template.requirements.map((requirement) => (
-          <CapabilityPicker
-            key={requirement.id}
-            id={`${id}-${requirement.id}`}
-            name={requirement.name}
-            description={requirement.capabilities
-              .map((capability) => capability.id.replaceAll("-", " "))
-              .join(" · ")}
-            required={!requirement.optional}
-            value={connections.choices[requirement.id] ?? ""}
-            options={[
-              ...connections.views
-                .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
-                .map((candidate) => ({
-                  value: `${candidate.tier === "desktop" ? "desktop" : "managed"}:${candidate.id}`,
-                  label: `${candidate.name} · ${connectionTierLabels[candidate.tier]}`,
-                })),
-              ...(requirement.localOption
-                ? [
-                    {
-                      value: "local",
-                      label: `${requirement.localOption.name} · Keyless · This desktop`,
-                    },
-                  ]
-                : []),
-              ...(requirement.optional ? [{ value: "skip", label: "Skip for now" }] : []),
-            ]}
-            loading={connections.loading}
-            disabled={install.isPending}
-            onChange={(value) => connections.select(requirement.id, value)}
-            onAdd={() => setAdding(requirement.id)}
-          />
-        ))}
+        {template.requirements.map((requirement) => {
+          const provider = managedCatalogEntries.find((entry) =>
+            marketplaceEndpointMatches(requirement, entry.url),
+          );
+          return (
+            <CapabilityPicker
+              key={requirement.id}
+              id={`${id}-${requirement.id}`}
+              name={requirement.name}
+              description={requirement.capabilities
+                .map((capability) => capability.id.replaceAll("-", " "))
+                .join(" · ")}
+              required={!requirement.optional}
+              value={connections.choices[requirement.id] ?? ""}
+              options={[
+                ...connections.views
+                  .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
+                  .map((candidate) => ({
+                    value: `${candidate.tier === "desktop" ? "desktop" : "managed"}:${candidate.id}`,
+                    label: `${candidate.name} · ${connectionTierLabels[candidate.tier]}`,
+                  })),
+                ...(requirement.localOption
+                  ? [
+                      {
+                        value: "local",
+                        label: `${requirement.localOption.name} · Keyless · This desktop`,
+                      },
+                    ]
+                  : []),
+                ...(requirement.optional ? [{ value: "skip", label: "Skip for now" }] : []),
+              ]}
+              loading={connections.loading}
+              disabled={install.isPending}
+              onChange={(value) => connections.select(requirement.id, value)}
+              onAdd={
+                provider
+                  ? () =>
+                      setAdding({
+                        requirementId: requirement.id,
+                        preset: managedCatalogPreset(provider),
+                      })
+                  : undefined
+              }
+            />
+          );
+        })}
         {failed ? (
           <p className="text-sm text-muted-foreground">
             Setup is incomplete. Retry here or finish in agent settings.
@@ -197,11 +216,12 @@ export function MarketplaceInstallDialog({
         )}
       </FormDialog>
       {adding && (
-        <AddCapabilityConnection
-          canPublish={connections.canPublish}
+        <ManagedMcpSetupDialog
+          tier="personal"
+          preset={adding.preset}
           onClose={() => setAdding(undefined)}
           onComplete={(connectionId) => {
-            connections.select(adding, `managed:${connectionId}`);
+            connections.select(adding.requirementId, `managed:${connectionId}`);
             setAdding(undefined);
             void connections.refresh();
           }}

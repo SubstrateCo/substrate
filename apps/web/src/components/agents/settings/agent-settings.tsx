@@ -12,6 +12,7 @@ import { useId } from "react";
 import { AgentAppearance } from "./agent-appearance";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
+import { ManageConnectionsLink } from "@/components/agents/mcp/manage-connections-link";
 import {
   AgentRunSettings,
   AgentWorkingFolder,
@@ -271,7 +272,12 @@ export function AgentSettings({
         <PageBody width="reading">
           <SettingsPanel
             title={agentSettingsPageLabels[page]}
-            description={page === "mcps" ? `Agent: ${agent.name}` : pageDescriptions[page]}
+            description={
+              page === "mcps"
+                ? `Choose which connections ${agent.name} can use.`
+                : pageDescriptions[page]
+            }
+            actions={page === "mcps" ? <ManageConnectionsLink /> : undefined}
           >
             {pageBody()}
           </SettingsPanel>
