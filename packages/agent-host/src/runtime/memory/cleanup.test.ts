@@ -84,18 +84,16 @@ test("frequent hint cycles throttle memory cleanup scans and redundant quota ren
     };
     await f.nativeOutput(sent.sessionId, { type: "quota.updated", connectionId, snapshot });
 
-    const scopesBefore = f
-      .hostCalls("reconcile")
-      .filter((call) => Boolean((call.body as { memoryScopes?: unknown[] }).memoryScopes)).length;
+    const hasMemoryScopes = (call: { body: unknown }) =>
+      JSON.stringify(call.body).includes('"memoryScopes"');
+    const scopesBefore = f.hostCalls("reconcile").filter(hasMemoryScopes).length;
     const quotasBefore = f.hostCalls("quota").length;
 
     await f.hint();
     await f.hint();
     await f.hint();
 
-    const scopesAfter = f
-      .hostCalls("reconcile")
-      .filter((call) => Boolean((call.body as { memoryScopes?: unknown[] }).memoryScopes)).length;
+    const scopesAfter = f.hostCalls("reconcile").filter(hasMemoryScopes).length;
     const quotasAfter = f.hostCalls("quota").length;
 
     expect(scopesAfter).toBe(scopesBefore);

@@ -36,6 +36,7 @@ function redactValue(item: JsonValue, secrets: string[]): JsonValue {
   if (item && typeof item === "object") {
     const out: Record<string, JsonValue> = {};
     for (const [key, content] of Object.entries(item)) {
+      if (content === undefined) continue;
       const redactedKey = redactText(key, secrets);
       out[redactedKey] = isSecretKey(key) ? "[redacted]" : redactValue(content, secrets);
     }

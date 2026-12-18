@@ -15,8 +15,8 @@ import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 
 const starterMessage = "Hi! Tell me what you can do for me.";
-const emptyCatalog = { agents: [] as readonly unknown[] };
-const populatedCatalog = { agents: [true] as readonly unknown[] };
+const emptyCatalog = { agents: [] } as const;
+const populatedCatalog = { agents: [true] } as const;
 
 /**
  * Shows the first agent onboarding instead of the workspace while the member has no agent in it.

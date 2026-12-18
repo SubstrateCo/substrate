@@ -6,6 +6,10 @@ export type Database = PostgresJsDatabase<Record<string, never>>;
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type DatabaseExecutor = Database | Transaction;
 
+export function isInTransaction(db: DatabaseExecutor): boolean {
+  return is(db, PgTransaction);
+}
+
 /** Participates in an open transaction without creating a redundant savepoint, or starts one. */
 export function inTransaction<T>(
   db: DatabaseExecutor,

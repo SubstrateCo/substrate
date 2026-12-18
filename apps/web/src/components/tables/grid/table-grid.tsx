@@ -124,24 +124,30 @@ export function TableGrid({
         next.add(key);
         return next;
       });
-      void onSave({
-        rowId: row.entityId,
-        expectedVersion: row.version,
-        expectedSchemaVersion: schemaVersion,
-        columnId: column.id,
-        value: checked,
-      })
-        .catch((error: unknown) => {
-          toast.error(actionErrorMessage(error, "Your change couldn’t be saved. Try again."));
-        })
-        .finally(() => {
+      void (async () => {
+        try {
+          await onSave({
+            rowId: row.entityId,
+            expectedVersion: row.version,
+            expectedSchemaVersion: schemaVersion,
+            columnId: column.id,
+            value: checked,
+          });
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? actionErrorMessage(error, "Your change couldn’t be saved. Try again.")
+              : "Your change couldn’t be saved. Try again.",
+          );
+        } finally {
           setPendingCheckboxes((previous) => {
             if (!previous.has(key)) return previous;
             const next = new Set(previous);
             next.delete(key);
             return next;
           });
-        });
+        }
+      })();
     },
     [onSave, schemaVersion],
   );

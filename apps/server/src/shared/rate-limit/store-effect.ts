@@ -18,10 +18,6 @@ export class RateLimitStoreError extends Schema.TaggedError<
 const decodeDecision = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Finite, Schema.Finite]));
 const rateLimitScriptSha = createHash("sha1").update(rateLimitScript).digest("hex");
 
-function isNoScript(error: unknown) {
-  return error instanceof Error && error.message.includes("NOSCRIPT");
-}
-
 export function createRateLimitStore(
   options: { prefix: string; timeoutMs?: number },
   createClient: () => RateLimitClient,
@@ -88,7 +84,7 @@ export function createRateLimitStore(
           try {
             return await current.client.send("EVALSHA", [rateLimitScriptSha, ...args]);
           } catch (error) {
-            if (!isNoScript(error)) throw error;
+            if (!(error instanceof Error) || !error.message.includes("NOSCRIPT")) throw error;
             return await current.client.send("EVAL", [rateLimitScript, ...args]);
           }
         },

@@ -264,14 +264,14 @@ test("session cache evicts oldest live entries when reaching maxEntries", async 
       headers: new Headers({ cookie: `better-auth.session_token=${token}.sig` }),
       query,
     });
-  await read("t1");
-  await read("t2");
-  await read("t3");
+  expect((await read("t1"))?.session.token).toBe("t1");
+  expect((await read("t2"))?.session.token).toBe("t2");
+  expect((await read("t3"))?.session.token).toBe("t3");
   expect(getSession).toHaveBeenCalledTimes(3);
   // t2 and t3 remain cached; t1 was evicted.
-  await read("t2");
-  await read("t3");
+  expect((await read("t2"))?.session.token).toBe("t2");
+  expect((await read("t3"))?.session.token).toBe("t3");
   expect(getSession).toHaveBeenCalledTimes(3);
-  await read("t1");
+  expect((await read("t1"))?.session.token).toBe("t1");
   expect(getSession).toHaveBeenCalledTimes(4);
 });

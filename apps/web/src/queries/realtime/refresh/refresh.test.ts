@@ -261,6 +261,8 @@ test("repeated realtime events against unchanged cached pages reuse memoized cac
       discussesWork: { projectId: "project", taskIds: ["task"] },
     };
     await refresh([target], { cancelled: () => false, detach: () => {} });
+    expect(client.getQueryState(linked)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
     expect(shows).toHaveBeenCalledTimes(2);
     await refresh([target], { cancelled: () => false, detach: () => {} });
     expect(shows).toHaveBeenCalledTimes(2);
@@ -277,13 +279,14 @@ test("refresh honors remove and reset target modes and isolates failing deferred
 
   const inflightFail = Promise.withResolvers<string>();
   let failCalls = 0;
+  const readFail = () => {
+    failCalls++;
+    return failCalls === 1 ? inflightFail.promise : Promise.reject(new Error("404 Not Found"));
+  };
   const failObserver = new QueryObserver(client, {
     queryKey: ["fails-on-reread"],
     retry: false,
-    queryFn: () => {
-      failCalls++;
-      return failCalls === 1 ? inflightFail.promise : Promise.reject(new Error("404 Not Found"));
-    },
+    queryFn: () => readFail(),
   });
   const stopFail = failObserver.subscribe(() => {});
 

@@ -7,6 +7,7 @@ import { expect, test } from "bun:test";
 const status = taskStatusValues[0];
 const task = (id: string): Task => ({
   entityId: id,
+  projectEntityId: "project-1",
   title: `Task ${id}`,
   status,
   priority: "none",
@@ -15,7 +16,6 @@ const task = (id: string): Task => ({
   parentTaskEntityId: null,
   archivedAt: null,
   labelIds: [],
-  version: 1,
 });
 
 test("pendingTaskId marks only the changing task as statusPending so siblings stay memoized", () => {

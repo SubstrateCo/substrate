@@ -130,7 +130,7 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
       orgBytes.set(orgId, total);
       accountBytes += total;
     }
-    latestAccess = maxAccess ?? 0;
+    latestAccess = maxAccess;
     countersValid = true;
   }
   function adjustBytes(organizationId: string, delta: number) {
@@ -188,7 +188,7 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
         if (!countersValid) {
           const [maxAccess] = await database.get<[number]>(sql`
             SELECT COALESCE(MAX(accessed), 0) AS latest FROM workspace_responses`);
-          latestAccess = maxAccess ?? 0;
+          latestAccess = maxAccess;
         }
         if (row.accessed < latestAccess) {
           const next = ++latestAccess;

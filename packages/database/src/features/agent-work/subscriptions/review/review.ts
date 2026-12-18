@@ -2,14 +2,14 @@ import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import type { SubscriptionFigures } from "@substrate/contracts/agent-work";
 
 import { userAgents } from "../../../../core/actors/user-agents.schema";
-import { commit, effectsFor } from "../../../../core/effects";
+import { commit, effectsFor, type Committed } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { admitEffect, type AdmissionTrigger } from "../../admission/admission";
 import { ownerDirectMessageEffect, ownerDirectMessageQuery } from "../../admission/facts";
 import type { AgentRef } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { runWorkflow, step, type WorkFailure } from "../../workflow";
 import { scopeLine } from "../events/delivery";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
@@ -357,14 +357,14 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
  * Fires due weekly reviews for every owner. Trusted: the server's periodic worker runs it. Returns
  * how many review items it queued, and the hints to publish after commit.
  */
-export function fireReviews(db: DatabaseExecutor, now = new Date()) {
+export function fireReviews(db: DatabaseExecutor, now = new Date()): Promise<Committed<number>> {
   return runWorkflow(scheduleReviews(db, now));
 }
 
 const scheduleReviews = Effect.fn("scheduleReviews")(function* (
   db: DatabaseExecutor,
   now: Date,
-) {
+): Effect.fn.Return<Committed<number>, WorkFailure> {
   const [any] = yield* step(() =>
     db
       .select({ id: agentSubscriptions.id })
@@ -380,6 +380,6 @@ const scheduleReviews = Effect.fn("scheduleReviews")(function* (
       )
       .limit(1),
   );
-  if (!any) return { result: 0, hints: [] as const };
+  if (!any) return { result: 0, hints: [] };
   return yield* step(() => commit(db, (tx) => fireDueReviews(tx, now)));
 });

@@ -1274,7 +1274,7 @@ test("an answer delivered before openRequest returns closes the request as deliv
   const f = await started();
   const sent = await f.message();
   const entered = deferred<void>();
-  const release = deferred<{ id: string }>();
+  const release = deferred<{ id: string; status: "pending" }>();
   f.hooks.openRequest = () => {
     entered.resolve();
     return release.promise;
@@ -1294,7 +1294,7 @@ test("an answer delivered before openRequest returns closes the request as deliv
     response: { type: "approval", optionId: "allow" },
   });
   await f.hint();
-  release.resolve({ id: "server-race-1" });
+  release.resolve({ id: "server-race-1", status: "pending" });
   await opening;
   expect(
     f.requestPosts

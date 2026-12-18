@@ -150,7 +150,7 @@ test("a subscription runs its burst back to back, then waits one refill without 
 });
 
 test("events from a newer subscription revision do not merge into a stale pending item", async () => {
-  const { x, subscription, match, pending } = await watching("record");
+  const { subscription, match, pending } = await watching("record");
   const start = new Date();
   const rev1Event = crypto.randomUUID();
   await match([rev1Event], start);

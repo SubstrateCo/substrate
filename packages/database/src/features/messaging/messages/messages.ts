@@ -61,7 +61,6 @@ import {
 import { trackMessages } from "./analytics";
 import { joinSettler, settledByName } from "./settler";
 import { and, asc, desc, eq, exists, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 
 /** `shared` shows the pictures of people outside the workspace, such as live participants. */
 function messageAuthorColumns(shared?: SQL) {

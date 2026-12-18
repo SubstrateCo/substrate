@@ -301,6 +301,17 @@ export function compileQuery(
       );
     }
   }
+  let sortValue = sql<string | null>`${tableRows.entityId}::text`.as("sort_value");
+  if (expression) {
+    sortValue =
+      sortColumn?.type === "datetime"
+        ? sql<
+            string | null
+          >`to_char((${expression}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+            "sort_value",
+          )
+        : sql<string | null>`(${expression})::text`.as("sort_value");
+  }
   return {
     values: projectedValues(columns, input.columnIds),
     where: and(...predicates),
@@ -310,15 +321,7 @@ export function compileQuery(
           tableRows.entityId,
         ]
       : [tableRows.entityId],
-    sortValue: !expression
-      ? sql<string | null>`${tableRows.entityId}::text`.as("sort_value")
-      : sortColumn?.type === "datetime"
-        ? sql<
-            string | null
-          >`to_char((${expression}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
-            "sort_value",
-          )
-        : sql<string | null>`(${expression})::text`.as("sort_value"),
+    sortValue,
     cursor: (rowId: string, value: string | null) =>
       Buffer.from(JSON.stringify({ fingerprint, rowId, value })).toString("base64url"),
   };

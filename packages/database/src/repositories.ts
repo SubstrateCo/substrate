@@ -16,7 +16,7 @@ import {
 } from "./core/effects";
 import type { Committed } from "./core/effects";
 import { entityRepository } from "./core/entities/repository";
-import type { DatabaseExecutor } from "./core/executor";
+import { isInTransaction, type DatabaseExecutor } from "./core/executor";
 import { linkRepository } from "./core/links/repository";
 import { organizationRepository } from "./core/organizations/repository";
 import { permissionRepository } from "./core/permissions/repository";
@@ -27,8 +27,6 @@ import { ownerSession } from "./core/session/owner";
 import { workspaceContext, type ResolvedWorkspace } from "./core/session/workspace";
 import { createWorkspaceCache } from "./core/session/workspace-cache";
 import { AccessDeniedError } from "./errors";
-import { is } from "drizzle-orm";
-import { PgTransaction } from "drizzle-orm/pg-core";
 import { accessRequestRepository } from "./features/access-requests/repository";
 import { activityPage, listActivity } from "./features/activity/activity";
 import { createDeviceWorkRepository } from "./features/agent-work/device/device-repository";
@@ -228,7 +226,7 @@ export class ActorRepositories {
   async transaction<T>(
     work: (repositories: ActorRepositories) => Promise<T>,
   ): Promise<Committed<T>> {
-    if (!is(this.db, PgTransaction))
+    if (!isInTransaction(this.db))
       return commit(this.db, (tx) =>
         work(new ActorRepositories(tx, this.repositoryContext.scope, collectedEffects(tx) ?? null)),
       );
@@ -359,7 +357,7 @@ class WorkspaceRepositories extends ActorRepositories {
   override async transaction<T>(
     work: (repositories: WorkspaceRepositories) => Promise<T>,
   ): Promise<Committed<T>> {
-    if (!is(this.db, PgTransaction))
+    if (!isInTransaction(this.db))
       return commit(this.db, async (tx) => {
         const resolved = await workspaceContext(tx, this.identity);
         return work(new WorkspaceRepositories(resolved.context, this.identity, resolved, true));

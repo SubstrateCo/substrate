@@ -463,28 +463,31 @@ async function snapshotOf(
       .where(eq(meetingEndpoints.callId, call.id))
       .orderBy(meetingEndpoints.id));
   const ids = endpoints.map((endpoint) => endpoint.id);
+  const loadTracks = () => {
+    if (preloaded?.tracks) return Promise.resolve(preloaded.tracks);
+    if (!ids.length) return Promise.resolve([]);
+    return db
+      .select()
+      .from(meetingTracks)
+      .where(and(inArray(meetingTracks.endpointId, ids), ne(meetingTracks.state, "closed")));
+  };
+  const loadDemands = () => {
+    if (preloaded?.demands) return Promise.resolve(preloaded.demands);
+    if (!ids.length) return Promise.resolve([]);
+    return db
+      .select()
+      .from(meetingDemands)
+      .where(inArray(meetingDemands.receiverEndpointId, ids));
+  };
+  const loadMembers = () => {
+    if (preloaded?.members) return Promise.resolve(preloaded.members);
+    if (suppliedMembers) return Promise.resolve(suppliedMembers);
+    return meetingMembers(db, conversationId);
+  };
   const [tracks, demands, members] = await Promise.all([
-    preloaded?.tracks
-      ? Promise.resolve(preloaded.tracks)
-      : ids.length
-        ? db
-            .select()
-            .from(meetingTracks)
-            .where(and(inArray(meetingTracks.endpointId, ids), ne(meetingTracks.state, "closed")))
-        : Promise.resolve([]),
-    preloaded?.demands
-      ? Promise.resolve(preloaded.demands)
-      : ids.length
-        ? db
-            .select()
-            .from(meetingDemands)
-            .where(inArray(meetingDemands.receiverEndpointId, ids))
-        : Promise.resolve([]),
-    preloaded?.members
-      ? Promise.resolve(preloaded.members)
-      : suppliedMembers
-        ? Promise.resolve(suppliedMembers)
-        : meetingMembers(db, conversationId),
+    loadTracks(),
+    loadDemands(),
+    loadMembers(),
   ]);
   const memberIds = new Set(members.map((m) => m.actorId));
   const live = endpoints.filter((e) => !e.endedAt && memberIds.has(e.actorEntityId));

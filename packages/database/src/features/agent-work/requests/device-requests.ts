@@ -49,13 +49,12 @@ const openRequestForDeviceEffect = Effect.fn("openRequestForDeviceEffect")(funct
   input: OpenRequestInput,
 ): Effect.fn.Return<AgentRequestOpened, WorkFailure> {
   const turn = yield* step(() => requireDeviceTurn(tx, identity, input.turnId));
-  if (
-    !liveTurnStatuses.includes(turn.status) ||
-    turn.status === "stopping" ||
-    turn.leaseDeviceId !== identity.deviceId ||
-    !turn.leaseExpiresAt ||
-    turn.leaseExpiresAt <= new Date()
-  )
+  const turnActive = liveTurnStatuses.includes(turn.status) && turn.status !== "stopping";
+  const leaseValid =
+    turn.leaseDeviceId === identity.deviceId &&
+    turn.leaseExpiresAt !== null &&
+    turn.leaseExpiresAt > new Date();
+  if (!turnActive || !leaseValid)
     return yield* failWork(new ConflictError("This device no longer runs this turn."));
   const [session] = yield* step(() =>
     tx

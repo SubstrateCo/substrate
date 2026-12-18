@@ -90,6 +90,7 @@ const cachedShowsMemo = new WeakMap<object, CachedShows>();
 function cachedShows(query: Query): CachedShows {
   const data = query.state.data;
   if (data !== null && data !== undefined && Object(data) === data) {
+    // SAFETY: Object(data) === data holds only for non-null objects and functions.
     const key = data as object;
     const cached = cachedShowsMemo.get(key);
     if (cached) return cached;

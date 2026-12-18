@@ -120,13 +120,8 @@ export function createAgentNotifications(
       const epoch = feed;
       return alerts.refreshPreferences(() => current(epoch));
     }
-    if (
-      event.type !== "change" ||
-      event.domain !== "agent-work" ||
-      event.scope === "activity" ||
-      event.scope === "host"
-    )
-      return Promise.resolve();
+    if (event.type !== "change" || event.domain !== "agent-work") return Promise.resolve();
+    if (event.scope === "activity" || event.scope === "host") return Promise.resolve();
     return feed.schedule();
   }
   /**

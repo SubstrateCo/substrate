@@ -162,7 +162,7 @@ export function TaskList({
     onCreate,
     onStatusChange: canEdit ? changeStatus : undefined,
     statusPending: update.isPending,
-    pendingTaskId: update.isPending ? (update.variables?.taskEntityId ?? null) : null,
+    pendingTaskId: update.isPending ? update.variables.taskEntityId : null,
   };
   let body;
   if (filtered && !tasks.length) {

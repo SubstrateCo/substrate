@@ -8,8 +8,10 @@ export interface BatchedChanges {
 }
 
 function targetKey(target: RealtimeQueryTarget) {
-  return JSON.stringify(target, (_key, value: unknown) =>
-    value instanceof Set ? [...value].map(String).sort() : value,
+  return JSON.stringify(
+    target.recordIds
+      ? { ...target, recordIds: [...target.recordIds].map(String).sort() }
+      : target,
   );
 }
 

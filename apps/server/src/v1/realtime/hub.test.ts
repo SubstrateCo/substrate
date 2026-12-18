@@ -386,7 +386,7 @@ test("an actor hint only considers the targeted actor, not every connection in t
   const f = fixture();
   const seenCandidates: (string | null)[][] = [];
   f.deps.recipients = async (_audience, candidates) => {
-    seenCandidates.push((candidates ?? []).map((c) => c.actorId));
+    seenCandidates.push(candidates.map((c) => c.actorId));
     return () => true;
   };
   await f.connect("first");
