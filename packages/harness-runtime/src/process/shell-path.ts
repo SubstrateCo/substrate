@@ -134,8 +134,9 @@ function knownWindowsCliDirectories(env: Record<string, string | undefined>): st
           win32.join(localAppData, "Programs", "nodejs"),
           win32.join(localAppData, "Volta", "bin"),
           win32.join(localAppData, "pnpm"),
-          // The Codex installer and WinGet (OpenCode) install here.
+          // Native vendor installers and WinGet (OpenCode) install here.
           win32.join(localAppData, "Programs", "OpenAI", "Codex", "bin"),
+          win32.join(localAppData, "agy", "bin"),
           win32.join(localAppData, "Microsoft", "WinGet", "Links"),
         ]
       : []),

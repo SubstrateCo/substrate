@@ -21,6 +21,11 @@ export const harnessOptions: {
     label: "Codex",
     description: "OpenAI’s agent. Uses your ChatGPT plan or API key.",
   },
+  {
+    value: "antigravity",
+    label: "Google Antigravity",
+    description: "Google’s agent. Uses your Google account.",
+  },
 ];
 
 export const harnessLabel = (harness: string) =>

@@ -5,6 +5,7 @@ export const harnessInstructionsFiles = {
   opencode: "AGENTS.md",
   claude: "AGENTS.md",
   codex: "AGENTS.md",
+  antigravity: "AGENTS.md",
 } as const;
 
 /**

@@ -137,6 +137,7 @@ function fakeAgentApp(
   record: FakeAgentRecord,
   exit: (code: number) => void,
   changed: FakeRecordChanged,
+  gate: FakeGate,
 ) {
   const supported = script.protocolVersions ?? [1];
   let authed = !script.requireAuth;
@@ -282,6 +283,9 @@ function fakeAgentApp(
         } else if ("waitForCancel" in step) {
           wait("waitForCancel");
           await cancel.promise;
+        } else if ("waitForRelease" in step) {
+          wait("waitForRelease");
+          await Promise.race([gate.wait(), cancel.promise]);
         } else if ("waitForSteer" in step) {
           wait("waitForSteer");
           await Promise.race([steered.promise, cancel.promise]);
@@ -475,7 +479,8 @@ function connectFakeAgent(
   gate: FakeGate = fakeGate(),
 ): FakeConnection {
   const supported = script.protocolVersions ?? [1];
-  if (!supported.includes(2)) return fakeAgentApp(script, record, exit, changed).connect(stream);
+  if (!supported.includes(2))
+    return fakeAgentApp(script, record, exit, changed, gate).connect(stream);
   const opened: { close(): void }[] = [];
   const tracked = (app: { connect(stream: Stream): { close(): void } }): AgentConnector => ({
     connect: (routed) => {
@@ -487,7 +492,8 @@ function connectFakeAgent(
   const router = agentProtocolRouter().withV2(
     tracked(fakeAgentAppV2(script, record, exit, changed, gate)),
   );
-  if (supported.includes(1)) router.withV1(tracked(fakeAgentApp(script, record, exit, changed)));
+  if (supported.includes(1))
+    router.withV1(tracked(fakeAgentApp(script, record, exit, changed, gate)));
   const routed = router.connect(stream);
   return { close: () => opened.forEach((connection) => connection.close()), closed: routed.closed };
 }
@@ -495,7 +501,7 @@ function connectFakeAgent(
 export interface FakeAgent extends AcpProcess {
   record: FakeAgentRecord;
   until(check: (record: FakeAgentRecord) => boolean): Promise<void>;
-  /** Lets the v2 run waiting at a waitForRelease step continue. */
+  /** Lets prompts waiting at a waitForRelease step continue. */
   release(): void;
 }
 

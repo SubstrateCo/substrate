@@ -127,6 +127,14 @@ export function HarnessAccount({
   }, [succeededLoginId]);
   const [signingOut, setSigningOut] = useState(false);
   const label = harnessLabel(harness);
+  const cliSignIn =
+    harness === "antigravity" ? (
+      <>
+        Run <code>agy acp --login</code> in a terminal on this desktop, then refresh.
+      </>
+    ) : (
+      `Sign in with the ${label} CLI, then refresh.`
+    );
   const auth = desktop ? catalog.data?.auth : undefined;
   const busy = open || signOut.isPending;
   const close = () => {
@@ -198,7 +206,7 @@ export function HarnessAccount({
               onSignIn={(method) => begin(harness, method)}
             />
           ) : (
-            <p>Sign in with the {label} CLI, then refresh.</p>
+            <p>{cliSignIn}</p>
           )}
         </div>
       </SettingsNote>

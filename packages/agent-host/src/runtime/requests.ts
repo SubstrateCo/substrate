@@ -69,7 +69,7 @@ export function createRequestBridge(
         organizationId: context.organizationId,
         sessionId: request.sessionId,
         requestId: request.nativeRequestId,
-        response: acpRequestResponse(request.kind, request.data, response),
+        response: acpRequestResponse(request.kind, request.data, response, request.live.harness),
       }),
     );
   }
@@ -107,7 +107,7 @@ export function createRequestBridge(
       event: Pick<RequestOpened, "requestId" | "kind" | "data">,
     ) {
       const data = acpRequestData.parse(event.data);
-      const payload = normalizeAcpRequest(event.kind, data);
+      const payload = normalizeAcpRequest(event.kind, data, live.harness);
       if (!payload) {
         yield* runtimeCall(() =>
           context.harness.execute({
@@ -156,11 +156,13 @@ export function createRequestBridge(
         if (open.get(entry) === request)
           return settle(request, fallbackResponse(payload), "expired");
       }, blockingRequestTimeoutMs);
+      const kind =
+        event.kind === "permission" && payload.type === "approval" ? "permission" : "question";
       const input: Parameters<typeof context.server.openRequest>[0] = {
         organizationId: context.organizationId,
         turnId: live.turnId,
         epoch: live.epoch,
-        kind: event.kind === "permission" ? "permission" : "question",
+        kind,
         mode: "blocking",
         nativeRequestId: event.requestId,
         payload,
@@ -200,7 +202,7 @@ export function createRequestBridge(
           kind: "request",
           data: {
             requestId: opened.id,
-            kind: event.kind === "permission" ? "permission" : "question",
+            kind,
           },
         },
       ]);

@@ -3,6 +3,7 @@ import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
 import type { AdapterContext, EventScope, NativeAdapter } from "../adapters/types.ts";
 import { startFakeAgent, type FakeAgent, type FakeAgentScript } from "../testing/fake-agent.ts";
 import type { AcpConnectOptions, AcpLaunch, AcpProtocolVersion } from "./api.ts";
+import type { AcpConnectDeps } from "./connection/connection.ts";
 import { createAcpAdapter } from "./test-support.ts";
 
 export const launch: AcpLaunch = { harness: "claude", command: "fake", args: [], version: "1" };
@@ -19,6 +20,7 @@ export async function open(
   script: FakeAgentScript,
   options: Partial<Omit<AcpConnectOptions, "context">> = {},
   context: Partial<AdapterContext> = {},
+  deps: Pick<AcpConnectDeps, "antigravityUsage"> = {},
 ): Promise<Fixture> {
   const events: Fixture["events"] = [];
   const waiters: { type: string; resolve(body: HarnessEventBody): void }[] = [];
@@ -42,6 +44,7 @@ export async function open(
     {
       spawn: () => (agent = startFakeAgent(script)),
       cache: new Map<string, AcpProtocolVersion>(),
+      ...deps,
     },
   );
   return {

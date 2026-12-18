@@ -49,6 +49,11 @@ export const harnessDefinitions = {
     skills: ".agents/skills",
     prefixChannel: acpManifest.codex.prefixChannel,
   },
+  antigravity: {
+    instructions: harnessInstructionsFiles.antigravity,
+    skills: ".agents/skills",
+    prefixChannel: acpManifest.antigravity.prefixChannel,
+  },
 } satisfies Record<HarnessKind, HarnessDefinition>;
 
 export const prepareHarnessEnvironment = Effect.fnUntraced(function* (

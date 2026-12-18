@@ -92,9 +92,11 @@ function mcpToolConfig(tool: ToolDescriptor) {
     description: tool.description,
     inputSchema: tool.input,
     outputSchema: tool.output,
-    // Claude Code's per-tool alwaysLoad metadata; other clients may ignore it.
+    // agy 1.5.26+ and Claude Code defer tools unless marked for eager discovery.
     // https://code.claude.com/docs/en/mcp#per-tool-alwaysload
-    _meta: tool.preload ? { "anthropic/alwaysLoad": true } : undefined,
+    _meta: tool.preload
+      ? { "anthropic/alwaysLoad": true, "antigravity/alwaysLoad": true }
+      : undefined,
     annotations: {
       title: tool.title,
       readOnlyHint: tool.readOnly,

@@ -113,7 +113,7 @@ export interface AcpDriverHandlers {
   opened?(sessionId: string): void;
   diagnostic?: AcpDiagnosticLog;
   authStatus?(status: AcpAuthStatus): void;
-  quotaStatus?(snapshot: QuotaSnapshot): void;
+  quotaStatus?(snapshot: QuotaSnapshot | null): void;
   urlRequest?(request: AcpUrlRequest, signal: AbortSignal): Promise<AcpUrlResponse>;
   urlComplete?(elicitationId: string): void;
   update(sessionId: string, update: AcpUpdate): void;
