@@ -6,10 +6,9 @@ import { useForm } from "@tanstack/react-form";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { SelectField } from "@/components/forms/select-field";
-import { useUnfinishedRecipient } from "@/components/messaging/conversations/members/use-unfinished-recipient";
 import type { AccessPerson } from "@/components/people/access-list";
-import { PeoplePicker } from "@/components/people/people-picker";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { PeoplePickerField } from "@/components/people/people-picker-field";
+import { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
 
 type ShareFormValues = { level: PermissionLevel };
 
@@ -31,7 +30,6 @@ export function SharePeopleForm({
   onReview: (people: AccessPerson[], level: PermissionLevel) => void;
 }) {
   const unfinished = useUnfinishedRecipient(id);
-  const invalid = !!unfinished.message;
   const selected = recipients.flatMap((recipient) => {
     const person = people.find((person) => person.entityId === recipient.person?.id);
     return person ? [person] : [];
@@ -52,26 +50,17 @@ export function SharePeopleForm({
         void form.handleSubmit();
       }}
     >
-      <Field data-invalid={invalid || undefined}>
-        <FieldLabel htmlFor={id}>Add people</FieldLabel>
-        <PeoplePicker
-          id={id}
-          people={people.map((person) => ({ ...person, id: person.entityId }))}
-          allowEmail={false}
-          value={recipients}
-          onValueChange={onRecipientsChange}
-          onPendingTextChange={unfinished.onPendingTextChange}
-          placeholder="Search people"
-          disabled={pending}
-          invalid={invalid}
-          describedBy={invalid ? `${id}-error` : undefined}
-        />
-        {invalid && (
-          <FieldError id={`${id}-error`}>
-            Choose a person from the list, or clear your search.
-          </FieldError>
-        )}
-      </Field>
+      <PeoplePickerField
+        label="Add people"
+        unfinished={unfinished}
+        unfinishedMessage="Choose a person from the list, or clear your search."
+        people={people.map((person) => ({ ...person, id: person.entityId }))}
+        allowEmail={false}
+        value={recipients}
+        onValueChange={onRecipientsChange}
+        placeholder="Search people"
+        disabled={pending}
+      />
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0 flex-1 basis-40">
           <form.Field name="level">

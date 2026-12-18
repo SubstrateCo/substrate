@@ -7,9 +7,9 @@ import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 
 import { RecipientField } from "./recipient-field";
-import { useUnfinishedRecipient } from "./use-unfinished-recipient";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
