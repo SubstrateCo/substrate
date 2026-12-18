@@ -53,33 +53,32 @@ export function meetingMutationOptions(
     writeMeetingSnapshot(client, queryKey, snapshot);
     return invalidateTargets(client, [{ queryKey: ringsKey }]);
   };
-  const join = mutationOptions({
-    mutationFn: () => joinMeeting({ data: { ...target, callId, durationMinutes } }),
-    onSuccess: (result) => writeMeetingSnapshot(client, queryKey, result.snapshot),
-  });
-  const leave = mutationOptions({
-    mutationFn: (data: { callId: string; participantId: string }) =>
+  const snapshotMutation = <TVariables extends string | { callId: string; participantId: string }>(
+    mutationFn: (variables: TVariables) => Promise<MeetingSnapshot>,
+  ) =>
+    mutationOptions({
+      mutationFn,
+      onMutate: captureSnapshot,
+      onSuccess: updateSnapshot,
+    });
+  return {
+    join: mutationOptions({
+      mutationFn: () => joinMeeting({ data: { ...target, callId, durationMinutes } }),
+      onSuccess: (result) => writeMeetingSnapshot(client, queryKey, result.snapshot),
+    }),
+    leave: snapshotMutation((data: { callId: string; participantId: string }) =>
       leaveMeeting({ data: { ...target, ...data } }),
-    onMutate: captureSnapshot,
-    onSuccess: updateSnapshot,
-  });
-  const end = mutationOptions({
-    mutationFn: (callId: string) => endMeeting({ data: { ...target, callId } }),
-    onMutate: captureSnapshot,
-    onSuccess: updateSnapshot,
-  });
-  const remove = mutationOptions({
-    mutationFn: (data: { callId: string; participantId: string }) =>
+    ),
+    end: snapshotMutation((callId: string) => endMeeting({ data: { ...target, callId } })),
+    remove: snapshotMutation((data: { callId: string; participantId: string }) =>
       removeMeetingParticipant({ data: { ...target, ...data } }),
-    onMutate: captureSnapshot,
-    onSuccess: updateSnapshot,
-  });
-  const extend = mutationOptions({
-    mutationFn: (data: { callId: string; participantId: string; minutes: MeetingExtraMinutes }) =>
-      extendMeeting({ data: { ...target, ...data } }),
-    onSuccess: (snapshot) => writeMeetingSnapshot(client, queryKey, snapshot),
-  });
-  return { join, leave, end, remove, extend };
+    ),
+    extend: mutationOptions({
+      mutationFn: (data: { callId: string; participantId: string; minutes: MeetingExtraMinutes }) =>
+        extendMeeting({ data: { ...target, ...data } }),
+      onSuccess: (snapshot) => writeMeetingSnapshot(client, queryKey, snapshot),
+    }),
+  };
 }
 
 export function useMeetingActions(

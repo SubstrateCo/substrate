@@ -1,11 +1,6 @@
-import {
-  queryOptions,
-  skipToken,
-  useMutation,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
+import { useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
 import {
@@ -52,8 +47,6 @@ export const mcpConnectionTestOptions = (
     gcTime: 0,
     staleTime: 0,
     retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
 
 /** A change to one connection can change what every agent in the organization uses. */
@@ -73,36 +66,28 @@ export function useMcpConnectionMutations(
   organizationId: string,
   controller: McpConnectionsController | undefined,
 ) {
-  const client = useQueryClient();
   function requireController() {
     if (!controller) throw new Error("Open this agent on its home desktop to manage connections.");
     return controller;
   }
-  const onSettled = () => invalidateMcpConnections(client, userId, organizationId);
-  const save = useMutation({
-    mutationFn: (input: McpConnectionSave) => requireController().save(input),
-    onSettled,
-  });
-  const remove = useMutation({
-    mutationFn: (id: string) => requireController().delete(id),
-    onSettled,
-  });
-  const setAgent = useMutation({
-    mutationFn: (input: { agentId: string; connectionId: string; enabled: boolean }) =>
-      requireController().setAgent(input),
-    onSettled,
-  });
-  const signIn = useMutation({
-    mutationFn: (id: string) => requireController().signIn(id),
-    onSettled,
-  });
-  const cancelSignIn = useMutation({
-    mutationFn: (id: string) => requireController().cancelSignIn(id),
-    onSettled,
-  });
-  const signOut = useMutation({
-    mutationFn: (id: string) => requireController().signOut(id),
-    onSettled,
-  });
-  return { save, remove, setAgent, signIn, cancelSignIn, signOut };
+  const invalidate = (client: QueryClient) =>
+    invalidateMcpConnections(client, userId, organizationId);
+  return {
+    save: useSettlingMutation(
+      (input: McpConnectionSave) => requireController().save(input),
+      invalidate,
+    ),
+    remove: useSettlingMutation((id: string) => requireController().delete(id), invalidate),
+    setAgent: useSettlingMutation(
+      (input: { agentId: string; connectionId: string; enabled: boolean }) =>
+        requireController().setAgent(input),
+      invalidate,
+    ),
+    signIn: useSettlingMutation((id: string) => requireController().signIn(id), invalidate),
+    cancelSignIn: useSettlingMutation(
+      (id: string) => requireController().cancelSignIn(id),
+      invalidate,
+    ),
+    signOut: useSettlingMutation((id: string) => requireController().signOut(id), invalidate),
+  };
 }

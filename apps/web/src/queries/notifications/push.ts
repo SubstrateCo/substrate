@@ -1,7 +1,8 @@
-import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import { getPushConfig } from "@/api/notifications/push";
 import { disablePush, enablePush, readPushState } from "@/lib/push/browser";
+import { useSettlingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
@@ -15,12 +16,11 @@ export const pushStateOptions = (userId: string) =>
   });
 
 export function useSetPush(userId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ enabled, publicKey }: { enabled: boolean; publicKey: string }) =>
+  return useSettlingMutation(
+    ({ enabled, publicKey }: { enabled: boolean; publicKey: string }) =>
       enabled ? enablePush(userId, publicKey) : disablePush(),
-    onSettled: () => invalidatePushState(client, userId),
-  });
+    (client) => invalidatePushState(client, userId),
+  );
 }
 
 export function invalidatePushState(client: QueryClient, userId: string) {

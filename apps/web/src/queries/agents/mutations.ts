@@ -16,6 +16,7 @@ import {
   setAgentHomeDevice,
 } from "@/api/agents/requests";
 import type { SearchInput } from "@/queries/context/search";
+import { useInvalidatingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
@@ -67,29 +68,24 @@ export function invalidateAgents(client: QueryClient, userId: string) {
 }
 
 export function useAgentMutations(userId: string) {
-  const client = useQueryClient();
-  const onSuccess = () => invalidateAgents(client, userId);
-  const save = useMutation({ mutationFn: saveAgent, onSuccess });
-  const remove = useMutation({
-    mutationFn: deleteAgent,
-    onSuccess: () => invalidateAgentViews(client, userId),
-  });
-  return { save, remove };
+  return {
+    save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId)),
+    remove: useInvalidatingMutation(deleteAgent, (client) => invalidateAgentViews(client, userId)),
+  };
 }
 
 export function useAgentRunSettingsMutations(userId: string, agentId: string) {
-  const client = useQueryClient();
-  const onSuccess = () =>
-    invalidateTargets(client, [
-      { queryKey: queryKeys.agents(userId) },
-      { queryKey: queryKeys.agentWork(userId) },
-    ]);
-  const home = useMutation({
-    mutationFn: (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
-    onSuccess,
-  });
-  const triggers = useMutation({ mutationFn: saveAgentTriggers, onSuccess });
-  return { home, triggers };
+  const targets = [
+    { queryKey: queryKeys.agents(userId) },
+    { queryKey: queryKeys.agentWork(userId) },
+  ];
+  return {
+    home: useInvalidatingMutation(
+      (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
+      targets,
+    ),
+    triggers: useInvalidatingMutation(saveAgentTriggers, targets),
+  };
 }
 
 function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: SetAgentAvatarInput) {

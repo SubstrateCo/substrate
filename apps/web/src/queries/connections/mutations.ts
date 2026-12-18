@@ -1,6 +1,7 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
 import { disconnectConnection, inviteConnection, revokeConnection } from "@/api/connections";
+import { useInvalidatingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
@@ -9,9 +10,8 @@ export type ConnectionRemovalAction = { kind: "disconnect" | "revoke"; id: strin
 type ConnectionAction = { kind: "invite"; email: string } | ConnectionRemovalAction;
 
 export function useConnectionAction(organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (action: ConnectionAction) => {
+  return useInvalidatingMutation(
+    async (action: ConnectionAction) => {
       switch (action.kind) {
         case "invite":
           return inviteConnection({ data: { organizationId, email: action.email } });
@@ -21,9 +21,9 @@ export function useConnectionAction(organizationId: string) {
           return revokeConnection({ data: { organizationId, invitationId: action.id } });
       }
     },
-    onSuccess: (_result, action) =>
+    (client, _result, action) =>
       invalidateConnections(client, organizationId, action.kind === "disconnect"),
-  });
+  );
 }
 
 /**

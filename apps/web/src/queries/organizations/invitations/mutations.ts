@@ -1,7 +1,8 @@
 import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
+import { useSettlingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { authClient } from "@/api/auth/client";
@@ -12,34 +13,31 @@ export function invalidateInvitations(client: QueryClient, organizationId: strin
 }
 
 export function useInvitationMutations(organizationId: string) {
-  const client = useQueryClient();
-  const onSettled = () => invalidateInvitations(client, organizationId);
-  const invite = useMutation({
-    mutationFn: async ({
-      email,
-      role,
-      resend = false,
-    }: {
-      email: string;
-      role: OrganizationRole;
-      resend?: boolean;
-    }) => {
-      const result = await authClient.organization.inviteMember({
-        organizationId,
+  const invalidate = (client: QueryClient) => invalidateInvitations(client, organizationId);
+  return {
+    invite: useSettlingMutation(
+      async ({
         email,
         role,
-        resend,
-      });
-      if (result.error) throw authError(result.error);
-    },
-    onSettled,
-  });
-  const cancel = useMutation({
-    mutationFn: async (invitationId: string) => {
+        resend = false,
+      }: {
+        email: string;
+        role: OrganizationRole;
+        resend?: boolean;
+      }) => {
+        const result = await authClient.organization.inviteMember({
+          organizationId,
+          email,
+          role,
+          resend,
+        });
+        if (result.error) throw authError(result.error);
+      },
+      invalidate,
+    ),
+    cancel: useSettlingMutation(async (invitationId: string) => {
       const result = await authClient.organization.cancelInvitation({ invitationId });
       if (result.error) throw authError(result.error);
-    },
-    onSettled,
-  });
-  return { invite, cancel };
+    }, invalidate),
+  };
 }

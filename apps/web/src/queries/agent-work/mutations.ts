@@ -16,6 +16,7 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 
+import { useSettlingMutation } from "../invalidation";
 import { invalidateTargets } from "../targets";
 import { agentWorkInvalidations } from "./invalidation";
 import { approveProposal, declineProposal, respondToRequest } from "@/api/agent-work/requests";
@@ -91,8 +92,10 @@ function useWorkAction<TInput, TResult>(
   organizationId: string,
   mutationFn: (input: TInput) => Promise<TResult>,
 ) {
-  const options = workMutationOptions(useQueryClient(), userId, organizationId);
-  return useMutation(options(mutationFn));
+  return useSettlingMutation(
+    mutationFn,
+    agentWorkInvalidations(userId, organizationId, { kind: "agent-work" }),
+  );
 }
 
 const itemCommand = (organizationId: string, command: ItemCommand) => (itemId: string) =>
@@ -146,26 +149,25 @@ export function useAttentionAction(userId: string, organizationId: string) {
 }
 
 export function useRoutineActions(userId: string, organizationId: string) {
-  const options = workMutationOptions(useQueryClient(), userId, organizationId);
+  const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
-    create: useMutation(
-      options((input: CreateRoutineInput) =>
+    create: useSettlingMutation(
+      (input: CreateRoutineInput) =>
         createRoutine({ data: { organizationId, ...createRoutineInput.parse(input) } }),
-      ),
+      targets,
     ),
-    update: useMutation(
-      options((input: UpdateRoutineInput) => {
-        const { routineId, changes } = updateRoutineInput.parse(input);
-        return updateRoutine({ data: { organizationId, routineId, changes } });
-      }),
+    update: useSettlingMutation((input: UpdateRoutineInput) => {
+      const { routineId, changes } = updateRoutineInput.parse(input);
+      return updateRoutine({ data: { organizationId, routineId, changes } });
+    }, targets),
+    remove: useSettlingMutation(
+      (routineId: string) => deleteRoutine({ data: { organizationId, routineId } }),
+      targets,
     ),
-    remove: useMutation(
-      options((routineId: string) => deleteRoutine({ data: { organizationId, routineId } })),
-    ),
-    approve: useMutation(
-      options(({ routineId, revision }: { routineId: string; revision: number }) =>
+    approve: useSettlingMutation(
+      ({ routineId, revision }: { routineId: string; revision: number }) =>
         approveRoutine({ data: { organizationId, routineId, revision } }),
-      ),
+      targets,
     ),
   };
 }
@@ -177,27 +179,24 @@ type UpdateSubscription = {
 };
 
 export function useSubscriptionActions(userId: string, organizationId: string) {
-  const options = workMutationOptions(useQueryClient(), userId, organizationId);
+  const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
-    create: useMutation(
-      options((input: CreateSubscription) =>
-        createSubscription({ data: { organizationId, ...input } }),
-      ),
+    create: useSettlingMutation(
+      (input: CreateSubscription) => createSubscription({ data: { organizationId, ...input } }),
+      targets,
     ),
-    update: useMutation(
-      options(({ subscriptionId, changes }: UpdateSubscription) =>
+    update: useSettlingMutation(
+      ({ subscriptionId, changes }: UpdateSubscription) =>
         updateSubscription({ data: { organizationId, subscriptionId, changes } }),
-      ),
+      targets,
     ),
-    remove: useMutation(
-      options((subscriptionId: string) =>
-        deleteSubscription({ data: { organizationId, subscriptionId } }),
-      ),
+    remove: useSettlingMutation(
+      (subscriptionId: string) => deleteSubscription({ data: { organizationId, subscriptionId } }),
+      targets,
     ),
-    review: useMutation(
-      options((userAgentId: string) =>
-        requestSubscriptionReview({ data: { organizationId, userAgentId } }),
-      ),
+    review: useSettlingMutation(
+      (userAgentId: string) => requestSubscriptionReview({ data: { organizationId, userAgentId } }),
+      targets,
     ),
   };
 }

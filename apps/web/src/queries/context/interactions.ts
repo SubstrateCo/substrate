@@ -6,8 +6,9 @@ import type {
   InteractionProfileType,
 } from "@substrate/contracts/context/interactions";
 
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateRecord, invalidateRecordWrite } from "../records/invalidation";
 import {
@@ -65,12 +66,11 @@ export const interactionProfileOptions = (
     retry: false,
   });
 export function useInteractionMutation(organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (data: InteractionWrite) => mutateInteraction({ data }),
-    onSuccess: (_record, data) =>
+  return useInvalidatingMutation(
+    (data: InteractionWrite) => mutateInteraction({ data }),
+    (client, _record, data) =>
       "entityId" in data
         ? invalidateRecord(client, organizationId, "contact_interaction", data.entityId)
         : invalidateRecordWrite(client, organizationId),
-  });
+  );
 }

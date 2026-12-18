@@ -1,14 +1,10 @@
 import type { SharingAction } from "@substrate/contracts/messaging/sharing";
 
-import {
-  mutationOptions,
-  useMutation,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { mutationOptions, useMutation, type QueryClient } from "@tanstack/react-query";
 
 import { useContext } from "react";
 
+import { useInvalidatingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import {
@@ -22,9 +18,8 @@ import { MeetingOrganizationContext } from "@/lib/meetings/meeting-organization-
 import { organizationActivationOptions } from "@/queries/organizations/selection-mutations";
 
 export function useSharingAction(organizationId: string, conversationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (input: SharingAction) => {
+  return useInvalidatingMutation(
+    async (input: SharingAction) => {
       const base = { organizationId, conversationId };
       switch (input.kind) {
         case "share":
@@ -37,8 +32,8 @@ export function useSharingAction(organizationId: string, conversationId: string)
           return removeSharing({ data: { ...base, actorId: input.id } });
       }
     },
-    onSuccess: () => invalidateSharing(client, organizationId),
-  });
+    (client) => invalidateSharing(client, organizationId),
+  );
 }
 
 export function invalidateSharing(client: QueryClient, organizationId: string) {

@@ -1,4 +1,4 @@
-import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import {
   getAccountNotificationPreferences,
@@ -8,6 +8,7 @@ import {
   updateConversationNotificationPreferences,
   updateWorkspaceNotificationPreferences,
 } from "@/api/notifications/preferences";
+import { useQueryDataMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 
 type AccountChange = Parameters<typeof updateAccountNotificationPreferences>[0]["data"];
@@ -51,27 +52,17 @@ export const conversationNotificationPreferencesOptions = (
   });
 
 export function useUpdateAccountNotificationPreferences(userId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (change: AccountChange) => updateAccountNotificationPreferences({ data: change }),
-    onSuccess: (preferences) => {
-      client.setQueryData(queryKeys.notificationPreferences(userId), preferences);
-    },
-  });
+  return useQueryDataMutation(queryKeys.notificationPreferences(userId), (change: AccountChange) =>
+    updateAccountNotificationPreferences({ data: change }),
+  );
 }
 
 export function useUpdateWorkspaceNotificationPreferences(userId: string, organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (change: WorkspaceChange) =>
+  return useQueryDataMutation(
+    queryKeys.workspaceNotificationPreferences(userId, organizationId),
+    (change: WorkspaceChange) =>
       updateWorkspaceNotificationPreferences({ data: { organizationId, ...change } }),
-    onSuccess: (preferences) => {
-      client.setQueryData(
-        queryKeys.workspaceNotificationPreferences(userId, organizationId),
-        preferences,
-      );
-    },
-  });
+  );
 }
 
 export function useUpdateConversationNotificationPreferences(
@@ -79,17 +70,11 @@ export function useUpdateConversationNotificationPreferences(
   organizationId: string,
   conversationId: string,
 ) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (change: ConversationChange) =>
+  return useQueryDataMutation(
+    queryKeys.conversationNotificationPreferences(userId, organizationId, conversationId),
+    (change: ConversationChange) =>
       updateConversationNotificationPreferences({
         data: { organizationId, conversationId, ...change },
       }),
-    onSuccess: (preferences) => {
-      client.setQueryData(
-        queryKeys.conversationNotificationPreferences(userId, organizationId, conversationId),
-        preferences,
-      );
-    },
-  });
+  );
 }

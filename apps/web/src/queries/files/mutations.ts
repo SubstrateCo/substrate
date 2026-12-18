@@ -22,6 +22,23 @@ interface PictureUpload {
   onCommit?: () => void;
 }
 
+function pictureTargets(target: PictureTarget) {
+  switch (target.kind) {
+    case "avatar":
+      return [{ queryKey: queryKeys.session }];
+    case "organization-logo":
+      return [
+        { queryKey: queryKeys.organizations },
+        { queryKey: queryKeys.organizationDetail(target.organizationId) },
+      ];
+    case "project":
+      return [
+        { queryKey: queryKeys.project(target.organizationId, target.projectEntityId) },
+        { queryKey: queryKeys.projects(target.organizationId) },
+      ];
+  }
+}
+
 export function pictureMutationOptions(
   queryClient: QueryClient,
   target: PictureTarget,
@@ -29,23 +46,8 @@ export function pictureMutationOptions(
   reloadRouteContext: () => Promise<void> = async () => {},
 ) {
   const onSettled = async () => {
-    switch (target.kind) {
-      case "avatar":
-        await invalidateTargets(queryClient, [{ queryKey: queryKeys.session }]);
-        await reloadRouteContext();
-        return;
-      case "organization-logo":
-        await invalidateTargets(queryClient, [
-          { queryKey: queryKeys.organizations },
-          { queryKey: queryKeys.organizationDetail(target.organizationId) },
-        ]);
-        return;
-      case "project":
-        await invalidateTargets(queryClient, [
-          { queryKey: queryKeys.project(target.organizationId, target.projectEntityId) },
-          { queryKey: queryKeys.projects(target.organizationId) },
-        ]);
-    }
+    await invalidateTargets(queryClient, pictureTargets(target));
+    if (target.kind === "avatar") await reloadRouteContext();
   };
   return {
     refresh: onSettled,
@@ -87,7 +89,9 @@ export function usePictureMutations(target: PictureTarget) {
   const options = pictureMutationOptions(useQueryClient(), target, pictureApi, () =>
     router.invalidate(),
   );
-  const upload = useMutation(options.upload);
-  const remove = useMutation(options.remove);
-  return { upload, remove, refresh: options.refresh };
+  return {
+    upload: useMutation(options.upload),
+    remove: useMutation(options.remove),
+    refresh: options.refresh,
+  };
 }
