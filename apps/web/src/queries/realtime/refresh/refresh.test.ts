@@ -258,7 +258,7 @@ test("repeated realtime events against unchanged cached pages reuse memoized cac
   try {
     const target = {
       queryKey: queryKeys.messagePages("org"),
-      discussesWork: { projectId: "project", taskIds: ["task"] },
+      linksTo: ["task"],
     };
     await refresh([target], { cancelled: () => false, detach: () => {} });
     expect(client.getQueryState(linked)?.isInvalidated).toBe(true);
