@@ -66,7 +66,9 @@ async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
           sessionId: agentTurns.sessionId,
           kind: agentTurns.kind,
           attentionReason: agentTurns.attentionReason,
-          error: agentTurns.error,
+          error: sql<
+            string | null
+          >`case when ${agentSessions.kind} = 'memory' and ${agentTurns.attentionReason} = 'memory_capacity' then ${agentTurns.error} else null end`,
           sessionKind: agentSessions.kind,
           quotaFailure: agentTurns.quotaFailure,
           createdAt: agentTurns.createdAt,
