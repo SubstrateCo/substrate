@@ -234,64 +234,63 @@ export function conversationOperations(
         const subjectIds = rows.flatMap((row) =>
           row.subjectEntityId ? [row.subjectEntityId] : [],
         );
-        const subjects = subjectIds.length
-          ? await tx
-              .select({
-                entityId: subject.entityId,
-                entityType: subject.entityType,
-                accessEntityId: subject.accessEntityId,
-                title: subject.title,
-                canPost: sql<boolean>`(${context.readable(subject.entityId, "comment")}
+        const channelIds = rows.flatMap((row) => (row.kind === "channel" ? [row.id] : []));
+        const [subjects, byConversation, counts, connections, placements] = await Promise.all([
+          subjectIds.length
+            ? tx
+                .select({
+                  entityId: subject.entityId,
+                  entityType: subject.entityType,
+                  accessEntityId: subject.accessEntityId,
+                  title: subject.title,
+                  canPost: sql<boolean>`(${context.readable(subject.entityId, "comment")}
                   AND ${unarchivedCondition(subject.organizationId, subject.entityId)})`,
-              })
-              .from(subject)
-              .where(
-                and(
-                  eq(subject.organizationId, scope.organizationId),
-                  inArray(subject.entityId, subjectIds),
-                ),
-              )
-          : [];
-        const byConversation = await activeMembers(tx, ids, scope, true, true);
-        const counts = await memberCounts(
-          tx,
-          rows.flatMap((row) => (row.kind === "channel" ? [row.id] : [])),
-          scope.userId,
-        );
-        const connections = ids.length
-          ? await tx
-              .select({
-                conversationId: messagingConnections.conversationId,
-                organizationId: messagingConnections.organizationId,
-              })
-              .from(messagingConnections)
-              .where(
-                and(
-                  inArray(messagingConnections.conversationId, ids),
-                  isNull(messagingConnections.disconnectedAt),
-                ),
-              )
-          : [];
-        const placements = ids.length
-          ? await tx
-              .select({
-                conversationId: messagingParticipants.conversationId,
-                sectionId: messagingParticipants.sidebarSectionId,
-                sortKey: messagingParticipants.sidebarSortKey,
-                hidden: sql<boolean>`(${messagingParticipants.sidebarHiddenAt} IS NOT NULL
+                })
+                .from(subject)
+                .where(
+                  and(
+                    eq(subject.organizationId, scope.organizationId),
+                    inArray(subject.entityId, subjectIds),
+                  ),
+                )
+            : Promise.resolve([]),
+          activeMembers(tx, ids, scope, true, true),
+          memberCounts(tx, channelIds, scope.userId),
+          ids.length
+            ? tx
+                .select({
+                  conversationId: messagingConnections.conversationId,
+                  organizationId: messagingConnections.organizationId,
+                })
+                .from(messagingConnections)
+                .where(
+                  and(
+                    inArray(messagingConnections.conversationId, ids),
+                    isNull(messagingConnections.disconnectedAt),
+                  ),
+                )
+            : Promise.resolve([]),
+          ids.length
+            ? tx
+                .select({
+                  conversationId: messagingParticipants.conversationId,
+                  sectionId: messagingParticipants.sidebarSectionId,
+                  sortKey: messagingParticipants.sidebarSortKey,
+                  hidden: sql<boolean>`(${messagingParticipants.sidebarHiddenAt} IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM ${messagingMessages}
                     WHERE ${messagingMessages.conversationId} = ${messagingParticipants.conversationId}
                       AND ${messagingMessages.createdAt} > ${messagingParticipants.sidebarHiddenAt}))`,
-              })
-              .from(messagingParticipants)
-              .where(
-                and(
-                  inArray(messagingParticipants.conversationId, ids),
-                  eq(messagingParticipants.actorEntityId, actor.entityId),
-                  isNull(messagingParticipants.leftAt),
-                ),
-              )
-          : [];
+                })
+                .from(messagingParticipants)
+                .where(
+                  and(
+                    inArray(messagingParticipants.conversationId, ids),
+                    eq(messagingParticipants.actorEntityId, actor.entityId),
+                    isNull(messagingParticipants.leftAt),
+                  ),
+                )
+            : Promise.resolve([]),
+        ]);
         const organizationIds = [
           ...new Set([
             ...rows.map((row) => row.organizationId),

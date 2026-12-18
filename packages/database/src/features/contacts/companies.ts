@@ -146,40 +146,42 @@ export function companiesRepository(context: RepositoryContext) {
     },
     async getCompany(id: string) {
       const access = await context.requireAccess(id, "view", { type: "company" });
-      const company = await read(context, id);
-      const people = await db
-        .select({ contact: contactRecord, affiliation: contactAffiliations })
-        .from(contactAffiliations)
-        .innerJoin(
-          contacts,
-          and(
-            eq(contacts.organizationId, contactAffiliations.organizationId),
-            eq(contacts.entityId, contactAffiliations.contactEntityId),
-          ),
-        )
-        .innerJoin(contactHeader, contactHeaderOn)
-        .where(
-          and(
-            eq(contactAffiliations.organizationId, org),
-            eq(contactAffiliations.companyEntityId, id),
-            context.readable(contacts.entityId, "view", "contact"),
-          ),
-        )
-        .orderBy(asc(contacts.entityId));
-      const deals = await db
-        .select(dealRecord)
-        .from(crmDeals)
-        .innerJoin(dealHeader, dealHeaderOn)
-        .where(
-          and(
-            eq(crmDeals.organizationId, org),
-            eq(crmDeals.companyEntityId, id),
-            context.readable(crmDeals.entityId),
-            appEnabledCondition(org, "crm"),
-          ),
-        )
-        .orderBy(asc(crmDeals.entityId))
-        .limit(100);
+      const [company, people, deals] = await Promise.all([
+        read(context, id),
+        db
+          .select({ contact: contactRecord, affiliation: contactAffiliations })
+          .from(contactAffiliations)
+          .innerJoin(
+            contacts,
+            and(
+              eq(contacts.organizationId, contactAffiliations.organizationId),
+              eq(contacts.entityId, contactAffiliations.contactEntityId),
+            ),
+          )
+          .innerJoin(contactHeader, contactHeaderOn)
+          .where(
+            and(
+              eq(contactAffiliations.organizationId, org),
+              eq(contactAffiliations.companyEntityId, id),
+              context.readable(contacts.entityId, "view", "contact"),
+            ),
+          )
+          .orderBy(asc(contacts.entityId)),
+        db
+          .select(dealRecord)
+          .from(crmDeals)
+          .innerJoin(dealHeader, dealHeaderOn)
+          .where(
+            and(
+              eq(crmDeals.organizationId, org),
+              eq(crmDeals.companyEntityId, id),
+              context.readable(crmDeals.entityId),
+              appEnabledCondition(org, "crm"),
+            ),
+          )
+          .orderBy(asc(crmDeals.entityId))
+          .limit(100),
+      ]);
       return { company, level: access.level, contacts: people, deals };
     },
     archiveCompany(id: string, archived: boolean) {

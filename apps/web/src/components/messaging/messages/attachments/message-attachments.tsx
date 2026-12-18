@@ -3,6 +3,7 @@ import { imagePreviewType } from "@substrate/contracts/files/media";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { forgetImageSize, getRememberedImageSize, rememberImageSize } from "./image-size-cache";
 import { fitViewerImage, type ImageSize } from "./image-viewer-layout";
 import { useImageSwipe } from "./use-image-swipe";
 import { AttachmentList } from "@/components/attachments/attachment-list";
@@ -67,7 +68,9 @@ export function MessageAttachments({
           )}
         >
           {images.map((attachment) => {
-            const size = imageSizes[attachment.id];
+            const src = previewHref(attachment);
+            const size =
+              attachment.id in imageSizes ? imageSizes[attachment.id] : getRememberedImageSize(src);
             const ratio = size ? Math.max(0.5, Math.min(2, size.width / size.height)) : 1;
             // Bounded aspect weighting gives wide images room without squeezing their neighbours.
             const style: CSSProperties & Record<`--${string}`, string> = {
@@ -88,14 +91,29 @@ export function MessageAttachments({
                 <ImageThumbnail
                   mosaic={mosaic}
                   attachment={attachment}
-                  src={previewHref(attachment)}
+                  src={src}
                   href={href(attachment)}
                   onOpen={() => setSelectedId(attachment.id)}
                   onSize={(size) =>
-                    setImageSizes((previous) => ({
-                      ...previous,
-                      [attachment.id]: size,
-                    }))
+                    setImageSizes((previous) => {
+                      const current =
+                        attachment.id in previous
+                          ? previous[attachment.id]
+                          : getRememberedImageSize(src);
+                      if (
+                        current === size ||
+                        (current &&
+                          size &&
+                          current.width === size.width &&
+                          current.height === size.height)
+                      ) {
+                        return previous;
+                      }
+                      return {
+                        ...previous,
+                        [attachment.id]: size,
+                      };
+                    })
                   }
                 />
               </li>
@@ -144,7 +162,20 @@ function ImageThumbnail({
   onOpen: () => void;
   onSize: (size: ImageSize | null) => void;
 }) {
-  const [status, setStatus] = useState<ImageView["status"]>("loading");
+  const remembered = getRememberedImageSize(src) !== undefined;
+  const [status, setStatus] = useState<ImageView["status"]>(() =>
+    remembered ? "ready" : "loading",
+  );
+  const observeLoaded = useCallback(
+    (element: HTMLImageElement | null) => {
+      if (!element || !element.complete || element.naturalWidth <= 0) return;
+      const measured = { width: element.naturalWidth, height: element.naturalHeight };
+      rememberImageSize(src, measured);
+      setStatus("ready");
+      onSize(measured);
+    },
+    [src, onSize],
+  );
   if (status === "failed")
     return (
       <AttachmentList
@@ -181,18 +212,24 @@ function ImageThumbnail({
                 </div>
               )}
               <Image
+                ref={observeLoaded}
                 src={src}
                 alt={attachment.filename}
+                loading={remembered ? "eager" : "lazy"}
+                decoding={remembered ? "sync" : "async"}
                 layout="bounded"
                 fit="contain"
                 onLoad={(event) => {
-                  setStatus("ready");
-                  onSize({
+                  const measured = {
                     width: event.currentTarget.naturalWidth,
                     height: event.currentTarget.naturalHeight,
-                  });
+                  };
+                  rememberImageSize(src, measured);
+                  setStatus("ready");
+                  onSize(measured);
                 }}
                 onError={() => {
+                  forgetImageSize(src);
                   setStatus("failed");
                   onSize(null);
                 }}

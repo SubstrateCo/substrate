@@ -70,9 +70,10 @@ describe("bundled assets and responses", () => {
   let directory: string;
   beforeAll(async () => {
     directory = await mkdtemp(join(process.env.TEMP || tmpdir(), "substrate-renderer-"));
-    await mkdir(join(directory, "dist"));
+    await mkdir(join(directory, "dist", "assets"), { recursive: true });
     await writeFile(join(directory, "dist", "index.html"), "<h1>Workspace</h1>");
     await writeFile(join(directory, "dist", "app.js"), "console.log('workspace')");
+    await writeFile(join(directory, "dist", "assets", "main-abc123.js"), "console.log('hashed')");
     await writeFile(join(directory, "dist", "overlay.html"), "<h1>Overlay</h1>");
     await writeFile(join(directory, "private.txt"), "secret");
     await symlink(directory, join(directory, "dist", "linked"), "junction");
@@ -117,6 +118,10 @@ describe("bundled assets and responses", () => {
     expect(page.status).toBe(200);
     expect(await page.text()).toBe("<h1>Workspace</h1>");
     expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(page.headers.get("cache-control")).toBe("no-cache");
+    const hashed = await serve(new Request(`${bundledApplicationURL}/assets/main-abc123.js`));
+    expect(hashed.status).toBe(200);
+    expect(hashed.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect(await (await serve(new Request(`${bundledApplicationURL}/app.js`))).text()).toBe(
       "console.log('workspace')",
     );

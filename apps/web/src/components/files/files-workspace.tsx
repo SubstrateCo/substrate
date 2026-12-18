@@ -5,7 +5,7 @@ import {
   type ListLibrary,
 } from "@substrate/contracts/files/library";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
@@ -38,6 +38,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { recordIntent } from "@/lib/navigation/record-links";
 import {
+  cachedLibraryRecord,
   fileLibraryOptions,
   fileRecordOptions,
   fileStorageOptions,
@@ -70,6 +71,13 @@ export function FilesWorkspace({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const pages = useCursorPages<string>();
+  const scopeKey = `${folderId ?? "root"}:${view}`;
+  const [previousScope, setPreviousScope] = useState(scopeKey);
+  if (previousScope !== scopeKey) {
+    setPreviousScope(scopeKey);
+    pages.reset();
+  }
+  const cursor = previousScope === scopeKey ? pages.cursor : undefined;
   const navigateFiles = useNavigate({ from: "/files/" });
   const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
@@ -85,10 +93,17 @@ export function FilesWorkspace({
     view,
     query: query || undefined,
     kind,
-    cursor: pages.cursor,
+    cursor,
   });
-  const list = useQuery(fileLibraryOptions(organizationId, input));
-  const folder = useQuery(fileRecordOptions(organizationId, folderId));
+  const queryClient = useQueryClient();
+  const list = useQuery({
+    ...fileLibraryOptions(organizationId, input),
+    placeholderData: keepPreviousData,
+  });
+  const folder = useQuery({
+    ...fileRecordOptions(organizationId, folderId),
+    placeholderData: () => cachedLibraryRecord(queryClient, organizationId, folderId),
+  });
   const [creating, setCreating] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
@@ -96,7 +111,6 @@ export function FilesWorkspace({
   const limit = useUploadLimit(organizationId);
   // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
-  const queryClient = useQueryClient();
   const canEdit =
     !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
   const uploads = useMutation({

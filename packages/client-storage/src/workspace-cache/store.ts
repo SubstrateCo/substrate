@@ -41,8 +41,16 @@ const migrations = existsSync(sourceMigrations)
   ? sourceMigrations
   : fileURLToPath(new URL("./workspace-cache-migrations/", import.meta.url));
 
-function digest(parts: unknown[]) {
-  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+function digest(parts: readonly (string | number)[]) {
+  const hash = createHash("sha256");
+  // Length-prefixed streaming avoids JSON-escaping and copying multi-MiB response bodies.
+  for (const part of parts) {
+    const text = String(part);
+    hash.update(`${Buffer.byteLength(text)}:`);
+    hash.update(text);
+    hash.update("\0");
+  }
+  return hash.digest("hex");
 }
 
 function corrupt(error: Error): boolean {
@@ -154,7 +162,12 @@ export async function openWorkspaceCache(path: string): Promise<WorkspaceCache> 
         cacheDomain.parse(domain);
         const value = cacheValue.parse(input);
         const bytes =
-          Buffer.byteLength(key + organizationId + domain + value.etag + value.body) + 128;
+          Buffer.byteLength(key) +
+          Buffer.byteLength(organizationId) +
+          Buffer.byteLength(domain) +
+          Buffer.byteLength(value.etag) +
+          Buffer.byteLength(value.body) +
+          128;
         await expire(tx);
         if (bytes > orgLimit) {
           await tx.run(sql`DELETE FROM workspace_responses WHERE key = ${key}`);

@@ -1,7 +1,7 @@
 import { QueryClient, QueryObserver, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "../keys";
-import { invalidateFileLibrary } from "./library";
+import { cachedLibraryRecord, invalidateFileLibrary } from "./library";
 import { expect, test } from "bun:test";
 
 test("a library write refreshes the library and the records it touched, not the workspace", async () => {
@@ -72,3 +72,31 @@ for (const messageId of [undefined, "source-message"]) {
     }
   });
 }
+
+test("cachedLibraryRecord seeds detail and folder views from cached library list pages", () => {
+  const client = new QueryClient();
+  const item = {
+    entityId: "file-1",
+    entityType: "file" as const,
+    name: "Spec.png",
+    parentFolderId: null,
+    accessEntityId: "file-1",
+    level: "view" as const,
+    archived: false,
+    contentType: "image/png",
+    size: 1024,
+    file: { type: "file_record" as const, recordId: "file-1" },
+    createdAt: "2026-12-10T09:00:00.000Z",
+    updatedAt: "2026-12-10T09:00:00.000Z",
+  };
+  client.setQueryData([...queryKeys.fileLibrary("org"), "list", { view: "all" }], {
+    items: [item],
+  });
+  try {
+    expect(cachedLibraryRecord(client, "org", "file-1")).toEqual(item);
+    expect(cachedLibraryRecord(client, "org", "missing")).toBeUndefined();
+    expect(cachedLibraryRecord(client, "other", "file-1")).toBeUndefined();
+  } finally {
+    client.clear();
+  }
+});

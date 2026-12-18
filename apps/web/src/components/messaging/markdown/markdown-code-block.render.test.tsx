@@ -156,3 +156,36 @@ test("streaming retains the last valid preview until the replacement is ready wi
     client.clear();
   }
 });
+
+test("revisit budget: remounting a rendered diagram shows it immediately without re-rendering", async () => {
+  setup();
+  const first = render(<MarkdownCodeBlock code={"flowchart LR\nA-->B"} language="mermaid" />, {
+    wrapper,
+  });
+  try {
+    await act(async () => intersect?.([{ isIntersecting: true }]));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await act(async () => calls[0]!.resolve("data:image/svg+xml,cached"));
+    await waitFor(() =>
+      expect(first.getByAltText("mermaid diagram").getAttribute("src")).toBe(
+        "data:image/svg+xml,cached",
+      ),
+    );
+    first.unmount();
+    const second = render(<MarkdownCodeBlock code={"flowchart LR\nA-->B"} language="mermaid" />, {
+      wrapper,
+    });
+    try {
+      // Cached diagram renders on first paint with zero additional layout calls.
+      expect(second.getByAltText("mermaid diagram").getAttribute("src")).toBe(
+        "data:image/svg+xml,cached",
+      );
+      expect(calls).toHaveLength(1);
+    } finally {
+      second.unmount();
+    }
+  } finally {
+    first.unmount();
+    client.clear();
+  }
+});

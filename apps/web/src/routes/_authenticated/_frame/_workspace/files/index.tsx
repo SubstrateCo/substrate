@@ -24,7 +24,7 @@ function FilesRoute() {
   return (
     <PageLayout id="files" aria-label="Files application">
       <FilesSidebar organizationId={organizationId} view={view ?? "all"} />
-      <PageContent key={`${folderId ?? "root"}:${view ?? "all"}`}>
+      <PageContent>
         <PageBody>
           <FilesWorkspace
             folderId={folderId}

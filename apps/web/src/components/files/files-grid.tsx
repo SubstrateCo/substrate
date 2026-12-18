@@ -110,7 +110,7 @@ function FileTile({
       <div className="flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-inset text-muted-foreground">
         {hasThumbnail(item) ? (
           <Image
-            src={fileImageUrl(organizationId, item.entityId)}
+            src={fileImageUrl(organizationId, item.entityId, item.updatedAt)}
             alt=""
             layout="fill"
             fit="cover"

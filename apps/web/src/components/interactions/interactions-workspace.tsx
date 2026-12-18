@@ -180,17 +180,9 @@ export function InteractionsWorkspace({
       </div>
     );
   } else if (section === "timeline")
-    content = (
-      <InteractionTimeline
-        key={activeDays}
-        period={{ ...filter, loggedBy: mine }}
-        loggedBy={loggedBy}
-      />
-    );
+    content = <InteractionTimeline period={{ ...filter, loggedBy: mine }} loggedBy={loggedBy} />;
   else if (section === "people" || section === "companies")
-    content = (
-      <InteractionDirectory key={`${section}:${activeDays}`} period={filter} type={section} />
-    );
+    content = <InteractionDirectory key={section} period={filter} type={section} />;
   else if (!profileId)
     content = (
       <ContentNotice

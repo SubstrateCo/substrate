@@ -202,7 +202,10 @@ export function bundledRenderer({
       const response = await fetchFile(pathToFileURL(file).href);
       const headers = new Headers(response.headers);
       headers.set("X-Content-Type-Options", "nosniff");
-      headers.set("Cache-Control", "no-cache");
+      headers.set(
+        "Cache-Control",
+        url.pathname.startsWith("/assets/") ? "public, max-age=31536000, immutable" : "no-cache",
+      );
       headers.set(
         "Content-Security-Policy",
         `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:${storageSources}; media-src 'self' blob:; connect-src 'self'${storageSources}; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,

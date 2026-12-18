@@ -161,36 +161,44 @@ export function readOperations(
   }
   async function unreadRows(conversationId?: string) {
     const conditions = await unreadConditions(conversationId);
-    const timeline = await db
-      .select({
-        conversationId: messagingConversations.id,
-        unreadCount: sql<number>`count(*)::int`,
-        mentionCount: conditions.mentionCount,
-        badgeCount: conditions.timelineBadgeCount,
-        firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
+    const [timeline, replies] = await Promise.all([
+      db
+        .select({
+          conversationId: messagingConversations.id,
+          unreadCount: sql<number>`count(*)::int`,
+          mentionCount: conditions.mentionCount,
+          badgeCount: conditions.timelineBadgeCount,
+          firstUnreadMessageId: sql<string | null>`(array_agg(${messagingMessages.id}
           ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id}))[1]`,
-      })
-      .from(messagingConversations)
-      .innerJoin(messagingParticipants, conditions.membership)
-      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(messagingReadPositions, conditions.timelinePosition)
-      .where(conditions.timeline)
-      .groupBy(messagingConversations.id);
-    const replies = await db
-      .select({
-        conversationId: messagingConversations.id,
-        unreadCount: sql<number>`count(*)::int`,
-        mentionCount: conditions.mentionCount,
-        badgeCount: conditions.replyBadgeCount,
-        unreadReplyThreadIds: sql<string[]>`array_agg(${messagingMessages.threadId}::text
+        })
+        .from(messagingConversations)
+        .innerJoin(messagingParticipants, conditions.membership)
+        .innerJoin(
+          messagingMessages,
+          eq(messagingMessages.conversationId, messagingConversations.id),
+        )
+        .leftJoin(messagingReadPositions, conditions.timelinePosition)
+        .where(conditions.timeline)
+        .groupBy(messagingConversations.id),
+      db
+        .select({
+          conversationId: messagingConversations.id,
+          unreadCount: sql<number>`count(*)::int`,
+          mentionCount: conditions.mentionCount,
+          badgeCount: conditions.replyBadgeCount,
+          unreadReplyThreadIds: sql<string[]>`array_agg(${messagingMessages.threadId}::text
           ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
-      })
-      .from(messagingConversations)
-      .innerJoin(messagingParticipants, conditions.membership)
-      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
-      .where(conditions.replies)
-      .groupBy(messagingConversations.id);
+        })
+        .from(messagingConversations)
+        .innerJoin(messagingParticipants, conditions.membership)
+        .innerJoin(
+          messagingMessages,
+          eq(messagingMessages.conversationId, messagingConversations.id),
+        )
+        .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
+        .where(conditions.replies)
+        .groupBy(messagingConversations.id),
+    ]);
     const repliesIn = new Map(replies.map((row) => [row.conversationId, row]));
     const counts = timeline.map((row) => {
       const reply = repliesIn.get(row.conversationId);

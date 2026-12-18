@@ -17,7 +17,7 @@ export function createCompatibilityController(
   fetcher: Parameters<typeof createCompatibilityFetch>[0],
   options: {
     onIncompatible?: (policy: CompatibilityPolicy) => void;
-    readPolicy?: (explicit: boolean) => Promise<CompatibilityPolicy>;
+    readPolicy?: (explicit: boolean, initial: boolean) => Promise<CompatibilityPolicy>;
   } = {},
 ) {
   let state: CompatibilityState = { status: "checking" };
@@ -49,7 +49,8 @@ export function createCompatibilityController(
     const request = (async () => {
       try {
         let policy: CompatibilityPolicy;
-        if (options.readPolicy) policy = await options.readPolicy(explicit);
+        if (options.readPolicy)
+          policy = await options.readPolicy(explicit, state.status === "checking");
         else {
           const response = await fetcher(compatibilityPath, {
             cache: "no-store",

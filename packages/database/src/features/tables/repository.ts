@@ -191,55 +191,45 @@ function tableOperations(ctx: RepositoryContext) {
     const requested = columnIds
       ? columns.filter((column) => columnIds.includes(column.id))
       : columns;
-    const assignments = !requested.some((column) => column.type === "actor")
-      ? []
-      : await db
-          .select({
-            rowId: tableRowActors.rowEntityId,
-            columnId: tableRowActors.columnId,
-            actorId: tableRowActors.actorEntityId,
-          })
-          .from(tableRowActors)
-          .where(
-            and(
-              eq(tableRowActors.organizationId, scope.organizationId),
-              inArray(
-                tableRowActors.rowEntityId,
-                rows.map((row) => row.entityId),
+    const rowIds = rows.map((row) => row.entityId);
+    const [assignments, references, titleRows] = await Promise.all([
+      !requested.some((column) => column.type === "actor")
+        ? Promise.resolve([])
+        : db
+            .select({
+              rowId: tableRowActors.rowEntityId,
+              columnId: tableRowActors.columnId,
+              actorId: tableRowActors.actorEntityId,
+            })
+            .from(tableRowActors)
+            .where(
+              and(
+                eq(tableRowActors.organizationId, scope.organizationId),
+                inArray(tableRowActors.rowEntityId, rowIds),
+                columnIds ? inArray(tableRowActors.columnId, columnIds) : undefined,
               ),
-              columnIds ? inArray(tableRowActors.columnId, columnIds) : undefined,
-            ),
-          )
-          .orderBy(tableRowActors.actorEntityId);
+            )
+            .orderBy(tableRowActors.actorEntityId),
+      !requested.some((column) => column.type === "record")
+        ? Promise.resolve(new Map<string, Record<string, RecordReference[]>>())
+        : readReferences(ctx, rowIds, columnIds),
+      db
+        .select({ entityId: entities.entityId, title: displayTitle() })
+        .from(entities)
+        .where(
+          and(
+            eq(entities.organizationId, scope.organizationId),
+            inArray(entities.entityId, rowIds),
+          ),
+        ),
+    ]);
     const byRow = new Map<string, Record<string, string[]>>();
     for (const item of assignments) {
       const cells = byRow.get(item.rowId) ?? {};
       (cells[item.columnId] ??= []).push(item.actorId);
       byRow.set(item.rowId, cells);
     }
-    const references = !requested.some((column) => column.type === "record")
-      ? new Map<string, Record<string, RecordReference[]>>()
-      : await readReferences(
-          ctx,
-          rows.map((row) => row.entityId),
-          columnIds,
-        );
-    const titles = new Map(
-      (
-        await db
-          .select({ entityId: entities.entityId, title: displayTitle() })
-          .from(entities)
-          .where(
-            and(
-              eq(entities.organizationId, scope.organizationId),
-              inArray(
-                entities.entityId,
-                rows.map((row) => row.entityId),
-              ),
-            ),
-          )
-      ).map((row) => [row.entityId, row.title]),
-    );
+    const titles = new Map(titleRows.map((row) => [row.entityId, row.title]));
     return rows.map((row) => ({
       entityId: row.entityId,
       tableEntityId: row.tableEntityId,

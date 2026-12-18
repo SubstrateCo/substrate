@@ -42,7 +42,10 @@ export function RowDetailsContent({
   const data = state.data;
   const { canEdit } = entityCapabilities({ level: detail.table.level, archived: false });
   const names = useMemo(() => actorNames(detail.actors), [detail.actors]);
-  const sectionsPending = useRecordSectionsPending(organizationId, rowId, false);
+  const sectionsPending = useRecordSectionsPending(organizationId, rowId, false, true, {
+    discussion: true,
+    relatedContext: true,
+  });
   if (data && sectionsPending) return <RecordDetailLoading label="row" />;
   return (
     <>

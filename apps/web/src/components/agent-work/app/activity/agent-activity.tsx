@@ -83,13 +83,17 @@ export function AgentActivity({
   useFirstPageOnLeave(activityOptions.queryKey);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const conversations = useQuery(conversationsQueryOptions(organizationId));
-  const selectedTurn = useQuery({
-    ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
-    enabled: !!selectedTurnId,
-  });
   const data = resourceState(activity).data;
   const pages = useMemo(() => data?.pages ?? [], [data]);
   const first = pages.at(0);
+  const selectedTurnInPages =
+    !!selectedTurnId &&
+    ((first?.currentTurns ?? []).some((turn) => turn.id === selectedTurnId) ||
+      pages.some((candidate) => candidate.turns.some((turn) => turn.id === selectedTurnId)));
+  const selectedTurn = useQuery({
+    ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
+    enabled: !!selectedTurnId && !selectedTurnInPages,
+  });
   // Only a running turn's label counts seconds. Without one, the page renders once a minute,
   // not every second.
   const counting = [
@@ -161,14 +165,19 @@ export function AgentActivity({
       onSelectTurn(id);
     }
   };
+  const conversationsById = useMemo(
+    () =>
+      new Map((conversations.data ?? []).map((conversation) => [conversation.id, conversation])),
+    [conversations.data],
+  );
   const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
     const session = sessions.get(
       entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
     );
     const place = session?.origin ?? session?.destination;
-    const conversation = conversations.data?.find(
-      (conversation) => conversation.id === place?.conversationId,
-    );
+    const conversation = place?.conversationId
+      ? conversationsById.get(place.conversationId)
+      : undefined;
     let context = session ? sessionKindLabels[session.kind] : "";
     if (conversation) context = conversationName(conversation);
     if (session?.placeVisible === false || (entry.kind === "turn" && !entry.turn.placeVisible))

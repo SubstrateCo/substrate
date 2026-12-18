@@ -104,6 +104,7 @@ export function TaskDetailContent({
   const sectionsPending = useRecordSectionsPending(organizationId, taskId, false, visible, {
     discussion: true,
     relatedContext: true,
+    sourceAttachmentsProjectId: projectEntityId,
   });
   useReadRecordNotifications(organizationId, taskId, visible);
   const taskRead = useQuery({

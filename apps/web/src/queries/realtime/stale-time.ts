@@ -34,6 +34,7 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
       return part === "unread" || part === "messages" || part === "links";
     case "context":
       return hintedContext.has(part);
+    case "attachments":
     case "tasks":
     case "detail":
     case "apps":

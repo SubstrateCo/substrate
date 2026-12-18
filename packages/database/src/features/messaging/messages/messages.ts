@@ -200,20 +200,17 @@ export async function messageViews(
   conversationId: string | string[],
   rows: Awaited<ReturnType<typeof selectMessages>>,
 ) {
-  const attachments = await messageAttachmentMetadata(
-    db,
-    rows.map((row) => row.message.id),
-  );
-  const summaries = await messageSummaries(
-    db,
-    viewerActorEntityId,
-    conversationId,
-    rows.map((row) => row.message),
-  );
-  const meetings = await messageMeetings(
-    db,
-    rows.map((row) => row.message.id),
-  );
+  const messageIds = rows.map((row) => row.message.id);
+  const [attachments, summaries, meetings] = await Promise.all([
+    messageAttachmentMetadata(db, messageIds),
+    messageSummaries(
+      db,
+      viewerActorEntityId,
+      conversationId,
+      rows.map((row) => row.message),
+    ),
+    messageMeetings(db, messageIds),
+  ]);
   return rows.map(({ message, authorOwnerUserId, ...author }) => ({
     ...messageView(message),
     canModify:

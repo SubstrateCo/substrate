@@ -5,6 +5,8 @@ import type {
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { useState } from "react";
+
 import {
   loggedByField,
   originField,
@@ -77,8 +79,8 @@ export function InteractionTimeline({
         }
       />
       <TimelinePage
-        key={JSON.stringify(input)}
         input={input}
+        filterKey={JSON.stringify(input)}
         pending={debounced.pending}
         onShowEveryone={loggedBy && (() => push({ loggedBy: "anyone" }))}
       />
@@ -88,17 +90,25 @@ export function InteractionTimeline({
 
 function TimelinePage({
   input,
+  filterKey,
   pending,
   onShowEveryone,
 }: {
   input: TimelineInput;
+  filterKey: string;
   pending: boolean;
   onShowEveryone?: () => void;
 }) {
   const pages = useCursorPages<InteractionTimelineCursor>();
+  const [previousKey, setPreviousKey] = useState(filterKey);
+  if (previousKey !== filterKey) {
+    setPreviousKey(filterKey);
+    pages.reset();
+  }
+  const cursor = previousKey === filterKey ? pages.cursor : undefined;
   const apps = useOrganizationApps();
   const query = useQuery({
-    ...interactionTimelineOptions({ ...input, ...pages.cursor }),
+    ...interactionTimelineOptions({ ...input, ...cursor }),
     enabled: !pending,
     placeholderData: keepPreviousData,
   });

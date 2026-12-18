@@ -38,6 +38,8 @@ const covered = [
   queryKeys.conversationLinks("org", "conversation"),
   queryKeys.projects("org"),
   queryKeys.project("org", "project"),
+  queryKeys.recordAttachments("org", "record"),
+  queryKeys.taskSourceAttachments("org", "project", "task"),
   queryKeys.notificationEvents("org"),
   queryKeys.related("org", "record"),
   queryKeys.activity("org", "record"),

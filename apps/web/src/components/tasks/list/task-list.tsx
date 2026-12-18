@@ -50,7 +50,17 @@ const viewOptions = [
 
 /** The task view and filters kept in the tasks URL. Defaults stay out of the URL. */
 function useTaskListSearch() {
-  const search = useSearch({ from: "/_authenticated/_frame/_workspace/tasks/" });
+  const search = useSearch({
+    from: "/_authenticated/_frame/_workspace/tasks/",
+    select: (value) => ({
+      layout: value.layout,
+      search: value.search,
+      assignee: value.assignee,
+      taskLabelIds: value.taskLabelIds,
+      show: value.show,
+      order: value.order,
+    }),
+  });
   const navigate = useNavigate({ from: "/tasks/" });
   const replace = (next: Partial<typeof search>) =>
     void navigate({

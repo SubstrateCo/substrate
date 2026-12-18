@@ -88,6 +88,19 @@ describe("workspace response cache", () => {
     }
   });
 
+  test("digest budget: put and get avoid JSON.stringify copies of cached response bodies", async () => {
+    const { store } = await fixture();
+    const stringify = spyOn(JSON, "stringify");
+    try {
+      const large = { etag: '"v-large"', body: '{"items":["' + "x".repeat(64 * 1024) + '"]}' };
+      await store.put("large", "org", "messaging", large);
+      expect(await store.get("large")).toEqual(large);
+      expect(stringify).not.toHaveBeenCalled();
+    } finally {
+      stringify.mockRestore();
+    }
+  });
+
   test("rejects invalid input and remains usable after a failed transaction", async () => {
     const { store } = await fixture();
     expect(store.put("", "org", "messaging", value)).rejects.toThrow();

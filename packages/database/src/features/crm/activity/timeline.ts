@@ -79,7 +79,7 @@ async function scopeMembers(
     eq(entityLinks.organizationId, scope.organizationId),
     eq(entityLinks.relationType, "related_to"),
   );
-  const linked = await db
+  const linkedQuery = db
     .select({ id: entityLinks.targetEntityId })
     .from(entityLinks)
     .where(and(links, eq(entityLinks.sourceEntityId, entityId)))
@@ -89,11 +89,13 @@ async function scopeMembers(
         .from(entityLinks)
         .where(and(links, eq(entityLinks.targetEntityId, entityId))),
     );
-  const interactionIds = linked.map((row) => row.id);
-  if (linkedOnly) return { contactIds: [], interactionIds };
-  const contactRows =
+  if (linkedOnly) {
+    const linked = await linkedQuery;
+    return { contactIds: [], interactionIds: linked.map((row) => row.id) };
+  }
+  const contactsQuery =
     entityType === "company"
-      ? await db
+      ? db
           .select({ id: contactAffiliations.contactEntityId })
           .from(contactAffiliations)
           .where(
@@ -102,7 +104,7 @@ async function scopeMembers(
               eq(contactAffiliations.companyEntityId, entityId),
             ),
           )
-      : await db
+      : db
           .select({ id: crmDealContacts.contactEntityId })
           .from(crmDealContacts)
           .where(
@@ -111,7 +113,11 @@ async function scopeMembers(
               eq(crmDealContacts.dealEntityId, entityId),
             ),
           );
-  return { contactIds: contactRows.map((row) => row.id), interactionIds };
+  const [linked, contactRows] = await Promise.all([linkedQuery, contactsQuery]);
+  return {
+    contactIds: contactRows.map((row) => row.id),
+    interactionIds: linked.map((row) => row.id),
+  };
 }
 
 export async function timeline(

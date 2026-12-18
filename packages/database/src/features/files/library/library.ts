@@ -432,8 +432,10 @@ export function libraryRepository(ctx: RepositoryContext) {
 
   async function access(recordId: string) {
     const record = await get(recordId);
-    const members = await containerGrants(db, org, record.accessEntityId);
-    const people = await workspacePeople(db, scope);
+    const [members, people] = await Promise.all([
+      containerGrants(db, org, record.accessEntityId),
+      workspacePeople(db, scope),
+    ]);
     return { members, people };
   }
   return { get, list, createFolder: makeFolder, save, update, content, delete: remove, access };

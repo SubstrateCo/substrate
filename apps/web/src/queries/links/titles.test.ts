@@ -60,3 +60,16 @@ test("an omitted title rejects all waiters for that page without discarding retu
     { status: "rejected", reason: new Error("The link title was not returned.") },
   ]);
 });
+
+test("link title batcher flushes on microtask without waiting for a macrotask timer", async () => {
+  let called = false;
+  const batch = createLinkTitleBatcher(async ({ data }) => {
+    called = true;
+    return { titles: data.hrefs.map((href) => ({ href, title: "Fast" })) };
+  });
+  const pending = batch("org", "https://example.com/fast");
+  await Promise.resolve();
+  expect(called).toBe(true);
+  expect(await pending).toEqual({ title: "Fast" });
+  expect(linkTitleOptions("org", "https://example.com/fast").staleTime).toBe(30 * 60_000);
+});

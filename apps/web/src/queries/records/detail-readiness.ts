@@ -5,7 +5,10 @@ import { useState } from "react";
 import { relatedRecordsOptions } from "./related";
 import { contactMeetingsOptions } from "@/queries/calendar/options";
 import { recordDiscussionOptions, relatedContextOptions } from "@/queries/context/links";
-import { recordAttachmentsOptions } from "@/queries/files/attachments";
+import {
+  recordAttachmentsOptions,
+  taskSourceAttachmentsOptions,
+} from "@/queries/files/attachments";
 import { discussionPreviewOptions } from "@/queries/messaging/options";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 
@@ -20,6 +23,8 @@ type HidingSections = {
   followUpsPending?: boolean;
   /** The contact whose meetings the panel lists. */
   meetingsOf?: string;
+  /** The project whose task source attachments the panel lists. */
+  sourceAttachmentsProjectId?: string;
 };
 
 export function useRecordSectionsPending(
@@ -58,6 +63,14 @@ export function useRecordSectionsPending(
     ...contactMeetingsOptions(organizationId, hiding.meetingsOf ?? ""),
     enabled: enabled && !!hiding.meetingsOf,
   });
+  const sourceAttachments = useQuery({
+    ...taskSourceAttachmentsOptions({
+      organizationId,
+      projectEntityId: hiding.sourceAttachmentsProjectId ?? "",
+      taskEntityId: entityId,
+    }),
+    enabled: enabled && !!hiding.sourceAttachmentsProjectId,
+  });
   useFirstPageOnLeave(structureOptions.queryKey);
   useFirstPageOnLeave(linksOptions.queryKey);
   const pending =
@@ -70,7 +83,9 @@ export function useRecordSectionsPending(
         (!discussion.isFetched || (!!conversationId && !messages.isFetched))) ||
       (!!hiding.relatedContext && !relatedContext.isFetched) ||
       !!hiding.followUpsPending ||
-      (!!hiding.meetingsOf && !meetings.isFetched));
+      (!!hiding.meetingsOf && !meetings.isFetched) ||
+      (!!hiding.sourceAttachmentsProjectId &&
+        (!sourceAttachments.isFetched || sourceAttachments.isPending)));
   const [shown, setShown] = useState<string | null>(null);
   if (!pending && enabled && shown !== entityId) setShown(entityId);
   return pending && shown !== entityId;

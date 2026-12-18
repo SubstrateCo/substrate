@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -12,13 +12,18 @@ import { Image } from "@/components/ui/image";
 
 function DiagramPreview({ source, language }: { source: string; language: DiagramLanguage }) {
   const { resolvedTheme } = useTheme();
+  const client = useQueryClient();
   const container = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [settledSource, setSettledSource] = useState<string>();
+  const queryKey = ["markdown-diagram", language, source, resolvedTheme] as const;
+  const cached = client.getQueryData<string>(queryKey) !== undefined;
+  const [visible, setVisible] = useState(cached);
+  const [settledSource, setSettledSource] = useState<string | undefined>(() =>
+    cached ? source : undefined,
+  );
   const error = diagramSourceError(source, language);
   useEffect(() => {
     const element = container.current;
-    if (!element || error) return;
+    if (!element || error || visible) return;
     const observer = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
         setVisible(true);
@@ -27,19 +32,19 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [error]);
+  }, [error, visible]);
   useEffect(() => {
-    if (!visible || error) return;
+    if (!visible || error || cached) return;
     // Coalesce streamed edits before starting expensive layout.
     const timer = setTimeout(() => setSettledSource(source), 200);
     return () => clearTimeout(timer);
-  }, [source, visible, error]);
+  }, [source, visible, error, cached]);
   const diagram = useQuery({
-    queryKey: ["markdown-diagram", language, source, resolvedTheme],
+    queryKey,
     queryFn: ({ signal }) => renderDiagram(source, language, resolvedTheme === "dark", signal),
-    enabled: visible && !error && settledSource === source,
+    enabled: cached || (visible && !error && settledSource === source),
     staleTime: Infinity,
-    gcTime: 0,
+    gcTime: 5 * 60_000,
     retry: false,
     placeholderData: (previous, query) =>
       query?.queryKey[1] === language && query.queryKey[3] === resolvedTheme ? previous : undefined,

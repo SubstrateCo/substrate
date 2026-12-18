@@ -234,14 +234,19 @@ test("kept image previews go through the session cache with only the session tok
   const query = "?organizationId=org&recordId=r";
   await transport(`${api}/file-library/image${query}`, { method: "GET" });
   await transport(`${api}/files/attachments/messages/preview${query}`, {});
+  await transport(`${api}/files/pictures/avatar/actor-1?v=rev-1`, { method: "GET" });
+  await transport(`${api}/files/pictures/avatar/actor-1`, { method: "GET" });
+  await transport(`${api}/files/pictures/avatar/actor-1/bytes?v=rev-1`, { method: "GET" });
   await transport(`${api}/files/attachments/messages/content${query}`, { method: "GET" });
   await transport(`${api}/file-library/record${query}`, { method: "GET" });
   await transport(`${api}/file-library/image${query}`, { method: "HEAD" });
   expect(cached.map((request) => new URL(request.url).pathname)).toEqual([
     "/api/v1/file-library/image",
     "/api/v1/files/attachments/messages/preview",
+    "/api/v1/files/pictures/avatar/actor-1",
   ]);
   expect(cached.map((request) => request.headers.get("cookie"))).toEqual([
+    "better-auth.session_token=t",
     "better-auth.session_token=t",
     "better-auth.session_token=t",
   ]);
@@ -251,6 +256,8 @@ test("kept image previews go through the session cache with only the session tok
     cached.every((request) => request.headers.get(apiProtocolHeader) === String(apiProtocol)),
   ).toBe(true);
   expect(node).toEqual([
+    "/api/v1/files/pictures/avatar/actor-1",
+    "/api/v1/files/pictures/avatar/actor-1/bytes",
     "/api/v1/files/attachments/messages/content",
     "/api/v1/file-library/record",
     "/api/v1/file-library/image",

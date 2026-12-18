@@ -8,7 +8,9 @@ const report = (policy: Parameters<typeof reportDesktopIncompatibility>[1]) => {
   if (native) void reportDesktopIncompatibility(native, policy).catch(() => {});
 };
 const controller = createCompatibilityController((input, init) => fetch(input, init), {
-  readPolicy: native ? (explicit) => readDesktopPolicy(native, explicit) : undefined,
+  readPolicy: native
+    ? (explicit, initial) => readDesktopPolicy(native, explicit, initial)
+    : undefined,
   onIncompatible: report,
 });
 export const compatibility = {

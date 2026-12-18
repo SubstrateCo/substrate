@@ -159,8 +159,8 @@ export async function recordLabels(
 
   if (missing().length) {
     const rest = missing();
-    const details = [
-      ...(await ctx.db
+    const [identifiers, addresses, urls] = await Promise.all([
+      ctx.db
         .select({
           id: contactIdentifiers.id,
           contactId: contactIdentifiers.contactEntityId,
@@ -172,8 +172,8 @@ export async function recordLabels(
             eq(contactIdentifiers.organizationId, organizationId),
             inArray(contactIdentifiers.id, rest),
           ),
-        )),
-      ...(await ctx.db
+        ),
+      ctx.db
         .select({
           id: contactAddresses.id,
           contactId: contactAddresses.contactEntityId,
@@ -185,16 +185,17 @@ export async function recordLabels(
             eq(contactAddresses.organizationId, organizationId),
             inArray(contactAddresses.id, rest),
           ),
-        )),
-      ...(await ctx.db
+        ),
+      ctx.db
         .select({
           id: contactUrls.id,
           contactId: contactUrls.contactEntityId,
           title: contactUrls.url,
         })
         .from(contactUrls)
-        .where(and(eq(contactUrls.organizationId, organizationId), inArray(contactUrls.id, rest)))),
-    ];
+        .where(and(eq(contactUrls.organizationId, organizationId), inArray(contactUrls.id, rest))),
+    ]);
+    const details = [...identifiers, ...addresses, ...urls];
     const owners = await readableTargetsOf(
       ctx,
       details.map((detail) => detail.contactId),

@@ -148,7 +148,7 @@ export function InteractionDirectory({
         }
       />
       <DirectoryPage
-        key={JSON.stringify([period, debounced.query, repeat, sort, countFilter])}
+        filterKey={JSON.stringify([period, debounced.query, repeat, sort, countFilter])}
         input={{
           ...period,
           type,
@@ -166,15 +166,19 @@ export function InteractionDirectory({
 }
 
 function DirectoryPage({
+  filterKey,
   input,
   pending,
   onFitPageSize,
 }: {
+  filterKey: string;
   input: DirectoryInput;
   pending: boolean;
   onFitPageSize: (rows: number) => void;
 }) {
-  const [offset, setOffset] = useState(0);
+  const [pagination, setPagination] = useState({ key: filterKey, offset: 0 });
+  const offset = pagination.key === filterKey ? pagination.offset : 0;
+  const setOffset = (next: number) => setPagination({ key: filterKey, offset: next });
   const query = useQuery({
     ...interactionDirectoryOptions({ ...input, offset }),
     enabled: !pending,
