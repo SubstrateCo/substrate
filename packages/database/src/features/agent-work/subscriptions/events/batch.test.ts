@@ -4,7 +4,7 @@ import {
   type RecordSubscriptionScope,
 } from "@substrate/contracts/agent-work";
 
-import { agentTurns } from "../../../../schema";
+import { agentSubscriptions, agentTurns } from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
@@ -147,4 +147,27 @@ test("a subscription runs its burst back to back, then waits one refill without 
   expect(item!.sourceRef).toMatchObject({ activityIds: [held] });
   expect(await x.claim({}, at(earliestStart - 1_000))).toEqual([]);
   await run(at(earliestStart));
+});
+
+test("events from a newer subscription revision do not merge into a stale pending item", async () => {
+  const { x, subscription, match, pending } = await watching("record");
+  const start = new Date();
+  const rev1Event = crypto.randomUUID();
+  await match([rev1Event], start);
+  await f.db
+    .update(agentSubscriptions)
+    .set({ revision: subscription.revision + 1 })
+    .where(eq(agentSubscriptions.id, subscription.id));
+  const rev2Event = crypto.randomUUID();
+  await match([rev2Event], at(ms(start) + 1_000));
+
+  const items = await pending();
+  const revisions = items
+    .map((item) =>
+      item.sourceRef.source === "subscription_event"
+        ? { revision: item.sourceRef.revision, activityIds: item.sourceRef.activityIds }
+        : null,
+    )
+    .filter(Boolean);
+  expect(revisions).toContainEqual({ revision: 2, activityIds: [rev2Event] });
 });

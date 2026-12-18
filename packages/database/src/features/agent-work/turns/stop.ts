@@ -128,8 +128,11 @@ const endAgentTurnsWorkflow = Effect.fn("endAgentTurns")(function* (
       ),
   );
   const waiting = live.filter(neverStarted);
-  for (const turn of waiting) yield* requeueTurnEffect(db, turn, now, now);
   const started = live.filter((turn) => !waiting.includes(turn));
+  for (const turn of waiting) {
+    const requeued = yield* requeueTurnEffect(db, turn, now, now);
+    if (!requeued) started.push(turn);
+  }
   if (started.length)
     yield* stopTurnsWorkflow(
       db,
