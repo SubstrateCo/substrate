@@ -14,7 +14,17 @@ import { pageSize } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { presentInteractions } from "../../context/interactions/present";
 import { crmDealContacts } from "../schema";
-import { and, eq, exists, getTableColumns, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  inArray,
+  or,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 
 type Options = {
   limit?: number;
@@ -133,6 +143,8 @@ export async function timeline(
     options.beforeOccurredAt && options.beforeEntityId
       ? { occurredAt: new Date(options.beforeOccurredAt), entityId: options.beforeEntityId }
       : undefined;
+  if (before && !Number.isFinite(before.occurredAt.getTime()))
+    throw new ValidationError("Invalid timeline cursor.");
   if (entity.entityType === "contact")
     return presentInteractions(
       context,
@@ -170,10 +182,7 @@ export async function timeline(
           : undefined,
       ),
     )
-    .orderBy(
-      sql`${contactInteractions.occurredAt} desc nulls last`,
-      sql`${contactInteractions.entityId} desc nulls last`,
-    )
+    .orderBy(desc(contactInteractions.occurredAt), desc(contactInteractions.entityId))
     .limit(pageSize(options.limit));
   return presentInteractions(context, rows);
 }
