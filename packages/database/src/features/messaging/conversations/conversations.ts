@@ -27,7 +27,7 @@ import {
   visibleConversations,
   type Conversation,
 } from "../access";
-import { activeChannel, conversationName } from "../channel-record";
+import { conversationName } from "../channel-record";
 import { archiveChannel, deleteChannel } from "../channels";
 import { messagingChannels } from "../channels.schema";
 import { requireDiscussionPost } from "../discussions";
@@ -68,6 +68,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { alias } from "drizzle-orm/pg-core";
 
 interface CreateConversationInput {
@@ -212,14 +213,23 @@ export function conversationOperations(
     async listConversations(selectedConversationId?: string, state: RecordArchiveState = "active") {
       return read(async (tx) => {
         const { viewer, context, actor } = await authenticate(tx);
-        const lifecycle = state === "archived" ? sql`NOT (${activeChannel()})` : activeChannel();
+        const channel = alias(entities, "channel_entity");
+        const lifecycle =
+          state === "archived" ? isNotNull(channel.archivedAt) : isNull(channel.archivedAt);
         const rows = await tx
           .select({
             ...getTableColumns(messagingConversations),
-            name: conversationName(),
-            archived: sql<boolean>`NOT (${activeChannel()})`,
+            name: sql<string | null>`CASE WHEN ${messagingConversations.kind} = 'channel' THEN ${channel.title} ELSE ${messagingConversations.name} END`,
+            archived: sql<boolean>`${channel.archivedAt} IS NOT NULL`,
           })
           .from(messagingConversations)
+          .leftJoin(
+            channel,
+            and(
+              eq(channel.organizationId, messagingConversations.organizationId),
+              eq(channel.entityId, messagingConversations.channelEntityId),
+            ),
+          )
           .where(
             and(
               visibleConversations(tx, scope),

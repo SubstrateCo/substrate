@@ -148,31 +148,18 @@ function messageView(message: typeof messagingMessages.$inferSelect) {
   };
 }
 
-/** The reply count of each selected root message, read through a `replies` alias. */
-function replyCount(db: DatabaseExecutor, conversationId: string, replies: string) {
-  const reply = alias(messagingMessages, replies);
-  return sql<number>`(${db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(reply)
-    .where(
-      and(eq(reply.conversationId, conversationId), eq(reply.threadId, messagingMessages.id)),
-    )})`;
-}
-
-function hasLiveReplies(db: DatabaseExecutor, conversationId: string, replies: string) {
-  const reply = alias(messagingMessages, replies);
-  return sql<boolean>`${exists(
-    db
-      .select({ id: reply.id })
-      .from(reply)
-      .where(
-        and(
-          eq(reply.conversationId, conversationId),
-          eq(reply.threadId, messagingMessages.id),
-          isNull(reply.deletedAt),
-        ),
-      ),
-  )}`;
+/** Combined reply count and live-reply check in one correlated scan per root message. */
+function replySummary(conversationId: string, aliasName: string) {
+  const ref = sql.raw(aliasName);
+  return sql<{ count: number; hasLiveReplies: boolean }>`coalesce((
+    select json_build_object(
+      'count', count(*)::int,
+      'hasLiveReplies', coalesce(bool_or(${ref}.deleted_at is null), false)
+    )
+    from ${messagingMessages} ${ref}
+    where ${ref}.conversation_id = ${conversationId}
+      and ${ref}.thread_id = ${messagingMessages.id}
+  ), '{"count":0,"hasLiveReplies":false}'::json)`;
 }
 
 export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
@@ -657,10 +644,9 @@ export function messageOperations(
           ), '[]'::json)`,
         reactions: reactionSummary(actor.entityId),
         meeting: messageMeetingColumn(messagingMessages.id),
-        replyCount: rootOnly(() => replyCount(db, conversationId, "page_reply"), sql<number>`0`),
-        hasLiveReplies: rootOnly(
-          () => hasLiveReplies(db, conversationId, "page_live_reply"),
-          sql<boolean>`false`,
+        replies: rootOnly(
+          () => replySummary(conversationId, "page_reply"),
+          sql<{ count: number; hasLiveReplies: boolean }>`'{"count":0,"hasLiveReplies":false}'::json`,
         ),
       })
       .from(conversation)
@@ -682,6 +668,7 @@ export function messageOperations(
           message,
           authorOwnerUserId,
           meeting,
+          replies,
           validThread: _thread,
           validAnchor: _anchor,
           ...view
@@ -698,6 +685,8 @@ export function messageOperations(
                       authorOwnerUserId === scope.userId),
                   body: message.deletedAt ? "" : message.body,
                   originTurnId: authorOwnerUserId === scope.userId ? message.originTurnId : null,
+                  replyCount: replies.count,
+                  hasLiveReplies: replies.hasLiveReplies,
                   ...view,
                   ...(meeting && { meeting: messageMeeting(meeting) }),
                 },
@@ -789,8 +778,7 @@ export function messageOperations(
       const [summary] = await db
         .select({
           reactions: reactionSummary(actor.entityId),
-          replyCount: replyCount(db, conversationId, "summary_reply"),
-          hasLiveReplies: hasLiveReplies(db, conversationId, "summary_live_reply"),
+          replies: replySummary(conversationId, "summary_reply"),
         })
         .from(messagingMessages)
         .innerJoin(
@@ -799,7 +787,11 @@ export function messageOperations(
         )
         .where(visibleMessage(db, scope, conversationId, messageId));
       if (!summary) throw new AccessDeniedError();
-      return summary;
+      return {
+        reactions: summary.reactions,
+        replyCount: summary.replies.count,
+        hasLiveReplies: summary.replies.hasLiveReplies,
+      };
     },
     async toggleReaction(messageId: string, emoji: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
