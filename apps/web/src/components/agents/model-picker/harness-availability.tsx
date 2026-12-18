@@ -211,7 +211,10 @@ export function ModelCatalogStatus({
       return (
         <PickerNote
           icon={<Laptop aria-hidden="true" />}
-          action={described.link && <SetupLink label={label} link={described.link} />}
+          action={
+            "link" in described &&
+            described.link && <SetupLink label={label} link={described.link} />
+          }
         >
           {described.text}
         </PickerNote>

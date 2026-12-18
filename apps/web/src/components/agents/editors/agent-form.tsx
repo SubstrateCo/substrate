@@ -236,7 +236,11 @@ export function AgentForm(props: {
                             min={1}
                             step={1}
                             disabled={busy}
-                            value={Number.isNaN(field.state.value) ? "" : field.state.value}
+                            value={
+                              field.state.value == null || Number.isNaN(field.state.value)
+                                ? ""
+                                : field.state.value
+                            }
                             onBlur={field.handleBlur}
                             onChange={(event) => field.handleChange(event.target.valueAsNumber)}
                             aria-invalid={invalid}

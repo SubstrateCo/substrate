@@ -6,7 +6,7 @@ import { Chart } from "@tanstack/charts/react";
 import { scaleBand } from "@tanstack/charts/scales/band";
 import { scalePoint } from "@tanstack/charts/scales/point";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import {
   barListItems,
@@ -170,7 +170,10 @@ function useSettled<T>(value: T): T {
   return value;
 }
 
-function buildChart(props: ChartProps) {
+type ChartLegendItem = { label: string; color: ChartColor; value?: string };
+type BuiltChart = { empty: boolean; chart: ReactNode; legend: ChartLegendItem[] };
+
+function buildChart(props: ChartProps): BuiltChart {
   const { format = "number", currency } = props;
   const labels = seriesLabels(props.series);
   const surface = {
@@ -224,9 +227,7 @@ export function ChartView({ element }: CatalogProps<"Chart">) {
                 className={cn("size-2 shrink-0 rounded-xs", fills[item.color])}
               />
               <span className="truncate">{item.label}</span>
-              {"value" in item && item.value && (
-                <span className="text-foreground tabular-nums">{item.value}</span>
-              )}
+              {item.value && <span className="text-foreground tabular-nums">{item.value}</span>}
             </li>
           ))}
         </ul>

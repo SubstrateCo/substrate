@@ -25,7 +25,7 @@ export function searchResultItems<T extends SearchHit>(
   organizationId: string,
   apps: { entityEnabled: (type: EntityType) => boolean },
 ): (T & { link: RecordLink; intent?: NavigationIntent })[] {
-  return hits.flatMap((item) => {
+  return hits.flatMap((item): (T & { link: RecordLink; intent?: NavigationIntent })[] => {
     const entityType = contextTargetTypes.find((type) => type === item.kind);
     if (entityType) {
       if (!apps.entityEnabled(entityType)) return [];

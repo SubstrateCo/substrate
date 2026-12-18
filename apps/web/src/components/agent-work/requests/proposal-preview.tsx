@@ -208,7 +208,7 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
     case "create_task":
     case "update_task": {
       const creating = target.type === "create_task";
-      let action = target.destination ? "Move a task" : "Change a task";
+      let action = !creating && target.destination ? "Move a task" : "Change a task";
       if (creating) action = target.parentTask ? "Create a subtask" : "Create a task";
       return (
         <PropertyRows

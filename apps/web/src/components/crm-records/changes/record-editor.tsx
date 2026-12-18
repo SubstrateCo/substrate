@@ -25,15 +25,15 @@ import { useCompanyMutation, useContactMutation } from "@/queries/contacts/mutat
 import { useCrmMutation } from "@/queries/crm/mutations";
 import { useActiveStages } from "@/queries/crm/stages";
 
-export type CompanyEditorRecord = Pick<
+type CompanyEditorRecord = Pick<
   Awaited<ReturnType<typeof getCompany>>["company"],
   "entityId" | "name" | "website" | "domain" | "summary"
 >;
-export type ContactEditorRecord = Pick<
+type ContactEditorRecord = Pick<
   Awaited<ReturnType<typeof getContact>>["profile"],
   "entityId" | "displayName" | "notes"
 >;
-export type DealEditorRecord = Pick<
+type DealEditorRecord = Pick<
   Awaited<ReturnType<typeof getDeal>>["deal"],
   | "entityId"
   | "title"
@@ -56,7 +56,7 @@ export type EditorRecord =
   | { kind: "contacts"; record?: ContactEditorRecord }
   | { kind: "deals"; record?: DealEditorRecord; defaultCurrency?: string | null };
 
-export type RecordCreate = Extract<
+type RecordCreate = Extract<
   CompanyWrite | ContactWrite | CrmWrite,
   { action: "createCompany" | "createContact" | "createDeal" }
 >;
@@ -82,16 +82,6 @@ export function RecordEditor(props: EditorProps & EditorRecord) {
   if (props.kind === "companies") return <CompanyEditor {...props} />;
   if (props.kind === "contacts") return <ContactEditor {...props} />;
   return <DealEditor {...props} />;
-}
-
-function finishSave(
-  onClose: () => void,
-  onSaved?: (entityId: string) => void,
-): (result: { entityId?: string }) => void {
-  return (result) => {
-    onClose();
-    if (result.entityId) onSaved?.(result.entityId);
-  };
 }
 
 function CompanyEditor({
@@ -120,7 +110,12 @@ function CompanyEditor({
         record
           ? { action: "updateCompany", entityId: record.entityId, ...fields }
           : { action: "createCompany", requestId, ...fields },
-        { onSuccess: finishSave(onClose, onSaved) },
+        {
+          onSuccess: (result) => {
+            onClose();
+            if ("entityId" in result) onSaved?.(result.entityId);
+          },
+        },
       );
     },
   });
@@ -197,7 +192,12 @@ function ContactEditor({
         record
           ? { action: "updateContact", entityId: record.entityId, ...fields }
           : { action: "createContact", ...fields },
-        { onSuccess: finishSave(onClose, onSaved) },
+        {
+          onSuccess: (result) => {
+            onClose();
+            if ("entityId" in result) onSaved?.(result.entityId);
+          },
+        },
       );
     },
   });
@@ -263,7 +263,12 @@ function DealEditor({
               ...fields,
             }
           : { action: "createDeal", requestId, ...fields },
-        { onSuccess: finishSave(onClose, onSaved) },
+        {
+          onSuccess: (result) => {
+            onClose();
+            if ("entityId" in result) onSaved?.(result.entityId);
+          },
+        },
       );
     },
   });

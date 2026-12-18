@@ -35,7 +35,11 @@ export type SearchResultItem = {
   memberCount?: number;
 };
 
-const conversationNouns = { dm: "Direct message", agent_dm: "Agent DM", group: "Group" } as const;
+const conversationNouns: Partial<Record<ConversationKind, string>> = {
+  dm: "Direct message",
+  agent_dm: "Agent DM",
+  group: "Group",
+};
 
 function Highlight({ text, query }: { text: string; query: string }) {
   const needle = query.trim().toLowerCase();

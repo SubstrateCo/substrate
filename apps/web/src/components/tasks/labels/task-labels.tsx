@@ -52,7 +52,7 @@ export function TaskLabel({ label }: { label: Pick<ProjectLabel, "name" | "color
   );
 }
 
-export function TaskLabels({
+function TaskLabels({
   labels,
   labelIds = [],
 }: {

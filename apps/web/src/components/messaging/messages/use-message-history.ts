@@ -50,7 +50,7 @@ const ended: HistoryEdge = { status: "end", onLoad: () => {} };
  * The shown history of a conversation or thread: fixed pages joined to the live latest page.
  * `older` and `newer` load the next page at each edge.
  */
-export function useMessageHistory({
+function useMessageHistory({
   organizationId,
   conversationId,
   threadId,

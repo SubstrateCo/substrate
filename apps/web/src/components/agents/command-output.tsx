@@ -30,7 +30,7 @@ const statusIcons = {
 };
 
 /** The state of a native command, such as a sign-in or an install. */
-export function CommandStatus({
+function CommandStatus({
   status,
   ...messages
 }: { status: CommandState } & Record<Exclude<CommandState, "cancelled">, string>) {

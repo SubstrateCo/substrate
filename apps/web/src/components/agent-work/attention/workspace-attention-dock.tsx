@@ -65,7 +65,9 @@ function RoutineDecision({ routine }: { routine: AgentRoutineView }) {
           ["Schedule", describeSchedule(routine.cron)],
           ["Time zone", routine.timezone],
           ["Destination", destinationLabel],
-          routine.expiresAt && ["Ends", formatZonedDateTime(routine.expiresAt, routine.timezone)],
+          routine.expiresAt
+            ? ["Ends", formatZonedDateTime(routine.expiresAt, routine.timezone)]
+            : null,
           routine.maxRuns !== null && [
             "Runs",
             `${routine.runsStarted} of ${routine.maxRuns} started`,

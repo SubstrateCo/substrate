@@ -59,7 +59,9 @@ function ActiveAgentRow({
   );
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const page = activity.data?.pages[0];
-  const turns = activity.error ? [] : (page?.currentTurns.filter(isWorkingTurn) ?? []);
+  const turns = activity.error
+    ? []
+    : (page?.currentTurns.filter((turn) => isWorkingTurn(turn)) ?? []);
   return (
     <WorkspaceAgentActivity
       name={status.agent.name}

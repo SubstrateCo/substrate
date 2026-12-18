@@ -9,11 +9,12 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import type { ColumnDef } from "@tanstack/react-table";
+import type { RowData } from "@tanstack/react-table";
 
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
+import type { AppColumnDef } from "@/components/data-table/table";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -78,7 +79,7 @@ export function ResourcesSettings({ organizationId }: { organizationId: string }
   );
 }
 
-function ManagedList<T>({
+function ManagedList<T extends RowData>({
   query,
   matches,
   searchPlaceholder,
@@ -110,7 +111,7 @@ function ManagedList<T>({
   filteredExtra?: boolean;
   filters?: ReactNode;
   fallbackRef: RefObject<HTMLDivElement | null>;
-  columns: ColumnDef<T, never>[];
+  columns: AppColumnDef<T>[];
   getRowId: (row: T) => string;
   getName: (row: T) => string;
   renderIcon?: (row: T) => ReactNode;

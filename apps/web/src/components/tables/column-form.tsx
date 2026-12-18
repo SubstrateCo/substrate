@@ -39,11 +39,11 @@ const typeLabels: Record<TableColumn["type"], string> = {
   record: "Records",
 };
 
-const numberFormatOptions = [
+const numberFormatOptions: { value: "number" | "currency" | "percent"; label: string }[] = [
   { value: "number", label: "Number" },
   { value: "currency", label: "Currency" },
   { value: "percent", label: "Percentage" },
-] as const;
+];
 
 export function ColumnForm({
   column,

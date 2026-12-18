@@ -97,14 +97,17 @@ export function RecordCollection({
     pages.pageIndex === 0;
   const canExport =
     !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
-  const exportUrl = (format: "csv" | "json") =>
-    (kind === "deals" ? crmExportUrl : contactsExportUrl)({
+  const exportUrl = (format: "csv" | "json") => {
+    const base = {
       organizationId,
-      kind,
-      archived: archived ? "archived" : "active",
+      archived: archived ? ("archived" as const) : ("active" as const),
       search: debounced.query,
       format,
-    });
+    };
+    return kind === "deals"
+      ? crmExportUrl({ ...base, kind })
+      : contactsExportUrl({ ...base, kind });
+  };
   return (
     <>
       <PageHeader

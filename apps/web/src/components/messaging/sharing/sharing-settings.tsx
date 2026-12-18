@@ -137,18 +137,20 @@ export function SharingSettings({
               </div>
             </TabsContent>
           </Tabs>
-          {dialog.value?.kind === "manage" && (
-            <SharingManager
-              organizationId={organizationId}
-              conversationId={dialog.value.id}
-              name={(() => {
-                const selected = conversations.data?.find((row) => row.id === dialog.value?.id);
-                return selected && sharedConversationName(selected);
-              })()}
-              onClose={dialog.close}
-              onRestoreFocus={dialog.restoreFocus}
-            />
-          )}
+          {dialog.value?.kind === "manage" &&
+            (() => {
+              const manageId = dialog.value.id;
+              const selected = conversations.data?.find((row) => row.id === manageId);
+              return (
+                <SharingManager
+                  organizationId={organizationId}
+                  conversationId={manageId}
+                  name={selected && sharedConversationName(selected)}
+                  onClose={dialog.close}
+                  onRestoreFocus={dialog.restoreFocus}
+                />
+              );
+            })()}
           {dialog.value?.kind === "invite" && (
             <ConnectOrganizationDialog
               pending={action.isPending}

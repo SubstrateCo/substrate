@@ -35,7 +35,7 @@ export interface ProposalLookups {
   project: (projectId: string) => ProposalProject | null | undefined;
 }
 
-export type ProposalField =
+type ProposalField =
   | { label: string; kind: "text"; text: string; markdown: boolean }
   | { label: string; kind: "record"; record: ProposalRecord; recordKind: RecordKind };
 

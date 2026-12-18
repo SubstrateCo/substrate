@@ -148,7 +148,12 @@ export function McpTestDialog(props: {
   const { name } = props.view.connection;
   const result = test.data;
   const pending = test.isFetching;
-  let action = { confirmLabel: "Test again", onConfirm: () => void test.refetch() };
+  let action = {
+    confirmLabel: "Test again",
+    onConfirm: () => {
+      void test.refetch();
+    },
+  };
   if (!pending && result?.status === "sign-in-required") {
     action = usesOAuth(props.view.connection)
       ? { confirmLabel: "Sign in", onConfirm: props.onSignIn }
