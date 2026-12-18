@@ -18,6 +18,21 @@ export function requireUnarchived(
   if (entity.archivedAt) throw new ValidationError(message);
 }
 
+/**
+ * Rejects a change to an archived record, or to a record in an archived container, using the
+ * container already read by `requireAccess` without a second query.
+ */
+export function requireOpenAccess(
+  access: Pick<EntityAccess, "entity" | "container">,
+  message = archivedRecordMessage,
+) {
+  requireUnarchived(access.entity, message);
+  if (access.container.archivedAt)
+    throw new ValidationError(
+      `Restore the ${recordTypes[access.container.entityType].label.toLowerCase()} first.`,
+    );
+}
+
 /** Rejects a change to an archived record that this transaction has not checked access on. */
 export async function requireUnarchivedId(
   ctx: RepositoryContext,

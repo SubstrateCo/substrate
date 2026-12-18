@@ -1,7 +1,7 @@
 import { taskPriorityValues, taskStatusValues } from "@substrate/contracts/tasks";
 import type { TaskLinkRelation } from "@substrate/contracts/tasks/links";
 
-import { requireUnarchived as requireUnarchivedRecord } from "../../core/entities/archive";
+import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
 import {
   RepositoryContext,
   type Authorized,
@@ -14,7 +14,7 @@ import { recordActivities, recordActivity } from "../activity/activity";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
 import { notifyRecordUpdate, readAssignmentAlerts } from "../notifications/effects";
-import { archivedProjectMessage, inArchivedProject, requireUnarchived } from "../projects/archive";
+import { archivedProjectMessage, inArchivedProject } from "../projects/archive";
 import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
 import type { CreateTaskInput, TaskFields } from "./contracts";
@@ -68,14 +68,14 @@ export async function createTaskInProject(
 ) {
   if (project.entity.entityType !== "project" || project.entity.entityId !== input.projectEntityId)
     throw new AccessDeniedError();
-  await requireUnarchived(ctx, [input.projectEntityId]);
+  requireOpenAccess(project, archivedProjectMessage);
   await validate(ctx, input.projectEntityId, input);
   if (input.parentTaskEntityId) {
     if (!input.assigneeActorEntityId) await claimProjectChange(ctx, input.projectEntityId);
     const parent = await taskRepository(ctx).getWithArchiveState(input.parentTaskEntityId);
     if (parent.task.projectEntityId !== input.projectEntityId)
       throw new ValidationError("Subtasks must belong to their parent's project.");
-    requireUnarchivedRecord(parent, "Restore the parent task first.");
+    requireUnarchived(parent, "Restore the parent task first.");
   }
   const title = requiredText(input.title, 300);
   const assigneeActorEntityId = input.assigneeActorEntityId ?? null;
@@ -142,7 +142,7 @@ export function taskRepository(context: RepositoryContext) {
   ): Promise<Authorized<TaskRow, Level>> {
     const row = await readTask(entityId, level);
     if (level !== "view" && row.archived) throw new ValidationError(archivedProjectMessage);
-    if (level !== "view") requireUnarchivedRecord(row, archivedTaskMessage);
+    if (level !== "view") requireUnarchived(row, archivedTaskMessage);
     // SAFETY: the task is readable at `level`, which is what Authorized records.
     return row.task as Authorized<TaskRow, Level>;
   }
@@ -264,7 +264,7 @@ export function taskRepository(context: RepositoryContext) {
           throw new AccessDeniedError();
         const other = await repository.getWithArchiveState(otherEntityId);
         if (other.archived) throw new ValidationError(archivedProjectMessage);
-        requireUnarchivedRecord(other, "Restore the other task first.");
+        requireUnarchived(other, "Restore the other task first.");
         return addTaskLink(ctx, task, other.task, relation);
       });
     },

@@ -42,7 +42,15 @@ test("requireAccess uses one statement and preserves entity values", async () =>
     "owner",
   );
   expect(queries).toHaveLength(1);
-  expect(access).toEqual({ entity: entity!, level: "owner" });
+  expect(access).toEqual({
+    entity: entity!,
+    container: {
+      entityId: entity!.entityId,
+      entityType: entity!.entityType,
+      archivedAt: entity!.archivedAt,
+    },
+    level: "owner",
+  });
 });
 
 test("the container grant sets the child's level and enforces every permission rank", async () => {

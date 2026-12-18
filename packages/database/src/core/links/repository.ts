@@ -1,8 +1,14 @@
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { requireUnarchived, requireUnarchivedId } from "../entities/archive";
-import { pageSize, type EntityAccess, type RepositoryContext } from "../repository-context";
+import { requireOpenAccess } from "../entities/archive";
+import {
+  pageSize,
+  type AccessOptions,
+  type AuthorizedAccess,
+  type EntityAccess,
+  type RepositoryContext,
+} from "../repository-context";
 import { entityLinks } from "./schema";
 import { and, asc, eq, or, sql, type SQLWrapper } from "drizzle-orm";
 
@@ -57,28 +63,29 @@ export async function recordCreatedFrom(
 }
 
 type RelatedInput = { entityId: string; otherEntityId: string };
+export type LinkEnds = readonly [AuthorizedAccess<"edit">, AuthorizedAccess<"view">];
 
 /** Edit access on the record being changed and view access on the other, in one read. */
-async function linkEnds(ctx: RepositoryContext, input: RelatedInput) {
-  const ends = await ctx.requireAccessAll([input.entityId, input.otherEntityId], "view");
-  if (ends[0]!.level !== "edit" && ends[0]!.level !== "owner") throw new AccessDeniedError();
-  for (const { entity } of ends) requireUnarchived(entity);
-  const containers = new Set(
-    ends.flatMap(({ entity }) =>
-      entity.accessEntityId === entity.entityId ? [] : [entity.accessEntityId],
-    ),
-  );
-  for (const containerId of containers) await requireUnarchivedId(ctx, containerId);
-  return ends;
+export async function requireLinkEnds(
+  ctx: RepositoryContext,
+  input: RelatedInput,
+  options: AccessOptions = {},
+): Promise<LinkEnds> {
+  const ends = await ctx.requireAccessAll([input.entityId, input.otherEntityId], "view", options);
+  const first = ends[0]!;
+  if (first.level !== "edit" && first.level !== "owner") throw new AccessDeniedError();
+  for (const access of ends) requireOpenAccess(access);
+  // SAFETY: first.level was just verified to be "edit" or "owner".
+  return [first as AuthorizedAccess<"edit">, ends[1] ?? first];
 }
 
 export function linkRepository(context: RepositoryContext) {
   const { scope, db } = context;
   return {
-    async create(input: RelatedInput) {
+    async create(input: RelatedInput, checked?: LinkEnds) {
       // The caller's transaction, when there is one, so the write needs no savepoint.
       return context.transaction(async (ctx) => {
-        const ends = await linkEnds(ctx, input);
+        const ends = checked ?? (await requireLinkEnds(ctx, input));
         if (input.entityId === input.otherEntityId)
           throw new ValidationError("Cannot link a record to itself.");
         // A duplicate inserts nothing instead of failing, which would end the caller's transaction.
@@ -122,9 +129,9 @@ export function linkRepository(context: RepositoryContext) {
         .limit(pageSize(options.limit));
     },
 
-    async remove(input: RelatedInput) {
+    async remove(input: RelatedInput, checked?: LinkEnds) {
       return context.transaction(async (ctx) => {
-        const ends = await linkEnds(ctx, input);
+        const ends = checked ?? (await requireLinkEnds(ctx, input));
         const pair = relatedPair(input.entityId, input.otherEntityId);
         const deleted = await ctx.db
           .delete(entityLinks)

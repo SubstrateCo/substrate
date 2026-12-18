@@ -2,6 +2,7 @@ import { atLeast, type ReadWriteLevel } from "@substrate/contracts/access/levels
 import type { ContextEntityType, DiscussionTarget } from "@substrate/contracts/context/input";
 import { discussionTypes } from "@substrate/contracts/records";
 
+import { requireOpenAccess } from "../../core/entities/archive";
 import type { DatabaseExecutor } from "../../core/executor";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
@@ -20,7 +21,6 @@ import type { CreateTaskInput } from "../tasks/contracts";
 import { createTaskInProject, taskRepository } from "../tasks/repository";
 import { requireContextTarget } from "./access";
 import { messagePage } from "./message-references/message-page";
-import { requireReferenceUnarchived } from "./message-references/reference-archive";
 import { recordLabels } from "./records/labels";
 import { contextRecordLinks } from "./records/links";
 import { related, type RelatedOptions } from "./records/related";
@@ -43,15 +43,17 @@ async function referenceEndpoints(
   level: ReadWriteLevel,
 ) {
   const { message, conversation } = await requireMessage(ctx.db, scope, source.messageId);
-  if (conversation.subjectEntityId)
-    await ctx.requireAccess(conversation.subjectEntityId, "comment");
+  const subjectAccess = conversation.subjectEntityId
+    ? await ctx.requireAccess(conversation.subjectEntityId, "comment")
+    : undefined;
   if (message.deletedAt && level === "edit") throw new AccessDeniedError();
   if (source.conversationId && message.conversationId !== source.conversationId)
     throw new AccessDeniedError();
   if (conversation.organizationId !== scope.organizationId) throw new AccessDeniedError();
   const work = await requireContextTarget(ctx, target.id, level);
   if (target.type && work.entityType !== target.type) throw new AccessDeniedError();
-  await requireReferenceUnarchived(ctx, work.entityId, conversation.subjectEntityId);
+  requireOpenAccess(work);
+  if (subjectAccess) requireOpenAccess(subjectAccess);
   return { conversation, work };
 }
 
