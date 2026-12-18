@@ -4,7 +4,7 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ConversationAvatar } from "../conversation-avatar";
 import { ConversationKindIcon } from "../conversation-kind-icon";
-import { conversationPresenceActor } from "../conversation-presence";
+import { conversationPresenceActor } from "../sidebar/sidebar-groups";
 import { AgentWorkHeader } from "@/components/agent-work/conversation/header-activity";
 import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
@@ -32,15 +32,22 @@ import { conversationMembersOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
 import { ChevronDown, Globe, UserPlus, Users } from "lucide-react";
 
-function ownOrganizationFirst(organizations: Conversation["organizations"]) {
-  return [...organizations].sort((a, b) => Number(b.own) - Number(a.own));
-}
-
 export type HeaderMember = Conversation["members"][number];
 
-export const membersButtonSelector = "[data-conversation-members]";
-
 type Channel = { organizationId: string; conversationId: string; count: number };
+
+type MemberListProps = {
+  channel?: Channel;
+  members: HeaderMember[];
+  organizations: Conversation["organizations"];
+  memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
+  onInvite?: (trigger?: HTMLElement | null) => void;
+};
+
+const ownOrganizationFirst = (organizations: Conversation["organizations"]) =>
+  [...organizations].sort((a, b) => Number(b.own) - Number(a.own));
+
+const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" : "members"}`;
 
 /** Only mounted inside an open popover or sheet. The header already has the count. */
 function ChannelRoster({
@@ -60,19 +67,8 @@ function ChannelRoster({
   return <ErrorState title="Couldn’t load members" onRetry={() => void query.refetch()} />;
 }
 
-type MemberListProps = {
-  channel?: Channel;
-  members: HeaderMember[];
-  organizations: Conversation["organizations"];
-  memberRemoval?: (member: HeaderMember) => { label: string; onRemove: () => void } | undefined;
-  onInvite?: (trigger?: HTMLElement | null) => void;
-};
-
-const memberCountLabel = (count: number) => `${count} ${count === 1 ? "member" : "members"}`;
-
 export function MembersButton(props: MemberListProps) {
-  const { members } = props;
-  const count = props.channel?.count ?? members.length;
+  const count = props.channel?.count ?? props.members.length;
   const list = useRef<HTMLUListElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const { later, onCloseAutoFocus } = useAfterClose();
@@ -105,7 +101,6 @@ export function MembersButton(props: MemberListProps) {
           list.current.focus();
         }}
       >
-        {/* A sheet body scrolls itself; the popover limits the list's height. */}
         <MemberList
           {...props}
           onInvite={
@@ -151,11 +146,12 @@ type ListProps = MemberListProps & {
 };
 
 function MemberList(props: ListProps) {
-  if (!props.channel) return <MemberRows {...props} />;
-  return (
+  return props.channel ? (
     <ChannelRoster channel={props.channel}>
       {(members) => <MemberRows {...props} members={members} />}
     </ChannelRoster>
+  ) : (
+    <MemberRows {...props} />
   );
 }
 
@@ -168,10 +164,7 @@ function MemberRows({
   listClassName,
 }: ListProps) {
   const [query, setQuery] = useState("");
-  // Mounted only while the list is open, so presence is watched only then.
-  const people = members
-    .filter((member) => member.type === "human")
-    .map((member) => member.actorId);
+  const people = members.filter((m) => m.type === "human").map((m) => m.actorId);
   const presence = useActorPresence(people, "foreground");
   const long = members.length > peopleFilterThreshold;
   const row = (member: HeaderMember) => (
@@ -184,8 +177,8 @@ function MemberRows({
   );
   const groups = ownOrganizationFirst(organizations).flatMap((org) => {
     const owners = membersByOwner(
-      members.filter((member) => member.organizationId === org.id),
-      (member) => !long || matchesPerson(member, query),
+      members.filter((m) => m.organizationId === org.id),
+      (m) => !long || matchesPerson(m, query),
     );
     return owners.length ? [{ org, owners }] : [];
   });
@@ -207,9 +200,7 @@ function MemberRows({
             ...(agents.length
               ? [
                   <li key={`${member.actorId}:agents`}>
-                    <OwnedAgentsList ownerName={member.name}>
-                      {agents.map((agent) => row(agent))}
-                    </OwnedAgentsList>
+                    <OwnedAgentsList ownerName={member.name}>{agents.map(row)}</OwnedAgentsList>
                   </li>,
                 ]
               : []),
@@ -226,8 +217,7 @@ function MemberRows({
           <Button variant="ghost" onClick={() => onInvite()}>
             {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
             <span className="flex w-full min-w-0 items-center gap-[inherit]">
-              <UserPlus aria-hidden="true" />
-              Invite people and agents
+              <UserPlus aria-hidden="true" /> Invite people and agents
             </span>
           </Button>
         </div>
@@ -237,30 +227,6 @@ function MemberRows({
 }
 
 type OrganizationListProps = Pick<MemberListProps, "organizations" | "members" | "channel">;
-
-function ConversationOrganizations(props: OrganizationListProps) {
-  return (
-    <Popover>
-      <ActionTooltip label="Organizations">
-        <PopoverTrigger asChild>
-          <Button variant="disclosure" size="sm" aria-label="Organizations">
-            <Globe aria-hidden="true" />
-            Organizations
-            <ChevronDown aria-hidden="true" data-icon="inline-end" />
-          </Button>
-        </PopoverTrigger>
-      </ActionTooltip>
-      <PopoverContent
-        variant="reference"
-        align="end"
-        width="wide"
-        aria-label="Organizations in this channel"
-      >
-        <OrganizationList {...props} />
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 function OrganizationList({ organizations, members, channel }: OrganizationListProps) {
   if (channel)
@@ -272,7 +238,7 @@ function OrganizationList({ organizations, members, channel }: OrganizationListP
   return (
     <ul className="max-h-80 space-y-1 overflow-y-auto p-2">
       {ownOrganizationFirst(organizations).map((org) => {
-        const count = members.filter((member) => member.organizationId === org.id).length;
+        const count = members.filter((m) => m.organizationId === org.id).length;
         return (
           <li key={org.id} className="px-2 py-2">
             <div className="flex items-center gap-2 text-sm">
@@ -308,7 +274,6 @@ export function ConversationHeader({
   addMembers?: ReactNode;
   actions?: ReactNode;
 }) {
-  // On mobile the pane moves these controls into its More menu, so the name keeps the room.
   const wide = useMinWidth("md");
   const dm = visibility?.kind === "dm" || visibility?.kind === "agent_dm";
   const actorId = conversationPresenceActor(visibility?.kind, members, viewerId);
@@ -342,11 +307,29 @@ export function ConversationHeader({
             <AgentWorkHeader threadId={null} />
             <MobileActivityTarget header="conversation" />
             {wide && organizations.length > 1 && (
-              <ConversationOrganizations
-                channel={channel}
-                organizations={organizations}
-                members={members}
-              />
+              <Popover>
+                <ActionTooltip label="Organizations">
+                  <PopoverTrigger asChild>
+                    <Button variant="disclosure" size="sm" aria-label="Organizations">
+                      <Globe aria-hidden="true" />
+                      Organizations
+                      <ChevronDown aria-hidden="true" data-icon="inline-end" />
+                    </Button>
+                  </PopoverTrigger>
+                </ActionTooltip>
+                <PopoverContent
+                  variant="reference"
+                  align="end"
+                  width="wide"
+                  aria-label="Organizations in this channel"
+                >
+                  <OrganizationList
+                    channel={channel}
+                    organizations={organizations}
+                    members={members}
+                  />
+                </PopoverContent>
+              </Popover>
             )}
             {wide && (channel?.count ?? members.length) > 0 && !dm && (
               <MembersButton

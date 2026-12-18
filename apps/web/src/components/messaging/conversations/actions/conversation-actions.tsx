@@ -6,16 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState, type ReactNode } from "react";
 
-import { focusConversationSidebar } from "../sidebar/conversation-sidebar-focus";
-import {
-  ConversationActionsMenu,
-  type ConversationActionItemsProps,
-} from "./conversation-actions-menu";
+import { focusConversationSidebar } from "../sidebar/sidebar-groups";
+import { ConversationActionsMenu } from "./conversation-actions-menu";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
-import { OwnerDialog, type OwnerCandidate } from "./owner-dialog";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
+import { ActorSelectField } from "@/components/people/actor-select-field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { muteState, muteUntil } from "@/lib/notifications/mute";
@@ -29,13 +26,48 @@ import {
 import { toast } from "sonner";
 
 type Dialog = "leave" | "transfer" | "delete" | "sharing" | "archive";
+type OwnerCandidate = { userId: string; name: string; image?: string | null };
 
 const settingError = () => toast.error("We couldn’t change this setting. Try again.");
 
-function leaveConsequence(publicChannel: boolean) {
-  return publicChannel
-    ? "It leaves your sidebar and you stop getting reply alerts. Mentions still reach you. You can still open it from links and search, and posting rejoins it."
-    : "You lose access to its messages. A member who can manage it must add you back.";
+function OwnerDialog({
+  candidates,
+  pending,
+  onConfirm,
+  ...dialog
+}: {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  destructive?: boolean;
+  candidates: OwnerCandidate[];
+  pending: boolean;
+  error: Error | null;
+  onConfirm: (userId: string) => void;
+  onClose: () => void;
+  onRestoreFocus: () => void;
+}) {
+  const [owner, setOwner] = useState<string>();
+  return (
+    <ConfirmDialog
+      {...dialog}
+      confirmDisabled={!owner}
+      status={owner ? "" : "Choose a new owner"}
+      pending={pending}
+      onConfirm={() => owner && onConfirm(owner)}
+    >
+      <ActorSelectField
+        label="New owner"
+        placeholder="Choose a member"
+        value={owner ?? null}
+        unassigned={false}
+        searchLabel="Search members"
+        actors={candidates.map((person) => ({ ...person, entityId: person.userId }))}
+        onChange={(next) => setOwner(next ?? undefined)}
+        disabled={pending}
+      />
+    </ConfirmDialog>
+  );
 }
 
 /** Notification settings load only once the header menu shows interest. */
@@ -61,7 +93,6 @@ export function ConversationActions({
     enabled: dialog === "delete",
   });
   const name = conversationTextLabel(conversation);
-  // The list carries no channel people: read them for a dialog only.
   const channel = conversation.kind === "channel";
   const people = useQuery({
     ...conversationMembersOptions(organizationId, conversation.id),
@@ -69,11 +100,8 @@ export function ConversationActions({
   });
   const membersPending = channel && people.isPending;
   const members = (channel && people.data) || conversation.members;
-  const candidates: OwnerCandidate[] = ownerCandidates({ ...conversation, members }).flatMap(
-    (member) =>
-      member.type === "human" && member.userId
-        ? [{ userId: member.userId, name: member.name, image: member.image }]
-        : [],
+  const candidates: OwnerCandidate[] = ownerCandidates({ ...conversation, members }).flatMap((m) =>
+    m.type === "human" && m.userId ? [{ userId: m.userId, name: m.name, image: m.image }] : [],
   );
   const leaveLabel = channel ? "Leave channel" : "Leave group";
   let deleteLabel = "Delete conversation";
@@ -81,15 +109,14 @@ export function ConversationActions({
   else if (conversation.kind === "group") deleteLabel = "Delete group";
 
   const [wantedFor, setWantedFor] = useState<string>();
-  const member = conversation.joined;
   const load = wantedFor === conversation.id;
   const own = useQuery({
     ...conversationNotificationPreferencesOptions(userId, organizationId, conversation.id),
-    enabled: member && load,
+    enabled: conversation.joined && load,
   });
   const workspace = useQuery({
     ...workspaceNotificationPreferencesOptions(userId, organizationId),
-    enabled: member && load && channel,
+    enabled: conversation.joined && load && channel,
   });
   const update = useUpdateConversationNotificationPreferences(
     userId,
@@ -100,10 +127,14 @@ export function ConversationActions({
 
   const owner = isOwner(conversation, userId);
   const dismissal = { onClose: close, onRestoreFocus: restoreFocus };
+  const leaveDescription =
+    channel && !conversation.private
+      ? "It leaves your sidebar and you stop getting reply alerts. Mentions still reach you. You can still open it from links and search, and posting rejoins it."
+      : "You lose access to its messages. A member who can manage it must add you back.";
   const leaveProps = {
     ...dismissal,
     title: `Leave ${name}?`,
-    description: leaveConsequence(channel && !conversation.private),
+    description: leaveDescription,
     confirmLabel: leaveLabel,
     destructive: true,
     pending: leave.isPending,
@@ -114,12 +145,13 @@ export function ConversationActions({
       { conversationId: conversation.id, newOwnerUserId },
       { onSuccess: () => toast.success(`You left ${name}`) },
     );
-  let leaveDialog: ReactNode;
+
+  let leaveDialog: ReactNode = <ConfirmDialog {...leaveProps} onConfirm={() => confirmLeave()} />;
   if (owner && candidates.length > 0)
     leaveDialog = (
       <OwnerDialog
         {...leaveProps}
-        description={`You own this conversation, so choose who owns it after you leave. ${leaveProps.description}`}
+        description={`You own this conversation, so choose who owns it after you leave. ${leaveDescription}`}
         candidates={candidates}
         onConfirm={confirmLeave}
       />
@@ -132,33 +164,34 @@ export function ConversationActions({
         {...dismissal}
       />
     );
-  else leaveDialog = <ConfirmDialog {...leaveProps} onConfirm={() => confirmLeave()} />;
 
-  const items: ConversationActionItemsProps = {
-    leaveLabel,
-    deleteLabel,
-    notifications: member
-      ? {
-          defaultLevel: conversationLevel(conversation.kind, null, channels),
-          level: own.data?.level,
-          mute: own.data ? muteState(own.data.mutedUntil) : undefined,
-          pending: update.isPending,
-          onLevel: (level) => update.mutate({ level }, { onError: settingError }),
-          onMute: (choice) =>
-            update.mutate({ mutedUntil: muteUntil(choice) }, { onError: settingError }),
-        }
-      : undefined,
-    onIntent: () => setWantedFor(conversation.id),
-    onSharing: conversation.canShare ? () => open("sharing") : undefined,
-    onLeave: canLeave(conversation) ? () => open("leave") : undefined,
-    onTransfer: conversation.canManage ? () => open("transfer") : undefined,
-    onDelete: conversation.canDelete ? () => open("delete") : undefined,
-    onArchive: conversation.canArchive ? () => open("archive") : undefined,
-    archived: conversation.archived,
-  };
   return (
     <>
-      <ConversationActionsMenu {...items} leading={leading} />
+      <ConversationActionsMenu
+        leading={leading}
+        leaveLabel={leaveLabel}
+        deleteLabel={deleteLabel}
+        notifications={
+          conversation.joined
+            ? {
+                defaultLevel: conversationLevel(conversation.kind, null, channels),
+                level: own.data?.level,
+                mute: own.data ? muteState(own.data.mutedUntil) : undefined,
+                pending: update.isPending,
+                onLevel: (level) => update.mutate({ level }, { onError: settingError }),
+                onMute: (choice) =>
+                  update.mutate({ mutedUntil: muteUntil(choice) }, { onError: settingError }),
+              }
+            : undefined
+        }
+        onIntent={() => setWantedFor(conversation.id)}
+        onSharing={conversation.canShare ? () => open("sharing") : undefined}
+        onLeave={canLeave(conversation) ? () => open("leave") : undefined}
+        onTransfer={conversation.canManage ? () => open("transfer") : undefined}
+        onDelete={conversation.canDelete ? () => open("delete") : undefined}
+        onArchive={conversation.canArchive ? () => open("archive") : undefined}
+        archived={conversation.archived}
+      />
       {dialog === "archive" && (
         <ConfirmDialog
           title={`${conversation.archived ? "Restore" : "Archive"} ${name}?`}

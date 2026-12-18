@@ -1,4 +1,4 @@
-import type { UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -6,9 +6,8 @@ import { Composer } from "../composer/composer";
 import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
 import { useMessageContexts } from "../messages/use-message-contexts";
-import { useMessageHistory } from "../messages/use-message-history";
+import { useMessageStream } from "../messages/use-message-history";
 import { ReplyTarget } from "./reply-target";
-import { ThreadFollowAction } from "./thread-follow-action";
 import type { MessageTarget } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import {
@@ -17,23 +16,49 @@ import {
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
+import { FollowAction } from "@/components/feedback/actions/follow-action";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageAside, PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
-import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
-import { JumpToLatest } from "@/components/messaging/messages/message-history";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/emoji-picker";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useFocusWhenCovered } from "@/hooks/interaction/use-focus-when-covered";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
-import { resourceState } from "@/lib/resource-state";
 import { messageContextIds } from "@/queries/context/links";
-import { useConversationRead } from "@/queries/messaging/unread/read-state";
+import {
+  followThreadOptions,
+  threadFollowingOptions,
+} from "@/queries/messaging/unread/thread-following";
 import { MessagesSquare, X } from "lucide-react";
+
+function ThreadFollowAction({
+  organizationId,
+  conversationId,
+  threadId,
+}: {
+  organizationId: string;
+  conversationId: string;
+  threadId: string;
+}) {
+  const client = useQueryClient();
+  const state = useQuery(threadFollowingOptions(organizationId, conversationId, threadId));
+  const follow = useMutation(followThreadOptions(client, organizationId, conversationId, threadId));
+  if (!state.data) return null;
+  return (
+    <FollowAction
+      following={state.data.following}
+      pending={follow.isPending}
+      followLabel="Follow thread"
+      unfollowLabel="Unfollow thread"
+      onToggle={follow.mutate}
+    />
+  );
+}
 
 export function ThreadPane({
   conversationId,
@@ -54,28 +79,25 @@ export function ThreadPane({
 }) {
   const { organizationId } = useWorkspaceScope();
   const readOnly = !root || !!root.deletedAt || !!root.settledAt;
-  const { messages: replies, history } = useMessageHistory({
+  const {
+    messages: replies,
+    rows,
+    resource,
+    history,
+    empty,
+    onLatestVisibleChange,
+  } = useMessageStream({
     organizationId,
     conversationId,
     threadId,
     aroundMessageId: targetMessage?.threadId ? targetMessage.id : undefined,
+    markEmptyAsRead: true,
   });
-  const rows = replies.data ?? [];
-  const resource = resourceState(replies);
   const replyRows = rows.filter((message) => message.id !== threadId);
-  const empty = !!resource.data && !replyRows.length && !history.hasPrevious;
-  const [latestVisible, setLatestVisible] = useState(false);
   const [replyId, setReplyId] = useState<string>();
   const target =
     replyId && [root, ...replyRows].find((row) => row?.id === replyId && !row.deletedAt);
-  useConversationRead(
-    organizationId,
-    conversationId,
-    !replies.error && !replies.isPlaceholderData && !history.hasPrevious && (empty || latestVisible)
-      ? rows.at(-1)?.id
-      : undefined,
-    threadId,
-  );
+
   const rootIds = root && !root.deletedAt ? [root.id] : [];
   const reuseContext = rootIds.length > 0 && contextMessageIds.includes(rootIds[0]!);
   const rootContext = useMessageContexts({
@@ -83,6 +105,7 @@ export function ThreadPane({
     messageIds: reuseContext ? contextMessageIds : rootIds,
     refetchOnMount: !reuseContext,
   }).forMessage(root?.id);
+
   const rootMessage = root && (
     <>
       <div className="border-b pb-2">
@@ -98,6 +121,7 @@ export function ThreadPane({
       <AgentWorkSlot messageId={root.id} fromAgent={root.authorType === "agent"} />
     </>
   );
+
   return (
     <ReplyTarget value={canPost && !readOnly ? setReplyId : null}>
       <AgentWorkMessages
@@ -153,23 +177,20 @@ export function ThreadPane({
                 linkedMessageId={targetMessage?.id}
                 highlightedMessageId={targetMessage?.threadId ? targetMessage.id : undefined}
                 conversationId={conversationId}
-                olderPage={history.hasPrevious}
-                sending={history.sending}
+                history={history}
+                jumpLabel="Latest replies"
                 canPost={canPost}
                 canMoveThreads={canMoveThreads}
                 readOnly={readOnly}
                 previousDate={root?.createdAt}
-                onLatestVisibleChange={setLatestVisible}
+                onLatestVisibleChange={onLatestVisibleChange}
                 header={
                   <>
                     {rootMessage}
                     {empty && <ContentNotice icon={MessagesSquare} title="No replies yet" />}
                   </>
                 }
-                older={history.older}
-                newer={history.newer}
                 itemsLabel="replies"
-                footer={<JumpToLatest label="Latest replies" {...history} />}
               />
             )}
           </PageBody>
@@ -247,6 +268,13 @@ function ThreadAside({
   const thread: Pick<MessageTarget, "root" | "message"> | undefined =
     target ?? (root && { root, message: root });
   const activeThreadId = thread?.root.id;
+  const canFollow =
+    activeThreadId &&
+    !thread.root.deletedAt &&
+    !thread.root.settledAt &&
+    conversation.joined &&
+    conversation.kind !== "discussion";
+
   return (
     <PageAside aria-label="Thread" animate={false}>
       <PageHeader
@@ -266,17 +294,13 @@ function ThreadAside({
         actions={
           <>
             <MobileActivityTarget header="thread" />
-            {activeThreadId &&
-              !thread.root.deletedAt &&
-              !thread.root.settledAt &&
-              conversation.joined &&
-              conversation.kind !== "discussion" && (
-                <ThreadFollowAction
-                  organizationId={organizationId}
-                  conversationId={conversation.id}
-                  threadId={activeThreadId}
-                />
-              )}
+            {canFollow && (
+              <ThreadFollowAction
+                organizationId={organizationId}
+                conversationId={conversation.id}
+                threadId={activeThreadId}
+              />
+            )}
             <IconAction label="Close thread" ref={close} onClick={onClose}>
               <X />
             </IconAction>

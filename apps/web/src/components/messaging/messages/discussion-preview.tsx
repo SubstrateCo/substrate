@@ -6,7 +6,7 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { messageAuthor, messageAuthorName } from "@/components/messaging/messages/message-author";
-import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
+import { DeletedMessageBody } from "@/components/messaging/messages/message-loading";
 import { useMessageContexts } from "@/components/messaging/messages/use-message-contexts";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PanelSection } from "@/components/records/panel/panel-section";

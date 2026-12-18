@@ -4,12 +4,12 @@ import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
-  ComposerDraftReferences,
   ComposerDraftFocus,
+  ComposerDraftReferences,
   ComposerDraftRestoration,
   ComposerDrafts,
+  ComposerDraftSession,
   ComposerSendRequests,
-  ComposerDraftPersistence,
 } from "./composer-draft-context";
 import { createSavedDraftSession } from "./saved-draft-session";
 import { isAccessFailure } from "@/api/access-failure";
@@ -29,19 +29,29 @@ export function ComposerDraftProvider({
 }) {
   const client = useQueryClient();
   const { session } = frameRoute.useRouteContext();
-  const [saved] = useState(() =>
-    createSavedDraftSession(
-      organizationId &&
-        session.user.emailVerified &&
-        session.session.activeOrganizationId === organizationId
-        ? { userId: session.user.id, organizationId }
-        : null,
-    ),
-  );
-  const { drafts, references, requests } = saved;
-  const [focus] = useState(() => new Map<string, number>());
   const restoration = useRef(Promise.resolve());
   const mounted = useRef(true);
+  const [{ saved, value }] = useState(() => {
+    const scope =
+      organizationId &&
+      session.user.emailVerified &&
+      session.session.activeOrganizationId === organizationId
+        ? { userId: session.user.id, organizationId }
+        : null;
+    const saved = createSavedDraftSession(scope);
+    return {
+      saved,
+      value: {
+        drafts: saved.drafts,
+        references: saved.references,
+        focus: new Map<string, number>(),
+        requests: saved.requests,
+        restore: () => restoration.current,
+        persist: (key: string) => saved.prepareSend(key, () => mounted.current),
+      },
+    };
+  });
+
   useEffect(() => registerDraftSource(saved), [saved]);
   useEffect(() => {
     mounted.current = true;
@@ -51,6 +61,7 @@ export function ComposerDraftProvider({
       stop();
     };
   }, [saved]);
+
   useEffect(() => {
     if (!organizationId) return;
     const controller = new AbortController();
@@ -88,25 +99,23 @@ export function ComposerDraftProvider({
     recover(organizationId);
     return () => controller.abort();
   }, [organizationId, saved]);
+
   useEffect(() => {
     if (!organizationId) return;
     return subscribeDraftAccess(client, organizationId, saved.keep);
   }, [client, organizationId, saved]);
+
   return (
-    <ComposerDrafts value={drafts}>
-      <ComposerDraftReferences value={references}>
-        <ComposerDraftFocus value={focus}>
-          <ComposerDraftRestoration value={() => restoration.current}>
-            <ComposerSendRequests value={requests}>
-              <ComposerDraftPersistence
-                value={(key) => saved.prepareSend(key, () => mounted.current)}
-              >
-                {children}
-              </ComposerDraftPersistence>
-            </ComposerSendRequests>
-          </ComposerDraftRestoration>
-        </ComposerDraftFocus>
-      </ComposerDraftReferences>
-    </ComposerDrafts>
+    <ComposerDraftSession value={value}>
+      <ComposerDrafts value={value.drafts}>
+        <ComposerDraftReferences value={value.references}>
+          <ComposerDraftFocus value={value.focus}>
+            <ComposerDraftRestoration value={value.restore}>
+              <ComposerSendRequests value={value.requests}>{children}</ComposerSendRequests>
+            </ComposerDraftRestoration>
+          </ComposerDraftFocus>
+        </ComposerDraftReferences>
+      </ComposerDrafts>
+    </ComposerDraftSession>
   );
 }

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { AttachmentPreviewLink } from "./attachment-preview-link";
+import { AttachmentPreviewLink } from "./attachment-viewer";
 import { MediaPlayer } from "./media-player";
 
 export function MediaPreviewLink({

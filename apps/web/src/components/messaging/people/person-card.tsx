@@ -58,24 +58,18 @@ export function PersonHoverCard({
   const [mode, setMode] = useState<"closed" | "preview" | "activated">("closed");
   const activated = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const content = useRef<HTMLDivElement>(null);
   const clearTimer = () => clearTimeout(timer.current);
   const schedule = (fn: () => void, delay: number) => {
     clearTimer();
     timer.current = setTimeout(fn, delay);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
+
   const onOpenChange = (open: boolean) => {
     clearTimer();
     if (open) activated.current = true;
     setMode(open ? "activated" : "closed");
-  };
-  const enter = () => {
-    clearTimer();
-    if (mode === "closed")
-      schedule(() => {
-        activated.current = false;
-        setMode("preview");
-      }, 400);
   };
   const leave = () => {
     clearTimer();
@@ -84,14 +78,20 @@ export function PersonHoverCard({
   const preserveFocusOnPreview = (event: Event) => {
     if (!activated.current) event.preventDefault();
   };
-  const content = useRef<HTMLDivElement>(null);
+
   return (
     <Popover open={mode !== "closed"} onOpenChange={onOpenChange}>
       <span className="inline-grid max-w-full min-w-0 grid-cols-1 align-baseline">
         <PopoverTrigger asChild>
           <Pressable
             onPointerEnter={(event) => {
-              if (event.pointerType === "mouse") enter();
+              if (event.pointerType !== "mouse") return;
+              clearTimer();
+              if (mode === "closed")
+                schedule(() => {
+                  activated.current = false;
+                  setMode("preview");
+                }, 400);
             }}
             onPointerLeave={leave}
             onClick={(event) => {
@@ -144,27 +144,10 @@ function PersonHoverCardBody({
   const profile = useQuery(messagingProfileOptions(organizationId, conversationId, actorId));
   const directMessage = useDirectMessage(organizationId);
   const data = profile.data;
-  const openDirectMessage = () => {
-    if (!data?.email) return;
-    directMessage.mutate(
-      { id: data.directConversationId, emails: [data.email] },
-      {
-        onSuccess: ({ id }) => {
-          onClose();
-          void navigate({
-            to: "/messages",
-            search: { workspaceId: organizationId, conversationId: id },
-          });
-        },
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
-      },
-    );
-  };
-  let body: ReactNode;
-  if (profile.isPending) {
-    body = (
-      <div role="status" aria-label={`Loading details for ${name}`} className="space-y-3">
+
+  if (profile.isPending)
+    return (
+      <div role="status" aria-label={`Loading details for ${name}`} className="p-0.5">
         <Header
           actor={actorIdentity({ name })}
           secondary={
@@ -175,71 +158,92 @@ function PersonHoverCardBody({
         />
       </div>
     );
-  } else if (profile.isError || !data) {
-    body = (
-      <Header
-        actor={actorIdentity({ name })}
-        secondary={
-          <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <LockKeyhole aria-hidden="true" className="size-3" />
-            Details unavailable
-          </p>
-        }
-      />
-    );
-  } else {
-    const canMessage = data.type === "human" && !data.self && !data.external && !!data.email;
-    let secondary: string | null = data.email;
-    if (data.agent) {
-      secondary = data.agent.harness
-        ? [harnessLabel(data.agent.harness), data.agent.model].filter(Boolean).join(" · ")
-        : null;
-    }
-    const tags = [
-      data.role && (
-        <Tag key="role" size="sm">
-          {roleLabel(data.role)}
-        </Tag>
-      ),
-      data.external && (
-        <Tag key="external" size="sm">
-          External
-        </Tag>
-      ),
-    ].filter(Boolean);
-    body = (
-      <div className="space-y-3">
+  if (profile.isError || !data)
+    return (
+      <div className="p-0.5">
         <Header
-          actor={actorIdentity(data)}
-          action={
-            canMessage && (
-              <ActionTooltip label="Message">
-                <PendingButton
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Message"
-                  pending={directMessage.isPending}
-                  onClick={openDirectMessage}
-                >
-                  <MessageCircle aria-hidden="true" />
-                </PendingButton>
-              </ActionTooltip>
-            )
-          }
-          tags={tags.length ? tags : undefined}
+          actor={actorIdentity({ name })}
           secondary={
-            secondary && <p className="text-xs wrap-anywhere text-muted-foreground">{secondary}</p>
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">
+              <LockKeyhole aria-hidden="true" className="size-3" />
+              Details unavailable
+            </p>
           }
         />
-        {data.agent?.ownerName && (
-          <p className="text-xs wrap-anywhere text-muted-foreground">
-            Owned by <span className="font-medium text-foreground">{data.agent.ownerName}</span>
-          </p>
-        )}
       </div>
     );
-  }
-  return <div className="p-0.5">{body}</div>;
+
+  const canMessage = data.type === "human" && !data.self && !data.external && !!data.email;
+  let secondary: string | null = data.email;
+  if (data.agent)
+    secondary = data.agent.harness
+      ? [harnessLabel(data.agent.harness), data.agent.model].filter(Boolean).join(" · ")
+      : null;
+  const tags = [
+    data.role && (
+      <Tag key="role" size="sm">
+        {roleLabel(data.role)}
+      </Tag>
+    ),
+    data.external && (
+      <Tag key="external" size="sm">
+        External
+      </Tag>
+    ),
+  ].filter(Boolean);
+
+  return (
+    <div className="space-y-3 p-0.5">
+      <Header
+        actor={actorIdentity(data)}
+        action={
+          canMessage && (
+            <ActionTooltip label="Message">
+              <PendingButton
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Message"
+                pending={directMessage.isPending}
+                onClick={() => {
+                  if (!data.email) return;
+                  directMessage.mutate(
+                    { id: data.directConversationId, emails: [data.email] },
+                    {
+                      onSuccess: ({ id }) => {
+                        onClose();
+                        void navigate({
+                          to: "/messages",
+                          search: { workspaceId: organizationId, conversationId: id },
+                        });
+                      },
+                      onError: (error) =>
+                        toast.error(
+                          actionErrorMessage(
+                            error,
+                            "We couldn’t open this conversation. Try again.",
+                          ),
+                        ),
+                    },
+                  );
+                }}
+              >
+                <MessageCircle aria-hidden="true" />
+              </PendingButton>
+            </ActionTooltip>
+          )
+        }
+        tags={tags.length ? tags : undefined}
+        secondary={
+          secondary && <p className="text-xs wrap-anywhere text-muted-foreground">{secondary}</p>
+        }
+      />
+      {data.agent?.ownerName && (
+        <p className="text-xs wrap-anywhere text-muted-foreground">
+          Owned by <span className="font-medium text-foreground">{data.agent.ownerName}</span>
+        </p>
+      )}
+    </div>
+  );
 }
 
 function Header({

@@ -4,6 +4,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { cn } from "cn";
 
+export function DeletedMessageBody() {
+  return <p className="text-sm text-muted-foreground italic">Message deleted</p>;
+}
+
 export function MessageLoading({ label }: { label: string }) {
   const showLoading = useDelayedLoading(true);
   return (

@@ -5,9 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
+import { SidebarSectionNameDialog } from "../conversations/create/create-conversation-dialog";
 import type { SidebarOrganizer } from "../conversations/sidebar/conversation-sidebar";
-import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import { SidebarSectionNameDialog } from "../conversations/sidebar/sidebar-section-dialogs";
+import { focusConversationSidebar } from "../conversations/sidebar/sidebar-groups";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";

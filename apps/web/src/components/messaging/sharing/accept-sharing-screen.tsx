@@ -31,9 +31,29 @@ import { sharingInvitationOptions } from "@/queries/messaging/sharing/options";
 import { organizationsQueryOptions } from "@/queries/organizations/options";
 import { Globe, RefreshCw } from "lucide-react";
 
-function useSharingActivation() {
+const invitationCopy = {
+  title: "Connection invitation",
+  description:
+    "Connect from your own workspace. You won’t become a member of the inviting workspace.",
+};
+
+const unavailableCopy = {
+  title: "This invitation isn’t available",
+  description:
+    "It may have expired or been sent to another email. Sign in with the invited email, or ask the sender for a new invitation.",
+};
+
+export function AcceptSharingScreen({ invitationId }: { invitationId: string }) {
+  const invite = useQuery(sharingInvitationOptions(invitationId));
+  const organizations = useQuery(organizationsQueryOptions());
+  const [selected, setSelected] = useState("");
+  const now = useExpiryTime(invite.data ? [invite.data.expiresAt] : undefined);
+  const organizationId = invite.data?.targetOrganizationId ?? selected;
   const activate = useActivateSharingOrganization();
   const router = useRouter();
+  const accept = useAcceptSharingInvitation(invitationId, organizationId);
+  const decline = useDeclineSharingInvitation(invitationId);
+
   const activateShared = (result: AcceptedWorkspace) => {
     const conversationId = result.conversationId ?? undefined;
     const destination = isDesktop()
@@ -47,19 +67,7 @@ function useSharingActivation() {
       destination: router.buildLocation(destination).href,
     });
   };
-  return { activate, activateShared };
-}
 
-export function AcceptSharingScreen({ invitationId }: { invitationId: string }) {
-  const invite = useQuery(sharingInvitationOptions(invitationId));
-  const organizations = useQuery(organizationsQueryOptions());
-  const [selected, setSelected] = useState("");
-  const now = useExpiryTime(invite.data ? [invite.data.expiresAt] : undefined);
-  const organizationId = invite.data?.targetOrganizationId ?? selected;
-  const { activate, activateShared } = useSharingActivation();
-  const accept = useAcceptSharingInvitation(invitationId, organizationId);
-  const decline = useDeclineSharingInvitation(invitationId);
-  const path = `/accept-sharing/${invitationId}`;
   const outcome = invitationOutcome({
     invitation: invite.data,
     result: accept.data,
@@ -73,6 +81,7 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
   const retry = () => void invite.refetch();
   const copy =
     outcome.kind === "missing" || outcome.kind === "closed" ? unavailableCopy : invitationCopy;
+
   return (
     <AuthFrame
       title={copy.title}
@@ -80,11 +89,22 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
       actions={
         <>
           <AuthNavLink to="/organizations">Workspaces</AuthNavLink>
-          <SignOutButton destination={path} />
+          <SignOutButton destination={`/accept-sharing/${invitationId}`} />
         </>
       }
     >
-      <InvitationLoadNotice loading={invite.isPending} error={invite.error} onRetry={retry} />
+      {invite.isPending && <LoadingState label="Loading invitation" rows={2} />}
+      {invite.error &&
+        (isPermanentFailure(invite.error) ? (
+          <WorkspacesLink />
+        ) : (
+          <ErrorState
+            variant="compact"
+            title="Couldn’t load invitation"
+            description="We couldn’t check this invitation. Please try again."
+            onRetry={retry}
+          />
+        ))}
       {organizations.error && (
         <ErrorState
           variant="compact"
@@ -171,18 +191,6 @@ export function AcceptSharingScreen({ invitationId }: { invitationId: string }) 
   );
 }
 
-const invitationCopy = {
-  title: "Connection invitation",
-  description:
-    "Connect from your own workspace. You won’t become a member of the inviting workspace.",
-};
-
-const unavailableCopy = {
-  title: "This invitation isn’t available",
-  description:
-    "It may have expired or been sent to another email. Sign in with the invited email, or ask the sender for a new invitation.",
-};
-
 function InvitationOutcomeView({
   outcome,
   opening,
@@ -216,41 +224,12 @@ function InvitationOutcomeView({
         </p>
         <div className="grid min-w-0 grid-cols-1">
           <Button variant="outline" size="lg" onClick={onCheckApproval}>
-            <RefreshCw aria-hidden="true" />
-            Check approval
+            <RefreshCw aria-hidden="true" /> Check approval
           </Button>
         </div>
       </>
     );
-  if (outcome.kind === "closed") return <WorkspacesLink />;
-  return null;
-}
-
-function InvitationLoadNotice({
-  loading,
-  error,
-  onRetry,
-}: {
-  loading: boolean;
-  error: Error | null;
-  onRetry: () => void;
-}) {
-  return (
-    <>
-      {loading && <LoadingState label="Loading invitation" rows={2} />}
-      {error &&
-        (isPermanentFailure(error) ? (
-          <WorkspacesLink />
-        ) : (
-          <ErrorState
-            variant="compact"
-            title="Couldn’t load invitation"
-            description="We couldn’t check this invitation. Please try again."
-            onRetry={onRetry}
-          />
-        ))}
-    </>
-  );
+  return outcome.kind === "closed" ? <WorkspacesLink /> : null;
 }
 
 function WorkspacesLink() {

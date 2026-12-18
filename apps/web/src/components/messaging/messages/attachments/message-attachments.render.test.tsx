@@ -1,8 +1,8 @@
 import "@/components/test-support";
 import type { Attachment } from "@substrate/contracts/files/attachments";
 
-import { clearRememberedImageSizes } from "./image-size-cache";
 import { MessageAttachments } from "./message-attachments";
+import { clearRememberedImageSizes } from "@/components/attachments/image-viewer-helpers";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";

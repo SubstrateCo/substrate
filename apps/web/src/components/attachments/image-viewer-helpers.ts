@@ -2,12 +2,59 @@ import type { ContextAction } from "@/components/layout/actions/action-context-m
 import { Copy, Download, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 
+export type ImageSize = { width: number; height: number };
+
+export function fitViewerImage(
+  image: ImageSize,
+  viewport: ImageSize,
+  rotation: number,
+  zoom: number,
+) {
+  const sideways = Math.abs(rotation % 180) === 90;
+  const rotatedWidth = sideways ? image.height : image.width;
+  const rotatedHeight = sideways ? image.width : image.height;
+  const scale =
+    rotatedWidth && rotatedHeight
+      ? Math.min(viewport.width / rotatedWidth, viewport.height / rotatedHeight, 1) * zoom
+      : 0;
+  return {
+    imageWidth: image.width * scale,
+    imageHeight: image.height * scale,
+    width: Math.max(viewport.width, rotatedWidth * scale),
+    height: Math.max(viewport.height, rotatedHeight * scale),
+  };
+}
+
+const maxRememberedImageSizes = 500;
+const rememberedImageSizes = new Map<string, ImageSize>();
+
+export function getRememberedImageSize(src: string): ImageSize | undefined {
+  return rememberedImageSizes.get(src);
+}
+
+export function rememberImageSize(src: string, size: ImageSize) {
+  if (!size.width || !size.height) return;
+  if (rememberedImageSizes.has(src)) rememberedImageSizes.delete(src);
+  rememberedImageSizes.set(src, size);
+  if (rememberedImageSizes.size > maxRememberedImageSizes) {
+    const oldest = rememberedImageSizes.keys().next().value;
+    if (oldest !== undefined) rememberedImageSizes.delete(oldest);
+  }
+}
+
+export function forgetImageSize(src: string) {
+  rememberedImageSizes.delete(src);
+}
+
+export function clearRememberedImageSizes() {
+  rememberedImageSizes.clear();
+}
+
 /**
  * Copies an image file to the clipboard. Chromium's clipboard takes only PNG, so other formats
  * are redrawn as PNG; an animated GIF copies its first frame.
  */
 async function copyImage(url: string, contentType: string) {
-  // A promised item keeps the click's user activation while the file downloads.
   const png = (async () => {
     const response = await fetch(url, { credentials: "same-origin" });
     if (!response.ok) throw new Error("Couldn't load the image");

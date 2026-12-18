@@ -8,6 +8,7 @@ import {
 } from "@substrate/contracts/messaging/input";
 import {
   createSidebarSectionInput,
+  sidebarSectionLimits,
   type SidebarSection,
 } from "@substrate/contracts/messaging/sidebar";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
@@ -20,6 +21,7 @@ import { useRef, useState } from "react";
 import { RecipientField } from "../members/recipient-field";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { NativeField } from "@/components/forms/native-form";
 import { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -38,10 +40,7 @@ import { useSidebarSectionActions } from "@/queries/messaging/sidebar";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 const copy = {
-  channel: {
-    title: "New channel",
-    description: undefined,
-  },
+  channel: { title: "New channel", description: undefined },
   dm: {
     title: "New direct message",
     description: "Message one person. Only the two of you can read it.",
@@ -50,10 +49,7 @@ const copy = {
     title: "New agent DM",
     description: "A private conversation between you and one of your agents.",
   },
-  group: {
-    title: "New group message",
-    description: "A private conversation with several people.",
-  },
+  group: { title: "New group message", description: "A private conversation with several people." },
 };
 const sectionFormSchema = createConversationFormSchema("channel").extend({
   name: createSidebarSectionInput.shape.name,
@@ -114,8 +110,10 @@ export function CreateConversationDialog({
   });
   const pending = submit.isPending || sectionCreate.isPending;
   const direct = isDirectConversation(kind);
-  const limit = direct ? "Choose one person or agent for a direct message." : undefined;
-  const unfinishedRecipient = useUnfinishedRecipient("conversation-recipients", limit);
+  const unfinishedRecipient = useUnfinishedRecipient(
+    "conversation-recipients",
+    direct ? "Choose one person or agent for a direct message." : undefined,
+  );
   const recipients: PickedRecipient[] = [];
   const form = useForm({
     defaultValues: { name: "", recipients, isPrivate: false },
@@ -128,7 +126,6 @@ export function CreateConversationDialog({
     },
   });
   const text = copy[kind];
-  const submitLabel = kind === "channel" ? "Create channel" : "Start conversation";
   let description = text.description;
   if (targetSection) description = `Add a channel to ${targetSection.name}.`;
   if (section) description = "Only you see your sections.";
@@ -159,6 +156,7 @@ export function CreateConversationDialog({
       )}
     </form.Field>
   );
+  const submitLabel = kind === "channel" ? "Create channel" : "Start conversation";
   return (
     <FormDialog
       title={section ? "New section" : text.title}
@@ -238,6 +236,53 @@ export function CreateConversationDialog({
           )}
         </form.Field>
       )}
+    </FormDialog>
+  );
+}
+
+export function SidebarSectionNameDialog({
+  name,
+  conversationName,
+  onSave,
+  ...state
+}: {
+  pending: boolean;
+  error: Error | null;
+  onClose: () => void;
+  onRestoreFocus: () => void;
+  name?: string;
+  conversationName?: string;
+  onSave: (name: string) => void;
+}) {
+  const renaming = name !== undefined;
+  return (
+    <FormDialog
+      title={renaming ? "Rename section" : "Create a section"}
+      description={
+        !renaming && conversationName
+          ? `${conversationName} moves into the new section. Only you see your sections.`
+          : "Only you see your sections."
+      }
+      saveLabel={renaming ? "Save" : "Create"}
+      nativeValidation
+      {...state}
+      onSubmit={(form) => {
+        const parsed = createSidebarSectionInput.shape.name.safeParse(form.get("name"));
+        onSave(parsed.success ? parsed.data : "");
+      }}
+    >
+      <NativeField
+        id="sidebar-section-name"
+        name="name"
+        label="Name"
+        placeholder="e.g. Clients, Launch, Leadership"
+        defaultValue={name}
+        maxLength={sidebarSectionLimits.name}
+        required
+        missingMessage="Enter a name for the section."
+        autoComplete="off"
+        autoFocus
+      />
     </FormDialog>
   );
 }

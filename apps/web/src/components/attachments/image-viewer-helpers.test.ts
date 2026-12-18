@@ -1,4 +1,4 @@
-import { fitViewerImage } from "./image-viewer-layout";
+import { fitViewerImage } from "./image-viewer-helpers";
 import { describe, expect, test } from "bun:test";
 
 describe("image viewer bounds", () => {

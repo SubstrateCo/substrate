@@ -9,8 +9,10 @@ import {
 } from "./reference-editor-document";
 import { pastedFiles } from "@/components/attachments/pasted-files";
 import type { WorkspaceReference } from "@/components/messaging/references/entity-reference";
-import { ReferencesContext } from "@/components/messaging/references/references-context";
-import { WorkspaceReferenceNode } from "@/components/messaging/references/workspace-reference-node";
+import {
+  ReferencesContext,
+  WorkspaceReferenceNode,
+} from "@/components/messaging/references/workspace-reference-node";
 import { referenceKey } from "@/lib/messaging/reference-token";
 import { closeHistory } from "@tiptap/pm/history";
 import { Selection, TextSelection } from "@tiptap/pm/state";
@@ -54,6 +56,24 @@ export type ReferenceEditorHandle = {
     text: string,
   ) => boolean;
 };
+
+function pasteFilesFrom(
+  data: DataTransfer | null | undefined,
+  onPasteFiles: ((files: File[]) => void) | undefined,
+  event: Event,
+  text?: string,
+) {
+  if (!onPasteFiles || !data) return false;
+  const files = pastedFiles({
+    files: data.files,
+    items: data.items,
+    text: text ?? data.getData("text/plain"),
+  });
+  if (!files.length) return false;
+  event.preventDefault();
+  onPasteFiles(files);
+  return true;
+}
 
 export function ReferenceEditor({
   ref,
@@ -109,21 +129,12 @@ export function ReferenceEditor({
           // Skip ProseMirror's blur-and-retry fallback for ordinary Android text edits.
           if (event.inputType === "deleteContentBackward" && /Android/i.test(navigator.userAgent)) {
             const { empty, $from } = view.state.selection;
-            const before = $from.nodeBefore;
-            return !empty || !before || before.isText;
+            return !empty || !$from.nodeBefore || $from.nodeBefore.isText;
           }
           // Mobile keyboards can deliver images through beforeinput without a paste event.
-          if (!view.editable || !onPasteFiles || !event.cancelable) return false;
-          if (event.inputType !== "insertFromPaste" || !event.dataTransfer) return false;
-          const files = pastedFiles({
-            files: event.dataTransfer.files,
-            items: event.dataTransfer.items,
-            text: event.dataTransfer.getData("text/plain"),
-          });
-          if (!files.length) return false;
-          event.preventDefault();
-          onPasteFiles(files);
-          return true;
+          if (!view.editable || !event.cancelable || event.inputType !== "insertFromPaste")
+            return false;
+          return pasteFilesFrom(event.dataTransfer, onPasteFiles, event);
         },
       },
       handleTextInput: (view, from, to, text) => {
@@ -143,8 +154,7 @@ export function ReferenceEditor({
         }
         onKeyDown(event);
         const ctrlOnly = event.ctrlKey && !event.altKey && !event.isComposing;
-        const boundaryKey = event.key === "Home" || event.key === "End";
-        if (!event.defaultPrevented && ctrlOnly && boundaryKey) {
+        if (!event.defaultPrevented && ctrlOnly && (event.key === "Home" || event.key === "End")) {
           // Native Home selection can be mistaken for a browser reset just after focus.
           const { doc, selection, tr } = view.state;
           const target = event.key === "Home" ? Selection.atStart(doc) : Selection.atEnd(doc);
@@ -161,19 +171,7 @@ export function ReferenceEditor({
       },
       handlePaste: (view, event) => {
         const text = event.clipboardData?.getData("text/plain") ?? "";
-        const files =
-          onPasteFiles && event.clipboardData
-            ? pastedFiles({
-                files: event.clipboardData.files,
-                items: event.clipboardData.items,
-                text,
-              })
-            : [];
-        if (files.length) {
-          event.preventDefault();
-          onPasteFiles?.(files);
-          return true;
-        }
+        if (pasteFilesFrom(event.clipboardData, onPasteFiles, event, text)) return true;
         if (!text) return false;
         event.preventDefault();
         const { schema, selection, tr } = view.state;

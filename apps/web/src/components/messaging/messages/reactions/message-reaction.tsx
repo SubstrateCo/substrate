@@ -2,7 +2,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import type { Message, Reactor } from "@/api/messaging/requests";
+import type { Message } from "@/api/messaging/requests";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
@@ -155,13 +155,9 @@ export function ReactionPeopleDialog({
             <Tabs value={emoji} onValueChange={setEmoji} listLayout="scroll">
               <TabsList aria-label="Filter reactions">
                 <TabsTrigger value="">All</TabsTrigger>
-                {message.reactions.map((reaction) => (
-                  <TabsTrigger
-                    key={reaction.emoji}
-                    value={reaction.emoji}
-                    aria-label={`${reaction.emoji}, ${reaction.count}`}
-                  >
-                    {reaction.emoji} <span className="text-muted-foreground">{reaction.count}</span>
+                {message.reactions.map((r) => (
+                  <TabsTrigger key={r.emoji} value={r.emoji} aria-label={`${r.emoji}, ${r.count}`}>
+                    {r.emoji} <span className="text-muted-foreground">{r.count}</span>
                   </TabsTrigger>
                 ))}
               </TabsList>
@@ -190,7 +186,29 @@ function ReactionList({ message, emoji }: { message: Message; emoji?: string }) 
       {items.length ? (
         <ul aria-label="People who reacted">
           {items.map((person) => (
-            <ReactionPerson key={person.actorId} person={person} showEmojis={!emoji} />
+            <Item key={person.actorId} asChild size="xs">
+              <li>
+                <ItemMedia>
+                  <ActorAvatar actor={actorIdentity(person)} />
+                </ItemMedia>
+                <ItemContent>
+                  <PersonCardTarget actorId={person.actorId} name={person.name}>
+                    <span className="block truncate rounded-sm text-sm underline-offset-2 hover:underline">
+                      {person.self ? "You" : person.name}
+                    </span>
+                  </PersonCardTarget>
+                </ItemContent>
+                {!emoji && (
+                  <div className="max-w-1/2">
+                    <ItemActions>
+                      <span className="text-right wrap-anywhere" aria-label="Reactions">
+                        {person.emojis.join(" ")}
+                      </span>
+                    </ItemActions>
+                  </div>
+                )}
+              </li>
+            </Item>
           ))}
         </ul>
       ) : (
@@ -214,35 +232,6 @@ function ReactionList({ message, emoji }: { message: Message; emoji?: string }) 
         </div>
       )}
     </div>
-  );
-}
-
-function ReactionPerson({ person, showEmojis = false }: { person: Reactor; showEmojis?: boolean }) {
-  const actor = actorIdentity(person);
-  return (
-    <Item asChild size="xs">
-      <li>
-        <ItemMedia>
-          <ActorAvatar actor={actor} />
-        </ItemMedia>
-        <ItemContent>
-          <PersonCardTarget actorId={person.actorId} name={person.name}>
-            <span className="block truncate rounded-sm text-sm underline-offset-2 hover:underline">
-              {person.self ? "You" : person.name}
-            </span>
-          </PersonCardTarget>
-        </ItemContent>
-        {showEmojis && (
-          <div className="max-w-1/2">
-            <ItemActions>
-              <span className="text-right wrap-anywhere" aria-label="Reactions">
-                {person.emojis.join(" ")}
-              </span>
-            </ItemActions>
-          </div>
-        )}
-      </li>
-    </Item>
   );
 }
 

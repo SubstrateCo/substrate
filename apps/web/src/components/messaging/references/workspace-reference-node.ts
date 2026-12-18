@@ -1,7 +1,14 @@
+import { createContext } from "react";
+
+import {
+  ReferenceNodeView,
+  type WorkspaceReference,
+} from "@/components/messaging/references/entity-reference";
 import { referenceToken } from "@/components/messaging/references/reference-editor-document";
-import { ReferenceNodeView } from "@/components/messaging/references/reference-node-view";
 import { Node } from "@tiptap/core";
 import { ReactNodeViewRenderer } from "@tiptap/react";
+
+export const ReferencesContext = createContext(new Map<string, WorkspaceReference>());
 
 export const WorkspaceReferenceNode = Node.create({
   name: "workspaceReference",

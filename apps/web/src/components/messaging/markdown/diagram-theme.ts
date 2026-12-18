@@ -25,7 +25,7 @@ export function readDiagramTheme(dark: boolean): DiagramTheme {
     context.fillStyle = style.getPropertyValue(token).trim();
     context.fillRect(0, 0, 1, 1);
     const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-    return `#${[r, g, b].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+    return `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`;
   };
   return {
     dark,
@@ -45,8 +45,7 @@ export function diagramFont(): Promise<string> {
   return (font ??= fetch(fontUrl)
     .then(async (response) => {
       if (!response.ok) throw new Error("Diagram font is unavailable.");
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const data = btoa(String.fromCharCode(...bytes));
+      const data = btoa(String.fromCharCode(...new Uint8Array(await response.arrayBuffer())));
       return `@font-face{font-family:"Geist Variable";font-style:normal;font-weight:100 900;src:url(data:font/woff2;base64,${data}) format("woff2")}`;
     })
     .catch(() => {
@@ -55,78 +54,87 @@ export function diagramFont(): Promise<string> {
     }));
 }
 
-export function mermaidTheme(theme: DiagramTheme) {
+export function mermaidTheme({
+  dark,
+  fontFamily,
+  surface,
+  node,
+  text,
+  border,
+  muted,
+}: DiagramTheme) {
   return {
-    darkMode: theme.dark,
-    fontFamily: theme.fontFamily,
+    darkMode: dark,
+    fontFamily,
     fontSize: "14px",
-    background: theme.surface,
-    primaryColor: theme.node,
-    primaryTextColor: theme.text,
-    primaryBorderColor: theme.border,
-    secondaryColor: theme.surface,
-    secondaryTextColor: theme.text,
-    secondaryBorderColor: theme.border,
-    tertiaryColor: theme.surface,
-    tertiaryTextColor: theme.text,
-    tertiaryBorderColor: theme.border,
-    lineColor: theme.muted,
-    textColor: theme.text,
-    mainBkg: theme.node,
-    nodeBorder: theme.border,
-    clusterBkg: theme.surface,
-    clusterBorder: theme.border,
-    edgeLabelBackground: theme.surface,
-    actorBkg: theme.node,
-    actorBorder: theme.border,
-    actorTextColor: theme.text,
-    actorLineColor: theme.border,
-    signalColor: theme.muted,
-    signalTextColor: theme.text,
-    labelBoxBkgColor: theme.surface,
-    labelBoxBorderColor: theme.border,
-    labelTextColor: theme.text,
-    noteBkgColor: theme.surface,
-    noteBorderColor: theme.border,
-    noteTextColor: theme.text,
+    background: surface,
+    primaryColor: node,
+    primaryTextColor: text,
+    primaryBorderColor: border,
+    secondaryColor: surface,
+    secondaryTextColor: text,
+    secondaryBorderColor: border,
+    tertiaryColor: surface,
+    tertiaryTextColor: text,
+    tertiaryBorderColor: border,
+    lineColor: muted,
+    textColor: text,
+    mainBkg: node,
+    nodeBorder: border,
+    clusterBkg: surface,
+    clusterBorder: border,
+    edgeLabelBackground: surface,
+    actorBkg: node,
+    actorBorder: border,
+    actorTextColor: text,
+    actorLineColor: border,
+    signalColor: muted,
+    signalTextColor: text,
+    labelBoxBkgColor: surface,
+    labelBoxBorderColor: border,
+    labelTextColor: text,
+    noteBkgColor: surface,
+    noteBorderColor: border,
+    noteTextColor: text,
   };
 }
 
-export function themedPlantUml(source: string, theme: DiagramTheme): string {
+const plantUmlElements = [
+  "class",
+  "object",
+  "component",
+  "rectangle",
+  "activity",
+  "state",
+  "package",
+  "participant",
+];
+
+export function themedPlantUml(
+  source: string,
+  { surface, fontFamily, text, muted, node, border }: DiagramTheme,
+): string {
   const skin = [
-    `skinparam backgroundColor ${theme.surface}`,
-    `skinparam defaultFontName ${theme.fontFamily}`,
+    `skinparam backgroundColor ${surface}`,
+    `skinparam defaultFontName ${fontFamily}`,
     "skinparam defaultFontSize 14",
-    "<style>",
-    "participant {",
-    "  Padding 8",
-    "}",
-    "</style>",
-    `skinparam defaultFontColor ${theme.text}`,
-    `skinparam ArrowColor ${theme.muted}`,
+    "<style>\nparticipant {\n  Padding 8\n}\n</style>",
+    `skinparam defaultFontColor ${text}`,
+    `skinparam ArrowColor ${muted}`,
     "skinparam shadowing false",
     "skinparam roundcorner 6",
     "skinparam classAttributeIconSize 0",
-    ...[
-      "class",
-      "object",
-      "component",
-      "rectangle",
-      "activity",
-      "state",
-      "package",
-      "participant",
-    ].flatMap((kind) => [
-      `skinparam ${kind}BackgroundColor ${theme.node}`,
-      `skinparam ${kind}BorderColor ${theme.border}`,
-      `skinparam ${kind}FontColor ${theme.text}`,
+    ...plantUmlElements.flatMap((k) => [
+      `skinparam ${k}BackgroundColor ${node}`,
+      `skinparam ${k}BorderColor ${border}`,
+      `skinparam ${k}FontColor ${text}`,
     ]),
-    `skinparam noteBackgroundColor ${theme.surface}`,
-    `skinparam noteBorderColor ${theme.border}`,
-    `skinparam noteFontColor ${theme.text}`,
-    `skinparam sequenceLifeLineBorderColor ${theme.muted}`,
-    `skinparam sequenceArrowFontColor ${theme.text}`,
-    `skinparam sequenceArrowColor ${theme.muted}`,
+    `skinparam noteBackgroundColor ${surface}`,
+    `skinparam noteBorderColor ${border}`,
+    `skinparam noteFontColor ${text}`,
+    `skinparam sequenceLifeLineBorderColor ${muted}`,
+    `skinparam sequenceArrowFontColor ${text}`,
+    `skinparam sequenceArrowColor ${muted}`,
   ].join("\n");
   return source.replace(/^(\s*@start\w+[^\r\n]*)/im, `$1\n${skin}`);
 }

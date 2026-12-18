@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { ComponentProps } from "react";
 
-import { AttachmentPreviewLink } from "./attachment-preview-link";
+import { AttachmentPreviewLink } from "./attachment-viewer";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

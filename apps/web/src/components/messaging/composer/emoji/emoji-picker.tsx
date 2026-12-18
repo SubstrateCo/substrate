@@ -2,7 +2,12 @@ import { emojiCategories, type Emoji } from "@substrate/contracts/messaging/emoj
 
 import { useRef, useState, type ReactNode } from "react";
 
-import { recentEmojis, rememberEmoji } from "./quick-reactions";
+import {
+  QuickReactions,
+  recentEmojis,
+  rememberEmoji,
+  useQuickReactionSlots,
+} from "./quick-reactions";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
@@ -13,6 +18,11 @@ import { SmilePlus } from "lucide-react";
 
 const columns = 8;
 const allEmojis = emojiCategories.flatMap((category) => category.emojis);
+
+export function QuickReactionProvider({ children }: { children: ReactNode }) {
+  const reactions = useQuickReactionSlots().filter((emoji) => emoji !== undefined);
+  return <QuickReactions value={reactions}>{children}</QuickReactions>;
+}
 
 export function EmojiPicker({
   onSelect,

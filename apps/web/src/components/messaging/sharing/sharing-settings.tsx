@@ -1,7 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
-
 import { isAccessFailure } from "@/api/access-failure";
 import {
   ConnectionConfirmDialog,
@@ -13,9 +11,11 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { PageTabBar } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings";
-import { CollaborationInvitationTable } from "@/components/messaging/sharing/collaboration-invitation-table";
-import { SharedConversationTable } from "@/components/messaging/sharing/shared-conversation-table";
 import { SharingManager } from "@/components/messaging/sharing/sharing-manager";
+import {
+  CollaborationInvitationTable,
+  SharedConversationTable,
+} from "@/components/messaging/sharing/sharing-tables";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -40,143 +40,142 @@ export function SharingSettings({
   const connections = useQuery(connectionOptions(organizationId));
   const conversations = useQuery(sharingConversationOptions(organizationId));
   const action = useConnectionAction(organizationId);
-  const manage = useStateDialog<string>();
-  const invite = useStateDialog<boolean>();
-  const confirm = useStateDialog<ConnectionConfirmation>();
-  const blocked = [connections, conversations].some((query) => isAccessFailure(query.error));
-  if (blocked && manage.value !== undefined) manage.close();
-  if (blocked && invite.value) invite.close();
-  if (blocked && confirm.value) confirm.close();
-  if (blocked)
-    return (
-      <CollaborationPanel>
-        <ErrorState
-          title="Couldn’t load collaboration"
-          description="You no longer have access to collaboration settings."
-        />
-      </CollaborationPanel>
-    );
+  const dialog = useStateDialog<
+    | { kind: "manage"; id: string }
+    | { kind: "invite" }
+    | { kind: "confirm"; confirmation: ConnectionConfirmation }
+  >();
+  const blocked = [connections, conversations].some((q) => isAccessFailure(q.error));
+  if (blocked && dialog.value) dialog.close();
   const admin = !!connections.data?.admin;
-  const selected = conversations.data?.find((row) => row.id === manage.value);
   const invitations = collaborationInvitations(connections.data?.invitations ?? []);
-  return (
-    <CollaborationPanel
-      actions={admin && <Button onClick={() => invite.open(true)}>Connect organization</Button>}
-    >
-      <Tabs
-        variant="line"
-        value={tab}
-        onValueChange={(value) => {
-          if (isCollaborationTab(value)) onTabChange(value);
-        }}
-      >
-        <PageTabBar variant="inline">
-          <TabsList aria-label="External collaboration sections">
-            <TabsTrigger value="connections">Connections</TabsTrigger>
-            <TabsTrigger value="conversations">Shared channels</TabsTrigger>
-            <TabsTrigger value="invitations">
-              Invitations
-              {invitations.length > 0 && (
-                <span className="text-muted-foreground tabular-nums">{invitations.length}</span>
-              )}
-            </TabsTrigger>
-          </TabsList>
-        </PageTabBar>
-        <TabsContent value="connections">
-          <TabPanel description="To share a channel with a connected organization, open the channel’s menu.">
-            <ConnectionTable
-              connections={connections.data?.connections ?? []}
-              loading={connections.isPending}
-              error={connections.error}
-              onRetry={() => void connections.refetch()}
-              canDisconnect={admin}
-              pending={action.isPending}
-              onDisconnect={(row) =>
-                confirm.open({ kind: "disconnect", id: row.id, name: row.name })
-              }
-            />
-          </TabPanel>
-        </TabsContent>
-        <TabsContent value="conversations">
-          <TabPanel>
-            <SharedConversationTable
-              conversations={conversations.data ?? []}
-              loading={conversations.isPending}
-              error={conversations.error}
-              onRetry={() => void conversations.refetch()}
-              onManage={(row) => manage.open(row.id)}
-            />
-          </TabPanel>
-        </TabsContent>
-        <TabsContent value="invitations">
-          <TabPanel>
-            <CollaborationInvitationTable
-              invitations={invitations}
-              loading={connections.isPending}
-              error={connections.error}
-              onRetry={() => void connections.refetch()}
-              pending={action.isPending}
-              onRevoke={(row) => confirm.open({ kind: "revoke", id: row.id, name: row.name })}
-            />
-          </TabPanel>
-        </TabsContent>
-      </Tabs>
-      {manage.value && (
-        <SharingManager
-          organizationId={organizationId}
-          conversationId={manage.value}
-          name={selected && sharedConversationName(selected)}
-          onClose={manage.close}
-          onRestoreFocus={manage.restoreFocus}
-        />
-      )}
-      {invite.value && (
-        <ConnectOrganizationDialog
-          pending={action.isPending}
-          error={action.error}
-          onClose={invite.close}
-          onRestoreFocus={invite.restoreFocus}
-          onInvite={(email) =>
-            action.mutate({ kind: "invite", email }, { onSuccess: invite.close })
-          }
-        />
-      )}
-      {confirm.value && (
-        <ConnectionConfirmDialog
-          confirmation={confirm.value}
-          pending={action.isPending}
-          error={action.error}
-          onClose={confirm.close}
-          onRestoreFocus={confirm.restoreFocus}
-          onConfirm={() =>
-            action.mutate(
-              { kind: confirm.value!.kind, id: confirm.value!.id },
-              { onSuccess: confirm.close },
-            )
-          }
-        />
-      )}
-    </CollaborationPanel>
-  );
-}
 
-function CollaborationPanel({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
   return (
     <SettingsPanel
       title="External collaboration"
       description="Connect a partner organization once. Then share any channel with it."
-      actions={actions}
+      actions={
+        !blocked &&
+        admin && (
+          <Button onClick={() => dialog.open({ kind: "invite" })}>Connect organization</Button>
+        )
+      }
     >
-      {children}
+      {blocked ? (
+        <ErrorState
+          title="Couldn’t load collaboration"
+          description="You no longer have access to collaboration settings."
+        />
+      ) : (
+        <>
+          <Tabs
+            variant="line"
+            value={tab}
+            onValueChange={(value) => {
+              if (isCollaborationTab(value)) onTabChange(value);
+            }}
+          >
+            <PageTabBar variant="inline">
+              <TabsList aria-label="External collaboration sections">
+                <TabsTrigger value="connections">Connections</TabsTrigger>
+                <TabsTrigger value="conversations">Shared channels</TabsTrigger>
+                <TabsTrigger value="invitations">
+                  Invitations
+                  {invitations.length > 0 && (
+                    <span className="text-muted-foreground tabular-nums">{invitations.length}</span>
+                  )}
+                </TabsTrigger>
+              </TabsList>
+            </PageTabBar>
+            <TabsContent value="connections">
+              <div className="space-y-3 pt-4">
+                <p className="text-sm text-muted-foreground">
+                  To share a channel with a connected organization, open the channel’s menu.
+                </p>
+                <ConnectionTable
+                  connections={connections.data?.connections ?? []}
+                  loading={connections.isPending}
+                  error={connections.error}
+                  onRetry={() => void connections.refetch()}
+                  canDisconnect={admin}
+                  pending={action.isPending}
+                  onDisconnect={(row) =>
+                    dialog.open({
+                      kind: "confirm",
+                      confirmation: { kind: "disconnect", id: row.id, name: row.name },
+                    })
+                  }
+                />
+              </div>
+            </TabsContent>
+            <TabsContent value="conversations">
+              <div className="pt-4">
+                <SharedConversationTable
+                  conversations={conversations.data ?? []}
+                  loading={conversations.isPending}
+                  error={conversations.error}
+                  onRetry={() => void conversations.refetch()}
+                  onManage={(row) => dialog.open({ kind: "manage", id: row.id })}
+                />
+              </div>
+            </TabsContent>
+            <TabsContent value="invitations">
+              <div className="pt-4">
+                <CollaborationInvitationTable
+                  invitations={invitations}
+                  loading={connections.isPending}
+                  error={connections.error}
+                  onRetry={() => void connections.refetch()}
+                  pending={action.isPending}
+                  onRevoke={(row) =>
+                    dialog.open({
+                      kind: "confirm",
+                      confirmation: { kind: "revoke", id: row.id, name: row.name },
+                    })
+                  }
+                />
+              </div>
+            </TabsContent>
+          </Tabs>
+          {dialog.value?.kind === "manage" && (
+            <SharingManager
+              organizationId={organizationId}
+              conversationId={dialog.value.id}
+              name={(() => {
+                const selected = conversations.data?.find((row) => row.id === dialog.value?.id);
+                return selected && sharedConversationName(selected);
+              })()}
+              onClose={dialog.close}
+              onRestoreFocus={dialog.restoreFocus}
+            />
+          )}
+          {dialog.value?.kind === "invite" && (
+            <ConnectOrganizationDialog
+              pending={action.isPending}
+              error={action.error}
+              onClose={dialog.close}
+              onRestoreFocus={dialog.restoreFocus}
+              onInvite={(email) =>
+                action.mutate({ kind: "invite", email }, { onSuccess: dialog.close })
+              }
+            />
+          )}
+          {dialog.value?.kind === "confirm" && (
+            <ConnectionConfirmDialog
+              confirmation={dialog.value.confirmation}
+              pending={action.isPending}
+              error={action.error}
+              onClose={dialog.close}
+              onRestoreFocus={dialog.restoreFocus}
+              onConfirm={() => {
+                if (dialog.value?.kind !== "confirm") return;
+                const { kind, id } = dialog.value.confirmation;
+                action.mutate({ kind, id }, { onSuccess: dialog.close });
+              }}
+            />
+          )}
+        </>
+      )}
     </SettingsPanel>
-  );
-}
-
-function TabPanel({ description, children }: { description?: string; children: ReactNode }) {
-  return (
-    <div className="space-y-3 pt-4">
-      {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      {children}
-    </div>
   );
 }
