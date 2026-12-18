@@ -1224,3 +1224,81 @@ test("automatic compaction crossing a turn boundary holds its session until ACP 
   await f.hint();
   expect(f.hostCalls("reconcile").at(-1)!.body).toMatchObject({ busySessionIds: [] });
 });
+
+test("transport suspension before harness turn execution does not leave a zombie live turn", async () => {
+  let available = true;
+  const f = await started({ transportAvailable: () => available });
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  f.hooks.sources = () => {
+    entered.resolve();
+    return release.promise;
+  };
+  const pending = f.message();
+  await entered.promise;
+  available = false;
+  release.resolve();
+  await pending;
+  expect(f.turns()).toHaveLength(0);
+
+  available = true;
+  f.hooks.sources = undefined;
+  await f.runtime.sync();
+  await f.settle();
+  expect(f.turns()).toHaveLength(1);
+});
+
+test("a stop interruption upgrades an in-flight owner interruption on a live turn", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const entered = deferred<void>();
+  const release = deferred<void>();
+  f.hooks.command = (command, next) => {
+    if (command.type !== "interrupt") return;
+    entered.resolve();
+    return release.promise.then(next);
+  };
+  f.control.turns.get(sent.turnId)!.turn.status = "stopping";
+  f.control.turns.get(sent.turnId)!.turn.interruption = "owner";
+  await f.hint();
+  await entered.promise;
+
+  f.control.turns.get(sent.turnId)!.turn.interruption = "stop";
+  await f.hint();
+  release.resolve();
+  await f.emit(sent.turnId, { type: "turn.completed", result: { status: "interrupted" } });
+  expect(f.finished(sent.turnId)).toMatchObject({ status: "cancelled", interruption: "stop" });
+});
+
+test("an answer delivered before openRequest returns closes the request as delivered without cancelling it", async () => {
+  const f = await started();
+  const sent = await f.message();
+  const entered = deferred<void>();
+  const release = deferred<{ id: string; status: "pending" }>();
+  f.hooks.openRequest = () => {
+    entered.resolve();
+    return release.promise;
+  };
+  const opening = f.emit(sent.turnId, {
+    type: "request.opened",
+    requestId: "permission-race",
+    kind: "permission",
+    data: permissionRequest,
+  });
+  await entered.promise;
+  f.answer({
+    requestId: "server-race-1",
+    userAgentId: agentId,
+    turnId: sent.turnId,
+    nativeRequestId: "permission-race",
+    response: { type: "approval", optionId: "allow" },
+  });
+  await f.hint();
+  release.resolve({ id: "server-race-1", status: "pending" });
+  await opening;
+  expect(
+    f.requestPosts
+      .filter((post) => post.method === "closeRequest")
+      .map((post) => post.body),
+  ).toEqual([{ requestId: "server-race-1", status: "delivered" }]);
+});

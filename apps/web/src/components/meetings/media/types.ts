@@ -13,6 +13,13 @@ export interface AudioEnergySample {
   energy: number;
   duration: number;
 }
+export interface SpeakingAudioReading {
+  direction: "send" | "receive";
+  participantId?: string;
+  trackId: string;
+  energy?: number;
+  duration?: number;
+}
 export interface RemotePublication {
   id: string;
   participantId: string;

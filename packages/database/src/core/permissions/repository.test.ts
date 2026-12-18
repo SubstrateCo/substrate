@@ -316,4 +316,60 @@ describe("access controls", () => {
     expect(await repo.contacts.list()).toEqual([]);
     expect(await rejection(repo.contacts.get(contact.entityId))).toBeInstanceOf(AccessDeniedError);
   });
+
+  test("disabled owner does not count as remaining active owner and type-scoped grants reject wrong types", async () => {
+    const repo = f.forActor(f.alice);
+    const project = await repo.projects.create({ name: "ActiveOwners" });
+    await repo.permissions.grant({
+      entityId: project.entityId,
+      actorEntityId: f.bob,
+      level: "owner",
+    });
+    await f.db
+      .update(actors)
+      .set({ disabledAt: new Date() })
+      .where(eq(actors.entityId, f.bob));
+    expect(
+      await rejection(
+        repo.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice }),
+      ),
+    ).toBeInstanceOf(ValidationError);
+    expect(
+      await rejection(
+        repo.permissions.grant({
+          entityId: project.entityId,
+          actorEntityId: f.alice,
+          level: "view",
+        }),
+      ),
+    ).toBeInstanceOf(ValidationError);
+    expect(
+      await rejection(
+        repo.permissions.grant({
+          entityId: project.entityId,
+          actorEntityId: f.bob,
+          level: "view",
+          type: ["file", "file_folder"],
+        }),
+      ),
+    ).toBeInstanceOf(AccessDeniedError);
+  });
+
+  test("ActorRepositories.transaction persists hints to realtime_outbox", async () => {
+    const repos = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+    const project = await repos.projects.create({ name: "OutboxTest" });
+    const committed = await repos.transaction((tx) =>
+      tx.permissions.grant({
+        entityId: project.entityId,
+        actorEntityId: f.bob,
+        level: "view",
+      }),
+    );
+    expect(committed.hints.length).toBeGreaterThan(0);
+    expect(committed.outbox).toBeDefined();
+    const [row] = await f.db.execute<{ id: string }>(
+      sql`SELECT id FROM realtime_outbox WHERE id = ${committed.outbox!.id}::uuid`,
+    );
+    expect(row?.id).toBe(committed.outbox!.id);
+  });
 });

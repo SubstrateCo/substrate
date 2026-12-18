@@ -245,7 +245,7 @@ async function messagePage(
     authorType: actors.type,
     createdAt: messagingMessages.createdAt,
     at: millis(messagingMessages.createdAt),
-    replyCount: sql<number>`(select count(*)::int from ${messagingMessages} replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id}))`,
+    replyCount: sql<number>`(select count(*)::int from ${messagingMessages} replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id}) and replies.deleted_at is null)`,
   };
   const purpose = sql<MessagePurpose>`${messageEntityReferences.purpose}::text`;
   const referenced = joinActorProfile(
@@ -326,10 +326,14 @@ export async function relatedRecords(
   ctx: RepositoryContext,
   anchor: { entityId: string; entityType: ContextTargetType },
   limit = 50,
+  options: { structure?: boolean } = {},
 ) {
+  const size = pageSize(limit);
   const [structure, links] = await Promise.all([
-    structurePage(ctx, anchor.entityType, anchor.entityId, undefined, pageSize(limit)),
-    linkPage(ctx, anchor.entityId, undefined, pageSize(limit)),
+    options.structure === false
+      ? Promise.resolve({ items: [], nextCursor: null })
+      : structurePage(ctx, anchor.entityType, anchor.entityId, undefined, size),
+    linkPage(ctx, anchor.entityId, undefined, size),
   ]);
   return { structure, links };
 }

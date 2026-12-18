@@ -17,8 +17,8 @@ import { WorkConsoleLayout } from "@/components/agent-work/app/needs-you/work-co
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
-import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
@@ -237,40 +237,38 @@ export function NotificationList() {
             header={
               <>
                 <PageHeader variant="pane" title="Inbox" mobileSearch />
-                <div className="shrink-0 border-b px-3">
-                  <Tabs
-                    variant="line"
-                    listLayout="fill"
-                    value={section}
-                    onValueChange={(value) => {
-                      if (value === "focus" || value === "updates" || value === "assigned") {
-                        setSection(value);
-                        back();
-                      }
-                    }}
-                  >
-                    <div className="grid h-8 w-full md:w-fit">
-                      <TabsList aria-label="Inbox views">
-                        <TabsTrigger value="focus">
-                          Focus {count > 0 && <span className="tabular-nums">{count}</span>}
-                        </TabsTrigger>
-                        <TabsTrigger value="updates" aria-label="Updates">
-                          Updates
-                          {!unread.error && (unread.data?.unread ?? false) && (
-                            <span
-                              role="img"
-                              aria-label="Unread updates"
-                              className="size-1.5 shrink-0 rounded-full bg-primary"
-                            />
-                          )}
-                        </TabsTrigger>
-                        <TabsTrigger value="assigned">Assigned</TabsTrigger>
-                      </TabsList>
-                    </div>
-                  </Tabs>
-                </div>
+                <Tabs
+                  variant="line"
+                  listLayout="fill"
+                  value={section}
+                  onValueChange={(value) => {
+                    if (value === "focus" || value === "updates" || value === "assigned") {
+                      setSection(value);
+                      back();
+                    }
+                  }}
+                >
+                  <PageTabBar>
+                    <TabsList aria-label="Inbox views">
+                      <TabsTrigger value="focus">
+                        Focus {count > 0 && <span className="tabular-nums">{count}</span>}
+                      </TabsTrigger>
+                      <TabsTrigger value="updates" aria-label="Updates">
+                        Updates
+                        {!unread.error && (unread.data?.unread ?? false) && (
+                          <span
+                            role="img"
+                            aria-label="Unread updates"
+                            className="size-1.5 shrink-0 rounded-full bg-primary"
+                          />
+                        )}
+                      </TabsTrigger>
+                      <TabsTrigger value="assigned">Assigned</TabsTrigger>
+                    </TabsList>
+                  </PageTabBar>
+                </Tabs>
                 {section === "updates" && (
-                  <div className="flex items-start gap-2 border-b px-3 py-2">
+                  <PageToolbar variant="pane">
                     <div className="min-w-0 flex-1">
                       <FilterBar
                         aria-label="Update filters"
@@ -301,7 +299,7 @@ export function NotificationList() {
                         <span className="sm:hidden">Read all</span>
                       </PendingButton>
                     </div>
-                  </div>
+                  </PageToolbar>
                 )}
               </>
             }

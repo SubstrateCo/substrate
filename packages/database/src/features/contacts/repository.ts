@@ -126,30 +126,30 @@ export function contactApplicationRepository(context: RepositoryContext) {
         );
       if (!row) throw new AccessDeniedError();
       const rows = contactDetailRows(context, id);
-      const [identifiers, addresses, urls] = await Promise.all([
+      const [identifiers, addresses, urls, affiliations] = await Promise.all([
         rows.identifiers(),
         rows.addresses(),
         rows.urls(),
+        db
+          .select({ affiliation: contactAffiliations, company: companyRecord })
+          .from(contactAffiliations)
+          .innerJoin(
+            companies,
+            and(
+              eq(companies.organizationId, contactAffiliations.organizationId),
+              eq(companies.entityId, contactAffiliations.companyEntityId),
+            ),
+          )
+          .innerJoin(companyHeader, companyHeaderOn)
+          .where(
+            and(
+              eq(contactAffiliations.organizationId, org),
+              eq(contactAffiliations.contactEntityId, id),
+              context.readable(companies.entityId, "view", "company"),
+            ),
+          ),
       ]);
       const detail = { profile: row.profile, identifiers, addresses, urls };
-      const affiliations = await db
-        .select({ affiliation: contactAffiliations, company: companyRecord })
-        .from(contactAffiliations)
-        .innerJoin(
-          companies,
-          and(
-            eq(companies.organizationId, contactAffiliations.organizationId),
-            eq(companies.entityId, contactAffiliations.companyEntityId),
-          ),
-        )
-        .innerJoin(companyHeader, companyHeaderOn)
-        .where(
-          and(
-            eq(contactAffiliations.organizationId, org),
-            eq(contactAffiliations.contactEntityId, id),
-            context.readable(companies.entityId, "view", "company"),
-          ),
-        );
       return {
         ...detail,
         affiliations,

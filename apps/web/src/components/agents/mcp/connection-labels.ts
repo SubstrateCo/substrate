@@ -3,8 +3,21 @@ import {
   type McpConnection,
   type McpConnectionView,
 } from "@substrate/contracts/harness-runtime";
+import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
 import type { TagTone } from "@/components/feedback/badges/tag";
+
+export function managedConnectionStatus(connection: ManagedConnection) {
+  let authority = "Credential needed";
+  if (connection.auth === "oauth")
+    authority = connection.connected ? "Signed in" : "Sign in needed";
+  else if (connection.auth === "none") authority = "No sign-in required";
+  else if (connection.connected)
+    authority = connection.tier === "personal" ? "Connected" : "Shared account";
+  const count = connection.tools.length;
+  const tools = count ? `${count} ${count === 1 ? "tool" : "tools"}` : "No tools selected";
+  return `${authority} · ${tools}`;
+}
 
 export function connectionDetail(connection: McpConnection) {
   if (connection.transport === "stdio")

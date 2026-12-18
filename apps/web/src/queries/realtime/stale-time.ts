@@ -14,6 +14,7 @@ const hintedContext: ReadonlySet<unknown> = new Set([
   "message-pages",
   "target",
   "search-pages",
+  "contact-interactions",
 ]);
 
 /**
@@ -30,10 +31,24 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
   const [, , family, part, detail] = queryKey;
   switch (family) {
     case "messaging":
-      if (part === "conversations") return queryKey.length === 4 || detail === "selected";
-      return part === "unread" || part === "messages" || part === "links";
+      if (part === "conversations")
+        return (
+          queryKey.length === 4 ||
+          detail === "selected" ||
+          detail === "sidebar-sections" ||
+          detail === "members"
+        );
+      return (
+        part === "unread" ||
+        part === "messages" ||
+        part === "links" ||
+        part === "thread-following" ||
+        part === "reactions"
+      );
     case "context":
       return hintedContext.has(part);
+    case "feature-flags":
+    case "attachments":
     case "tasks":
     case "detail":
     case "apps":

@@ -19,8 +19,12 @@ interface Entry {
  * lookup. A missing or failed session is not kept. `forget` takes the filters of
  * `changesWorkspace`, so sign-out, revocation and profile hints apply at once.
  */
-export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now?: () => number }) {
+export function cacheSessions(
+  api: AuthSessionAPI,
+  options: { ttlMs: number; now?: () => number; maxEntries?: number },
+) {
   const now = options.now ?? Date.now;
+  const maxEntries = options.maxEntries ?? sweepSize;
   const entries = new Map<string, Entry>();
   const getSession: AuthSessionAPI["getSession"] = (input) => {
     if (input.query.disableCookieCache) return api.getSession(input);
@@ -30,8 +34,14 @@ export function cacheSessions(api: AuthSessionAPI, options: { ttlMs: number; now
     const kept = entries.get(cookie);
     const cookieHeader = input.headers.get("cookie");
     if (kept && kept.cookieHeader === cookieHeader && kept.until > at) return kept.session;
-    if (entries.size >= sweepSize)
+    if (entries.size >= maxEntries) {
       for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
+      while (entries.size >= maxEntries) {
+        const oldest = entries.keys().next().value;
+        if (oldest === undefined) break;
+        entries.delete(oldest);
+      }
+    }
     const entry: Entry = {
       cookieHeader,
       until: at + options.ttlMs,

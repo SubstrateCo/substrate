@@ -10,6 +10,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 test.use({
   channel: "chromium",
+  launchOptions: { args: [] },
 });
 
 type SoundProbeWindow = Window & { __meetingNativeAudio?: AudioContext[] };

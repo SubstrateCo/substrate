@@ -1,17 +1,17 @@
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
-import { CatalogRow } from "../device/configuration-page";
+import { CatalogRow } from "../catalog/catalog-row";
 import { ConnectionBadge } from "./connection-badge";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { managedConnectionStatus } from "./connection-labels";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { Button } from "@/components/ui/button";
 import { managedCatalogEntries } from "@/lib/agents/mcp/managed-presets";
-import { Trash2 } from "lucide-react";
+import { KeyRound, LogOut, Trash2 } from "lucide-react";
 
 export function ManagedConnectionRow({
   connection,
-  agentId,
+  logos,
   busy,
-  onAssign,
   onConnect,
   onProbe,
   onRemove,
@@ -19,35 +19,24 @@ export function ManagedConnectionRow({
   onRotate,
 }: {
   connection: ManagedConnection;
-  agentId: string;
+  logos?: Readonly<Record<string, string>>;
   busy: boolean;
-  onAssign: (enabled: boolean) => void;
   onConnect: () => void;
   onProbe: () => void;
   onRemove: () => void;
   onDisconnect: () => void;
   onRotate: () => void;
 }) {
-  const enabled = connection.agentIds.includes(agentId);
   const entry = managedCatalogEntries.find((item) => item.url === connection.endpoint);
-  let authority = "Credential needed";
-  if (connection.auth === "oauth")
-    authority = connection.connected ? "Signed in" : "Sign in needed";
-  else if (connection.auth === "none") authority = "Anonymous";
-  else if (connection.connected)
-    authority = connection.tier === "personal" ? "Personal credential" : "Shared service";
+  const canDisconnect = connection.auth === "oauth" && connection.connected;
   return (
     <CatalogRow
-      picture={<ConnectionBadge entry={entry} transport="http" />}
+      picture={<ConnectionBadge entry={entry} transport="http" icon={entry && logos?.[entry.id]} />}
       name={connection.name}
       detail={
         <>
-          {connection.endpoint}
-          <br />
-          <span title={[...connection.tools, ...(connection.oauth?.scopes ?? [])].join("\n")}>
-            {authority} · {connection.tools.length}{" "}
-            {connection.tools.length === 1 ? "tool" : "tools"}
-          </span>
+          {!entry && <>{connection.endpoint} · </>}
+          <span title={connection.tools.join("\n")}>{managedConnectionStatus(connection)}</span>
         </>
       }
       actions={
@@ -62,16 +51,7 @@ export function ManagedConnectionRow({
               Sign in
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy || (!enabled && (!connection.connected || !connection.tools.length))}
-            aria-label={`${enabled ? "Detach" : "Attach"} ${connection.name}`}
-            onClick={() => onAssign(!enabled)}
-          >
-            {enabled ? "Detach" : "Attach"}
-          </Button>
-          {connection.canManage && (
+          {connection.canManage && connection.connected && (
             <Button
               size="sm"
               variant="outline"
@@ -79,43 +59,40 @@ export function ManagedConnectionRow({
               aria-label={`Tools for ${connection.name}`}
               onClick={onProbe}
             >
-              Tools
+              {connection.tools.length ? "Tools" : "Choose tools"}
             </Button>
           )}
-          {connection.auth === "oauth" && connection.connected && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              aria-label={`Disconnect ${connection.name}`}
-              onClick={onDisconnect}
-            >
-              Disconnect my account
-            </Button>
-          )}
-          {connection.canManage && connection.auth !== "none" && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              aria-label={`Rotate credential for ${connection.name}`}
-              onClick={onRotate}
-            >
-              Rotate credential
-            </Button>
-          )}
-          {connection.canManage && (
-            <ActionTooltip label={`Delete ${connection.name}`}>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                disabled={busy}
-                aria-label={`Delete ${connection.name}`}
-                onClick={onRemove}
-              >
-                <Trash2 />
-              </Button>
-            </ActionTooltip>
+          {(connection.canManage || canDisconnect) && (
+            <RowActions label={`Actions for ${connection.name}`}>
+              {canDisconnect && (
+                <RowAction
+                  label={`Disconnect my account from ${connection.name}`}
+                  disabled={busy}
+                  onClick={onDisconnect}
+                >
+                  <LogOut />
+                </RowAction>
+              )}
+              {connection.canManage && connection.auth !== "none" && (
+                <RowAction
+                  label={`Rotate credential for ${connection.name}`}
+                  disabled={busy}
+                  onClick={onRotate}
+                >
+                  <KeyRound />
+                </RowAction>
+              )}
+              {connection.canManage && (
+                <RowAction
+                  destructive
+                  label={`Delete ${connection.name}`}
+                  disabled={busy}
+                  onClick={onRemove}
+                >
+                  <Trash2 />
+                </RowAction>
+              )}
+            </RowActions>
           )}
         </>
       }

@@ -11,7 +11,7 @@ import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

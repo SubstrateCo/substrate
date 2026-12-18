@@ -11,6 +11,8 @@ export interface MessageNotice extends NoticeRow {
   alert: boolean;
 }
 
+const maxResumeEntries = 64;
+
 const groupOf = (row: MessageNotice) =>
   row.conversationId ? `conversation:${row.conversationId}` : `entity:${row.entityId}`;
 
@@ -33,7 +35,15 @@ export function createMessageNotifications(
   function disconnect() {
     feed.close();
     feed = createAlertFeed(reconcile);
-    if (organizationId && initialized) resume.set(resumeKey(), newest);
+    if (organizationId && initialized) {
+      const key = resumeKey();
+      resume.delete(key);
+      resume.set(key, newest);
+      if (resume.size > maxResumeEntries) {
+        const oldest = resume.keys().next().value;
+        if (oldest !== undefined) resume.delete(oldest);
+      }
+    }
     organizationId = null;
     seen.clear();
     newest = "";

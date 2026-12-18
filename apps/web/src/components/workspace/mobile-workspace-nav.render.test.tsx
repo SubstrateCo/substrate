@@ -50,7 +50,8 @@ await mock.module("@/components/search/workspace-search-request", () => ({
 }));
 const { MobileWorkspaceNav } = await import("./mobile-workspace-nav");
 const { MobileWorkspaceHeader, MobileWorkspaceSearch } = await import("./mobile-workspace-header");
-const { MobileWorkspaceControls } = await import("@/components/layout/mobile-workspace-controls");
+const { MobileWorkspaceControls } =
+  await import("@/components/layout/workspace/mobile-workspace-controls");
 const { PageSidebarHeader } = await import("@/components/layout/page-layout/page-sidebar");
 const { workspaceApps } = await import("./apps/workspace-apps");
 const Providers = await appProviders();

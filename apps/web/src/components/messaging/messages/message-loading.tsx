@@ -1,5 +1,4 @@
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
@@ -32,7 +31,7 @@ export function MessageSkeletons({ count }: { count: number }) {
         ),
         byline: (
           <>
-            <span className={cn("text-sm", emphasisVariants({ reason: "author" }))}>
+            <span className="text-sm font-semibold">
               <SkeletonText width="7rem" />
             </span>
             <span className="text-xs">

@@ -4,19 +4,39 @@ import { ContentNotice } from "../feedback/content-notice";
 import { rowStateVariants } from "./row-state";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Heading } from "@/components/ui/heading";
+import { cva } from "class-variance-authority";
 import { cn } from "cn";
 import { Plus } from "lucide-react";
 
-export function Board({ className, ...props }: ComponentProps<"section">) {
-  return (
-    <section
-      className={cn(
-        "flex min-h-0 w-full max-w-full min-w-0 flex-1 gap-4 overflow-x-auto overscroll-x-contain",
-        className,
-      )}
-      {...props}
-    />
-  );
+const boardVariants = cva("flex min-h-0 w-full max-w-full min-w-0 flex-1 gap-4", {
+  variants: {
+    scroll: { board: "overflow-x-auto overscroll-x-contain", parent: "" },
+  },
+});
+
+const columnVariants = cva(
+  "flex min-h-0 min-w-64 flex-1 flex-col gap-3 rounded-lg p-3 @2xl/board:min-w-0",
+  { variants: { isOver: { true: "bg-row-highlight ring-2 ring-ring/50", false: "bg-inset" } } },
+);
+
+const cardVariants = cva(
+  "group/row relative flex min-w-0 shrink-0 flex-col rounded-lg border bg-surface text-sm transition-colors",
+  {
+    variants: {
+      size: { default: "gap-2 p-3", sm: "gap-1.5 p-2" },
+      overlay: { true: "shadow-raised", false: "shadow-surface" },
+      dragging: { true: "opacity-40" },
+    },
+  },
+);
+
+export function Board({
+  scroll = "board",
+  ...props
+}: Omit<ComponentProps<"section">, "className" | "style"> & {
+  scroll?: "board" | "parent";
+}) {
+  return <section {...props} className={boardVariants({ scroll })} style={undefined} />;
 }
 
 export function BoardColumn({
@@ -29,7 +49,6 @@ export function BoardColumn({
   listLabel,
   empty,
   isOver = false,
-  className,
   children,
 }: {
   ref?: Ref<HTMLElement>;
@@ -41,20 +60,11 @@ export function BoardColumn({
   listLabel: string;
   empty?: string;
   isOver?: boolean;
-  className?: string;
   children?: ReactNode;
 }) {
   const labelId = useId();
   return (
-    <section
-      ref={ref}
-      aria-labelledby={labelId}
-      className={cn(
-        "flex min-h-0 min-w-64 flex-1 flex-col gap-3 rounded-lg bg-inset p-3",
-        isOver && "bg-row-highlight ring-2 ring-ring/50",
-        className,
-      )}
-    >
+    <section ref={ref} aria-labelledby={labelId} className={columnVariants({ isOver })}>
       <header className="flex h-6 shrink-0 items-center gap-2">
         {icon}
         <div className="min-w-0 flex-1 truncate">
@@ -89,27 +99,24 @@ export function BoardCard({
   size = "default",
   selected = false,
   overlay = false,
-  className,
+  dragging = false,
   children,
   ...props
-}: Omit<ComponentProps<"li">, "ref"> & {
+}: Omit<ComponentProps<"li">, "ref" | "className" | "style"> & {
   ref?: Ref<HTMLLIElement>;
   size?: "default" | "sm";
   selected?: boolean;
   overlay?: boolean;
-  className?: string;
+  dragging?: boolean;
   children: ReactNode;
 }) {
   const classes = cn(
-    "relative flex min-w-0 shrink-0 flex-col rounded-lg border bg-surface text-sm shadow-surface transition-colors",
-    size === "sm" ? "gap-1.5 p-2" : "gap-2 p-3",
-    overlay && "shadow-raised",
+    cardVariants({ size, overlay, dragging }),
     rowStateVariants({ selected, hover: !overlay }),
-    className,
   );
   if (overlay) return <div className={classes}>{children}</div>;
   return (
-    <li ref={ref} className={classes} {...props}>
+    <li {...props} ref={ref} className={classes} style={undefined}>
       {children}
     </li>
   );

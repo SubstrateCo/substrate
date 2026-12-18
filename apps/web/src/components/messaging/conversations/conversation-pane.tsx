@@ -41,8 +41,8 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { PageHeader } from "@/components/layout/page-header";
-import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { ConversationLinksSheet } from "@/components/links/conversation-links";
 import { ChannelMeetingAction } from "@/components/meetings/conversation/channel-meeting-action";
@@ -50,7 +50,7 @@ import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import {
   conversationLabel,
@@ -408,15 +408,10 @@ export function ConversationPane({
         threadId={null}
       >
         <PageLayout key={blocked ? "blocked" : view} id="conversation" aria-label="Conversation">
-          <PageContent
-            variant="pane"
-            scroll="content"
-            role="region"
-            aria-label={title}
-            header={paneHeader}
-            footer={blocked ? undefined : composer}
-          >
-            {messageContent}
+          <PageContent role="region" aria-label={title}>
+            <PageBody variant="pane" header={paneHeader} footer={blocked ? undefined : composer}>
+              {messageContent}
+            </PageBody>
           </PageContent>
           {!blocked && (
             <>

@@ -27,9 +27,10 @@ function textArray(values: string[]) {
 
 function projectedValues(columns: TableColumn[], columnIds: string[] | undefined) {
   if (columnIds === undefined) return tableRows.values;
+  const selected = new Set(columnIds);
   // IDs have been validated against this schema. Hydration still filters requested keys,
   // including any stored keys outside the schema, without aggregating every full-width row.
-  if (columns.every((column) => columnIds.includes(column.id))) return tableRows.values;
+  if (columns.every((column) => selected.has(column.id))) return tableRows.values;
   if (!columnIds.length) return sql<RowValues>`'{}'::jsonb`;
   // Iterate requested keys, not every stored cell. The scalar aggregate keeps one row
   // per result and the existence check keeps missing cells absent (not JSON null).
@@ -133,6 +134,9 @@ function referencesRecord(column: TableColumn, ids?: string[]) {
     JOIN ${entities} ON ${entities.organizationId} = ${tableRowReferences.organizationId}
       AND ${entities.entityId} = ${tableRowReferences.referencedEntityId} AND ${entities.deletedAt} IS NULL
       AND ${entityAppsEnabled(tableRows.organizationId, entities.entityType)}
+    JOIN ${entities} ref_container ON ref_container.organization_id = ${entities.organizationId}
+      AND ref_container.entity_id = ${entities.accessEntityId}
+      AND ref_container.deleted_at IS NULL
     WHERE ${tableRowReferences.organizationId} = ${tableRows.organizationId}
       AND ${tableRowReferences.tableEntityId} = ${tableRows.tableEntityId}
       AND ${tableRowReferences.rowEntityId} = ${tableRows.entityId}
@@ -254,9 +258,7 @@ export function compileQuery(
     compileFilter(requireColumn(filter.fieldId), filter),
   );
   const sortColumn = input.sort ? requireColumn(input.sort.fieldId) : null;
-  const expression = sortColumn
-    ? sortExpression(sortColumn, scope)
-    : sql`${tableRows.entityId}::text COLLATE "C"`;
+  const expression = sortColumn ? sortExpression(sortColumn, scope) : null;
   const descending = input.sort?.direction === "desc";
   const fingerprint = requestFingerprint({
     organizationId,
@@ -276,7 +278,10 @@ export function compileQuery(
     }
     if (cursor.fingerprint !== fingerprint)
       throw new ValidationError("The query or schema changed. Restart pagination.");
-    if (cursor.value === null)
+    if (!expression) {
+      // Unsorted pagination orders directly by the indexed (organization_id, table_entity_id, entity_id) key.
+      predicates.push(gt(tableRows.entityId, cursor.rowId));
+    } else if (cursor.value === null)
       predicates.push(and(isNull(expression), gt(tableRows.entityId, cursor.rowId))!);
     else {
       let typedValue = cursor.value;
@@ -296,21 +301,27 @@ export function compileQuery(
       );
     }
   }
-  return {
-    values: projectedValues(columns, input.columnIds),
-    where: and(...predicates),
-    order: [
-      descending ? sql`${expression} DESC NULLS LAST` : sql`${expression} ASC NULLS LAST`,
-      tableRows.entityId,
-    ],
-    sortValue:
+  let sortValue = sql<string | null>`${tableRows.entityId}::text`.as("sort_value");
+  if (expression) {
+    sortValue =
       sortColumn?.type === "datetime"
         ? sql<
             string | null
           >`to_char((${expression}) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
             "sort_value",
           )
-        : sql<string | null>`(${expression})::text`.as("sort_value"),
+        : sql<string | null>`(${expression})::text`.as("sort_value");
+  }
+  return {
+    values: projectedValues(columns, input.columnIds),
+    where: and(...predicates),
+    order: expression
+      ? [
+          descending ? sql`${expression} DESC NULLS LAST` : sql`${expression} ASC NULLS LAST`,
+          tableRows.entityId,
+        ]
+      : [tableRows.entityId],
+    sortValue,
     cursor: (rowId: string, value: string | null) =>
       Buffer.from(JSON.stringify({ fingerprint, rowId, value })).toString("base64url"),
   };

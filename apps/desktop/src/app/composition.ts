@@ -91,6 +91,7 @@ export function composeDesktop(options: {
     store: (organizationId) => agentWork.mcpConnections(organizationId),
     cipher: safeStorageCipher(safeStorage),
     openBrowser: options.openExternal ?? (() => {}),
+    onChange: (scope) => harness.resetMcpConnection(scope),
   });
   const harness = createHarnessController({
     ...options,

@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "reac
 import { CompatibilityGate, DraftUpdateConsent } from "./compatibility-gate";
 import { compatibility } from "@/api/compatibility/client";
 import { ShortcutsProvider } from "@/components/shortcuts/shortcuts-provider";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { desktopSafetyBridges } from "@/lib/desktop/safety-bridges";
 import { dismissPhoneOverlay } from "@/lib/navigation/phone-overlay";
 import { confirmDiscardDrafts } from "@/lib/navigation/unsaved-drafts";

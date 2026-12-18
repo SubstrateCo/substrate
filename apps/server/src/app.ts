@@ -37,7 +37,9 @@ export interface AppDependencies {
   scopes: Scopes;
   trustedOrigins: string[];
   realtime?: Pick<ReturnType<typeof createRealtimeRoutes>, "app">;
+  e2eSeed?: Hono;
   measureWork?: boolean;
+  disableCompression?: boolean;
   rateLimiter: RateLimiter;
   clientIpSource?: IpSource;
 }
@@ -48,11 +50,16 @@ export function createApp({
   scopes,
   trustedOrigins,
   realtime,
+  e2eSeed,
   measureWork = false,
+  disableCompression = false,
   rateLimiter,
   clientIpSource = "direct",
 }: AppDependencies) {
   const app = new Hono<RateLimitEnv>();
+  if (e2eSeed) {
+    app.route("/api/e2e", e2eSeed);
+  }
   app.use(
     "/api/*",
     except(
@@ -106,7 +113,10 @@ export function createApp({
         c.header("Cache-Control", "no-store");
         return c.json(compatibilityPolicy);
       })
-      .use("/api/v1/*", conditionalRead(compress()))
+      .use(
+        "/api/v1/*",
+        conditionalRead(disableCompression ? async (_c, next) => next() : compress()),
+      )
       .use("/api/v1/meetings/partytracks/*", partytracksErrors)
       .use("/api/*", requireCompatibleClient)
       .use(

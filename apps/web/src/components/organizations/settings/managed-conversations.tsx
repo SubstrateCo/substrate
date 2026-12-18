@@ -4,15 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useMemo, useRef, useState } from "react";
 
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
 import { DeleteConversationDialog } from "@/components/messaging/conversations/actions/delete-conversation-dialog";
 import { ActorAvatar } from "@/components/people/actor-avatar";
-import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
@@ -69,7 +69,7 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         View owners and members, or delete channels and group messages. Only resource owners can
         change membership.
       </p>
-      <CollectionToolbar
+      <PageToolbar
         search={{
           label: "Search conversations",
           placeholder: "Search conversations or owners…",

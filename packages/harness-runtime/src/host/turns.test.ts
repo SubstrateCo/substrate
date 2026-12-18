@@ -29,6 +29,8 @@ test("forcing a turn does not signal drained before terminal emission and cleanu
     state: "idle",
     scope,
     credentials: await Effect.runPromise(Scope.fork(scope)),
+    mcpCredentials: await Effect.runPromise(Scope.fork(scope)),
+    mcpConnectionIds: [],
     diagnostics: {},
     log: () => {},
     ref: {

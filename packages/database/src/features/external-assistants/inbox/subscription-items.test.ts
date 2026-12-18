@@ -35,6 +35,24 @@ test("one oversized subscription match keeps every activity and counts it once",
   });
 });
 
+test("two writers starting the same inbox item deliver both events exactly once", async () => {
+  const x = await watchTask();
+  const events = ids(2);
+  await Promise.all(
+    events.map((id) =>
+      f.db.transaction((tx) =>
+        deliverSubscriptionEventsToInbox(tx, [
+          { subscription: x.subscription, activityIds: [id], messageIds: [] },
+        ]),
+      ),
+    ),
+  );
+  const items = await x.items();
+  expect(items).toHaveLength(1);
+  expect(items[0]!.sourceRef.activityIds?.toSorted()).toEqual(events.toSorted());
+  expect(await x.reload(x.subscription.id)).toMatchObject({ eventsMatched: 2, itemSequence: 1 });
+});
+
 test("a stale writer reports a second conflict instead of silently losing events", async () => {
   const x = await watchTask();
   const tracked = recordQueries();

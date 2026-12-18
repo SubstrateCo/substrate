@@ -11,11 +11,14 @@ import {
 
 import { createApp } from "./app";
 import { createExternalOAuthGateway } from "./auth/external-oauth";
+import { isFastE2eSeedEnabled } from "./auth/fast-test-password";
 import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
 import { createAuth } from "./auth/server";
 import { createSessionApi } from "./auth/session-api";
 import { cacheSessions } from "./auth/session-cache";
+import { createE2eSeedRoutes } from "./e2e/seed-routes";
+import { createE2eSeedService } from "./e2e/seed-service";
 import { environment } from "./environment";
 import { createReadOnlyServerDatabase, createServerDatabase } from "./infrastructure/database";
 import { runServer } from "./infrastructure/lifecycle";
@@ -255,6 +258,7 @@ const program = runServer(
         repositories,
       });
       const realtimeRoutes = createRealtimeRoutes(realtime.hub, environment.trustedOrigins);
+      const fastE2eSeed = isFastE2eSeedEnabled(environment.databaseURL);
       const app = createApp({
         rateLimiter,
         clientIpSource: environment.clientIpSource,
@@ -263,7 +267,9 @@ const program = runServer(
         scopes,
         trustedOrigins: environment.trustedOrigins,
         realtime: realtimeRoutes,
+        e2eSeed: fastE2eSeed ? createE2eSeedRoutes(createE2eSeedService(db)) : undefined,
         measureWork: environment.measureWork,
+        disableCompression: fastE2eSeed,
       });
       const push = yield* createPush({
         db,

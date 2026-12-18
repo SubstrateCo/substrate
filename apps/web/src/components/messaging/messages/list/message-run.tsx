@@ -1,21 +1,32 @@
 import type { ReactNode } from "react";
 
 import { messageAuthor } from "../message-author";
-import { actorNames, listNames } from "./actor-names";
 import type { TimelineEntry } from "./message-grouping";
 import type { Message } from "@/api/messaging/requests";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { enterMotion } from "@/components/motion/motion";
 import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 
 // The avatars leave and return with the rows: the same length and curve as `Collapsible`.
 const withRows = "duration-200 ease-out motion-reduce:transition-none";
+
+/** "Maya", "Maya and Sam", or "Maya, Sam, and 2 others". */
+function listNames(names: readonly string[]) {
+  const [first, second, ...rest] = names;
+  if (!second) return first;
+  if (rest.length === 0) return `${first} and ${second}`;
+  return `${first}, ${second}, and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
+}
+
+function actorNames(authors: readonly { actor: ActorIdentity }[]) {
+  return listNames(authors.map(({ actor }) => actor.name));
+}
 
 /**
  * A row standing in for adjacent folded messages, such as deleted messages or settled threads.
@@ -78,9 +89,7 @@ export function MessageRun({
             </div>
           </div>
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
-            <span className={cn("shrink-0 text-sm", emphasisVariants({ reason: "author" }))}>
-              {title}
-            </span>
+            <span className="shrink-0 text-sm font-semibold">{title}</span>
             <Timestamp
               value={rows[0]!.message.createdAt}
               format="time"

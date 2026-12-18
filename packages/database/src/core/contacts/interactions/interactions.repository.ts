@@ -60,12 +60,12 @@ export function contactInteractionRepository(context: RepositoryContext) {
             eq(interactionParticipants.contactEntityId, contactEntityId),
             context.readable(contactInteractions.entityId, "view", "contact_interaction"),
             cursor
-              ? sql`(${interactionParticipants.occurredAt}, ${interactionParticipants.interactionEntityId}) < (${cursor.occurredAt.toISOString()}::timestamptz, ${cursor.entityId}::uuid)`
+              ? sql`(date_trunc('milliseconds', ${interactionParticipants.occurredAt}), ${interactionParticipants.interactionEntityId}) < (date_trunc('milliseconds', ${cursor.occurredAt.toISOString()}::timestamptz), ${cursor.entityId}::uuid)`
               : undefined,
           ),
         )
         .orderBy(
-          desc(interactionParticipants.occurredAt),
+          sql`date_trunc('milliseconds', ${interactionParticipants.occurredAt}) DESC`,
           desc(interactionParticipants.interactionEntityId),
         )
         .limit(pageSize(options.limit));

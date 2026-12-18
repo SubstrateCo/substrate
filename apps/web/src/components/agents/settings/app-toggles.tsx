@@ -3,12 +3,7 @@ import { agentOptionalAppIds, type AgentOptionalAppId } from "@substrate/contrac
 import { useId } from "react";
 
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import {
-  SettingsCard,
-  SettingsRows,
-  SettingsSection,
-  SettingsToggle,
-} from "@/components/layout/settings-section";
+import { SettingsList, SettingsSection, SettingsToggle } from "@/components/layout/settings";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 
 const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
@@ -40,11 +35,10 @@ export function AppToggles({
   if (!available.length) return null;
   return (
     <SettingsSection title="Substrate apps" description={description}>
-      <SettingsCard>
-        <SettingsRows>
-          {available.map((app) => (
+      <SettingsList>
+        {available.map((app) => (
+          <li key={app}>
             <SettingsToggle
-              key={app}
               label={appCopy[app].label}
               description={appCopy[app].description}
               id={`${id}-app-${app}`}
@@ -58,10 +52,10 @@ export function AppToggles({
                 )
               }
             />
-          ))}
-        </SettingsRows>
-        <FormMessage error={error} errorDescription="We couldn't save that change. Try again." />
-      </SettingsCard>
+          </li>
+        ))}
+      </SettingsList>
+      <FormMessage error={error} errorDescription="We couldn't save that change. Try again." />
     </SettingsSection>
   );
 }

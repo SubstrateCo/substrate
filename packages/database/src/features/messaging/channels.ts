@@ -4,6 +4,7 @@ import { setArchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { humanAdminActors } from "../../core/organizations/roles";
 import type { RepositoryContext } from "../../core/repository-context";
+import { idempotentRequests } from "../../core/requests/schema";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { hintChannelWork } from "../agent-work/channel-archive";
 import { withRemovalHints } from "../realtime/routing";
@@ -44,15 +45,25 @@ export async function deleteChannel(ctx: RepositoryContext, conversationId: stri
   await withRemovalHints(
     ctx.db,
     [conversation],
-    () =>
-      ctx.db
+    async () => {
+      await ctx.db
+        .update(idempotentRequests)
+        .set({ entityId: null })
+        .where(
+          and(
+            eq(idempotentRequests.organizationId, conversation.organizationId),
+            eq(idempotentRequests.entityId, conversationId),
+          ),
+        );
+      await ctx.db
         .delete(entities)
         .where(
           and(
             eq(entities.organizationId, conversation.organizationId),
             eq(entities.entityId, conversationId),
           ),
-        ),
+        );
+    },
     { deleted: true },
   );
 }

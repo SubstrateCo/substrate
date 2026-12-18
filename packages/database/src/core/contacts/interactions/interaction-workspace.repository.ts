@@ -143,11 +143,14 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
                 )
               : undefined,
             value.beforeOccurredAt && value.beforeEntityId
-              ? sql`(${contactInteractions.occurredAt}, ${contactInteractions.entityId}) < (${value.beforeOccurredAt}::timestamptz, ${value.beforeEntityId}::uuid)`
+              ? sql`(date_trunc('milliseconds', ${contactInteractions.occurredAt}), ${contactInteractions.entityId}) < (date_trunc('milliseconds', ${value.beforeOccurredAt}::timestamptz), ${value.beforeEntityId}::uuid)`
               : undefined,
           ),
         )
-        .orderBy(desc(contactInteractions.occurredAt), desc(contactInteractions.entityId))
+        .orderBy(
+          sql`date_trunc('milliseconds', ${contactInteractions.occurredAt}) DESC`,
+          desc(contactInteractions.entityId),
+        )
         .limit(51);
       const items = rows.slice(0, 50);
       const last = items.at(-1);

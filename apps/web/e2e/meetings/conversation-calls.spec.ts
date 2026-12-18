@@ -12,8 +12,6 @@ import {
 } from "./test-support";
 import { expect, type Locator, type Page } from "@playwright/test";
 
-test.use({ channel: "chromium" });
-
 async function captureMeetingScreen(page: Page, theme: MeetingTheme, state: string) {
   await page.mouse.move(1, 1);
   await capture(page, theme, state);

@@ -3,7 +3,7 @@ import { recordTypesWith } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { displayTitle } from "../../../core/entities/header";
-import { readableFromCte, withVisibility } from "../../../core/permissions/visibility";
+import { readableSearchEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { searchDocument } from "../../../core/search/indexing";
 import { containsText, matchesWords, matchRank } from "../../../core/search/matching";
@@ -118,7 +118,7 @@ function branch(
     sql`rec.organization_id = ${ctx.scope.organizationId}`,
     sql`rec.entity_type IN (${typeList(types)})`,
     sql`rec.deleted_at IS NULL`,
-    readableFromCte(ctx.scope, sql`rec.entity_id`, input.minimum ?? "view"),
+    readableSearchEntity(ctx.scope, types, input.minimum ?? "view"),
     input.minimum === "edit" ? sql`rec.archived_at IS NULL AND loc.archived_at IS NULL` : undefined,
     input.query ? matchCondition(ctx, types, input) : undefined,
     input.within ? sql`rec.entity_id IN (${input.within})` : undefined,
@@ -155,5 +155,5 @@ export async function searchRecords(
         sql` UNION ALL `,
       )
     : branch(ctx, input.types, input);
-  return ctx.db.execute<RecordSearchRow>(withVisibility(ctx.scope, query));
+  return ctx.db.execute<RecordSearchRow>(query);
 }

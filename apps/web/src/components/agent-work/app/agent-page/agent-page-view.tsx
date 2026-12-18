@@ -9,15 +9,15 @@ import type { ReactNode } from "react";
 import { AgentHeaderStatus } from "../../agent-header-status";
 import { WorkIndicator } from "../../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { PageHeader } from "@/components/layout/page-header";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { PageTabBar } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { cn } from "cn";
 
 const viewOptions = [
   { value: "messages", label: "Messages" },
@@ -90,13 +90,7 @@ export function AgentPage({
     <PageHeader
       variant="pane"
       bordered={desktop}
-      leading={<MobileBackButton label="Back to agents" />}
-      // Phones stack the name over its status at one fixed height, so no name or status moves the
-      // tabs. The name stays beside the back button, and any action sits at the far end.
-      className={cn(
-        "max-md:h-14 max-md:justify-start",
-        mobileActions && "max-md:[&>:last-child]:ml-auto",
-      )}
+      leading={<PageMobileBackButton label="Back to agents" />}
       title={
         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
           <span className="max-w-full truncate">{name}</span>
@@ -127,21 +121,19 @@ export function AgentPage({
   );
   return (
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-      <div className="shrink-0 border-b">
+      <div className="shrink-0">
         {pageHeader}
-        <div className="mx-4 overflow-x-auto">
-          <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
-            <div className="grid min-h-12 w-max min-w-full md:min-w-0">
-              <TabsList aria-label="Agent view">
-                {viewOptions.map((option) => (
-                  <TabsTrigger key={option.value} value={option.value}>
-                    {option.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
-          </Tabs>
-        </div>
+        <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
+          <PageTabBar>
+            <TabsList aria-label="Agent view">
+              {viewOptions.map((option) => (
+                <TabsTrigger key={option.value} value={option.value}>
+                  {option.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </PageTabBar>
+        </Tabs>
       </div>
       {body}
     </section>

@@ -4,6 +4,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { RepositoryContext } from "../repository-context";
 import {
+  claimReceipts,
   claimRequest,
   previousRequest,
   recordRequest,
@@ -13,6 +14,24 @@ import {
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
+
+test("receipt batches keep first occurrences and roll back fresh claims on a conflicting retry", async () => {
+  const receipt = {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    operation: "admit_subscription_activity",
+    requestId: crypto.randomUUID(),
+    fingerprint: "first",
+  };
+  const other = { ...receipt, actorEntityId: f.bob };
+  const fresh = { ...receipt, requestId: crypto.randomUUID() };
+  const claim = (rows: (typeof receipt)[]) => f.db.transaction((tx) => claimReceipts(tx, rows));
+  expect(await claim([receipt, receipt, other])).toEqual(new Set([0, 2]));
+  expect(await rejection(claim([fresh, { ...receipt, fingerprint: "changed" }]))).toBeInstanceOf(
+    ConflictError,
+  );
+  expect(await claim([other, fresh, receipt, fresh])).toEqual(new Set([1]));
+});
 
 test("a request is claimed once per actor, operation and request ID, and the claim rolls back", async () => {
   const key = {

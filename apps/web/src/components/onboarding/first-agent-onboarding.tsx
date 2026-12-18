@@ -8,8 +8,8 @@ import { useHarnessReadiness } from "@/components/agents/runtime/use-harness-rea
 import { ConnectAssistantFlow } from "@/components/external-assistants/connect/connect-assistant-flow";
 import type { ConnectAssistantFlowParts } from "@/components/external-assistants/connect/use-connect-assistant-flow";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import { ArrowLeft, Bot } from "lucide-react";

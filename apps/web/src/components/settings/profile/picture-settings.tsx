@@ -4,7 +4,7 @@ import {
   PictureUploadLoading,
   type PictureUploadProps,
 } from "../../upload/picture-upload";
-import { SettingsCard, SettingsDetail } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsDetail } from "@/components/layout/settings";
 import type { ResourceStatus } from "@/lib/resource-state";
 
 export function PictureSettings({

@@ -1,13 +1,13 @@
 import type { RowData } from "@tanstack/react-table";
 
 import { createAppColumnHelper } from "../table";
-import { dateTimeValue, type DateTimeInput } from "./date-time";
+import { toDate, type DateInput } from "@/lib/format/date";
 
 export function dateTimeColumn<TData extends RowData>(
-  accessor: (row: TData) => DateTimeInput,
+  accessor: (row: TData) => DateInput | null | undefined,
   { id, header }: { id: string; header: string },
 ) {
-  return createAppColumnHelper<TData>().accessor((row) => dateTimeValue(accessor(row)), {
+  return createAppColumnHelper<TData>().accessor((row) => toDate(accessor(row))?.getTime(), {
     id,
     header,
     meta: { width: "w-44" },

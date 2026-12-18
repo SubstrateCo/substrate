@@ -4,12 +4,12 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { useRef, type ReactNode } from "react";
 
-import { entityKinds } from "@/components/records/entity-kinds";
 import { searchRowClass, SearchRowFrame } from "./search-row";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/links/intent-link";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { CommandItem } from "@/components/ui/command";
 import { formatFullTimestamp, formatRelativeTime } from "@/lib/format/date";

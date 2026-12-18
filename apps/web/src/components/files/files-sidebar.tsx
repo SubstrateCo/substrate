@@ -5,7 +5,7 @@ import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  SidebarNav,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
 
 export function FilesSidebar({
@@ -17,9 +17,9 @@ export function FilesSidebar({
 }) {
   return (
     <PageSidebar aria-label="Files">
-      <PageSidebarHeader title="Files" className="max-md:hidden" />
+      <PageSidebarHeader title="Files" desktopOnly />
       <PageSidebarContent>
-        <SidebarNav
+        <PageSidebarNav
           label="File views"
           items={fileViews.map(({ key, label, icon, search }) => ({
             key,

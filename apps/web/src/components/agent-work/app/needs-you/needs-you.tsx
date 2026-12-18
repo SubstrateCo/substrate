@@ -14,9 +14,9 @@ import { WorkList, type WorkListGroup } from "../work-list";
 import { WorkConsoleLayout } from "./work-console-layout";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
 import { ActorKindTag } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
@@ -286,7 +286,7 @@ export function NeedsYou({
         <>
           <PageHeader
             variant="pane"
-            leading={<MobileBackButton label="Back to agents" />}
+            leading={<PageMobileBackButton label="Back to agents" />}
             title="Needs you"
             icon={<Hand aria-hidden="true" className="size-5" />}
           />

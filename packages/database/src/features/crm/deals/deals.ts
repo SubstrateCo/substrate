@@ -405,33 +405,34 @@ export function crmDealsRepository(context: RepositoryContext) {
         .innerJoin(dealHeader, dealHeaderOn)
         .where(target(crmDeals, id));
       if (!raw) throw new AccessDeniedError();
-      const company = raw.companyEntityId
-        ? (
-            await db
+      const [companyRows, people] = await Promise.all([
+        raw.companyEntityId
+          ? db
               .select(companyRecord)
               .from(companies)
               .innerJoin(companyHeader, companyHeaderOn)
               .where(and(companyTarget(raw.companyEntityId), readableCompany(context)))
-          ).at(0)
-        : undefined;
-      const people = await db
-        .select({ contact: contactRecord, isPrimary: crmDealContacts.isPrimary })
-        .from(crmDealContacts)
-        .innerJoin(
-          contacts,
-          and(
-            eq(contacts.organizationId, crmDealContacts.organizationId),
-            eq(contacts.entityId, crmDealContacts.contactEntityId),
+          : Promise.resolve([]),
+        db
+          .select({ contact: contactRecord, isPrimary: crmDealContacts.isPrimary })
+          .from(crmDealContacts)
+          .innerJoin(
+            contacts,
+            and(
+              eq(contacts.organizationId, crmDealContacts.organizationId),
+              eq(contacts.entityId, crmDealContacts.contactEntityId),
+            ),
+          )
+          .innerJoin(contactHeader, contactHeaderOn)
+          .where(
+            and(
+              eq(crmDealContacts.organizationId, org),
+              eq(crmDealContacts.dealEntityId, id),
+              context.readable(contacts.entityId, "view", "contact"),
+            ),
           ),
-        )
-        .innerJoin(contactHeader, contactHeaderOn)
-        .where(
-          and(
-            eq(crmDealContacts.organizationId, org),
-            eq(crmDealContacts.dealEntityId, id),
-            context.readable(contacts.entityId, "view", "contact"),
-          ),
-        );
+      ]);
+      const company = companyRows.at(0);
       return {
         deal: { ...raw, companyEntityId: company?.entityId ?? null },
         company: company ?? null,

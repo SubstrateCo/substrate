@@ -17,9 +17,10 @@ import { contacts } from "../../../core/contacts/schema";
 import { headerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
+import { containsText } from "../../../core/search/matching";
 import { interactionScope } from "../../crm/activity/timeline";
 import { interactionCalendarFilter } from "./interaction-calendar-filter";
-import { and, asc, desc, eq, ilike, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export async function interactionDirectoryPage(
@@ -31,8 +32,8 @@ export async function interactionDirectoryPage(
   const { db } = context;
   const count = sql<number>`count(distinct ${contactInteractions.entityId})`.mapWith(Number);
   const last = sql<Date>`max(${contactInteractions.occurredAt})`;
-  const pattern = value.search ? `%${value.search.replace(/[\\%_]/g, "\\$&")}%` : undefined;
   const table = value.type === "people" ? contacts : companies;
+  const entityType = value.type === "people" ? "contact" : "company";
   const header = alias(entities, "directory_record");
   const name = header.title;
   let order = desc(last);
@@ -73,10 +74,10 @@ export async function interactionDirectoryPage(
     .where(
       and(
         eq(table.organizationId, context.scope.organizationId),
-        context.readable(table.entityId),
+        context.readable(table.entityId, "view", entityType),
         readableInteractionPeriod(context, value),
         interactionCalendarFilter(context, value),
-        pattern ? ilike(name, pattern) : undefined,
+        value.search ? containsText(name, value.search) : undefined,
       ),
     )
     .groupBy(table.entityId, name)

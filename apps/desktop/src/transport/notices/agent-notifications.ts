@@ -9,6 +9,8 @@ import { createAlertFeed, nativeAlerts, type NotifierOptions } from "./native-al
  * in every workspace. The first read of a session only records what already waits. Each key
  * alerts at most once per session.
  */
+const maxSeenKeys = 2_000;
+
 export function createAgentNotifications(
   options: NotifierOptions & { read(signal: AbortSignal): Promise<AgentAlert[]> },
 ) {
@@ -55,6 +57,12 @@ export function createAgentNotifications(
       const present = new Set(rows.map((row) => row.key));
       const arrivals = rows.filter((row) => !seen.has(row.key));
       for (const row of arrivals) seen.add(row.key);
+      if (seen.size > maxSeenKeys) {
+        for (const key of seen) {
+          if (seen.size <= maxSeenKeys) break;
+          if (!present.has(key)) seen.delete(key);
+        }
+      }
       if (!initialized) {
         initialized = true;
         return;
@@ -112,8 +120,8 @@ export function createAgentNotifications(
       const epoch = feed;
       return alerts.refreshPreferences(() => current(epoch));
     }
-    if (event.type !== "change" || event.domain !== "agent-work" || event.scope === "activity")
-      return Promise.resolve();
+    if (event.type !== "change" || event.domain !== "agent-work") return Promise.resolve();
+    if (event.scope === "activity" || event.scope === "host") return Promise.resolve();
     return feed.schedule();
   }
   /**

@@ -1,10 +1,9 @@
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useCopyText } from "@/hooks/use-copy-text";
 import { setupPromptFor } from "@/lib/external-assistants/setup-prompt";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { Copy } from "lucide-react";
@@ -21,7 +20,7 @@ export function SetupPromptButton({
   mcpUrl: string;
   disabled?: boolean;
 }) {
-  const copy = useCopyText();
+  const copy = useMutation({ mutationFn: (text: string) => navigator.clipboard.writeText(text) });
   const { organizationId } = useWorkspaceScope();
   // The connector is named after the workspace; until its name loads, the prompt says to ask.
   const workspace = useQuery(currentOrganizationQueryOptions(organizationId));

@@ -3,7 +3,7 @@ import type { ExternalAssistantConfiguration } from "@substrate/contracts/extern
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { SettingsRow } from "@/components/layout/settings-section";
+import { SettingsRow } from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

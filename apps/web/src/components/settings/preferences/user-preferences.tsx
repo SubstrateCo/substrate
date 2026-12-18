@@ -1,8 +1,12 @@
 import { DesktopUpdateSettings } from "@/components/desktop-updates/desktop-updates";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SegmentedControl } from "@/components/forms/segmented-control";
-import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import {
+  SettingsPanel,
+  SettingsCard,
+  SettingsSection,
+  SettingsRow,
+} from "@/components/layout/settings";
 import { EmojiPopover } from "@/components/messaging/composer/emoji/emoji-picker";
 import {
   defaultQuickReactions,
@@ -16,7 +20,7 @@ import { KeyboardShortcutsSettings } from "@/components/settings/preferences/key
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { Plus, RotateCcw, X } from "lucide-react";
 

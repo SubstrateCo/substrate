@@ -1,6 +1,10 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { EntityType } from "@substrate/contracts/records";
 
 import { ValidationError } from "../../errors";
+import { activeActorCondition } from "../actors/access";
+import { actors } from "../actors/schema";
+import { entities } from "../entities/schema";
 import type { DatabaseExecutor } from "../executor";
 import {
   RepositoryContext,
@@ -58,6 +62,12 @@ export async function changePermission(
     const [owners] = await tx.execute<{ remaining: boolean }>(sql`
       SELECT EXISTS (
         SELECT 1 FROM ${entityGrants}
+        JOIN ${actors} ON ${actors.organizationId} = ${entityGrants.organizationId}
+          AND ${actors.entityId} = ${entityGrants.actorEntityId}
+          AND ${activeActorCondition(actors)}
+        JOIN ${entities} ON ${entities.organizationId} = ${actors.organizationId}
+          AND ${entities.entityId} = ${actors.entityId}
+          AND ${entities.deletedAt} IS NULL
         WHERE ${entityGrants.organizationId} = ${scope.organizationId}
           AND ${entityGrants.entityId} = ${entityId}
           AND ${entityGrants.level} = 'owner'
@@ -96,23 +106,44 @@ export async function changePermission(
 }
 
 export function permissionRepository(context: RepositoryContext, changeAccess = changePermission) {
-  function change(input: { entityId: string; actorEntityId: string; level?: PermissionLevel }) {
+  function change(input: {
+    entityId: string;
+    actorEntityId: string;
+    level?: PermissionLevel;
+    type?: EntityType | readonly EntityType[];
+  }) {
     return context.transaction(async (ctx) => {
-      const access = await ctx.requireStructuralAccess(input.entityId, "owner");
+      const access = await ctx.requireStructuralAccess(input.entityId, "owner", {
+        type: input.type,
+      });
       await changeAccess(ctx, access, input);
     });
   }
 
   return {
-    grant(input: { entityId: string; actorEntityId: string; level: PermissionLevel }) {
+    grant(input: {
+      entityId: string;
+      actorEntityId: string;
+      level: PermissionLevel;
+      type?: EntityType | readonly EntityType[];
+    }) {
       return change({
         entityId: input.entityId,
         actorEntityId: input.actorEntityId,
         level: input.level,
+        type: input.type,
       });
     },
-    revoke(input: { entityId: string; actorEntityId: string }) {
-      return change({ entityId: input.entityId, actorEntityId: input.actorEntityId });
+    revoke(input: {
+      entityId: string;
+      actorEntityId: string;
+      type?: EntityType | readonly EntityType[];
+    }) {
+      return change({
+        entityId: input.entityId,
+        actorEntityId: input.actorEntityId,
+        type: input.type,
+      });
     },
   };
 }

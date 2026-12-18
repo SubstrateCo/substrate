@@ -1,19 +1,31 @@
 import { useLayoutEffect, useState, type ComponentProps } from "react";
 
-import { panelId, usePageLayout } from "./page-layout-context";
+import { pagePanelId, usePageLayout } from "./page-layout-context";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { preferences } from "@/lib/device-preferences";
-import { cn } from "cn";
+import { cva } from "class-variance-authority";
 
 const width = { default: "40%", min: 300, max: "65%" };
 
+const asideVariants = cva(
+  "absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-surface shadow-raised lg:static lg:h-full lg:flex-1 lg:shadow-none",
+  {
+    variants: {
+      animate: {
+        true: "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2",
+      },
+    },
+  },
+);
+
 export function PageAside({
-  className,
-  overlay = false,
   animate = true,
   "aria-label": label,
   ...props
-}: ComponentProps<"aside"> & { "aria-label": string; overlay?: boolean; animate?: boolean }) {
+}: Omit<ComponentProps<"aside">, "className" | "style"> & {
+  "aria-label": string;
+  animate?: boolean;
+}) {
   const layout = usePageLayout("PageAside");
   const [saved] = useState(() =>
     preferences.paneWidth({ layoutId: layout.id, pane: "aside" }).read(),
@@ -23,26 +35,11 @@ export function PageAside({
     setHasAside(true);
     return () => setHasAside(false);
   }, [setHasAside]);
-  if (overlay) {
-    return (
-      <aside
-        data-slot="page-aside"
-        aria-label={label}
-        className={cn(
-          "absolute inset-y-0 right-0 z-10 flex w-full min-w-0 flex-col border-l bg-surface shadow-raised lg:w-2/5 lg:max-w-xl",
-          animate &&
-            "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2",
-          className,
-        )}
-        {...props}
-      />
-    );
-  }
   return (
     <>
       <ResizableHandle aria-label={`Resize ${label.toLowerCase()}`} visibleFrom="lg" />
       <ResizablePanel
-        id={panelId(layout.id, "aside")}
+        id={pagePanelId(layout.id, "aside")}
         elementRef={(element) => layout.registerPane("aside", element)}
         defaultSize={saved ?? width.default}
         minSize={width.min}
@@ -50,15 +47,11 @@ export function PageAside({
         groupResizeBehavior="preserve-pixel-size"
       >
         <aside
+          {...props}
           data-slot="page-aside"
           aria-label={label}
-          className={cn(
-            "absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-surface shadow-raised lg:static lg:h-full lg:flex-1 lg:shadow-none",
-            animate &&
-              "duration-200 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-2",
-            className,
-          )}
-          {...props}
+          className={asideVariants({ animate })}
+          style={undefined}
         />
       </ResizablePanel>
     </>

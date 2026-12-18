@@ -22,7 +22,7 @@ import {
   managedMcpGrants,
   managedMcpOAuthStates,
 } from "./schema";
-import { and, eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 
 type ConnectionInput = WorkspaceIdentity & { connectionId: string };
 type TurnInput = WorkspaceIdentity & {
@@ -68,6 +68,36 @@ async function membership(db: DatabaseExecutor, input: WorkspaceIdentity) {
   return { canPublish: row.role === "owner" || row.role === "admin" };
 }
 
+function formatConnection(
+  row: {
+    connection: typeof managedMcpConnections.$inferSelect;
+    grant: typeof managedMcpGrants.$inferSelect | null;
+  },
+  agentIds: string[],
+  input: WorkspaceIdentity,
+  canPublish: boolean,
+) {
+  const c = row.connection;
+  return {
+    id: c.id,
+    name: c.name,
+    tier: c.tier,
+    endpoint: c.endpoint,
+    auth: c.auth,
+    headerName: c.headerName ?? undefined,
+    oauth: c.oauth ?? undefined,
+    tools: c.tools,
+    agentIds,
+    connected:
+      c.auth === "oauth" ? !!row.grant?.encryptedGrant : c.auth === "none" || !!c.encryptedSecret,
+    canManage: c.tier === "personal" ? c.ownerUserId === input.userId : canPublish,
+    revision: c.revision,
+    grantVersion: row.grant?.version ?? 0,
+    encryptedSecret: c.encryptedSecret ?? undefined,
+    encryptedGrant: row.grant?.encryptedGrant ?? undefined,
+  };
+}
+
 async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
   const { canPublish } = await membership(db, input);
   const [row] = await db
@@ -102,25 +132,12 @@ async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
         eq(managedMcpAssignments.enabled, true),
       ),
     );
-  const c = row.connection;
-  return {
-    id: c.id,
-    name: c.name,
-    tier: c.tier,
-    endpoint: c.endpoint,
-    auth: c.auth,
-    headerName: c.headerName ?? undefined,
-    oauth: c.oauth ?? undefined,
-    tools: c.tools,
-    agentIds: assigned.map((a) => a.id),
-    connected:
-      c.auth === "oauth" ? !!row.grant?.encryptedGrant : c.auth === "none" || !!c.encryptedSecret,
-    canManage: c.tier === "personal" ? c.ownerUserId === input.userId : canPublish,
-    revision: c.revision,
-    grantVersion: row.grant?.version ?? 0,
-    encryptedSecret: c.encryptedSecret ?? undefined,
-    encryptedGrant: row.grant?.encryptedGrant ?? undefined,
-  };
+  return formatConnection(
+    row,
+    assigned.map((a) => a.id),
+    input,
+    canPublish,
+  );
 }
 
 function redacted(c: Awaited<ReturnType<typeof resolve>>): ManagedConnection {
@@ -183,10 +200,13 @@ async function live(db: DatabaseExecutor, input: TurnInput) {
   return { ...call, turn };
 }
 
-async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
-  const { turn } = await live(db, input);
+async function authorizeWithCall(db: DatabaseExecutor, input: AuthorizedInput) {
+  const call = await live(db, input);
   const connection = await resolve(db, input);
-  if ((connection.tier === "personal" || connection.auth === "oauth") && !turn.privateDestination)
+  if (
+    (connection.tier === "personal" || connection.auth === "oauth") &&
+    !call.turn.privateDestination
+  )
     throw new AccessDeniedError();
   if (
     !connection.connected ||
@@ -194,7 +214,11 @@ async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
     (input.tool !== undefined && !connection.tools.includes(input.tool))
   )
     throw new AccessDeniedError();
-  return connection;
+  return { connection, call };
+}
+
+async function authorize(db: DatabaseExecutor, input: AuthorizedInput) {
+  return (await authorizeWithCall(db, input)).connection;
 }
 
 export const managedMcp = {
@@ -224,8 +248,16 @@ export const managedMcp = {
   async list(db: DatabaseExecutor, input: WorkspaceIdentity) {
     const { canPublish } = await membership(db, input);
     const rows = await db
-      .select({ id: managedMcpConnections.id })
+      .select({ connection: managedMcpConnections, grant: managedMcpGrants })
       .from(managedMcpConnections)
+      .leftJoin(
+        managedMcpGrants,
+        and(
+          eq(managedMcpGrants.organizationId, managedMcpConnections.organizationId),
+          eq(managedMcpGrants.connectionId, managedMcpConnections.id),
+          eq(managedMcpGrants.userId, input.userId),
+        ),
+      )
       .where(
         and(
           eq(managedMcpConnections.organizationId, input.organizationId),
@@ -235,10 +267,41 @@ export const managedMcp = {
           ),
         ),
       );
+    if (!rows.length) return { canPublish, connections: [] };
+    const assignments = await db
+      .select({
+        connectionId: managedMcpAssignments.connectionId,
+        agentId: managedMcpAssignments.agentId,
+      })
+      .from(managedMcpAssignments)
+      .where(
+        and(
+          eq(managedMcpAssignments.organizationId, input.organizationId),
+          inArray(
+            managedMcpAssignments.connectionId,
+            rows.map((row) => row.connection.id),
+          ),
+          eq(managedMcpAssignments.userId, input.userId),
+          eq(managedMcpAssignments.enabled, true),
+        ),
+      );
+    const agentsByConnection = new Map<string, string[]>();
+    for (const assignment of assignments) {
+      const list = agentsByConnection.get(assignment.connectionId);
+      if (list) list.push(assignment.agentId);
+      else agentsByConnection.set(assignment.connectionId, [assignment.agentId]);
+    }
     return {
       canPublish,
-      connections: await Promise.all(
-        rows.map(async (row) => redacted(await resolve(db, { ...input, connectionId: row.id }))),
+      connections: rows.map((row) =>
+        redacted(
+          formatConnection(
+            row,
+            agentsByConnection.get(row.connection.id) ?? [],
+            input,
+            canPublish,
+          ),
+        ),
       ),
     };
   },
@@ -552,8 +615,7 @@ export const managedMcp = {
     input: AuthorizedInput & { tool: string; requestId: string; fingerprint: string },
   ) {
     await db.transaction(async (tx) => {
-      const c = await authorize(tx, input);
-      const call = await live(tx, input);
+      const { connection: c, call } = await authorizeWithCall(tx, input);
       const key = {
         organizationId: input.organizationId,
         actorEntityId: call.identity.actorEntityId,

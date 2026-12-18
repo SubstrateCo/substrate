@@ -18,9 +18,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { RecipientField } from "../members/recipient-field";
-import { useUnfinishedRecipient } from "../members/use-unfinished-recipient";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import {

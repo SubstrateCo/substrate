@@ -54,8 +54,8 @@ export function useManagedMcpMutations(userId: string, organizationId: string) {
     onSettled,
   });
   const connect = useMutation({
+    gcTime: 0,
     mutationFn: (id: string) => managedMcpConnection(id).connect(),
-    onSettled,
   });
   const rotate = useMutation({
     gcTime: 0,

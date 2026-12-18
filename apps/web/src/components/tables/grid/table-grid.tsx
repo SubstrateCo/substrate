@@ -9,12 +9,13 @@ import {
 
 import { useMutation } from "@tanstack/react-query";
 
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useMemo, useState } from "react";
 
 import type { DataRow, TableActor } from "../types";
 import { ActorCellEditor } from "./actor-cell-editor";
 import { actorNames, cellText, notSetText } from "./cell-value";
 import { RecordPicker, RecordTags } from "./record-cell";
+import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -22,13 +23,12 @@ import { DateField } from "@/components/forms/date-field";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction } from "@/components/layout/actions/row-actions";
 import { DomainLink } from "@/components/links/domain-link";
-import { AppTable, createAppColumnHelper, type AppTablePagination } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Heading1, PanelRightOpen, Table2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -37,10 +37,10 @@ const helper = createAppColumnHelper<DataRow>();
 type GridEditing = {
   columns: ReadonlyMap<string, TableColumn>;
   names: ReadonlyMap<string, string>;
-  actors: TableActor[];
-  schemaVersion: number;
   editable: boolean;
-  onSave: SaveCell;
+  pendingCheckboxes: ReadonlySet<string>;
+  onToggleCheckbox: (row: DataRow, column: TableColumn, checked: boolean) => void;
+  onEditCell: (rowId: string, columnId: string) => void;
 };
 const GridContext = createContext<GridEditing | null>(null);
 function TypedValueCell({ row, column }: { row: { original: DataRow }; column: { id: string } }) {
@@ -86,7 +86,11 @@ export function TableGrid({
   onOpen,
   onDelete,
   ...table
-}: Pick<GridEditing, "actors" | "schemaVersion" | "editable" | "onSave"> & {
+}: {
+  actors: TableActor[];
+  schemaVersion: number;
+  editable: boolean;
+  onSave: SaveCell;
   columns: TableColumn[];
   /** The column whose cells title the rows; its header is marked. */
   primaryColumnId: string | null;
@@ -105,8 +109,66 @@ export function TableGrid({
   );
   const byId = useMemo(() => new Map(columns.map((column) => [column.id, column])), [columns]);
   const names = useMemo(() => actorNames(actors), [actors]);
+  const [editing, setEditing] = useState<{ rowId: string; columnId: string } | null>(null);
+  const [pendingCheckboxes, setPendingCheckboxes] = useState<ReadonlySet<string>>(() => new Set());
+
+  const onEditCell = useCallback((rowId: string, columnId: string) => {
+    setEditing({ rowId, columnId });
+  }, []);
+
+  const onToggleCheckbox = useCallback(
+    (row: DataRow, column: TableColumn, checked: boolean) => {
+      const key = `${row.entityId}:${column.id}`;
+      setPendingCheckboxes((previous) => {
+        const next = new Set(previous);
+        next.add(key);
+        return next;
+      });
+      void (async () => {
+        try {
+          await onSave({
+            rowId: row.entityId,
+            expectedVersion: row.version,
+            expectedSchemaVersion: schemaVersion,
+            columnId: column.id,
+            value: checked,
+          });
+        } catch (error) {
+          toast.error(
+            error instanceof Error
+              ? actionErrorMessage(error, "Your change couldn’t be saved. Try again.")
+              : "Your change couldn’t be saved. Try again.",
+          );
+        } finally {
+          setPendingCheckboxes((previous) => {
+            if (!previous.has(key)) return previous;
+            const next = new Set(previous);
+            next.delete(key);
+            return next;
+          });
+        }
+      })();
+    },
+    [onSave, schemaVersion],
+  );
+
+  const gridValue = useMemo<GridEditing>(
+    () => ({
+      columns: byId,
+      names,
+      editable,
+      pendingCheckboxes,
+      onToggleCheckbox,
+      onEditCell,
+    }),
+    [byId, names, editable, pendingCheckboxes, onToggleCheckbox, onEditCell],
+  );
+
+  const editingRow = editing ? rows.find((row) => row.entityId === editing.rowId) : undefined;
+  const editingColumn = editing ? byId.get(editing.columnId) : undefined;
+
   return (
-    <GridContext value={{ columns: byId, names, actors, schemaVersion, editable, onSave }}>
+    <GridContext value={gridValue}>
       <AppTable
         name="table rows"
         columns={definitions}
@@ -136,11 +198,23 @@ export function TableGrid({
           ),
         }}
       />
+      {editingRow && editingColumn && editingColumn.type !== "checkbox" && (
+        <CellEditDialog
+          key={`${editingRow.entityId}:${editingColumn.id}`}
+          column={editingColumn}
+          row={editingRow}
+          actors={actors}
+          names={names}
+          schemaVersion={schemaVersion}
+          onSave={onSave}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </GridContext>
   );
 }
 
-export type SaveCell = (input: {
+type SaveCell = (input: {
   rowId: string;
   expectedVersion: number;
   expectedSchemaVersion: number;
@@ -180,55 +254,30 @@ function draftValue(column: TableColumn, value: CellValue | undefined): CellValu
 function EditableCell({
   column,
   row,
-  grid: { actors, names, schemaVersion, editable, onSave },
+  grid: { names, editable, pendingCheckboxes, onToggleCheckbox, onEditCell },
 }: {
   column: TableColumn;
   row: DataRow;
   grid: GridEditing;
 }) {
   const value = row.values[column.id];
-  const [draft, setDraft] = useState<CellDraft | null>(null);
-  const save = useMutation({
-    mutationFn: async (draft: CellDraft) => {
-      const next = draftValue(column, draft.value);
-      await onSave({
-        rowId: row.entityId,
-        expectedVersion: draft.version,
-        expectedSchemaVersion: draft.schemaVersion,
-        columnId: column.id,
-        value: next,
-      });
-    },
-    onSuccess: () => setDraft(null),
-  });
+  if (column.type === "checkbox") {
+    const pending = pendingCheckboxes.has(`${row.entityId}:${column.id}`);
+    return (
+      <Checkbox
+        aria-label={column.name}
+        checked={value === true}
+        disabled={!editable || pending}
+        onCheckedChange={(checked) => onToggleCheckbox(row, column, checked === true)}
+      />
+    );
+  }
   const text = cellText(column, value, names);
   const empty =
     column.type === "text" || column.type === "url"
       ? !Object.hasOwn(row.values, column.id)
       : text === notSetText;
   const hasLink = column.type === "url" && !!value;
-  const stale = draft && (row.version !== draft.version || schemaVersion !== draft.schemaVersion);
-  const loadDraft = () => {
-    setDraft({ value: writtenCellValue(value), version: row.version, schemaVersion });
-    save.reset();
-  };
-  if (column.type === "checkbox")
-    return (
-      <Checkbox
-        aria-label={column.name}
-        checked={value === true}
-        disabled={!editable || save.isPending}
-        onCheckedChange={(checked) =>
-          save.mutate(
-            { value: checked === true, version: row.version, schemaVersion },
-            {
-              onError: (error) =>
-                toast.error(actionErrorMessage(error, "Your change couldn’t be saved. Try again.")),
-            },
-          )
-        }
-      />
-    );
   return (
     <div className={hasLink ? "flex min-w-0 items-center gap-2" : "contents"}>
       {hasLink && (
@@ -253,7 +302,7 @@ function EditableCell({
             variant="property"
             disabled={!editable}
             aria-label={`Edit ${column.name}: ${text}`}
-            onClick={loadDraft}
+            onClick={() => onEditCell(row.entityId, column.id)}
           >
             {/* A blank line keeps an empty cell as tall as a filled one. */}
             {empty && <span aria-hidden="true">{" "}</span>}
@@ -266,56 +315,99 @@ function EditableCell({
           </Button>
         </div>
       )}
-      {draft && (
-        <FormDialog
-          title={`Edit ${column.name}`}
-          description={`${row.title}. Only this cell will change.`}
-          saveLabel="Save value"
-          pending={save.isPending}
-          disabled={!!stale}
-          error={save.error}
-          onClose={() => setDraft(null)}
-          onSubmit={() => {
-            if (!stale) save.mutate(draft);
-          }}
-        >
-          <div className="grid gap-4">
-            <CellEditor
-              column={column}
-              value={draft.value}
-              references={cellReferences(value)}
-              actors={actors}
-              onChange={(value) => setDraft({ ...draft, value })}
-            />
-            {column.type === "number" && (
-              <p className="text-sm text-muted-foreground">
-                {column.format === "percent" ? "Enter the raw fraction: 0.25 means 25%. " : ""}The
-                editor preserves the full stored precision.
-              </p>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setDraft({ ...draft, value: undefined })}
-            >
-              Clear value
-            </Button>
-            {stale && (
-              <div className="grid gap-2">
-                <p role="alert" className="text-sm text-muted-foreground">
-                  This row or its schema changed. Your draft has not been saved. Current value:{" "}
-                  {text}
-                </p>
-                <Button type="button" variant="outline" onClick={loadDraft}>
-                  Discard draft and load latest
-                </Button>
-              </div>
-            )}
-          </div>
-        </FormDialog>
-      )}
     </div>
+  );
+}
+
+function CellEditDialog({
+  column,
+  row,
+  actors,
+  names,
+  schemaVersion,
+  onSave,
+  onClose,
+}: {
+  column: Exclude<TableColumn, { type: "checkbox" }>;
+  row: DataRow;
+  actors: TableActor[];
+  names: ReadonlyMap<string, string>;
+  schemaVersion: number;
+  onSave: SaveCell;
+  onClose: () => void;
+}) {
+  const value = row.values[column.id];
+  const [draft, setDraft] = useState<CellDraft>(() => ({
+    value: writtenCellValue(value),
+    version: row.version,
+    schemaVersion,
+  }));
+  const save = useMutation({
+    mutationFn: async (current: CellDraft) => {
+      const next = draftValue(column, current.value);
+      await onSave({
+        rowId: row.entityId,
+        expectedVersion: current.version,
+        expectedSchemaVersion: current.schemaVersion,
+        columnId: column.id,
+        value: next,
+      });
+    },
+    onSuccess: onClose,
+  });
+  const text = cellText(column, value, names);
+  const stale = row.version !== draft.version || schemaVersion !== draft.schemaVersion;
+  const loadDraft = () => {
+    setDraft({ value: writtenCellValue(value), version: row.version, schemaVersion });
+    save.reset();
+  };
+  return (
+    <FormDialog
+      title={`Edit ${column.name}`}
+      description={`${row.title}. Only this cell will change.`}
+      saveLabel="Save value"
+      pending={save.isPending}
+      disabled={stale}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => {
+        if (!stale) save.mutate(draft);
+      }}
+    >
+      <div className="grid gap-4">
+        <CellEditor
+          column={column}
+          value={draft.value}
+          references={cellReferences(value)}
+          actors={actors}
+          onChange={(nextValue) => setDraft({ ...draft, value: nextValue })}
+        />
+        {column.type === "number" && (
+          <p className="text-sm text-muted-foreground">
+            {column.format === "percent" ? "Enter the raw fraction: 0.25 means 25%. " : ""}The
+            editor preserves the full stored precision.
+          </p>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => setDraft({ ...draft, value: undefined })}
+        >
+          Clear value
+        </Button>
+        {stale && (
+          <div className="grid gap-2">
+            <p role="alert" className="text-sm text-muted-foreground">
+              This row or its schema changed. Your draft has not been saved. Current value: {text}
+            </p>
+            <Button type="button" variant="outline" onClick={loadDraft}>
+              Discard draft and load latest
+            </Button>
+          </div>
+        )}
+      </div>
+    </FormDialog>
   );
 }
 

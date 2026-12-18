@@ -1,11 +1,6 @@
 import { isolateContext, test, visit } from "../test-support/fixtures";
-import { meetingChannel, openMeetingWindow, realMediaBrowserArgs } from "./test-support";
+import { meetingChannel, openMeetingWindow } from "./test-support";
 import { expect } from "@playwright/test";
-
-test.use({
-  channel: "chromium",
-  launchOptions: { args: realMediaBrowserArgs },
-});
 
 test("an incoming notice opens a preview without joining, and Join publishes audio without camera video", async ({
   actors,

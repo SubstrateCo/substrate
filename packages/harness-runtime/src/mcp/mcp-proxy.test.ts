@@ -154,6 +154,29 @@ test("requests without the route's token, from a browser, or after revoke are re
   expect(remote.seen).toEqual([]);
 });
 
+test("revoking a route aborts an upstream call already using its cached token", async () => {
+  const started = Promise.withResolvers<void>();
+  const aborted = Promise.withResolvers<void>();
+  let calls = 0;
+  const remote = await upstream((_request, response) => {
+    if (++calls === 1) {
+      response.writeHead(200).end("{}");
+      return;
+    }
+    response.on("close", aborted.resolve);
+    started.resolve();
+  });
+  const f = await proxy(() => ready("old-grant"));
+  const lease = f.proxy.issue(route(`${remote.origin}/mcp`));
+  await (await call(lease)).text();
+  const pending = call(lease).then((response) => response.status);
+  await started.promise;
+  lease.revoke();
+  await aborted.promise;
+  expect(await pending).toBe(503);
+  expect((await call(lease)).status).toBe(404);
+});
+
 test("a legacy SSE stream's endpoint is rewritten so messages go through the proxy", async () => {
   const remote = await upstream((request, response) => {
     if (request.method === "GET") {

@@ -14,7 +14,7 @@ import { agentWorkItems } from "../queue/work-items.schema";
 import { stopTurnsWorkflow } from "../turns/stop";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
-import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import { Effect } from "effect";
 
 export const hasTaskWork = sql<boolean>`entity_activity.entity_type = 'task' and exists (
@@ -110,7 +110,10 @@ const taskWorkChangedEffect = Effect.fn("taskWorkChangedEffect")(function* (
           and(
             inArray(agentTurns.sessionId, sessions),
             inStates(agentTurns.status, turnMachine.from(event)),
-            sql`${agentTurns.attentionReason} not in ('unfinished_tool','uncertain_input')`,
+            or(
+              isNull(agentTurns.attentionReason),
+              notInArray(agentTurns.attentionReason, ["unfinished_tool", "uncertain_input"]),
+            ),
             sql`not exists (select 1 from ${agentWorkItems} i where i.turn_id=${agentTurns.id} and i.status='uncertain')`,
           ),
         )

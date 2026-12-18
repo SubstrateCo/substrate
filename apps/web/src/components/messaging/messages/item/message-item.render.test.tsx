@@ -24,7 +24,9 @@ await mock.module("@/queries/messaging/messages/reactions", () => ({
   useToggleReaction: () => ({ mutate: mock(), isPending: false }),
 }));
 let touch = false;
-await mock.module("@/hooks/use-coarse-pointer", () => ({
+const media = { ...(await import("@/hooks/media/use-media-query")) };
+await mock.module("@/hooks/media/use-media-query", () => ({
+  ...media,
   useCoarsePointer: () => touch,
 }));
 await mock.module("./message-actions", () => ({

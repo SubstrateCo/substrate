@@ -23,17 +23,9 @@ import {
   meetingChannel,
   openMeetingWindow,
   reviewThemes,
-  realMediaBrowserArgs,
   setMeetingTheme,
 } from "./test-support";
 import { expect, type Locator } from "@playwright/test";
-
-test.use({
-  channel: "chromium",
-  launchOptions: {
-    args: realMediaBrowserArgs,
-  },
-});
 
 async function expectAdvancingCameraVideo(video: Locator, message: string) {
   await expect(video).toBeVisible();

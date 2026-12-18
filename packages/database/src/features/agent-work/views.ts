@@ -34,7 +34,15 @@ export const declinedOutcome = (targetBasis: SQLWrapper, organizationId: SQLWrap
   sql<ProposalOutcome>`CASE WHEN cardinality(${deletedTargets(targetBasis, organizationId)}) > 0 THEN ${JSON.stringify(dismissed)}::jsonb ELSE ${JSON.stringify(declined)}::jsonb END`;
 
 export function toRequestView(row: {
-  request: typeof agentRequests.$inferSelect;
+  request: Omit<
+    typeof agentRequests.$inferSelect,
+    | "organizationId"
+    | "ownerUserId"
+    | "agentActorEntityId"
+    | "sourceItemId"
+    | "nativeRequestId"
+    | "deliveredAt"
+  >;
   agent: Agent;
   conversationName: string | null;
   conversationKind: ConversationKind | null;

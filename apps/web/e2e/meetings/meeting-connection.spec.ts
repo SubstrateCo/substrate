@@ -1,14 +1,7 @@
 import { test, visit } from "../test-support/fixtures";
 import { installMediaProbe, readMediaDiagnostics } from "./media-probe";
-import {
-  enablePreview,
-  meetingChannel,
-  openMeetingWindow,
-  realMediaBrowserArgs,
-} from "./test-support";
+import { enablePreview, meetingChannel, openMeetingWindow } from "./test-support";
 import { expect, type Page } from "@playwright/test";
-
-test.use({ channel: "chromium", launchOptions: { args: realMediaBrowserArgs } });
 
 async function mediaReady(
   page: Page,

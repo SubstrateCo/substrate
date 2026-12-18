@@ -21,20 +21,20 @@ import {
   type TaskView,
 } from "./task-filters";
 import { TaskListItem, TaskListRowPreview, type TaskRowsProps } from "./task-list-item";
-import { TaskFilterLayout, TaskGroupHeaderLayout } from "./task-list-layout";
+import { TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { SegmentedControl } from "@/components/forms/segmented-control";
-import { PageBody } from "@/components/layout/page-layout";
+import { PageBody, PageToolbar } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useLatestCallback } from "@/hooks/use-latest-callback";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useLatestCallback } from "@/hooks/lifecycle/use-latest-callback";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
@@ -50,7 +50,17 @@ const viewOptions = [
 
 /** The task view and filters kept in the tasks URL. Defaults stay out of the URL. */
 function useTaskListSearch() {
-  const search = useSearch({ from: "/_authenticated/_frame/_workspace/tasks/" });
+  const search = useSearch({
+    from: "/_authenticated/_frame/_workspace/tasks/",
+    select: (value) => ({
+      layout: value.layout,
+      search: value.search,
+      assignee: value.assignee,
+      taskLabelIds: value.taskLabelIds,
+      show: value.show,
+      order: value.order,
+    }),
+  });
   const navigate = useNavigate({ from: "/tasks/" });
   const replace = (next: Partial<typeof search>) =>
     void navigate({
@@ -152,6 +162,7 @@ export function TaskList({
     onCreate,
     onStatusChange: canEdit ? changeStatus : undefined,
     statusPending: update.isPending,
+    pendingTaskId: update.isPending ? update.variables.taskEntityId : null,
   };
   let body;
   if (filtered && !tasks.length) {
@@ -220,9 +231,9 @@ export function TaskList({
               viewControl={viewControl}
             />
           ) : (
-            <TaskFilterLayout>
+            <PageToolbar variant="pane">
               <div className="ml-auto">{viewControl}</div>
-            </TaskFilterLayout>
+            </PageToolbar>
           )
         }
       >
@@ -394,7 +405,7 @@ function TaskStatusGroup({
         )}
       </TaskGroupHeaderLayout>
       <ul id={id} hidden={!open}>
-        {children}
+        {open && children}
       </ul>
     </div>
   );

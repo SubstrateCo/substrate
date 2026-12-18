@@ -2,12 +2,12 @@ import { useContext, useRef, useState, type ReactNode } from "react";
 
 import {
   PageLayoutContext,
-  panelId,
+  pagePanelId,
   type PageLayoutContextValue,
   type PagePane,
 } from "./page-layout-context";
 import { ResizablePanelGroup } from "@/components/ui/resizable";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
 import type { Layout, LayoutChangedMeta } from "react-resizable-panels";
 
@@ -57,7 +57,7 @@ export function PageLayout({
     for (const element of panes.current.values()) available += element.offsetWidth;
     if (!available) return;
     for (const pane of savedPanes) {
-      const key = panelId(id, pane);
+      const key = pagePanelId(id, pane);
       if (key in layout)
         preferences
           .paneWidth({ layoutId: id, pane })

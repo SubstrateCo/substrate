@@ -48,6 +48,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { filesLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import {
+  cachedLibraryRecord,
   filePreviewOptions,
   fileRecordOptions,
   invalidateFileLibrary,
@@ -58,7 +59,11 @@ import { Download, File, FolderInput, Trash2, UserPlus } from "lucide-react";
 
 export function FileDetail({ recordId }: { recordId: string }) {
   const { organizationId } = useWorkspaceScope();
-  const query = useQuery(fileRecordOptions(organizationId, recordId));
+  const client = useQueryClient();
+  const query = useQuery({
+    ...fileRecordOptions(organizationId, recordId),
+    placeholderData: () => cachedLibraryRecord(client, organizationId, recordId),
+  });
   const state = resourceState(query);
   if (state.status === "loading") return <RecordDetailLoading label="file" />;
   const content = (
@@ -218,11 +223,11 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 );
                 if (data.image)
                   return (
-                    <div className="max-h-64 overflow-hidden rounded-lg">
+                    <div className="flex h-64 items-center justify-center overflow-hidden rounded-lg bg-inset">
                       <Image
                         src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
                         alt={record.name}
-                        layout="fluid"
+                        layout="bounded"
                         fit="contain"
                         fallback={unavailable}
                       />

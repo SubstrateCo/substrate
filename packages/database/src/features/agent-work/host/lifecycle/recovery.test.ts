@@ -50,6 +50,7 @@ test("a started turn continues as its next attempt a few times, then needs the o
   const last = maxAutoRecoveries + 1;
   await x.host.start(x.turn.turn.id, { attempt: last, droppedItemIds: [] });
   expect(await x.recover(last)).toEqual({ action: "needs_attention", reason: "interrupted_again" });
+  expect((await x.turnRow(x.turn.turn.id)).finishedAt).not.toBeNull();
   expect((await x.items()).map((item) => item.status)).toEqual(["submitted"]);
 });
 

@@ -30,22 +30,23 @@ import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { MobileSectionNav } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
+import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
+  PageBody,
   PageContent,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  SidebarNav,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
@@ -179,17 +180,9 @@ export function InteractionsWorkspace({
       </div>
     );
   } else if (section === "timeline")
-    content = (
-      <InteractionTimeline
-        key={activeDays}
-        period={{ ...filter, loggedBy: mine }}
-        loggedBy={loggedBy}
-      />
-    );
+    content = <InteractionTimeline period={{ ...filter, loggedBy: mine }} loggedBy={loggedBy} />;
   else if (section === "people" || section === "companies")
-    content = (
-      <InteractionDirectory key={`${section}:${activeDays}`} period={filter} type={section} />
-    );
+    content = <InteractionDirectory key={section} period={filter} type={section} />;
   else if (!profileId)
     content = (
       <ContentNotice
@@ -234,21 +227,23 @@ export function InteractionsWorkspace({
       >
         <PageSidebarHeader title="Interactions" />
         <PageSidebarContent>
-          <SidebarNav label="Interactions views" items={items} />
+          <PageSidebarNav label="Interactions views" items={items} />
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent variant="page" className="@container">
-        {!showsProfile &&
-          (mobile ? (
-            <div className="sr-only">
-              <Heading level={1} variant="page">
-                {titles[section]}
-              </Heading>
-            </div>
-          ) : (
-            <PageHeader title={titles[section]} actions={createButton} />
-          ))}
-        {content}
+      <PageContent>
+        <PageBody>
+          {!showsProfile &&
+            (mobile ? (
+              <div className="sr-only">
+                <Heading level={1} variant="page">
+                  {titles[section]}
+                </Heading>
+              </div>
+            ) : (
+              <PageHeader title={titles[section]} actions={createButton} />
+            ))}
+          {content}
+        </PageBody>
       </PageContent>
       {creating &&
         (section === "person" && profileId ? (

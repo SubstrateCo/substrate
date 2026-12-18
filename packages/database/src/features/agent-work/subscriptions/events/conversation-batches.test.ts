@@ -3,6 +3,7 @@ import { subscriptionLimits } from "@substrate/contracts/agent-work";
 import { agentSubscriptions, agentTurns } from "../../../../schema";
 import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
 import { finishTurn } from "../../host/lifecycle/finish";
 import { startTurn } from "../../host/lifecycle/lifecycle";
 import { requeueTurn } from "../../host/lifecycle/recovery";
@@ -49,6 +50,23 @@ async function watching() {
   };
   return { ...x, first, second, detail, image, subscription, match, pending, finish };
 }
+
+test("independent roots keep separate batches but share one counter update", async () => {
+  const x = await watching();
+  const { db, queries } = recordQueries();
+  const events = [x.first, x.second].map(({ id }) => ({
+    messageId: id,
+    conversationId: x.channel.id,
+  }));
+  await db.transaction((tx) =>
+    admitSubscriptionMatches(tx, f.orgA, [{ subscription: x.subscription, events }]),
+  );
+  expect(await x.pending()).toHaveLength(2);
+  expect(await x.reload(x.subscription)).toMatchObject({ eventsMatched: 2, eventsSkipped: 0 });
+  expect(queries.filter((query) => query.startsWith('update "agent_subscriptions"'))).toHaveLength(
+    1,
+  );
+});
 
 test("roots settle quickly while replies in another thread use their own longer window", async () => {
   const x = await watching();

@@ -1,6 +1,6 @@
 import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 
-import { SettingsRow } from "@/components/layout/settings-section";
+import { SettingsRow } from "@/components/layout/settings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { dictationBridge } from "@/lib/desktop/bridges";

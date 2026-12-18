@@ -5,6 +5,8 @@ import type {
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { useState } from "react";
+
 import {
   loggedByField,
   originField,
@@ -20,12 +22,12 @@ import {
 } from "../filters/interaction-filters";
 import { OwnInteractionsNotice } from "../interaction-link";
 import { InteractionTimelineRow } from "./interaction-timeline-row";
+import { Pager, useCursorPages } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar } from "@/components/filters";
-import { CollectionToolbar } from "@/components/layout/page-layout";
-import { Pager, useCursorPages } from "@/components/data-table";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { Card } from "@/components/ui/card";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
@@ -52,7 +54,7 @@ export function InteractionTimeline({
   const input = { ...period, search: debounced.query, kind, origin };
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <CollectionToolbar
+      <PageToolbar
         search={{
           label: "Search interactions",
           placeholder: "Search contacts or summaries",
@@ -77,8 +79,8 @@ export function InteractionTimeline({
         }
       />
       <TimelinePage
-        key={JSON.stringify(input)}
         input={input}
+        filterKey={JSON.stringify(input)}
         pending={debounced.pending}
         onShowEveryone={loggedBy && (() => push({ loggedBy: "anyone" }))}
       />
@@ -88,17 +90,25 @@ export function InteractionTimeline({
 
 function TimelinePage({
   input,
+  filterKey,
   pending,
   onShowEveryone,
 }: {
   input: TimelineInput;
+  filterKey: string;
   pending: boolean;
   onShowEveryone?: () => void;
 }) {
   const pages = useCursorPages<InteractionTimelineCursor>();
+  const [previousKey, setPreviousKey] = useState(filterKey);
+  if (previousKey !== filterKey) {
+    setPreviousKey(filterKey);
+    pages.reset();
+  }
+  const cursor = previousKey === filterKey ? pages.cursor : undefined;
   const apps = useOrganizationApps();
   const query = useQuery({
-    ...interactionTimelineOptions({ ...input, ...pages.cursor }),
+    ...interactionTimelineOptions({ ...input, ...cursor }),
     enabled: !pending,
     placeholderData: keepPreviousData,
   });

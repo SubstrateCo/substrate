@@ -1,5 +1,5 @@
 import { isolateContext, test, visit } from "../test-support/fixtures";
-import { meetingChannel, openMeetingWindow, realMediaBrowserArgs } from "./test-support";
+import { meetingChannel, openMeetingWindow } from "./test-support";
 import { expect, type Page } from "@playwright/test";
 
 type CaptureWindow = Window & { __previewTracks?: MediaStreamTrack[] };
@@ -26,8 +26,6 @@ async function probeCapture(page: Page) {
     };
   });
 }
-
-test.use({ channel: "chromium", launchOptions: { args: realMediaBrowserArgs } });
 
 for (const dismissal of ["decline", "expiry", "withdrawal"] as const) {
   test(`${dismissal} closes the unanswered automatic preview window`, async ({

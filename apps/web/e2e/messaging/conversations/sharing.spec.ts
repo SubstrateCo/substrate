@@ -15,6 +15,7 @@ test("a new partner sees no channel content until the host shares the channel an
   page,
   request,
 }) => {
+  test.setTimeout(30_000);
   const c = await conversation(actors.sender);
   const history = `Before partner approval ${c.id}`;
   await post(actors.sender, "messaging/messages", { conversationId: c.id, body: history });

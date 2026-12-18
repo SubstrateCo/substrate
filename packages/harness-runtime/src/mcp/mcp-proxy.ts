@@ -65,6 +65,7 @@ const jsonRpcId = z.object({ id: z.union([z.string(), z.number()]) });
 interface RouteState extends McpProxyRoute {
   id: string;
   token: string;
+  lifetime: AbortController;
   cached?: Extract<McpCredentials, { status: "ready" }>;
   /** The refresh in flight. Requests that the server rejects together share it. */
   refreshing?: Lifecycle<McpCredentials>;
@@ -172,14 +173,27 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
       body = Buffer.concat(chunks);
     }
     const aborted = new AbortController();
-    response.on("close", () => aborted.abort());
+    const signal = AbortSignal.any([aborted.signal, route.lifetime.signal]);
+    const revoked = () => {
+      if (!response.headersSent) response.writeHead(503).end();
+      else response.destroy();
+    };
+    route.lifetime.signal.addEventListener("abort", revoked, { once: true });
+    response.on("close", () => {
+      route.lifetime.signal.removeEventListener("abort", revoked);
+      aborted.abort();
+    });
+    if (signal.aborted) {
+      response.writeHead(404).end();
+      return;
+    }
     const upstream = await runRequest(
       Effect.gen(function* () {
         for (const refresh of [false, true]) {
           const secret = yield* credentialsFor(route, refresh).pipe(
             Effect.catch(() => Effect.succeed(undefined)),
           );
-          if (aborted.signal.aborted) return;
+          if (signal.aborted) return;
           if (!secret) {
             response.writeHead(502).end();
             return;
@@ -198,7 +212,7 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
               method: request.method,
               headers,
               body: body?.length ? new Uint8Array(body) : undefined,
-              signal: aborted.signal,
+              signal,
               redirect: "manual",
             }),
           ).pipe(Effect.catch(() => Effect.succeed(undefined)));
@@ -267,6 +281,7 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
         ...route,
         id,
         token: randomBytes(routeTokenBytes).toString("hex"),
+        lifetime: new AbortController(),
       };
       routes.set(id, state);
       return {
@@ -274,6 +289,8 @@ export const createMcpProxy = Effect.fn("harness.mcpProxy")(function* (
         token: state.token,
         revoke: () => {
           routes.delete(id);
+          state.cached = undefined;
+          state.lifetime.abort();
         },
       };
     },

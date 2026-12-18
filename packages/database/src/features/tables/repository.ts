@@ -49,7 +49,7 @@ import {
 } from "./references";
 import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
 import { primaryColumn, retitleRows, rowTitle } from "./titles";
-import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 type TableChange =
   | RowValues
@@ -132,11 +132,15 @@ function tableOperations(ctx: RepositoryContext) {
     table: typeof dataTables.$inferSelect,
     access: { entity: { title: string }; level: PermissionLevel },
   ) {
+    const [columns, members] = await Promise.all([
+      columnsOf(table.entityId),
+      containerGrants(db, scope.organizationId, table.entityId),
+    ]);
     return {
       ...table,
       name: access.entity.title,
-      columns: await columnsOf(table.entityId),
-      members: await containerGrants(db, scope.organizationId, table.entityId),
+      columns,
+      members,
       level: access.level,
     };
   }
@@ -186,60 +190,53 @@ function tableOperations(ctx: RepositoryContext) {
     rows: (typeof tableRows.$inferSelect)[],
     columns: TableColumn[],
     columnIds?: string[],
+    preloadedTitles?: ReadonlyMap<string, string>,
   ) {
     if (!rows.length) return [];
-    const requested = columnIds
-      ? columns.filter((column) => columnIds.includes(column.id))
-      : columns;
-    const assignments = !requested.some((column) => column.type === "actor")
-      ? []
-      : await db
-          .select({
-            rowId: tableRowActors.rowEntityId,
-            columnId: tableRowActors.columnId,
-            actorId: tableRowActors.actorEntityId,
-          })
-          .from(tableRowActors)
-          .where(
-            and(
-              eq(tableRowActors.organizationId, scope.organizationId),
-              inArray(
-                tableRowActors.rowEntityId,
-                rows.map((row) => row.entityId),
+    const selected = columnIds ? new Set(columnIds) : undefined;
+    const requested = selected ? columns.filter((column) => selected.has(column.id)) : columns;
+    const rowIds = rows.map((row) => row.entityId);
+    const [assignments, references, titleRows] = await Promise.all([
+      !requested.some((column) => column.type === "actor")
+        ? Promise.resolve([])
+        : db
+            .select({
+              rowId: tableRowActors.rowEntityId,
+              columnId: tableRowActors.columnId,
+              actorId: tableRowActors.actorEntityId,
+            })
+            .from(tableRowActors)
+            .where(
+              and(
+                eq(tableRowActors.organizationId, scope.organizationId),
+                inArray(tableRowActors.rowEntityId, rowIds),
+                columnIds ? inArray(tableRowActors.columnId, columnIds) : undefined,
               ),
-              columnIds ? inArray(tableRowActors.columnId, columnIds) : undefined,
+            )
+            .orderBy(tableRowActors.actorEntityId),
+      !requested.some((column) => column.type === "record")
+        ? Promise.resolve(new Map<string, Record<string, RecordReference[]>>())
+        : readReferences(ctx, rowIds, columnIds),
+      preloadedTitles
+        ? Promise.resolve(null)
+        : db
+            .select({ entityId: entities.entityId, title: displayTitle() })
+            .from(entities)
+            .where(
+              and(
+                eq(entities.organizationId, scope.organizationId),
+                inArray(entities.entityId, rowIds),
+              ),
             ),
-          )
-          .orderBy(tableRowActors.actorEntityId);
+    ]);
     const byRow = new Map<string, Record<string, string[]>>();
     for (const item of assignments) {
       const cells = byRow.get(item.rowId) ?? {};
       (cells[item.columnId] ??= []).push(item.actorId);
       byRow.set(item.rowId, cells);
     }
-    const references = !requested.some((column) => column.type === "record")
-      ? new Map<string, Record<string, RecordReference[]>>()
-      : await readReferences(
-          ctx,
-          rows.map((row) => row.entityId),
-          columnIds,
-        );
-    const titles = new Map(
-      (
-        await db
-          .select({ entityId: entities.entityId, title: displayTitle() })
-          .from(entities)
-          .where(
-            and(
-              eq(entities.organizationId, scope.organizationId),
-              inArray(
-                entities.entityId,
-                rows.map((row) => row.entityId),
-              ),
-            ),
-          )
-      ).map((row) => [row.entityId, row.title]),
-    );
+    const titles =
+      preloadedTitles ?? new Map(titleRows!.map((row) => [row.entityId, row.title]));
     return rows.map((row) => ({
       entityId: row.entityId,
       tableEntityId: row.tableEntityId,
@@ -248,7 +245,7 @@ function tableOperations(ctx: RepositoryContext) {
       version: row.version,
       values: {
         ...Object.fromEntries(
-          Object.entries(row.values).filter(([id]) => !columnIds || columnIds.includes(id)),
+          Object.entries(row.values).filter(([id]) => !selected || selected.has(id)),
         ),
         ...byRow.get(row.entityId),
         ...references.get(row.entityId),
@@ -258,28 +255,40 @@ function tableOperations(ctx: RepositoryContext) {
   /** The schema of a table the reader can view, without its members. */
   async function structure(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
-    const [table] = await db
-      .select({ schemaVersion: dataTables.schemaVersion })
-      .from(dataTables)
-      .where(tableWhere(tableId));
+    const [[table], columns] = await Promise.all([
+      db.select({ schemaVersion: dataTables.schemaVersion }).from(dataTables).where(tableWhere(tableId)),
+      columnsOf(tableId),
+    ]);
     if (!table) throw new AccessDeniedError();
-    return { ...table, columns: await columnsOf(tableId) };
+    return { ...table, columns };
   }
   async function query(input: QueryRows) {
     input = queryRows.parse(input);
     const table = await structure(input.tableId);
     const compiled = compileQuery(table.columns, table.schemaVersion, scope, input);
+    // Every row's access_entity_id is table_entity_id (enforced by composite FK), so one
+    // InitPlan table readability check + live row entity join replaces per-row readable() checks
+    // and enables index-ordered keyset pagination on table_rows_organization_table_entity_unique.
     const result = await db
       .select({
         row: { ...getTableColumns(tableRows), values: compiled.values },
+        title: displayTitle(),
         sortValue: compiled.sortValue,
       })
       .from(tableRows)
+      .innerJoin(
+        entities,
+        and(
+          eq(entities.organizationId, tableRows.organizationId),
+          eq(entities.entityId, tableRows.entityId),
+          isNull(entities.deletedAt),
+        ),
+      )
       .where(
         and(
           eq(tableRows.organizationId, scope.organizationId),
           eq(tableRows.tableEntityId, input.tableId),
-          ctx.readable(tableRows.entityId, "view", "table_row"),
+          ctx.readable(sql`${input.tableId}::uuid`, "view", "table"),
           compiled.where,
         ),
       )
@@ -287,11 +296,13 @@ function tableOperations(ctx: RepositoryContext) {
       .limit(input.limit + 1);
     const page = result.slice(0, input.limit);
     const last = page.at(-1);
+    const preloadedTitles = new Map(page.map((item) => [item.row.entityId, item.title]));
     return {
       rows: await hydrate(
         page.map((item) => item.row),
         table.columns,
         input.columnIds,
+        preloadedTitles,
       ),
       nextCursor:
         result.length > input.limit && last

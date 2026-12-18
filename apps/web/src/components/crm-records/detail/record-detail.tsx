@@ -8,7 +8,8 @@ import { FollowUps } from "./follow-ups";
 import { interactionScope, type useRecordDetail } from "./use-record-detail";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import type { RecordChangeDialog } from "@/components/crm-records/changes/record-change-dialog";
+import type { EditorRecord } from "@/components/crm-records/changes/editor-records";
+import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
 import {
   useRecordManagement,
   type ResponsibleRecord,
@@ -18,7 +19,7 @@ import { singularLabels } from "@/components/crm-records/record-kinds";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
-import { BackLink } from "@/components/layout/page-header";
+import { BackLink } from "@/components/layout/page-layout/page-header";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import { RecordDescription } from "@/components/records/detail/record-description";
 import {
@@ -44,14 +45,14 @@ type DetailProps = ReturnType<typeof useRecordDetail>["detail"] & {
   properties?: ReactNode;
   children?: ReactNode;
   discussionActions?: ReactNode;
-  renderChanges: (dialog: RecordChangeDialog, onClose: () => void) => ReactNode;
+  editor: EditorRecord;
 };
 
 export function RecordDetail({
   children,
   discussionActions,
   followUps,
-  renderChanges,
+  editor,
   dialog,
   open,
   close,
@@ -161,7 +162,16 @@ export function RecordDetail({
         <RecordActivity entityId={entityId} />
       </RecordDetailLayout>
       {management.dialogs}
-      {(dialog === "edit" || dialog === "archive") && renderChanges(dialog, close)}
+      {(dialog === "edit" || dialog === "archive") && (
+        <RecordChangeDialogs
+          {...editor}
+          dialog={dialog}
+          entityId={entityId}
+          name={name}
+          archived={archived}
+          onClose={close}
+        />
+      )}
     </>
   );
 }

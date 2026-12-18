@@ -1,5 +1,6 @@
 import type {
   createFolder,
+  LibraryRecord,
   saveFile,
   updateFileRecord,
   ListLibrary,
@@ -39,6 +40,23 @@ export const fileRecordOptions = (organizationId: string, recordId?: string) =>
     queryFn: recordId ? ({ signal }) => getFileRecord(organizationId, recordId, signal) : skipToken,
     retry: false,
   });
+
+/** Finds a file or folder already loaded in any cached library list page for instant detail/folder paint. */
+export function cachedLibraryRecord(
+  client: QueryClient,
+  organizationId: string,
+  recordId?: string,
+): LibraryRecord | undefined {
+  if (!recordId) return undefined;
+  const pages = client.getQueriesData<{ items: LibraryRecord[] }>({
+    queryKey: [...queryKeys.fileLibrary(organizationId), "list"],
+  });
+  for (const [, page] of pages) {
+    const match = page?.items.find((item) => item.entityId === recordId);
+    if (match) return match;
+  }
+  return undefined;
+}
 export const filePreviewOptions = (organizationId: string, recordId?: string) =>
   queryOptions({
     queryKey: [...queryKeys.fileLibrary(organizationId), "preview", recordId],

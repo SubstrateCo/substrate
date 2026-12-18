@@ -2,14 +2,25 @@ import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ManagedConnectionEditor } from "./managed-connection-editor";
 import { ManagedToolsDialog } from "./managed-tools-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import {
@@ -22,29 +33,45 @@ export function ManagedMcpSetupDialog({
   tier,
   preset,
   connectionId: initialConnectionId,
+  signInOnly = false,
   onClose,
   onComplete,
 }: {
   tier: "workspace" | "personal";
   preset?: ManagedMcpPreset;
   connectionId?: string;
+  signInOnly?: boolean;
   onClose: () => void;
   onComplete?: (connectionId: string) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [connectionId, setConnectionId] = useState(initialConnectionId);
+  const [openedAt, setOpenedAt] = useState<number>();
   const mutations = useManagedMcpMutations(userId, organizationId);
   const list = useQuery({
     ...managedMcpOptions(userId, organizationId),
     enabled: !!connectionId,
     refetchInterval: (query) => {
       const connection = query.state.data?.connections.find((item) => item.id === connectionId);
-      return mutations.connect.data && connection?.auth === "oauth" && !connection.connected
+      return openedAt &&
+        Date.now() - openedAt < 10 * 60_000 &&
+        connection?.auth === "oauth" &&
+        !connection.connected
         ? 2000
         : false;
     },
   });
   const connection = list.data?.connections.find((item) => item.id === connectionId);
+  const { connect } = mutations;
+  const requestLink = connect.mutate;
+  const signInId =
+    connection?.auth === "oauth" && !connection.connected ? connection.id : undefined;
+  const requested = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!signInId || requested.current === signInId) return;
+    requested.current = signInId;
+    requestLink(signInId);
+  }, [requestLink, signInId]);
 
   if (!connectionId)
     return (
@@ -84,34 +111,51 @@ export function ManagedMcpSetupDialog({
       </FormDialog>
     );
 
-  if (connection.auth === "oauth" && !connection.connected)
+  if (signInId) {
+    const modal = modalDialogProps({ onClose });
+    const linkLabel = connect.error ? "Try again" : "Preparing sign-in…";
     return (
-      <FormDialog
-        title={`Sign in to ${connection.name}`}
-        saveLabel={mutations.connect.data ? "Check sign-in" : "Sign in"}
-        pending={mutations.connect.isPending}
-        error={mutations.connect.error ?? list.error}
-        onClose={onClose}
-        onSubmit={() => {
-          if (mutations.connect.data) void list.refetch();
-          else mutations.connect.mutate(connection.id);
-        }}
-      >
-        {mutations.connect.data ? (
-          <div className="mt-1 grid">
-            <Button externalHref={mutations.connect.data.url} variant="outline">
-              Continue in your browser
+      <Dialog {...modal.root}>
+        <DialogContent {...modal.content}>
+          <DialogHeader>
+            <DialogTitle>Sign in to {connection.name}</DialogTitle>
+            <DialogDescription>
+              {openedAt
+                ? "Finish signing in through your browser. If you canceled or the link expired, get a new link."
+                : "Connect your own account. Other workspace members won’t use your sign-in."}
+            </DialogDescription>
+          </DialogHeader>
+          {(connect.error || list.error) && (
+            <DialogBody>
+              <FormMessage error={connect.error ?? list.error} />
+            </DialogBody>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={onClose}>
+              Cancel
             </Button>
-          </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            Sign in to discover the available read tools.
-          </p>
-        )}
-      </FormDialog>
+            {connect.data && !openedAt ? (
+              <Button externalHref={connect.data.url} onClick={() => setOpenedAt(Date.now())}>
+                Continue in your browser
+              </Button>
+            ) : (
+              <Button
+                disabled={connect.isIdle || connect.isPending}
+                onClick={() => {
+                  setOpenedAt(undefined);
+                  requestLink(signInId);
+                }}
+              >
+                {openedAt ? "Get a new link" : linkLabel}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     );
+  }
 
-  if (!connection.canManage)
+  if (signInOnly || !connection.canManage)
     return (
       <FormDialog
         title={connection.name}
@@ -123,9 +167,7 @@ export function ManagedMcpSetupDialog({
           onClose();
         }}
       >
-        <p className="text-sm text-muted-foreground">
-          Your account is connected. A connection manager chooses the allowed tools.
-        </p>
+        <p className="text-sm text-muted-foreground">Your account is connected.</p>
       </FormDialog>
     );
 

@@ -471,3 +471,29 @@ test("deleting a conversation checks settled messages, not every message per mem
   // 40,004.
   expect(reads.indexEntries).toBeLessThan(20_100);
 });
+
+test("deleting an entity checks idempotent_requests through an index, not a scan", async () => {
+  const sql = f.db.$client;
+  // 5,000 ledger rows across 500 entities in the org so a generic FK plan uses the partial index.
+  await sql`WITH ids AS (SELECT gen_random_uuid() AS id FROM generate_series(1, 500)),
+    entity AS (
+      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
+      SELECT id, ${f.orgA}, 'project', id FROM ids
+      RETURNING entity_id)
+    INSERT INTO idempotent_requests
+      (organization_id, actor_entity_id, operation, request_id, fingerprint, entity_id)
+    SELECT ${f.orgA}, ${f.alice}, 'create_task', gen_random_uuid(), 'fp', entity_id
+    FROM entity, generate_series(1, 10)`;
+  const unused = crypto.randomUUID();
+  await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
+    VALUES (${unused}, ${f.orgA}, 'project', ${unused})`;
+  await sql`ANALYZE idempotent_requests, entities`;
+
+  const reads = await deleteReads(
+    ["idempotent_requests"],
+    (tx) => tx`DELETE FROM entities WHERE entity_id = ${unused}`,
+  );
+
+  // Before idempotent_request_entity_idx the FK check scanned all 5,000 ledger rows.
+  expect(reads.get("idempotent_requests")).toMatchObject({ seqScans: 0, seqRows: 0 });
+});

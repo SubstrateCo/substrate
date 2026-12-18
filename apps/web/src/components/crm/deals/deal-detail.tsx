@@ -8,7 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { getDeal } from "@/api/crm/requests";
-import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
 import { RecordDetail } from "@/components/crm-records/detail/record-detail";
 import { useRecordDetail, useRollupReady } from "@/components/crm-records/detail/use-record-detail";
 import { dealAmount, outcomeLabel, outcomeOptions } from "@/components/crm-records/record-kinds";
@@ -79,23 +78,16 @@ export function DealDetail({ entityId }: { entityId: string }) {
     <>
       <RecordDetail
         {...detail}
-        renderChanges={(dialog, onClose) => (
-          <RecordChangeDialogs
-            dialog={dialog}
-            kind="deals"
-            entityId={entityId}
-            name={deal.title}
-            archived={archived}
-            onClose={onClose}
-            record={{
-              ...deal,
-              companyName: company?.name,
-              contactEntityIds: participants.map(({ contact }) => contact.entityId),
-              primaryContactEntityId: primaryContact?.entityId ?? null,
-              primaryContactName: primaryContact?.displayName,
-            }}
-          />
-        )}
+        editor={{
+          kind: "deals",
+          record: {
+            ...deal,
+            companyName: company?.name,
+            contactEntityIds: participants.map(({ contact }) => contact.entityId),
+            primaryContactEntityId: primaryContact?.entityId ?? null,
+            primaryContactName: primaryContact?.displayName,
+          },
+        }}
         name={deal.title}
         summary={deal.summary}
         archived={archived}

@@ -8,7 +8,7 @@ import { checkPasswordsMatch } from "./check-passwords-match";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
-import { useAuthLink } from "@/hooks/use-auth-href";
+import { useAuthLink } from "@/hooks/navigation/use-auth-href";
 import { useResetPassword } from "@/queries/auth/mutations";
 
 export function ResetPasswordForm({

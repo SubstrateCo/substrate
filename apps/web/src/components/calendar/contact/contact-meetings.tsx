@@ -6,8 +6,8 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { IntentLink } from "@/components/layout/intent-link";
 import { recordRows } from "@/components/layout/record-section";
+import { IntentLink } from "@/components/links/intent-link";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import {
   Item,

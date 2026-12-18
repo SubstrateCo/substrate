@@ -10,7 +10,7 @@ import type { Project } from "../types";
 import { TaskLabel } from "./task-labels";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { GroupTitle } from "@/components/layout/settings-section";
+import { GroupTitle } from "@/components/layout/settings";
 import { useAfterClose } from "@/components/messaging/use-after-close";
 import { Button } from "@/components/ui/button";
 import {

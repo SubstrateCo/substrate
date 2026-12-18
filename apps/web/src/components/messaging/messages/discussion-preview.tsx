@@ -73,7 +73,7 @@ export function DiscussionPreview({
         empty={<ContentNotice variant="inline" title="No messages yet" />}
       >
         {() => (
-          <ol className="space-y-4">
+          <ol className="min-w-0 space-y-4">
             {latest.map((message) => (
               <li key={message.id} className="flex min-w-0 gap-2">
                 <ActorAvatar actor={messageAuthor(message)} className="mt-0.5" />
@@ -90,7 +90,7 @@ export function DiscussionPreview({
                   {message.deletedAt ? (
                     <DeletedMessageBody />
                   ) : (
-                    <div className="line-clamp-3 max-h-16 overflow-hidden wrap-anywhere">
+                    <div className="line-clamp-3 overflow-hidden wrap-anywhere">
                       <ReferencedMessageBody
                         linkPreviews={false}
                         context={pageMessageContext(context, message.id)}

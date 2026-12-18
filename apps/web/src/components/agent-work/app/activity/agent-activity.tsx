@@ -15,11 +15,11 @@ import { WorkDetail } from "./work-detail";
 import { workEntryRow } from "./work-entry-row";
 import { WorkOverview } from "./work-overview";
 import { isAccessFailure } from "@/api/access-failure";
+import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
-import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
@@ -83,13 +83,17 @@ export function AgentActivity({
   useFirstPageOnLeave(activityOptions.queryKey);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const conversations = useQuery(conversationsQueryOptions(organizationId));
-  const selectedTurn = useQuery({
-    ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
-    enabled: !!selectedTurnId,
-  });
   const data = resourceState(activity).data;
   const pages = useMemo(() => data?.pages ?? [], [data]);
   const first = pages.at(0);
+  const selectedTurnInPages =
+    !!selectedTurnId &&
+    ((first?.currentTurns ?? []).some((turn) => turn.id === selectedTurnId) ||
+      pages.some((candidate) => candidate.turns.some((turn) => turn.id === selectedTurnId)));
+  const selectedTurn = useQuery({
+    ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
+    enabled: !!selectedTurnId && !selectedTurnInPages,
+  });
   // Only a running turn's label counts seconds. Without one, the page renders once a minute,
   // not every second.
   const counting = [
@@ -161,14 +165,19 @@ export function AgentActivity({
       onSelectTurn(id);
     }
   };
+  const conversationsById = useMemo(
+    () =>
+      new Map((conversations.data ?? []).map((conversation) => [conversation.id, conversation])),
+    [conversations.data],
+  );
   const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
     const session = sessions.get(
       entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
     );
     const place = session?.origin ?? session?.destination;
-    const conversation = conversations.data?.find(
-      (conversation) => conversation.id === place?.conversationId,
-    );
+    const conversation = place?.conversationId
+      ? conversationsById.get(place.conversationId)
+      : undefined;
     let context = session ? sessionKindLabels[session.kind] : "";
     if (conversation) context = conversationName(conversation);
     if (session?.placeVisible === false || (entry.kind === "turn" && !entry.turn.placeVisible))
@@ -253,7 +262,7 @@ export function AgentActivity({
     detail = (
       <>
         <PageSheetHeader title="Work details" />
-        <PageSheetBody className="flex flex-col">{body}</PageSheetBody>
+        <PageSheetBody>{body}</PageSheetBody>
       </>
     );
   }

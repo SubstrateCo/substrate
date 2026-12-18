@@ -59,15 +59,27 @@ export async function solidPng(page: Page, width: number, height: number, color 
 const concurrency = 6;
 
 /**
- * Posts the bodies a few at a time and returns their IDs in the same order. The bodies may land in
- * any order among themselves, so use it for filler history. Await one call before the next when
- * the order between groups matters.
+ * Inserts filler history messages in exact array order using a single bulk E2E database seed.
+ * Falls back to the public API when any body carries structured `@[...]` mentions/references.
  */
 export async function postAll(
   actor: Actor,
   target: { conversationId: string; threadId?: string },
   bodies: string[],
 ) {
+  if (!bodies.length) return [];
+  if (!bodies.some((body) => body.includes("@["))) {
+    const response = await actor.request.post("/api/e2e/seed/messages", {
+      data: { organizationId: actor.organizationId, ...target, bodies },
+    });
+    expect(
+      response.ok(),
+      `seed/messages fixture succeeds (HTTP ${response.status()}): ${await response.text()}`,
+    ).toBe(true);
+    const result: ServiceResult<{ ids: string[] }> = await response.json();
+    if (!result.success) throw new Error(result.error.message);
+    return result.data.ids;
+  }
   const ids: string[] = [];
   let next = 0;
   const worker = async () => {

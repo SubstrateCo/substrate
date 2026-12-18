@@ -61,6 +61,12 @@ type HostMethod<F extends (...args: never[]) => Lifecycle<unknown>> = (
 export interface RuntimeHarnessHost extends HarnessHost {
   /** Each live turn ends before its session.closed, independent of the active organization. */
   closeOrganization(organizationId: string): Promise<void>;
+  /** Revoke remote routes now; reopen affected sessions after their current turn. */
+  resetMcpConnection(input: {
+    organizationId: string;
+    connectionId: string;
+    agentId?: string;
+  }): Promise<void>;
   signIn: HostMethod<SignIns["start"]>;
   readSignIn(input: Parameters<SignIns["read"]>[0]): Promise<ReturnType<SignIns["read"]>>;
   sendSignInInput(input: Parameters<SignIns["write"]>[0]): Promise<void>;
@@ -92,6 +98,8 @@ export interface SessionLifecycle {
   lease?: McpLease;
   /** Revoked before disconnect, even if the adapter is still opening. */
   credentials: Scope.Closeable;
+  mcpCredentials: Scope.Closeable;
+  mcpConnectionIds: readonly string[];
   closed?: Lifecycle<void>;
 }
 

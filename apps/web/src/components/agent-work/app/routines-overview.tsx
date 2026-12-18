@@ -9,12 +9,12 @@ import { workEntryRow } from "./activity/work-entry-row";
 import { UpcomingRoutines } from "./upcoming-routines";
 import { useAgentsSearch } from "./use-agents-search";
 import { WorkList, type WorkListGroup } from "./work-list";
+import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar, type FilterValue } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
-import { CollectionToolbar, PageBody } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
-import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
+import { PageToolbar, PageBody } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -257,7 +257,7 @@ export function RoutinesOverview({
           <div>
             <PageHeader
               title="Routines"
-              leading={<MobileBackButton label="Back to agents" />}
+              leading={<PageMobileBackButton label="Back to agents" />}
               description={
                 !nothingYet && (
                   <span
@@ -286,7 +286,7 @@ export function RoutinesOverview({
           <div className="flex min-h-0 min-w-0 flex-col gap-4 @3xl/routine-overview:col-span-2">
             {!nothingYet && (
               <div className="shrink-0 space-y-2 border-b pb-4">
-                <CollectionToolbar
+                <PageToolbar
                   search={{
                     label: "Search routine history",
                     placeholder: "Search runs on this page…",

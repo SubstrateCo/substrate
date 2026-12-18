@@ -372,5 +372,7 @@ export function isHarnessKey(queryKey: QueryKey, userId: string) {
 }
 
 export function userKeyOrganization(queryKey: QueryKey, userId: string) {
-  return belongsToUser(queryKey, userId) ? queryKey[3] : undefined;
+  if (!belongsToUser(queryKey, userId)) return undefined;
+  if (queryKey[2] === "attention" && queryKey[3] === "focus") return queryKey[4];
+  return queryKey[3];
 }

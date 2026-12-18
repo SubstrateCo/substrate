@@ -240,3 +240,82 @@ test("detaching reads in flight reads each once more and scans the cache no more
   expect(awaited.reads).toBe(4);
   expect(detached.scans).toBeLessThanOrEqual(awaited.scans);
 });
+
+test("repeated realtime events against unchanged cached pages reuse memoized cachedShows", async () => {
+  const client = new QueryClient();
+  const linked = queryKeys.messagePage("org", "conversation", ["linked"]);
+  const other = queryKeys.messagePage("org", "conversation", ["other"]);
+  client.setQueryData(linked, [{ links: [{ entityId: "task", location: "project" }] }]);
+  client.setQueryData(other, [{ links: [{ entityId: "unrelated", location: "project" }] }]);
+  const shows = vi.spyOn(messagePageCache, "shows");
+  const refresh = createRefresh({
+    queryClient: client,
+    userId: "user",
+    fetchStarts: new WeakMap(),
+    holds: createOptimisticHolds(client),
+    tick: () => 0,
+  });
+  try {
+    const target = {
+      queryKey: queryKeys.messagePages("org"),
+      linksTo: ["task"],
+    };
+    await refresh([target], { cancelled: () => false, detach: () => {} });
+    expect(client.getQueryState(linked)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(other)?.isInvalidated).toBe(false);
+    expect(shows).toHaveBeenCalledTimes(2);
+    await refresh([target], { cancelled: () => false, detach: () => {} });
+    expect(shows).toHaveBeenCalledTimes(2);
+  } finally {
+    shows.mockRestore();
+    client.clear();
+  }
+});
+
+test("refresh honors remove and reset target modes and isolates failing deferred refetches", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["drop-me"], "stale");
+  client.setQueryData(["reset-me"], "stale");
+
+  const inflightFail = Promise.withResolvers<string>();
+  let failCalls = 0;
+  const readFail = () => {
+    failCalls++;
+    return failCalls === 1 ? inflightFail.promise : Promise.reject(new Error("404 Not Found"));
+  };
+  const failObserver = new QueryObserver(client, {
+    queryKey: ["fails-on-reread"],
+    retry: false,
+    queryFn: () => readFail(),
+  });
+  const stopFail = failObserver.subscribe(() => {});
+
+  const refresh = createRefresh({
+    queryClient: client,
+    userId: "user",
+    fetchStarts: new WeakMap(),
+    holds: createOptimisticHolds(client),
+    tick: () => 0,
+  });
+
+  try {
+    const running = refresh(
+      [
+        { queryKey: ["drop-me"], mode: "remove" },
+        { queryKey: ["reset-me"], mode: "reset" },
+        { queryKey: ["fails-on-reread"] },
+      ],
+      { cancelled: () => false, detach: () => {} },
+    );
+    expect(client.getQueryState(["drop-me"])).toBeUndefined();
+    expect(client.getQueryData(["reset-me"])).toBeUndefined();
+
+    inflightFail.resolve("first");
+    await running;
+
+    expect(failCalls).toBe(2);
+  } finally {
+    stopFail();
+    client.clear();
+  }
+});

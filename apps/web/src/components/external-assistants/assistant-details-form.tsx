@@ -9,7 +9,7 @@ import { useId, useState } from "react";
 import { InstructionsField } from "@/components/agents/editors/instructions-field";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
-import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings";
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
@@ -104,8 +104,11 @@ export function AssistantDetailsForm({
           </SettingsDetail>
           <SettingsDetail
             title="Account label (optional)"
-            description="Use a label to tell apart assistants from different accounts."
-            descriptionId={`${formId}-label-description`}
+            description={
+              <span id={`${formId}-label-description`}>
+                Use a label to tell apart assistants from different accounts.
+              </span>
+            }
           >
             <Field>
               <Input

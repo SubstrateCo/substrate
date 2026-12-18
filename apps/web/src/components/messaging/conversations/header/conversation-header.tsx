@@ -11,8 +11,8 @@ import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { PageHeader } from "@/components/layout/page-header";
-import { MobileBackButton } from "@/components/layout/page-layout";
+import { PageMobileBackButton } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PeopleFilter } from "@/components/people/people-list";
@@ -21,7 +21,7 @@ import { useActorPresence } from "@/components/presence/use-presence";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { actorIdentity } from "@/lib/actors/identity";
 import type { Conversation, ConversationVisibility } from "@/lib/messaging/conversations";
 import { membersByOwner } from "@/lib/messaging/members-by-owner";
@@ -320,7 +320,7 @@ export function ConversationHeader({
     <ControlTarget asChild mode="phone-icons" compactGroups>
       <PageHeader
         variant="pane"
-        leading={<MobileBackButton label="Back to conversations" />}
+        leading={<PageMobileBackButton label="Back to conversations" />}
         title={title}
         icon={
           visibility && visibility.kind !== "channel" && members.length > 0 ? (

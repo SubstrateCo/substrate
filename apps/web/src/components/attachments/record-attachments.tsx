@@ -23,7 +23,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { AttachSavedFile } from "@/components/files/attach-saved-file";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { usePanelFileDrop } from "@/components/records/panel/record-panel-context";
 import { Button } from "@/components/ui/button";

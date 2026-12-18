@@ -16,7 +16,7 @@ import {
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,7 +28,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { usePersistentToast } from "@/hooks/use-persistent-toast";
+import { usePersistentToast } from "@/hooks/feedback/use-persistent-toast";
 import { updatesBridge } from "@/lib/desktop/bridges";
 import { useDesktopUpdateCommand, type DesktopUpdateCommand } from "@/queries/desktop/mutations";
 import { ArrowUpRight, CircleAlert, CircleArrowUp, X } from "lucide-react";

@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useOpenedOnce } from "@/hooks/use-opened-once";
+import { useOpenedOnce } from "@/hooks/interaction/use-opened-once";
 
 export function ActionTooltip({
   label,

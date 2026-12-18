@@ -84,8 +84,20 @@ export function referencingRowTargets(organizationId: string, ids: string[]): Qu
   ];
 }
 
+const cachedShowsMemo = new WeakMap<object, CachedShows>();
+
 /** What a loaded query shows, as declared beside its options. Undeclared queries show nothing. */
 function cachedShows(query: Query): CachedShows {
+  const data = query.state.data;
+  if (data !== null && data !== undefined && Object(data) === data) {
+    // SAFETY: Object(data) === data holds only for non-null objects and functions.
+    const key = data as object;
+    const cached = cachedShowsMemo.get(key);
+    if (cached) return cached;
+    const computed = cachedQueries.find((entry) => entry.owns(query.queryKey))?.shows(query) ?? {};
+    cachedShowsMemo.set(key, computed);
+    return computed;
+  }
   return cachedQueries.find((cached) => cached.owns(query.queryKey))?.shows(query) ?? {};
 }
 

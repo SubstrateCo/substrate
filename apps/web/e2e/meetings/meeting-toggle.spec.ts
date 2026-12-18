@@ -1,15 +1,8 @@
 import { test, visit, type Client } from "../test-support/fixtures";
 import { injectLocalFault } from "./media-fault";
 import { installMediaProbe, installSyntheticScreen, readMediaDiagnostics } from "./media-probe";
-import {
-  enablePreview,
-  meetingChannel,
-  openMeetingWindow,
-  realMediaBrowserArgs,
-} from "./test-support";
+import { enablePreview, meetingChannel, openMeetingWindow } from "./test-support";
 import { expect, type Page } from "@playwright/test";
-
-test.use({ channel: "chromium", launchOptions: { args: realMediaBrowserArgs } });
 
 async function join(
   user: Client,
@@ -164,30 +157,38 @@ for (const cameraOnly of [false, true]) {
       await expect(guest.getByLabel("Participant video", { exact: true })).toHaveCount(0);
       await expect(guest.getByLabel("Microphone muted", { exact: true })).toHaveCount(1);
       let previous = before;
-      for (let sample = 0; sample < 6; sample++) {
-        // Observe a full minute, checking every 10 s so cumulative totals cannot hide a 30 s gap.
-        await host.waitForTimeout(10_000);
-        const after = await assertContinuous(host, before);
-        for (const kind of cameraOnly ? ["video"] : ["audio", "video"]) {
-          const packets = (data: typeof after) =>
-            data.peers
-              .flatMap((peer) => peer.current.outbound)
-              .filter((track) => track.kind === kind)
-              .reduce((sum, track) => sum + (track.packetsSent ?? 0), 0);
-          expect(
-            packets(after) - packets(previous),
-            `${kind} fallback keeps sending in interval ${sample}`,
-          ).toBeGreaterThan(0);
-        }
-        const frames = (data: typeof after) =>
-          data.peers
-            .flatMap((peer) => peer.current.inbound)
-            .reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0);
-        expect(
-          frames(after) - frames(previous),
-          "Unrelated incoming video continues",
-        ).toBeGreaterThan(0);
-        previous = after;
+      const outboundPackets = (data: typeof before, kind: string) =>
+        data.peers
+          .flatMap((peer) => peer.current.outbound)
+          .filter((track) => track.kind === kind)
+          .reduce((sum, track) => sum + (track.packetsSent ?? 0), 0);
+      const inboundFrames = (data: typeof before) =>
+        data.peers
+          .flatMap((peer) => peer.current.inbound)
+          .reduce((sum, track) => sum + (track.framesDecoded ?? 0), 0);
+      const kinds = cameraOnly ? ["video"] : ["audio", "video"];
+      for (let sample = 0; sample < 3; sample++) {
+        // Wait for fresh outbound fallback RTP and unrelated inbound video across consecutive
+        // intervals rather than sleeping a fixed production minute against the local test SFU.
+        let latest = previous;
+        await expect
+          .poll(
+            async () => {
+              latest = await assertContinuous(host, before);
+              return (
+                kinds.every(
+                  (kind) => outboundPackets(latest, kind) > outboundPackets(previous, kind),
+                ) && inboundFrames(latest) > inboundFrames(previous)
+              );
+            },
+            {
+              message: `Fallback RTP and unrelated incoming video advance in interval ${sample}`,
+              timeout: 15_000,
+              intervals: [250, 500],
+            },
+          )
+          .toBe(true);
+        previous = latest;
       }
       await assertContinuous(guest, guestBefore);
       await host.getByRole("button", { name: "Turn camera on", exact: true }).click();

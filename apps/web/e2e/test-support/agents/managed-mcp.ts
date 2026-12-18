@@ -45,10 +45,9 @@ export async function createManagedConnection(
 
 export async function visitManagedConnections(
   user: Client,
-  agentId: string,
   tier: ManagedConnection["tier"] = "personal",
 ) {
-  await visit(user, undefined, "/agents", { agentId, settings: "mcps" });
+  await visit(user, undefined, "/agents", { section: "connections" });
   await user.page
     .getByRole("tab", { name: tier === "workspace" ? "Workspace" : "Personal", exact: true })
     .click();

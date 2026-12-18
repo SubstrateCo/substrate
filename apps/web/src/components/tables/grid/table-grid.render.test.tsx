@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import type { DataRow, TableActor } from "../types";
 import { act, fireEvent, render } from "@testing-library/react";
-import { expect, mock, test } from "bun:test";
+import { expect, mock, spyOn, test } from "bun:test";
 
 const { Button } = await import("@/components/ui/button");
 
@@ -23,7 +23,7 @@ await mock.module("@/components/feedback/dialogs/form-dialog", () => ({
     </form>
   ),
 }));
-const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { MutationObserver, QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TableGrid } = await import("./table-grid");
 
@@ -139,6 +139,62 @@ test("literal Not set text stays visible and saves as text instead of an empty c
       value: "Not set",
     });
   } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("table cells mount zero MutationObserver instances at rest regardless of grid size", () => {
+  const column: TableColumn = {
+    id: crypto.randomUUID(),
+    name: "Title",
+    type: "text",
+    multiline: false,
+  };
+  const rows: DataRow[] = Array.from({ length: 50 }, (_, index) => ({
+    entityId: `row-${index}`,
+    tableEntityId: "table",
+    title: `Row ${index}`,
+    version: 1,
+    values: { [column.id]: `Value ${index}` },
+  }));
+  const client = new QueryClient();
+  const setOptions = spyOn(MutationObserver.prototype, "setOptions");
+  const ui = render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <TableGrid
+          columns={[column]}
+          primaryColumnId={column.id}
+          rows={rows}
+          actors={[]}
+          schemaVersion={1}
+          editable
+          onSave={async () => {}}
+          onOpen={() => {}}
+          onDelete={() => {}}
+          loading={false}
+          fetching={false}
+          error={null}
+          onRetry={() => {}}
+          pagination={{
+            mode: "server",
+            pageIndex: 0,
+            pageSize: 50,
+            hasNextPage: false,
+            onPageChange: () => {},
+          }}
+        />
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+  try {
+    expect(setOptions).not.toHaveBeenCalled();
+    fireEvent.click(ui.getByRole("button", { name: "Edit Title: Value 0" }));
+    expect(setOptions.mock.calls.length).toBeGreaterThan(0);
+    expect(setOptions.mock.calls.length).toBeLessThanOrEqual(2);
+  } finally {
+    setOptions.mockRestore();
     ui.unmount();
     client.clear();
   }

@@ -53,7 +53,7 @@ export function createLinkTitleBatcher(load = getLinkTitles) {
       if (!queue) {
         queue = new Map<string, Waiter[]>();
         queues.set(organizationId, queue);
-        setTimeout(() => flush(organizationId), 0);
+        queueMicrotask(() => flush(organizationId));
       }
       const page = href.split("#", 1)[0]!;
       queue.set(page, [...(queue.get(page) ?? []), { resolve, reject }]);
@@ -66,6 +66,7 @@ export const linkTitleOptions = (organizationId: string, href: string, load = li
   queryOptions({
     queryKey: queryKeys.linkMetadata(organizationId, href),
     queryFn: () => load(organizationId, href),
-    staleTime: 5 * 60_000,
+    staleTime: 30 * 60_000,
+    gcTime: 60 * 60_000,
     retry: false,
   });

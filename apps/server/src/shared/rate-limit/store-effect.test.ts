@@ -229,3 +229,28 @@ test("synchronous connection failures close the client and permit recovery", asy
     }).pipe(Effect.provide(TestClock.layer())),
   );
 });
+
+test("rate-limit store uses EVALSHA and falls back to EVAL once on NOSCRIPT", async () => {
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      let calls = 0;
+      const redis = client(Promise.resolve(), async () => {
+        calls++;
+        if (calls === 1) throw new Error("NOSCRIPT No matching script.");
+        return [1, 0];
+      });
+      const store = createRateLimitStore({ prefix: "test" }, () => redis);
+      expect(yield* store.consume(policy, ["user"])).toEqual({
+        allowed: true,
+        retryAfterSeconds: 0,
+      });
+      expect(redis.commands.map((c) => c.command)).toEqual(["EVALSHA", "EVAL"]);
+      expect(yield* store.consume(policy, ["user"])).toEqual({
+        allowed: true,
+        retryAfterSeconds: 0,
+      });
+      expect(redis.commands.map((c) => c.command)).toEqual(["EVALSHA", "EVAL", "EVALSHA"]);
+      store.close();
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+});

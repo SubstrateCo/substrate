@@ -1,9 +1,6 @@
 import {
-  mcpCatalog,
-  mcpCatalogCategories,
   mcpOAuthRedirectUri,
   type McpCatalogAuth,
-  type McpCatalogCategory,
   type McpCatalogEntry,
 } from "@substrate/contracts/harness-runtime";
 
@@ -14,12 +11,12 @@ import { useId, useState } from "react";
 import { matchesSearch } from "../device/configuration-sections";
 import { ConnectionBadge } from "./connection-badge";
 import { mcpErrorMessage } from "./connection-labels";
+import { desktopCatalog } from "./desktop-catalog";
 import { RedirectUri, TextField } from "./form-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { OptionSelect } from "@/components/forms/option-select";
 import { SegmentedControl } from "@/components/forms/segmented-control";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   DialogBody,
@@ -44,8 +41,6 @@ import type { McpConnectionSave } from "@/lib/desktop/agents/mcp-connections";
 import { cn } from "cn";
 import { ArrowLeft, Check, Info, Plus } from "lucide-react";
 
-type CatalogCategory = McpCatalogCategory | "all";
-
 const card =
   "flex h-full w-full min-w-0 items-start gap-3 rounded-lg border p-3 text-left transition-colors duration-100 motion-reduce:transition-none";
 
@@ -56,7 +51,7 @@ const methodLabels = {
   token: "API key",
 };
 
-export function CatalogCard({
+function CatalogCard({
   entry,
   logo,
   added,
@@ -125,7 +120,7 @@ function MethodFields({
           description={
             <>
               Substrate keeps it in this desktop’s vault.{" "}
-              <TextLink href={auth.setupUrl}>Get a key</TextLink>
+              <TextLink href={auth.setupUrl}>Manage credentials</TextLink>
             </>
           }
           onChange={(token) => onChange({ token })}
@@ -192,7 +187,6 @@ export function AddConnection({
   const id = useId();
   const [entry, setEntry] = useState<McpCatalogEntry>();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<CatalogCategory>("all");
   const form = useForm({
     // The setup is one value: its fields send partial changes across the setup.
     defaultValues: { setup: emptyCatalogSetup() },
@@ -212,17 +206,11 @@ export function AddConnection({
   const change = (next: Partial<CatalogSetupValues>) =>
     form.setFieldValue("setup", (current) => ({ ...current, ...next }));
   const auth = entry && (entry.auth[values.method] ?? entry.auth[0]);
-  const shown = mcpCatalog.filter(
-    (item) =>
-      (category === "all" || item.category === category) &&
-      matchesSearch(query, item.name, item.publisher, item.description, item.category),
+  const shown = desktopCatalog.filter((item) =>
+    matchesSearch(query, item.name, item.publisher, item.description, item.category),
   );
   // Entries already on this desktop go last, so new choices come first.
   shown.sort((a, b) => Number(addedCatalogIds.has(a.id)) - Number(addedCatalogIds.has(b.id)));
-  const categories: { value: CatalogCategory; label: string }[] = [
-    { value: "all", label: "All categories" },
-    ...mcpCatalogCategories.map((value) => ({ value, label: value })),
-  ];
   return (
     <>
       <DialogHeader>
@@ -230,32 +218,24 @@ export function AddConnection({
         <DialogDescription>
           {entry
             ? "Choose how to connect. Keys and sign-ins stay on this desktop."
-            : "Give this agent tools from a service you use. The connection stays on this desktop, and other agents here can use it too."}
+            : "Connect a supported service on this desktop. Choose which agents can use it separately."}
         </DialogDescription>
       </DialogHeader>
       {!entry && (
         <DialogBody>
           <div className="grid min-w-0 gap-4 pt-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex w-full min-w-0 flex-1 basis-48">
-                <Input
-                  type="search"
-                  aria-label="Search MCP servers"
-                  placeholder={`Search ${mcpCatalog.length} servers`}
-                  value={query}
-                  maxLength={120}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
-              <div className="grid max-w-full">
-                <OptionSelect
-                  value={category}
-                  options={categories}
-                  onChange={setCategory}
-                  trigger={{ "aria-label": "Category", width: "fill" }}
-                />
-              </div>
-            </div>
+            <Input
+              type="search"
+              aria-label="Search desktop connections"
+              placeholder={`Search ${desktopCatalog.length} providers`}
+              value={query}
+              maxLength={120}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <p className="text-sm text-muted-foreground">
+              Google Workspace is set up centrally in Personal or Workspace connections, not on this
+              desktop.
+            </p>
             <ul aria-label="MCP servers" className="grid min-w-0 gap-2 sm:grid-cols-2">
               {shown.map((item) => (
                 <CatalogCard

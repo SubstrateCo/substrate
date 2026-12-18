@@ -12,18 +12,19 @@ import { AgentsWorkspaceSidebar } from "./agents-workspace-sidebar";
 import { NeedsYou } from "./needs-you/needs-you";
 import { RoutinesOverview } from "./routines-overview";
 import { AgentMarketplace } from "@/components/agents/marketplace/marketplace";
+import { ConnectionsManager } from "@/components/agents/mcp/connection-catalogs";
 import { NewAgentDialog } from "@/components/agents/new-agent-dialog";
 import { AssistantPage } from "@/components/external-assistants/assistant-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageContent, PageBody, PageLayout } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentSection, AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
@@ -37,7 +38,7 @@ function FirstAgent({ onCreate }: { onCreate: () => void }) {
   return (
     <PageBody width="reading">
       <div>
-        <MobileBackButton label="Back to agents" />
+        <PageMobileBackButton label="Back to agents" />
       </div>
       <div className="m-auto grid w-full justify-items-start gap-5">
         <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
@@ -135,9 +136,8 @@ export function AgentsWorkspace({
     focusAfterRender(() => newAgentButton.current);
   };
   const assistantSelected = !!assistantId && !agentId;
-  const routinesSelected = section === "routines" && !agentId && !assistantSelected;
-  const marketplaceSelected = section === "marketplace" && !agentId && !assistantSelected;
-  const needsYouSelected = section === "needs-you" || !!attentionId;
+  const selectedSection =
+    agentId || assistantSelected ? undefined : (section ?? (attentionId ? "needs-you" : undefined));
   const pendingCount = needsYouCount(needsYou.data, needingAgents);
   let content: ReactNode;
   if (assistantAsAgent) content = <Navigate {...assistantLink(organizationId, agentId)} replace />;
@@ -152,7 +152,18 @@ export function AgentsWorkspace({
         }
       />
     );
-  else if (marketplaceSelected)
+  else if (selectedSection === "connections")
+    content = (
+      <PageBody width="reading">
+        <PageHeader
+          leading={<PageMobileBackButton label="Back to agents" />}
+          title="Connections"
+          description="Set up a connection once, then choose which agents can use it in their settings."
+        />
+        <ConnectionsManager key={organizationId} />
+      </PageBody>
+    );
+  else if (selectedSection === "marketplace")
     content = (
       <AgentMarketplace
         key={organizationId}
@@ -163,7 +174,7 @@ export function AgentsWorkspace({
         }
       />
     );
-  else if (routinesSelected)
+  else if (selectedSection === "routines")
     content = (
       <RoutinesOverview
         agents={agents}
@@ -228,15 +239,7 @@ export function AgentsWorkspace({
         id="agents"
         mobileNavigation
         aria-label="Agents"
-        mobileView={
-          agentId ||
-          routinesSelected ||
-          needsYouSelected ||
-          marketplaceSelected ||
-          assistantSelected
-            ? "content"
-            : "sidebar"
-        }
+        mobileView={agentId || assistantSelected || selectedSection ? "content" : "sidebar"}
         onMobileBack={() => go({})}
       >
         <AgentsWorkspaceSidebar
@@ -248,9 +251,9 @@ export function AgentsWorkspace({
           catalog={catalogState}
           status={status}
           desktop={desktop}
-          routinesSelected={routinesSelected}
-          marketplaceSelected={marketplaceSelected}
-          needsYouSelected={needsYouSelected}
+          selectedSection={
+            selectedSection ?? (!agentId && !assistantSelected && desktop ? "needs-you" : undefined)
+          }
           pendingCount={pendingCount}
           newAgentButton={newAgentButton}
           onCreate={() => setCreating(true)}

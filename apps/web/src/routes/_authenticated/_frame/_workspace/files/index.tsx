@@ -4,7 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { FilesSidebar } from "@/components/files/files-sidebar";
 import { FilesWorkspace } from "@/components/files/files-workspace";
-import { PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/files/")({
@@ -24,13 +24,15 @@ function FilesRoute() {
   return (
     <PageLayout id="files" aria-label="Files application">
       <FilesSidebar organizationId={organizationId} view={view ?? "all"} />
-      <PageContent key={`${folderId ?? "root"}:${view ?? "all"}`} variant="page">
-        <FilesWorkspace
-          folderId={folderId}
-          view={view ?? "all"}
-          query={search ?? ""}
-          kind={fileKind}
-        />
+      <PageContent>
+        <PageBody>
+          <FilesWorkspace
+            folderId={folderId}
+            view={view ?? "all"}
+            query={search ?? ""}
+            kind={fileKind}
+          />
+        </PageBody>
       </PageContent>
     </PageLayout>
   );

@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { DictationPreference } from "@/components/dictation/dictation-preference";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsSection, SettingsRow } from "@/components/layout/settings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { desktopSettingsBridge } from "@/lib/desktop/bridges";

@@ -11,6 +11,10 @@ import { MeetingMediaController } from "@/components/meetings/media/controller";
 import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/media/demand";
 import { meetingMediaError } from "@/components/meetings/media/errors";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
+import {
+  MeetingSpeakingProvider,
+  useMeetingSpeakingStore,
+} from "@/components/meetings/media/speaking";
 import type {
   CameraQuality,
   MeetingActiveConnectionState,
@@ -18,6 +22,7 @@ import type {
 import {
   MeetingAbsentMembers,
   MeetingCallStatus,
+  MeetingOutgoingCalls,
 } from "@/components/meetings/ringing/meeting-outgoing-calls";
 import {
   meetingSessionDescription,
@@ -44,9 +49,9 @@ import { participantConnection } from "@/components/meetings/session/participant
 import { useMeetingLifecycle } from "@/components/meetings/session/use-meeting-lifecycle";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { openMeetingWindowChannel } from "@/components/meetings/window/meeting-window-channel";
+import { useDisposeOnUnmount } from "@/hooks/lifecycle/use-dispose-on-unmount";
+import { useMediaDevices } from "@/hooks/media/use-media-devices";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { useDisposeOnUnmount } from "@/hooks/use-dispose-on-unmount";
-import { useMediaDevices } from "@/hooks/use-media-devices";
 import { useMediaDevicePreferences, resolveMediaDeviceId } from "@/lib/device-preferences/media";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
@@ -294,9 +299,22 @@ export function MeetingSession({
     void controller.updateDemand(demand);
     void controller.setSubscriptions(receiverDemand, publications);
   }, [controller, endReason, joined, participantId, presence, receiverDemand, snapshot.data]);
+  const unmutedParticipantIds = (call?.participants ?? []).flatMap((participant) => {
+    const local = participant.id === participantId;
+    const enabled = local ? media.local.microphone.intended : participant.sources.microphone;
+    return enabled ? [participant.id] : [];
+  });
+  const speakingStore = useMeetingSpeakingStore(controller, {
+    active: Boolean(joined && !ended && windowVisible),
+    localParticipantId: participantId,
+    unmutedParticipantIds,
+  });
   const participants: MeetingParticipantView[] = (call?.participants ?? []).map((participant) => {
     const member = members?.find((item) => item.actorId === participant.actorId);
     const local = participant.id === participantId;
+    const microphoneEnabled = local
+      ? media.local.microphone.intended
+      : participant.sources.microphone;
     let camera: MediaStreamTrack | null | undefined = media.local.camera.track;
     if (!local)
       camera = participant.sources.camera
@@ -315,12 +333,7 @@ export function MeetingSession({
       )?.name,
       local,
       host: participant.isHost,
-      microphoneEnabled: local ? media.local.microphone.intended : participant.sources.microphone,
-      speaking: media.metrics?.tracks.some(
-        (track) =>
-          track.speaking &&
-          (local ? track.direction === "send" : track.participantId === participant.id),
-      ),
+      microphoneEnabled,
       connection: participantConnection(
         participant.id,
         participantId,
@@ -450,8 +463,8 @@ export function MeetingSession({
         onClose={onClose}
       />
     );
-  else if (joined)
-    surface = (
+  else if (joined) {
+    const room = (outgoingState?: Parameters<typeof MeetingCallStatus>[0]["state"]) => (
       <MeetingRoomView
         accessibility={accessibility}
         title={title}
@@ -473,7 +486,16 @@ export function MeetingSession({
         onStageVisibleChange={setStageVisible}
         screenShares={screenShares}
         onVisibleSharesChange={setVisibleScreenParticipantIds}
-        notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
+        notice={
+          outgoing &&
+          outgoingState && (
+            <MeetingCallStatus
+              sounds={sounds}
+              state={outgoingState}
+              presentActorIds={outgoing.presentActorIds}
+            />
+          )
+        }
         connection={connection}
         retryMedia={Boolean(media.receptionErrors?.length)}
         error={
@@ -529,7 +551,7 @@ export function MeetingSession({
               moderationError &&
               actionErrorMessage(moderationError, "Couldn’t update this meeting.")
             }
-            absent={outgoing && <MeetingAbsentMembers sounds={sounds} {...outgoing} />}
+            absent={outgoingState && <MeetingAbsentMembers sounds={sounds} state={outgoingState} />}
             onRemove={(id) => {
               if (callId) actions.remove.mutate({ callId, participantId: id });
             }}
@@ -542,6 +564,12 @@ export function MeetingSession({
         }}
       />
     );
+    surface = (
+      <MeetingSpeakingProvider value={speakingStore}>
+        {outgoing ? <MeetingOutgoingCalls {...outgoing}>{room}</MeetingOutgoingCalls> : room()}
+      </MeetingSpeakingProvider>
+    );
+  }
   return (
     <>
       <MeetingAudio

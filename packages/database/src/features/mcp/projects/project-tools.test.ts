@@ -468,6 +468,37 @@ test("owner actions need owner access, not edit access", async () => {
     ).toBeInstanceOf(AccessDeniedError);
 });
 
+test("list_tasks combines project, status and assignee filters before paging", async () => {
+  const { call } = await tools();
+  const project = await call("create_project", { requestId: requestId(), name: "Selected" });
+  const other = await call("create_project", { requestId: requestId(), name: "Other" });
+  const task = (projectId: string, title: string, status: string, assigned = true) =>
+    call("create_task", {
+      requestId: requestId(),
+      projectId,
+      title,
+      status,
+      assigneeActorId: assigned ? "owner" : null,
+    });
+  const selected = await task(project.id, "Selected task", "in_progress");
+  await task(project.id, "Wrong status", "completed");
+  await task(project.id, "Unassigned", "in_progress", false);
+  await task(other.id, "Other project", "in_progress");
+  const input = {
+    projectId: project.id,
+    statuses: ["in_progress"],
+    assigneeActorId: "owner",
+    limit: 1,
+  };
+  const page = await call("list_tasks", input);
+  expect(page.items.map((item) => item.id)).toEqual([selected.id]);
+  expect(page.nextCursor).toBeNull();
+  expect((await call("list_tasks", { ...input, assigneeActorId: f.alice })).items).toMatchObject([
+    { id: selected.id, assignee: { id: f.alice } },
+  ]);
+  expect((await call("list_tasks", { ...input, assigneeActorId: "me" })).items).toEqual([]);
+});
+
 test("list_tasks filters by priority, a due-date range and the last change", async () => {
   const { call } = await tools();
   const project = await call("create_project", { requestId: requestId(), name: "Launch" });

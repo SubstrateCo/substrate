@@ -1,4 +1,5 @@
 import { excelOAuthTenant } from "@substrate/contracts/mcp-connections/excel";
+import { selectedGoogleWorkspaceServices } from "@substrate/contracts/mcp-connections/google";
 import { managedMcp, type Database } from "@substrate/database";
 
 import { safeFetch } from "./transport";
@@ -56,8 +57,10 @@ const nonce = () => randomBytes(32).toString("base64url");
 // Registered clients are explicit trust configuration; no DCR or token-endpoint discovery.
 function oauthRegistration(connection: Awaited<ReturnType<typeof managedMcp.resolve>>) {
   let excelTenant: string | undefined;
+  let googleWorkspace = false;
   try {
     excelTenant = excelOAuthTenant(connection);
+    googleWorkspace = selectedGoogleWorkspaceServices(connection) !== undefined;
   } catch {
     throw new ManagedOAuthError("oauth_unavailable");
   }
@@ -70,7 +73,7 @@ function oauthRegistration(connection: Awaited<ReturnType<typeof managedMcp.reso
       throw new ManagedOAuthError("oauth_unavailable");
     }
   }
-  return { ...parsed.data, excelTenant };
+  return { ...parsed.data, excelTenant, googleWorkspace };
 }
 
 type Registration = ReturnType<typeof oauthRegistration>;
@@ -118,7 +121,8 @@ type OAuthRepository = Pick<
 
 export function createManagedOAuth(repository: OAuthRepository = managedMcp, request = safeFetch) {
   async function exchange(config: Registration, body: URLSearchParams, clientSecret?: string) {
-    if (config.excelTenant && !clientSecret) throw new ManagedOAuthError("oauth_unavailable");
+    if ((config.excelTenant || config.googleWorkspace) && !clientSecret)
+      throw new ManagedOAuthError("oauth_unavailable");
     body.set("client_id", config.clientId);
     if (clientSecret) body.set("client_secret", clientSecret);
     let response: Response;
@@ -201,7 +205,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
     const connection = await repository.resolve(db, input);
     if (connection.auth !== "oauth") throw new ManagedOAuthError("oauth_unavailable");
     const config = oauthRegistration(connection);
-    if (config.excelTenant && !connection.encryptedSecret)
+    if ((config.excelTenant || config.googleWorkspace) && !connection.encryptedSecret)
       throw new ManagedOAuthError("oauth_unavailable");
     const redirect = new URL(input.redirectUri);
     if (redirect.protocol !== "https:" && redirect.hostname !== "localhost") {

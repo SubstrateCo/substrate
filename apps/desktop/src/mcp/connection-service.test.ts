@@ -71,7 +71,12 @@ const connected: ProbeResult = {
   ],
 };
 
-function service(probes: ProbeTarget[] = [], result: ProbeResult = connected, fetch?: FetchLike) {
+function service(
+  probes: ProbeTarget[] = [],
+  result: ProbeResult = connected,
+  fetch?: FetchLike,
+  overrides: Partial<Parameters<typeof createMcpConnectionService>[0]> = {},
+) {
   return createMcpConnectionService({
     organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
     store: async (organizationId) => {
@@ -86,6 +91,7 @@ function service(probes: ProbeTarget[] = [], result: ProbeResult = connected, fe
       probes.push(target);
       return result;
     },
+    ...overrides,
   });
 }
 
@@ -477,6 +483,7 @@ test("sign-out waits for an in-flight refresh and removes its stored tokens", as
 
 test("concurrent credentials reuse the token saved by an in-flight refresh", async () => {
   const refresh = await heldRefresh();
+  const revision = (await store.mcpConnections.get("org-1", "docs"))!.updatedAt;
   const first = refresh.credentials();
   await Promise.race([refresh.started, first]);
   const second = refresh.credentials();
@@ -496,6 +503,7 @@ test("concurrent credentials reuse the token saved by an in-flight refresh", asy
     access_token: "access-2",
     refresh_token: "refresh-2",
   });
+  expect((await store.mcpConnections.get("org-1", "docs"))!.updatedAt).toBe(revision);
 });
 
 test("changing the OAuth client during a refresh does not restore the old client's tokens", async () => {
@@ -708,6 +716,162 @@ test("changing only the OAuth client ends the old client's sign-in", async () =>
     connection: { ...connection, auth: { type: "oauth", clientId: "new-client" } },
   });
   expect((await mcp.list())[0]?.signIn).toBe("signed-out");
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+    status: "sign-in-required",
+  });
+});
+
+test("signing out changes the harness revision, not just the saved token", async () => {
+  const changes: unknown[] = [];
+  const mcp = service([], connected, undefined, {
+    onChange: async (scope) => {
+      changes.push(scope);
+    },
+  });
+  await mcp.save({
+    connection: { ...custom, id: "docs", auth: { type: "oauth" } },
+    agentId: "agent-1",
+  });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        tokens: { access_token: "old-token", token_type: "Bearer", obtainedAt: 5_000 },
+      }),
+    ),
+    5_000,
+  );
+  const before = (await store.mcpConnections.forAgent("org-1", "agent-1"))[0]!;
+  changes.length = 0;
+  await mcp.signOut({ id: "docs" });
+  const after = (await store.mcpConnections.forAgent("org-1", "agent-1"))[0]!;
+  expect(after.revision).toBeGreaterThan(before.revision!);
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
+    status: "sign-in-required",
+  });
+  expect(changes).toEqual([{ organizationId: "org-1", connectionId: "docs" }]);
+});
+
+test("browser sign-in resets the connection revision and publishes the replacement grant", async () => {
+  const callback = Promise.withResolvers<URLSearchParams>();
+  const changes: unknown[] = [];
+  const base = "https://oauth.example";
+  const mcp = service(
+    [],
+    connected,
+    async (url) => {
+      if (String(url) === `${base}/token`)
+        return Response.json({ access_token: "new-grant", token_type: "Bearer" });
+      return new Response(null, { status: 404 });
+    },
+    {
+      listen: async () => ({
+        redirectUri: "http://127.0.0.1:45678/oauth/callback",
+        received: callback.promise,
+        close() {},
+      }),
+      openBrowser: (url) => {
+        callback.resolve(
+          new URLSearchParams({
+            code: "approved",
+            state: new URL(url).searchParams.get("state")!,
+          }),
+        );
+      },
+      onChange: async (scope) => {
+        changes.push(scope);
+      },
+    },
+  );
+  await mcp.save({
+    connection: {
+      ...custom,
+      id: "docs",
+      url: `${base}/mcp`,
+      auth: { type: "oauth", clientId: "app" },
+    },
+  });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        discovery: {
+          authorizationServerUrl: base,
+          resourceMetadata: { resource: `${base}/mcp`, authorization_servers: [base] },
+          authorizationServerMetadata: {
+            issuer: base,
+            authorization_endpoint: `${base}/authorize`,
+            token_endpoint: `${base}/token`,
+            response_types_supported: ["code"],
+            code_challenge_methods_supported: ["S256"],
+          },
+        },
+      }),
+    ),
+    5_000,
+  );
+  const before = (await store.mcpConnections.get("org-1", "docs"))!.updatedAt;
+  changes.length = 0;
+  await mcp.signIn({ id: "docs" });
+  expect((await store.mcpConnections.get("org-1", "docs"))!.updatedAt).toBeGreaterThan(before);
+  expect(changes).toEqual([{ organizationId: "org-1", connectionId: "docs" }]);
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toMatchObject({
+    headers: { Authorization: "Bearer new-grant" },
+  });
+});
+
+test("save, detach and delete invalidate live connections in their own scope", async () => {
+  const changes: unknown[] = [];
+  const mcp = service([], connected, undefined, {
+    onChange: async (scope) => {
+      changes.push(scope);
+    },
+  });
+  await mcp.save({
+    connection: { ...custom, id: "docs", secretHeaders: ["Authorization"] },
+    secrets: { Authorization: "Bearer first" },
+    agentId: "agent-1",
+  });
+  changes.length = 0;
+  await mcp.save({
+    connection: { ...custom, id: "docs", secretHeaders: ["Authorization"] },
+    secrets: { Authorization: "Bearer replacement" },
+  });
+  expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toMatchObject({
+    headers: { Authorization: "Bearer replacement" },
+  });
+  await mcp.setAgent({ agentId: "agent-1", connectionId: "docs", enabled: false });
+  await mcp.delete({ id: "docs" });
+  expect(changes).toEqual([
+    { organizationId: "org-1", connectionId: "docs" },
+    { organizationId: "org-1", connectionId: "docs", agentId: "agent-1" },
+    { organizationId: "org-1", connectionId: "docs" },
+  ]);
+});
+
+test("expanding OAuth scopes does not reuse the previous grant", async () => {
+  const mcp = service();
+  const connection = {
+    ...custom,
+    id: "docs",
+    auth: { type: "oauth" as const, scopes: ["read"] },
+  };
+  await mcp.save({ connection });
+  await store.mcpConnections.setOAuthState(
+    "org-1",
+    "docs",
+    cipher.encrypt(
+      JSON.stringify({
+        tokens: { access_token: "read-only", token_type: "Bearer", obtainedAt: 5_000 },
+      }),
+    ),
+    5_000,
+  );
+  await mcp.save({
+    connection: { ...connection, auth: { type: "oauth", scopes: ["read", "write"] } },
+  });
   expect(await mcp.credentials({ organizationId: "org-1", connectionId: "docs" })).toEqual({
     status: "sign-in-required",
   });

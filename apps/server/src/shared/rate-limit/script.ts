@@ -22,13 +22,12 @@ local tokens = tonumber(state[1]) or capacity
 local at = tonumber(state[2]) or now
 tokens = math.min(capacity, tokens + math.max(0, now - at) * interval / 1000)
 local allowed = tokens >= cost
-local retry = 0
 if allowed then
   tokens = tokens - cost
-else
-  retry = math.ceil((cost - tokens) / interval * 1000)
+  redis.call('HSET', key, 'tokens', tokens, 'at', now)
+  redis.call('PEXPIRE', key, math.max(1, math.ceil((capacity - tokens) / interval * 1000)))
+  return {1, 0}
 end
-redis.call('HSET', key, 'tokens', tokens, 'at', now)
-redis.call('PEXPIRE', key, math.max(1, math.ceil((capacity - tokens) / interval * 1000)))
-return {allowed and 1 or 0, retry}
+local retry = math.ceil((cost - tokens) / interval * 1000)
+return {0, retry}
 `;

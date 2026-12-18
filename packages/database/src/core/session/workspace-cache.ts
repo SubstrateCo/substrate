@@ -8,6 +8,7 @@ export function createWorkspaceCache(
   db: DatabaseExecutor,
   ttlMs: number,
   now: () => number = Date.now,
+  maxEntries = sweepSize,
 ) {
   const entries = new Map<
     string,
@@ -25,8 +26,15 @@ export function createWorkspaceCache(
       const at = now();
       const kept = entries.get(key);
       if (kept && kept.until > at) return kept.resolved;
-      if (entries.size >= sweepSize)
+      if (entries.size >= maxEntries) {
         for (const [other, entry] of entries) if (entry.until <= at) entries.delete(other);
+        // Bound the cache even when all entries are live, avoiding O(N) scans on every miss.
+        while (entries.size >= maxEntries) {
+          const oldest = entries.keys().next().value;
+          if (oldest === undefined) break;
+          entries.delete(oldest);
+        }
+      }
       const entry = {
         userId: identity.userId,
         organizationId: identity.organizationId,

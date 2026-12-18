@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 import { cameraQuality } from "../media/demand";
+import { useParticipantSpeaking, useSpeakingRosterVersion } from "../media/speaking";
 import type { CameraQuality } from "../media/types";
 import { meetingParticipantAccessibility } from "./meeting-accessibility";
 import { MeetingScreenShares, type MeetingScreenShareView } from "./meeting-screen-shares";
@@ -143,23 +144,62 @@ function MeetingParticipantTile({
   participant: MeetingParticipantView;
   onFocus?: () => void;
 }) {
+  const speaking = useParticipantSpeaking(
+    participant.id,
+    participant.microphoneEnabled,
+    participant.speaking,
+  );
+  const view = speaking === participant.speaking ? participant : { ...participant, speaking };
   return (
     <div
       role="group"
-      {...meetingParticipantAccessibility(participant, "tile")}
+      {...meetingParticipantAccessibility(view, "tile")}
       className={cn(
         "group/tile relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-lg border",
-        participant.speaking && "border-primary ring-1 ring-primary",
+        view.microphoneEnabled !== false && view.speaking && "border-primary ring-1 ring-primary",
       )}
     >
-      <MeetingParticipantMedia participant={participant} />
-      <MeetingParticipantLabel participant={participant}>
+      <MeetingParticipantMedia participant={view} />
+      <MeetingParticipantLabel participant={view}>
         {onFocus && (
-          <IconAction label={`Focus ${participant.name}`} size="icon-xs" onClick={onFocus}>
+          <IconAction label={`Focus ${view.name}`} size="icon-xs" onClick={onFocus}>
             <Maximize2 />
           </IconAction>
         )}
       </MeetingParticipantLabel>
+    </div>
+  );
+}
+
+function MeetingFocusedTile({
+  participant,
+  onUnfocus,
+}: {
+  participant: MeetingParticipantView;
+  onUnfocus: () => void;
+}) {
+  const speaking = useParticipantSpeaking(
+    participant.id,
+    participant.microphoneEnabled,
+    participant.speaking,
+  );
+  const view = speaking === participant.speaking ? participant : { ...participant, speaking };
+  return (
+    <div
+      data-meeting-participant={view.id}
+      role="group"
+      {...meetingParticipantAccessibility(view, "tile")}
+      className={cn(
+        "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border",
+        view.microphoneEnabled !== false && view.speaking && "border-primary ring-1 ring-primary",
+      )}
+    >
+      <MeetingParticipantLabel participant={view}>
+        <IconAction label="Show everyone" size="icon-xs" onClick={onUnfocus}>
+          <Grid2X2 />
+        </IconAction>
+      </MeetingParticipantLabel>
+      <MeetingParticipantMedia participant={view} />
     </div>
   );
 }
@@ -180,20 +220,32 @@ export function MeetingStage({
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState({ width: 0, height: 0, gap: 0 });
   const limit = stageLimit(bounds.width, Boolean(screenShare));
-  const nextStage = (previous: StageRoster) => ({
-    allParticipants,
-    limit,
-    focusedId,
-    roster: updateStageRoster(previous, allParticipants, limit, focusedId),
-  });
+  const overflowing = allParticipants.length > limit;
+  const { store: speakingStore, version: speakingVersion } = useSpeakingRosterVersion(overflowing);
+  const nextStage = (previous: StageRoster) => {
+    const rosterParticipants =
+      overflowing && speakingStore
+        ? allParticipants.map((participant) => ({
+            ...participant,
+            speaking:
+              participant.microphoneEnabled === false ? false : speakingStore.get(participant.id),
+          }))
+        : allParticipants;
+    return {
+      allParticipants,
+      limit,
+      focusedId,
+      speakingVersion,
+      roster: updateStageRoster(previous, rosterParticipants, limit, focusedId),
+    };
+  };
   const [stage, setStage] = useState(() => nextStage({ ids: [], activity: {}, speaking: [] }));
   const { roster } = stage;
-  if (
+  const rosterInputsChanged =
     stage.allParticipants !== allParticipants ||
     stage.limit !== limit ||
-    stage.focusedId !== focusedId
-  )
-    setStage(nextStage(roster));
+    stage.focusedId !== focusedId;
+  if (rosterInputsChanged || stage.speakingVersion !== speakingVersion) setStage(nextStage(roster));
   const participants = roster.ids.flatMap((id) => {
     const participant = allParticipants.find((item) => item.id === id);
     return participant ? [participant] : [];
@@ -285,38 +337,18 @@ export function MeetingStage({
       <div ref={setViewport} className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden">
         {staged ? (
           <>
-            <div
-              data-meeting-participant={screenShare ? undefined : focused?.id}
-              role={focused && !screenShare ? "group" : undefined}
-              {...(focused && !screenShare ? meetingParticipantAccessibility(focused, "tile") : {})}
-              className={cn(
-                "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-                !screenShare && "rounded-lg border",
-                !screenShare && focused?.speaking && "border-primary ring-1 ring-primary",
-              )}
-            >
-              {screenShare ? (
+            {screenShare ? (
+              <div className="group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <MeetingScreenShares
                   shares={screenShares!}
                   onVisibleSharesChange={onVisibleSharesChange}
                 />
-              ) : (
-                focused && (
-                  <>
-                    <MeetingParticipantLabel participant={focused}>
-                      <IconAction
-                        label="Show everyone"
-                        size="icon-xs"
-                        onClick={() => setFocusedId(null)}
-                      >
-                        <Grid2X2 />
-                      </IconAction>
-                    </MeetingParticipantLabel>
-                    <MeetingParticipantMedia participant={focused} />
-                  </>
-                )
-              )}
-            </div>
+              </div>
+            ) : (
+              focused && (
+                <MeetingFocusedTile participant={focused} onUnfocus={() => setFocusedId(null)} />
+              )
+            )}
             {filmstrip.length > 0 && (
               <div
                 role="group"

@@ -167,3 +167,44 @@ test("messages are found only by content and conversations only by name", async 
     await rejection(search({ query: "x", match: "content", type: "conversation", limit: 20 })),
   ).toBeInstanceOf(ValidationError);
 });
+
+test("message search combines time and root settlement filters before paging", async () => {
+  const { chat, conversation, root, reply } = await contextConversation(f);
+  const other = await chat.sendMessage(conversation.id, "Specific open");
+  const end = await chat.sendMessage(conversation.id, "Specific excluded");
+  await f.db
+    .update(messagingMessages)
+    .set({ settledAt: new Date(), settledByActorEntityId: f.alice })
+    .where(eq(messagingMessages.id, root.id));
+  for (const [id, at] of [
+    [reply.id, "2026-01-02T00:00:00Z"],
+    [other.id, "2026-01-02T01:00:00Z"],
+    [end.id, "2026-01-03T00:00:00Z"],
+  ] as const)
+    await f.db
+      .update(messagingMessages)
+      .set({ createdAt: new Date(at) })
+      .where(eq(messagingMessages.id, id));
+  const input = {
+    query: "Specific",
+    type: "message" as const,
+    limit: 1,
+    since: "2026-01-02T00:00:00Z",
+    until: "2026-01-03T00:00:00Z",
+    settled: true,
+  };
+  const page = await searchAs("alice").content(input);
+  expect(ids(page)).toEqual([reply.id]);
+  expect(page.nextCursor).toBeNull();
+  expect(ids(await searchAs("alice").content({ ...input, settled: false }))).toEqual([other.id]);
+  const first = await searchAs("alice").content({ ...input, settled: undefined });
+  expect(ids(first)).toEqual([other.id]);
+  const next = await searchAs("alice").content({
+    ...input,
+    settled: undefined,
+    cursor: first.nextCursor!,
+  });
+  expect(ids(next)).toEqual([reply.id]);
+  expect(next.nextCursor).toBeNull();
+  expect((await searchAs("bob").content(input)).items).toEqual([]);
+});

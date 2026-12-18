@@ -1,6 +1,6 @@
 import { ManagedConversations } from "./managed-conversations";
 import { ManagedResources } from "./managed-resources";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export function ResourcesSettings({ organizationId }: { organizationId: string }) {

@@ -1,8 +1,8 @@
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { AuthLink } from "@/components/auth/auth-link";
 import { DesktopInstall } from "@/components/onboarding/desktop-install";
-import { useAuthLink } from "@/hooks/use-auth-href";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
+import { useAuthLink } from "@/hooks/navigation/use-auth-href";
 
 export function DownloadScreen({ destination }: { destination: string }) {
   const authLink = useAuthLink();

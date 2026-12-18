@@ -64,9 +64,7 @@ export function sidebarOperations(
   /** Reads the timeline and every unread thread of a conversation through their newest message. */
   async function readAll(tx: DatabaseExecutor, conversationId: string) {
     const reads = readOperations(tx, scope, authenticate);
-    const unread = (await reads.unreadCounts()).find(
-      (row) => row.conversationId === conversationId,
-    );
+    const [unread] = await reads.unreadCounts(conversationId);
     if (!unread) return;
     const threadIds = [...new Set(unread.unreadReplyThreadIds)];
     const newest = await tx

@@ -102,6 +102,11 @@ export function createMcpConnectionService(options: {
   /** Downloads a server's icon. */
   fetchIcon?: IconFetch;
   listen?: (port: number) => Promise<LoopbackCallback>;
+  onChange?: (scope: {
+    organizationId: string;
+    connectionId: string;
+    agentId?: string;
+  }) => Promise<void>;
 }) {
   const now = options.now ?? (() => Date.now());
   let work = createConnectionWork();
@@ -151,8 +156,15 @@ export function createMcpConnectionService(options: {
     organizationId: string,
     id: string,
     state: OAuthState,
+    resetConnection = false,
   ) =>
-    store.setOAuthState(organizationId, id, options.cipher.encrypt(JSON.stringify(state)), now());
+    store.setOAuthState(
+      organizationId,
+      id,
+      options.cipher.encrypt(JSON.stringify(state)),
+      now(),
+      resetConnection,
+    );
 
   /** Secret headers and environment, with a current OAuth token. */
   async function resolve(
@@ -426,7 +438,9 @@ export function createMcpConnectionService(options: {
         if (
           oauth &&
           previous &&
-          (oauth.url !== previous.url || oauth.auth.clientId !== previous.auth.clientId)
+          (oauth.url !== previous.url ||
+            oauth.auth.clientId !== previous.auth.clientId ||
+            JSON.stringify(oauth.auth.scopes ?? []) !== JSON.stringify(previous.auth.scopes ?? []))
         )
           changes[oauthStateKey] ??= null;
         const moved = !!before && mcpSecretScope(before) !== mcpSecretScope(connection);
@@ -435,6 +449,7 @@ export function createMcpConnectionService(options: {
         if (before && target(before) !== target(connection))
           await store.setIcon(organizationId, id, null);
       });
+      await options.onChange?.({ organizationId, connectionId: id });
       if (checked?.test.status === "sign-in-required") return { id, signInRequired: true };
       if (checked)
         await saveIcon(
@@ -452,11 +467,13 @@ export function createMcpConnectionService(options: {
       const { organizationId, store, owner } = await scope();
       await owner.cancel(`${organizationId}/${id}`);
       await owner.locked(`${organizationId}/${id}`, () => store.delete(organizationId, id));
+      await options.onChange?.({ organizationId, connectionId: id });
     },
     async setAgent({ agentId, connectionId: id, enabled }: Input<"setAgent">) {
       const { organizationId, catalog, store } = await scope();
       requireHomedHere(await catalog(), harnessIdSchema.parse(agentId));
       await store.setAgent(organizationId, agentId, id, enabled, now());
+      await options.onChange?.({ organizationId, connectionId: id, agentId });
     },
     async test({ id }: Input<"test">): Promise<McpConnectionTest> {
       const { organizationId, store, owner } = await scope();
@@ -479,7 +496,7 @@ export function createMcpConnectionService(options: {
               listen: options.listen,
             });
             yield* Effect.uninterruptible(
-              Effect.promise(() => saveOAuthState(store, organizationId, id, oauth.state)),
+              Effect.promise(() => saveOAuthState(store, organizationId, id, oauth.state, true)),
             );
           }),
         );
@@ -488,6 +505,7 @@ export function createMcpConnectionService(options: {
           throw new McpConnectionError(error.message);
         throw error;
       }
+      await options.onChange?.({ organizationId, connectionId: id });
       await refreshIcon(store, organizationId, id, owner);
     },
     async cancelSignIn({ id }: Input<"cancelSignIn">) {
@@ -500,8 +518,15 @@ export function createMcpConnectionService(options: {
       await owner.locked(`${organizationId}/${id}`, async () => {
         const connection = await required(store, organizationId, id);
         const oauth = await oauthConnection(store, organizationId, connection);
-        await saveOAuthState(store, organizationId, id, { ...oauth.state, tokens: undefined });
+        await saveOAuthState(
+          store,
+          organizationId,
+          id,
+          { ...oauth.state, tokens: undefined },
+          true,
+        );
       });
+      await options.onChange?.({ organizationId, connectionId: id });
     },
     /** For the harness worker: the credentials of one connection, refreshed when asked. */
     async credentials(raw: McpCredentialRequest): Promise<McpCredentials> {

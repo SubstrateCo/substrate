@@ -1,6 +1,6 @@
 import type { CacheScope } from "./workspace-cache-settings";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { SettingsNote, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsNote, SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { HardDrive, RefreshCw } from "lucide-react";
 

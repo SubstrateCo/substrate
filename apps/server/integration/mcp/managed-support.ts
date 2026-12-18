@@ -19,6 +19,7 @@ export async function connections(request: APIRequestContext) {
   return (await response.json()).data as {
     connections: ManagedConnection[];
     canPublish: boolean;
+    oauthRedirectUri: string;
   };
 }
 

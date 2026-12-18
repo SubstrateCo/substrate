@@ -315,7 +315,7 @@ export function createPresenceRealtime(
       (peer) =>
         Effect.promise(() =>
           enqueue(peer, function* () {
-            if (!isClosed(peer) && peer.users.has(userId)) yield* snapshot(peer);
+            if (!isClosed(peer) && peer.users.has(userId)) yield* snapshot(peer, false, userId);
           }),
         ),
       { concurrency: "unbounded", discard: true },

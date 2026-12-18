@@ -24,7 +24,7 @@ import {
   SettingsDetail,
   SettingsFooter,
   SettingsToggle,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { agentFields, limitsChanged } from "@/lib/agents/agent-fields";

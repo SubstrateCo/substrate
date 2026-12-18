@@ -3,12 +3,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireAppEnabled } from "../../../core/apps/access";
 import { parseInput } from "../../../core/contacts/inputs";
+import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { ConflictError, ValidationError } from "../../../errors";
 import { crmStages, crmDeals } from "../schema";
 import { requireCrmAdmin } from "./settings";
 import { crmSettings } from "./settings.schema";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 export function crmPipelineRepository(context: RepositoryContext) {
   const { db, scope } = context;
@@ -64,6 +65,14 @@ export function crmPipelineRepository(context: RepositoryContext) {
           const [used] = await ctx.db
             .select({ id: crmDeals.entityId })
             .from(crmDeals)
+            .innerJoin(
+              entities,
+              and(
+                eq(entities.organizationId, crmDeals.organizationId),
+                eq(entities.entityId, crmDeals.entityId),
+                isNull(entities.deletedAt),
+              ),
+            )
             .where(
               and(
                 eq(crmDeals.organizationId, org),

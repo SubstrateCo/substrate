@@ -47,14 +47,21 @@ export function useMessageHistory({
   aroundMessageId?: string;
 }) {
   const client = useQueryClient();
-  const [current, setWindow] = useState<HistoryWindow>(() => ({
-    sending: false,
-    target: aroundMessageId,
-    pages: aroundMessageId ? [{ aroundMessageId }] : [],
-  }));
+  const latestOptions = messagesQueryOptions(organizationId, conversationId, threadId);
+  const [current, setWindow] = useState<HistoryWindow>(() => {
+    const cachedLatest = aroundMessageId
+      ? client.getQueryData<Message[]>(latestOptions.queryKey)
+      : undefined;
+    const inLatest = !!aroundMessageId && !!cachedLatest?.some((row) => row.id === aroundMessageId);
+    return {
+      sending: false,
+      target: aroundMessageId,
+      pages: aroundMessageId && !inLatest ? [{ aroundMessageId }] : [],
+    };
+  });
   const options = (cursor: HistoryCursor) =>
     messagesQueryOptions(organizationId, conversationId, threadId, cursor);
-  const latest = useQuery(messagesQueryOptions(organizationId, conversationId, threadId));
+  const latest = useQuery(latestOptions);
   const loaded = useQueries({
     queries: [...current.pages, ...(current.previous ?? [])].map(options),
     combine: pageQueries,

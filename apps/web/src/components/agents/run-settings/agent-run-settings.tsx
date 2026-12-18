@@ -15,7 +15,7 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { agentDevicesOptions } from "@/queries/agents/catalog";

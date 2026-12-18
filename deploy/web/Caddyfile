@@ -10,6 +10,7 @@
 
 :{$PORT} {
 	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
 
 	map {host} {frontend_root} {
 		{$ADMIN_HOST:admin.substrateco.xyz} /srv/admin

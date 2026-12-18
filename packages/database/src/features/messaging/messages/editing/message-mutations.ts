@@ -3,7 +3,7 @@ import type { ActorType } from "@substrate/contracts/records";
 
 import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
-import type { DatabaseExecutor } from "../../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../../core/executor";
 import type { RepositoryContext } from "../../../../core/repository-context";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import type { MessagingSessionResolver } from "../../../../core/session/messaging";
@@ -157,7 +157,7 @@ export function messageMutationOperations(
 ) {
   async function mutate(messageId: string, body?: string) {
     if (scope.actorEntityId) throw new AccessDeniedError();
-    return db.transaction(async (tx) => {
+    return inTransaction(db, async (tx) => {
       const { actor, context } = await authenticate(tx);
       await mutateMessageAs(context, scope, actor, messageId, body);
       return { id: messageId };
@@ -166,7 +166,7 @@ export function messageMutationOperations(
   /** Any person who can post may settle or reopen a live root message. Agents use settle_thread. */
   async function setSettled(messageId: string, settled: boolean) {
     if (scope.actorEntityId) throw new AccessDeniedError();
-    return db.transaction(async (tx) => {
+    return inTransaction(db, async (tx) => {
       const { actor, context } = await authenticate(tx);
       await setMessageSettled(context, scope, actor, { messageId, settled, replies: "reject" });
       return { id: messageId, settled };
@@ -177,7 +177,7 @@ export function messageMutationOperations(
    */
   async function moveThread(messageId: string, conversationId: string, threadId?: string) {
     if (scope.actorEntityId) throw new AccessDeniedError();
-    return db.transaction(async (tx) => {
+    return inTransaction(db, async (tx) => {
       const { context } = await authenticate(tx);
       return moveMessages(context, scope, {
         messageIds: [messageId],

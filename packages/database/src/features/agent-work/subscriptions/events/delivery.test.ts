@@ -173,3 +173,23 @@ test("events the owner can no longer read leave the batch when it is delivered",
     "None of these events is visible to your owner any more. End the turn without a reply.",
   );
 });
+
+test("soft-deleted messages are omitted from delivered subscription event batches", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const channel = await f.messaging("alice").createConversation({
+    kind: "channel",
+    name: "updates",
+    private: false,
+  });
+  await x.subscribeTo(channel.id);
+  const message = await x.post({ userId: "bob" }, "Delete me before delivery", undefined, channel.id);
+  expect(await x.items()).toHaveLength(1);
+
+  await f.messaging("bob").deleteMessage(message.id);
+  const [turn] = await x.claim({}, ready);
+  const body = turn!.items[0]!.body!;
+  expect(body).not.toContain(message.id);
+  expect(body.split("\n").at(-1)).toBe(
+    "None of these events is visible to your owner any more. End the turn without a reply.",
+  );
+});

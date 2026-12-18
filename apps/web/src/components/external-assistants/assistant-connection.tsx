@@ -9,27 +9,25 @@ import { SetupPromptButton } from "./setup-prompt-button";
 import { SignInConnectionRow } from "./sign-in-connection-row";
 import { WithReason } from "./with-reason";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   GroupTitle,
   SettingsCard,
   SettingsRow,
-  SettingsRows,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
+} from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import { useCopyText } from "@/hooks/use-copy-text";
 import { connectionCopy } from "@/lib/external-assistants/connection-copy";
 import { assistantSetup, type AssistantSetup } from "@/lib/external-assistants/connection-steps";
 import { shownKeyStart } from "@/lib/external-assistants/key";
 import { providerLabel } from "@/lib/external-assistants/providers";
 import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
 import { formatRelativeTime } from "@/lib/format/date";
-import { ChevronDown, ChevronRight, Copy, KeyRound, PowerOff } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronDown, ChevronRight, KeyRound, PowerOff } from "lucide-react";
 
 export const offReason = "Turn the assistant on to use this.";
 
@@ -44,7 +42,6 @@ function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfigurat
  * fit with the whole URL in a tooltip, and a labelled button that copies the whole URL.
  */
 function ServerUrlRow({ mcpUrl }: { mcpUrl: string }) {
-  const copy = useCopyText();
   return (
     <SettingsRow
       label="Server URL"
@@ -54,20 +51,14 @@ function ServerUrlRow({ mcpUrl }: { mcpUrl: string }) {
         </ActionTooltip>
       }
       control={
-        <Button
-          type="button"
-          variant="outline"
-          aria-busy={copy.isPending}
-          onClick={() =>
-            copy.mutate(mcpUrl, {
-              onSuccess: () => toast.success("Server URL copied."),
-              onError: () => toast.error("Couldn't copy the server URL."),
-            })
-          }
-        >
-          <Copy aria-hidden="true" />
-          Copy URL
-        </Button>
+        <CopyButton
+          labelled
+          size="default"
+          label="Copy URL"
+          onCopy={() => navigator.clipboard.writeText(mcpUrl)}
+          successMessage="Server URL copied."
+          errorMessage="Couldn't copy the server URL."
+        />
       }
     />
   );
@@ -221,7 +212,7 @@ export function AssistantConnection({
   return (
     <SettingsSection title="Connection">
       <SettingsCard>
-        <SettingsRows>
+        <div className="min-w-0 divide-y *:data-[slot=item]:rounded-none *:data-[slot=item]:px-0 *:data-[slot=item]:not-last:border-b-border *:data-[slot=item]:first:pt-0 *:data-[slot=item]:last:pb-0">
           {toggle}
           <ServerUrlRow mcpUrl={mcpUrl} />
           {keyRow}
@@ -254,7 +245,7 @@ export function AssistantConnection({
               )
             }
           />
-        </SettingsRows>
+        </div>
         {/* The checklist is its own group, so it never reads as part of the Setup row. */}
         {open && (
           <section
@@ -278,9 +269,7 @@ export function AssistantConnection({
             />
             {/* Once setup is done, the prompt stays here for a new chat with the assistant. */}
             {setup.complete && promptReady(assistant) && (
-              <SettingsRows>
-                <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
-              </SettingsRows>
+              <SetupPromptRow assistant={assistant} mcpUrl={mcpUrl} off={off} />
             )}
           </section>
         )}

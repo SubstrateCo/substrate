@@ -32,7 +32,7 @@ export async function reserveDelivery(db: DatabaseExecutor, rootId: string, sour
 export function refundDelivery(db: DatabaseExecutor, rootId: string) {
   return db
     .update(agentTurns)
-    .set({ collaborationDeliveries: sql`${agentTurns.collaborationDeliveries}-1` })
+    .set({ collaborationDeliveries: sql`greatest(0, ${agentTurns.collaborationDeliveries}-1)` })
     .where(eq(agentTurns.id, rootId));
 }
 

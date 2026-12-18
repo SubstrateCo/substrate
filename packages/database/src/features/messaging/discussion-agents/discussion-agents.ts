@@ -8,7 +8,7 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import { requireUnarchived, unarchivedCondition } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import type { MessagingReader, MessagingSessionResolver } from "../../../core/session/messaging";
@@ -116,7 +116,7 @@ export function discussionAgentOperations(
     /** Adds the owner's agent to the container, and to each open discussion inside it now. */
     async addDiscussionAgent(containerEntityId: string, agentId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context } = await authenticate(tx);
         const container = await requireContainer(context, containerEntityId, "comment");
         requireUnarchived(container.entity);
@@ -161,7 +161,7 @@ export function discussionAgentOperations(
     /** Stops the owner's agent from joining new discussions. It stays in the ones it joined. */
     async removeDiscussionAgent(containerEntityId: string, agentActorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         await authenticate(tx);
         const removed = await tx
           .delete(discussionAgentDefaults)

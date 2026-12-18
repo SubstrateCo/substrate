@@ -97,7 +97,9 @@ for (const previouslyConnected of [false, true])
     await f.mutate("read", "", 0, "away", offline);
     if (previouslyConnected) await f.mutate("close", "old", 2, "away", offline);
     expect(await f.client.send("ZSCORE", [`${f.prefix}due`, f.person.userId])).toBeNull();
+    expect(Number(await f.client.send("PTTL", [f.key]))).toBeGreaterThan(0);
     expect(await f.mutate("open", "delayed", 1, "active")).toBe("offline");
+    expect(Number(await f.client.send("PTTL", [f.key]))).toBe(-1);
     expect(await f.mutate("renew", "delayed", 2, "active")).toBe("offline");
   });
 

@@ -195,3 +195,18 @@ test("agent alerts keep requests in a workspace with only deleted agents", async
     { key: `request:${request!.id}`, organizationId: f.orgB, agentName: "Retired in B" },
   ]);
 });
+
+test("agent alerts keep open requests even when the owner has no active agents left", async () => {
+  const retired = await ownedAgent(f, "alice", "Only Agent", f.orgA);
+  const [request] = await f.db
+    .insert(agentRequests)
+    .values(requestRow(retired, "only-retired"))
+    .returning({ id: agentRequests.id });
+  await f.db
+    .update(userAgents)
+    .set({ deletedAt: new Date() })
+    .where(eq(userAgents.id, retired.agentId));
+  expect(await agentWorkAlerts(f.db, "alice")).toMatchObject([
+    { key: `request:${request!.id}`, organizationId: f.orgA, agentName: "Only Agent" },
+  ]);
+});

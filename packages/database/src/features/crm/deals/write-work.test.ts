@@ -40,7 +40,8 @@ test("deal update work budgets", async () => {
     const work = await measureDatabaseWork(() =>
       repos.transaction((tx) => tx.crm.updateDeal(deal.entityId, deal.version, fields)),
     );
-    const expectedStatements = { noop: 8, scalar: 11, contacts: 13 }[kind];
+    // scalar and contacts emit hints and now durably write 1 realtime_outbox row in the transaction.
+    const expectedStatements = { noop: 8, scalar: 12, contacts: 14 }[kind];
     expect(work.statements).toBe(expectedStatements);
     expect(tracked.queries.filter((q) => /^update /i.test(q))).toHaveLength(
       kind === "noop" ? 0 : 2,

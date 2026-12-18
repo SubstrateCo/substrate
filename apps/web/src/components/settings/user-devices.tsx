@@ -2,8 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { Tag } from "@/components/feedback/badges/tag";
-import { SettingsPanel } from "@/components/layout/settings-page";
-import { SettingsCard, SettingsRow, SettingsSection } from "@/components/layout/settings-section";
+import {
+  SettingsPanel,
+  SettingsCard,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { agentLink } from "@/lib/navigation/record-links";

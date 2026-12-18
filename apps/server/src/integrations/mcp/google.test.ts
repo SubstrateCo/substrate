@@ -1,0 +1,121 @@
+import {
+  googleWorkspaceConnection,
+  googleWorkspaceProducts,
+} from "@substrate/contracts/mcp-connections/google";
+
+import { createGoogleWorkspaceAdapter } from "./google";
+import { isReadOnlyTool } from "./tool-policy";
+import type { callTool } from "./transport";
+import { expect, mock, test } from "bun:test";
+
+const schema = { type: "object" as const, properties: {} };
+const connection = googleWorkspaceConnection({
+  tier: "personal",
+  clientId: "client",
+  secret: "secret",
+  services: ["gmail", "sheets"],
+});
+const headers = { Authorization: "Bearer secret" };
+
+async function failure(work: Promise<unknown>) {
+  try {
+    await work;
+  } catch (error) {
+    if (error instanceof Error) return error;
+    throw error;
+  }
+  throw new Error("Expected dispatch to fail.");
+}
+
+function fixture() {
+  const discoverTools = mock(
+    async ({ endpoint }: { endpoint: string; headers: Record<string, string> }) =>
+      (endpoint === googleWorkspaceProducts.gmail.endpoint
+        ? ["get_message", "send_message", "drive.search_files", "new_tool"]
+        : ["sheets.get_values", "update_values"]
+      ).map((name) => ({ name, inputSchema: schema, readOnly: true })),
+  );
+  const call = mock(async (_input: Parameters<typeof callTool>[0]) => ({ content: [] }));
+  return {
+    discoverTools,
+    callTool: call,
+    ...createGoogleWorkspaceAdapter({ discoverTools, callTool: call }),
+  };
+}
+
+test("catalog namespaces reviewed reads and sends one grant only to selected service endpoints", async () => {
+  const f = fixture();
+  expect(await f.discoverGoogleWorkspaceTools({ connection, headers })).toEqual([
+    { name: "gmail.get_message", inputSchema: schema, readOnly: true },
+    { name: "sheets.get_values", inputSchema: schema, readOnly: true },
+  ]);
+  expect(f.discoverTools.mock.calls.map(([input]) => input)).toEqual([
+    { endpoint: googleWorkspaceProducts.gmail.endpoint, headers },
+    { endpoint: googleWorkspaceProducts.sheets.endpoint, headers },
+  ]);
+});
+
+test("calls resolve the remote name on its approved product and preserve dispatch authorization", async () => {
+  const f = fixture();
+  const beforeDispatch = async () => {};
+  await f.callGoogleWorkspaceTool({
+    connection,
+    headers,
+    tool: "sheets.get_values",
+    arguments: {},
+    expectedInputSchema: schema,
+    beforeDispatch,
+  });
+  expect(f.callTool).toHaveBeenCalledWith({
+    endpoint: googleWorkspaceProducts.sheets.endpoint,
+    headers,
+    tool: "sheets.get_values",
+    arguments: {},
+    expectedInputSchema: schema,
+    beforeDispatch,
+  });
+});
+
+test("unselected services, writes, and schema changes cannot dispatch", async () => {
+  const f = fixture();
+  for (const tool of ["drive.search_files", "gmail.send_message", "sheets.new_tool"]) {
+    expect(
+      await failure(f.callGoogleWorkspaceTool({ connection, headers, tool, arguments: {} })),
+    ).toMatchObject({ name: "ManagedMcpTransportError" });
+  }
+  expect(
+    await failure(
+      f.callGoogleWorkspaceTool({
+        connection,
+        headers,
+        tool: "gmail.get_message",
+        arguments: {},
+        expectedInputSchema: { type: "object", required: ["id"] },
+      }),
+    ),
+  ).toMatchObject({ message: expect.stringContaining("schema_changed") });
+  expect(f.callTool).not.toHaveBeenCalled();
+});
+
+test("Google classification rejects writes and unknown tools even with read-only hints", () => {
+  for (const product of Object.values(googleWorkspaceProducts)) {
+    expect(
+      isReadOnlyTool(product.endpoint, {
+        name: product.tools[0]!,
+        annotations: { readOnlyHint: true },
+      }),
+    ).toBe(true);
+    expect(
+      isReadOnlyTool(product.endpoint, {
+        name: "new_read_tool",
+        annotations: { readOnlyHint: true },
+      }),
+    ).toBe(false);
+    expect(
+      isReadOnlyTool(product.endpoint, {
+        name: product.tools[0]!,
+        annotations: { destructiveHint: true },
+      }),
+    ).toBe(false);
+  }
+});

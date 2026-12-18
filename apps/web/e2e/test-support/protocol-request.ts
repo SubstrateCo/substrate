@@ -4,6 +4,7 @@ import {
   isProductApiPath,
 } from "@substrate/contracts/compatibility";
 
+import { recordTracedUrl } from "./dep-trace";
 import type { APIRequestContext } from "@playwright/test";
 
 /** Test setup is also a client. Keep protocol metadata off signed storage uploads. */
@@ -11,6 +12,7 @@ export function protocolRequest(request: APIRequestContext): APIRequestContext {
   const origin = new URL(process.env.PLAYWRIGHT_API_URL!).origin;
   const stamp = (url: string, options: Parameters<APIRequestContext["get"]>[1]) => {
     const address = new URL(url, origin);
+    if (address.origin === origin) recordTracedUrl(address.pathname);
     if (address.origin !== origin || !isProductApiPath(address.pathname)) return options;
     return {
       ...options,

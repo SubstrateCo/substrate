@@ -14,7 +14,6 @@ import { useState } from "react";
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
-import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
 import { RecordDetail } from "@/components/crm-records/detail/record-detail";
 import { useRecordDetail } from "@/components/crm-records/detail/use-record-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -36,7 +35,7 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useContactMutation } from "@/queries/contacts/mutations";
 import { contactOptions } from "@/queries/contacts/options";
@@ -73,17 +72,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     <>
       <RecordDetail
         {...detail}
-        renderChanges={(dialog, onClose) => (
-          <RecordChangeDialogs
-            dialog={dialog}
-            kind="contacts"
-            entityId={entityId}
-            name={profile.displayName}
-            archived={archived}
-            record={profile}
-            onClose={onClose}
-          />
-        )}
+        editor={{ kind: "contacts", record: profile }}
         discussionActions={canChange && <PublishInteraction contact={contact} />}
         name={profile.displayName}
         subtitle={

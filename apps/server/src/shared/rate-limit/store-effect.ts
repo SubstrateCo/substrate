@@ -16,6 +16,7 @@ export class RateLimitStoreError extends Schema.TaggedError<
 >()("RateLimitStoreError", { cause: Schema.Defect() }) {}
 
 const decodeDecision = Schema.decodeUnknownEffect(Schema.Tuple([Schema.Finite, Schema.Finite]));
+const rateLimitScriptSha = createHash("sha1").update(rateLimitScript).digest("hex");
 
 export function createRateLimitStore(
   options: { prefix: string; timeoutMs?: number },
@@ -70,18 +71,23 @@ export function createRateLimitStore(
       });
       if (current.closed)
         return yield* new RateLimitStoreError({ cause: new Error("Admission connection closed") });
-      // EVAL has no script-cache recovery round trip and is safe on Valkey 8.
+      const args = [
+        "1",
+        key,
+        policy.kind,
+        String(policy.capacity),
+        String(interval),
+        String(cost),
+      ];
       const result = yield* Effect.tryPromise({
-        try: () =>
-          current.client.send("EVAL", [
-            rateLimitScript,
-            "1",
-            key,
-            policy.kind,
-            String(policy.capacity),
-            String(interval),
-            String(cost),
-          ]),
+        try: async () => {
+          try {
+            return await current.client.send("EVALSHA", [rateLimitScriptSha, ...args]);
+          } catch (error) {
+            if (!(error instanceof Error) || !error.message.includes("NOSCRIPT")) throw error;
+            return await current.client.send("EVAL", [rateLimitScript, ...args]);
+          }
+        },
         catch: (cause) => new RateLimitStoreError({ cause }),
       });
       const [allowed, retryMs] = yield* decodeDecision(result).pipe(

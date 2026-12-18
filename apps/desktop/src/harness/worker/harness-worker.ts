@@ -140,6 +140,11 @@ port.on(
       void reply(data, async () => current?.closeOrganization(data.value));
       return;
     }
+    if (data.method === "resetMcpConnection") {
+      const current = host;
+      void reply(data, async () => current?.resetMcpConnection(data.value));
+      return;
+    }
     if (isImmediate(data)) {
       const current = host;
       if (!current) {

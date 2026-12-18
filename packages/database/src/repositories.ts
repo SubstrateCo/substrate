@@ -16,7 +16,7 @@ import {
 } from "./core/effects";
 import type { Committed } from "./core/effects";
 import { entityRepository } from "./core/entities/repository";
-import type { DatabaseExecutor } from "./core/executor";
+import { isInTransaction, type DatabaseExecutor } from "./core/executor";
 import { linkRepository } from "./core/links/repository";
 import { organizationRepository } from "./core/organizations/repository";
 import { permissionRepository } from "./core/permissions/repository";
@@ -151,21 +151,21 @@ function ownerRepositories(db: DatabaseExecutor, owner: Readonly<OwnerSessionIde
 }
 
 export class ActorRepositories {
-  readonly contacts;
-  readonly companies;
-  readonly contactInteractions;
-  readonly entities;
-  readonly links;
-  readonly permissions;
-  readonly projects;
-  readonly tasks;
-  readonly crm;
-  readonly calendar;
-  readonly tables;
-  readonly interfaces;
-  readonly library;
-  readonly activity;
   protected readonly repositoryContext;
+  private _contacts?: ReturnType<typeof contactApplicationRepository>;
+  private _companies?: ReturnType<typeof companiesRepository>;
+  private _contactInteractions?: ReturnType<typeof contextContactInteractionRepository>;
+  private _entities?: ReturnType<typeof entityRepository>;
+  private _links?: ReturnType<typeof linkRepository>;
+  private _permissions?: ReturnType<typeof permissionRepository>;
+  private _projects?: ReturnType<typeof projectRepository>;
+  private _tasks?: ReturnType<typeof taskRepository>;
+  private _crm?: ReturnType<typeof crmRepository>;
+  private _calendar?: ReturnType<typeof calendarRepository>;
+  private _tables?: ReturnType<typeof tablesRepository>;
+  private _interfaces?: ReturnType<typeof interfacesRepository>;
+  private _library?: ReturnType<typeof libraryRepository>;
+  private _activity?: ReturnType<typeof activityRepository>;
 
   constructor(
     protected readonly db: DatabaseExecutor,
@@ -173,25 +173,63 @@ export class ActorRepositories {
     effects: RepositoryEffects | null = collectedEffects(db) ?? null,
   ) {
     this.repositoryContext = new RepositoryContext(db, scope, effects);
-    this.contacts = contactApplicationRepository(this.repositoryContext);
-    this.companies = companiesRepository(this.repositoryContext);
-    this.contactInteractions = contextContactInteractionRepository(this.repositoryContext);
-    this.entities = entityRepository(this.repositoryContext);
-    this.links = linkRepository(this.repositoryContext);
-    this.permissions = permissionRepository(this.repositoryContext, changeResourceAccess);
-    this.projects = projectRepository(this.repositoryContext);
-    this.tasks = taskRepository(this.repositoryContext);
-    this.crm = crmRepository(this.repositoryContext);
-    this.calendar = calendarRepository(this.repositoryContext);
-    this.tables = tablesRepository(this.repositoryContext);
-    this.interfaces = interfacesRepository(this.repositoryContext);
-    this.library = libraryRepository(this.repositoryContext);
-    this.activity = activityRepository(this.repositoryContext);
+  }
+
+  get contacts() {
+    return (this._contacts ??= contactApplicationRepository(this.repositoryContext));
+  }
+  get companies() {
+    return (this._companies ??= companiesRepository(this.repositoryContext));
+  }
+  get contactInteractions() {
+    return (this._contactInteractions ??= contextContactInteractionRepository(
+      this.repositoryContext,
+    ));
+  }
+  get entities() {
+    return (this._entities ??= entityRepository(this.repositoryContext));
+  }
+  get links() {
+    return (this._links ??= linkRepository(this.repositoryContext));
+  }
+  get permissions() {
+    return (this._permissions ??= permissionRepository(
+      this.repositoryContext,
+      changeResourceAccess,
+    ));
+  }
+  get projects() {
+    return (this._projects ??= projectRepository(this.repositoryContext));
+  }
+  get tasks() {
+    return (this._tasks ??= taskRepository(this.repositoryContext));
+  }
+  get crm() {
+    return (this._crm ??= crmRepository(this.repositoryContext));
+  }
+  get calendar() {
+    return (this._calendar ??= calendarRepository(this.repositoryContext));
+  }
+  get tables() {
+    return (this._tables ??= tablesRepository(this.repositoryContext));
+  }
+  get interfaces() {
+    return (this._interfaces ??= interfacesRepository(this.repositoryContext));
+  }
+  get library() {
+    return (this._library ??= libraryRepository(this.repositoryContext));
+  }
+  get activity() {
+    return (this._activity ??= activityRepository(this.repositoryContext));
   }
 
   async transaction<T>(
     work: (repositories: ActorRepositories) => Promise<T>,
   ): Promise<Committed<T>> {
+    if (!isInTransaction(this.db))
+      return commit(this.db, (tx) =>
+        work(new ActorRepositories(tx, this.repositoryContext.scope, collectedEffects(tx) ?? null)),
+      );
     const effects = new RepositoryEffects();
     const result = await this.db.transaction((tx) =>
       work(new ActorRepositories(tx, this.repositoryContext.scope, effects)),
@@ -202,62 +240,128 @@ export class ActorRepositories {
 }
 
 class WorkspaceRepositories extends ActorRepositories {
-  readonly meetings;
-  readonly meetingRings;
-  readonly resources;
-  readonly messaging;
-  readonly context;
-  readonly sharing;
-  readonly feed;
-  readonly focus;
-  readonly accessRequests;
-  readonly notificationPreferences;
-  readonly files;
-  readonly agentWork;
-  readonly organizations;
-  readonly connections;
-  readonly crmFromMessage;
+  private _meetings?: ReturnType<typeof createResolvedMeetingRepository>;
+  private _meetingRings?: ReturnType<typeof createResolvedMeetingRingRepository>;
+  private _resources?: ReturnType<typeof resourceRepository>;
+  private _messaging?: ReturnType<typeof createMessagingRepository>;
+  private _context?: ReturnType<typeof createContextRepository>;
+  private _sharing?: ReturnType<typeof createSharingRepository>;
+  private _feed?: ReturnType<typeof createFeedRepository>;
+  private _focus?: ReturnType<typeof createFocusRepository>;
+  private _accessRequests?: ReturnType<typeof accessRequestRepository>;
+  private _notificationPreferences?: ReturnType<typeof notificationPreferencesRepository>;
+  private _files?: ReturnType<typeof createAttachmentRepository>;
+  private _agentWork?: ReturnType<typeof createAgentWorkReadRepository>;
+  private _organizations?: ReturnType<typeof organizationRepository>;
+  private _connections?: ReturnType<typeof connectionRepository>;
+  private _crmFromMessage?: {
+    create: (input: CrmFromMessageInput) => ReturnType<typeof createCrmFromMessageInContext>;
+  };
 
   constructor(
-    context: RepositoryContext,
+    private readonly workspaceContext: RepositoryContext,
     private readonly identity: SessionIdentity,
-    resolved: ResolvedWorkspace,
-    inTransaction = false,
+    private readonly resolved: ResolvedWorkspace,
+    private readonly inTransaction = false,
   ) {
-    super(context.db, context.scope, collectedEffects(context.db) ?? null);
-    this.messaging = createMessagingRepository(context.db, identity, resolved);
-    this.meetings = createResolvedMeetingRepository(context.db, identity, resolved, inTransaction);
-    this.meetingRings = createResolvedMeetingRingRepository(
-      context.db,
-      identity,
-      resolved,
-      inTransaction,
-    );
-    this.resources = resourceRepository(context);
-    this.context = createContextRepository(context, identity);
-    this.sharing = createSharingRepository(context.db, identity, resolved);
-    this.feed = createFeedRepository(context, identity);
-    this.focus = createFocusRepository(context, identity, resolved.admin);
-    this.accessRequests = accessRequestRepository(context);
-    this.notificationPreferences = notificationPreferencesRepository(context, identity);
-    this.files = createAttachmentRepository(context);
-    this.agentWork = createAgentWorkReadRepository(context, identity);
-    this.organizations = organizationRepository(context, identity);
-    const connections = connectionRepository(context.db, identity);
-    this.connections = {
-      ...connections,
-      disconnect: (id: string) =>
-        disconnectOrganizationMessaging(context.db, identity, id, () => connections.disconnect(id)),
-    };
-    this.crmFromMessage = {
+    super(workspaceContext.db, workspaceContext.scope, collectedEffects(workspaceContext.db) ?? null);
+  }
+
+  get messaging() {
+    return (this._messaging ??= createMessagingRepository(
+      this.workspaceContext.db,
+      this.identity,
+      this.resolved,
+    ));
+  }
+  get meetings() {
+    return (this._meetings ??= createResolvedMeetingRepository(
+      this.workspaceContext.db,
+      this.identity,
+      this.resolved,
+      this.inTransaction,
+    ));
+  }
+  get meetingRings() {
+    return (this._meetingRings ??= createResolvedMeetingRingRepository(
+      this.workspaceContext.db,
+      this.identity,
+      this.resolved,
+      this.inTransaction,
+    ));
+  }
+  get resources() {
+    return (this._resources ??= resourceRepository(this.workspaceContext));
+  }
+  get context() {
+    return (this._context ??= createContextRepository(this.workspaceContext, this.identity));
+  }
+  get sharing() {
+    return (this._sharing ??= createSharingRepository(
+      this.workspaceContext.db,
+      this.identity,
+      this.resolved,
+    ));
+  }
+  get feed() {
+    return (this._feed ??= createFeedRepository(this.workspaceContext, this.identity));
+  }
+  get focus() {
+    return (this._focus ??= createFocusRepository(
+      this.workspaceContext,
+      this.identity,
+      this.resolved.admin,
+    ));
+  }
+  get accessRequests() {
+    return (this._accessRequests ??= accessRequestRepository(this.workspaceContext));
+  }
+  get notificationPreferences() {
+    return (this._notificationPreferences ??= notificationPreferencesRepository(
+      this.workspaceContext,
+      this.identity,
+    ));
+  }
+  get files() {
+    return (this._files ??= createAttachmentRepository(this.workspaceContext));
+  }
+  get agentWork() {
+    return (this._agentWork ??= createAgentWorkReadRepository(
+      this.workspaceContext,
+      this.identity,
+    ));
+  }
+  get organizations() {
+    return (this._organizations ??= organizationRepository(this.workspaceContext, this.identity));
+  }
+  get connections() {
+    if (!this._connections) {
+      const connections = connectionRepository(this.workspaceContext.db, this.identity);
+      this._connections = {
+        ...connections,
+        disconnect: (id: string) =>
+          disconnectOrganizationMessaging(this.workspaceContext.db, this.identity, id, () =>
+            connections.disconnect(id),
+          ),
+      };
+    }
+    return this._connections;
+  }
+  get crmFromMessage() {
+    return (this._crmFromMessage ??= {
       create: (input: CrmFromMessageInput) =>
-        createCrmFromMessageInContext(context, identity, input),
-    };
+        createCrmFromMessageInContext(this.workspaceContext, this.identity, input),
+    });
   }
 
   override async transaction<T>(
     work: (repositories: WorkspaceRepositories) => Promise<T>,
   ): Promise<Committed<T>> {
+    if (!isInTransaction(this.db))
+      return commit(this.db, async (tx) => {
+        const resolved = await workspaceContext(tx, this.identity);
+        return work(new WorkspaceRepositories(resolved.context, this.identity, resolved, true));
+      });
     const effects = new RepositoryEffects();
     const result = await this.db.transaction(async (tx) => {
       const resolved = await workspaceContext(tx, this.identity);

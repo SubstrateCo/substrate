@@ -23,9 +23,9 @@ import {
 } from "@/components/agent-work/workspace-activity-context";
 import { FloatingNotice, FloatingNoticeLayer } from "@/components/feedback/floating-notice";
 import { FloatingNoticeContext } from "@/components/feedback/floating-notice-context";
-import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
 import { WorkspaceSheets, WorkspaceSheetLayer } from "@/components/layout/sheet/workspace-sheets";
-import { WorkspaceDockPosition } from "@/components/layout/workspace-dock-position";
+import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
+import { WorkspaceDockPosition } from "@/components/layout/workspace/workspace-dock-position";
 import { MeetingRingInbox } from "@/components/meetings/ringing/meeting-ring-inbox";
 import {
   MobileChatPosition,
@@ -39,7 +39,7 @@ import { WorkspaceSearchProvider, WorkspaceTools } from "@/components/search/wor
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { attentionBridge, windowBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";

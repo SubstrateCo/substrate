@@ -6,7 +6,6 @@ import type { MessageAction } from "./message-actions";
 import type { Message } from "@/api/messaging/requests";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { EmojiPicker } from "@/components/messaging/composer/emoji/emoji-picker";
@@ -24,7 +23,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useOpenedOnce } from "@/hooks/use-opened-once";
+import { useOpenedOnce } from "@/hooks/interaction/use-opened-once";
+import { badgeCount } from "@/lib/format/number";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
 import { MessageSquare, Reply } from "lucide-react";
 
@@ -77,12 +77,7 @@ function QuickReactions({
           </ActionTooltip>
         );
       })}
-      <EmojiPicker
-        label="React to message"
-        size="icon"
-        onSelect={onReact}
-        disabled={pending}
-      />
+      <EmojiPicker label="React to message" size="icon" onSelect={onReact} disabled={pending} />
     </>
   );
 }

@@ -1,9 +1,10 @@
 import type { EditorRecord } from "./editor-records";
-import type { RecordChangeDialog } from "./record-change-dialog";
 import { RecordEditor } from "./record-editor";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useArchiveRecord } from "@/queries/records/archive";
+
+export type RecordChangeDialog = "edit" | "archive";
 
 export function RecordChangeDialogs({
   dialog,

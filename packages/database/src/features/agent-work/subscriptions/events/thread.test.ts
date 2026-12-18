@@ -6,10 +6,22 @@ import { rejection } from "../../../../testing/rejection";
 import { claimThreadReply } from "../../admission/messages/decision";
 import { routeMessage } from "../../admission/messages/router";
 import { updateSubscription } from "../subscriptions";
+import { conversationCandidates } from "./match";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("routing loads only the channel watch and the addressed thread", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const first = await x.post({ userId: "bob" }, "First");
+  const second = await x.post({ userId: "bob" }, "Second");
+  const channel = await x.subscribeTo();
+  const thread = await x.subscribeTo(x.channel.id, { threadId: first.id });
+  await x.subscribeTo(x.channel.id, { threadId: second.id });
+  const rows = await conversationCandidates(f.db, x.channel.id, first.id);
+  expect(rows.map((row) => row.id).sort()).toEqual([channel.id, thread.id].sort());
+});
 
 test("a standing channel instruction handles a reply once despite an automatic follow", async () => {
   const x = await conversationSubscriptionFixture(f);

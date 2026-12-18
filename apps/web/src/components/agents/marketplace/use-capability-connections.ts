@@ -91,7 +91,6 @@ export function useCapabilityConnections(
     ready,
     loading: enabled && (!sourcesReady || candidates.isPending),
     error: managed.error ?? desktop.error ?? candidates.error,
-    canPublish: managed.data?.canPublish ?? false,
     managedPort,
     refresh: async () => {
       await Promise.all([managed.refetch(), controller ? desktop.refetch() : undefined]);

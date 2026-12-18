@@ -194,6 +194,7 @@ export const recoverTurnEffect = Effect.fn("AgentWork.recoverTurn")(function* (
           status: turnMachine.events.needAttention.to,
           attentionReason: reason,
           interruption: "app",
+          finishedAt: now,
           ...noLease,
         })
         .where(

@@ -11,20 +11,21 @@ import { AgentAppearance } from "./agent-appearance";
 import { AppToggles } from "./app-toggles";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
+import { ManageConnectionsLink } from "@/components/agents/mcp/manage-connections-link";
 import {
   AgentRunSettings,
   AgentWorkingFolder,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { PageBody, SidebarNav } from "@/components/layout/page-layout";
-import type { SidebarNavItem } from "@/components/layout/page-layout/sidebar-nav";
-import { SettingsPanel } from "@/components/layout/settings-page";
+import { PageBody, PageSidebarNav } from "@/components/layout/page-layout";
+import type { PageSidebarNavItem } from "@/components/layout/page-layout/page-sidebar-nav";
 import {
+  SettingsPanel,
   SettingsCard,
   SettingsSection,
   SettingsToggle,
-} from "@/components/layout/settings-section";
-import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
+  SettingsSectionMenu,
+} from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   agentSettingsPageLabels,
@@ -163,7 +164,7 @@ export function AgentSettings({
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
 }) {
-  const nav: SidebarNavItem[] = agentSettingsPages.map((item) => ({
+  const nav: PageSidebarNavItem[] = agentSettingsPages.map((item) => ({
     key: item,
     label: agentSettingsPageLabels[item],
     icon: pageIcons[item],
@@ -232,13 +233,18 @@ export function AgentSettings({
             <SettingsSectionMenu groups={groups} />
           </div>
           <div className="hidden @3xl/settings:block">
-            <SidebarNav label="Settings sections" groups={groups} />
+            <PageSidebarNav label="Settings sections" groups={groups} />
           </div>
         </div>
         <PageBody width="reading">
           <SettingsPanel
             title={agentSettingsPageLabels[page]}
-            description={page === "mcps" ? `Agent: ${agent.name}` : pageDescriptions[page]}
+            description={
+              page === "mcps"
+                ? `Choose which connections ${agent.name} can use.`
+                : pageDescriptions[page]
+            }
+            actions={page === "mcps" ? <ManageConnectionsLink /> : undefined}
           >
             {pageBody()}
           </SettingsPanel>

@@ -17,21 +17,21 @@ import {
 } from "@/components/agent-work/conversation/agent-work-slot";
 import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-target";
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
+import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { PageAside, PageBody } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
+import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
+import { JumpToLatest } from "@/components/messaging/messages/message-history";
+import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import {
   pageMessageContext,
   type MessageContextState,
 } from "@/components/references/use-message-references";
-import { IconAction } from "@/components/feedback/actions/icon-action";
-import { ContentNotice } from "@/components/feedback/content-notice";
-import { PageHeader } from "@/components/layout/page-header";
-import { PageAside } from "@/components/layout/page-layout";
-import { useAsideDismiss } from "@/components/layout/page-layout/use-aside-dismiss";
-import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
-import { JumpToLatest } from "@/components/messaging/messages/message-history";
-import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useFocusWhenCovered } from "@/hooks/use-focus-when-covered";
+import { useFocusWhenCovered } from "@/hooks/interaction/use-focus-when-covered";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
 import { messageContextIds, messagePageOptions } from "@/queries/context/links";
@@ -108,7 +108,35 @@ export function ThreadPane({
             onRetry={resource.status === "unavailable" ? undefined : () => replies.refetch()}
           />
         ) : (
-          <>
+          <PageBody
+            variant="pane"
+            footer={
+              canPost &&
+              !readOnly && (
+                <>
+                  {target && (
+                    <div className="flex items-center gap-2 px-4 text-sm">
+                      <span className="truncate">
+                        Replying to {target.authorName}: {target.body}
+                      </span>
+                      <IconAction label="Cancel direct reply" onClick={() => setReplyId(undefined)}>
+                        <X aria-hidden="true" />
+                      </IconAction>
+                    </div>
+                  )}
+                  <Composer
+                    conversationId={conversationId}
+                    threadId={threadId}
+                    label="Reply in thread"
+                    replyToMessageId={target ? target.id : undefined}
+                    onReplySent={(id) =>
+                      setReplyId((current) => (current === id ? undefined : current))
+                    }
+                  />
+                </>
+              )
+            }
+          >
             {!resource.data ? (
               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-4">
                 <div className="shrink-0">
@@ -141,30 +169,7 @@ export function ThreadPane({
                 footer={<JumpToLatest label="Latest replies" {...history} />}
               />
             )}
-            <div className="mt-auto shrink-0">
-              {target && canPost && !readOnly && (
-                <div className="flex items-center gap-2 px-4 text-sm">
-                  <span className="truncate">
-                    Replying to {target.authorName}: {target.body}
-                  </span>
-                  <IconAction label="Cancel direct reply" onClick={() => setReplyId(undefined)}>
-                    <X aria-hidden="true" />
-                  </IconAction>
-                </div>
-              )}
-              {canPost && !readOnly && (
-                <Composer
-                  conversationId={conversationId}
-                  threadId={threadId}
-                  label="Reply in thread"
-                  replyToMessageId={target ? target.id : undefined}
-                  onReplySent={(id) =>
-                    setReplyId((current) => (current === id ? undefined : current))
-                  }
-                />
-              )}
-            </div>
-          </>
+          </PageBody>
         )}
       </AgentWorkMessages>
     </ReplyTarget>
@@ -244,7 +249,7 @@ function ThreadAside({
 }) {
   const { organizationId } = useWorkspaceScope();
   const close = useRef<HTMLButtonElement>(null);
-  useAsideDismiss(onClose, true, "Thread");
+  usePageAsideDismiss(onClose, true, "Thread");
   useEffect(() => {
     const previous = document.activeElement;
     return () => {

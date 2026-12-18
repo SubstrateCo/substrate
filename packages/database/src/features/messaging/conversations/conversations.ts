@@ -9,7 +9,7 @@ import { user } from "../../../core/authentication/schema";
 import { effectsFor } from "../../../core/effects";
 import { unarchivedCondition } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import { humanAdminActors } from "../../../core/organizations/roles";
 import { member, organization } from "../../../core/organizations/schema";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -27,7 +27,7 @@ import {
   visibleConversations,
   type Conversation,
 } from "../access";
-import { activeChannel, conversationName } from "../channel-record";
+import { conversationName } from "../channel-record";
 import { archiveChannel, deleteChannel } from "../channels";
 import { messagingChannels } from "../channels.schema";
 import { requireDiscussionPost } from "../discussions";
@@ -223,14 +223,23 @@ export function conversationOperations(
     async listConversations(selectedConversationId?: string, state: RecordArchiveState = "active") {
       return read(async (tx) => {
         const { viewer, context, actor } = await authenticate(tx);
-        const lifecycle = state === "archived" ? sql`NOT (${activeChannel()})` : activeChannel();
+        const channel = alias(entities, "channel_entity");
+        const lifecycle =
+          state === "archived" ? isNotNull(channel.archivedAt) : isNull(channel.archivedAt);
         const rows = await tx
           .select({
             ...getTableColumns(messagingConversations),
-            name: conversationName(),
-            archived: sql<boolean>`NOT (${activeChannel()})`,
+            name: sql<string | null>`CASE WHEN ${messagingConversations.kind} = 'channel' THEN ${channel.title} ELSE ${messagingConversations.name} END`,
+            archived: sql<boolean>`${channel.archivedAt} IS NOT NULL`,
           })
           .from(messagingConversations)
+          .leftJoin(
+            channel,
+            and(
+              eq(channel.organizationId, messagingConversations.organizationId),
+              eq(channel.entityId, messagingConversations.channelEntityId),
+            ),
+          )
           .where(
             and(
               visibleConversations(tx, scope),
@@ -245,64 +254,63 @@ export function conversationOperations(
         const subjectIds = rows.flatMap((row) =>
           row.subjectEntityId ? [row.subjectEntityId] : [],
         );
-        const subjects = subjectIds.length
-          ? await tx
-              .select({
-                entityId: subject.entityId,
-                entityType: subject.entityType,
-                accessEntityId: subject.accessEntityId,
-                title: subject.title,
-                canPost: sql<boolean>`(${context.readable(subject.entityId, "comment")}
+        const channelIds = rows.flatMap((row) => (row.kind === "channel" ? [row.id] : []));
+        const [subjects, byConversation, counts, connections, placements] = await Promise.all([
+          subjectIds.length
+            ? tx
+                .select({
+                  entityId: subject.entityId,
+                  entityType: subject.entityType,
+                  accessEntityId: subject.accessEntityId,
+                  title: subject.title,
+                  canPost: sql<boolean>`(${context.readable(subject.entityId, "comment")}
                   AND ${unarchivedCondition(subject.organizationId, subject.entityId)})`,
-              })
-              .from(subject)
-              .where(
-                and(
-                  eq(subject.organizationId, scope.organizationId),
-                  inArray(subject.entityId, subjectIds),
-                ),
-              )
-          : [];
-        const byConversation = await activeMembers(tx, ids, scope, true, true);
-        const counts = await memberCounts(
-          tx,
-          rows.flatMap((row) => (row.kind === "channel" ? [row.id] : [])),
-          scope.userId,
-        );
-        const connections = ids.length
-          ? await tx
-              .select({
-                conversationId: messagingConnections.conversationId,
-                organizationId: messagingConnections.organizationId,
-              })
-              .from(messagingConnections)
-              .where(
-                and(
-                  inArray(messagingConnections.conversationId, ids),
-                  isNull(messagingConnections.disconnectedAt),
-                ),
-              )
-          : [];
-        const placements = ids.length
-          ? await tx
-              .select({
-                conversationId: messagingParticipants.conversationId,
-                sectionId: messagingParticipants.sidebarSectionId,
-                sortKey: messagingParticipants.sidebarSortKey,
-                hidden: sql<boolean>`(${messagingParticipants.sidebarHiddenAt} IS NOT NULL
+                })
+                .from(subject)
+                .where(
+                  and(
+                    eq(subject.organizationId, scope.organizationId),
+                    inArray(subject.entityId, subjectIds),
+                  ),
+                )
+            : Promise.resolve([]),
+          activeMembers(tx, ids, scope, true, true),
+          memberCounts(tx, channelIds, scope.userId),
+          ids.length
+            ? tx
+                .select({
+                  conversationId: messagingConnections.conversationId,
+                  organizationId: messagingConnections.organizationId,
+                })
+                .from(messagingConnections)
+                .where(
+                  and(
+                    inArray(messagingConnections.conversationId, ids),
+                    isNull(messagingConnections.disconnectedAt),
+                  ),
+                )
+            : Promise.resolve([]),
+          ids.length
+            ? tx
+                .select({
+                  conversationId: messagingParticipants.conversationId,
+                  sectionId: messagingParticipants.sidebarSectionId,
+                  sortKey: messagingParticipants.sidebarSortKey,
+                  hidden: sql<boolean>`(${messagingParticipants.sidebarHiddenAt} IS NOT NULL
                   AND NOT EXISTS (SELECT 1 FROM ${messagingMessages}
                     WHERE ${messagingMessages.conversationId} = ${messagingParticipants.conversationId}
                       AND ${messagingMessages.createdAt} > ${messagingParticipants.sidebarHiddenAt}))`,
-              })
-              .from(messagingParticipants)
-              .where(
-                and(
-                  inArray(messagingParticipants.conversationId, ids),
-                  eq(messagingParticipants.actorEntityId, actor.entityId),
-                  isNull(messagingParticipants.leftAt),
-                ),
-              )
-          : [];
+                })
+                .from(messagingParticipants)
+                .where(
+                  and(
+                    inArray(messagingParticipants.conversationId, ids),
+                    eq(messagingParticipants.actorEntityId, actor.entityId),
+                    isNull(messagingParticipants.leftAt),
+                  ),
+                )
+            : Promise.resolve([]),
+        ]);
         const organizationIds = [
           ...new Set([
             ...rows.map((row) => row.organizationId),
@@ -374,7 +382,7 @@ export function conversationOperations(
       origin?: { actorEntityId: string; turnId?: string },
     ) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, context } = await authenticate(tx);
         if (
           input.kind === "agent_dm" &&
@@ -459,7 +467,7 @@ export function conversationOperations(
     },
 
     async setChannelArchived(conversationId: string, archived: boolean) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context, viewer } = await authenticate(tx);
         const conversation = await managedConversation(tx, viewer, conversationId);
         if (conversation.kind !== "channel") throw new ValidationError("Choose a channel.");
@@ -475,7 +483,7 @@ export function conversationOperations(
      */
     async addMembers(conversationId: string, emails: string[]) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         const selected = await recipients(
@@ -511,7 +519,7 @@ export function conversationOperations(
 
     async removeMember(conversationId: string, actorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         if (isDirectConversation(conversation.kind) || actorId === actor.entityId)
@@ -559,7 +567,7 @@ export function conversationOperations(
 
     async addAgent(conversationId: string, agentId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
         if (conversation.kind === "agent_dm") throw new AccessDeniedError();
@@ -575,7 +583,7 @@ export function conversationOperations(
 
     async removeAgent(conversationId: string, agentActorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
         if (isDirectConversation(conversation.kind)) throw new AccessDeniedError();
@@ -605,7 +613,7 @@ export function conversationOperations(
 
     async joinConversation(conversationId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
         if (conversation.kind === "discussion" || conversation.kind === "agent_dm")
@@ -630,7 +638,7 @@ export function conversationOperations(
 
     async leaveConversation(conversationId: string, newOwnerUserId?: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, viewer } = await authenticate(tx);
         const conversation = await claimConversationChange(
           tx,
@@ -658,7 +666,7 @@ export function conversationOperations(
     },
 
     async transferOwnership(conversationId: string, userId: string) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         await setOwner(tx, conversation, userId);
@@ -685,7 +693,7 @@ export function conversationOperations(
     },
 
     async deleteConversation(conversationId: string) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { viewer, context } = await authenticate(tx);
         let conversation = await managedConversation(tx, viewer, conversationId, true);
         if (conversation.kind === "channel") {

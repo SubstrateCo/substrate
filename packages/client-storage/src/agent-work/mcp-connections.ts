@@ -279,10 +279,16 @@ export function mcpConnectionRepository(run: RunTransaction) {
         await tx.update(mcpConnections).set({ icon }).where(connectionWhere(organizationId, id));
       }),
     /**
-     * Writes OAuth state without a new revision: a refreshed token must not reopen sessions. The
-     * connection must still use OAuth.
+     * Token refresh keeps the revision. Explicit sign-in and sign-out reset it so sessions
+     * reconnect with the new grant. The connection must still use OAuth.
      */
-    setOAuthState: (organizationId: string, id: string, ciphertext: string | null, now: number) =>
+    setOAuthState: (
+      organizationId: string,
+      id: string,
+      ciphertext: string | null,
+      now: number,
+      resetConnection = false,
+    ) =>
       run(async (tx) => {
         const row = await tx
           .select()
@@ -294,6 +300,11 @@ export function mcpConnectionRepository(run: RunTransaction) {
         if (!allowedSecrets(connection).has(oauthStateKey))
           throw new Error(`${connection.name} does not use OAuth.`);
         await writeSecret(tx, organizationId, id, oauthStateKey, ciphertext, now);
+        if (resetConnection)
+          await tx
+            .update(mcpConnections)
+            .set({ updatedAt: Math.max(now, row.updatedAt + 1) })
+            .where(connectionWhere(organizationId, id));
       }),
   };
 }

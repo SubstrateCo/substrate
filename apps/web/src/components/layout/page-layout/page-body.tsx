@@ -74,14 +74,14 @@ export function PageSection({ children }: { children: ReactNode }) {
   );
 }
 
-export function PageToolbar({ children }: { children: ReactNode }) {
+export function PageStack({ children, label }: { children: ReactNode; label?: string }) {
   return (
-    <div data-slot="page-toolbar" className="flex shrink-0 flex-wrap items-center gap-2">
+    <section
+      data-slot="page-stack"
+      aria-label={label}
+      className={columnVariants({ variant: "page", width: "full", scroll: "content" })}
+    >
       {children}
-    </div>
+    </section>
   );
-}
-
-export function PageToolbarActions({ children }: { children: ReactNode }) {
-  return <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>;
 }

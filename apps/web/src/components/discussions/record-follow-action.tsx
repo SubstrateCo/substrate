@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useRecordPanel } from "@/components/records/panel/record-panel-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useFollowRecord } from "@/queries/context/link-mutations";
 import { recordFollowingOptions } from "@/queries/context/links";
 import { Bell, BellOff } from "lucide-react";

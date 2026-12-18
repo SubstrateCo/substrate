@@ -237,7 +237,11 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
           input.requestId,
           fingerprint,
         );
-        if (existing) return taskRepository(ctx).get(existing);
+        if (existing)
+          return {
+            ...(await taskRepository(ctx).get(existing)),
+            sourceThreadDiscussion: !!input.useSourceThreadAsDiscussion,
+          };
         const task = await createTaskInProject(ctx, project, input);
         await recordSource(
           ctx,

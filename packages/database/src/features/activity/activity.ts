@@ -133,7 +133,7 @@ export async function recordActivities(
       changes: value.changes && { before: value.changes.before, after: value.changes.after },
     };
   });
-  const written = await ctx.db
+  const inserted = await ctx.db
     .insert(entityActivity)
     .values(rows)
     .returning({
@@ -143,19 +143,19 @@ export async function recordActivities(
       entityType: entityActivity.entityType,
       action: entityActivity.action,
       changedFields: entityActivity.changedFields,
-      responsibleActorEntityId: sql<string | null>`(
-        SELECT re.responsible_actor_entity_id FROM entities re
-        WHERE re.organization_id = entity_activity.organization_id
-          AND re.entity_id = entity_activity.entity_id
-      )`,
-      accessEntityId: sql<string | null>`(
-        SELECT re.access_entity_id FROM entities re
-        WHERE re.organization_id = entity_activity.organization_id
-          AND re.entity_id = entity_activity.entity_id
-      )`,
-      responsibleUserId: sql<string | null>`(
-        SELECT ra.user_id FROM entities re
-        JOIN actors ra ON ra.organization_id = re.organization_id
+      // Read the entity header once per inserted row instead of three separate entity lookups.
+      header: sql<{
+        responsibleActorEntityId: string | null;
+        accessEntityId: string | null;
+        responsibleUserId: string | null;
+      } | null>`(
+        SELECT json_build_object(
+          'responsibleActorEntityId', re.responsible_actor_entity_id,
+          'accessEntityId', re.access_entity_id,
+          'responsibleUserId', ra.user_id
+        )
+        FROM entities re
+        LEFT JOIN actors ra ON ra.organization_id = re.organization_id
           AND ra.entity_id = re.responsible_actor_entity_id
         WHERE re.organization_id = entity_activity.organization_id
           AND re.entity_id = entity_activity.entity_id
@@ -163,6 +163,15 @@ export async function recordActivities(
       ...responsibleColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
     });
+  const written = inserted.map(({ header, ...row }) => ({
+    ...row,
+    responsibleActorEntityId: header?.responsibleActorEntityId ?? null,
+    accessEntityId: header?.accessEntityId ?? null,
+    responsibleUserId: header?.responsibleUserId ?? null,
+  }));
+  for (const event of written)
+    if (event.accessEntityId && !containers.has(event.entityId))
+      containers.set(event.entityId, event.accessEntityId);
   const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
   const subscribed = await matchActivities(
     ctx.db,

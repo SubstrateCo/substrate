@@ -25,3 +25,18 @@ test("a native startup network failure cannot authorize renderer loaders", async
   };
   expect(readDesktopPolicy(bridge, false)).rejects.toThrow("Compatibility check unavailable");
 });
+
+test("startup budget: initial boot reuses main's compatible state without a duplicate check", async () => {
+  const supported = { supportedProtocols: [apiProtocol] };
+  const bridge = {
+    get: mock(async () => ({ status: "compatible" as const, policy: supported })),
+    check: mock(async () => ({ status: "compatible" as const, policy: supported })),
+  };
+  expect(await readDesktopPolicy(bridge, false, true)).toEqual(supported);
+  expect(bridge.check).not.toHaveBeenCalled();
+  // Ambient wakes and explicit retries still re-verify with main.
+  expect(await readDesktopPolicy(bridge, false, false)).toEqual(supported);
+  expect(bridge.check).toHaveBeenCalledTimes(1);
+  expect(await readDesktopPolicy(bridge, true, true)).toEqual(supported);
+  expect(bridge.check).toHaveBeenCalledTimes(2);
+});

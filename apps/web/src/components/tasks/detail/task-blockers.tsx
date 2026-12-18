@@ -1,7 +1,7 @@
 import type { TaskLinkView } from "@substrate/contracts/tasks/links";
 
 import { taskRelations } from "../links/task-relations";
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/links/intent-link";
 import { recordLink } from "@/lib/navigation/record-links";
 import { Ban } from "lucide-react";
 

@@ -1,27 +1,45 @@
 import { useContext, useState, type ComponentProps, type ReactNode } from "react";
 
-import { PageLayoutContext, panelId, usePageLayout } from "./page-layout-context";
+import { PageLayoutContext, pagePanelId, usePageLayout } from "./page-layout-context";
 import { Tag } from "@/components/feedback/badges/tag";
-import { PageHeader } from "@/components/layout/page-header";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
-import { cn } from "cn";
+import { cva } from "class-variance-authority";
 
 const width = { default: 240, min: 180, max: 360 };
 
+const sidebarVariants = cva(
+  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground",
+  {
+    variants: {
+      mobileSurface: { sidebar: "", surface: "max-md:bg-surface" },
+      mobileView: {
+        split: "max-md:h-auto max-md:max-h-1/2 max-md:shrink-0 max-md:border-b",
+        sidebar: "max-md:h-auto max-md:flex-1",
+        content: "max-md:hidden",
+      },
+    },
+  },
+);
+
+const contentVariants = cva("min-h-0 flex-1 overflow-y-auto px-2 pb-3", {
+  variants: {
+    variant: { list: "space-y-5", empty: "grid items-center" },
+    desktopOnly: { true: "max-md:hidden" },
+  },
+});
+
 export function PageSidebar({
-  className,
-  defaultWidth = width.default,
   mobileNavigation,
   mobileSurface = "sidebar",
   "aria-label": label,
   ...props
-}: ComponentProps<"aside"> & {
+}: Omit<ComponentProps<"aside">, "className" | "style"> & {
   "aria-label": string;
-  defaultWidth?: number;
   mobileNavigation?: ReactNode;
   mobileSurface?: "sidebar" | "surface";
 }) {
@@ -35,28 +53,21 @@ export function PageSidebar({
   return (
     <>
       <ResizablePanel
-        id={panelId(layout.id, "sidebar")}
+        id={pagePanelId(layout.id, "sidebar")}
         elementRef={(element) => layout.registerPane("sidebar", element)}
-        defaultSize={saved ?? defaultWidth}
+        defaultSize={saved ?? width.default}
         minSize={width.min}
         maxSize={width.max}
         groupResizeBehavior="preserve-pixel-size"
       >
         <aside
+          {...props}
           data-slot="page-sidebar"
           aria-label={label}
           inert={covered || undefined}
           aria-hidden={covered || undefined}
-          className={cn(
-            "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground",
-            mobileSurface === "surface" && "max-md:bg-surface",
-            layout.mobileView === undefined &&
-              "max-md:h-auto max-md:max-h-1/2 max-md:shrink-0 max-md:border-b",
-            layout.mobileView === "sidebar" && "max-md:h-auto max-md:flex-1",
-            layout.mobileView === "content" && "max-md:hidden",
-            className,
-          )}
-          {...props}
+          className={sidebarVariants({ mobileSurface, mobileView: layout.mobileView ?? "split" })}
+          style={undefined}
         />
       </ResizablePanel>
       <ResizableHandle aria-label={`Resize ${label.toLowerCase()} sidebar`} visibleFrom="md" />
@@ -68,13 +79,13 @@ export function PageSidebarHeader({
   title,
   actions,
   mobileSearch,
-  className,
+  desktopOnly,
   leading,
 }: {
   title: ReactNode;
   actions?: ReactNode;
   mobileSearch?: boolean;
-  className?: string;
+  desktopOnly?: boolean;
   leading?: ReactNode;
 }) {
   const layout = useContext(PageLayoutContext);
@@ -99,34 +110,39 @@ export function PageSidebarHeader({
       actions={actions}
       mobileSearch={mobileSearch}
       leading={leading}
-      className={className}
+      desktopOnly={desktopOnly}
     />
   );
 }
 
 export function PageSidebarGroupTitle({
   as: Title = "h2",
-  className,
   ...props
-}: ComponentProps<"h2"> & { as?: "h2" | "h3" | "p" }) {
+}: Omit<ComponentProps<"h2">, "className" | "style"> & { as?: "h2" | "h3" | "p" }) {
   return (
     <Title
-      data-slot="page-sidebar-group-title"
-      className={cn(
-        "flex h-7 min-w-0 items-center gap-2 truncate px-2 text-xs font-medium text-muted-foreground",
-        className,
-      )}
       {...props}
+      data-slot="page-sidebar-group-title"
+      className="flex h-7 min-w-0 items-center gap-2 truncate px-2 text-xs font-medium text-muted-foreground"
+      style={undefined}
     />
   );
 }
 
-export function PageSidebarContent({ className, ...props }: ComponentProps<"div">) {
+export function PageSidebarContent({
+  variant = "list",
+  desktopOnly = false,
+  ...props
+}: Omit<ComponentProps<"div">, "className" | "style"> & {
+  variant?: "list" | "empty";
+  desktopOnly?: boolean;
+}) {
   return (
     <div
-      data-slot="page-sidebar-content"
-      className={cn("min-h-0 flex-1 space-y-5 overflow-y-auto px-2 pb-3", className)}
       {...props}
+      data-slot="page-sidebar-content"
+      className={contentVariants({ variant, desktopOnly })}
+      style={undefined}
     />
   );
 }

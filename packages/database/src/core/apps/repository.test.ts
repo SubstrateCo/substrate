@@ -1,5 +1,6 @@
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { organizationApps, member } from "../../schema";
+import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
@@ -208,4 +209,30 @@ test("concurrent updates leave the settings of one whole update", async () => {
       ["messages", "contacts", "interactions", "agents", "files", "crm"],
     ]).toContainEqual(enabled);
   }
+});
+
+test("an agent owned by an organization admin cannot update workspace apps", async () => {
+  const agent = await ownedAgent(f, "alice");
+  const agentCtx = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: agent.actorId,
+    userId: "alice",
+  });
+  expect(
+    await rejection(
+      appRepository(agentCtx, {
+        userId: "alice",
+        organizationId: f.orgA,
+        actorEntityId: agent.actorId,
+      }).update(["messages", "contacts", "interactions", "agents", "files"]),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    await rejection(
+      appRepository(agentCtx, {
+        userId: "alice",
+        organizationId: f.orgA,
+      }).update(["messages", "contacts", "interactions", "agents", "files"]),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
 });

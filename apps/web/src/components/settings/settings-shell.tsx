@@ -5,16 +5,16 @@ import { useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useContext, type ReactNode } from "react";
 
-import { MobileWorkspaceControls } from "@/components/layout/mobile-workspace-controls";
 import {
   PageContent,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  SidebarNav,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
-import { SettingsSectionMenu } from "@/components/layout/settings-section-menu";
+import { SettingsSectionMenu } from "@/components/layout/settings";
+import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {
   Bell,
@@ -90,9 +90,9 @@ export function SettingsShell({
           </div>
           <SettingsSectionMenu groups={navigation} />
         </div>
-        <PageSidebarHeader title="Settings" className="hidden md:flex" />
-        <PageSidebarContent className="hidden md:block">
-          <SidebarNav label="Settings sections" groups={navigation} />
+        <PageSidebarHeader title="Settings" desktopOnly />
+        <PageSidebarContent desktopOnly>
+          <PageSidebarNav label="Settings sections" groups={navigation} />
         </PageSidebarContent>
       </PageSidebar>
       <PageContent>{children}</PageContent>

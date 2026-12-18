@@ -1,5 +1,4 @@
 import {
-  maxHarnessMcpServers,
   maxMcpConnections,
   mcpCatalogEntry,
   type McpConnectionView,
@@ -9,19 +8,12 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import {
-  BuiltInGroup,
-  CatalogRow,
-  ConfigurationSearch,
-  ConfigurationStatus,
-} from "../device/configuration-page";
-import { configurationSections, matchesSearch } from "../device/configuration-sections";
+import { matchesSearch } from "../device/configuration-sections";
 import { AddConnection } from "./add-connection-dialog";
 import { ConnectionBadge } from "./connection-badge";
 import { McpSignIn, McpTestDialog } from "./connection-dialogs";
 import { McpConnectionEditor } from "./connection-editor";
 import {
-  agentLimitReached,
   connectionDetail,
   connectionStatus,
   mcpErrorMessage,
@@ -31,10 +23,13 @@ import {
 import type { CredentialChallenge } from "./server-credentials";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { SettingsList, SettingsNote, SettingsSection } from "@/components/layout/settings-section";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { PageToolbar } from "@/components/layout/page-layout";
+import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -53,13 +48,13 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import {
   mcpCatalogLogosOptions,
-  mcpConnectionsController,
   mcpConnectionsOptions,
   useMcpConnectionMutations,
 } from "@/queries/agents/mcp-connections";
-import { Blocks, Ellipsis, Info, LogIn, LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Laptop, LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type McpDialog =
@@ -74,16 +69,10 @@ type McpDialog =
   | { kind: "prompt"; id: string; name: string }
   | { kind: "delete"; view: McpConnectionView };
 
-/** The agent's MCP page: the desktop's connections, which this agent uses, and their dialogs. */
-export function McpConnections({
-  agentId,
-  homeDevice,
-}: {
-  agentId: string;
-  homeDevice: { name: string; current: boolean } | null;
-}) {
+/** Manage device-local connections without assigning them to an agent. */
+export function McpConnections() {
   const { userId, organizationId } = useWorkspaceScope();
-  const controller = mcpConnectionsController(organizationId, !!homeDevice?.current);
+  const controller = desktopMcpConnections(organizationId);
   const available = !!controller;
   const list = useQuery(mcpConnectionsOptions(userId, organizationId, controller));
   const logos = useQuery(mcpCatalogLogosOptions(userId, controller)).data;
@@ -119,20 +108,6 @@ export function McpConnections({
     onClose: dismiss,
     onRestoreFocus: restoreFocus,
   });
-  const setAgent = (view: McpConnectionView, enabled: boolean) => {
-    const name = view.connection.name;
-    mutations.setAgent.mutate(
-      { agentId, connectionId: view.connection.id, enabled },
-      {
-        onSuccess: () =>
-          toast.success(
-            enabled ? `This agent now uses ${name}.` : `This agent no longer uses ${name}.`,
-          ),
-        onError: (error) =>
-          toast.error(mcpErrorMessage(error, `We couldn't change ${name}. Try again.`)),
-      },
-    );
-  };
   const signInTo = (view: McpConnectionView) => {
     open({ kind: "signIn" });
     startSignIn(view.connection.id, view.connection.name);
@@ -140,18 +115,12 @@ export function McpConnections({
 
   const shownViews = available ? list.data : undefined;
   const all = shownViews ?? [];
-  const full = agentLimitReached(all, agentId);
   const shown = all.filter((view) => {
     const detail = connectionDetail(view.connection);
     return matchesSearch(query, view.connection.name, detail.target);
   });
-  const used = shown.filter((view) => view.agentIds.includes(agentId));
-  const others = shown.filter((view) => !view.agentIds.includes(agentId));
-  const hasOthers = all.some((view) => !view.agentIds.includes(agentId));
-  const copy = configurationSections.mcps;
-  const busy =
-    mutations.setAgent.isPending || mutations.remove.isPending || mutations.signOut.isPending;
-  const row = (view: McpConnectionView, isUsed: boolean) => {
+  const busy = mutations.remove.isPending || mutations.signOut.isPending;
+  const row = (view: McpConnectionView) => {
     const { connection } = view;
     const detail = connectionDetail(connection);
     const status = connectionStatus(view);
@@ -180,13 +149,13 @@ export function McpConnections({
                 )}
               </div>
               <ItemDescription>
-                {detail.kind} · <code className="text-xs">{detail.target}</code>
+                This desktop · {detail.kind} · <code className="text-xs">{detail.target}</code>
               </ItemDescription>
             </ItemContent>
           </div>
           <div className="ml-auto">
             <ItemActions>
-              {isUsed && signInNeeded && (
+              {signInNeeded && (
                 <Button
                   type="button"
                   size="sm"
@@ -197,16 +166,6 @@ export function McpConnections({
                   Sign in
                 </Button>
               )}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`${isUsed ? "Detach" : "Attach"} ${connection.name}`}
-                disabled={busy || (!isUsed && full)}
-                onClick={() => setAgent(view, !isUsed)}
-              >
-                {isUsed ? "Detach" : "Attach"}
-              </Button>
               <DropdownMenu>
                 <ActionTooltip label={menuLabel}>
                   <DropdownMenuTrigger asChild>
@@ -216,12 +175,6 @@ export function McpConnections({
                   </DropdownMenuTrigger>
                 </ActionTooltip>
                 <DropdownMenuContent align="end">
-                  {!isUsed && signInNeeded && (
-                    <DropdownMenuItem onSelect={() => signInTo(view)}>
-                      <LogIn />
-                      Sign in
-                    </DropdownMenuItem>
-                  )}
                   <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
                     <PlugZap />
                     Test connection
@@ -265,13 +218,13 @@ export function McpConnections({
     <div ref={container} tabIndex={-1}>
       <div className="grid min-w-0 gap-6">
         <SettingsSection
-          title={copy.listTitle}
-          description={copy.description}
+          title="This desktop's connections"
+          description="Saved on this desktop. Only agents homed here can use them. Creating a connection does not attach it to an agent."
           actions={
             <Button
               type="button"
               size="sm"
-              disabled={!available || !shownViews || full || all.length >= maxMcpConnections}
+              disabled={!available || !shownViews || all.length >= maxMcpConnections}
               onClick={() => open({ kind: "add" })}
             >
               <Plus />
@@ -280,62 +233,48 @@ export function McpConnections({
           }
         >
           {all.length > 0 && (
-            <ConfigurationSearch
-              label="connections"
-              count={all.length}
-              value={query}
-              onChange={setQuery}
+            <PageToolbar
+              search={{
+                label: "Search connections",
+                placeholder: `Search ${all.length} connections`,
+                value: query,
+                onChange: setQuery,
+                maxLength: 2147483647,
+              }}
             />
           )}
-          <ConfigurationStatus
-            available={available}
-            homeDeviceName={homeDevice?.name}
-            section="mcps"
-            query={list}
-          />
+          {!available && (
+            <ContentNotice
+              variant="compact"
+              icon={Laptop}
+              title="Open the desktop app"
+              description="Device-local connections are managed in the Substrate desktop app."
+            />
+          )}
+          {available && list.error && !list.data && (
+            <ErrorState
+              variant="compact"
+              title="Couldn't read this desktop's connections"
+              onRetry={() => void list.refetch()}
+            />
+          )}
+          {available && !list.error && list.isPending && (
+            <p role="status" className="text-sm text-muted-foreground">
+              Loading desktop connections…
+            </p>
+          )}
           {shownViews && (
-            <SettingsList label={copy.listTitle}>
-              {used.length ? (
-                used.map((view) => row(view, true))
+            <SettingsList label="This desktop's connections">
+              {shown.length ? (
+                shown.map(row)
               ) : (
                 <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
-                  {query.trim() ? "No connections match." : "This agent uses no connections yet."}
+                  {query.trim() ? "No connections match." : "No connections on this desktop yet."}
                 </li>
               )}
             </SettingsList>
           )}
         </SettingsSection>
-        {shownViews && hasOthers && (
-          <SettingsList title="Other connections on this desktop">
-            {others.length ? (
-              others.map((view) => row(view, false))
-            ) : (
-              <li className="px-3 py-2.5 text-center text-sm text-muted-foreground">
-                No connections match.
-              </li>
-            )}
-          </SettingsList>
-        )}
-        {full && (
-          <SettingsNote icon={<Info />}>
-            This agent uses {maxHarnessMcpServers} connections, the most it can use. Stop using one
-            to add another.
-          </SettingsNote>
-        )}
-        <BuiltInGroup
-          title="Built-in server"
-          description="Substrate connects every session to your workspace. It can't be removed."
-          count={1}
-          noun="server"
-        >
-          <SettingsList label="Built-in server">
-            <CatalogRow
-              name="substrate"
-              detail="Your Substrate workspace"
-              picture={<Blocks aria-hidden="true" className="text-muted-foreground" />}
-            />
-          </SettingsList>
-        </BuiltInGroup>
       </div>
       {(dialog?.kind === "add" || dialog?.kind === "signIn") && (
         <Dialog {...modal.root}>
@@ -358,17 +297,14 @@ export function McpConnections({
                 saving={mutations.save.isPending}
                 saveError={mutations.save.error}
                 onSave={(input, name, signIn) =>
-                  mutations.save.mutate(
-                    { ...input, agentId },
-                    {
-                      onSuccess: (saved) => {
-                        if ("credentialsRequired" in saved) return;
-                        if (signIn) return startSignIn(saved.id, name);
-                        toast.success(`${name} added.`);
-                        closeDialog();
-                      },
+                  mutations.save.mutate(input, {
+                    onSuccess: (saved) => {
+                      if ("credentialsRequired" in saved) return;
+                      if (signIn) return startSignIn(saved.id, name);
+                      toast.success(`${name} added.`);
+                      closeDialog();
                     },
-                  )
+                  })
                 }
                 onResetSave={mutations.save.reset}
                 onCustom={() => {
@@ -398,7 +334,7 @@ export function McpConnections({
             mutations.save.mutate(
               editing
                 ? { connection, secrets, discoverAuth }
-                : { connection: { ...connection, id: undefined }, secrets, agentId, discoverAuth },
+                : { connection: { ...connection, id: undefined }, secrets, discoverAuth },
               {
                 onSuccess: (saved) => {
                   if ("credentialsRequired" in saved) {

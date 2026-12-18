@@ -65,10 +65,10 @@ function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLi
     SELECT link.id, link.relation_type AS kind, link.created_at AS "createdAt",
       src.entity_id AS "sourceId", src_header.title AS "sourceTitle", src.status AS "sourceStatus",
       src.project_entity_id AS "sourceProjectId", src_project.title AS "sourceProjectName",
-      ${ctx.readable(sql`src.entity_id`)} AS "sourceReadable",
+      true AS "sourceReadable",
       tgt.entity_id AS "targetId", tgt_header.title AS "targetTitle", tgt.status AS "targetStatus",
       tgt.project_entity_id AS "targetProjectId", tgt_project.title AS "targetProjectName",
-      ${ctx.readable(sql`tgt.entity_id`)} AS "targetReadable"
+      true AS "targetReadable"
     FROM ${from}
     JOIN ${tasks} src ON src.organization_id = link.organization_id
       AND src.entity_id = link.source_entity_id
@@ -76,23 +76,20 @@ function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLi
       AND tgt.entity_id = link.target_entity_id
     JOIN ${entities} src_header ON src_header.organization_id = src.organization_id
       AND src_header.entity_id = src.entity_id
+      AND src_header.deleted_at IS NULL
     JOIN ${entities} tgt_header ON tgt_header.organization_id = tgt.organization_id
       AND tgt_header.entity_id = tgt.entity_id
+      AND tgt_header.deleted_at IS NULL
     JOIN ${entities} src_project ON src_project.organization_id = src.organization_id
       AND src_project.entity_id = src.project_entity_id
+      AND src_project.deleted_at IS NULL
     JOIN ${entities} tgt_project ON tgt_project.organization_id = tgt.organization_id
       AND tgt_project.entity_id = tgt.project_entity_id
+      AND tgt_project.deleted_at IS NULL
     WHERE link.organization_id = ${ctx.scope.organizationId} AND ${where}
-      AND ${ctx.readable(sql`src.entity_id`)}
-      AND ${ctx.readable(sql`tgt.entity_id`)}
+      AND ${ctx.readable(sql`src.entity_id`, "view", "task")}
+      AND ${ctx.readable(sql`tgt.entity_id`, "view", "task")}
       AND ${inArray(sql`link.relation_type`, taskLinkKinds)}
-      AND NOT EXISTS (
-        SELECT 1 FROM ${entities} gone
-        WHERE gone.organization_id = link.organization_id AND gone.deleted_at IS NOT NULL
-          AND gone.entity_id IN (
-            src.entity_id, tgt.entity_id, src.project_entity_id, tgt.project_entity_id
-          )
-      )
   `;
 }
 

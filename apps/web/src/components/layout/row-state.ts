@@ -1,4 +1,3 @@
-import { emphasisVariants } from "./emphasis";
 import { cva } from "class-variance-authority";
 
 export const rowStateVariants = cva("", {
@@ -16,7 +15,7 @@ export const rowStateVariants = cva("", {
 export const rowTitleVariants = cva("", {
   variants: {
     state: {
-      unread: [emphasisVariants({ reason: "unread" }), "text-foreground"],
+      unread: ["font-semibold", "text-foreground"],
       read: "",
       closed: "",
       canceled: "text-muted-foreground line-through",

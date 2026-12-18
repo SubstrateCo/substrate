@@ -19,6 +19,7 @@ import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 import { effectsFor } from "../../../core/effects";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entityActivity } from "../../activity/schema";
 import { requireThreadRoot, visibleConversations } from "../../messaging/access";
@@ -31,7 +32,6 @@ import { requirePlace } from "../place";
 import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { pairKey, readablePairs } from "./access";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
 
@@ -159,15 +159,20 @@ async function scopeEntity(
   scope: RecordSubscriptionScope,
   recordId: string,
 ) {
-  const readable = await readablePairs(db, agent.organizationId, [
-    { actorEntityId: agent.agentActorEntityId, entityId: recordId },
-  ]);
-  if (!readable.has(pairKey({ actorEntityId: agent.agentActorEntityId, entityId: recordId })))
-    throw new AccessDeniedError();
+  const reader = RepositoryContext.forRead(db, {
+    organizationId: agent.organizationId,
+    actorEntityId: agent.agentActorEntityId,
+  });
   const [entity] = await db
     .select({ accessEntityId: entities.accessEntityId })
     .from(entities)
-    .where(and(eq(entities.organizationId, agent.organizationId), eq(entities.entityId, recordId)));
+    .where(
+      and(
+        eq(entities.organizationId, agent.organizationId),
+        eq(entities.entityId, recordId),
+        reader.readable(entities.entityId),
+      ),
+    );
   if (!entity) throw new AccessDeniedError();
   return scope === "container" ? entity.accessEntityId : recordId;
 }
@@ -417,7 +422,7 @@ export async function ensureResponsibleSubscription(
   const delivery = place
     ? { destinationConversationId: place.conversationId, destinationThreadId: place.threadId }
     : { itemSequence: 0 };
-  await db
+  const [created] = await db
     .insert(agentSubscriptions)
     .values({
       ...ref,
@@ -429,7 +434,9 @@ export async function ensureResponsibleSubscription(
       createdAt: now,
       updatedAt: now,
     })
-    .onConflictDoNothing();
+    .onConflictDoNothing()
+    .returning();
+  if (created) return created;
   const [row] = await db
     .select()
     .from(agentSubscriptions)

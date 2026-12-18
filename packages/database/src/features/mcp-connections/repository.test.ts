@@ -8,6 +8,7 @@ import { hostWork } from "../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { hostFixture } from "../../testing/agent-work/host";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { managedMcp } from "./repository";
 import { managedMcpAssignments, managedMcpGrants } from "./schema";
@@ -277,4 +278,31 @@ test("admission reserves once and enforces the per-assignment daily work budget"
   await managedMcp.reserve(f.db, { ...request, requestId: crypto.randomUUID() });
   const [renewed] = await f.db.select().from(managedMcpAssignments);
   expect(renewed!.callsToday).toBe(1);
+});
+
+test("managedMcp.list stays O(1) queries as connections grow and reserve validates live turn once", async () => {
+  const { input } = await running();
+  for (let i = 0; i < 10; i++) {
+    const c = await create();
+    await managedMcp.assign(f.db, { ...c, agentId: input.agentId, enabled: true });
+  }
+  const listRecorded = recordQueries();
+  const listed = await managedMcp.list(listRecorded.db, owner());
+  expect(listed.connections).toHaveLength(10);
+  expect(listed.connections.every((c) => c.agentIds.includes(input.agentId))).toBe(true);
+  // Before batching: 3*10 + 2 = 32 statements; batched: 3 statements.
+  expect(listRecorded.queries).toHaveLength(3);
+
+  const reserveRecorded = recordQueries();
+  await managedMcp.reserve(reserveRecorded.db, {
+    ...input,
+    connectionId: listed.connections[0]!.id,
+    tool: "search",
+    requestId: crypto.randomUUID(),
+    fingerprint: "budget-check",
+  });
+  const runningTurnChecks = reserveRecorded.queries.filter((q) =>
+    q.includes('"agent_turns"."status" = $2'),
+  );
+  expect(runningTurnChecks).toHaveLength(1);
 });

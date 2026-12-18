@@ -7,6 +7,7 @@ import {
   type TaskLabelChanges,
 } from "@substrate/contracts/tasks/labels";
 
+import { entities } from "../../core/entities/schema";
 import type { AuthorizedAccess, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
@@ -14,7 +15,7 @@ import { workHint } from "../realtime/routing";
 import { claimProjectChange } from "../tasks/access";
 import { tasks } from "../tasks/tasks.schema";
 import { projects } from "./schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, exists, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 export const appliedTaskLabels = sql<ProjectLabel[]>`(
@@ -127,6 +128,18 @@ export async function changeTaskLabels(
           eq(tasks.organizationId, ctx.scope.organizationId),
           eq(tasks.projectEntityId, projectId),
           sql`${tasks.labelIds} && ${removedIds}`,
+          exists(
+            ctx.db
+              .select({ id: entities.entityId })
+              .from(entities)
+              .where(
+                and(
+                  eq(entities.organizationId, tasks.organizationId),
+                  eq(entities.entityId, tasks.entityId),
+                  isNull(entities.deletedAt),
+                ),
+              ),
+          ),
         ),
       )
       .returning({ entityId: tasks.entityId });
@@ -140,7 +153,7 @@ export async function changeTaskLabels(
           accessEntityId: projectId,
         })),
       );
-      for (const { entityId } of affected) await ctx.touch(entityId);
+      await ctx.touchAll(affected.map(({ entityId }) => entityId));
     }
   }
   await ctx.touch(projectId);

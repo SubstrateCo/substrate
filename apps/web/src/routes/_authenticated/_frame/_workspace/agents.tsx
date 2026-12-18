@@ -48,7 +48,23 @@ function AgentsRoute() {
     view,
     settings,
     section,
-  } = Route.useSearch();
+  } = Route.useSearch({
+    select: (search) => ({
+      agentId: search.agentId,
+      assistantId: search.assistantId,
+      routineId: search.routineId,
+      subscriptionId: search.subscriptionId,
+      routineRevision: search.routineRevision,
+      routineDraft: search.routineDraft,
+      turnId: search.turnId,
+      itemId: search.itemId,
+      attentionId: search.attentionId,
+      messageId: search.messageId,
+      view: search.view,
+      settings: search.settings,
+      section: search.section,
+    }),
+  });
   return (
     <AgentsWorkspace
       agentId={agentId}

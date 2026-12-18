@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 
 export function WorkspaceLinkBoundary({

@@ -13,13 +13,13 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { PanelList } from "@/components/records/panel/panel-list";
 import { PanelSection } from "@/components/records/panel/panel-section";
-import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
+import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import { listPhase } from "@/lib/resource-state";
-import { CircleDot, Link2, MessageCircle, MessageSquare, Unlink } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 
 type ActivityEvent = {
   id: string;
@@ -34,14 +34,6 @@ type ActivityEvent = {
     conversationKind?: ConversationKind;
     private?: boolean;
   } | null;
-};
-
-const collapsedCount = 5;
-
-const icons: Partial<Record<ActivityAction, typeof CircleDot>> = {
-  created_from_message: MessageSquare,
-  discussion_linked: Link2,
-  discussion_unlinked: Unlink,
 };
 
 /** A record's change history, newest first. */
@@ -63,9 +55,7 @@ export function ActivityLog({
   more?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hidden = items.length - collapsedCount;
   const ordered = orderActivity(items);
-  const shown = expanded || hidden <= 0 ? ordered : ordered.slice(0, collapsedCount);
   return (
     <PanelSection
       id="activity"
@@ -74,10 +64,10 @@ export function ActivityLog({
       title="Activity"
       count={items.length > 0 ? items.length : undefined}
     >
-      <div>
+      <div className="min-w-0">
         {notice || (
           <ListBody
-            phase={listPhase({ items: shown, loading, error })}
+            phase={listPhase({ items: ordered, loading, error })}
             loading={
               <div role="status">
                 <span className="sr-only">Loading activity</span>
@@ -94,27 +84,15 @@ export function ActivityLog({
             empty={<ContentNotice variant="inline" title="No activity yet" />}
           >
             {(rows) => (
-              <>
-                <ol aria-label="Activity, newest first">
-                  {rows.map((event) => (
-                    <ActivityRow key={event.id} event={event} />
-                  ))}
-                </ol>
-                {hidden > 0 && (
-                  <div className="mt-1 -ml-2 flex">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="disclosure"
-                      aria-expanded={expanded}
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      {expanded ? "Show less" : `Show ${hidden} more`}
-                    </Button>
-                  </div>
+              <PanelList rows={rows} expanded={expanded} onExpandedChange={setExpanded} more={more}>
+                {(visible) => (
+                  <ol aria-label="Activity, newest first">
+                    {visible.map((event) => (
+                      <ActivityRow key={event.id} event={event} />
+                    ))}
+                  </ol>
                 )}
-                {(expanded || hidden <= 0) && more}
-              </>
+              </PanelList>
             )}
           </ListBody>
         )}
@@ -124,16 +102,20 @@ export function ActivityLog({
 }
 
 function ActivityRow({ event }: { event: ActivityEvent }) {
-  const Icon = icons[event.action] ?? CircleDot;
   const time = activityTime(event.createdAt);
   return (
     <ActivityRowLayout
-      icon={<Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
       content={
         <>
-          <ActorAvatar actor={event.actor} size="xs" />
-          <span className="max-w-full truncate font-medium">{event.actor.name}</span>
-          <span className="max-w-full truncate text-muted-foreground">{event.text}</span>
+          <span className="flex max-w-full min-w-0 items-start gap-1.5 sm:items-center">
+            <ActorAvatar actor={event.actor} size="xs" />
+            <span className="min-w-0 font-medium wrap-anywhere sm:truncate">
+              {event.actor.name}
+            </span>
+          </span>
+          <span className="max-w-full wrap-anywhere text-muted-foreground sm:truncate">
+            {event.text}
+          </span>
           {event.source && (
             <Link
               {...event.source.link}
@@ -173,18 +155,15 @@ function ActivityRow({ event }: { event: ActivityEvent }) {
 }
 
 function ActivityRowLayout({
-  icon,
   content,
   meta,
 }: {
-  icon: ReactNode;
   content: ReactNode;
   meta: ReactNode;
 }) {
   return (
     <li className="-mx-2.5 w-auto">
-      <Item size="xs">
-        <ItemMedia>{icon}</ItemMedia>
+      <Item size="xs" wrap="never" alignment="start">
         <ItemContent>
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 sm:flex-nowrap">
             {content}
@@ -203,7 +182,6 @@ function ActivityRowLayout({
 function ActivityRowSkeleton() {
   return (
     <ActivityRowLayout
-      icon={<SkeletonText width="0.875rem" className="h-3.5 shrink-0" />}
       content={
         <>
           <SkeletonText width="1.25rem" className="h-5 shrink-0 rounded-full" />

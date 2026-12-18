@@ -254,7 +254,7 @@
   * {
     @apply border-border outline-ring/50;
   }
-  [data-chart-input="pointer"] .ts-chart:focus {
+  .ts-chart:focus:not(:focus-visible) {
     outline: none;
   }
   ::-webkit-scrollbar {

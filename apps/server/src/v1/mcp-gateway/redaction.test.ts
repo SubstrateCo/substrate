@@ -1,4 +1,4 @@
-import { redactRemoteResult } from "./redaction";
+import { headerSecrets, redactRemoteResult } from "./redaction";
 import { describe, expect, test } from "bun:test";
 
 describe("managed result redaction", () => {
@@ -27,5 +27,15 @@ describe("managed result redaction", () => {
 
   test("applies the byte budget after redaction expansion too", () => {
     expect(() => redactRemoteResult({ text: "x".repeat(200_000) }, ["x"])).toThrow("too large");
+  });
+
+  test("deduplicates non-bearer header secrets and preserves bearer + bare tokens", () => {
+    expect(
+      headerSecrets({
+        Authorization: "Bearer tok-1",
+        "X-Api-Key": "plain-key",
+        "X-Empty": "",
+      }),
+    ).toEqual(["Bearer tok-1", "tok-1", "plain-key"]);
   });
 });

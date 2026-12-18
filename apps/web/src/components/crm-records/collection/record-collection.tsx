@@ -15,17 +15,17 @@ import {
 } from "@/components/crm-records/collection/record-filters";
 import { useCursorPages, type AppTablePagination } from "@/components/data-table";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
+import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
 import {
-  CollectionToolbar,
+  PageToolbar,
   PageSection,
-  useMobileSectionActions,
+  usePageMobileSectionActions,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
 import { Archive, Plus } from "lucide-react";
@@ -82,7 +82,7 @@ export function RecordCollection({
   resultCount?: number;
 }) {
   const mobile = !useMinWidth("md");
-  const sectionActions = useMobileSectionActions();
+  const sectionActions = usePageMobileSectionActions();
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const rows = state.data ?? [];
@@ -125,7 +125,7 @@ export function RecordCollection({
         <PageHeader title={sectionLabels[kind]} actions={actions} />
       )}
       <PageSection>
-        <CollectionToolbar
+        <PageToolbar
           search={{
             label: `Search ${kind}`,
             placeholder: `Search ${kind}`,

@@ -1,5 +1,6 @@
 import type { CreateManagedConnection } from "@substrate/contracts/mcp-connections";
 import { createExcelOAuthPreset } from "@substrate/contracts/mcp-connections/excel";
+import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
 
 import { validateManagedDestination } from "./validation";
 import { describe, expect, test } from "bun:test";
@@ -26,7 +27,7 @@ describe("managed destination validation", () => {
     expect(() => validateManagedDestination({ ...connection, endpoint })).toThrow("public HTTPS");
   });
 
-  test("checks OAuth destinations as well as the resource", () => {
+  test("rejects new arbitrary OAuth registrations before destination discovery", () => {
     expect(() =>
       validateManagedDestination({
         ...connection,
@@ -38,7 +39,7 @@ describe("managed destination validation", () => {
           scopes: [],
         },
       }),
-    ).toThrow("public HTTPS");
+    ).toThrow("OAuth preset");
   });
 
   test("rejects credential headers the pinned transport cannot send", () => {
@@ -53,18 +54,13 @@ describe("managed destination validation", () => {
   });
 
   test("Google sign-in cannot send a user's Workspace token to a substituted provider", () => {
-    const oauth = {
+    const sheets = googleWorkspaceConnection({
+      tier: "workspace",
       clientId: "workspace-app",
-      authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
-      tokenUrl: "https://oauth2.googleapis.com/token",
-      scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-    };
-    const sheets = {
-      ...connection,
-      auth: "oauth" as const,
-      oauth,
-      endpoint: "https://sheetsmcp.googleapis.com/mcp/v1",
-    };
+      secret: "secret",
+      services: ["sheets"],
+    });
+    const oauth = sheets.oauth!;
     expect(() => validateManagedDestination(sheets)).not.toThrow();
     for (const input of [
       { ...sheets, endpoint: "https://sheetsmcp.googleapis.com.example.org/mcp/v1" },

@@ -43,14 +43,16 @@ async function authorViews(context: RepositoryContext, ids: string[]) {
 export async function presentInteractions<
   T extends { entityId: string; createdByActorEntityId: string },
 >(context: RepositoryContext, rows: T[]) {
-  const { views, deletable } = await authorViews(
-    context,
-    rows.map((row) => row.createdByActorEntityId),
-  );
-  const participants = await participantsOf(
-    context,
-    rows.map((row) => row.entityId),
-  );
+  const [{ views, deletable }, participants] = await Promise.all([
+    authorViews(
+      context,
+      rows.map((row) => row.createdByActorEntityId),
+    ),
+    participantsOf(
+      context,
+      rows.map((row) => row.entityId),
+    ),
+  ]);
   return rows.map(({ createdByActorEntityId, ...row }) => ({
     ...row,
     participants: participants.get(row.entityId) ?? [],

@@ -31,8 +31,7 @@ export function TaskProperties({
   const [labelsOpen, setLabelsOpen] = useState(false);
   return (
     <div className="grid min-w-0 gap-4">
-      {/* oxlint-disable-next-line shadcn/no-restyle -- PropertyList supplies only display:grid; the task overview owns the responsive grid's row and column gaps. */}
-      <PropertyList className="gap-2 @md:grid-cols-2 @md:gap-4 @md:[&_dd]:w-full @md:[&_dd]:flex-none @md:[&_dt]:w-auto @md:[&>div]:flex-col @md:[&>div]:items-stretch">
+      <PropertyList>
         <Property label="Status">
           <SelectProperty
             label="Status"

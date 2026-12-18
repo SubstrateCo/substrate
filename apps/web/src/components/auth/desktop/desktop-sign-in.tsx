@@ -5,7 +5,7 @@ import { AuthFrame } from "../auth-frame";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { safeRedirect } from "@/lib/auth/navigation";
-import "@/lib/desktop/auth";
+import "@/lib/desktop/bridges";
 import { useDesktopSignIn } from "@/queries/auth/desktop-mutations";
 
 export function DesktopSignIn({ redirect }: { redirect: string }) {

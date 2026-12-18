@@ -171,6 +171,8 @@ const mergeSubscriptionEvents = Effect.fn("mergeSubscriptionEvents")(function* (
             eq(agentWorkItems.source, "subscription_event"),
             eq(agentWorkItems.status, "pending"),
             isNull(agentWorkItems.turnId),
+            sql`${agentWorkItems.sourceRef}->>'subscriptionId' = ${ref.subscriptionId}`,
+            sql`(${agentWorkItems.sourceRef}->>'revision')::integer = ${ref.revision}`,
             ref.thread
               ? sql`${agentWorkItems.sourceRef}->'thread'->>'id' = ${ref.thread.id}
               AND ${agentWorkItems.sourceRef}->'thread'->>'sealed' IS NULL`

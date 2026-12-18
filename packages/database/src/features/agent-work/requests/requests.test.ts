@@ -334,6 +334,25 @@ test("an expired blocking request cannot be answered", async () => {
   ).toBeInstanceOf(ConflictError);
 });
 
+test("a stopping or expired-lease turn cannot open a new blocking request", async () => {
+  const { device, input } = await blocking();
+  await f.db
+    .update(agentTurns)
+    .set({ status: "stopping" })
+    .where(eq(agentTurns.id, input.turnId));
+  expect(
+    await rejection(device.openRequest({ ...input, nativeRequestId: "stopping-req" })),
+  ).toBeInstanceOf(ConflictError);
+
+  await f.db
+    .update(agentTurns)
+    .set({ status: "running", leaseExpiresAt: sql`now() - interval '1 second'` })
+    .where(eq(agentTurns.id, input.turnId));
+  expect(
+    await rejection(device.openRequest({ ...input, nativeRequestId: "expired-lease-req" })),
+  ).toBeInstanceOf(ConflictError);
+});
+
 test("other people cannot see or answer someone's requests, or act as their device", async () => {
   const { dm, input, request } = await blocking();
   const bob = { userId: "bob", organizationId: f.orgA };

@@ -15,7 +15,7 @@ import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { NativeField, NativeValidationScope } from "@/components/forms/native-form";
 import { useNativeValidation } from "@/components/forms/use-native-validation";
-import { SettingsRow } from "@/components/layout/settings-section";
+import { SettingsRow } from "@/components/layout/settings";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

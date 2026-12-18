@@ -5,82 +5,50 @@ import {
 
 import { useId, useState } from "react";
 
-import { ConnectionBadge } from "./connection-badge";
 import { ExcelConnectionEditor } from "./excel-connection-editor";
 import { TextField } from "./form-fields";
-import { ManagedOAuthCallback } from "./managed-oauth-callback";
+import { GoogleWorkspaceConnectionEditor } from "./google-workspace-connection-editor";
+import { ManagedProviderEditor } from "./managed-provider-editor";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { TextLink } from "@/components/ui/text-link";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import { Info } from "lucide-react";
 
-export function ManagedConnectionEditor(props: {
+export type ManagedEditorProps = {
   tier: "workspace" | "personal";
   preset?: ManagedMcpPreset;
   pending: boolean;
   error: Error | null;
   onSave: (input: CreateManagedConnection) => void;
   onClose: () => void;
-}) {
-  return props.preset?.provider === "excel" ? (
-    <ExcelConnectionEditor {...props} />
-  ) : (
-    <RemoteConnectionEditor {...props} />
-  );
+};
+
+export function ManagedConnectionEditor(props: ManagedEditorProps) {
+  if (props.preset?.provider === "excel") return <ExcelConnectionEditor {...props} />;
+  if (props.preset?.provider === "google-workspace")
+    return <GoogleWorkspaceConnectionEditor {...props} />;
+  if (props.preset) return <ManagedProviderEditor {...props} preset={props.preset} />;
+  return <CustomConnectionEditor {...props} />;
 }
 
-function RemoteConnectionEditor({
-  tier,
-  preset,
-  pending,
-  error,
-  onSave,
-  onClose,
-}: {
-  tier: "workspace" | "personal";
-  preset?: ManagedMcpPreset;
-  pending: boolean;
-  error: Error | null;
-  onSave: (input: CreateManagedConnection) => void;
-  onClose: () => void;
-}) {
+function CustomConnectionEditor({ tier, pending, error, onSave, onClose }: ManagedEditorProps) {
   const id = useId();
-  const [name, setName] = useState(preset?.setup.name ?? "");
-  const [endpoint, setEndpoint] = useState(preset?.setup.endpoint ?? "");
-  const [auth, setAuth] = useState<CreateManagedConnection["auth"]>(preset?.setup.auth ?? "none");
-  const [headerName, setHeaderName] = useState(preset?.setup.headerName ?? "");
+  const [name, setName] = useState("");
+  const [endpoint, setEndpoint] = useState("");
+  const [auth, setAuth] = useState<"none" | "bearer" | "header">("none");
+  const [headerName, setHeaderName] = useState("X-API-Key");
   const [secret, setSecret] = useState("");
-  const [clientId, setClientId] = useState(preset?.setup.oauth?.clientId ?? "");
-  const [authorizationUrl, setAuthorizationUrl] = useState(
-    preset?.setup.oauth?.authorizationUrl ?? "",
-  );
-  const [tokenUrl, setTokenUrl] = useState(preset?.setup.oauth?.tokenUrl ?? "");
-  const [scopes, setScopes] = useState(preset?.setup.oauth?.scopes.join(" ") ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const words = (value: string) => [...new Set(value.split(/[\s,]+/).filter(Boolean))];
-  const registration = preset?.catalogEntry?.auth.find((method) => method.type === "oauth-client");
-  const secretRequired = auth === "oauth" && registration?.clientSecret === "required";
-  let custody = "Agents share this credential.";
-  if (auth === "none") custody = "No sign-in required.";
-  else if (tier === "personal") custody = "Private to you in this workspace.";
-  else if (auth === "oauth") custody = "Each member signs in with their own account.";
-
   return (
     <FormDialog
-      title="New remote connection"
+      title="New custom connection"
       saveLabel="Create connection"
-      description={tier === "workspace" ? "Workspace connection" : "Personal connection"}
       pending={pending}
       error={error}
       onClose={onClose}
       onSubmit={() => {
-        if (secretRequired && !secret) {
-          setErrors({ secret: "Enter the registered application's client secret." });
-          return;
-        }
         const input: CreateManagedConnection = {
           name,
           tier,
@@ -89,14 +57,7 @@ function RemoteConnectionEditor({
           tools: [],
         };
         if (auth === "header") input.headerName = headerName.trim();
-        if (auth !== "none" && secret) input.secret = secret;
-        if (auth === "oauth")
-          input.oauth = {
-            clientId: clientId.trim(),
-            authorizationUrl: authorizationUrl.trim(),
-            tokenUrl: tokenUrl.trim(),
-            scopes: words(scopes),
-          };
+        if (auth !== "none") input.secret = secret;
         const result = createManagedConnection.safeParse(input);
         if (!result.success) {
           setErrors(
@@ -110,26 +71,6 @@ function RemoteConnectionEditor({
         onSave(result.data);
       }}
     >
-      {preset?.catalogEntry && (
-        <div className="flex items-start gap-3">
-          <ConnectionBadge entry={preset.catalogEntry} transport={preset.catalogEntry.transport} />
-          <div className="grid min-w-0 gap-1">
-            <p className="text-sm">{preset.catalogEntry.description}</p>
-            <p className="text-xs text-muted-foreground">
-              By {preset.catalogEntry.publisher} ·{" "}
-              <TextLink href={preset.catalogEntry.docsUrl}>Setup guide</TextLink>
-            </p>
-          </div>
-        </div>
-      )}
-      {preset?.catalogEntry?.note && (
-        <SettingsNote icon={<Info />}>{preset.catalogEntry.note}</SettingsNote>
-      )}
-      {preset?.catalogEntry?.transport === "sse" && (
-        <SettingsNote icon={<Info />}>
-          SSE requires This desktop, or a provider-supported Streamable HTTP endpoint.
-        </SettingsNote>
-      )}
       <TextField
         id={`${id}-name`}
         label="Name"
@@ -153,83 +94,46 @@ function RemoteConnectionEditor({
           onChange={(value) => {
             setAuth(value);
             setSecret("");
+            setErrors({});
           }}
           trigger={{ id: `${id}-auth` }}
           options={[
             { value: "none", label: "Anonymous" },
             { value: "bearer", label: "Bearer token" },
-            { value: "header", label: "Fixed key header" },
-            { value: "oauth", label: "Employee sign-in (OAuth)" },
+            { value: "header", label: "API key header" },
           ]}
         />
       </Field>
       {auth === "header" && (
-        <TextField
-          id={`${id}-header`}
-          label="Header name"
-          value={headerName}
-          onChange={setHeaderName}
-          error={errors.headerName}
-        />
-      )}
-      {auth === "oauth" && (
-        <>
-          <SettingsNote icon={<Info />}>
-            Requires a registered OAuth app and trusted provider URLs. For dynamic registration, use
-            This desktop.
-          </SettingsNote>
-          <TextField
-            id={`${id}-client`}
-            label="OAuth client ID"
-            value={clientId}
-            onChange={setClientId}
-            error={errors["oauth.clientId"] ?? errors.oauth}
+        <Field>
+          <FieldLabel htmlFor={`${id}-header`}>Header name</FieldLabel>
+          <OptionSelect
+            value={headerName}
+            onChange={setHeaderName}
+            trigger={{ id: `${id}-header` }}
+            options={["X-API-Key", "Api-Key", "X-Goog-Api-Key"].map((value) => ({
+              value,
+              label: value,
+            }))}
           />
-          <TextField
-            id={`${id}-authorization`}
-            label="Authorization URL"
-            type="url"
-            value={authorizationUrl}
-            onChange={setAuthorizationUrl}
-            error={errors["oauth.authorizationUrl"]}
-          />
-          <TextField
-            id={`${id}-token`}
-            label="Token URL"
-            type="url"
-            value={tokenUrl}
-            onChange={setTokenUrl}
-            error={errors["oauth.tokenUrl"]}
-          />
-          <TextField
-            id={`${id}-scopes`}
-            label="Scopes"
-            value={scopes}
-            onChange={setScopes}
-            error={errors["oauth.scopes"]}
-            description="Space-separated maximum scopes."
-          />
-          <ManagedOAuthCallback id={`${id}-callback`} />
-        </>
+        </Field>
       )}
       {auth !== "none" && (
         <TextField
           id={`${id}-secret`}
-          label={auth === "oauth" ? "OAuth client secret" : "Secret"}
+          label={auth === "bearer" ? "Bearer token" : "API key"}
           type="password"
           value={secret}
           onChange={setSecret}
           error={errors.secret}
-          description={
-            auth === "oauth"
-              ? `${secretRequired ? "Required." : "Optional for public clients."} Not a user access or refresh token.`
-              : "Write-only; never shown again."
-          }
+          description="Write-only; never shown again."
         />
       )}
       <SettingsNote icon={<Info />}>
-        {auth !== "none" && "Credentials are stored on your workspace server. "}
-        {custody}
+        {auth === "none"
+          ? "No sign-in required."
+          : `Credentials are stored on your workspace server. ${tier === "personal" ? "Private to you in this workspace." : "Agents share this credential."}`}{" "}
+        For guided account sign-in, choose a supported provider.
       </SettingsNote>
     </FormDialog>
   );

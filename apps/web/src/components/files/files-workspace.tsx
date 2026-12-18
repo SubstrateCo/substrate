@@ -5,7 +5,7 @@ import {
   type ListLibrary,
 } from "@substrate/contracts/files/library";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
@@ -19,18 +19,18 @@ import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
+import { AppTable, tableLink } from "@/components/data-table/app-table";
+import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
+import { createAppColumnHelper } from "@/components/data-table/table";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { IntentLink } from "@/components/layout/intent-link";
-import { PageHeader, BackLink } from "@/components/layout/page-header";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
-import { AppTable, tableLink } from "@/components/data-table/app-table";
-import { useCursorPages } from "@/components/data-table/pagination/use-cursor-pages";
-import { createAppColumnHelper } from "@/components/data-table/table";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageHeader, BackLink } from "@/components/layout/page-layout/page-header";
+import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -38,6 +38,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { recordIntent } from "@/lib/navigation/record-links";
 import {
+  cachedLibraryRecord,
   fileLibraryOptions,
   fileRecordOptions,
   fileStorageOptions,
@@ -70,6 +71,13 @@ export function FilesWorkspace({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const pages = useCursorPages<string>();
+  const scopeKey = `${folderId ?? "root"}:${view}`;
+  const [previousScope, setPreviousScope] = useState(scopeKey);
+  if (previousScope !== scopeKey) {
+    setPreviousScope(scopeKey);
+    pages.reset();
+  }
+  const cursor = previousScope === scopeKey ? pages.cursor : undefined;
   const navigateFiles = useNavigate({ from: "/files/" });
   const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
@@ -85,10 +93,17 @@ export function FilesWorkspace({
     view,
     query: query || undefined,
     kind,
-    cursor: pages.cursor,
+    cursor,
   });
-  const list = useQuery(fileLibraryOptions(organizationId, input));
-  const folder = useQuery(fileRecordOptions(organizationId, folderId));
+  const queryClient = useQueryClient();
+  const list = useQuery({
+    ...fileLibraryOptions(organizationId, input),
+    placeholderData: keepPreviousData,
+  });
+  const folder = useQuery({
+    ...fileRecordOptions(organizationId, folderId),
+    placeholderData: () => cachedLibraryRecord(queryClient, organizationId, folderId),
+  });
   const [creating, setCreating] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
@@ -96,7 +111,6 @@ export function FilesWorkspace({
   const limit = useUploadLimit(organizationId);
   // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
-  const queryClient = useQueryClient();
   const canEdit =
     !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
   const uploads = useMutation({
@@ -230,7 +244,7 @@ export function FilesWorkspace({
         className="flex min-h-0 flex-1 flex-col"
       >
         <PageSection>
-          <CollectionToolbar
+          <PageToolbar
             search={{
               label: "Search files",
               placeholder: "Search files and folders",

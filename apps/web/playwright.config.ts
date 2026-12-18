@@ -1,11 +1,28 @@
 import { expectTimeout } from "./e2e/test-support/timeouts";
-import { defineConfig } from "@playwright/test";
+import { defineConfig, type ReporterDescription } from "@playwright/test";
+import { availableParallelism } from "node:os";
 
-// The suite runs several stacks on one database: stack i is a web server on the web port plus
-// 10 * i and an API server on the API port plus 10 * i. One API server saturates its single
-// JavaScript thread, so the stacks share the load. The default ports stay between the dev stack
-// (3000) and the integration suite (3201).
-const instances = Number(process.env.E2E_INSTANCES ?? 3);
+// Chromium flags for specs sending real media through the local SFU on loopback.
+const realMediaBrowserArgs = [
+  "--use-fake-device-for-media-stream",
+  "--autoplay-policy=no-user-gesture-required",
+  "--allow-loopback-in-peer-connection",
+];
+
+// Scale workers and stacks with available CPU cores so local runs saturate multi-core machines
+// without exceeding PostgreSQL's connection limit. Each stack runs an API server and web proxy
+// on ports + 10 * i.
+const cpus = availableParallelism();
+const workers = Number(
+  process.env.E2E_WORKERS ?? (process.env.CI ? 4 : Math.min(8, Math.max(6, Math.floor(cpus / 2)))),
+);
+const instances = Number(
+  process.env.E2E_INSTANCES ??
+    (process.env.CI ? 3 : Math.min(4, Math.max(3, Math.ceil(workers / 2)))),
+);
+// Real-media WebRTC encoding is CPU-intensive; keeping meetings at 2 workers prevents software
+// video encoders from starving concurrent workflow workers into 15 s timeouts.
+const meetingWorkers = Number(process.env.E2E_MEETING_WORKERS ?? 2);
 if (!Number.isInteger(instances) || instances < 1 || instances > 9)
   throw new Error("E2E_INSTANCES must be a whole number from 1 to 9.");
 // Workers inherit these from the main process, which keeps the first stack's origins.
@@ -33,19 +50,23 @@ process.env.CLOUDFLARE_SFU_APP_ID ??= "local-meetings";
 process.env.CLOUDFLARE_SFU_APP_SECRET ??= "local-development-only";
 process.env.CLOUDFLARE_SFU_API_URL ??= "http://localhost:8788/v1";
 
+const reporters: ReporterDescription[] = [
+  ["list"],
+  ["./e2e/test-support/measurement/timing-reporter.ts"],
+];
+if (process.env.CI || process.env.E2E_HTML_REPORT === "1") {
+  reporters.push(["html", { open: "never" }]);
+}
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
-  workers: Number(process.env.E2E_WORKERS ?? (process.env.CI ? 4 : 6)),
+  workers,
   timeout: 15_000,
   expect: { timeout: expectTimeout },
   retries: 0,
   forbidOnly: !!process.env.CI,
-  reporter: [
-    ["list"],
-    ["./e2e/test-support/measurement/timing-reporter.ts"],
-    ["html", { open: "never" }],
-  ],
+  reporter: reporters,
   use: {
     baseURL,
     browserName: "chromium",
@@ -60,11 +81,33 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   // Playwright queues projects in this order. Meetings hold the longest tests, so they start
-  // first instead of running alone at the end. Real media is CPU-sensitive, so at most two run at
-  // a time; the other workers take the remaining specs meanwhile.
+  // first instead of running alone at the end. Sharing the Chromium launch config at project
+  // scope avoids respawning a fresh browser per spec file.
   projects: [
-    { name: "meetings", testMatch: /[\\/]e2e[\\/]meetings[\\/].*\.spec\.ts$/, workers: 2 },
-    { name: "workflows", testIgnore: /[\\/]e2e[\\/]meetings[\\/]/ },
+    {
+      name: "meetings",
+      testMatch: /[\\/]e2e[\\/]meetings[\\/].*\.spec\.ts$/,
+      workers: meetingWorkers,
+      use: {
+        channel: "chromium",
+        launchOptions: { args: realMediaBrowserArgs },
+      },
+    },
+    {
+      name: "workflows",
+      testIgnore: /[\\/]e2e[\\/]meetings[\\/]/,
+      use: {
+        launchOptions: {
+          args: [
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-sync",
+            "--no-first-run",
+            "--mute-audio",
+          ],
+        },
+      },
+    },
   ],
   webServer: [
     {

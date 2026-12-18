@@ -43,12 +43,32 @@ function directNotification() {
           AND (muted.notification_level = 'nothing' OR muted.notifications_muted_until > now()))))`;
 }
 
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function groupKeyCondition(groupKey?: string) {
+  if (!groupKey) return undefined;
+  if (groupKey.startsWith("entity:")) {
+    const id = groupKey.slice("entity:".length);
+    return uuidPattern.test(id) ? sql`${notifications.entityId} = ${id}::uuid` : sql`false`;
+  }
+  if (groupKey.startsWith("thread:")) {
+    const id = groupKey.slice("thread:".length);
+    return uuidPattern.test(id)
+      ? sql`${notifications.entityId} IS NULL
+          AND (${messagingMessages.id} = ${id}::uuid OR ${messagingMessages.threadId} = ${id}::uuid)`
+      : sql`false`;
+  }
+  return sql`false`;
+}
+
 function eligible(
   db: DatabaseExecutor,
   ctx: RepositoryContext,
   scope: SessionIdentity,
   direct = false,
+  groupKey?: string,
 ) {
+  const keyFilter = groupKeyCondition(groupKey);
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
@@ -63,6 +83,7 @@ function eligible(
     LEFT JOIN ${messagingConversations} ON ${messagingConversations.id} = ${messagingMessages.conversationId}
     WHERE ${notifications.organizationId} = ${scope.organizationId}
       AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
+      ${keyFilter ? sql`AND ${keyFilter}` : sql``}
       AND (
         (${notifications.entityId} IS NOT NULL AND ${visibleNotificationRecord(ctx)})
          OR (${notifications.entityId} IS NULL AND ${messagingConversations.id} IS NOT NULL
@@ -188,7 +209,7 @@ export function createNotificationGroups(
       kinds,
     }: Page & { groupKey: string; kinds?: string }) {
       const rows = await db.execute<{ id: string; at: string }>(sql`
-        WITH eligible AS (${eligible(db, ctx, scope)})
+        WITH eligible AS (${eligible(db, ctx, scope, false, groupKey)})
         SELECT id, ${positionText} AS at FROM eligible
         WHERE group_key = ${groupKey} AND ${boundary(after)} AND ${matchingKinds(kinds)}
         ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}
@@ -225,7 +246,7 @@ export function createNotificationGroups(
         messageId: string | null;
       }>(sql`
         WITH eligible AS (
-          SELECT id, created_at, read_at FROM (${eligible(db, ctx, scope)}) visible
+          SELECT id, created_at, read_at FROM (${eligible(db, ctx, scope, false, groupKey)}) visible
           WHERE group_key = ${groupKey}
         ), updated AS (
           UPDATE ${notifications} SET read_at = ${read ? sql`now()` : sql`NULL`}

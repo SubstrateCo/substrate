@@ -11,7 +11,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { safeRedirect } from "@/lib/auth/navigation";
 import {
   browserInstallerPlatform,

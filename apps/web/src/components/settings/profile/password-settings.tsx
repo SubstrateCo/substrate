@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { PasswordChangeDialog } from "./password-change-dialog";
-import { SettingsDetail } from "@/components/layout/settings-section";
+import { SettingsDetail } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 
 export function PasswordSettings() {

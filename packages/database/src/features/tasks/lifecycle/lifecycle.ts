@@ -112,8 +112,6 @@ export function taskLifecycle(context: RepositoryContext) {
         const task = await requireTask(ctx, taskId, projectId);
         await requireUnarchived(ctx, projectIds);
         await requireUnarchivedId(ctx, taskId, archivedTaskMessage);
-        if (parentTaskId)
-          await requireUnarchivedId(ctx, parentTaskId, "Restore the parent task first.");
         const subtree = await taskSubtree(ctx, projectId, taskId);
         const ids = subtree.map((row) => row.entityId);
         if (parentTaskId) {
@@ -133,6 +131,7 @@ export function taskLifecycle(context: RepositoryContext) {
               ),
             );
           if (!parent) throw new ValidationError("Select a parent in the destination project.");
+          await requireUnarchivedId(ctx, parentTaskId, "Restore the parent task first.");
         }
         if (projectId !== destinationProjectId) {
           const live = await tx

@@ -4,8 +4,7 @@ import type { Message } from "@/api/messaging/requests";
 import type { ContextAction } from "@/components/layout/actions/action-context-menu";
 import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useCopyText } from "@/hooks/use-copy-text";
-import { useShareLink } from "@/hooks/use-share-link";
+import { useShareLink } from "@/hooks/navigation/use-share-link";
 import { messageLink } from "@/lib/navigation/record-links";
 import {
   ArrowRightLeft,
@@ -60,15 +59,17 @@ export function useMessageActions({
   /** Moves a root message and its replies to another channel. Set only in a channel. */
   onMove?: () => void;
 }): MessageAction[][] {
-  const copyText = useCopyText();
   const shareLink = useShareLink();
   const { organizationId } = useWorkspaceScope();
   const reply = useContext(ReplyTarget);
-  const copy = (text: string, copied: string, failed: string) =>
-    copyText.mutate(text, {
-      onSuccess: () => toast.success(copied),
-      onError: () => toast.error(failed),
-    });
+  const copy = async (text: string, copied: string, failed: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(copied);
+    } catch {
+      toast.error(failed);
+    }
+  };
   const live = !message.deletedAt;
   const modifiable = canPost && message.canModify;
   const actions: (MessageAction | false | undefined)[] = [
@@ -94,7 +95,7 @@ export function useMessageActions({
         label: "Copy message",
         shortcut: "Copy",
         icon: Copy,
-        onSelect: () => copy(message.body, "Message copied", "Couldn't copy message"),
+        onSelect: () => void copy(message.body, "Message copied", "Couldn't copy message"),
       },
     live &&
       touch &&

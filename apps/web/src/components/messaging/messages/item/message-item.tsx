@@ -1,12 +1,6 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { LinkMessageWork } from "@/components/records/links/link-message-work";
-import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
-import {
-  useMessageReferences,
-  type MessageContextState,
-} from "@/components/references/use-message-references";
 import { useMessageActions } from "./message-actions";
 import {
   MessageActionSheet,
@@ -35,7 +29,6 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
 import {
   ComposerDrafts,
@@ -56,10 +49,16 @@ import {
 import { useHasPersonCard } from "@/components/messaging/people/person-card-context";
 import { ReplyTarget } from "@/components/messaging/threads/reply-target";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { LinkMessageWork } from "@/components/records/links/link-message-work";
+import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
+import {
+  useMessageReferences,
+  type MessageContextState,
+} from "@/components/references/use-message-references";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useCoarsePointer } from "@/hooks/media/use-media-query";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 import { useToggleReaction } from "@/queries/messaging/messages/reactions";
@@ -412,7 +411,7 @@ function MessageByline({
             className={cn(
               "text-sm wrap-anywhere",
               status && "max-md:pointer-coarse:block max-md:pointer-coarse:truncate",
-              emphasisVariants({ reason: "author" }),
+              "font-semibold",
               hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
             )}
           >

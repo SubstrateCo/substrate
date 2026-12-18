@@ -92,7 +92,7 @@ export async function conversationPresence(
       messagingMessages,
       and(
         eq(messagingMessages.conversationId, conversationId),
-        sql`${agentWorkItems.sourceRef}->'messageIds' ? ${messagingMessages.id}::text`,
+        sql`${messagingMessages.id} = ANY(ARRAY(SELECT jsonb_array_elements_text(coalesce(${agentWorkItems.sourceRef}->'messageIds', '[]'::jsonb))::uuid))`,
         isNull(messagingMessages.deletedAt),
       ),
     )

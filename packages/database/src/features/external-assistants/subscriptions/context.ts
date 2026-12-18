@@ -2,9 +2,9 @@ import { activityLabel } from "@substrate/contracts/activity";
 import type { InboxSourceRef } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
+import { pairKey, readablePairs } from "../../../core/permissions/readable-pairs";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError } from "../../../errors";
-import { pairKey, readablePairs } from "../../agent-work/subscriptions/access";
 import { unexpiredSubscription } from "../../agent-work/subscriptions/automatic";
 import {
   activityRows,

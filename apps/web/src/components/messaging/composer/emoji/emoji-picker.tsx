@@ -8,7 +8,7 @@ import { Heading } from "@/components/ui/heading";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useOpenedOnce } from "@/hooks/use-opened-once";
+import { useOpenedOnce } from "@/hooks/interaction/use-opened-once";
 import { SmilePlus } from "lucide-react";
 
 const columns = 8;

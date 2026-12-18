@@ -463,24 +463,34 @@ async function snapshotOf(
       .where(eq(meetingEndpoints.callId, call.id))
       .orderBy(meetingEndpoints.id));
   const ids = endpoints.map((endpoint) => endpoint.id);
-  const tracks =
-    preloaded?.tracks ??
-    (ids.length
-      ? await db.select().from(meetingTracks).where(inArray(meetingTracks.endpointId, ids))
-      : []);
-  const demands =
-    preloaded?.demands ??
-    (ids.length
-      ? await db
-          .select()
-          .from(meetingDemands)
-          .where(inArray(meetingDemands.receiverEndpointId, ids))
-      : []);
-  const members =
-    preloaded?.members ?? suppliedMembers ?? (await meetingMembers(db, conversationId));
-  const live = endpoints.filter(
-    (e) => !e.endedAt && members.some((m) => m.actorId === e.actorEntityId),
-  );
+  const loadTracks = () => {
+    if (preloaded?.tracks) return Promise.resolve(preloaded.tracks);
+    if (!ids.length) return Promise.resolve([]);
+    return db
+      .select()
+      .from(meetingTracks)
+      .where(and(inArray(meetingTracks.endpointId, ids), ne(meetingTracks.state, "closed")));
+  };
+  const loadDemands = () => {
+    if (preloaded?.demands) return Promise.resolve(preloaded.demands);
+    if (!ids.length) return Promise.resolve([]);
+    return db
+      .select()
+      .from(meetingDemands)
+      .where(inArray(meetingDemands.receiverEndpointId, ids));
+  };
+  const loadMembers = () => {
+    if (preloaded?.members) return Promise.resolve(preloaded.members);
+    if (suppliedMembers) return Promise.resolve(suppliedMembers);
+    return meetingMembers(db, conversationId);
+  };
+  const [tracks, demands, members] = await Promise.all([
+    loadTracks(),
+    loadDemands(),
+    loadMembers(),
+  ]);
+  const memberIds = new Set(members.map((m) => m.actorId));
+  const live = endpoints.filter((e) => !e.endedAt && memberIds.has(e.actorEntityId));
   const kinds: MeetingTrackKind[] = ["audio", "video", "screen"];
   const connectionIds = [
     ...new Set(
@@ -783,6 +793,7 @@ function meetingRepository(
           })
           .returning();
         const state = await reconcileCall(tx, call, members);
+        if (state.ended) throw new ConflictError("This meeting has ended.");
         if (!endpoint) throw new ConflictError("The meeting changed. Try again.");
         const started = !call.messageId;
         if (started) {

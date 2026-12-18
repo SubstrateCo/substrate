@@ -21,7 +21,7 @@ import type {
 } from "./admission";
 import { delegationOrigin } from "./collaboration";
 import { mentionedAgents, type RoutedMessage } from "./messages/addressing";
-import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, ne, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Clock, Effect } from "effect";
 
@@ -206,43 +206,52 @@ export const ownerDirectMessageEffect = Effect.fn("ownerDirectMessageEffect")(fu
   db: DatabaseExecutor,
   agent: Pick<RecordTrigger["responsible"], "actorId" | "organizationId" | "ownerUserId">,
 ) {
-  const owner = alias(messagingParticipants, "owner_participant");
-  const ownerActor = alias(actors, "owner_actor");
-  const [row] = yield* step(() =>
-    db
-      .select({ id: messagingConversations.id })
-      .from(messagingConversations)
-      .innerJoin(
-        messagingParticipants,
-        and(
-          eq(messagingParticipants.conversationId, messagingConversations.id),
-          eq(messagingParticipants.actorEntityId, agent.actorId),
-          isNull(messagingParticipants.leftAt),
-        ),
-      )
-      .innerJoin(
-        owner,
-        and(eq(owner.conversationId, messagingConversations.id), isNull(owner.leftAt)),
-      )
-      .innerJoin(
-        ownerActor,
-        and(
-          eq(ownerActor.organizationId, agent.organizationId),
-          eq(ownerActor.entityId, owner.actorEntityId),
-          eq(ownerActor.userId, agent.ownerUserId),
-        ),
-      )
-      .where(
-        and(
-          eq(messagingConversations.kind, "agent_dm"),
-          eq(messagingConversations.organizationId, agent.organizationId),
-        ),
-      )
-      .orderBy(asc(messagingConversations.createdAt))
-      .limit(1),
-  );
+  const [row] = yield* step(() => ownerDirectMessageQuery(db, agent));
   return row?.id ?? null;
 });
+
+export function ownerDirectMessageQuery(
+  db: DatabaseExecutor,
+  agent: {
+    actorId: string | SQLWrapper;
+    organizationId: string | SQLWrapper;
+    ownerUserId: string | SQLWrapper;
+  },
+) {
+  const owner = alias(messagingParticipants, "owner_participant");
+  const ownerActor = alias(actors, "owner_actor");
+  return db
+    .select({ id: messagingConversations.id })
+    .from(messagingConversations)
+    .innerJoin(
+      messagingParticipants,
+      and(
+        eq(messagingParticipants.conversationId, messagingConversations.id),
+        eq(messagingParticipants.actorEntityId, agent.actorId),
+        isNull(messagingParticipants.leftAt),
+      ),
+    )
+    .innerJoin(
+      owner,
+      and(eq(owner.conversationId, messagingConversations.id), isNull(owner.leftAt)),
+    )
+    .innerJoin(
+      ownerActor,
+      and(
+        eq(ownerActor.organizationId, agent.organizationId),
+        eq(ownerActor.entityId, owner.actorEntityId),
+        eq(ownerActor.userId, agent.ownerUserId),
+      ),
+    )
+    .where(
+      and(
+        eq(messagingConversations.kind, "agent_dm"),
+        eq(messagingConversations.organizationId, agent.organizationId),
+      ),
+    )
+    .orderBy(asc(messagingConversations.createdAt))
+    .limit(1);
+}
 
 export function requestPlace(trigger: RequestTrigger): TurnPlace | null {
   const { request } = trigger;

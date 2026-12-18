@@ -139,6 +139,12 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
           and(
             eq(messagingMessages.conversationId, input.conversationId),
             sql`${messagingMessages.threadId} is null`,
+            input.settled === undefined
+              ? undefined
+              : sql`(${messagingMessages.settledAt} is not null) = ${input.settled}`,
+            input.deleted === undefined
+              ? undefined
+              : sql`(${messagingMessages.deletedAt} is not null) = ${input.deleted}`,
             windowed ? sql`(${posted} or ${replyInWindow} is not null)` : undefined,
             olderThan(p, activity, messagingMessages.id),
           ),
@@ -203,7 +209,21 @@ export function mcpMessagingQueries(ctx: RepositoryContext, identity: SessionIde
       const { id, author, body, createdAt } = rootRow;
       const root = { id, author, body, createdAt };
       const rows = await authored()
-        .where(and(inConversation, eq(messagingMessages.threadId, rootId)))
+        .where(
+          and(
+            inConversation,
+            eq(messagingMessages.threadId, rootId),
+            input.since
+              ? sql`${messagingMessages.createdAt} >= ${input.since}::timestamptz`
+              : undefined,
+            input.until
+              ? sql`${messagingMessages.createdAt} < ${input.until}::timestamptz`
+              : undefined,
+            input.deleted === undefined
+              ? undefined
+              : sql`(${messagingMessages.deletedAt} is not null) = ${input.deleted}`,
+          ),
+        )
         .orderBy(asc(messagingMessages.createdAt), asc(messagingMessages.id))
         .offset(p.offset)
         .limit(p.take);

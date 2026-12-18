@@ -367,18 +367,33 @@ for (const domain of ["session", "access"] as const) {
 
 test("an access hint to a workspace, actor or record names grants and checks no session", async () => {
   const f = fixture();
-  const peers = [await f.connect("first"), await f.connect("second")];
+  const [first, second] = [await f.connect("first"), await f.connect("second")];
   const checks = f.checks;
   await f.publish(realtimeKeys.organization("org"), "access");
   await f.publish(realtimeKeys.actor("org", "first-actor"), "access");
   await f.publish(realtimeKeys.entity("org", "project"), "access");
   expect(f.checks - checks).toBe(0);
-  for (const peer of peers)
-    expect(peer.events.slice(1)).toMatchObject([
-      { domain: "access" },
-      { domain: "access" },
-      { domain: "access" },
-    ]);
+  expect(first.events.slice(1)).toMatchObject([
+    { domain: "access" },
+    { domain: "access" },
+    { domain: "access" },
+  ]);
+  expect(second.events.slice(1)).toMatchObject([{ domain: "access" }, { domain: "access" }]);
+  await f.hub.stop();
+});
+
+test("an actor hint only considers the targeted actor, not every connection in the organization", async () => {
+  const f = fixture();
+  const seenCandidates: (string | null)[][] = [];
+  f.deps.recipients = async (_audience, candidates) => {
+    seenCandidates.push(candidates.map((c) => c.actorId));
+    return () => true;
+  };
+  await f.connect("first");
+  await f.connect("second");
+  await f.connect("third");
+  await f.publish(realtimeKeys.actor("org", "first-actor"), "notifications");
+  expect(seenCandidates).toEqual([["first-actor"]]);
   await f.hub.stop();
 });
 

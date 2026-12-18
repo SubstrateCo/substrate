@@ -185,6 +185,7 @@ test("agent-work hints share one debounced read; other hints do not read", async
 
     const ignored = [
       notifications.receive({ ...hint, scope: "activity" }),
+      notifications.receive({ ...hint, scope: "host" }),
       notifications.receive({ ...hint, domain: "notifications" }),
     ];
     jest.advanceTimersByTime(1_000);

@@ -76,6 +76,8 @@ export const agentWorkItems = pgTable(
     uniqueIndex("agent_work_items_pending_thread_unique")
       .on(
         table.sessionId,
+        sql`(${table.sourceRef}->>'subscriptionId')`,
+        sql`(${table.sourceRef}->>'revision')`,
         sql`(${table.sourceRef}->'thread'->>'id')`,
         sql`coalesce(${table.goalTurnId}, ${table.sessionId})`,
         sql`coalesce(${table.collaborationRootTurnId}, ${table.sessionId})`,
@@ -91,6 +93,9 @@ export const agentWorkItems = pgTable(
     index("agent_work_items_claimable_idx")
       .on(table.userAgentId, table.availableAt)
       .where(sql`${table.status} IN ('pending', 'confirmed_unconsumed')`),
+    index("agent_work_items_uncertain_idx")
+      .on(table.organizationId, table.userAgentId)
+      .where(sql`${table.status} = 'uncertain'`),
     index("agent_work_items_session_idx").on(table.sessionId, table.status),
     // Wake, memory review and subscription review checks find an agent's few items of these
     // sources without reading its whole history.

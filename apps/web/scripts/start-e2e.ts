@@ -1,6 +1,7 @@
+import { createRuntimeFileHasher, defaultCacheDir } from "./e2e-cache";
 import { Glob, type ServerWebSocket } from "bun";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -20,41 +21,113 @@ const apiURLs = (
 if (webURLs.length !== apiURLs.length || webURLs.some((url) => !URL.canParse(url)))
   throw new Error("E2E_WEB_URLS and E2E_API_URLS must list one origin for each stack.");
 // A second suite that builds at the same time needs its own directory.
-const outDir = resolve(process.env.E2E_DIST_DIR ?? "node_modules/.e2e-dist");
+const webDir = resolve(import.meta.dir, "..");
+const repoRoot = resolve(import.meta.dir, "../../..");
+export const e2eDistDir = resolve(
+  process.env.E2E_DIST_DIR ?? join(webDir, "node_modules/.e2e-dist"),
+);
+const outDir = e2eDistDir;
 const fingerprintPath = join(outDir, ".build-fingerprint");
 
-function computeBuildFingerprint() {
+const fingerprintVersion = "v2";
+const maxCachedBundles = 6;
+
+export function computeBuildFingerprint() {
   const hash = createHash("sha256");
-  const root = resolve("../..");
+  hash.update(`build-fp:${fingerprintVersion}:`);
+  const root = repoRoot;
+  const cacheDir = defaultCacheDir(webDir);
+  const hasher = createRuntimeFileHasher(join(cacheDir, "build-transpile-v1.json"));
   const inputs = [
     "{package.json,bun.lock,tsconfig.json,.env,.env.local,.env.e2e,.env.e2e.local}",
-    "apps/web/{index.html,overlay.html,vite.config.ts,package.json,tsconfig.json}",
+    "apps/web/{index.html,vite.config.ts,package.json,tsconfig.json}",
     "apps/web/{src,public}/**/*",
     "packages/{contracts,realtime-client,agent-avatars}/{package.json,tsconfig.json}",
     "packages/{contracts,realtime-client,agent-avatars}/src/**/*",
   ];
-  // Hash content so checkouts and formatters that only touch timestamps stay warm.
+  const ignored =
+    /(?:\.(?:test|tear)\.(?:ts|tsx)|\.md)$|(?:^|\/)(?:test-support(?:\.ts|\/)|service-worker\/|overlay\/)/;
+  // Hash transpiled runtime output for TS/TSX (preserving JSX strings & Tailwind classes) so
+  // comment, formatting, and type-only edits skip unnecessary Vite rebuilds.
   for (const pattern of inputs) {
     const files = new Glob(pattern).scanSync({ cwd: root, onlyFiles: true, dot: true });
     for (const relative of [...files].sort()) {
-      const data = readFileSync(join(root, relative));
-      hash.update(`${relative}:${data.length}:`).update(data);
+      const normalized = relative.replaceAll("\\", "/");
+      if (ignored.test(normalized)) continue;
+      hash.update(`${normalized}:${hasher.hashFile(join(root, relative), normalized)};`);
     }
   }
+  hasher.save();
   for (const key of Object.keys(process.env).sort()) {
     if (key.startsWith("VITE_")) hash.update(JSON.stringify([key, process.env[key]]));
   }
   return hash.digest("hex");
 }
 
-async function ensureBuiltBundle() {
-  const nextFingerprint = computeBuildFingerprint();
-  if (existsSync(join(outDir, "index.html")) && existsSync(fingerprintPath)) {
-    const previous = (await readFile(fingerprintPath, "utf8")).trim();
-    if (previous === nextFingerprint) return;
+function pruneBundleCache(bundlesDir: string) {
+  const entries = readdirSync(bundlesDir)
+    .filter((name) => !name.endsWith(".tmp"))
+    .map((name) => ({ name, mtimeMs: statSync(join(bundlesDir, name)).mtimeMs }))
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  for (const stale of entries.slice(maxCachedBundles)) {
+    try {
+      rmSync(join(bundlesDir, stale.name), { recursive: true, force: true });
+    } catch {
+      // Ignore concurrent cleanup.
+    }
   }
+}
+
+function saveBundleToCache(bundlesDir: string, cachedBundleDir: string, fingerprint: string) {
+  try {
+    mkdirSync(bundlesDir, { recursive: true });
+    const stageDir = join(bundlesDir, `${fingerprint}-${crypto.randomUUID()}.tmp`);
+    cpSync(outDir, stageDir, { recursive: true });
+    if (existsSync(cachedBundleDir)) {
+      rmSync(stageDir, { recursive: true, force: true });
+    } else {
+      renameSync(stageDir, cachedBundleDir);
+    }
+    pruneBundleCache(bundlesDir);
+  } catch {
+    // Cache persistence is best-effort and must not fail the run.
+  }
+}
+
+export async function ensureBuiltBundle() {
+  const nextFingerprint = computeBuildFingerprint();
+  const bundlesDir = join(defaultCacheDir(webDir), "bundles");
+  const cachedBundleDir = join(bundlesDir, nextFingerprint);
+  if (
+    existsSync(join(outDir, "index.html")) &&
+    existsSync(join(outDir, ".vite/manifest.json")) &&
+    existsSync(fingerprintPath)
+  ) {
+    const previous = (await readFile(fingerprintPath, "utf8")).trim();
+    if (previous === nextFingerprint) {
+      if (!existsSync(join(cachedBundleDir, "index.html"))) {
+        saveBundleToCache(bundlesDir, cachedBundleDir, nextFingerprint);
+      }
+      return false;
+    }
+  }
+
+  // Restore from content-addressed bundle cache on branch switches or reverted edits.
+  if (
+    existsSync(join(cachedBundleDir, "index.html")) &&
+    existsSync(join(cachedBundleDir, ".vite/manifest.json"))
+  ) {
+    rmSync(outDir, { recursive: true, force: true });
+    mkdirSync(outDir, { recursive: true });
+    cpSync(cachedBundleDir, outDir, { recursive: true });
+    await writeFile(fingerprintPath, nextFingerprint, "utf8");
+    return false;
+  }
+
   const { build } = await import("vite");
   await build({
+    root: webDir,
+    configFile: join(webDir, "vite.config.ts"),
     mode: "e2e",
     logLevel: "warn",
     build: {
@@ -65,6 +138,9 @@ async function ensureBuiltBundle() {
     },
   });
   await writeFile(fingerprintPath, nextFingerprint, "utf8");
+  saveBundleToCache(bundlesDir, cachedBundleDir, nextFingerprint);
+
+  return true;
 }
 
 interface ProxySocketData {
@@ -100,8 +176,10 @@ function closeClient(client: ServerWebSocket<ProxySocketData>, code?: number, re
   }
 }
 
-if (process.env.E2E_WEB_SERVE === "1") await serve();
-else await start();
+if (import.meta.main) {
+  if (process.env.E2E_WEB_SERVE === "1") await serve();
+  else await start();
+}
 
 async function start() {
   await ensureBuiltBundle();
@@ -148,11 +226,16 @@ async function serve() {
   const apiURL = new URL(process.env.SUBSTRATE_API_URL!);
   const port = Number(webURL.port || (webURL.protocol === "https:" ? 443 : 80));
   const indexHtml = await readFile(join(outDir, "index.html"));
-  const staticFiles = new Map<string, string>();
+  const staticFiles = new Map<string, { body: ArrayBuffer; type: string }>();
   for await (const relative of new Glob("**/*").scan({ cwd: outDir, onlyFiles: true })) {
     const normalized = relative.replaceAll("\\", "/");
-    if (normalized === ".build-fingerprint") continue;
-    staticFiles.set(`/${normalized}`, join(outDir, relative));
+    if (normalized === ".build-fingerprint" || normalized.startsWith(".vite/")) continue;
+    const fullPath = join(outDir, relative);
+    const file = Bun.file(fullPath);
+    staticFiles.set(`/${normalized}`, {
+      body: await file.arrayBuffer(),
+      type: file.type,
+    });
   }
 
   const server = Bun.serve<ProxySocketData>({
@@ -206,10 +289,13 @@ async function serve() {
 
       const staticFile = staticFiles.get(url.pathname);
       if (staticFile) {
-        const headers = url.pathname.startsWith("/assets/")
-          ? { "cache-control": "public, max-age=31536000, immutable" }
-          : { "cache-control": "no-cache" };
-        return new Response(Bun.file(staticFile), { headers });
+        const headers = {
+          "content-type": staticFile.type,
+          "cache-control": url.pathname.startsWith("/assets/")
+            ? "public, max-age=31536000, immutable"
+            : "no-cache",
+        };
+        return new Response(staticFile.body, { headers });
       }
 
       const headers = new Headers({

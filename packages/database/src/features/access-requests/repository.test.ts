@@ -1,3 +1,4 @@
+import { actors } from "../../core/actors/schema";
 import { organizationApps } from "../../core/apps/schema";
 import { commit } from "../../core/effects";
 import { entities } from "../../core/entities/schema";
@@ -238,4 +239,22 @@ test("rolled-back decisions leave neither a grant nor a result notification", as
   );
   expect((await f.db.select().from(accessRequests))[0]!.status).toBe("pending");
   expect(await x.bob.feed.list()).toEqual([]);
+});
+
+test("owners can deny a pending request after the requester is disabled and read_at is preserved", async () => {
+  const x = await fixture();
+  const { result: request } = await x.request();
+  const priorReadAt = new Date("2025-01-01T00:00:00.000Z");
+  await f.db
+    .update(notifications)
+    .set({ readAt: priorReadAt })
+    .where(eq(notifications.eventKey, request.accessRequestId!));
+  await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
+  const { result } = await x.alice.accessRequests.decide(request.accessRequestId!, "deny");
+  expect(result.status).toBe("denied");
+  const [saved] = await f.db
+    .select({ readAt: notifications.readAt })
+    .from(notifications)
+    .where(eq(notifications.eventKey, request.accessRequestId!));
+  expect(saved?.readAt?.toISOString()).toBe(priorReadAt.toISOString());
 });

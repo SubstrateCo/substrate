@@ -14,7 +14,17 @@ import { pageSize } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { presentInteractions } from "../../context/interactions/present";
 import { crmDealContacts } from "../schema";
-import { and, eq, exists, getTableColumns, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  getTableColumns,
+  inArray,
+  or,
+  sql,
+  type SQLWrapper,
+} from "drizzle-orm";
 
 type Options = {
   limit?: number;
@@ -79,7 +89,7 @@ async function scopeMembers(
     eq(entityLinks.organizationId, scope.organizationId),
     eq(entityLinks.relationType, "related_to"),
   );
-  const linked = await db
+  const linkedQuery = db
     .select({ id: entityLinks.targetEntityId })
     .from(entityLinks)
     .where(and(links, eq(entityLinks.sourceEntityId, entityId)))
@@ -89,11 +99,13 @@ async function scopeMembers(
         .from(entityLinks)
         .where(and(links, eq(entityLinks.targetEntityId, entityId))),
     );
-  const interactionIds = linked.map((row) => row.id);
-  if (linkedOnly) return { contactIds: [], interactionIds };
-  const contactRows =
+  if (linkedOnly) {
+    const linked = await linkedQuery;
+    return { contactIds: [], interactionIds: linked.map((row) => row.id) };
+  }
+  const contactsQuery =
     entityType === "company"
-      ? await db
+      ? db
           .select({ id: contactAffiliations.contactEntityId })
           .from(contactAffiliations)
           .where(
@@ -102,7 +114,7 @@ async function scopeMembers(
               eq(contactAffiliations.companyEntityId, entityId),
             ),
           )
-      : await db
+      : db
           .select({ id: crmDealContacts.contactEntityId })
           .from(crmDealContacts)
           .where(
@@ -111,7 +123,11 @@ async function scopeMembers(
               eq(crmDealContacts.dealEntityId, entityId),
             ),
           );
-  return { contactIds: contactRows.map((row) => row.id), interactionIds };
+  const [linked, contactRows] = await Promise.all([linkedQuery, contactsQuery]);
+  return {
+    contactIds: contactRows.map((row) => row.id),
+    interactionIds: linked.map((row) => row.id),
+  };
 }
 
 export async function timeline(
@@ -127,6 +143,8 @@ export async function timeline(
     options.beforeOccurredAt && options.beforeEntityId
       ? { occurredAt: new Date(options.beforeOccurredAt), entityId: options.beforeEntityId }
       : undefined;
+  if (before && !Number.isFinite(before.occurredAt.getTime()))
+    throw new ValidationError("Invalid timeline cursor.");
   if (entity.entityType === "contact")
     return presentInteractions(
       context,
@@ -164,10 +182,7 @@ export async function timeline(
           : undefined,
       ),
     )
-    .orderBy(
-      sql`${contactInteractions.occurredAt} desc nulls last`,
-      sql`${contactInteractions.entityId} desc nulls last`,
-    )
+    .orderBy(desc(contactInteractions.occurredAt), desc(contactInteractions.entityId))
     .limit(pageSize(options.limit));
   return presentInteractions(context, rows);
 }

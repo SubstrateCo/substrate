@@ -5,7 +5,7 @@ import { formText } from "../form-values";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
-import { useAuthHref, useAuthLink } from "@/hooks/use-auth-href";
+import { useAuthHref, useAuthLink } from "@/hooks/navigation/use-auth-href";
 import { useRequestPasswordReset } from "@/queries/auth/mutations";
 
 export function ForgotPasswordForm({ redirect }: { redirect: string }) {

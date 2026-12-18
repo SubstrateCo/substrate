@@ -15,11 +15,16 @@ import {
 } from "../filters/interaction-filter-fields";
 import { useInteractionSearch } from "../filters/interaction-filters";
 import type { getInteractionDirectory } from "@/api/context/interactions";
+import {
+  AppTable,
+  createAppColumnHelper,
+  dateTimeColumn,
+  tableLink,
+} from "@/components/data-table";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
-import { AppTable, createAppColumnHelper, dateTimeColumn, tableLink } from "@/components/data-table";
-import { Input } from "@/components/ui/input";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
-import { useMinWidth } from "@/hooks/use-min-width";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
 import { Building2, Users, Hash } from "lucide-react";
 
@@ -111,44 +116,39 @@ export function InteractionDirectory({
     kind: "number",
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <div className={mobile ? "flex w-full min-w-0 flex-1" : "flex w-72 max-w-full min-w-0"}>
-          <Input
-            type="search"
-            aria-label={type === "people" ? "Search people" : "Search organizations"}
-            placeholder={type === "people" ? "Search people" : "Search organizations"}
-            value={search}
-            maxLength={200}
-            onChange={(e) => setParams({ search: e.target.value || undefined })}
-          />
-        </div>
-        <div className="ml-auto">
+    <PageSection>
+      <PageToolbar
+        search={{
+          label: type === "people" ? "Search people" : "Search organizations",
+          value: search,
+          onChange: (value) => setParams({ search: value || undefined }),
+        }}
+        actions={
           <SortControl
             options={sortOptions}
             value={sort}
             onValueChange={(value) => setParams({ directorySort: value })}
             iconOnly={mobile}
           />
-        </div>
-      </div>
-      <div className="min-w-0">
-        <FilterBar
-          aria-label="Directory filters"
-          fields={[
-            periodField({ allTime: true }),
-            type === "people" ? countField : frequencyField,
-            ...calendarFields,
-          ]}
-          {...listFilters(
-            { repeat, ...countFilter },
-            ({ repeat, countOperator, count, countUntil }) =>
-              setParams({ repeat: repeat || undefined, countOperator, count, countUntil }),
-          )}
-        />
-      </div>
+        }
+        filters={
+          <FilterBar
+            aria-label="Directory filters"
+            fields={[
+              periodField({ allTime: true }),
+              type === "people" ? countField : frequencyField,
+              ...calendarFields,
+            ]}
+            {...listFilters(
+              { repeat, ...countFilter },
+              ({ repeat, countOperator, count, countUntil }) =>
+                setParams({ repeat: repeat || undefined, countOperator, count, countUntil }),
+            )}
+          />
+        }
+      />
       <DirectoryPage
-        key={JSON.stringify([period, debounced.query, repeat, sort, countFilter])}
+        filterKey={JSON.stringify([period, debounced.query, repeat, sort, countFilter])}
         input={{
           ...period,
           type,
@@ -161,20 +161,24 @@ export function InteractionDirectory({
         pending={debounced.pending || pageSize === undefined}
         onFitPageSize={(rows) => setPageSize(Math.min(rows, maxPageSize))}
       />
-    </div>
+    </PageSection>
   );
 }
 
 function DirectoryPage({
+  filterKey,
   input,
   pending,
   onFitPageSize,
 }: {
+  filterKey: string;
   input: DirectoryInput;
   pending: boolean;
   onFitPageSize: (rows: number) => void;
 }) {
-  const [offset, setOffset] = useState(0);
+  const [pagination, setPagination] = useState({ key: filterKey, offset: 0 });
+  const offset = pagination.key === filterKey ? pagination.offset : 0;
+  const setOffset = (next: number) => setPagination({ key: filterKey, offset: next });
   const query = useQuery({
     ...interactionDirectoryOptions({ ...input, offset }),
     enabled: !pending,

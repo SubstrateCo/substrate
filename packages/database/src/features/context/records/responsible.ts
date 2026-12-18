@@ -7,7 +7,7 @@ import {
 
 import { accessContainerOn, displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
-import type { RepositoryContext } from "../../../core/repository-context";
+import { entityCursor, pageSize, type RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
 import { and, asc, eq, gt, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -23,7 +23,8 @@ export async function responsibleRecords(ctx: RepositoryContext, input: Responsi
     return record.responsible && (!input.entityType || input.entityType === type);
   });
   const container = alias(entities, "responsible_container");
-  const limit = Math.min(100, Math.max(1, input.limit ?? 20));
+  const limit = pageSize(input.limit ?? 20);
+  const after = entityCursor(input.after);
   return {
     groups: await Promise.all(
       types.map(async (entityType) => {
@@ -48,7 +49,7 @@ export async function responsibleRecords(ctx: RepositoryContext, input: Responsi
               isNull(container.archivedAt),
               isNull(container.deletedAt),
               ctx.readable(entities.entityId),
-              input.after ? gt(entities.entityId, input.after) : undefined,
+              after ? gt(entities.entityId, after) : undefined,
             ),
           )
           .orderBy(asc(entities.entityId))

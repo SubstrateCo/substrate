@@ -24,16 +24,18 @@ export function RecordDescription({
     return (
       <div className={cn(actionRow, "relative min-w-0 wrap-anywhere any-pointer-coarse:pr-8")}>
         <MessageMarkdown body={description} />
-        <RowActions floating label="Description actions" className="absolute top-0 right-0">
-          <CopyButton
-            size="icon-sm"
-            grouped
-            label="Copy description"
-            onCopy={() => navigator.clipboard.writeText(description)}
-            successMessage="Description copied"
-            errorMessage="Couldn’t copy description"
-          />
-        </RowActions>
+        <div className="absolute top-0 right-0">
+          <RowActions floating label="Description actions">
+            <CopyButton
+              size="icon-sm"
+              grouped
+              label="Copy description"
+              onCopy={() => navigator.clipboard.writeText(description)}
+              successMessage="Description copied"
+              errorMessage="Couldn’t copy description"
+            />
+          </RowActions>
+        </div>
       </div>
     );
   if (!onAdd) return null;

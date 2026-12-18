@@ -10,9 +10,7 @@ import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { WorkspaceTile } from "../workspace-tile";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +23,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Image } from "@/components/ui/image";
 import { Spinner } from "@/components/ui/spinner";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
+import { badgeCount } from "@/lib/format/number";
 import { initials } from "@/lib/people/initials";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -70,7 +69,7 @@ export function OrganizationSwitcher({
           aria-hidden="true"
           className={cn(
             "flex size-6 items-center justify-center overflow-hidden rounded-md text-xs",
-            emphasisVariants({ reason: "initials" }),
+            "font-semibold",
           )}
         >
           {pending ? (

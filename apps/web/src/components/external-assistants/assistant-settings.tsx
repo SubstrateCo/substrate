@@ -17,11 +17,10 @@ import { AvatarPicker } from "@/components/agents/settings/agent-appearance";
 import { AppToggles } from "@/components/agents/settings/app-toggles";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
-import { SettingsContent } from "@/components/layout/settings-page";
-import { SettingsSection } from "@/components/layout/settings-section";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
+import { SettingsSection } from "@/components/layout/settings";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { connectionCopy } from "@/lib/external-assistants/connection-copy";
@@ -45,7 +44,7 @@ function AssistantFrame({ header, children }: { header: ReactNode; children: Rea
     >
       {header}
       <PageBody width="reading">
-        <SettingsContent>{children}</SettingsContent>
+        <div className="@container/content flex min-w-0 flex-col gap-4 sm:gap-6">{children}</div>
       </PageBody>
     </section>
   );
@@ -57,7 +56,7 @@ export function AssistantSettingsLoading() {
       header={
         <PageHeader
           variant="pane"
-          leading={<MobileBackButton label="Back to agents" />}
+          leading={<PageMobileBackButton label="Back to agents" />}
           icon={
             <span className="block size-8">
               <Skeleton />
@@ -131,8 +130,7 @@ export function AssistantSettings({
       header={
         <PageHeader
           variant="pane"
-          leading={<MobileBackButton label="Back to agents" />}
-          className="max-md:h-auto max-md:flex-wrap"
+          leading={<PageMobileBackButton label="Back to agents" />}
           icon={<ActorAvatar actor={assistantActor(assistant)} size="md" />}
           title={
             <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">

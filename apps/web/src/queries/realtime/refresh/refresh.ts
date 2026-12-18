@@ -1,4 +1,11 @@
-import { CancelledError, matchQuery, type Query, type QueryClient } from "@tanstack/react-query";
+import {
+  CancelledError,
+  hashKey,
+  matchQuery,
+  notifyManager,
+  type Query,
+  type QueryClient,
+} from "@tanstack/react-query";
 
 import { isHarnessKey, isLinkMetadataKey } from "../../keys";
 import { markStaleAfterInflight, queryTargetFilter } from "../../targets";
@@ -9,6 +16,13 @@ import { attempt, type WorkJob } from "./work-queue";
 import { Effect } from "effect";
 
 export const everything: RealtimeQueryTarget = { queryKey: [], exceptHarness: true };
+
+const actionRank = { stale: 0, refetch: 1, reset: 2, remove: 3 } as const;
+type RefreshAction = keyof typeof actionRank;
+
+function targetAction(target: RealtimeQueryTarget): RefreshAction {
+  return target.mode ?? (target.refetchType === "none" ? "stale" : "refetch");
+}
 
 export function keepsHarnessRead(query: Query, userId: string) {
   return isHarnessKey(query.queryKey, userId) && query.state.status !== "error";
@@ -57,50 +71,80 @@ export function createRefresh({
   ): Promise<void> {
     if (!targets.length) return;
     const holders = holds.holders();
-    const filters = targets.map(targetFilter);
-    const active = filters.filter((filter) => filter.refetchType !== "none");
-    const stale = filters.filter((filter) => filter.refetchType === "none");
-    const refetched = (query: Query) => active.some((filter) => matchQuery(filter, query));
+    const compiled = targets
+      .map((target) => ({
+        action: targetAction(target),
+        filter: targetFilter(target),
+        hash: target.exact ? hashKey(target.queryKey) : undefined,
+      }))
+      .sort((a, b) => actionRank[b.action] - actionRank[a.action]);
+    const matchesEntry = (
+      entry: (typeof compiled)[number],
+      query: Query,
+    ) =>
+      entry.hash !== undefined && !query.options.queryKeyHashFn
+        ? query.queryHash === entry.hash && entry.filter.predicate(query)
+        : matchQuery(entry.filter, query);
+    const activeEntries = compiled.filter((entry) => entry.action !== "stale");
+    const refetched = (query: Query) => activeEntries.some((entry) => matchesEntry(entry, query));
     const readSince = (query: Query) =>
       (since !== undefined && (fetchStarts.get(query) ?? 0) > since) || !!isCurrentRead?.(query);
     const fetchedSince = (query: Query) =>
       readSince(query) || writtenAlongRead(queryClient, query, refetched);
-    const held = new Map<string, Query>();
-    const inflight = new Map<string, Query>();
-    const pending = queryClient.getQueryCache().findAll({
-      predicate: (query) =>
-        (holders.has(query.queryHash) || query.state.fetchStatus !== "idle") &&
-        filters.some((filter) => matchQuery(filter, query)) &&
-        !fetchedSince(query),
-    });
-    for (const query of pending) {
+
+    const held = new Map<string, { query: Query; action: RefreshAction }>();
+    const toRemove = new Set<Query>();
+    const toReset = new Set<Query>();
+    const toRefetch = new Set<Query>();
+    const toStale = new Set<Query>();
+    const loads: { query: Query; refetch: boolean; promise: Promise<unknown> | undefined }[] = [];
+
+    for (const query of queryClient.getQueryCache().getAll()) {
+      const match = compiled.find((entry) => matchesEntry(entry, query));
+      if (!match || fetchedSince(query)) continue;
       const hash = query.queryHash;
-      (holders.has(hash) ? held : inflight).set(hash, query);
+      if (holders.has(hash)) {
+        held.set(hash, { query, action: match.action });
+        continue;
+      }
+      if (match.action === "remove") {
+        toRemove.add(query);
+        continue;
+      }
+      if (match.action === "reset") {
+        toReset.add(query);
+        continue;
+      }
+      if (query.state.fetchStatus !== "idle") {
+        loads.push({ query, refetch: match.action === "refetch", promise: query.promise });
+        toStale.add(query);
+        continue;
+      }
+      if (match.action === "refetch") toRefetch.add(query);
+      else toStale.add(query);
     }
-    const loads = [...inflight.values()].map((query) => ({
-      query,
-      refetch: refetched(query),
-      promise: query.promise,
-    }));
+
+    if (toRemove.size)
+      queryClient.removeQueries({ predicate: (query) => toRemove.has(query) });
+    if (toStale.size)
+      notifyManager.batch(() => {
+        const cache = queryClient.getQueryCache();
+        for (const query of toStale)
+          if (cache.get(query.queryHash) === query) query.invalidate();
+      });
+
+    const invalidations: Promise<unknown>[] = [];
+    if (toReset.size)
+      invalidations.push(queryClient.resetQueries({ predicate: (query) => toReset.has(query) }));
+    if (toRefetch.size)
+      invalidations.push(
+        queryClient.invalidateQueries(
+          { refetchType: "active", predicate: (query) => toRefetch.has(query) },
+          { cancelRefetch: false },
+        ),
+      );
+
     const detach = inflightReads === "detach";
-    // Invalidating a query with a read in flight waits for that read.
-    const waited = (query: Query) => !detach || !inflight.has(query.queryHash);
-    const invalidate = (group: typeof filters, refetchType: "active" | "none") =>
-      group.length
-        ? queryClient.invalidateQueries(
-            {
-              refetchType,
-              predicate: (query) =>
-                waited(query) &&
-                !held.has(query.queryHash) &&
-                group.some((filter) => matchQuery(filter, query)) &&
-                !fetchedSince(query),
-            },
-            { cancelRefetch: false },
-          )
-        : Promise.resolve();
-    const invalidations = [invalidate(stale, "none"), invalidate(active, "active")];
-    if (detach) for (const query of inflight.values()) query.invalidate();
     const deferred = loads.map(async ({ query, promise, refetch }) => {
       let marked: boolean;
       try {
@@ -115,14 +159,15 @@ export function createRefresh({
           return;
         throw error;
       }
-      const readAgain = marked && refetch && !query.isDisabled();
+      const readAgain = marked && refetch && !query.isDisabled() && !query.isStatic();
       if (!readAgain || job.cancelled()) return;
-      await queryClient.query({ ...query.options, queryKey: query.queryKey });
+      await queryClient.query({ ...query.options, queryKey: query.queryKey }).catch(() => {});
     });
     const heldSince = held.size ? (since ?? tick()) : 0;
-    for (const query of held.values()) {
+    for (const { query, action } of held.values()) {
       const target: RealtimeQueryTarget = { queryKey: query.queryKey, exact: true };
-      if (!refetched(query)) target.refetchType = "none";
+      if (action === "remove" || action === "reset") target.mode = action;
+      else if (action === "stale") target.refetchType = "none";
       job.detach(
         Effect.gen(function* () {
           yield* Effect.promise(() => holds.released(holders.get(query.queryHash)!));

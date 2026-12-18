@@ -2,11 +2,9 @@ import { useState } from "react";
 
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { ItemButton } from "@/components/layout/item-button";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { Check } from "lucide-react";
 
 export type RecentShareChannel = {
@@ -59,8 +57,10 @@ export function RecentChannels({
         <ul className="space-y-0.5">
           {(expanded ? channels : channels.slice(0, 3)).map((channel) => (
             <li key={`${channel.organizationId}:${channel.conversationId}`}>
-              <ItemButton
-                size="xs"
+              <Button
+                type="button"
+                variant="row"
+                size="row"
                 aria-label={`Choose ${channel.name} in ${channel.organizationName}`}
                 aria-pressed={
                   workspaceId === channel.organizationId &&
@@ -74,18 +74,18 @@ export function RecentChannels({
                   private={channel.private}
                   className="size-4 shrink-0"
                 />
-                <ItemContent>
-                  <ItemTitle>{channel.name}</ItemTitle>
-                  <ItemDescription>
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="line-clamp-1 font-medium">{channel.name}</span>
+                  <span className="text-xs text-muted-foreground">
                     {channel.organizationName}
                     {channel.external ? " · External" : ""}
-                  </ItemDescription>
-                </ItemContent>
+                  </span>
+                </span>
                 {workspaceId === channel.organizationId &&
                   conversationId === channel.conversationId && (
                     <Check aria-hidden="true" className="size-4 shrink-0" />
                   )}
-              </ItemButton>
+              </Button>
             </li>
           ))}
         </ul>

@@ -1,20 +1,8 @@
 import { isolateContext, test, visit, type Client } from "../test-support/fixtures";
 import { injectLocalFault } from "./media-fault";
 import { installMediaProbe, installSyntheticScreen, readMediaDiagnostics } from "./media-probe";
-import {
-  enablePreview,
-  meetingChannel,
-  openMeetingWindow,
-  realMediaBrowserArgs,
-} from "./test-support";
+import { enablePreview, meetingChannel, openMeetingWindow } from "./test-support";
 import { expect, type Page } from "@playwright/test";
-
-test.use({
-  channel: "chromium",
-  launchOptions: {
-    args: realMediaBrowserArgs,
-  },
-});
 
 async function connectedMedia(page: Page) {
   const diagnostics = await readMediaDiagnostics(page);

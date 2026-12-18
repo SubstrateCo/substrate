@@ -1,5 +1,5 @@
 import { isAccessNotification } from "@substrate/contracts/notifications/alerts";
-import { realtimeKeys } from "@substrate/contracts/realtime";
+import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
 
 import { activeActorCondition } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
@@ -55,13 +55,18 @@ export async function readAssignmentAlerts(
     .returning({
       organizationId: notifications.organizationId,
       actorId: notifications.recipientActorEntityId,
+      userId: sql<string | null>`(SELECT ${actors.userId} FROM ${actors}
+        WHERE ${actors.organizationId} = ${notifications.organizationId}
+          AND ${actors.entityId} = ${notifications.recipientActorEntityId})`,
     });
-  for (const row of read)
+  for (const row of read) {
     ctx.effects.hint({
       audience: realtimeKeys.actor(row.organizationId, row.actorId),
       domain: "notifications",
       scope: "read",
     });
+    if (row.userId) ctx.effects.hint(attentionHint(row.userId, row.organizationId));
+  }
 }
 
 /**

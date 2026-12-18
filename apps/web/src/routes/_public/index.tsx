@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { WelcomeScreen } from "@/components/onboarding/welcome-screen";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { redirectAuthenticatedSession } from "@/route-guards/auth";
 
 export const Route = createFileRoute("/_public/")({

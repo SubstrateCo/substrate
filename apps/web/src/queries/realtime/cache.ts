@@ -393,7 +393,7 @@ export function createRealtimeCache({
         .enqueue("flush", flush)
         .catch(() => {})
         .finally(() => {
-          if (batch.size) schedule();
+          if (batch.hasPending) schedule();
         });
     });
   }

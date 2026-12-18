@@ -9,9 +9,10 @@ import {
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
 import { createMessagingService } from "../../../messaging/service";
 import { finishHeldTurn, startTurn } from "../../host/lifecycle/lifecycle";
-import { fireDueReviews, isoWeek } from "./review";
+import { fireDueReviews, fireReviews, isoWeek } from "./review";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -140,8 +141,10 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
     destinationConversationId: x.dm.id,
     lastEventAt: new Date(),
   });
-  expect(await x.fire()).toBe(0);
+  const recorded = recordQueries();
+  expect(await recorded.db.transaction((tx) => fireDueReviews(tx))).toBe(0);
   expect(await x.reviews()).toEqual([]);
+  expect(recorded.queries).toHaveLength(1);
 });
 
 test("an owner's agents in different workspaces keep weekly review subscriptions and timing separate", async () => {
@@ -287,4 +290,11 @@ test("successful weekly review boundaries survive a long pause and failed later 
   expect(
     (await f.db.select().from(agentTurns).where(eq(agentTurns.id, first!.turn.id)))[0]!.status,
   ).toBe("completed");
+});
+
+test("idle fireReviews skips opening a write transaction when no subscriptions have recent events", async () => {
+  const recorded = recordQueries();
+  const committed = await fireReviews(recorded.db, new Date());
+  expect(committed).toEqual({ result: 0, hints: [] });
+  expect(recorded.queries).toHaveLength(1);
 });

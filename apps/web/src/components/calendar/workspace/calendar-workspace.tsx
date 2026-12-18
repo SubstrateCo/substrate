@@ -28,24 +28,29 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions, MobileSectionNav } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
 import {
+  MobileSectionActions,
+  MobileSectionNav,
+} from "@/components/layout/navigation/mobile-section-nav";
+import {
+  PageBody,
   PageContent,
   PageLayout,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
-  SidebarNav,
+  PageToolbar,
+  PageSidebarNav,
 } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useChangeClock } from "@/hooks/timing/use-change-clock";
-import { useMinWidth } from "@/hooks/use-min-width";
 import {
   eventRange,
   eventSpan,
@@ -220,13 +225,13 @@ function CalendarFrame({
       >
         <PageSidebarHeader title="Calendar" />
         <PageSidebarContent>
-          <SidebarNav label="Calendar sections" items={items} />
+          <PageSidebarNav label="Calendar sections" items={items} />
           {picker}
           {showsCalendars && filter}
           {upcoming}
         </PageSidebarContent>
       </PageSidebar>
-      <PageContent className="@container">{children}</PageContent>
+      <PageContent>{children}</PageContent>
       {aside}
     </PageLayout>
   );
@@ -467,27 +472,38 @@ function CalendarEvents({
         }}
         layout="fill"
       >
-        {mobile ? (
-          <>
-            {health && <CalendarHealthChip health={health} mobile />}
-            {calendarGroups.length > 0 && (
+        <PageBody
+          variant="pane"
+          header={
+            mobile ? (
               <>
-                <MobileSectionActions>{arrows}</MobileSectionActions>
-                <div className="flex shrink-0 items-center gap-2 border-b px-2">
-                  {tabs}
-                  {!isSameDay(anchor, today) && todayButton}
-                </div>
+                {health && <CalendarHealthChip health={health} mobile />}
+                {calendarGroups.length > 0 && (
+                  <>
+                    <MobileSectionActions>{arrows}</MobileSectionActions>
+                    <div className="flex shrink-0 items-center gap-2 border-b px-2">
+                      {tabs}
+                      {!isSameDay(anchor, today) && todayButton}
+                    </div>
+                  </>
+                )}
               </>
-            )}
-          </>
-        ) : (
-          <div className="shrink-0 border-b px-5 py-2">
-            <PageHeader
-              title={title}
-              className="items-center"
-              actions={
-                (health || !noCalendars) && (
-                  <div className="flex max-w-full flex-wrap items-center gap-2">
+            ) : (
+              <>
+                <PageHeader
+                  variant="pane"
+                  title={title}
+                  actions={
+                    !noCalendars && (
+                      <>
+                        {todayButton}
+                        {arrows}
+                      </>
+                    )
+                  }
+                />
+                {(health || !noCalendars) && (
+                  <PageToolbar variant="pane">
                     {calendarGroups.length > 0 && (
                       <FilterBar
                         aria-label="Calendar filters"
@@ -498,31 +514,26 @@ function CalendarEvents({
                     )}
                     {/* In the toolbar, not above the grid, so a late warning never pushes the calendar down. */}
                     {health && <CalendarHealthChip health={health} mobile={mobile} />}
-                    {!noCalendars && (
-                      <>
-                        {todayButton}
-                        {arrows}
-                        {tabs}
-                      </>
-                    )}
-                  </div>
-                )
-              }
-            />
-          </div>
-        )}
-        <TabsContent value={view}>
-          {strip && calendarGroups.length > 0 && (
-            <ScheduleStrip
-              {...grid}
-              days={strip}
-              anchor={anchor}
-              pick={pick}
-              shift={(direction) => search({ date: shiftAnchor("week", anchor, direction) })}
-            />
-          )}
-          {body}
-        </TabsContent>
+                    {!noCalendars && tabs}
+                  </PageToolbar>
+                )}
+              </>
+            )
+          }
+        >
+          <TabsContent value={view}>
+            {strip && calendarGroups.length > 0 && (
+              <ScheduleStrip
+                {...grid}
+                days={strip}
+                anchor={anchor}
+                pick={pick}
+                shift={(direction) => search({ date: shiftAnchor("week", anchor, direction) })}
+              />
+            )}
+            {body}
+          </TabsContent>
+        </PageBody>
       </Tabs>
     </CalendarFrame>
   );

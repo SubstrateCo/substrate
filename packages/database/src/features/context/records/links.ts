@@ -22,13 +22,17 @@ export function contextRecordLinks(context: RepositoryContext) {
         if (!targets.has(otherEntityId)) throw new AccessDeniedError();
         const links = linkRepository(ctx);
         const input = { entityId, otherEntityId };
-        if (remove) await links.remove(input);
-        else await links.create(input);
-        await recordActivity(ctx, {
-          entityId: access.entity.entityId,
-          action: remove ? "context_unlinked" : "context_linked",
-          relatedEntityId: otherEntityId,
-        });
+        const changed = remove ? await links.remove(input) : (await links.create(input), true);
+        if (changed)
+          await recordActivity(
+            ctx,
+            {
+              entityId: access.entity.entityId,
+              action: remove ? "context_unlinked" : "context_linked",
+              relatedEntityId: otherEntityId,
+            },
+            access,
+          );
         return {
           entityId,
           entityType: access.entity.entityType,

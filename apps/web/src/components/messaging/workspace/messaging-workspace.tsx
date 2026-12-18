@@ -13,13 +13,12 @@ import { PaneState } from "../../feedback/states/pane-state";
 import { ConversationPane } from "../conversations/conversation-pane";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { PageContent, PageLayout, SidebarNav } from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageSidebarNav } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { DirectMessageCreateMenu } from "@/components/messaging/conversations/create/conversation-create-menu";
 import { CreateConversationDialog } from "@/components/messaging/conversations/create/create-conversation-dialog";
@@ -28,11 +27,12 @@ import { MessageLoading } from "@/components/messaging/messages/message-loading"
 import { withUnreadCounts } from "@/components/messaging/workspace/sidebar-unread";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { useSidebarOrganizer } from "@/components/messaging/workspace/use-sidebar-organizer";
+import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
@@ -368,7 +368,7 @@ function SharingInbox({ organizationId }: { organizationId: string }) {
     }));
   if (!items.length) return null;
   return (
-    <SidebarNav
+    <PageSidebarNav
       label="Sharing invitations"
       groups={[{ label: `Invitations (${items.length})`, items }]}
     />

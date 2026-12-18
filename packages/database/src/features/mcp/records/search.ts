@@ -169,7 +169,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
       .then((rows) => rows.map((row) => ({ ...row, type: "conversation" as const })));
   };
 
-  const messageRows = (words: SQL, p: Page) => {
+  const messageRows = (words: SQL, p: Page, input: McpInput<"search">) => {
     const createdAt = newest(messagingMessages.createdAt);
     const { take, older } = window(p, createdAt, messagingMessages.id);
     return joinActorAccount(
@@ -195,6 +195,20 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
           visibleConversations(db, identity),
           isNull(messagingMessages.deletedAt),
           matchesWords(searchDocument(messagingMessages.body), words),
+          input.since
+            ? sql`${messagingMessages.createdAt} >= ${input.since}::timestamptz`
+            : undefined,
+          input.until
+            ? sql`${messagingMessages.createdAt} < ${input.until}::timestamptz`
+            : undefined,
+          input.settled === undefined
+            ? undefined
+            : sql`exists (
+                 select 1 from ${messagingMessages} root
+                 where root.conversation_id = ${messagingMessages.conversationId}
+                   and root.id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id})
+                   and (root.settled_at is not null) = ${input.settled}
+               )`,
           older,
         ),
       )
@@ -230,7 +244,7 @@ export function mcpSearchQueries(ctx: RepositoryContext, identity: SessionIdenti
     const branches: Promise<(WorkRow | Rows<typeof messageRows>)[]>[] = [];
     const work = wanted(input.type);
     if (work.length) branches.push(workRows(work, "content", input.query, p));
-    if (wants("message")) branches.push(messageRows(words, p));
+    if (wants("message")) branches.push(messageRows(words, p, input));
     const page = await newestPage(p, branches);
     const records = await recordsOfMessages(
       ctx,

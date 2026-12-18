@@ -11,7 +11,6 @@ import { WorkspaceTile } from "../workspace-tile";
 import { CreateOrganizationForm } from "./create-organization-form";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ItemButton } from "@/components/layout/item-button";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { useUserInvitations } from "@/components/organizations/invitations/use-user-invitations";
 import { Timestamp } from "@/components/time/timestamp";
@@ -191,8 +190,10 @@ function WorkspaceList({
             !!meetingOrganizationId && organization?.id !== meetingOrganizationId;
           return (
             <li key={organization?.id ?? index}>
-              <ItemButton
-                size="xs"
+              <Button
+                type="button"
+                variant="row"
+                size="row"
                 ref={index === 0 ? firstChoiceRef : undefined}
                 disabled={loading || openingId !== undefined || meetingBlocked}
                 aria-label={loading ? "Loading workspace" : undefined}
@@ -210,10 +211,10 @@ function WorkspaceList({
                   </span>
                   <ChevronRight
                     aria-hidden="true"
-                    className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/item:opacity-100"
+                    className="size-4 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover/button:opacity-100"
                   />
                 </span>
-              </ItemButton>
+              </Button>
             </li>
           );
         })}

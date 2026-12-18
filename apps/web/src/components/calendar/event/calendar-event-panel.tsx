@@ -111,7 +111,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
       return (
         <>
           <PageSheetHeader title="Event" />
-          <PageSheetBody className="flex flex-col">
+          <PageSheetBody>
             <ContentNotice
               icon={Unlink}
               title="Event unavailable"
@@ -124,7 +124,7 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
       return (
         <>
           <PageSheetHeader title="Event" />
-          <PageSheetBody className="flex flex-col">
+          <PageSheetBody>
             <ErrorState title="Couldn’t load this event" onRetry={() => void query.refetch()} />
           </PageSheetBody>
         </>

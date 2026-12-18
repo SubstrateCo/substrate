@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { IntentLink } from "@/components/layout/intent-link";
+import { IntentLink } from "@/components/links/intent-link";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 

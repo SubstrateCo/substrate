@@ -3,7 +3,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { useFollowUps } from "./use-follow-ups";
-import type { RecordChangeDialog } from "@/components/crm-records/changes/record-change-dialog";
+import type { RecordChangeDialog } from "@/components/crm-records/changes/record-change-dialogs";
 import { singularLabels, type CrmKind } from "@/components/crm-records/record-kinds";
 import { RecordDetailLoading } from "@/components/records/detail/record-detail-layout";
 import { RecordResourceFallback } from "@/components/records/record-resource-state";

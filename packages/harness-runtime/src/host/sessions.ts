@@ -34,6 +34,7 @@ import type {
   HostClock,
   LiveSession,
   OpeningSession,
+  RuntimeHarnessHost,
   SessionLifecycle,
 } from "./types.ts";
 import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
@@ -361,10 +362,13 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       yield* closeSession(existing, existing.reason ?? "closed");
     }
     const scope = yield* Scope.make();
+    const credentials = yield* Scope.fork(scope);
     const lifecycle: SessionLifecycle = {
       state: "opening",
       scope,
-      credentials: yield* Scope.fork(scope),
+      credentials,
+      mcpCredentials: yield* Scope.fork(credentials),
+      mcpConnectionIds: command.mcpServers.map((server) => server.id),
     };
     const started = yield* Effect.cached(
       open(command, lifecycle).pipe(
@@ -446,6 +450,33 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
   );
 
   return {
+    resetMcpConnection: Effect.fnUntraced(function* (
+      input: Parameters<RuntimeHarnessHost["resetMcpConnection"]>[0],
+    ) {
+      yield* assertOpen();
+      const matches = (organizationId: string, agentId: string, lifecycle: SessionLifecycle) =>
+        organizationId === input.organizationId &&
+        (!input.agentId || agentId === input.agentId) &&
+        lifecycle.mcpConnectionIds.includes(input.connectionId);
+      const pending = [...opening.values()].filter((entry) =>
+        matches(entry.organizationId, entry.agentId, entry.lifecycle),
+      );
+      for (const entry of pending) yield* cancelOpening(entry.lifecycle);
+      const live = [...sessions.values()].filter((entry) =>
+        matches(entry.ref.organizationId, entry.ref.agentId, entry),
+      );
+      const failures = yield* closeFailures([
+        ...pending.map(waitForOpeningClose),
+        ...live.map((entry) =>
+          Effect.gen(function* () {
+            const closing = closeWhenIdle(entry, "configuration");
+            yield* Scope.close(entry.mcpCredentials, Exit.void);
+            yield* closing ?? Effect.void;
+          }),
+        ),
+      ]);
+      yield* closeResult(failures, "MCP sessions failed to reset.");
+    }),
     harnessBusy(harness: HarnessKind) {
       for (const live of sessions.values()) if (live.agent.harness === harness) return true;
       for (const entry of opening.values()) {

@@ -96,10 +96,15 @@ if previousState ~= state then
 end
 if remaining then
   redis.call('HSET', key, 'state', state, 'desktopUntil', desktopUntil)
+  redis.call('PERSIST', key)
   redis.call('ZADD', due, nextDue, person)
 else
-  if revision > 0 then redis.call('HDEL', key, 'state', 'desktopUntil')
-  else redis.call('DEL', key) end
+  if revision > 0 then
+    redis.call('HDEL', key, 'state', 'desktopUntil')
+    redis.call('PEXPIRE', key, 3600000)
+  else
+    redis.call('DEL', key)
+  end
   redis.call('ZREM', due, person)
 end
 return cjson.encode({state, accepted})

@@ -113,7 +113,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   return yield* Effect.gen(function* () {
     const mcpServers = yield* options.servers
       .resolve(command, (body) => options.emit(scope, body))
-      .pipe(Scope.provide(lifecycle.credentials));
+      .pipe(Scope.provide(lifecycle.mcpCredentials));
     const context: AdapterContext = {
       log,
       replayFrom: command.replayFrom,

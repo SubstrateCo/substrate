@@ -110,32 +110,34 @@ export function LinkPreview({ link, framed = false }: { link: RecognizedUrl; fra
     <div className="group/row">
       <Item variant={framed ? "outline" : "default"} wrap="never" alignment="start">
         <ItemContent>
-          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-            <LinkIcon link={link} />
-            {metadata?.authorUrl ? (
-              <TextLink variant="quiet" href={metadata.authorUrl} overflow="truncate">
-                <span className="font-medium text-foreground">{source}</span>
-              </TextLink>
-            ) : (
-              <span className="truncate">{source}</span>
-            )}
-            {link.provider === "x" && metadata?.authorUrl && (
-              <span className="truncate">@{new URL(metadata.authorUrl).pathname.slice(1)}</span>
-            )}
-            {link.provider === "web" && source !== link.hostname && (
-              <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
+          <div className="flex min-h-16 min-w-0 flex-col justify-center gap-1">
+            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+              <LinkIcon link={link} />
+              {metadata?.authorUrl ? (
+                <TextLink variant="quiet" href={metadata.authorUrl} overflow="truncate">
+                  <span className="font-medium text-foreground">{source}</span>
+                </TextLink>
+              ) : (
+                <span className="truncate">{source}</span>
+              )}
+              {link.provider === "x" && metadata?.authorUrl && (
+                <span className="truncate">@{new URL(metadata.authorUrl).pathname.slice(1)}</span>
+              )}
+              {link.provider === "web" && source !== link.hostname && (
+                <span className="truncate">{link.hostname.replace(/^www\./, "")}</span>
+              )}
+            </div>
+            <div className="flex min-w-0">
+              <ItemTitle>
+                <TextLink href={link.href} title={link.href} variant="quiet" overflow="wrap">
+                  <span className="line-clamp-2">{post || title}</span>
+                </TextLink>
+              </ItemTitle>
+            </div>
+            {!post && metadata?.description && metadata.description !== title && (
+              <ItemDescription>{metadata.description}</ItemDescription>
             )}
           </div>
-          <div className="flex min-w-0">
-            <ItemTitle>
-              <TextLink href={link.href} title={link.href} variant="quiet" overflow="wrap">
-                <span className="line-clamp-2">{post || title}</span>
-              </TextLink>
-            </ItemTitle>
-          </div>
-          {!post && metadata?.description && metadata.description !== title && (
-            <ItemDescription>{metadata.description}</ItemDescription>
-          )}
         </ItemContent>
         {metadata?.image && (
           <ItemMedia>

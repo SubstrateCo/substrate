@@ -6,17 +6,9 @@ import {
   meetingChannel,
   openMeetingWindow,
   reviewThemes,
-  realMediaBrowserArgs,
   setMeetingTheme,
 } from "./test-support";
 import { expect } from "@playwright/test";
-
-test.use({
-  channel: "chromium",
-  launchOptions: {
-    args: realMediaBrowserArgs,
-  },
-});
 
 // Later specs in this worker find the shared actors by their fixture names.
 test.afterEach(async ({ actors }) => {

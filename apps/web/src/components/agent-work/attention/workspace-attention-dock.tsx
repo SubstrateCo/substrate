@@ -20,7 +20,7 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
-import { useWorkspaceDockBottom } from "@/components/layout/workspace-dock-context";
+import { useWorkspaceDockBottom } from "@/components/layout/workspace/workspace-dock-context";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -97,6 +97,8 @@ export function WorkspaceAttentionDock({
       entries: [],
     });
   const visited = entries.filter((entry) => deck.visited.includes(entry.id));
+  // Question forms own their drafts. Keep them mounted across closes until resolution.
+  const keepDrafts = visited.some((entry) => entry.kind === "request" && entry.group === "Questions");
   const style: CSSProperties & { "--attention-dock-bottom": string } = {
     "--attention-dock-bottom": `${bottom}px`,
   };
@@ -147,7 +149,7 @@ export function WorkspaceAttentionDock({
               </Button>
             </PopoverTrigger>
             <PopoverContent
-              forceMount
+              forceMount={keepDrafts || undefined}
               ref={panel}
               side="top"
               align="end"

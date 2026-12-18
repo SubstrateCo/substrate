@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { SettingsCard, SettingsRow } from "@/components/layout/settings-section";
+import { SettingsCard, SettingsRow } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   clearDownloadedMedia,

@@ -19,9 +19,10 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SelectField } from "@/components/forms/select-field";
 import { RowAction } from "@/components/layout/actions/row-actions";
+import { recordRows } from "@/components/layout/record-section";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordPicker } from "@/components/records/record-picker";
-import { RelatedRecords, type RecordRelation } from "@/components/records/related/related-records";
+import { RelatedRecordRow } from "@/components/records/related/related-record-row";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
@@ -165,41 +166,36 @@ export function TaskLinks({
           const label = taskLinkRelationLabels[relation];
           return (
             <div key={relation} role="group" aria-label={label}>
-              <RelatedRecords
-                records={rows.flatMap<RecordRelation>(({ other }) =>
-                  other
-                    ? [
-                        {
-                          entityId: other.entityId,
-                          entityType: "task",
-                          title: other.title,
-                          archived: false,
-                          location: other.projectEntityId,
-                          relation: label,
-                          direction: "none",
-                        },
-                      ]
-                    : [],
-                )}
-                renderActions={
-                  canEdit
-                    ? (record) => (
-                        <RowAction
-                          label={`Unlink ${record.title}`}
-                          destructive
-                          disabled={pending}
-                          onClick={() =>
-                            setRemoving(
-                              rows.find((row) => row.other?.entityId === record.entityId) ?? null,
-                            )
-                          }
-                        >
-                          <Unlink aria-hidden="true" />
-                        </RowAction>
-                      )
-                    : undefined
-                }
-              />
+              <ul className={recordRows}>
+                {rows.map((row) => {
+                  const other = row.other;
+                  if (!other) return null;
+                  return (
+                    <RelatedRecordRow
+                      key={row.id}
+                      target={{
+                        entityId: other.entityId,
+                        entityType: "task",
+                        location: other.projectEntityId,
+                      }}
+                      title={other.title}
+                      caption={label}
+                      actions={
+                        canEdit ? (
+                          <RowAction
+                            label={`Unlink ${other.title}`}
+                            destructive
+                            disabled={pending}
+                            onClick={() => setRemoving(row)}
+                          >
+                            <Unlink aria-hidden="true" />
+                          </RowAction>
+                        ) : undefined
+                      }
+                    />
+                  );
+                })}
+              </ul>
             </div>
           );
         })}

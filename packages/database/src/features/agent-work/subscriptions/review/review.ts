@@ -2,14 +2,14 @@ import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import type { SubscriptionFigures } from "@substrate/contracts/agent-work";
 
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
-import { commit, effectsFor } from "../../../../core/effects";
+import { commit, effectsFor, type Committed } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { admitEffect, type AdmissionTrigger } from "../../admission/admission";
-import { ownerDirectMessageEffect } from "../../admission/facts";
+import { ownerDirectMessageEffect, ownerDirectMessageQuery } from "../../admission/facts";
 import type { AgentRef } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
-import { runWorkflow, step } from "../../workflow";
+import { runWorkflow, step, type WorkFailure } from "../../workflow";
 import { scopeLine } from "../events/delivery";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
@@ -231,47 +231,81 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
         and i.source_ref->'review'->>'since' is not null
       order by i.created_at, i.id limit 1),
     ${agentSubscriptions.lastEventAt} > ${since.toISOString()}::timestamptz)`;
+  const candidates = db
+    .selectDistinct({
+      organizationId: agentSubscriptions.organizationId,
+      userAgentId: agentSubscriptions.userAgentId,
+      agentActorEntityId: agentSubscriptions.agentActorEntityId,
+      ownerUserId: agentSubscriptions.ownerUserId,
+    })
+    .from(agentSubscriptions)
+    .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
+    .where(
+      and(
+        harnessAgent,
+        eq(userAgents.enabled, true),
+        isNull(userAgents.deletedAt),
+        isNull(agentSubscriptions.automaticSlot),
+        dueForReview,
+        lte(agentSubscriptions.lastEventAt, now),
+        noOtherReview(
+          db,
+          or(
+            inArray(agentWorkItems.status, [
+              "pending",
+              "submitted",
+              "confirmed_unconsumed",
+              "uncertain",
+            ]),
+            inArray(agentTurns.status, ["assigned", "running", "waiting", "stopping"]),
+            and(
+              eq(agentTurns.status, "completed"),
+              gte(agentTurns.finishedAt, since),
+              sql`coalesce(${agentWorkItems.sourceRef}->'review'->>'more', 'false') <> 'true'`,
+            ),
+            gte(agentWorkItems.createdAt, new Date(now.getTime() - 30 * 60_000)),
+            gte(agentTurns.finishedAt, new Date(now.getTime() - 30 * 60_000)),
+          )!,
+        ),
+      ),
+    )
+    .orderBy(asc(agentSubscriptions.userAgentId))
+    .limit(reviewFireLimit)
+    .as("candidate");
+  const direct = ownerDirectMessageQuery(db, {
+    actorId: candidates.agentActorEntityId,
+    organizationId: candidates.organizationId,
+    ownerUserId: candidates.ownerUserId,
+  }).as("dm");
+  const last = db
+    .select({ id: agentWorkItems.id })
+    .from(agentWorkItems)
+    .where(
+      and(
+        eq(agentWorkItems.organizationId, candidates.organizationId),
+        eq(agentWorkItems.userAgentId, candidates.userAgentId),
+        eq(agentWorkItems.source, "subscription_review"),
+        sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
+        gte(agentWorkItems.createdAt, since),
+      ),
+    )
+    .orderBy(desc(agentWorkItems.createdAt), desc(agentWorkItems.id))
+    .limit(1);
   const due = yield* step(() =>
     db
-      .selectDistinct({
-        organizationId: agentSubscriptions.organizationId,
-        userAgentId: agentSubscriptions.userAgentId,
-        agentActorEntityId: agentSubscriptions.agentActorEntityId,
-        ownerUserId: agentSubscriptions.ownerUserId,
+      .select({
+        agent: {
+          organizationId: candidates.organizationId,
+          userAgentId: candidates.userAgentId,
+          agentActorEntityId: candidates.agentActorEntityId,
+          ownerUserId: candidates.ownerUserId,
+        },
+        conversationId: direct.id,
+        lastId: sql<string | null>`(${last})`,
       })
-      .from(agentSubscriptions)
-      .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
-      .where(
-        and(
-          harnessAgent,
-          eq(userAgents.enabled, true),
-          isNull(userAgents.deletedAt),
-          isNull(agentSubscriptions.automaticSlot),
-          dueForReview,
-          lte(agentSubscriptions.lastEventAt, now),
-          noOtherReview(
-            db,
-            or(
-              inArray(agentWorkItems.status, [
-                "pending",
-                "submitted",
-                "confirmed_unconsumed",
-                "uncertain",
-              ]),
-              inArray(agentTurns.status, ["assigned", "running", "waiting", "stopping"]),
-              and(
-                eq(agentTurns.status, "completed"),
-                gte(agentTurns.finishedAt, since),
-                sql`coalesce(${agentWorkItems.sourceRef}->'review'->>'more', 'false') <> 'true'`,
-              ),
-              gte(agentWorkItems.createdAt, new Date(now.getTime() - 30 * 60_000)),
-              gte(agentTurns.finishedAt, new Date(now.getTime() - 30 * 60_000)),
-            )!,
-          ),
-        ),
-      )
-      .orderBy(asc(agentSubscriptions.userAgentId))
-      .limit(reviewFireLimit),
+      .from(candidates)
+      .innerJoinLateral(direct, sql`true`)
+      .orderBy(asc(candidates.userAgentId)),
   );
   if (!due.length) return 0;
   const rows = yield* step(() =>
@@ -282,7 +316,7 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
         and(
           isNull(agentSubscriptions.automaticSlot),
           or(
-            ...due.map((agent) =>
+            ...due.map(({ agent }) =>
               and(
                 eq(agentSubscriptions.organizationId, agent.organizationId),
                 eq(agentSubscriptions.userAgentId, agent.userAgentId),
@@ -294,38 +328,16 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
       .orderBy(asc(agentSubscriptions.createdAt), asc(agentSubscriptions.id)),
   );
   const figures = yield* loadSubscriptionFigures(db, rows, since);
+  const agentKey = (agent: AgentRef) => `${agent.organizationId}:${agent.userAgentId}`;
+  const byAgent = Map.groupBy(rows, agentKey);
   const week = isoWeek(now);
   let fired = 0;
-  for (const agent of due) {
-    const conversationId = yield* ownerDirectMessageEffect(db, {
-      actorId: agent.agentActorEntityId,
-      organizationId: agent.organizationId,
-      ownerUserId: agent.ownerUserId,
-    });
-    if (!conversationId) continue;
-    const [last] = yield* step(() =>
-      db
-        .select({ id: agentWorkItems.id })
-        .from(agentWorkItems)
-        .where(
-          and(
-            eq(agentWorkItems.organizationId, agent.organizationId),
-            eq(agentWorkItems.userAgentId, agent.userAgentId),
-            eq(agentWorkItems.source, "subscription_review"),
-            sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
-            gte(agentWorkItems.createdAt, since),
-          ),
-        )
-        .orderBy(desc(agentWorkItems.createdAt), desc(agentWorkItems.id))
-        .limit(1),
-    );
-    const period = last ? `${week}/${last.id}` : week;
-    const own = rows
-      .filter(
-        (row) =>
-          row.organizationId === agent.organizationId && row.userAgentId === agent.userAgentId,
-      )
-      .map((subscription) => ({ subscription, figures: figures.get(subscription.id)! }));
+  for (const { agent, conversationId, lastId } of due) {
+    const period = lastId ? `${week}/${lastId}` : week;
+    const own = (byAgent.get(agentKey(agent)) ?? []).map((subscription) => ({
+      subscription,
+      figures: figures.get(subscription.id)!,
+    }));
     const item = yield* admitReview(
       db,
       agent,
@@ -346,6 +358,30 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
  * Fires due weekly reviews for every owner. Trusted: the server's periodic worker runs it. Returns
  * how many review items it queued, and the hints to publish after commit.
  */
-export function fireReviews(db: DatabaseExecutor, now = new Date()) {
-  return commit(db, (tx) => fireDueReviews(tx, now));
+export function fireReviews(db: DatabaseExecutor, now = new Date()): Promise<Committed<number>> {
+  return runWorkflow(scheduleReviews(db, now));
 }
+
+const scheduleReviews = Effect.fn("scheduleReviews")(function* (
+  db: DatabaseExecutor,
+  now: Date,
+): Effect.fn.Return<Committed<number>, WorkFailure> {
+  const [any] = yield* step(() =>
+    db
+      .select({ id: agentSubscriptions.id })
+      .from(agentSubscriptions)
+      .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
+      .where(
+        and(
+          harnessAgent,
+          eq(userAgents.enabled, true),
+          isNull(userAgents.deletedAt),
+          isNull(agentSubscriptions.automaticSlot),
+          lte(agentSubscriptions.lastEventAt, now),
+        ),
+      )
+      .limit(1),
+  );
+  if (!any) return { result: 0, hints: [] };
+  return yield* step(() => commit(db, (tx) => fireDueReviews(tx, now)));
+});

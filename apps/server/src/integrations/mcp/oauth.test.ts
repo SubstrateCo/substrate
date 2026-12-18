@@ -1,4 +1,5 @@
 import { createExcelOAuthPreset } from "@substrate/contracts/mcp-connections/excel";
+import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/google";
 import type { Database } from "@substrate/database";
 
 import { createManagedOAuth } from "./oauth";
@@ -209,6 +210,73 @@ test("Google registered-client consent uses PKCE and one session-bound state, wi
     await failure(f.client.completeOAuth(db, { ...browser, state, code: "replay" })),
   ).toMatchObject({ code: "invalid_oauth_state" });
   expect(f.calls).toBe(1);
+});
+
+test("Workspace uses one consent and confidential-client exchange for all selected read services", async () => {
+  const f = fixture();
+  const preset = googleWorkspaceConnection({
+    tier: "workspace",
+    clientId: "workspace-client",
+    secret: "workspace-secret",
+    services: ["drive", "gmail", "calendar", "sheets"],
+  });
+  Object.assign(f.connection, preset);
+  f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", preset.secret!);
+  f.respond(async () =>
+    Response.json({
+      access_token: "workspace-access",
+      refresh_token: "workspace-refresh",
+      token_type: "Bearer",
+      expires_in: 3600,
+      scope: preset.oauth!.scopes.join(" "),
+    }),
+  );
+  const params = new URL((await f.client.startOAuth(db, browser)).url).searchParams;
+  expect(params.get("scope")?.split(" ")).toEqual(preset.oauth!.scopes);
+  expect(params.get("access_type")).toBe("offline");
+  expect(params.has("resource")).toBe(false);
+  await f.client.completeOAuth(db, {
+    ...browser,
+    state: params.get("state")!,
+    code: "workspace-code",
+  });
+  expect(f.exchangeUrl).toBe("https://oauth2.googleapis.com/token");
+  expect(f.exchangeBody.get("client_secret")).toBe("workspace-secret");
+  expect(f.exchangeBody.has("resource")).toBe(false);
+  expect(await f.client.oauthHeaders(db, identity)).toEqual({
+    headers: { Authorization: "Bearer workspace-access" },
+    grantVersion: 1,
+  });
+  expect(f.calls).toBe(1);
+});
+
+test("Workspace rejects partial consent rather than silently dropping selected services", async () => {
+  const f = fixture();
+  Object.assign(
+    f.connection,
+    googleWorkspaceConnection({
+      tier: "personal",
+      clientId: "client",
+      secret: "secret",
+      services: ["gmail", "sheets"],
+    }),
+  );
+  f.connection.encryptedSecret = sealSecret("org", "sheets", "credential", "secret");
+  f.respond(async () =>
+    Response.json({
+      access_token: "partial",
+      token_type: "Bearer",
+      expires_in: 3600,
+      scope: "https://www.googleapis.com/auth/gmail.readonly",
+    }),
+  );
+  const params = new URL((await f.client.startOAuth(db, browser)).url).searchParams;
+  expect(
+    await failure(
+      f.client.completeOAuth(db, { ...browser, state: params.get("state")!, code: "code" }),
+    ),
+  ).toMatchObject({ code: "insufficient_scope" });
+  expect(f.connection.encryptedGrant).toBeUndefined();
 });
 
 test("callback rejects wrong session, issuer, and changed registration before token exchange", async () => {

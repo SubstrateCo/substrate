@@ -6,13 +6,9 @@ import { realtimeMessage, type RealtimeEvent } from "@substrate/contracts/realti
 import type { ServiceResult } from "@substrate/contracts/result";
 import type { TasksWrite } from "@substrate/contracts/tasks/input";
 
-import {
-  provisionAuthRequest,
-  provisionVerifiedAccount,
-} from "../../../server/integration/test-support/auth";
+import { provisionAuthRequest } from "../../../server/integration/test-support/auth";
 import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
-import { Mailpit } from "../../../server/integration/test-support/mailpit";
-import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
+import { finishSpecTrace, recordTracedUrl, startSpecTrace } from "./dep-trace";
 import { protocolRequest } from "./protocol-request";
 import { expectTimeout } from "./timeouts";
 import {
@@ -57,7 +53,7 @@ interface ContextPool {
   take: (
     viewport: ViewportSize | null,
     device?: { hasTouch?: boolean; isMobile?: boolean },
-  ) => Promise<BrowserContext>;
+  ) => Promise<{ context: BrowserContext; reused: boolean }>;
   release: (contexts: BrowserContext[]) => void;
 }
 
@@ -88,43 +84,49 @@ export async function inviteMember(
 async function provisionActor(
   request: APIRequestContext,
   name: string,
-  { workspace = true }: { workspace?: boolean } = {},
+  {
+    workspace = true,
+    joinOrganizationId,
+    joinOrganizationName,
+  }: { workspace?: boolean; joinOrganizationId?: string; joinOrganizationName?: string } = {},
 ): Promise<Actor> {
   const id = randomUUID();
   const email = `e2e-${id}@example.test`;
   const password = `E2E-${id}!`;
-  await provisionVerifiedAccount({ request }, new Mailpit(request), { name, email, password });
-  const organization = workspace
-    ? await provisionWorkspaceSession(request, name, `e2e-${id}`)
-    : undefined;
+  const response = await request.post("/api/e2e/seed/actor", {
+    data: {
+      name,
+      email,
+      password,
+      workspace: workspace ? { name, slug: `e2e-${id}`, enableOptionalApps: true } : undefined,
+      joinOrganizationId,
+    },
+  });
+  expect(
+    response.ok(),
+    `E2E actor seed failed (${response.status()}): ${await response.text()}`,
+  ).toBe(true);
+  const result: ServiceResult<{
+    userId: string;
+    organizationId: string;
+    organizationName: string;
+  }> = await response.json();
+  if (!result.success) throw new Error(result.error.message);
+  const seeded = result.data;
   return {
     request,
     name,
     email,
     password,
-    organizationId: organization?.id ?? "",
-    organizationName: organization ? name : "",
+    organizationId: seeded.organizationId,
+    organizationName: seeded.organizationName || joinOrganizationName || "",
     state: await request.storageState(),
   };
 }
 
-async function activateMember(sender: Actor, member: Actor) {
-  const { id } = await inviteMember(sender, member.email);
-  const accepted = await member.request.post("/api/auth/organization/accept-invitation", {
-    data: { invitationId: id },
-  });
-  expect(accepted.ok()).toBe(true);
-  const activated = await member.request.post("/api/auth/organization/set-active", {
-    data: { organizationId: sender.organizationId },
-  });
-  expect(activated.ok()).toBe(true);
-  member.organizationId = sender.organizationId;
-  member.organizationName = sender.organizationName;
-  member.state = await member.request.storageState();
-}
-
 export const test = base.extend<
   {
+    depTrace: void;
     client: (actor: Actor) => Promise<Client>;
     account: Actor;
     historyActors: Actors;
@@ -135,10 +137,28 @@ export const test = base.extend<
   },
   { contextPool: ContextPool }
 >({
+  depTrace: [
+    // oxlint-disable-next-line no-empty-pattern -- Playwright requires an object pattern for auto fixtures.
+    async ({}, use, testInfo) => {
+      startSpecTrace();
+      try {
+        await use();
+      } finally {
+        const trace = finishSpecTrace();
+        if (trace) {
+          await testInfo.attach("e2e-deps", {
+            contentType: "application/json",
+            body: JSON.stringify(trace),
+          });
+        }
+      }
+    },
+    { auto: true },
+  ],
   actors: [
     async ({ playwright }, use, workerInfo) => {
       const requests: APIRequestContext[] = [];
-      const account = async (role: string) => {
+      const newRequest = async () => {
         const request = protocolRequest(
           await playwright.request.newContext({
             baseURL: process.env.PLAYWRIGHT_API_URL,
@@ -146,13 +166,24 @@ export const test = base.extend<
           }),
         );
         requests.push(request);
-        return provisionActor(request, `E2E ${role} ${workerInfo.parallelIndex}`, {
-          workspace: role !== "member",
-        });
+        return request;
       };
       try {
-        const [sender, member] = await Promise.all([account("sender"), account("member")]);
-        await activateMember(sender, member);
+        const [senderRequest, memberRequest] = await Promise.all([newRequest(), newRequest()]);
+        const sender = await provisionActor(
+          senderRequest,
+          `E2E sender ${workerInfo.parallelIndex}`,
+          { workspace: true },
+        );
+        const member = await provisionActor(
+          memberRequest,
+          `E2E member ${workerInfo.parallelIndex}`,
+          {
+            workspace: false,
+            joinOrganizationId: sender.organizationId,
+            joinOrganizationName: sender.organizationName,
+          },
+        );
         await use({ sender, member });
       } finally {
         await Promise.all(requests.map((request) => request.dispose()));
@@ -221,8 +252,11 @@ export const test = base.extend<
       }),
     );
     try {
-      const member = await provisionActor(request, "History member", { workspace: false });
-      await activateMember(account, member);
+      const member = await provisionActor(request, "History member", {
+        workspace: false,
+        joinOrganizationId: account.organizationId,
+        joinOrganizationName: account.organizationName,
+      });
       await use({ sender: account, member });
     } finally {
       await request.dispose();
@@ -266,8 +300,9 @@ export const test = base.extend<
           const key = JSON.stringify({ viewport, ...device });
           let pool = idle.get(key);
           if (!pool) idle.set(key, (pool = []));
+          const existing = pool.pop();
           const context =
-            pool.pop() ??
+            existing ??
             (await browser.newContext({
               // Fault-injection routes must not be bypassed by a worker's network requests.
               serviceWorkers: "block",
@@ -275,8 +310,13 @@ export const test = base.extend<
               viewport,
               ...device,
             }));
+          if (!existing && process.env.E2E_TRACE_DIR) {
+            context.on("page", (p) => {
+              p.on("request", (req) => recordTracedUrl(req.url()));
+            });
+          }
           pools.set(context, pool);
-          return context;
+          return { context, reused: existing !== undefined };
         },
         release: (contexts) => {
           for (const context of contexts) pools.get(context)!.push(context);
@@ -300,6 +340,7 @@ export const test = base.extend<
       await use(async (actor) => {
         const record = videoMode.parse(video) !== "off";
         let context: BrowserContext;
+        let reused = false;
         if (record) {
           context = await browser.newContext({
             serviceWorkers: "block",
@@ -310,24 +351,31 @@ export const test = base.extend<
             storageState: actor.state,
             recordVideo: { dir: testInfo.outputPath("videos"), size: viewport ?? undefined },
           });
+          if (process.env.E2E_TRACE_DIR) {
+            context.on("page", (p) => {
+              p.on("request", (req) => recordTracedUrl(req.url()));
+            });
+          }
           recorded.push(context);
         } else {
-          context = await contextPool.take(viewport, { hasTouch, isMobile });
+          ({ context, reused } = await contextPool.take(viewport, { hasTouch, isMobile }));
           taken.push(context);
-          await context.clearCookies();
+          if (reused) await context.clearCookies();
           await context.addCookies(actor.state.cookies);
         }
         const page = await context.newPage();
         pages.push(page);
-        // Reused contexts must not carry saved drafts or staged shares into another test.
-        const storage = await context.newCDPSession(page);
-        try {
-          await storage.send("Storage.clearDataForOrigin", {
-            origin: process.env.PLAYWRIGHT_BASE_URL!,
-            storageTypes: "indexeddb,local_storage,cache_storage",
-          });
-        } finally {
-          await storage.detach();
+        if (reused) {
+          // Reused contexts must not carry saved drafts or staged shares into another test.
+          const storage = await context.newCDPSession(page);
+          try {
+            await storage.send("Storage.clearDataForOrigin", {
+              origin: process.env.PLAYWRIGHT_BASE_URL!,
+              storageTypes: "indexeddb,local_storage,cache_storage",
+            });
+          } finally {
+            await storage.detach();
+          }
         }
         if (reducedMotion) await page.emulateMedia({ reducedMotion });
         if (record) recordings.push(page);

@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { SettingsDetail, SettingsToggle } from "@/components/layout/settings-section";
+import { SettingsDetail, SettingsToggle } from "@/components/layout/settings";
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import {
   presencePreferencesOptions,

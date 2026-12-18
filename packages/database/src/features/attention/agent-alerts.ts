@@ -26,7 +26,7 @@ import {
   notificationWorkspacePreferences,
 } from "../notifications/preferences/preferences.schema";
 import { attentionWorkspaces } from "./summary";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 
 type Alert = Omit<AgentAlert, "organizationId" | "alert">;
 /** An operating system alert shows a line or two; longer text stays in the Needs you list. */
@@ -75,14 +75,12 @@ const recovery = (key: string, agentName: string, body: string, createdAt: strin
 export async function agentWorkAlerts(db: DatabaseExecutor, userId: string): Promise<AgentAlert[]> {
   // Keep deleted agents' workspaces too: their open requests can still need the owner.
   const agents = await db
-    .select({
+    .selectDistinct({
       organizationId: userAgents.organizationId,
-      active: sql<boolean>`bool_or(${isNull(userAgents.deletedAt)})`,
     })
     .from(userAgents)
-    .where(eq(userAgents.userId, userId))
-    .groupBy(userAgents.organizationId);
-  if (!agents.some((agent) => agent.active)) return [];
+    .where(eq(userAgents.userId, userId));
+  if (!agents.length) return [];
   const agentWorkspaces = new Set(agents.map((agent) => agent.organizationId));
   const workspaces = (await attentionWorkspaces(db, userId)).filter((workspace) =>
     agentWorkspaces.has(workspace.organizationId),

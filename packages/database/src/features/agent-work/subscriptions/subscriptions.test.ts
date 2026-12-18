@@ -8,6 +8,7 @@ import {
 } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../../testing/locks";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
 import {
@@ -22,6 +23,18 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("an existing record watch checks access and finds the watch in two reads", async () => {
+  const x = await subscriptionFixture(f);
+  const input = { scope: "record", recordId: x.task.entityId, instructions: "Watch." } as const;
+  const watch = await x.subscribe(input);
+  const { db, queries } = recordQueries();
+  expect(await createSubscription(db, { ...x.agentRef, kind: "harness" }, input, "owner")).toEqual({
+    subscription: watch,
+    created: false,
+  });
+  expect(queries).toHaveLength(2);
+});
 
 test("an agent can narrow and widen a standing watch's filters without changing its authority", async () => {
   const x = await subscriptionFixture(f);

@@ -19,18 +19,17 @@ import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { RowActions } from "@/components/layout/actions/row-actions";
-import { IntentLink } from "@/components/layout/intent-link";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { rowTitleVariants } from "@/components/layout/row-state";
+import { IntentLink } from "@/components/links/intent-link";
 import { SidebarCalls, SidebarCallPreview } from "@/components/meetings/conversation/sidebar-calls";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { useActorPresence } from "@/components/presence/use-presence";
@@ -42,9 +41,10 @@ import { Heading } from "@/components/ui/heading";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
+import { badgeCount } from "@/lib/format/number";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { recentConversations } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";
@@ -220,7 +220,7 @@ export function ConversationSidebar({
         {showList && archived && (
           <PageSidebarContent
             onKeyDown={moveBetweenConversations}
-            className={cn(!loading && !conversations.length && "max-md:grid max-md:items-center")}
+            variant={!loading && !conversations.length ? "empty" : "list"}
           >
             <section aria-label="Archived channels">
               <div className="mt-1 flex flex-col gap-0.5">
@@ -264,7 +264,7 @@ export function ConversationSidebar({
           <PageSidebarContent
             ref={ref}
             onKeyDown={moveBetweenConversations}
-            className={cn(!loading && !results.length && "grid items-center")}
+            variant={!loading && !results.length ? "empty" : "list"}
           >
             {results.map((conversation) => (
               <ConversationSidebarItem
@@ -554,13 +554,11 @@ const ConversationSidebarItem = memo(function ConversationSidebarItem({
               </IntentLink>
             </Button>
           </div>
-          <RowActions
-            label="Conversation actions"
-            alwaysVisible={mobile}
-            className="absolute inset-y-0 right-1 max-md:static"
-          >
-            {menuButton}
-          </RowActions>
+          <div className="absolute inset-y-0 right-1 flex items-center max-md:static">
+            <RowActions label="Conversation actions" alwaysVisible={mobile}>
+              {menuButton}
+            </RowActions>
+          </div>
           <RowDropEdge conversationId={conversation.id} />
         </div>
       )}

@@ -27,7 +27,7 @@ import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
 import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
-import { Bot, ChevronRight, Hand, Plus, Repeat, Store } from "lucide-react";
+import { Bot, ChevronRight, Hand, Plug, Plus, Repeat, Store } from "lucide-react";
 
 export function AgentsWorkspaceSidebar({
   organizationId,
@@ -38,9 +38,7 @@ export function AgentsWorkspaceSidebar({
   catalog,
   status,
   desktop,
-  routinesSelected,
-  marketplaceSelected,
-  needsYouSelected,
+  selectedSection,
   pendingCount,
   newAgentButton,
   onCreate,
@@ -54,25 +52,18 @@ export function AgentsWorkspaceSidebar({
   catalog: ResourceState<unknown>;
   status: (id: string) => AgentStatusView | undefined;
   desktop: boolean;
-  routinesSelected: boolean;
-  marketplaceSelected: boolean;
-  needsYouSelected: boolean;
+  selectedSection?: AgentSection;
   pendingCount: number;
   newAgentButton: Ref<HTMLButtonElement>;
   onCreate: () => void;
   onRetry: () => void;
 }) {
-  const sectionLink = (
-    section: AgentSection,
-    label: string,
-    Icon: typeof Repeat,
-    current: boolean,
-  ) => (
+  const sectionLink = (section: AgentSection, label: string, Icon: typeof Repeat) => (
     <Button
       asChild
       variant="sidebar"
       size={desktop ? "default" : "selection"}
-      aria-current={current ? "page" : undefined}
+      aria-current={selectedSection === section ? "page" : undefined}
     >
       <Link
         {...agentLink(organizationId, undefined, { section })}
@@ -110,18 +101,10 @@ export function AgentsWorkspaceSidebar({
       />
       <PageSidebarContent>
         <nav aria-label="Agent views" className="grid min-w-0 grid-cols-1 gap-0.5">
-          {sectionLink(
-            "needs-you",
-            "Needs you",
-            Hand,
-            !agentId &&
-              !assistantId &&
-              !routinesSelected &&
-              !marketplaceSelected &&
-              (desktop || needsYouSelected),
-          )}
-          {sectionLink("routines", "Routines", Repeat, routinesSelected)}
-          {sectionLink("marketplace", "Marketplace", Store, marketplaceSelected)}
+          {sectionLink("needs-you", "Needs you", Hand)}
+          {sectionLink("routines", "Routines", Repeat)}
+          {sectionLink("marketplace", "Marketplace", Store)}
+          {sectionLink("connections", "Connections", Plug)}
         </nav>
         <section
           aria-label="Your agents"

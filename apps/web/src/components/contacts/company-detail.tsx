@@ -2,7 +2,6 @@ import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities"
 
 import { useQuery } from "@tanstack/react-query";
 
-import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
 import { RecordDetail } from "@/components/crm-records/detail/record-detail";
 import { useRecordDetail, useRollupReady } from "@/components/crm-records/detail/use-record-detail";
 import { NotSet, Property } from "@/components/layout/record-section";
@@ -30,17 +29,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
   return (
     <RecordDetail
       {...detail}
-      renderChanges={(dialog, onClose) => (
-        <RecordChangeDialogs
-          dialog={dialog}
-          kind="companies"
-          entityId={entityId}
-          name={company.name}
-          archived={archived}
-          record={company}
-          onClose={onClose}
-        />
-      )}
+      editor={{ kind: "companies", record: company }}
       name={company.name}
       summary={company.summary}
       archived={archived}

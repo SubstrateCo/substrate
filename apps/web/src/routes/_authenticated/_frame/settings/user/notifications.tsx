@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { NotificationSettings } from "@/components/settings/notifications/notification-settings";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import {
   accountNotificationPreferencesOptions,
   workspaceNotificationPreferencesOptions,

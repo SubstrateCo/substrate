@@ -17,7 +17,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { SettingsNote } from "@/components/layout/settings-section";
+import { SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldSet } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";

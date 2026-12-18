@@ -9,7 +9,7 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { GroupTitle, SettingsList } from "@/components/layout/settings-section";
+import { GroupTitle, SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";

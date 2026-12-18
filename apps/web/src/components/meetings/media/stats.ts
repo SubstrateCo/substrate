@@ -24,7 +24,6 @@ interface MediaTrackMetrics {
   width?: number;
   height?: number;
   framesPerSecond?: number;
-  speaking: boolean;
 }
 export interface MeetingMediaMetrics {
   tracks: MediaTrackMetrics[];
@@ -55,8 +54,6 @@ interface MediaStat {
   jitter?: number;
   currentRoundTripTime?: number;
   availableOutgoingBitrate?: number;
-  totalAudioEnergy?: number;
-  totalSamplesDuration?: number;
   frameWidth?: number;
   frameHeight?: number;
   framesPerSecond?: number;
@@ -67,8 +64,6 @@ interface Previous {
   bytes: number;
   packets?: number;
   lost?: number;
-  energy?: number;
-  duration?: number;
   progressedAt: number;
 }
 function finite(value: number | undefined) {
@@ -137,11 +132,6 @@ export class MeetingMediaStats {
         packetDelta === undefined || lostDelta === undefined
           ? 0
           : packetDelta + (direction === "receive" ? lostDelta : 0);
-      const audio = direction === "send" ? source : stat;
-      const energy = finite(audio?.totalAudioEnergy);
-      const duration = finite(audio?.totalSamplesDuration);
-      const energyDelta = continuous ? delta(energy, before.energy) : undefined;
-      const durationDelta = continuous ? delta(duration, before.duration) : undefined;
       tracks.push({
         trackId: binding.trackId,
         direction,
@@ -156,15 +146,8 @@ export class MeetingMediaStats {
         width: finite(stat.frameWidth),
         height: finite(stat.frameHeight),
         framesPerSecond: finite(stat.framesPerSecond),
-        speaking:
-          binding.expected &&
-          binding.source === "microphone" &&
-          energyDelta !== undefined &&
-          durationDelta !== undefined &&
-          durationDelta > 0 &&
-          Math.sqrt(energyDelta / durationDelta) >= 0.02,
       });
-      next.set(key, { at, sampledAt: now, bytes, packets, lost, energy, duration, progressedAt });
+      next.set(key, { at, sampledAt: now, bytes, packets, lost, progressedAt });
     }
     this.previous = next;
     const transport = [...stats.values()].find(

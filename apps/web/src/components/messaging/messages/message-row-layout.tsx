@@ -2,7 +2,7 @@ import { type CSSProperties, type ReactNode } from "react";
 
 import { useMessageTouch } from "./use-message-touch";
 import { enterMotion } from "@/components/motion/motion";
-import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useCoarsePointer } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Reply } from "lucide-react";
 

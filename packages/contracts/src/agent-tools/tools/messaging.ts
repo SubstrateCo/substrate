@@ -55,6 +55,17 @@ const settled = z
   .default(null)
   .describe("Set when the thread is settled. null while it is open.");
 
+const settledFilter = z
+  .boolean()
+  .optional()
+  .describe("true: settled threads only. false: open threads only. Omit for both.");
+const deletedFilter = z
+  .boolean()
+  .optional()
+  .describe(
+    "true: deleted messages only. false: non-deleted only. Omit for both. Deleted text stays hidden.",
+  );
+
 /** What reply returns. The place is always the posted message's own conversation and thread. */
 const replyResult = z.object({
   delegation: z
@@ -241,9 +252,14 @@ export const messagingTools = {
   read_conversation: {
     title: "Read conversation",
     description:
-      'Read top-level messages in a conversation, most recent activity first, each with its reply count and the records it references. With since or until, the results also include older messages whose threads got replies in the window, marked includedBecause "thread_activity". Long text is cut; read_thread returns a message and its replies in full.',
+      'Read top-level messages in a conversation, most recent activity first. Filters combine with AND: since/until bound activity, settled selects the thread state, deleted selects the root message state. With since or until, results also include older messages whose threads got replies in the window, marked includedBecause "thread_activity". Long text is cut; read_thread returns a message and its replies in full.',
     readOnly: true,
-    input: timed({ conversationId: id, ...pageInput }),
+    input: timed({
+      conversationId: id,
+      ...pageInput,
+      settled: settledFilter,
+      deleted: deletedFilter,
+    }),
     output: page(
       z.object({
         id,
@@ -262,15 +278,14 @@ export const messagingTools = {
   read_thread: {
     title: "Read thread",
     description:
-      "Read a root and replies oldest first, including record references. Use any message ID. For a conversation-wide watch use read_conversation instead.",
+      "Read a root and replies oldest first, including record references. Use any message ID. since/until and deleted filter replies with AND before paging; the root is always returned for context, even outside the filters. Filtered replies are not the full thread. For a conversation-wide watch use read_conversation instead.",
     readOnly: true,
-    input: z
-      .object({
-        messageId: id,
-        ...pageInput,
-        limit: pageInput.limit.default(50).describe("Replies per page, 1 to 100."),
-      })
-      .strict(),
+    input: timed({
+      messageId: id,
+      ...pageInput,
+      limit: pageInput.limit.default(50).describe("Replies per page, 1 to 100."),
+      deleted: deletedFilter,
+    }),
     output: z.object({
       conversationId: id,
       root: message.extend({ settled }),

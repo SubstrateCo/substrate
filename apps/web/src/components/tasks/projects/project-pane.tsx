@@ -5,7 +5,6 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-notice";
 import { ArchivedTaskList } from "../archive/archived-task-list";
@@ -17,23 +16,29 @@ import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
-import { ProjectHeaderLayout, ProjectLoading, ProjectTabLayout } from "./project-layout";
+import { ProjectLoading } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
+import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { DownloadMenu } from "@/components/exports/download-menu";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
-import { MobileSectionActions } from "@/components/layout/mobile-section-nav";
-import { PageHeader } from "@/components/layout/page-header";
-import { PageBody, PageContent, useMobileSectionActions } from "@/components/layout/page-layout";
+import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
+import {
+  PageBody,
+  PageContent,
+  PageTabBar,
+  usePageMobileSectionActions,
+} from "@/components/layout/page-layout";
+import { ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
@@ -120,30 +125,28 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             scroll="content"
             header={
               <>
-                <ProjectHeaderLayout>
-                  <ProjectPaneHeader
-                    project={detail.project}
-                    actions={
-                      <DownloadMenu
-                        label="Download project"
-                        scope="Project details and all tasks"
-                        urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
-                      />
-                    }
-                    share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
-                    newTaskButton={newTaskButton}
-                    onCreateTask={canEdit ? createTask : undefined}
-                  />
-                  <ProjectTabLayout>
-                    <TabsList>
-                      {projectTabs.map(({ value, label }) => (
-                        <TabsTrigger key={value} value={value}>
-                          {label}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </ProjectTabLayout>
-                </ProjectHeaderLayout>
+                <ProjectPaneHeader
+                  project={detail.project}
+                  actions={
+                    <DownloadMenu
+                      label="Download project"
+                      scope="Project details and all tasks"
+                      urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                    />
+                  }
+                  share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
+                  newTaskButton={newTaskButton}
+                  onCreateTask={canEdit ? createTask : undefined}
+                />
+                <PageTabBar>
+                  <TabsList>
+                    {projectTabs.map(({ value, label }) => (
+                      <TabsTrigger key={value} value={value}>
+                        {label}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                </PageTabBar>
                 {archivedAt && (
                   <div className="px-6 pt-4">
                     <ArchivedNotice
@@ -189,26 +192,19 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               </PageBody>
             </TabsContent>
             <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-              <PageBody
-                width="reading"
-                scroll="content"
-                header={
-                  capabilities.canEdit && (
-                    <div className="@container/content">
-                      <ProjectForm project={detail.project} />
-                    </div>
-                  )
-                }
-                footer={
-                  capabilities.canArchive &&
+              <PageBody width="reading">
+                {capabilities.canEdit && (
+                  <div className="@container/content">
+                    <ProjectForm project={detail.project} />
+                  </div>
+                )}
+                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
+                {capabilities.canArchive &&
                   (detail.project.archivedAt ? (
                     <ProjectDelete project={detail.project} />
                   ) : (
                     <ProjectArchive project={detail.project} />
-                  ))
-                }
-              >
-                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
+                  ))}
               </PageBody>
             </TabsContent>
           </PageBody>
@@ -301,7 +297,7 @@ function ProjectPaneHeader({
   onCreateTask?: () => void;
 }) {
   const mobile = !useMinWidth("md");
-  const inSectionBar = useMobileSectionActions();
+  const inSectionBar = usePageMobileSectionActions();
   const tools = (
     <div role="group" aria-label="Project actions" className="flex items-center gap-2">
       <div className="flex items-center gap-0.5">{actions}</div>
@@ -332,8 +328,7 @@ function ProjectPaneHeader({
       </>
     );
   return (
-    <PageHeader
-      variant={mobile ? "pane" : "page"}
+    <ResponsivePageHeader
       bordered={false}
       icon={<ProjectIcon image={project.image} className={mobile ? "size-4" : "size-6"} />}
       title={project.name}

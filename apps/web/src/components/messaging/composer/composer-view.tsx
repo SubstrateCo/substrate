@@ -28,15 +28,14 @@ import { messageMaxLength, useComposerSend } from "./use-composer-send";
 import { DictationControl } from "@/components/dictation/dictation-control";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import { useWorkspaceDockObstacle } from "@/components/layout/workspace-dock-context";
+import { useWorkspaceDockObstacle } from "@/components/layout/workspace/workspace-dock-context";
 import { ReferencePicker } from "@/components/references/reference-picker";
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
-import { useMinWidth } from "@/hooks/use-min-width";
+import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 

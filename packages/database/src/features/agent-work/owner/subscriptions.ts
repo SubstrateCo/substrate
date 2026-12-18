@@ -173,8 +173,8 @@ async function ownedAgentRef(
   db: DatabaseExecutor,
   identity: SessionIdentity,
   userAgentId: string,
+  kind: SubscribingAgent["kind"],
 ): Promise<SubscribingAgent> {
-  const kind = await ownedAgentKind(db, identity, userAgentId);
   const owner = { organizationId: identity.organizationId, userId: identity.userId };
   const actor = await userAgentActor(db, { ...owner, userAgentId, kind });
   return {
@@ -214,7 +214,8 @@ export async function ownerCreateSubscription(
   identity: SessionIdentity,
   input: Omit<OwnerCreateSubscriptionInput, "organizationId">,
 ) {
-  const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId);
+  const kind = await ownedAgentKind(ctx.db, identity, input.userAgentId);
+  const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId, kind);
   const { subscription } = await createSubscription(
     ctx.db,
     agent,
@@ -282,7 +283,7 @@ export async function requestSubscriptionReview(
   // A review is a turn: only a harness agent has one.
   const agent = await requireOwnedAgent(db, identity, userAgentId);
   if (!agent.enabled) throw new ValidationError("Turn the agent on first.");
-  const ref = await ownedAgentRef(db, identity, userAgentId);
+  const ref = await ownedAgentRef(db, identity, agent.id, "harness");
   const direct = await createMessagingService(db, identity).createConversation({
     kind: "agent_dm",
     agentIds: [userAgentId],

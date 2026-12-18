@@ -20,7 +20,6 @@ export function useWorkspaceFlags(
       ? ({ signal }) => getFeatureFlags({ data: { organizationId }, signal })
       : skipToken,
     refetchInterval: live ? false : 300_000,
-    refetchOnReconnect: "always",
   });
   return !result.error && result.data?.organizationId === organizationId
     ? result.data?.flags

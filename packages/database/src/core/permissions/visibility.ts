@@ -61,6 +61,54 @@ export function organizationAdminCondition(scope: ScopeExpression) {
   return organizationMemberCondition(scope, { admin: true });
 }
 
+/**
+ * Computes the effective permission level for an already-joined container and grant row, avoiding
+ * a correlated re-join of `entities` and `activeScopeActorCondition` inside `readAccess`.
+ */
+export function inlineContainerAccessLevel(
+  scope: ScopeExpression,
+  containerType: SQLWrapper,
+  grantLevel: SQLWrapper,
+) {
+  return sql<PermissionLevel | null>`CASE WHEN ${containerType} IN (${memberEditedTypes})
+    THEN CASE WHEN ${organizationAdminCondition(scope)} THEN 'owner'::permission_level
+      WHEN ${organizationMemberCondition(scope, { admin: false })} THEN 'edit'::permission_level END
+    ELSE ${grantLevel} END`;
+}
+
+/**
+ * Visibility predicate for `searchRecords` where `rec` and its container `loc` are already joined.
+ * Avoids materializing every visible entity across the organization in a CTE.
+ */
+export function readableSearchEntity(
+  scope: ActorScope,
+  types: readonly EntityType[],
+  minimum: PermissionLevel = "view",
+) {
+  const hasGrant = types.some((type) => !isMemberEdited(type));
+  const hasMember = types.some((type) => isMemberEdited(type));
+  const branches: SQL[] = [];
+  if (hasGrant)
+    branches.push(sql`(loc.entity_type NOT IN (${memberEditedTypes}) AND EXISTS (
+      SELECT 1 FROM ${entityGrants} g
+      WHERE g.organization_id = loc.organization_id
+        AND g.entity_id = loc.entity_id
+        AND g.actor_entity_id = ${permissionActorEntityId(scope)}
+        AND g.level >= ${minimum}::permission_level
+    ))`);
+  if (hasMember)
+    branches.push(
+      sql`(loc.entity_type IN (${memberEditedTypes}) AND ${organizationMemberCondition(scope, {
+        admin: minimum === "owner",
+      })})`,
+    );
+  if (!branches.length) return sql`false`;
+  return sql`(${activeScopeActorCondition(scope)}
+    AND loc.deleted_at IS NULL
+    AND ${entityAppsEnabled(scope.organizationId, sql`rec.entity_type`)}
+    AND (${sql.join(branches, sql` OR `)}))`;
+}
+
 function visibleEntitiesQuery(scope: ScopeExpression) {
   return sql`SELECT e.entity_id, g.level FROM ${entityGrants} g
     JOIN ${entities} c ON c.organization_id = g.organization_id AND c.entity_id = g.entity_id
@@ -156,16 +204,25 @@ export function readableCondition(
 }
 
 export function entityReaders(organizationId: string | SQLWrapper, entityId: SQLWrapper | string) {
-  return sql`SELECT ra.entity_id FROM ${actors} ra
-    JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
-    JOIN ${entities} re ON re.organization_id = ra.organization_id AND re.entity_id = ${entityId}
-      AND re.deleted_at IS NULL AND ${entityAppsEnabled(organizationId, sql`re.entity_type`)}
+  return sql`WITH target AS (
+    SELECT rc.entity_id, rc.entity_type IN (${memberEditedTypes}) AS is_member_edited
+    FROM ${entities} re
     JOIN ${entities} rc ON rc.organization_id = re.organization_id AND rc.entity_id = re.access_entity_id
       AND rc.deleted_at IS NULL
-    WHERE ra.organization_id = ${organizationId} AND ra.type = 'human' AND ra.disabled_at IS NULL
-      AND (rc.entity_type IN (${memberEditedTypes})
-        OR EXISTS (SELECT 1 FROM ${entityGrants} rg WHERE rg.organization_id = rc.organization_id
-          AND rg.entity_id = rc.entity_id AND rg.actor_entity_id = ra.entity_id))`;
+    WHERE re.organization_id = ${organizationId} AND re.entity_id = ${entityId}
+      AND re.deleted_at IS NULL AND ${entityAppsEnabled(organizationId, sql`re.entity_type`)}
+  )
+  SELECT ra.entity_id FROM ${actors} ra
+  JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
+  WHERE ra.organization_id = ${organizationId} AND ra.type = 'human' AND ra.disabled_at IS NULL
+    AND EXISTS (SELECT 1 FROM target WHERE is_member_edited)
+  UNION ALL
+  SELECT ra.entity_id FROM target t
+  JOIN ${entityGrants} rg ON rg.organization_id = ${organizationId} AND rg.entity_id = t.entity_id
+  JOIN ${actors} ra ON ra.organization_id = rg.organization_id AND ra.entity_id = rg.actor_entity_id
+    AND ra.type = 'human' AND ra.disabled_at IS NULL
+  JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
+  WHERE NOT t.is_member_edited`;
 }
 
 export function entityAccessLevel(

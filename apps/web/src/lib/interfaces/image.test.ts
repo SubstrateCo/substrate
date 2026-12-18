@@ -10,7 +10,8 @@ let bridge:
       }>;
     }
   | undefined;
-await mock.module("@/lib/desktop/bridges", () => ({ interfacesBridge: () => bridge }));
+const bridges = { ...(await import("@/lib/desktop/bridges")) };
+await mock.module("@/lib/desktop/bridges", () => ({ ...bridges, interfacesBridge: () => bridge }));
 const { fetchInterfaceImage } = await import("./image");
 
 const url = "https://images.example.com/diagram.png";

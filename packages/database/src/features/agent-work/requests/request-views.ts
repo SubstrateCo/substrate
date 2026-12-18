@@ -26,6 +26,7 @@ import { deletedTargets, toRequestView } from "../views";
 import { runWorkflow, step, type WorkFailure } from "../workflow";
 import { agentRequests } from "./requests.schema";
 import { and, desc, eq, gt, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
 
 export function ownedRequests(identity: SessionIdentity) {
@@ -62,28 +63,49 @@ const requestViewsEffect = Effect.fn("requestViewsEffect")(function* (
       .where(and(named, visibleConversations(db, identity))),
   );
   const visibleIds = sql`(SELECT ${visible.id} FROM ${visible})`;
+  const place = alias(messagingConversations, "place");
   const rows = yield* step(() =>
     db
       .with(visible)
       .select({
-        request: agentRequests,
+        request: {
+          id: agentRequests.id,
+          userAgentId: agentRequests.userAgentId,
+          sessionKey: agentRequests.sessionKey,
+          turnId: agentRequests.turnId,
+          kind: agentRequests.kind,
+          mode: agentRequests.mode,
+          anchorMessageId: agentRequests.anchorMessageId,
+          conversationId: agentRequests.conversationId,
+          threadId: agentRequests.threadId,
+          payload: agentRequests.payload,
+          proposedAction: agentRequests.proposedAction,
+          actionHash: agentRequests.actionHash,
+          targetBasis: agentRequests.targetBasis,
+          response: agentRequests.response,
+          outcome: agentRequests.outcome,
+          status: agentRequests.status,
+          createdAt: agentRequests.createdAt,
+          resolvedAt: agentRequests.resolvedAt,
+          expiresAt: agentRequests.expiresAt,
+        },
         agent: {
           actorId: agentRequests.agentActorEntityId,
           name: userAgents.name,
           avatar: sql<AgentAvatarCode>`${userAgents.avatarCode}`,
           provider: userAgents.provider,
         },
-        conversationKind: messagingConversations.kind,
+        conversationKind: place.kind,
         deletedRecordIds: deletedTargets(agentRequests.targetBasis, agentRequests.organizationId),
         // Use the visible place's title without loading a second membership list for unnamed chats.
-        conversationName: sql<string | null>`CASE WHEN ${messagingConversations.id} IS NOT NULL THEN
-        coalesce(${conversationName()}, (SELECT title FROM ${entities}
-          WHERE entity_id=${messagingConversations.subjectEntityId}
-            AND organization_id=${messagingConversations.organizationId}),
-          CASE WHEN ${messagingConversations.kind}='group' THEN 'Group conversation'
-            WHEN ${messagingConversations.kind}='agent_dm' AND EXISTS (
-              SELECT 1 FROM ${messagingParticipants} p WHERE p.conversation_id=${messagingConversations.id}
-                AND p.actor_entity_id=${agentRequests.agentActorEntityId} AND p.organization_id=${messagingConversations.organizationId}
+        conversationName: sql<string | null>`CASE WHEN ${place.id} IS NOT NULL THEN
+        coalesce(${conversationName(place)}, (SELECT title FROM ${entities}
+          WHERE entity_id=${place.subjectEntityId}
+            AND organization_id=${place.organizationId}),
+          CASE WHEN ${place.kind}='group' THEN 'Group conversation'
+            WHEN ${place.kind}='agent_dm' AND EXISTS (
+              SELECT 1 FROM ${messagingParticipants} p WHERE p.conversation_id=${place.id}
+                AND p.actor_entity_id=${agentRequests.agentActorEntityId} AND p.organization_id=${place.organizationId}
                 AND p.left_at IS NULL
             ) THEN ${userAgents.name}
             ELSE 'Direct conversation' END)
@@ -122,11 +144,8 @@ const requestViewsEffect = Effect.fn("requestViewsEffect")(function* (
         ),
       )
       .leftJoin(
-        messagingConversations,
-        and(
-          eq(messagingConversations.id, agentRequests.conversationId),
-          sql`${messagingConversations.id} IN ${visibleIds}`,
-        ),
+        place,
+        and(eq(place.id, agentRequests.conversationId), sql`${place.id} IN ${visibleIds}`),
       )
       .where(
         and(

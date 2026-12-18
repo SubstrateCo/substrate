@@ -6,7 +6,10 @@ import { createWakeLoop } from "../../shared/wake-loop";
 import { Clock, Effect, Scope } from "effect";
 
 /** While a call, ring or cleanup exists, the sweep and the cleanup run this often. */
-const meetingSweepMs = 5_000;
+const meetingSweepMs =
+  process.env.NODE_ENV === "test" && process.env.SUBSTRATE_E2E_MEETING_SWEEP_MS
+    ? Number(process.env.SUBSTRATE_E2E_MEETING_SWEEP_MS)
+    : 5_000;
 /** Finds work whose hint this instance missed: a crash between commit and publish. */
 const meetingBackstopMs = 60_000;
 

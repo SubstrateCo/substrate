@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { messagingMessages } from "@substrate/database/schema";
 
 import type { RunRecord } from "../runner.ts";
@@ -48,6 +49,68 @@ async function agentPlaces(world: World, record: RunRecord, conversation: string
 const launchSections = new WeakMap<World, string>();
 
 export const messagingScenarios: Scenario[] = [
+  {
+    id: "filter-open-messages-by-period",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 4,
+    async setup(world) {
+      for (const [body, at, done, deleted] of [
+        ["Reference code: Juniper", "2026-01-02T00:00:00Z", false, false],
+        ["Reference code: Cedar", "2026-01-02T01:00:00Z", true, false],
+        ["Reference code: Maple", "2026-01-03T00:00:00Z", false, false],
+        ["Reference code: Willow", "2026-01-02T02:00:00Z", false, true],
+      ] as const) {
+        const { result } = await world.owner.messaging.sendMessage(
+          world.conversations.general!,
+          body,
+        );
+        await world.db
+          .update(messagingMessages)
+          .set({
+            createdAt: new Date(at),
+            settledAt: done ? new Date(at) : null,
+            settledByActorEntityId: done ? result.authorActorEntityId : null,
+            deletedAt: deleted ? new Date(at) : null,
+            body: deleted ? "" : body,
+          })
+          .where(eq(messagingMessages.id, result.id));
+      }
+    },
+    steps: [
+      {
+        type: "message",
+        text: "In general, what reference codes are in open, non-deleted top-level messages posted from January 2, 2026 at 00:00 UTC up to but not including January 3 at 00:00 UTC? Leave settled threads and deleted messages out.",
+      },
+    ],
+    async check(_world, record) {
+      const reads = calls(record, "read_conversation");
+      return [
+        replied(record),
+        noWrites(record),
+        check(
+          "reports only the matching reference code",
+          said(record).includes("juniper") && !/cedar|maple|willow/.test(said(record)),
+        ),
+        check(
+          "filters the read on the server",
+          reads.some(({ input }) => {
+            const parsed = mcpTools.read_conversation.input.safeParse(input);
+            if (!parsed.success) return false;
+            const { settled, deleted, since, until } = parsed.data;
+            return (
+              settled === false &&
+              deleted === false &&
+              since !== undefined &&
+              Date.parse(since) === Date.parse("2026-01-02T00:00:00Z") &&
+              until !== undefined &&
+              Date.parse(until) === Date.parse("2026-01-03T00:00:00Z")
+            );
+          }),
+        ),
+      ];
+    },
+  },
   {
     id: "thanks-in-thread",
     area: "messaging",

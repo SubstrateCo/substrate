@@ -1,6 +1,8 @@
 import { QueryClient } from "@tanstack/react-query";
 
-import { isHarnessKey, queryKeys } from "./keys";
+import { isHarnessKey, queryKeys, userKeyOrganization } from "./keys";
+import { privateQueries } from "./realtime/access/private-access";
+import { createChangeBatch } from "./realtime/refresh/change-batch";
 import { recordTargets } from "./records/targets";
 import { invalidateTargets } from "./targets";
 import { expect, spyOn, test } from "bun:test";
@@ -53,4 +55,29 @@ test("a record discussion change also refreshes following state without touching
   } finally {
     client.clear();
   }
+});
+
+test("attentionFocus belongs to its organization for private-access checks and purges", () => {
+  const key = queryKeys.attentionFocus("viewer", "org-a");
+  expect(userKeyOrganization(key, "viewer")).toBe("org-a");
+  expect(privateQueries("org-a", "viewer")({ queryKey: key })).toBe(true);
+  expect(privateQueries("org-b", "viewer")({ queryKey: key })).toBe(false);
+});
+
+test("change batch keeps distinct recordIds Sets separate and tracks route-only pending work", () => {
+  const batch = createChangeBatch();
+  batch.add([{ queryKey: ["org", "a", "related"], recordIds: new Set(["rec-1"]) }], 1);
+  batch.add([{ queryKey: ["org", "a", "related"], recordIds: new Set(["rec-2"]) }], 2);
+  expect(batch.size).toBe(2);
+  const taken = batch.take();
+  expect(taken.targets.map((target) => [...(target.recordIds ?? [])])).toEqual([
+    ["rec-1"],
+    ["rec-2"],
+  ]);
+
+  batch.add([], 3, true);
+  expect(batch.size).toBe(0);
+  expect(batch.hasPending).toBe(true);
+  expect(batch.take()).toEqual({ targets: [], route: true, since: 3 });
+  expect(batch.hasPending).toBe(false);
 });

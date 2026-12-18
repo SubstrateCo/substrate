@@ -177,7 +177,8 @@ function relevant(identity: RealtimeReceiver, audience: Readonly<RealtimeAudienc
     case "actor":
       return (
         identity.organizationId !== null &&
-        audience[1] === realtimeKeys.actor(identity.organizationId, audience[2])[1]
+        audience[1] === identity.organizationId &&
+        audience[2] === identity.actorId
       );
     case "entity":
       return (

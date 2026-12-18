@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -18,8 +19,7 @@ import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { CollectionToolbar, PageSection } from "@/components/layout/page-layout";
-import { AppTable, createAppColumnHelper } from "@/components/data-table";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { resourceState } from "@/lib/resource-state";
 import { managedResourcesQueryOptions, useManageResource } from "@/queries/organizations/resources";
 import { Archive, ArchiveRestore, Blocks, Trash2 } from "lucide-react";
@@ -123,7 +123,7 @@ export function ManagedResources({ organizationId }: { organizationId: string })
       <p className="shrink-0 text-sm text-muted-foreground">
         Archive, restore or delete projects, CRM records, tables, interfaces and channels.
       </p>
-      <CollectionToolbar
+      <PageToolbar
         search={{
           label: "Search resources",
           placeholder: "Search resources…",

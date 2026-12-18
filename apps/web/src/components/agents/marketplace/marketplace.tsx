@@ -13,14 +13,14 @@ import type { ReactNode } from "react";
 import { MarketplaceInstallDialog } from "./install-dialog";
 import { MarketplaceTile } from "./marketplace-tile";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { CatalogRow } from "@/components/agents/device/configuration-page";
+import { CatalogRow } from "@/components/agents/catalog/catalog-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
-import { PageHeader } from "@/components/layout/page-header";
-import { CollectionToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
-import { MobileBackButton } from "@/components/layout/page-layout/mobile-back-button";
-import { SettingsList, SettingsSection } from "@/components/layout/settings-section";
+import { PageToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
+import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -105,7 +105,7 @@ export function AgentMarketplace({
   else
     content = (
       <PageSection>
-        <CollectionToolbar
+        <PageToolbar
           search={{
             label: "Search marketplace",
             placeholder: "Search agents or skills",
@@ -180,7 +180,7 @@ export function AgentMarketplace({
           </div>
         )}
         <PageHeader
-          leading={!selected ? <MobileBackButton label="Back to agents" /> : undefined}
+          leading={!selected ? <PageMobileBackButton label="Back to agents" /> : undefined}
           title={selected?.name ?? "Marketplace"}
           description={
             selected?.summary ??

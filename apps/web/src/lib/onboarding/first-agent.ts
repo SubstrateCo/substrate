@@ -8,7 +8,7 @@ import type { ResourceState } from "@/lib/resource-state";
  */
 export function needsFirstAgent(
   desktop: boolean,
-  agents: ResourceState<{ agents: readonly object[] }>,
+  agents: ResourceState<{ agents: readonly unknown[] }>,
 ) {
   return desktop && agents.status === "ready" && agents.data?.agents.length === 0;
 }

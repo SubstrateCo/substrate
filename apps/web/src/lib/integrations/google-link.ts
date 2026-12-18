@@ -4,8 +4,7 @@ import {
   createBrowserGoogleLinkTicket,
   createGoogleLinkTicket,
 } from "@/api/integrations/google-link";
-import { isDesktop } from "@/lib/desktop/auth";
-import { windowBridge } from "@/lib/desktop/bridges";
+import { isDesktop, windowBridge } from "@/lib/desktop/bridges";
 
 export async function startGoogleLink(product: GoogleProduct) {
   if (isDesktop()) {

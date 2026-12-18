@@ -44,7 +44,7 @@ export const updatesBridge = () => window.substrateUpdates;
 export const screenNotificationsBridge = () => window.substrateScreenNotifications;
 export const interfacesBridge = () => window.substrateInterfaces;
 export const desktopPlatform = () => windowBridge()?.platform;
-export const hasDesktopAuth = () => Boolean(window.requestAuth);
+export const isDesktop = () => Boolean(window.requestAuth);
 
 export async function withHarnessSession<T>(
   organizationId: string,
