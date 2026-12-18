@@ -6,7 +6,6 @@ import { numberFormat } from "@/lib/format/number";
 import { z } from "zod";
 
 type Format = (typeof dataColumnFormats)[number];
-
 const number = z.number();
 const text = z.string();
 const flag = z.boolean();
@@ -32,16 +31,6 @@ function formatNumber(
   return numberFormat(undefined, digits).format(value);
 }
 
-function formatText(value: string, format: Format) {
-  if (format === "date") {
-    const date = parseDateOnly(value);
-    return date ? formatShortDate(date) : value;
-  }
-  if (format === "datetime") return formatDateTime(value) || value;
-  return value;
-}
-
-/** Shows a value the way its format names. A value that does not fit the format shows as text. */
 export function formatValue(
   value: JsonValue | undefined,
   format: Format = "text",
@@ -52,7 +41,13 @@ export function formatValue(
   if (asNumber.success)
     return format === "text" ? String(asNumber.data) : formatNumber(asNumber.data, format, options);
   const asText = text.safeParse(value);
-  if (asText.success) return formatText(asText.data, format);
+  if (asText.success) {
+    if (format === "date") {
+      const date = parseDateOnly(asText.data);
+      return date ? formatShortDate(date) : asText.data;
+    }
+    return format === "datetime" ? formatDateTime(asText.data) || asText.data : asText.data;
+  }
   const asFlag = flag.safeParse(value);
   if (asFlag.success) return asFlag.data ? "Yes" : "No";
   const asList = list.safeParse(value);

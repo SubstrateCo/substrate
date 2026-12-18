@@ -18,10 +18,10 @@ import {
   interactionFiltersFrom,
   interactionFilterValue,
   interactionWindow,
-  type InteractionDays,
-  type InteractionLoggedBy,
   sameSourceCalendars,
   useInteractionSearch,
+  type InteractionDays,
+  type InteractionLoggedBy,
 } from "./filters/interaction-filters";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
@@ -50,10 +50,6 @@ const titles: Record<InteractionSection, string> = {
   company: "Company activity",
 };
 
-function sectionDays(section: InteractionSection, days: InteractionDays) {
-  return section === "dashboard" && days === "all" ? "30" : days;
-}
-
 export function InteractionsWorkspace({
   section,
   days,
@@ -77,13 +73,13 @@ export function InteractionsWorkspace({
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
-  const activeDays = sectionDays(section, days);
-  const showsProfile = !!profileId && (section === "person" || section === "company");
+  const activeDays = section === "dashboard" && days === "all" ? "30" : days;
+  const showsProfile = Boolean(profileId && (section === "person" || section === "company"));
   const createInteraction = () => {
     let prompt = newInteractionPrompt();
-    if (section === "person" && profileId) {
+    if (section === "person" && profileId)
       prompt = newInteractionPrompt({ contactEntityId: profileId, name: "Selected contact" });
-    } else if (section === "company" && profileId) {
+    else if (section === "company" && profileId)
       prompt = recordPrompt(
         "company",
         profileId,
@@ -91,7 +87,6 @@ export function InteractionsWorkspace({
         (token) =>
           `Log an interaction with contacts at ${token}. Contacts, type, date and summary: `,
       );
-    }
     askAgent(prompt, () => setCreating(true));
   };
   const createButton = (
@@ -141,18 +136,18 @@ export function InteractionsWorkspace({
         />
       </PageSection>
     );
-  } else if (section === "timeline")
+  } else if (section === "timeline") {
     content = <InteractionTimeline period={{ ...filter, loggedBy: mine }} loggedBy={loggedBy} />;
-  else if (section === "people" || section === "companies")
+  } else if (section === "people" || section === "companies") {
     content = <InteractionDirectory key={section} period={filter} type={section} />;
-  else if (!profileId)
+  } else if (!profileId) {
     content = (
       <ContentNotice
         title="Select a record"
         description="Choose a person or organization from the directory."
       />
     );
-  else
+  } else {
     content = (
       <InteractionProfile
         key={`${profileId}:${activeDays}`}
@@ -163,6 +158,7 @@ export function InteractionsWorkspace({
         createAction={createButton}
       />
     );
+  }
   return (
     <>
       {!showsProfile && (
@@ -176,7 +172,7 @@ export function InteractionsWorkspace({
           <NewInteraction onClose={() => setCreating(false)} />
         ))}
       <PageSheet
-        open={!!recordId}
+        open={Boolean(recordId)}
         label="Interaction"
         onOpenChange={(open) => {
           if (!open) dismiss({ recordId: undefined });
@@ -202,7 +198,6 @@ export function InteractionsWorkspace({
   );
 }
 
-/** A new interaction that starts with the open person. */
 function PersonInteraction({ contactId, onClose }: { contactId: string; onClose: () => void }) {
   const { organizationId } = useWorkspaceScope();
   const contact = useQuery(contactOptions(organizationId, contactId));

@@ -8,14 +8,12 @@ import { useMemo, useRef } from "react";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { SkeletonPropertyRows, SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { OptionSelect } from "@/components/forms/option-select";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsPanel } from "@/components/layout/settings";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   invitationRoles,
   memberActions,
@@ -33,7 +31,7 @@ import {
 import { UserMinus, UserPlus, Users } from "lucide-react";
 import { toast } from "sonner";
 
-type MemberRowData = {
+type MemberRow = {
   id: string;
   name: string;
   email: string;
@@ -46,16 +44,17 @@ type MemberRowData = {
 };
 
 type PendingChange =
-  | { kind: "role"; member: MemberRowData; role: OrganizationRole }
-  | { kind: "remove"; member: MemberRowData };
+  | { kind: "role"; member: MemberRow; role: OrganizationRole }
+  | { kind: "remove"; member: MemberRow };
 
 const roleOrder = { owner: 0, admin: 1, member: 2 } as const;
-
 const roleCapabilities: Record<OrganizationRole, string> = {
   member: "work in the channels and projects they are added to.",
   admin: "manage settings and resource cleanup, invite people, and remove members.",
   owner: "manage invitations, roles, and other owners.",
 };
+const articleRole = (label: string) =>
+  `${label.toLowerCase() === "admin" ? "an" : "a"} ${label.toLowerCase()}`;
 
 export function OrganizationMembers({ organizationId }: { organizationId: string }) {
   const organization = useQuery(organizationQueryOptions(organizationId));
@@ -65,82 +64,65 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
   const viewerUserId = session.data?.user.id ?? "";
   const viewerRole = viewer.data?.role ?? "member";
   const resource = resourceState(organization);
-  const members = resource.data?.members.map((member) => ({
-    id: member.id,
-    name: member.user.name,
-    email: member.user.email,
-    image: member.user.image,
-    role: member.role,
-    joinedAt: member.createdAt,
-    self: member.userId === viewerUserId,
-    ...memberActions({
-      viewerRole,
-      viewerUserId,
-      memberRole: member.role,
-      memberUserId: member.userId,
-    }),
-  }));
-  members?.sort(
-    (a, b) =>
-      roleOrder[primaryRole(a.role)] - roleOrder[primaryRole(b.role)] ||
-      a.name.localeCompare(b.name),
-  );
+  const members = resource.data?.members
+    .map((m) => ({
+      id: m.id,
+      name: m.user.name,
+      email: m.user.email,
+      image: m.user.image,
+      role: m.role,
+      joinedAt: m.createdAt,
+      self: m.userId === viewerUserId,
+      ...memberActions({ viewerRole, viewerUserId, memberRole: m.role, memberUserId: m.userId }),
+    }))
+    .toSorted(
+      (a, b) =>
+        roleOrder[primaryRole(a.role)] - roleOrder[primaryRole(b.role)] ||
+        a.name.localeCompare(b.name),
+    );
   const changing = changeRole.isPending || removeMember.isPending;
-  const onRetry = () => void organization.refetch();
   const list = useRef<HTMLDivElement>(null);
-  const {
-    value: confirming,
-    open: confirm,
-    close: closeConfirm,
-    restoreFocus,
-  } = useStateDialog<PendingChange>(list);
+  const dialog = useStateDialog<PendingChange>(list);
   const blocked = resource.status === "unavailable";
   const close = () => {
-    closeConfirm();
+    dialog.close();
     changeRole.reset();
     removeMember.reset();
   };
   const roleControl = useMemo(
     () => ({
       disabled: changing,
-      onRoleChange: (member: MemberRowData, role: OrganizationRole) =>
-        confirm({ kind: "role", member, role }),
+      onRoleChange: (member: MemberRow, role: OrganizationRole) =>
+        dialog.open({ kind: "role", member, role }),
     }),
-    [changing, confirm],
+    [changing, dialog],
   );
   const columns = useMemo(() => memberColumns(roleControl), [roleControl]);
-  const rowActions = useMemo(
-    () => ({
-      label: (member: MemberRowData) => `Actions for ${member.name}`,
-      render: (member: MemberRowData) =>
-        member.canRemove && (
-          <RowAction
-            label={`Remove ${member.name}`}
-            destructive
-            disabled={changing}
-            onClick={() => confirm({ kind: "remove", member })}
-          >
-            <UserMinus aria-hidden="true" />
-          </RowAction>
-        ),
-    }),
-    [changing, confirm],
-  );
+  const renderAction = (member: MemberRow) =>
+    member.canRemove && (
+      <RowAction
+        label={`Remove ${member.name}`}
+        destructive
+        disabled={changing}
+        onClick={() => dialog.open({ kind: "remove", member })}
+      >
+        <UserMinus aria-hidden="true" />
+      </RowAction>
+    );
   return (
     <SettingsPanel
       title="Members"
       description="People in this organization and what they can do."
       actions={
-        blocked
-          ? undefined
-          : invitationRoles(viewerRole).length > 0 && (
-              <Button asChild variant="outline" size="sm">
-                <Link to="/settings/organization/invitations">
-                  <UserPlus aria-hidden="true" />
-                  Invite people
-                </Link>
-              </Button>
-            )
+        !blocked &&
+        invitationRoles(viewerRole).length > 0 && (
+          <Button asChild variant="outline" size="sm">
+            <Link to="/settings/organization/invitations">
+              <UserPlus aria-hidden="true" />
+              Invite people
+            </Link>
+          </Button>
+        )
       }
     >
       <div ref={list} tabIndex={-1} className="flex flex-1 flex-col gap-3">
@@ -153,33 +135,13 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
           loadingMessage="Loading members"
           error={resource.status === "stale" ? null : resource.error}
           errorTitle="Couldn’t load members"
-          onRetry={blocked ? undefined : onRetry}
+          onRetry={blocked ? undefined : () => void organization.refetch()}
           empty={{
             icon: Users,
             title: "No members yet",
             description: "People appear here after they accept an invitation.",
           }}
-          rowActions={rowActions}
-          mobileSkeleton={
-            <>
-              <div className="flex items-center gap-2">
-                <div className="size-6">
-                  <Skeleton />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex h-lh items-center">
-                    <SkeletonText width="70%" />
-                  </div>
-                  <div className="flex h-lh items-center text-sm">
-                    <SkeletonText />
-                  </div>
-                </div>
-              </div>
-              <div className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
-                <SkeletonPropertyRows count={2} />
-              </div>
-            </>
-          }
+          rowActions={{ label: (m) => `Actions for ${m.name}`, render: renderAction }}
           renderMobileRow={(member) => (
             <>
               <div className="flex min-w-0 items-center gap-2">
@@ -193,9 +155,7 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
                   </p>
                   <p className="text-sm wrap-anywhere text-muted-foreground">{member.email}</p>
                 </div>
-                <RowActions label={rowActions.label(member)}>
-                  {rowActions.render(member)}
-                </RowActions>
+                <RowActions label={`Actions for ${member.name}`}>{renderAction(member)}</RowActions>
               </div>
               <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
                 <dt className="text-muted-foreground">Role</dt>
@@ -211,22 +171,36 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
           )}
         />
       </div>
-      {!blocked && confirming && (
+      {!blocked && dialog.value && (
         <ConfirmDialog
-          {...memberChangeCopy(confirming)}
+          {...(dialog.value.kind === "remove"
+            ? {
+                destructive: true,
+                title: `Remove ${dialog.value.member.name}?`,
+                description:
+                  "They lose access to this organization’s conversations, projects, and tasks right away. You can invite them again later.",
+                confirmLabel: "Remove member",
+                errorDescription: "We couldn’t remove this member. Please try again.",
+              }
+            : {
+                title: `Make ${dialog.value.member.name} ${articleRole(roleLabel(dialog.value.role))}?`,
+                description: `${dialog.value.member.name} is ${articleRole(roleLabel(dialog.value.member.role))} now. As ${articleRole(roleLabel(dialog.value.role))}, they can ${roleCapabilities[dialog.value.role]}`,
+                confirmLabel: `Make ${dialog.value.role}`,
+                errorDescription: "We couldn’t change this role. Please try again.",
+              })}
           pending={changing}
           error={changeRole.error ?? removeMember.error}
           onClose={close}
-          onRestoreFocus={restoreFocus}
+          onRestoreFocus={dialog.restoreFocus}
           onConfirm={() => {
-            const memberId = confirming.member.id;
+            const pending = dialog.value!;
             const onSuccess = () => {
-              toast.success(confirming.kind === "role" ? "Role changed" : "Member removed");
+              toast.success(pending.kind === "role" ? "Role changed" : "Member removed");
               close();
             };
-            if (confirming.kind === "role")
-              changeRole.mutate({ memberId, role: confirming.role }, { onSuccess });
-            else removeMember.mutate(memberId, { onSuccess });
+            if (pending.kind === "role")
+              changeRole.mutate({ memberId: pending.member.id, role: pending.role }, { onSuccess });
+            else removeMember.mutate(pending.member.id, { onSuccess });
           }}
         />
       )}
@@ -234,35 +208,12 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
   );
 }
 
-function memberChangeCopy(change: PendingChange) {
-  const { member } = change;
-  if (change.kind === "remove") {
-    return {
-      destructive: true,
-      title: `Remove ${member.name}?`,
-      description:
-        "They lose access to this organization’s conversations, projects, and tasks right away. You can invite them again later.",
-      confirmLabel: "Remove member",
-      errorDescription: "We couldn’t remove this member. Please try again.",
-    };
-  }
-  const { role } = change;
-  const currentRole = roleLabel(member.role).toLowerCase();
-  const nextRole = `${role === "admin" ? "an" : "a"} ${roleLabel(role).toLowerCase()}`;
-  return {
-    title: `Make ${member.name} ${nextRole}?`,
-    description: `${member.name} is ${currentRole === "admin" ? "an" : "a"} ${currentRole} now. As ${nextRole}, they can ${roleCapabilities[role]}`,
-    confirmLabel: `Make ${role}`,
-    errorDescription: "We couldn’t change this role. Please try again.",
-  };
-}
-
 type RoleControl = {
   disabled: boolean;
-  onRoleChange: (member: MemberRowData, role: OrganizationRole) => void;
+  onRoleChange: (member: MemberRow, role: OrganizationRole) => void;
 };
 
-function MemberRole({ member, disabled, onRoleChange }: RoleControl & { member: MemberRowData }) {
+function MemberRole({ member, disabled, onRoleChange }: RoleControl & { member: MemberRow }) {
   const role = primaryRole(member.role);
   if (!member.canChangeRole)
     return <span className="px-2.5 text-muted-foreground">{roleLabel(member.role)}</span>;
@@ -286,10 +237,9 @@ function MemberRole({ member, disabled, onRoleChange }: RoleControl & { member: 
   );
 }
 
-const column = createAppColumnHelper<MemberRowData>();
-
-function memberColumns(roleControl: RoleControl) {
-  return column.columns([
+const column = createAppColumnHelper<MemberRow>();
+const memberColumns = (roleControl: RoleControl) =>
+  column.columns([
     column.accessor("name", {
       header: "Member",
       meta: { controls: true },
@@ -327,4 +277,3 @@ function memberColumns(roleControl: RoleControl) {
       cell: ({ row }) => <MemberRole member={row.original} {...roleControl} />,
     }),
   ]);
-}

@@ -22,7 +22,15 @@ import { useInteractionMutation } from "@/queries/context/interactions";
 import { relatedContextOptions } from "@/queries/context/links";
 import { Plus } from "lucide-react";
 
-/** Records a linked message as an interaction with this contact and anyone else in it. */
+const publicationKinds = interactionKindOptions([
+  "message",
+  "email",
+  "meeting",
+  "call",
+  "note",
+  "other",
+]);
+
 export function PublishInteraction({ contact }: { contact: ParticipantChoice }) {
   const [open, setOpen] = useState(false);
   return (
@@ -45,8 +53,8 @@ function PublicationEditor({
   const { organizationId } = useWorkspaceScope();
   const related = useQuery(relatedContextOptions(organizationId, contact.contactEntityId));
   const mutation = useInteractionMutation(organizationId);
-  const seen = new Set<string>();
   const relatedState = resourceState(related);
+  const seen = new Set<string>();
   const sources = (relatedState.data ?? []).filter((row) => {
     if (row.deletedAt || seen.has(row.messageId)) return false;
     seen.add(row.messageId);
@@ -77,20 +85,19 @@ function PublicationEditor({
   });
   return (
     <form.Subscribe
-      selector={(state) =>
-        [state.values.messageId, state.values.consent, state.values.participants.length] as const
+      selector={(s) =>
+        [s.values.messageId, s.values.consent, s.values.participants.length] as const
       }
     >
       {([messageId, consent, participantCount]) => {
         const source = sourceOf(messageId);
-        const ready = !!source && consent && participantCount > 0 && !related.error;
         return (
           <FormDialog
             title="Record interaction from discussion"
             description="Choose a linked message you can read. Confirm who this interaction was with; a message author is not automatically a customer identity."
             size="lg"
             saveLabel="Create interaction"
-            disabled={!ready}
+            disabled={!source || !consent || participantCount === 0 || Boolean(related.error)}
             pending={mutation.isPending}
             error={mutation.error}
             errorDescription="Couldn’t publish this interaction. Check your source access, then try again."
@@ -166,12 +173,3 @@ function PublicationEditor({
     </form.Subscribe>
   );
 }
-
-const publicationKinds = interactionKindOptions([
-  "message",
-  "email",
-  "meeting",
-  "call",
-  "note",
-  "other",
-]);

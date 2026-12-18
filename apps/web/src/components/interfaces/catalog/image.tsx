@@ -15,15 +15,14 @@ import { interfaceImageOptions } from "@/queries/interfaces/image";
 import { cn } from "cn";
 
 const heights = { sm: "h-40", md: "h-60", lg: "h-80" } as const;
+const unavailable = <ContentNotice variant="inline" title="Image unavailable" />;
 
 export function ImageView({ element }: CatalogProps<"Image">) {
   const { organizationId } = useWorkspaceScope();
   const hosts = useContext(InterfaceNetworkContext);
-  // Bindings bypass literal catalog validation. Check them before creating any image URL.
   const parsed = interfaceCatalog.Image.props.safeParse(element.props);
   const props = parsed.success ? parsed.data : undefined;
-  const fallback = <ContentNotice variant="inline" title="Image unavailable" />;
-  let content = fallback;
+  let content = unavailable;
   if (props && "fileRecordId" in props.source) {
     content = (
       <Image
@@ -31,7 +30,7 @@ export function ImageView({ element }: CatalogProps<"Image">) {
         alt={props.alt}
         layout="fill"
         fit={props.fit === "cover" ? "cover" : "contain"}
-        fallback={fallback}
+        fallback={unavailable}
       />
     );
   } else if (
@@ -76,27 +75,25 @@ function ExternalImage({
   fit?: "contain" | "cover";
 }) {
   const image = useQuery(interfaceImageOptions(organizationId, url, hosts));
-  if (image.isPending) return <ContentNotice variant="inline" title="Loading image" />;
-  if (!image.data) return <ContentNotice variant="inline" title="Image unavailable" />;
-  return <BlobImage blob={image.data} alt={alt} fit={fit} />;
-}
-
-function BlobImage({ blob, alt, fit }: { blob: Blob; alt: string; fit?: "contain" | "cover" }) {
   const [resource, setResource] = useState<{ blob: Blob; src: string }>();
+  const blob = image.data;
   useEffect(() => {
+    if (!blob) return;
     const src = URL.createObjectURL(blob);
     // oxlint-disable-next-line react/set-state-in-effect -- Create the browser resource after commit and release it on replacement or unmount.
     setResource({ blob, src });
     return () => URL.revokeObjectURL(src);
   }, [blob]);
-  if (resource?.blob !== blob) return <ContentNotice variant="inline" title="Loading image" />;
+  if (image.isPending || (blob && resource?.blob !== blob))
+    return <ContentNotice variant="inline" title="Loading image" />;
+  if (!blob || !resource) return unavailable;
   return (
     <Image
       src={resource.src}
       alt={alt}
       layout="fill"
       fit={fit === "cover" ? "cover" : "contain"}
-      fallback={<ContentNotice variant="inline" title="Image unavailable" />}
+      fallback={unavailable}
     />
   );
 }

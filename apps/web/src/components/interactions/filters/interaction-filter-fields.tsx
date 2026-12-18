@@ -12,20 +12,18 @@ import { CalendarRange, Inbox, MessageSquare, Repeat, Target, UserRound } from "
 
 type Field = OptionFilterField<InteractionFilterId>;
 
-export function periodField({ allTime }: { allTime: boolean }): Field {
-  return {
-    id: "period",
-    label: "Period",
-    icon: CalendarRange,
-    kind: "option",
-    required: true,
-    options: [
-      { value: "7", label: "Last 7 days" },
-      { value: "30", label: "Last 30 days" },
-      ...(allTime ? [{ value: "all", label: "All time" }] : []),
-    ],
-  };
-}
+export const periodField = ({ allTime }: { allTime: boolean }): Field => ({
+  id: "period",
+  label: "Period",
+  icon: CalendarRange,
+  kind: "option",
+  required: true,
+  options: [
+    { value: "7", label: "Last 7 days" },
+    { value: "30", label: "Last 30 days" },
+    ...(allTime ? [{ value: "all", label: "All time" }] : []),
+  ],
+});
 
 export const loggedByField: Field = {
   id: "loggedBy",
@@ -50,21 +48,19 @@ export const typeField: Field = {
   }),
 };
 
-export function originField({ calendar }: { calendar: boolean }): Field {
-  return {
-    id: "origin",
-    label: "Origin",
-    icon: Inbox,
-    kind: "option",
-    options: [
-      { value: "manual", label: interactionOrigins.manual.long },
-      { value: "message_publication", label: interactionOrigins.message_publication.long },
-      ...(calendar
-        ? [{ value: "calendar_event", label: interactionOrigins.calendar_event.long }]
-        : []),
-    ],
-  };
-}
+export const originField = ({ calendar }: { calendar: boolean }): Field => ({
+  id: "origin",
+  label: "Origin",
+  icon: Inbox,
+  kind: "option",
+  options: [
+    { value: "manual", label: interactionOrigins.manual.long },
+    { value: "message_publication", label: interactionOrigins.message_publication.long },
+    ...(calendar
+      ? [{ value: "calendar_event", label: interactionOrigins.calendar_event.long }]
+      : []),
+  ],
+});
 
 export const frequencyField: Field = {
   id: "frequency",
@@ -88,8 +84,7 @@ export const scopeField: Field = {
 
 export function useSourceCalendarField(): Field[] {
   const { organizationId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
-  const enabled = apps.enabled("calendar");
+  const enabled = useOrganizationApps().enabled("calendar");
   const query = useQuery({ ...calendarSettingsOptions(organizationId), enabled });
   if (!enabled) return [];
   return [
@@ -106,15 +101,15 @@ export function useSourceCalendarField(): Field[] {
       emptyLabel: "No connected calendars",
       options: [
         ...(query.data?.accounts.flatMap((account) =>
-          account.calendars.map((calendar) => ({
-            value: calendar.entityId,
-            label: calendar.name,
+          account.calendars.map((c) => ({
+            value: c.entityId,
+            label: c.name,
             group: account.email ?? undefined,
           })),
         ) ?? []),
-        ...(query.data?.detachedCalendars.map((calendar) => ({
-          value: calendar.entityId,
-          label: calendar.name,
+        ...(query.data?.detachedCalendars.map((c) => ({
+          value: c.entityId,
+          label: c.name,
           group: "Disconnected accounts",
         })) ?? []),
       ],

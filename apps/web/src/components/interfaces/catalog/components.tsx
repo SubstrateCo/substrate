@@ -14,6 +14,7 @@ import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { OptionSelect } from "@/components/forms/option-select";
 import { DomainLink } from "@/components/links/domain-link";
 import { TablePane } from "@/components/tables/table-pane";
@@ -45,11 +46,11 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 
-/** What the renderer passes a catalog component: its resolved props, children and events. */
 export type CatalogProps<K extends InterfaceComponentName> = ComponentRenderProps<
   InterfaceComponentProps<K>
 >;
 
+type Tone = NonNullable<InterfaceComponentProps<"Badge">["tone"]>;
 const gaps = { sm: "gap-2", md: "gap-4", lg: "gap-6" } as const;
 const aligns = {
   start: "items-start",
@@ -63,13 +64,46 @@ const justifies = {
   end: "justify-end",
   between: "justify-between",
 } as const;
-// Columns follow the interface's own width, so a narrow pane gets one column.
 const columns = [
   "grid-cols-1",
   "grid-cols-1 @lg:grid-cols-2",
   "grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3",
   "grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-4",
 ] as const;
+const headingVariants = { 1: "page", 2: "section", 3: "title" } as const;
+const textTones = {
+  default: "text-foreground",
+  muted: "text-muted-foreground",
+  success: "text-success",
+  warning: "text-warning-text",
+  danger: "text-destructive",
+} as const;
+const tagTones: Record<Tone, TagTone> = {
+  neutral: "default",
+  info: "working",
+  success: "success",
+  warning: "warning",
+  danger: "destructive",
+};
+const alertTones = {
+  neutral: { icon: Info, variant: "default", role: "status" },
+  info: { icon: Info, variant: "default", role: "status" },
+  success: { icon: CircleCheck, variant: "success", role: "status" },
+  warning: { icon: TriangleAlert, variant: "default", role: "alert" },
+  danger: { icon: CircleAlert, variant: "destructive", role: "alert" },
+} as const;
+const trends = {
+  up: { icon: TrendingUp, tone: "success" },
+  down: { icon: TrendingDown, tone: "danger" },
+  flat: { icon: Minus, tone: "neutral" },
+} as const;
+const deltaTones: Record<Tone, TagTone> = { ...tagTones, info: "default" };
+const buttonVariants = {
+  primary: "default",
+  secondary: "outline",
+  ghost: "ghost",
+  danger: "destructive",
+} as const;
 
 export function StackView({ element, children }: CatalogProps<"Stack">) {
   const { direction = "vertical", gap = "md", align, justify, wrap } = element.props;
@@ -91,8 +125,17 @@ export function StackView({ element, children }: CatalogProps<"Stack">) {
 
 export function GridView({ element, children }: CatalogProps<"Grid">) {
   const { columns: count = 2, gap = "md" } = element.props;
-  const span = columns[Math.min(4, Math.max(1, Math.round(count))) - 1];
-  return <div className={cn("grid min-w-0", span, gaps[gap])}>{children}</div>;
+  return (
+    <div
+      className={cn(
+        "grid min-w-0",
+        columns[Math.min(4, Math.max(1, Math.round(count))) - 1],
+        gaps[gap],
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function CardView({ element, children }: CatalogProps<"Card">) {
@@ -119,31 +162,6 @@ export function CardView({ element, children }: CatalogProps<"Card">) {
 export function SeparatorView() {
   return <Separator />;
 }
-
-type Tone = NonNullable<InterfaceComponentProps<"Badge">["tone"]>;
-
-const headingVariants = { 1: "page", 2: "section", 3: "title" } as const;
-const textTones = {
-  default: "text-foreground",
-  muted: "text-muted-foreground",
-  success: "text-success",
-  warning: "text-warning-text",
-  danger: "text-destructive",
-} as const;
-const tagTones: Record<Tone, TagTone> = {
-  neutral: "default",
-  info: "working",
-  success: "success",
-  warning: "warning",
-  danger: "destructive",
-};
-const alertTones = {
-  neutral: { icon: Info, variant: "default", role: "status" },
-  info: { icon: Info, variant: "default", role: "status" },
-  success: { icon: CircleCheck, variant: "success", role: "status" },
-  warning: { icon: TriangleAlert, variant: "default", role: "alert" },
-  danger: { icon: CircleAlert, variant: "destructive", role: "alert" },
-} as const;
 
 export function HeadingView({ element }: CatalogProps<"Heading">) {
   const level = element.props.level ?? 2;
@@ -195,16 +213,20 @@ export function EmptyStateView({ element }: CatalogProps<"EmptyState">) {
   );
 }
 
-const trends = {
-  up: { icon: TrendingUp, tone: "success" },
-  down: { icon: TrendingDown, tone: "danger" },
-  flat: { icon: Minus, tone: "neutral" },
-} as const;
-const deltaTones: Record<Tone, TagTone> = { ...tagTones, info: "default" };
-
 export function MetricView({ element }: CatalogProps<"Metric">) {
-  const { label, value, format = "number", currency, decimals, hint } = element.props;
-  const { delta, trend, tone, sparkline, color } = element.props;
+  const {
+    label,
+    value,
+    format = "number",
+    currency,
+    decimals,
+    hint,
+    delta,
+    trend,
+    tone,
+    sparkline,
+    color,
+  } = element.props;
   const TrendIcon = trend && trends[trend].icon;
   const wholeAmount = format === "currency" && Number.isInteger(value) ? 0 : undefined;
   return (
@@ -249,15 +271,10 @@ export function LinkView({ element }: CatalogProps<"Link">) {
   return <DomainLink href={element.props.href}>{element.props.label}</DomainLink>;
 }
 
-type Column = InterfaceComponentProps<"DataTable">["columns"][number];
 type DataRow = { id: string; values: Record<string, JsonValue> };
-
 const helper = createAppColumnHelper<DataRow>();
 const numeric = new Set(["number", "currency", "percent"]);
 const rowId = z.object({ id: z.string() });
-
-// Numbers, dates and badges are short, so their columns take a set width and the text columns
-// share what remains. Equal shares gave a date as much room as a name.
 const shortWidths = {
   number: "w-28",
   percent: "w-28",
@@ -265,11 +282,10 @@ const shortWidths = {
   date: "w-36",
   datetime: "w-44",
 } as const;
-const badgeWidth = "w-36";
 
-function dataColumns(columns: Column[]) {
+function dataColumns(cols: InterfaceComponentProps<"DataTable">["columns"]) {
   return helper.columns(
-    columns.map((column) => {
+    cols.map((column) => {
       const format = column.format ?? "text";
       return helper.accessor((row) => row.values[column.key], {
         id: column.key,
@@ -277,13 +293,12 @@ function dataColumns(columns: Column[]) {
         enableSorting: false,
         meta: {
           align: numeric.has(format) ? "end" : "start",
-          width: format === "text" ? column.tones && badgeWidth : shortWidths[format],
+          width: format === "text" ? column.tones && "w-36" : shortWidths[format],
         },
         cell: ({ getValue }) => {
           const shown = formatValue(getValue(), column.format, { currency: column.currency });
           const tone =
             column.tones && Object.hasOwn(column.tones, shown) ? column.tones[shown] : undefined;
-          // The layout is fixed, so a long value is cut and keeps its full text in a title.
           return (
             <span className="block truncate" title={shown}>
               {column.tones && shown ? (
@@ -300,8 +315,8 @@ function dataColumns(columns: Column[]) {
 }
 
 export function DataTableView({ element }: CatalogProps<"DataTable">) {
-  const { columns, rows, emptyText } = element.props;
-  const definitions = useMemo(() => dataColumns(columns), [columns]);
+  const { columns: cols, rows, emptyText } = element.props;
+  const definitions = useMemo(() => dataColumns(cols), [cols]);
   const data = useMemo(
     () =>
       rows.map((values, index) => {
@@ -338,11 +353,6 @@ export function RecordLinkView({ element }: CatalogProps<"RecordLink">) {
   );
 }
 
-// An interface page scrolls, so an embedded table shows a full page of rows, not the few that
-// fit its minimum height.
-const embeddedPageSize = 25;
-
-/** The real table, with the viewer's own access, filters and edits. */
 export function TableViewView({ element }: CatalogProps<"TableView">) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
@@ -360,10 +370,10 @@ export function TableViewView({ element }: CatalogProps<"TableView">) {
             key={data.table.entityId}
             organizationId={organizationId}
             detail={data}
-            pageSize={embeddedPageSize}
-            onOpenRow={(row) => {
-              void navigate(tableLink(organizationId, row.tableEntityId, row.entityId));
-            }}
+            pageSize={25}
+            onOpenRow={(row) =>
+              void navigate(tableLink(organizationId, row.tableEntityId, row.entityId))
+            }
           />
         </div>
       )}
@@ -371,17 +381,9 @@ export function TableViewView({ element }: CatalogProps<"TableView">) {
   );
 }
 
-const buttonVariants = {
-  primary: "default",
-  secondary: "outline",
-  ghost: "ghost",
-  danger: "destructive",
-} as const;
-
 export function ButtonView({ element, emit, loading }: CatalogProps<"Button">) {
   const { label, variant = "primary", disabled } = element.props;
   return (
-    // A column stretches its children; a button keeps the width of its label.
     <div className="flex w-fit shrink-0">
       <Button
         size="sm"
@@ -396,52 +398,54 @@ export function ButtonView({ element, emit, loading }: CatalogProps<"Button">) {
 }
 
 export function TextInputView({ element, bindings, emit }: CatalogProps<"TextInput">) {
-  const id = useId();
   const { label, placeholder, multiline } = element.props;
   const [value, setValue] = useBoundProp(element.props.value, bindings?.value);
   return (
-    <div className="grid min-w-0 gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      {multiline ? (
-        <Textarea
-          id={id}
-          placeholder={placeholder}
-          value={value ?? ""}
-          onChange={(event) => setValue(event.target.value)}
-        />
-      ) : (
-        <Input
-          id={id}
-          placeholder={placeholder}
-          value={value ?? ""}
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.nativeEvent.isComposing) emit("submit");
-          }}
-        />
-      )}
-    </div>
+    <LabeledField
+      label={label}
+      renderControl={({ id }) =>
+        multiline ? (
+          <Textarea
+            id={id}
+            placeholder={placeholder}
+            value={value ?? ""}
+            onChange={(e) => setValue(e.target.value)}
+          />
+        ) : (
+          <Input
+            id={id}
+            placeholder={placeholder}
+            value={value ?? ""}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) emit("submit");
+            }}
+          />
+        )
+      }
+    />
   );
 }
 
 export function SelectView({ element, bindings, emit }: CatalogProps<"Select">) {
-  const id = useId();
   const { label, options } = element.props;
   const [value, setValue] = useBoundProp(element.props.value, bindings?.value);
   return (
-    <div className="grid min-w-0 gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <OptionSelect
-        trigger={{ id }}
-        value={value ?? null}
-        options={options}
-        placeholder="Choose…"
-        onChange={(next) => {
-          setValue(next);
-          emit("change");
-        }}
-      />
-    </div>
+    <LabeledField
+      label={label}
+      renderControl={({ id }) => (
+        <OptionSelect
+          trigger={{ id }}
+          value={value ?? null}
+          options={options}
+          placeholder="Choose…"
+          onChange={(next) => {
+            setValue(next);
+            emit("change");
+          }}
+        />
+      )}
+    />
   );
 }
 

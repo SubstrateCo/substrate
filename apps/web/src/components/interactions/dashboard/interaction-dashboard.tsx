@@ -8,9 +8,6 @@ import { bandX, barY, defineChart, stack } from "@tanstack/charts";
 import { decorative } from "@tanstack/charts/mark/decorative";
 import { Chart } from "@tanstack/charts/react";
 import { scaleBand } from "@tanstack/charts/scales/band";
-import { scaleLinear } from "@tanstack/charts/scales/linear";
-import { tooltip } from "@tanstack/charts/tooltip";
-import { portal } from "@tanstack/charts/tooltip/portal";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -39,14 +36,21 @@ import {
 } from "@/components/data-table";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import {
+  cartesianAxis,
+  cartesianYScale,
+  chartTheme,
+  chartTooltipBase,
+} from "@/components/interfaces/catalog/chart-tooltip";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { formatDayLabel, formatShortDate, parseDateOnly } from "@/lib/format/date";
+import { resourceState } from "@/lib/resource-state";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import {
   interactionActivityOptions,
@@ -68,100 +72,108 @@ export function InteractionDashboard({
 }) {
   const [selectedDay, setSelectedDay] = useState<string>();
   const activity = useQuery(interactionActivityOptions(period));
-  if (activity.error)
-    return (
-      <ErrorState
-        title="Couldn’t load interaction activity"
-        onRetry={() => void activity.refetch()}
-      />
-    );
-  if (!activity.data) return <LoadingState label="Loading interaction activity" rows={4} />;
-  const { summary } = activity.data;
-  const latestActive =
-    dates
-      .filter((date) => activity.data.activity.some((row) => row.day === date && row.count > 0))
-      .at(-1) ?? dates.at(-1)!;
-  const day = selectedDay && dates.includes(selectedDay) ? selectedDay : latestActive;
-  const minutes = Math.round(summary.recordedMinutes);
-  const metrics = [
-    {
-      label: "Logged interactions",
-      value: summary.total,
-      hint: `${formatShortDate(period.from)} – ${formatShortDate(new Date(Date.parse(period.until) - 1))}`,
-    },
-    {
-      label: "Contacts reached",
-      value: summary.contacts,
-      hint: "Distinct contacts in this period",
-    },
-    {
-      label: "Meetings & calls",
-      value: summary.meetingsAndCalls,
-      hint: `${Math.floor(minutes / 60)}h ${minutes % 60}m with recorded duration`,
-    },
-    {
-      label: "Published from messages",
-      value: summary.published,
-      hint: "Other records logged manually",
-    },
-  ];
-  let empty = <ContentNotice title="No interactions in this period" icon={Activity} />;
-  if (period.loggedBy === "me") empty = <OwnInteractionsNotice onShowEveryone={onShowEveryone} />;
   return (
-    <div className="flex flex-1 flex-col gap-4 md:min-h-0">
-      <dl
-        aria-label="Interaction summary"
-        className="grid shrink-0 grid-cols-2 gap-2 @3xl:grid-cols-4"
-      >
-        {metrics.map(({ label, value, hint }) => (
-          <div
-            key={label}
-            className="flex items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2"
-            title={hint}
-          >
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="text-sm font-medium tabular-nums">{value}</dd>
+    <ResourceBoundary
+      state={resourceState(activity)}
+      name="interaction activity"
+      loading={<LoadingState label="Loading interaction activity" rows={4} />}
+      onRetry={() => void activity.refetch()}
+    >
+      {({ summary, activity: counts }) => {
+        const latestActive =
+          dates.filter((d) => counts.some((r) => r.day === d && r.count > 0)).at(-1) ??
+          dates.at(-1)!;
+        const day = selectedDay && dates.includes(selectedDay) ? selectedDay : latestActive;
+        const minutes = Math.round(summary.recordedMinutes);
+        const metrics = [
+          {
+            label: "Logged interactions",
+            value: summary.total,
+            hint: `${formatShortDate(period.from)} – ${formatShortDate(new Date(Date.parse(period.until) - 1))}`,
+          },
+          {
+            label: "Contacts reached",
+            value: summary.contacts,
+            hint: "Distinct contacts in this period",
+          },
+          {
+            label: "Meetings & calls",
+            value: summary.meetingsAndCalls,
+            hint: `${Math.floor(minutes / 60)}h ${minutes % 60}m with recorded duration`,
+          },
+          {
+            label: "Published from messages",
+            value: summary.published,
+            hint: "Other records logged manually",
+          },
+        ];
+        const empty =
+          period.loggedBy === "me" ? (
+            <OwnInteractionsNotice onShowEveryone={onShowEveryone} />
+          ) : (
+            <ContentNotice title="No interactions in this period" icon={Activity} />
+          );
+        return (
+          <div className="flex flex-1 flex-col gap-4 md:min-h-0">
+            <dl
+              aria-label="Interaction summary"
+              className="grid shrink-0 grid-cols-2 gap-2 @3xl:grid-cols-4"
+            >
+              {metrics.map(({ label, value, hint }) => (
+                <div
+                  key={label}
+                  className="flex items-center justify-between gap-2 rounded-xl border bg-card px-3 py-2"
+                  title={hint}
+                >
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="text-sm font-medium tabular-nums">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {summary.total === 0 ? (
+              empty
+            ) : (
+              <>
+                <InteractionChart
+                  counts={counts}
+                  dates={dates}
+                  selectedDay={day}
+                  onSelectDay={setSelectedDay}
+                />
+                <section className="flex flex-col gap-3 md:min-h-0 md:flex-1">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <Heading level={2}>Day’s interactions</Heading>
+                    <div className="-mr-2.5 flex shrink-0">
+                      <Button variant="link" size="sm" asChild>
+                        <Link
+                          to="/interactions"
+                          search={{
+                            workspaceId: period.organizationId,
+                            section: "timeline",
+                            days,
+                            loggedBy: period.loggedBy === "me" ? "me" : "anyone",
+                            sourceCalendarEntityIds: period.sourceCalendarEntityIds,
+                            excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
+                          }}
+                        >
+                          View timeline
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                  <InteractionDay key={day} period={interactionDay(period, day)} />
+                </section>
+              </>
+            )}
           </div>
-        ))}
-      </dl>
-      {summary.total === 0 ? (
-        empty
-      ) : (
-        <>
-          <InteractionChart
-            counts={activity.data.activity}
-            dates={dates}
-            selectedDay={day}
-            onSelectDay={setSelectedDay}
-          />
-          <section className="flex flex-col gap-3 md:min-h-0 md:flex-1">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Heading level={2}>Day’s interactions</Heading>
-              <div className="-mr-2.5 flex shrink-0">
-                <Button variant="link" size="sm" asChild>
-                  <Link
-                    to="/interactions"
-                    search={{
-                      workspaceId: period.organizationId,
-                      section: "timeline",
-                      days,
-                      loggedBy: period.loggedBy === "me" ? "me" : "anyone",
-                      sourceCalendarEntityIds: period.sourceCalendarEntityIds,
-                      excludedSourceCalendarEntityIds: period.excludedSourceCalendarEntityIds,
-                    }}
-                  >
-                    View timeline
-                  </Link>
-                </Button>
-              </div>
-            </div>
-            <InteractionDay key={day} period={interactionDay(period, day)} />
-          </section>
-        </>
-      )}
-    </div>
+        );
+      }}
+    </ResourceBoundary>
   );
 }
+
+const kindLabels = interactionKinds.map((k) => interactionTypes[k].label);
+const kindColors = interactionKinds.map((k) => interactionTypes[k].color);
 
 function activityChart(
   activity: InteractionActivity["activity"],
@@ -177,12 +189,7 @@ function activityChart(
     })),
   );
   return defineChart({
-    theme: {
-      foreground: "var(--muted-foreground)",
-      muted: "var(--muted-foreground)",
-      grid: "var(--border)",
-      background: "var(--card)",
-    },
+    theme: { ...chartTheme, background: "var(--card)" },
     marks: [
       decorative(
         bandX([{ day: selectedDay }], {
@@ -195,46 +202,25 @@ function activityChart(
         x: "day",
         y: "count",
         color: "type",
-        layout: stack({ order: interactionKinds.map((k) => interactionTypes[k].label) }),
+        layout: stack({ order: kindLabels }),
         key: (row) => `${row.day}:${row.type}`,
       }),
     ],
     scales: {
       x: {
         scale: scaleBand<string>().domain(dates).padding(0.35),
-        axis: {
-          line: false,
-          ticks: { size: 0, format: (value) => formatShortDate(parseDateOnly(value)!) },
-          tickLabels: { fontSize: 11 },
-        },
+        axis: cartesianAxis((value) => formatShortDate(parseDateOnly(value)!)),
       },
-      y: {
-        scale: scaleLinear,
-        nice: true,
-        grid: { stroke: "var(--border)" },
-        axis: {
-          line: false,
-          ticks: {
-            size: 0,
-            count: 4,
-            format: (value) => (Number.isInteger(value) ? String(value) : ""),
-          },
-        },
-      },
+      y: cartesianYScale((value) => (Number.isInteger(value) ? String(value) : "")),
     },
-    color: {
-      domain: interactionKinds.map((k) => interactionTypes[k].label),
-      range: interactionKinds.map((k) => interactionTypes[k].color),
-    },
+    color: { domain: kindLabels, range: kindColors },
     focus: "group-x",
     maxFocusDistance: Number.POSITIVE_INFINITY,
     tooltip: {
-      use: tooltip,
-      portal,
+      ...chartTooltipBase,
       anchor: "group-center",
       placement: ["right", "left"],
       offset: tooltipOffset,
-      sticky: false,
     },
   });
 }
@@ -329,42 +315,38 @@ function InteractionDay({ period }: { period: InteractionPeriod }) {
     apps.enabled("calendar"),
   );
   const columns = useMemo(() => interactionColumns(sources), [sources]);
-  if (query.error)
-    return (
-      <ErrorState
-        title="Couldn’t load this day’s interactions"
-        onRetry={() => void query.refetch()}
-      />
-    );
-  if (!query.data) return <LoadingState label="Loading this day’s interactions" />;
-  const { items, nextCursor } = query.data;
   return (
-    <div
-      className={cn(
-        "overflow-y-auto md:min-h-0 md:flex-1",
-        !items.length && pages.pageIndex === 0 && "flex flex-col",
-      )}
+    <ResourceBoundary
+      state={resourceState(query)}
+      name="this day’s interactions"
+      onRetry={() => void query.refetch()}
     >
-      <AppTable
-        name="Day’s interactions"
-        columns={columns}
-        data={items}
-        getRowId={(row) => row.entityId}
-        pagination={pages.tablePagination(nextCursor, { pageSize: items.length })}
-        fetching={query.isPlaceholderData}
-        empty={{
-          title: "No interactions on this day",
-          icon: Activity,
-        }}
-      />
-    </div>
+      {({ items, nextCursor }) => (
+        <div
+          className={cn(
+            "overflow-y-auto md:min-h-0 md:flex-1",
+            !items.length && pages.pageIndex === 0 && "flex flex-col",
+          )}
+        >
+          <AppTable
+            name="Day’s interactions"
+            columns={columns}
+            data={items}
+            getRowId={(row) => row.entityId}
+            pagination={pages.tablePagination(nextCursor, { pageSize: items.length })}
+            fetching={query.isPlaceholderData}
+            empty={{ title: "No interactions on this day", icon: Activity }}
+          />
+        </div>
+      )}
+    </ResourceBoundary>
   );
 }
 
 const column = createAppColumnHelper<InteractionRow>();
 
-function interactionColumns(sources: InteractionSources) {
-  return column.columns([
+const interactionColumns = (sources: InteractionSources) =>
+  column.columns([
     column.accessor("occurredAt", {
       header: "Time",
       meta: { width: "fit" },
@@ -442,4 +424,3 @@ function interactionColumns(sources: InteractionSources) {
       ),
     }),
   ]);
-}

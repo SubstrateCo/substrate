@@ -3,54 +3,33 @@ import type { InterfaceComponentName } from "@substrate/contracts/interfaces/cat
 import type { ComponentType } from "react";
 
 import { BarListView, ChartView } from "./chart";
-import {
-  AlertView,
-  BadgeView,
-  ButtonView,
-  CardView,
-  CheckboxView,
-  DataTableView,
-  EmptyStateView,
-  GridView,
-  HeadingView,
-  LinkView,
-  MetricView,
-  ProgressView,
-  RecordLinkView,
-  SelectView,
-  SeparatorView,
-  StackView,
-  TableViewView,
-  TextInputView,
-  TextView,
-  type CatalogProps,
-} from "./components";
+import * as views from "./components";
 import { ImageView } from "./image";
 import type { ComponentRegistry } from "@json-render/react";
+
 const components = {
-  Stack: StackView,
-  Grid: GridView,
-  Card: CardView,
-  Separator: SeparatorView,
-  Heading: HeadingView,
-  Text: TextView,
+  Stack: views.StackView,
+  Grid: views.GridView,
+  Card: views.CardView,
+  Separator: views.SeparatorView,
+  Heading: views.HeadingView,
+  Text: views.TextView,
   Image: ImageView,
-  Badge: BadgeView,
-  Alert: AlertView,
-  EmptyState: EmptyStateView,
-  Metric: MetricView,
+  Badge: views.BadgeView,
+  Alert: views.AlertView,
+  EmptyState: views.EmptyStateView,
+  Metric: views.MetricView,
   Chart: ChartView,
   BarList: BarListView,
-  Progress: ProgressView,
-  DataTable: DataTableView,
-  Link: LinkView,
-  RecordLink: RecordLinkView,
-  TableView: TableViewView,
-  Button: ButtonView,
-  TextInput: TextInputView,
-  Select: SelectView,
-  Checkbox: CheckboxView,
-} satisfies { [K in InterfaceComponentName]: ComponentType<CatalogProps<K>> };
+  Progress: views.ProgressView,
+  DataTable: views.DataTableView,
+  Link: views.LinkView,
+  RecordLink: views.RecordLinkView,
+  TableView: views.TableViewView,
+  Button: views.ButtonView,
+  TextInput: views.TextInputView,
+  Select: views.SelectView,
+  Checkbox: views.CheckboxView,
+} satisfies { [K in InterfaceComponentName]: ComponentType<views.CatalogProps<K>> };
 
-/** Every catalog component, rendered with the Substrate design system. */
 export const interfaceRegistry: ComponentRegistry = components;

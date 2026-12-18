@@ -20,7 +20,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import { PageToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
@@ -132,7 +132,6 @@ function InterfaceList({
   const matches = interfaces.filter((item) =>
     `${item.name} ${item.description}`.toLocaleLowerCase().includes(search),
   );
-
   if (!interfaces.length) {
     return (
       <ContentNotice
@@ -142,7 +141,6 @@ function InterfaceList({
       />
     );
   }
-
   return (
     <PageSection>
       <PageToolbar
@@ -215,10 +213,9 @@ function InterfacePane({
   const hosts = detail.definition.network.hosts;
   const client = useQueryClient();
   const [reloads, setReloads] = useState(0);
-  const [sharing, setSharing] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [dialog, setDialog] = useState<"share" | "delete" | null>(null);
   const navigate = useNavigate();
-  const people = useQuery({ ...peopleOptions, enabled: sharing });
+  const people = useQuery({ ...peopleOptions, enabled: dialog === "share" });
   const share = useMutation({
     mutationFn: (input: { actorId: string; level: PermissionLevel | null }) =>
       mutateInterfaces({
@@ -236,10 +233,10 @@ function InterfacePane({
     mutationFn: () => mutateInterfaces({ data: { action: "deleteInterface", ...target } }),
     onSuccess: async () => {
       const list = interfacesQueryOptions(organizationId).queryKey;
-      client.setQueryData<InterfaceItems>(list, (interfaces) =>
-        interfaces?.filter((item) => item.entityId !== detail.entityId),
+      client.setQueryData<InterfaceItems>(list, (items) =>
+        items?.filter((item) => item.entityId !== detail.entityId),
       );
-      setDeleting(false);
+      setDialog(null);
       await navigate(interfaceLink(organizationId));
       client.removeQueries({ queryKey: detailKey, exact: true });
       client.removeQueries({ queryKey: peopleOptions.queryKey, exact: true });
@@ -306,7 +303,7 @@ function InterfacePane({
               size="sm"
               onClick={() => {
                 share.reset();
-                setSharing(true);
+                setDialog("share");
               }}
             >
               <ShareIcon aria-hidden="true" />
@@ -320,7 +317,7 @@ function InterfacePane({
                     variant="destructive"
                     onSelect={() => {
                       remove.reset();
-                      setDeleting(true);
+                      setDialog("delete");
                     }}
                   >
                     <Trash2 aria-hidden="true" />
@@ -337,7 +334,7 @@ function InterfacePane({
         organizationId={organizationId}
         detail={detail}
       />
-      {sharing && (
+      {dialog === "share" && (
         <ShareAccessSheet
           name={detail.name}
           canManage={owner}
@@ -355,10 +352,10 @@ function InterfacePane({
           onSave={async (actorId, level) => {
             await share.mutateAsync({ actorId, level });
           }}
-          onClose={() => setSharing(false)}
+          onClose={() => setDialog(null)}
         />
       )}
-      {deleting && (
+      {dialog === "delete" && (
         <ConfirmDialog
           destructive
           title={`Delete "${detail.name}"?`}
@@ -367,7 +364,7 @@ function InterfacePane({
           pending={remove.isPending}
           error={remove.error}
           errorDescription="Couldn't delete this interface. Try again."
-          onClose={() => setDeleting(false)}
+          onClose={() => setDialog(null)}
           onConfirm={() => remove.mutate()}
         />
       )}
@@ -375,7 +372,6 @@ function InterfacePane({
   );
 }
 
-/** A confirmation the spec asked for before an action, in the app's own dialog. */
 function ActionConfirmation() {
   const { pendingConfirmation, confirm, cancel } = useActions();
   const request = pendingConfirmation?.action.confirm;
@@ -393,10 +389,6 @@ function ActionConfirmation() {
   );
 }
 
-/**
- * Renders one interface version and runs its scripts on this device. Mount it with a key per
- * version so a new version starts from its own state.
- */
 function InterfaceView({
   organizationId,
   detail,
@@ -407,7 +399,6 @@ function InterfaceView({
   const { store, handlers, run, refresh } = useInterfaceRuntime(organizationId, detail);
   // SAFETY: the server accepted this spec only after checking it against the component catalog.
   const spec = detail.definition.spec as Spec;
-  // A script fails after the interface has rendered, so its error is a toast, not a banner.
   const runError = `interface-run:${detail.entityId}`;
   useEffect(() => {
     if (!run.error) return;
