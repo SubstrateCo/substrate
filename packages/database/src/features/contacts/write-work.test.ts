@@ -36,7 +36,8 @@ test("contact update work budgets", async () => {
     const work = await measureDatabaseWork(() =>
       repos.transaction((tx) => tx.contacts.updateContact(row.entityId, fields)),
     );
-    expect(work.statements).toBe(kind === "noop" ? 4 : 8);
+    // Real changes emit hints and now durably write 1 realtime_outbox row in the transaction.
+    expect(work.statements).toBe(kind === "noop" ? 4 : 9);
     expect(tracked.queries.filter((q) => /^update /i.test(q))).toHaveLength(
       kind === "noop" ? 0 : 2,
     );
@@ -150,7 +151,7 @@ for (const kind of ["company", "contact"] as const) {
       ).toHaveLength(1);
     }
     expect(counts.map((count) => count.updates)).toEqual([1, 1, 1, 1]);
-    expect(counts.map((count) => count.statements)).toEqual([6, 4, 6, 4]);
+    expect(counts.map((count) => count.statements)).toEqual([7, 4, 7, 4]);
     const outsider = f.forActor(f.outsider, f.orgB);
     expect(
       await rejection(
@@ -283,11 +284,11 @@ test("contact, company and deal creation reuse the created record for its activi
       }),
     ),
   );
-  // No savepoint inside the caller's transaction, and no second access read for the activity.
+  // No savepoint inside the caller's transaction, no second access read, plus 1 durable outbox insert.
   expect(created.map(({ kind, statements }) => [kind, statements])).toEqual([
-    ["contact", 6],
-    ["company", 6],
-    ["deal", 12],
+    ["contact", 7],
+    ["company", 7],
+    ["deal", 13],
   ]);
   for (const { entityId } of created)
     expect((await f.forActor(f.alice).activity.list(entityId)).items).toMatchObject([
