@@ -259,7 +259,9 @@ test("cascading foreign keys to non-actor entities have a leading index on the r
     for (const index of table.indexes) {
       if (index.config.method && index.config.method !== "btree") continue;
       indexes.push(
-        index.config.columns.map((column) => ("name" in column ? column.name : "__expr__")),
+        index.config.columns.map((column) =>
+          "name" in column ? (column.name ?? "__expr__") : "__expr__",
+        ),
       );
     }
     for (const key of table.foreignKeys) {

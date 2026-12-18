@@ -152,9 +152,9 @@ test("changeRecordLink checks both ends once and related() avoids re-joining ent
   const entityAliases = new Set(
     planNodes(plan)
       .filter((node) => node["Relation Name"] === "entities")
-      .map((node) => node.Alias),
+      .map((node) => node.Alias ?? ""),
   );
-  expect([...entityAliases].toSorted()).toEqual([
+  expect([...entityAliases].toSorted((a, b) => a.localeCompare(b))).toEqual([
     "e",
     "rel",
     "rel_container",
