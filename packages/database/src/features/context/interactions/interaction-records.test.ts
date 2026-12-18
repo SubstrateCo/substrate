@@ -1,5 +1,8 @@
 import { contextConversation } from "../../../testing/context";
+import { RepositoryContext } from "../../../core/repository-context";
 import { setupDatabase } from "../../../testing/database/database";
+import { recordQueries } from "../../../testing/queries";
+import { interactionRecordDetail } from "./interaction-records";
 import { rejection } from "../../../testing/rejection";
 import {
   messagingConversations,
@@ -103,4 +106,28 @@ test("manual interactions have no source", async () => {
   expect(
     (await alice.contactInteractions.workspaceRecord(interaction.result.entityId)).source,
   ).toBeNull();
+});
+
+test("interactionRecordDetail skips unused structure query and runs remaining reads cleanly", async () => {
+  await f.verifyEmails();
+  const alice = await f.forSession("alice");
+  const contact = await f.forActor(f.alice).contacts.create({ displayName: "Customer" });
+  const interaction = await alice.contactInteractions.createInteraction({
+    participants: [contact.entityId],
+    kind: "note",
+    summary: "Manual note",
+    occurredAt: new Date(),
+  });
+  const recorded = recordQueries();
+  const ctx = new RepositoryContext(recorded.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    userId: "alice",
+  });
+  const detail = await interactionRecordDetail(ctx, interaction.result.entityId);
+  expect(detail.interaction.summary).toBe("Manual note");
+  // Before skipping structurePage when structure=false, relatedRecords ran an extra UNION ALL query.
+  expect(
+    recorded.queries.filter((query) => query.includes("interaction_participants")),
+  ).toHaveLength(1);
 });

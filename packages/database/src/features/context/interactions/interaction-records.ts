@@ -19,16 +19,12 @@ async function connections(
   anchor: { entityId: string; entityType: ContextTargetType },
   { structure }: { structure: boolean },
 ): Promise<RelatedRecord[]> {
-  const pages = await relatedRecords(context, anchor, 100);
+  const pages = await relatedRecords(context, anchor, 100, { structure });
   const structural = structure
     ? pages.structure.items.filter((record) => record.relation !== "interaction")
     : [];
-  return [
-    ...structural,
-    ...pages.links.items.filter(
-      (link) => !structural.some((record) => record.entityId === link.entityId),
-    ),
-  ];
+  const seen = new Set(structural.map((record) => record.entityId));
+  return [...structural, ...pages.links.items.filter((link) => !seen.has(link.entityId))];
 }
 
 async function readableSource(context: RepositoryContext, entityId: string) {
@@ -70,16 +66,12 @@ async function readableSource(context: RepositoryContext, entityId: string) {
 
 export async function interactionRecordDetail(context: RepositoryContext, entityId: string) {
   const { interaction: record, access } = await requireInteraction(context, entityId);
-  return {
-    interaction: await presentInteraction(context, record),
-    level: access.level,
-    links: await connections(
-      context,
-      { entityId, entityType: "contact_interaction" },
-      { structure: false },
-    ),
-    source: await readableSource(context, entityId),
-  };
+  const [interaction, links, source] = await Promise.all([
+    presentInteraction(context, record),
+    connections(context, { entityId, entityType: "contact_interaction" }, { structure: false }),
+    readableSource(context, entityId),
+  ]);
+  return { interaction, level: access.level, links, source };
 }
 
 export async function interactionProfileDetail(

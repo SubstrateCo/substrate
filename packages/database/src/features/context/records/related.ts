@@ -325,10 +325,14 @@ export async function relatedRecords(
   ctx: RepositoryContext,
   anchor: { entityId: string; entityType: ContextTargetType },
   limit = 50,
+  options: { structure?: boolean } = {},
 ) {
+  const size = pageSize(limit);
   const [structure, links] = await Promise.all([
-    structurePage(ctx, anchor.entityType, anchor.entityId, undefined, pageSize(limit)),
-    linkPage(ctx, anchor.entityId, undefined, pageSize(limit)),
+    options.structure === false
+      ? Promise.resolve({ items: [], nextCursor: null })
+      : structurePage(ctx, anchor.entityType, anchor.entityId, undefined, size),
+    linkPage(ctx, anchor.entityId, undefined, size),
   ]);
   return { structure, links };
 }

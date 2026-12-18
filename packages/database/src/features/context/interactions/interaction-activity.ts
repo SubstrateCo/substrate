@@ -40,8 +40,8 @@ export async function recordParticipantActivity(
       interactionEntity(interactionEntityId),
     ],
   );
-  for (const entityId of contacts) {
-    await ctx.touch(entityId);
+  await ctx.touchAll(contacts, []);
+  for (const entityId of contacts)
     ctx.effects.hint(
       recordHint(ctx.scope.organizationId, { entityId, entityType: "contact" }, [
         "detail",
@@ -49,7 +49,6 @@ export async function recordParticipantActivity(
         "related",
       ]),
     );
-  }
 }
 
 /** Records a new interaction in its own history and in each participant's. */
