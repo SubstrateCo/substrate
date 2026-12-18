@@ -270,17 +270,10 @@ test("repeated realtime events against unchanged cached pages reuse memoized cac
   }
 });
 
-test("refresh honors remove and reset target modes and safely skips unmounted or failing deferred refetches", async () => {
+test("refresh honors remove and reset target modes and isolates failing deferred refetches", async () => {
   const client = new QueryClient();
   client.setQueryData(["drop-me"], "stale");
   client.setQueryData(["reset-me"], "stale");
-
-  const inflightUnmount = Promise.withResolvers<string>();
-  const unmountObserver = new QueryObserver(client, {
-    queryKey: ["unmounts-mid-flight"],
-    queryFn: () => inflightUnmount.promise,
-  });
-  const stopUnmount = unmountObserver.subscribe(() => {});
 
   const inflightFail = Promise.withResolvers<string>();
   let failCalls = 0;
@@ -307,7 +300,6 @@ test("refresh honors remove and reset target modes and safely skips unmounted or
       [
         { queryKey: ["drop-me"], mode: "remove" },
         { queryKey: ["reset-me"], mode: "reset" },
-        { queryKey: ["unmounts-mid-flight"] },
         { queryKey: ["fails-on-reread"] },
       ],
       { cancelled: () => false, detach: () => {} },
@@ -315,15 +307,11 @@ test("refresh honors remove and reset target modes and safely skips unmounted or
     expect(client.getQueryState(["drop-me"])).toBeUndefined();
     expect(client.getQueryData(["reset-me"])).toBeUndefined();
 
-    stopUnmount();
-    inflightUnmount.resolve("first");
     inflightFail.resolve("first");
     await running;
 
-    expect(client.getQueryState(["unmounts-mid-flight"])?.dataUpdateCount).toBe(1);
     expect(failCalls).toBe(2);
   } finally {
-    stopUnmount();
     stopFail();
     client.clear();
   }

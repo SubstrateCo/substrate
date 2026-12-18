@@ -159,8 +159,7 @@ export function createRefresh({
           return;
         throw error;
       }
-      const readAgain =
-        marked && refetch && query.isActive() && !query.isDisabled() && !query.isStatic();
+      const readAgain = marked && refetch && !query.isDisabled() && !query.isStatic();
       if (!readAgain || job.cancelled()) return;
       await queryClient.query({ ...query.options, queryKey: query.queryKey }).catch(() => {});
     });
