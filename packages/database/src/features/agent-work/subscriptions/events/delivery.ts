@@ -13,7 +13,7 @@ import type { ItemRow } from "../../queue/items";
 import { runWorkflow, step } from "../../workflow";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
@@ -112,6 +112,7 @@ async function messageRows(
     .where(
       and(
         inArray(messagingMessages.id, messageIds),
+        isNull(messagingMessages.deletedAt),
         inArray(messagingMessages.conversationId, visibleConversationIds(db, owner)),
       ),
     );
