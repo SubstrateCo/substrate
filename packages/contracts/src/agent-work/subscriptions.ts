@@ -26,6 +26,101 @@ export const createdSubscriptionScopes = ["record", "container", "type", "conver
 export type CreatedSubscriptionScope = (typeof createdSubscriptionScopes)[number];
 export type RecordSubscriptionScope = "record" | "container";
 
+/**
+ * Semantic kind of a subscription row, derived from its scope and mode flags.
+ * Policy decisions branch on this kind rather than repeating flag combinations across modules.
+ */
+export const subscriptionKinds = [
+  "observation",
+  "standing",
+  "completion_watch",
+  "responsible",
+  "thread_follow",
+] as const;
+export type SubscriptionKind = (typeof subscriptionKinds)[number];
+
+export interface SubscriptionKindInput {
+  scope: SubscriptionScope;
+  standing?: boolean;
+  stopOnCompletion?: boolean;
+  automaticSlot?: number | null;
+}
+
+export function subscriptionKindOf(subscription: SubscriptionKindInput): SubscriptionKind {
+  if (subscription.scope === "responsible") return "responsible";
+  if (subscription.automaticSlot != null) return "thread_follow";
+  if (subscription.standing) return "standing";
+  if (subscription.stopOnCompletion) return "completion_watch";
+  return "observation";
+}
+
+export interface SubscriptionKindPolicy {
+  /** Counts toward the per-agent manual subscription limit. */
+  countsTowardManualLimit: boolean;
+  /** Optional observation: suppressed while backgroundPaused and dropped on pause. */
+  optionalObservation: boolean;
+  /** Included in the agent's weekly subscription review. */
+  includedInWeeklyReview: boolean;
+  /** Suppressed when the same event already woke the agent through direct admission. */
+  suppressWhenAddressed: boolean;
+  /** Owner-only control over instructions, target identity, and destination. */
+  ownerControlled: boolean;
+  /** Automatically retires after reporting the watched task's completion. */
+  retiresOnTaskCompletion: boolean;
+}
+
+export const subscriptionPolicy: Record<SubscriptionKind, SubscriptionKindPolicy> = {
+  observation: {
+    countsTowardManualLimit: true,
+    optionalObservation: true,
+    includedInWeeklyReview: true,
+    suppressWhenAddressed: true,
+    ownerControlled: false,
+    retiresOnTaskCompletion: false,
+  },
+  completion_watch: {
+    countsTowardManualLimit: true,
+    optionalObservation: true,
+    includedInWeeklyReview: true,
+    suppressWhenAddressed: true,
+    ownerControlled: false,
+    retiresOnTaskCompletion: true,
+  },
+  standing: {
+    countsTowardManualLimit: true,
+    optionalObservation: false,
+    includedInWeeklyReview: true,
+    suppressWhenAddressed: false,
+    ownerControlled: true,
+    retiresOnTaskCompletion: false,
+  },
+  responsible: {
+    countsTowardManualLimit: false,
+    optionalObservation: false,
+    includedInWeeklyReview: true,
+    suppressWhenAddressed: true,
+    ownerControlled: false,
+    retiresOnTaskCompletion: false,
+  },
+  thread_follow: {
+    countsTowardManualLimit: false,
+    optionalObservation: false,
+    includedInWeeklyReview: false,
+    suppressWhenAddressed: true,
+    ownerControlled: false,
+    retiresOnTaskCompletion: false,
+  },
+};
+
+export function policyForSubscription(subscription: SubscriptionKindInput): SubscriptionKindPolicy {
+  return subscriptionPolicy[subscriptionKindOf(subscription)];
+}
+
+export const conversationKindRefused =
+  "An agent can subscribe only to channels and groups. For a record's discussion, subscribe to the record with events comments.";
+export const conversationFilterRefused =
+  "A conversation subscription hears messages, not record events. Leave events and changed fields out.";
+
 export const subscriptionConversationKinds = ["channel", "group"] as const;
 export type SubscriptionConversationKind = (typeof subscriptionConversationKinds)[number];
 
@@ -218,6 +313,82 @@ const scopeTarget = {
   threadId: id.optional(),
 };
 
+export interface SubscriptionTargetInput {
+  scope: SubscriptionScope;
+  recordId?: string;
+  recordTypes?: readonly EntityType[];
+  conversationId?: string;
+  threadId?: string;
+  groups?: readonly EventGroup[];
+  changedFields?: readonly ActivityField[];
+  taskStatus?: TaskStatus | null;
+  stopOnCompletion?: boolean;
+  standing?: boolean;
+}
+
+export interface SubscriptionValidationIssue {
+  path: string;
+  message: string;
+}
+
+/** Shared target and condition validation used by both Zod input schemas and server writes. */
+export function subscriptionTargetIssues(
+  value: SubscriptionTargetInput,
+): SubscriptionValidationIssue[] {
+  const issues: SubscriptionValidationIssue[] = [];
+  const condition = subscriptionConditionError({
+    scope: value.scope,
+    groups: value.groups,
+    changedFields: value.changedFields,
+    taskStatus: value.taskStatus,
+    entityTypes: value.recordTypes,
+    standing: value.standing,
+  });
+  if (condition)
+    issues.push({ path: value.taskStatus ? "taskStatus" : "events", message: condition });
+
+  const needsRecord = value.scope === "record" || value.scope === "container";
+  if (needsRecord !== (value.recordId !== undefined))
+    issues.push({
+      path: "recordId",
+      message: needsRecord ? "Name the record." : "Leave recordId out for this scope.",
+    });
+  if ((value.scope === "type") !== (value.recordTypes !== undefined))
+    issues.push({
+      path: "recordTypes",
+      message:
+        value.scope === "type" ? "Name the record types." : "Leave recordTypes out for this scope.",
+    });
+  const conversation = value.scope === "conversation";
+  if (conversation !== (value.conversationId !== undefined))
+    issues.push({
+      path: "conversationId",
+      message: conversation
+        ? "Name the channel or group."
+        : "Leave conversationId out for this scope.",
+    });
+  if (conversation && (value.groups !== undefined || value.changedFields !== undefined))
+    issues.push({
+      path: value.groups !== undefined ? "events" : "changedFields",
+      message: conversationFilterRefused,
+    });
+  if (!conversation && value.threadId !== undefined)
+    issues.push({ path: "threadId", message: "Leave threadId out for this scope." });
+  if (value.stopOnCompletion) {
+    if (value.scope !== "record" || value.standing)
+      issues.push({
+        path: "stopOnCompletion",
+        message: "Only a non-standing single-task watch can stop on completion.",
+      });
+    else if (value.groups && !value.groups.includes("progress"))
+      issues.push({
+        path: "events",
+        message: "Include progress to receive task completion.",
+      });
+  }
+  return issues;
+}
+
 function checkTarget(
   value: {
     scope: SubscriptionScope;
@@ -232,54 +403,8 @@ function checkTarget(
   },
   context: z.core.$RefinementCtx,
 ) {
-  const needsRecord = value.scope === "record" || value.scope === "container";
-  if (needsRecord !== (value.recordId !== undefined))
-    context.addIssue({
-      code: "custom",
-      path: ["recordId"],
-      message: needsRecord ? "Name the record." : "Leave recordId out for this scope.",
-    });
-  if ((value.scope === "type") !== (value.recordTypes !== undefined))
-    context.addIssue({
-      code: "custom",
-      path: ["recordTypes"],
-      message:
-        value.scope === "type" ? "Name the record types." : "Leave recordTypes out for this scope.",
-    });
-  const conversation = value.scope === "conversation";
-  const message = subscriptionConditionError({
-    ...value,
-    groups: value.events,
-    entityTypes: value.recordTypes,
-  });
-  if (message)
-    context.addIssue({
-      code: "custom",
-      path: [value.taskStatus ? "taskStatus" : "events"],
-      message,
-    });
-  if (conversation !== (value.conversationId !== undefined))
-    context.addIssue({
-      code: "custom",
-      path: ["conversationId"],
-      message: conversation
-        ? "Name the channel or group."
-        : "Leave conversationId out for this scope.",
-    });
-  if (!conversation && value.threadId !== undefined)
-    context.addIssue({
-      code: "custom",
-      path: ["threadId"],
-      message: "Leave threadId out for this scope.",
-    });
-  // A conversation subscription has no record-event filter.
-  for (const field of ["events", "changedFields"] as const)
-    if (conversation && value[field] !== undefined)
-      context.addIssue({
-        code: "custom",
-        path: [field],
-        message: `Leave ${field} out for a conversation subscription.`,
-      });
+  for (const issue of subscriptionTargetIssues({ ...value, groups: value.events }))
+    context.addIssue({ code: "custom", path: [issue.path], message: issue.message });
 }
 
 /** GET /agent-work/subscriptions */

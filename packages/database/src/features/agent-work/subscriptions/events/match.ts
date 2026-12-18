@@ -5,7 +5,11 @@ import {
   type ActivityField,
   type EventGroup,
 } from "@substrate/contracts/activity";
-import { subscriptionConditionError } from "@substrate/contracts/agent-work";
+import {
+  policyForSubscription,
+  subscriptionConditionError,
+  subscriptionKindOf,
+} from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
@@ -395,8 +399,11 @@ function eligibleMatches(
         : readable.has(pairKey({ actorEntityId, entityId: event.entityId })),
     );
     if (!visible.length) continue;
-    if (options.renewAutomatic && subscription.automaticSlot !== null) renew.push(subscription.id);
-    if (!subscription.standing && options.addressedAgents?.has(subscription.userAgentId)) continue;
+    const kind = subscriptionKindOf(subscription);
+    const policy = policyForSubscription(subscription);
+    if (options.renewAutomatic && kind === "thread_follow") renew.push(subscription.id);
+    if (policy.suppressWhenAddressed && options.addressedAgents?.has(subscription.userAgentId))
+      continue;
     eligible.push({
       subscription,
       events: visible.filter(
@@ -406,7 +413,7 @@ function eligibleMatches(
             !upstream?.has(
               `${actorEntityId}:${event.entityId ?? event.threadId ?? event.messageId}`,
             )) &&
-          (!subscription.standing ||
+          (kind !== "standing" ||
             subscription.scopeThreadId === null ||
             event.threadId === subscription.scopeThreadId),
       ),
@@ -460,10 +467,7 @@ const claimDeliveries = Effect.fn("claimDeliveries")(function* (
 
 function observationSuppressed(subscription: SubscriptionMatch["subscription"]) {
   return (
-    subscription.automaticSlot === null &&
-    subscription.scope !== "responsible" &&
-    !subscription.standing &&
-    subscription.observationSuppressed
+    policyForSubscription(subscription).optionalObservation && subscription.observationSuppressed
   );
 }
 
@@ -617,9 +621,10 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
   const matches: SubscriptionMatch[] = [];
   for (const subscription of found) {
     if (!writerHeard(subscription, writer)) continue;
+    const policy = policyForSubscription(subscription);
     const hits = events.filter(
       (event) =>
-        (subscription.standing || !wakes.has(`${subscription.userAgentId}:${event.id}`)) &&
+        (!policy.suppressWhenAddressed || !wakes.has(`${subscription.userAgentId}:${event.id}`)) &&
         (subscription.taskStatus === null ||
           (event.entityType === "task" &&
             event.action === "status_changed" &&
