@@ -245,3 +245,33 @@ test("a missing, failed or mismatched session is never kept", async () => {
   expect(cookieless).toEqual([sessionFixture(), sessionFixture()]);
   expect(getSession).toHaveBeenCalledTimes(4);
 });
+
+test("session cache evicts oldest live entries when reaching maxEntries", async () => {
+  const getSession = mock(async ({ headers: h }: { headers: Headers }) => {
+    const cookie = h.get("cookie") ?? "";
+    const token = cookie.split("=")[1]!.split(".")[0]!;
+    return {
+      ...sessionFixture(),
+      session: { ...sessionFixture().session, token },
+    };
+  });
+  const sessions = cacheSessions(
+    { getSession, getActiveMemberRole: async () => ({ role: "owner" }) },
+    { ttlMs: 60_000, now: () => Date.parse("2026-01-01T00:00:00Z"), maxEntries: 2 },
+  );
+  const read = (token: string) =>
+    sessions.api.getSession({
+      headers: new Headers({ cookie: `better-auth.session_token=${token}.sig` }),
+      query,
+    });
+  await read("t1");
+  await read("t2");
+  await read("t3");
+  expect(getSession).toHaveBeenCalledTimes(3);
+  // t2 and t3 remain cached; t1 was evicted.
+  await read("t2");
+  await read("t3");
+  expect(getSession).toHaveBeenCalledTimes(3);
+  await read("t1");
+  expect(getSession).toHaveBeenCalledTimes(4);
+});
