@@ -2,8 +2,7 @@ import "@/components/test-support";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
 
-const { useMinWidth } = await import("./use-min-width");
-const { useCoarsePointer } = await import("./use-coarse-pointer");
+const { useMinWidth, useCoarsePointer } = await import("./use-media-query");
 
 const realMatchMedia = globalThis.matchMedia;
 afterEach(() => {

@@ -12,7 +12,7 @@ import { ThemeProvider } from "@/components/theme/theme-provider";
 import { ThemedToaster } from "@/components/theme/themed-toaster";
 import { OverlayAccessoryProvider } from "@/components/ui/overlay-accessory";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { schemaIssueMessage } from "@/lib/forms/validation-messages";
 import { registerServiceWorker } from "@/lib/push/register";
 import { captureInstallPrompt } from "@/lib/pwa/install";

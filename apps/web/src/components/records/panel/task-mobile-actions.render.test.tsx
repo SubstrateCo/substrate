@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { fireEvent, render, within } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
-await mock.module("@/hooks/media/use-min-width", () => ({ useMinWidth: () => false }));
+const media = { ...(await import("@/hooks/media/use-media-query")) };
+await mock.module("@/hooks/media/use-media-query", () => ({ ...media, useMinWidth: () => false }));
 const { RecordPanelProvider } = await import("./record-panel-provider");
 const { RecordPanelBar } = await import("./record-panel-bar");
 const { useRecordPanel } = await import("./record-panel-context");

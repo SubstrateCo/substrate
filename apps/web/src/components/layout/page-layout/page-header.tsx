@@ -3,7 +3,7 @@ import { useContext, type ComponentProps, type ReactNode } from "react";
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { cva } from "class-variance-authority";
 import { ArrowLeft } from "lucide-react";
 import { Slot } from "radix-ui";

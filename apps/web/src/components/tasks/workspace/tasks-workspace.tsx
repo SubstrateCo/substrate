@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import { workLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";

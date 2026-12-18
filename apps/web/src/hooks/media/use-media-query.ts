@@ -44,3 +44,17 @@ export function useMediaQuery(query: string) {
     () => true,
   );
 }
+
+const widths = {
+  sm: "(width >= 40rem)",
+  md: "(width >= 48rem)",
+  lg: "(width >= 64rem)",
+} as const;
+
+export function useMinWidth(breakpoint: keyof typeof widths) {
+  return useMediaQuery(widths[breakpoint]);
+}
+
+export function useCoarsePointer() {
+  return useMediaQuery("(pointer: coarse)");
+}

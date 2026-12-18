@@ -23,7 +23,7 @@ import {
 } from "@/components/data-table";
 import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
 import { PageToolbar, PageSection } from "@/components/layout/page-layout";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
 import { interactionDirectoryOptions } from "@/queries/context/interactions";
 import { Building2, Users, Hash } from "lucide-react";

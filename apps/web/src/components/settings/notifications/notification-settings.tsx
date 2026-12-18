@@ -15,7 +15,7 @@ import {
   SettingsSection,
   SettingsToggle,
 } from "@/components/layout/settings";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import type { PushState } from "@/lib/push/support";
 import { resourceState } from "@/lib/resource-state";
 import {

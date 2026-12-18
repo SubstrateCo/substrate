@@ -4,7 +4,7 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 
 export function WorkspaceLinkBoundary({

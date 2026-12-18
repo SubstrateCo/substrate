@@ -32,7 +32,7 @@ import { Button } from "@/components/ui/button";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { shownInSidebar } from "@/lib/messaging/hidden-conversations";

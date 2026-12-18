@@ -39,7 +39,7 @@ import { WorkspaceSearchProvider, WorkspaceTools } from "@/components/search/wor
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { attentionBridge, windowBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";

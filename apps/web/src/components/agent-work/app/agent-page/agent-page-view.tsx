@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
 import { conversationsQueryOptions } from "@/queries/messaging/options";

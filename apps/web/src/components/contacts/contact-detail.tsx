@@ -36,7 +36,7 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useContactMutation } from "@/queries/contacts/mutations";
 import { contactOptions } from "@/queries/contacts/options";

@@ -13,7 +13,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { useDeclineInvitationConfirm } from "@/components/organizations/invitations/accept/use-decline-invitation";
 import { Button } from "@/components/ui/button";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { invitationScreenState, type InvitationScreenState } from "@/lib/organizations/invitations";
 import { roleLabel } from "@/lib/organizations/member-policy";
 import { sessionQueryOptions } from "@/queries/auth/session";

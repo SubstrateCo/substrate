@@ -2,8 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { useCoarsePointer } from "@/hooks/media/use-coarse-pointer";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Download, X } from "lucide-react";
 

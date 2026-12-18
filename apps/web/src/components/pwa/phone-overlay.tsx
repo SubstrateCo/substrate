@@ -1,7 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from "react";
 
-import { useCoarsePointer } from "@/hooks/media/use-coarse-pointer";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
 import { dismissPhoneOverlay, watchBack } from "@/lib/navigation/phone-overlay";
 
 export function PhoneOverlay({ draggable = false }: { draggable?: boolean }) {

@@ -1,8 +1,8 @@
-import { compatibilityBridge, hasDesktopAuth, updatesBridge, windowBridge } from "./bridges";
+import { compatibilityBridge, isDesktop, updatesBridge, windowBridge } from "./bridges";
 
 /** Missing native safety capabilities must not turn a desktop into a browser workflow. */
 export function desktopSafetyBridges() {
-  const desktopAuth = hasDesktopAuth();
+  const desktopAuth = isDesktop();
   const compatibility = compatibilityBridge();
   const updates = updatesBridge();
   const nativeBridge = windowBridge() || compatibility || updates;

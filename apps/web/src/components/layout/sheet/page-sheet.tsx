@@ -22,7 +22,7 @@ import { useWorkspaceSheets } from "@/components/layout/sheet/workspace-sheets-c
 import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { ArrowLeft, X } from "lucide-react";
 
 const emptyState: SheetState = {};

@@ -21,7 +21,7 @@ import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { useExpiryTime } from "@/hooks/timing/use-expiry-time";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import {
   useAcceptSharingInvitation,
   useActivateSharingOrganization,

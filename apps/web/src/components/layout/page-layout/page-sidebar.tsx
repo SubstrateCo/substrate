@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
 import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
 import { cva } from "class-variance-authority";
 

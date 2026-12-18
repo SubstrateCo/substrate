@@ -7,7 +7,7 @@ import type { MeetingActiveConnectionState } from "@/components/meetings/media/t
 import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
 import { Button } from "@/components/ui/button";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import {
   MessageSquareText,
   Users,

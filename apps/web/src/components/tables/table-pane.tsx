@@ -38,7 +38,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useTableWrites } from "@/queries/tables/mutations";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";

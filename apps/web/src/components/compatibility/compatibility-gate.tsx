@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { usePersistentToast } from "@/hooks/feedback/use-persistent-toast";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { messageDraftText, registerDraftConfirmation } from "@/lib/navigation/unsaved-drafts";
 import { browserUpdates, updateBrowser } from "@/lib/push/register";
 import { toast } from "sonner";

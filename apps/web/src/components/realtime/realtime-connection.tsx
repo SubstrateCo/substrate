@@ -18,7 +18,7 @@ import { compatibility } from "@/api/compatibility/client";
 import { PresenceContext } from "@/components/presence/use-presence";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { realtimeBridge } from "@/lib/desktop/bridges";
 import { createBrowserPresenceActivity } from "@/lib/presence/activity";

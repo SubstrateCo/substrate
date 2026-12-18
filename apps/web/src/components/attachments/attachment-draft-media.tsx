@@ -13,8 +13,7 @@ import {
 import { Image } from "@/components/ui/image";
 import { ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import { useCoarsePointer } from "@/hooks/media/use-coarse-pointer";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { FileText, Play } from "lucide-react";
 

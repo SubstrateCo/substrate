@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { SetupCompleteScreen } from "@/components/onboarding/setup-complete-screen";
 import { isMobileBrowser } from "@/lib/browser/platform";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
 import { requireActiveOrganization } from "@/route-guards/organizations";
 import { z } from "zod";

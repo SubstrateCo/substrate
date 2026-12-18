@@ -11,7 +11,7 @@ import {
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
 import { Separator } from "@/components/ui/separator";
-import type { LucideIcon } from "lucide-react";
+import { ArrowUpDown, type LucideIcon } from "lucide-react";
 
 export type ViewOption<Value extends string> = { value: Value; label: string };
 
@@ -79,4 +79,13 @@ export function ViewOptionControl<Value extends string>({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+export function SortControl<Value extends string>(props: {
+  options: readonly ViewOption<Value>[];
+  value: Value;
+  onValueChange: (value: Value) => void;
+  iconOnly?: boolean;
+}) {
+  return <ViewOptionControl label="Sort" icon={ArrowUpDown} {...props} />;
 }

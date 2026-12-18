@@ -17,7 +17,7 @@ import {
 } from "@/components/layout/settings";
 import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { attentionBridge } from "@/lib/desktop/bridges";
 import { formatDateTime, formatTimeZone, localTimeZone } from "@/lib/format/date";
 import {

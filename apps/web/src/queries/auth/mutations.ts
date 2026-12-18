@@ -4,8 +4,8 @@ import { authActionOptions } from "./action-options";
 import { signOutAndClear } from "./sign-out";
 import { authClient } from "@/api/auth/client";
 import { authError } from "@/api/auth/error";
-import { isDesktop } from "@/lib/desktop/auth";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { disablePush } from "@/lib/push/browser";
 import { clearIncomingShares } from "@/lib/sharing/browser-store";
 

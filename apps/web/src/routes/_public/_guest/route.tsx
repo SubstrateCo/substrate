@@ -1,8 +1,8 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { DesktopSignIn } from "@/components/auth/desktop/desktop-sign-in";
-import { isDesktop } from "@/lib/desktop/auth";
 import { electronQuery } from "@/lib/desktop/authorization-query";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { redirectAuthenticatedSession } from "@/route-guards/auth";
 
 export const Route = createFileRoute("/_public/_guest")({

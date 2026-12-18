@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { authActionLifetime, authActionOptions } from "./action-options";
 import { requestDesktopSignIn } from "./desktop-sign-in";
 import { authClient } from "@/api/auth/client";
-import "@/lib/desktop/auth";
+import "@/lib/desktop/bridges";
 import type { ElectronAuthorization } from "@/lib/desktop/authorization-query";
 
 export function useDesktopSignIn() {

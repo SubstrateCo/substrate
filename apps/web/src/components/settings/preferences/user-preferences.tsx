@@ -20,7 +20,7 @@ import { KeyboardShortcutsSettings } from "@/components/settings/preferences/key
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { useMinWidth } from "@/hooks/media/use-min-width";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { Plus, RotateCcw, X } from "lucide-react";
 

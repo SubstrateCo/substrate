@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { isDesktop } from "@/lib/desktop/auth";
+import { isDesktop } from "@/lib/desktop/bridges";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { shouldOfferPush } from "@/lib/push/prompt";
 import { pushStateOptions, useSetPush } from "@/queries/notifications/push";

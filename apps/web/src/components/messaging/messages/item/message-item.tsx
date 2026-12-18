@@ -57,7 +57,7 @@ import {
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useCoarsePointer } from "@/hooks/media/use-coarse-pointer";
+import { useCoarsePointer } from "@/hooks/media/use-media-query";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { useMessageMutations } from "@/queries/messaging/messages/mutations";
 import { useToggleReaction } from "@/queries/messaging/messages/reactions";

@@ -95,8 +95,11 @@ await mock.module("@/components/shortcuts/use-shortcut", () => ({
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
   useOrganizationApps: () => ({ enabled: () => false }),
 }));
-await mock.module("@/hooks/media/use-min-width", () => ({ useMinWidth: () => true }));
+const media = { ...(await import("@/hooks/media/use-media-query")) };
+await mock.module("@/hooks/media/use-media-query", () => ({ ...media, useMinWidth: () => true }));
+const bridges = { ...(await import("@/lib/desktop/bridges")) };
 await mock.module("@/lib/desktop/bridges", () => ({
+  ...bridges,
   attentionBridge: () => undefined,
   windowBridge: () => undefined,
 }));
