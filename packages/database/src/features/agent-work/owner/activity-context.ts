@@ -89,35 +89,37 @@ export async function sourceFacts(
         )
     : [];
   for (const event of events) recordIds.add(event.record);
-  const records = recordIds.size
-    ? await db
-        .select({ id: entities.entityId, title: entities.title })
-        .from(entities)
-        .innerJoin(
-          actors,
-          and(
-            eq(actors.organizationId, identity.organizationId),
-            eq(actors.userId, identity.userId),
-          ),
-        )
-        .where(
-          and(
-            eq(entities.organizationId, identity.organizationId),
-            inArray(entities.entityId, [...recordIds]),
-            isNull(entities.deletedAt),
-            sql`${actors.entityId} in (${entityReaders(identity.organizationId, entities.entityId)})`,
-          ),
-        )
-    : [];
+  const [records, messages] = await Promise.all([
+    recordIds.size
+      ? db
+          .select({ id: entities.entityId, title: entities.title })
+          .from(entities)
+          .innerJoin(
+            actors,
+            and(
+              eq(actors.organizationId, identity.organizationId),
+              eq(actors.userId, identity.userId),
+            ),
+          )
+          .where(
+            and(
+              eq(entities.organizationId, identity.organizationId),
+              inArray(entities.entityId, [...recordIds]),
+              isNull(entities.deletedAt),
+              sql`${actors.entityId} in (${entityReaders(identity.organizationId, entities.entityId)})`,
+            ),
+          )
+      : Promise.resolve([]),
+    messageIds.size
+      ? db
+          .select({ id: messagingMessages.id, conversation: messagingMessages.conversationId })
+          .from(messagingMessages)
+          .where(
+            and(inArray(messagingMessages.id, [...messageIds]), isNull(messagingMessages.deletedAt)),
+          )
+      : Promise.resolve([]),
+  ]);
   const titles = new Map(records.map((row) => [row.id, row.title]));
-  const messages = messageIds.size
-    ? await db
-        .select({ id: messagingMessages.id, conversation: messagingMessages.conversationId })
-        .from(messagingMessages)
-        .where(
-          and(inArray(messagingMessages.id, [...messageIds]), isNull(messagingMessages.deletedAt)),
-        )
-    : [];
   const conversations = await visibleAmong(
     db,
     identity,
@@ -297,28 +299,37 @@ export async function activitySubjects(
   const routineIds = shown.flatMap((item) =>
     item.sourceRef.source === "routine" ? [item.sourceRef.routineId] : [],
   );
-  const messages = messageIds.length
-    ? await db
-        .select({
-          id: messagingMessages.id,
-          conversationId: messagingMessages.conversationId,
-          text: sql<string>`left(${messagingMessages.body}, 240)`,
-        })
-        .from(messagingMessages)
-        .where(and(inArray(messagingMessages.id, messageIds), isNull(messagingMessages.deletedAt)))
-    : [];
-  const routines = routineIds.length
-    ? await db
-        .select()
-        .from(agentRoutines)
-        .where(
-          and(
-            inArray(agentRoutines.id, routineIds),
-            eq(agentRoutines.ownerUserId, identity.userId),
-            eq(agentRoutines.organizationId, identity.organizationId),
-          ),
-        )
-    : [];
+  const uniqueMessageIds = [...new Set(messageIds)];
+  const uniqueRoutineIds = [...new Set(routineIds)];
+  const [messages, routines] = await Promise.all([
+    uniqueMessageIds.length
+      ? db
+          .select({
+            id: messagingMessages.id,
+            conversationId: messagingMessages.conversationId,
+            text: sql<string>`left(${messagingMessages.body}, 240)`,
+          })
+          .from(messagingMessages)
+          .where(
+            and(
+              inArray(messagingMessages.id, uniqueMessageIds),
+              isNull(messagingMessages.deletedAt),
+            ),
+          )
+      : Promise.resolve([]),
+    uniqueRoutineIds.length
+      ? db
+          .select()
+          .from(agentRoutines)
+          .where(
+            and(
+              inArray(agentRoutines.id, uniqueRoutineIds),
+              eq(agentRoutines.ownerUserId, identity.userId),
+              eq(agentRoutines.organizationId, identity.organizationId),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
   const readable = await visibleAmong(
     db,
     identity,
@@ -328,6 +339,12 @@ export async function activitySubjects(
     ],
     visible.conversations,
   );
+  const readableMessagesById = new Map<string, (typeof messages)[number]>();
+  const readableRoutinesById = new Map<string, (typeof routines)[number]>();
+  for (const message of messages)
+    if (readable.has(message.conversationId)) readableMessagesById.set(message.id, message);
+  for (const routine of routines)
+    if (readable.has(routine.destinationConversationId)) readableRoutinesById.set(routine.id, routine);
   const subjects: Record<string, string> = {};
   for (const session of sessions.values()) {
     if (!visible(session)) continue;
@@ -336,9 +353,8 @@ export async function activitySubjects(
     const title = id && visible.titles.get(id);
     if (title) subjects[session.id] = title;
   }
-  for (const message of messages)
-    if (readable.has(message.conversationId) && message.text.trim())
-      subjects[message.id] = message.text.trim();
+  for (const message of readableMessagesById.values())
+    if (message.text.trim()) subjects[message.id] = message.text.trim();
   for (const item of shown) {
     const ref = item.sourceRef;
     const session = sessions.get(item.sessionId)!;
@@ -347,23 +363,20 @@ export async function activitySubjects(
       if (item.turnId) subjects[item.turnId] = "Reviewed its memory";
       continue;
     }
-    const message =
+    const candidateMessage =
       ref.source === "owner_message" || ref.source === "agent_message"
-        ? messages.find(
-            (entry) =>
-              entry.id === ref.messageId &&
-              entry.conversationId === ref.conversationId &&
-              readable.has(entry.conversationId),
-          )
+        ? readableMessagesById.get(ref.messageId)
+        : undefined;
+    const message =
+      candidateMessage &&
+      (ref.source === "owner_message" || ref.source === "agent_message") &&
+      candidateMessage.conversationId === ref.conversationId
+        ? candidateMessage
         : undefined;
     const wakeNote = ref.source === "self_wake" ? item.body : null;
     const text =
       message?.text ??
-      (ref.source === "routine"
-        ? routines.find(
-            (entry) => entry.id === ref.routineId && readable.has(entry.destinationConversationId),
-          )?.name
-        : undefined) ??
+      (ref.source === "routine" ? readableRoutinesById.get(ref.routineId)?.name : undefined) ??
       wakeNote;
     if (!text?.trim()) continue;
     subjects[item.sessionId] ??= text.trim();
@@ -382,15 +395,11 @@ export async function activitySubjects(
       continue;
     }
     const source = sources.get(turn.id)?.at(-1);
-    const message =
-      source &&
-      messages.find(
-        (entry) =>
-          entry.id === source.messageId &&
-          entry.conversationId === source.conversationId &&
-          readable.has(entry.conversationId),
-      );
-    const text = message?.text;
+    const candidateMessage = source ? readableMessagesById.get(source.messageId) : undefined;
+    const text =
+      candidateMessage && source && candidateMessage.conversationId === source.conversationId
+        ? candidateMessage.text
+        : undefined;
     if (text?.trim()) subjects[turn.id] = text.trim();
   }
   return subjects;

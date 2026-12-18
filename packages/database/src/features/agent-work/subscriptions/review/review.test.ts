@@ -12,7 +12,7 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { createMessagingService } from "../../../messaging/service";
 import { finishHeldTurn, startTurn } from "../../host/lifecycle/lifecycle";
-import { fireDueReviews, isoWeek } from "./review";
+import { fireDueReviews, fireReviews, isoWeek } from "./review";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -290,4 +290,11 @@ test("successful weekly review boundaries survive a long pause and failed later 
   expect(
     (await f.db.select().from(agentTurns).where(eq(agentTurns.id, first!.turn.id)))[0]!.status,
   ).toBe("completed");
+});
+
+test("idle fireReviews skips opening a write transaction when no subscriptions have recent events", async () => {
+  const recorded = recordQueries();
+  const committed = await fireReviews(recorded.db, new Date());
+  expect(committed).toEqual({ result: 0, hints: [] });
+  expect(recorded.queries).toHaveLength(1);
 });

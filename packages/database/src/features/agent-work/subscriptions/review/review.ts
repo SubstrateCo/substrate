@@ -358,5 +358,28 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
  * how many review items it queued, and the hints to publish after commit.
  */
 export function fireReviews(db: DatabaseExecutor, now = new Date()) {
-  return commit(db, (tx) => fireDueReviews(tx, now));
+  return runWorkflow(scheduleReviews(db, now));
 }
+
+const scheduleReviews = Effect.fn("scheduleReviews")(function* (
+  db: DatabaseExecutor,
+  now: Date,
+) {
+  const [any] = yield* step(() =>
+    db
+      .select({ id: agentSubscriptions.id })
+      .from(agentSubscriptions)
+      .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
+      .where(
+        and(
+          eq(userAgents.enabled, true),
+          isNull(userAgents.deletedAt),
+          isNull(agentSubscriptions.automaticSlot),
+          lte(agentSubscriptions.lastEventAt, now),
+        ),
+      )
+      .limit(1),
+  );
+  if (!any) return { result: 0, hints: [] as const };
+  return yield* step(() => commit(db, (tx) => fireDueReviews(tx, now)));
+});
