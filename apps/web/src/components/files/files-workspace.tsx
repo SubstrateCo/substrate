@@ -1,5 +1,6 @@
 import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import {
+  fileNameFormSchema,
   listLibrary,
   type LibraryRecord,
   type ListLibrary,
@@ -10,7 +11,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { FileNameDialog } from "./file-detail";
 import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
 import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
@@ -25,6 +25,7 @@ import { createAppColumnHelper } from "@/components/data-table/table";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
@@ -70,14 +71,8 @@ export function FilesWorkspace({
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const pages = useCursorPages<string>();
   const scopeKey = `${folderId ?? "root"}:${view}`;
-  const [previousScope, setPreviousScope] = useState(scopeKey);
-  if (previousScope !== scopeKey) {
-    setPreviousScope(scopeKey);
-    pages.reset();
-  }
-  const cursor = previousScope === scopeKey ? pages.cursor : undefined;
+  const pages = useCursorPages<string>(scopeKey);
   const navigateFiles = useNavigate({ from: "/files/" });
   const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
@@ -93,7 +88,7 @@ export function FilesWorkspace({
     view,
     query: query || undefined,
     kind,
-    cursor,
+    cursor: pages.cursor,
   });
   const queryClient = useQueryClient();
   const list = useQuery({
@@ -146,11 +141,6 @@ export function FilesWorkspace({
       a.name.localeCompare(b.name),
   );
   const layout = usePreference(preferences.filesLayout);
-  const hasNextPage = !!list.data?.nextCursor;
-  const turnPage = (index: number) => {
-    if (index < pages.pageIndex) pages.previous();
-    else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
-  };
   const listState = {
     loading: list.isPending,
     error: list.error,
@@ -272,19 +262,7 @@ export function FilesWorkspace({
             <FilesGrid
               items={items}
               {...listState}
-              pager={
-                pages.pageIndex > 0 || hasNextPage
-                  ? {
-                      name: "Files",
-                      pageIndex: pages.pageIndex,
-                      pageCount: -1,
-                      canPrevious: pages.pageIndex > 0,
-                      canNext: hasNextPage,
-                      onPageChange: turnPage,
-                      disabled: list.isFetching,
-                    }
-                  : undefined
-              }
+              pager={pages.pager("Files", list.data?.nextCursor, list.isFetching)}
               organizationId={organizationId}
               actions={details}
             />
@@ -295,13 +273,7 @@ export function FilesWorkspace({
               data={items}
               getRowId={(item) => item.entityId}
               {...listState}
-              pagination={{
-                mode: "server",
-                pageIndex: pages.pageIndex,
-                pageSize: 50,
-                hasNextPage,
-                onPageChange: turnPage,
-              }}
+              pagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
               rowActions={{
                 label: (item) => `Details for ${item.name}`,
                 render: details,
@@ -338,7 +310,12 @@ export function FilesWorkspace({
         </PageSection>
       </FileDropZone>
       {creating && (
-        <FileNameDialog
+        <NameDialog
+          title="New folder"
+          saveLabel="Create folder"
+          field={{ id: "file-name", label: "Name", maxLength: 255, autoFocus: true }}
+          schema={fileNameFormSchema}
+          requireName
           pending={mutations.create.isPending}
           error={mutations.create.error}
           onClose={() => setCreating(false)}

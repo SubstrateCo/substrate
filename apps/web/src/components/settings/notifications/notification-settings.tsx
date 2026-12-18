@@ -7,8 +7,7 @@ import {
   AlertSettings,
   WorkspaceAlertSettings,
 } from "./notification-sections";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import {
   SettingsPanel,
   SettingsCard,
@@ -44,34 +43,29 @@ export function NotificationSettings({
   const state = resourceState(account);
   const save = (change: Partial<AccountNotificationPreferences>) =>
     update.mutate(change, { onError: settingError });
-  const alerts = state.data && {
-    preferences: state.data,
-    pending: update.isPending,
-    onChange: save,
-  };
-  const retry = () => void account.refetch();
   return (
     <SettingsPanel title="Notifications">
-      <div className="min-w-0 space-y-6">
-        {state.status === "loading" && <LoadingState label="Loading notification settings" />}
-        {state.data === undefined && state.status !== "loading" && (
-          <ErrorState
-            variant="compact"
-            title="Couldn’t load notification settings"
-            onRetry={retry}
-          />
-        )}
-        {alerts && (
+      <ResourceBoundary
+        state={state}
+        name="notification settings"
+        variant="compact"
+        onRetry={() => void account.refetch()}
+      >
+        {(preferences) => (
           <>
-            <AlertSettings {...alerts} />
-            <AlertAppearanceSettings {...alerts} />
+            <AlertSettings preferences={preferences} pending={update.isPending} onChange={save} />
+            <AlertAppearanceSettings
+              preferences={preferences}
+              pending={update.isPending}
+              onChange={save}
+            />
           </>
         )}
-        {!isDesktop() && <PushSettings userId={userId} />}
-        {organizationId && (
-          <WorkspaceNotificationSettings userId={userId} organizationId={organizationId} />
-        )}
-      </div>
+      </ResourceBoundary>
+      {!isDesktop() && <PushSettings userId={userId} />}
+      {organizationId && (
+        <WorkspaceNotificationSettings userId={userId} organizationId={organizationId} />
+      )}
     </SettingsPanel>
   );
 }
@@ -125,21 +119,20 @@ function WorkspaceNotificationSettings({
   });
   const update = useUpdateWorkspaceNotificationPreferences(userId, organizationId);
   const state = resourceState(workspace);
-  const retry = () => void workspace.refetch();
-  if (state.status === "loading") return <LoadingState label="Loading workspace settings" />;
-  if (state.data === undefined)
-    return (
-      <ErrorState
-        variant="compact"
-        title="Couldn’t load workspace settings"
-        onRetry={state.status === "unavailable" ? undefined : retry}
-      />
-    );
   return (
-    <WorkspaceAlertSettings
-      preferences={state.data}
-      pending={update.isPending}
-      onChange={(change) => update.mutate(change, { onError: settingError })}
-    />
+    <ResourceBoundary
+      state={state}
+      name="workspace settings"
+      variant="compact"
+      onRetry={() => void workspace.refetch()}
+    >
+      {(preferences) => (
+        <WorkspaceAlertSettings
+          preferences={preferences}
+          pending={update.isPending}
+          onChange={(change) => update.mutate(change, { onError: settingError })}
+        />
+      )}
+    </ResourceBoundary>
   );
 }

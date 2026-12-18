@@ -13,16 +13,14 @@ import {
 import { Image } from "@/components/ui/image";
 import { ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { FileText, Play } from "lucide-react";
 
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
   const image = imagePreviewType(file.type, file.name);
   const [src, setSrc] = useState<string | null>(null);
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   useEffect(() => {
     if (!image && !fileMediaKind(file.type)) return;
     const url = URL.createObjectURL(file);

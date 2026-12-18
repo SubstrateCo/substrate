@@ -12,7 +12,7 @@ import { WorkList, type WorkListGroup } from "./work-list";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar, type FilterValue } from "@/components/filters";
-import { PageToolbar, PageBody } from "@/components/layout/page-layout";
+import { PageToolbar, SplitOverviewLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Button } from "@/components/ui/button";
@@ -246,161 +246,137 @@ export function RoutinesOverview({
     );
   }
   return (
-    <section
-      aria-label="Routines overview"
-      className="@container/routine-overview flex min-h-0 min-w-0 flex-1 flex-col"
-    >
-      <PageBody
-        width="full"
-        scroll="content"
-        header={
-          <div>
-            <PageHeader
-              title="Routines"
-              leading={<PageMobileBackButton label="Back to agents" />}
-              description={
-                !nothingYet && (
-                  <span
-                    aria-label="Routine summary"
-                    className="flex flex-wrap gap-x-4 gap-y-1 text-xs"
-                  >
-                    {Object.entries(stats).map(([label, value]) => (
-                      <span key={label} className="flex items-center gap-1">
-                        <span className="font-medium text-foreground tabular-nums">
-                          {loading || error ? "-" : value}
-                        </span>
-                        <span>{label}</span>
-                      </span>
-                    ))}
+    <SplitOverviewLayout
+      label="Routines overview"
+      resultsLabel="Routine runs"
+      header={
+        <PageHeader
+          title="Routines"
+          leading={<PageMobileBackButton label="Back to agents" />}
+          description={
+            !nothingYet && (
+              <span aria-label="Routine summary" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                {Object.entries(stats).map(([label, value]) => (
+                  <span key={label} className="flex items-center gap-1">
+                    <span className="font-medium text-foreground tabular-nums">
+                      {loading || error ? "-" : value}
+                    </span>
+                    <span>{label}</span>
                   </span>
-                )
-              }
-              actions={nothingYet && emptyAction ? undefined : manage}
-            />
-          </div>
-        }
-      >
-        <div
-          className={`grid min-h-0 min-w-0 flex-1 gap-6 ${!loading && !error && routines.length > 0 ? "grid-rows-2 @3xl/routine-overview:grid-cols-3 @3xl/routine-overview:grid-rows-1" : "grid-rows-1"}`}
-        >
-          <div className="flex min-h-0 min-w-0 flex-col gap-4 @3xl/routine-overview:col-span-2">
-            {!nothingYet && (
-              <div className="shrink-0 space-y-2 border-b pb-4">
-                <PageToolbar
-                  search={{
-                    label: "Search routine history",
-                    placeholder: "Search runs on this page…",
-                    value: search,
-                    onChange: (value) => setFilters({ query: value || undefined }),
-                  }}
-                  filters={
-                    <>
-                      <FilterBar
-                        aria-label="Routine filters"
-                        value={filterValue}
-                        onValueChange={(value) => {
-                          const id = value.agent?.values[0] ?? "all";
-                          const nextRange: RoutineDateRange =
-                            routineDateRanges.find((range) => range.value === value.date?.values[0])
-                              ?.value ?? "all";
-                          setFilters({
-                            agentFilter: id === "all" ? undefined : id,
-                            dateRange: nextRange === "all" ? undefined : nextRange,
-                            page: undefined,
-                          });
-                        }}
-                        onClear={clearFilters}
-                        fields={[
-                          {
-                            id: "agent",
-                            label: "Agent",
-                            icon: Bot,
-                            kind: "option",
-                            operators: ["is"],
-                            options: agents.map((agent) => ({
-                              value: agent.id,
-                              label: agent.name,
-                              icon: (
-                                <span aria-hidden>
-                                  <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
-                                </span>
-                              ),
-                            })),
-                          },
-                          {
-                            id: "date",
-                            label: "Date",
-                            icon: CalendarDays,
-                            kind: "option",
-                            operators: ["is"],
-                            options: routineDateRanges.filter((range) => range.value !== "all"),
-                          },
-                        ]}
-                      />
-                      {search.trim() && agentId === "all" && dateRange === "all" && (
-                        <Button variant="ghost" size="sm" onClick={clearFilters}>
-                          Clear filters
-                        </Button>
-                      )}
-                    </>
-                  }
-                />
-                <p className="text-xs text-muted-foreground">
-                  Date filters apply to past runs only.
-                </p>
-              </div>
-            )}
-            <section
-              aria-label="Routine runs"
-              tabIndex={0}
-              className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"
-            >
-              <WorkList
-                groups={groups}
-                loading={loading}
-                error={error}
-                onRetry={() => {
-                  onRetryCatalog();
-                  void activity.refetch();
-                  void needsYou.refetch();
-                  schedules.forEach((query) => void query.refetch());
-                }}
-                onSelect={(id) => {
-                  const selected = entries.find(({ entry }) => entry.id === id);
-                  if (selected)
-                    onSelect(
-                      selected.agentId,
-                      selected.entry.kind === "turn" ? { turnId: id } : { itemId: id },
-                    );
-                }}
-                empty={
-                  <ContentNotice
-                    icon={Repeat}
-                    title={emptyTitle}
-                    description={emptyDescription}
-                    action={emptyAction}
+                ))}
+              </span>
+            )
+          }
+          actions={nothingYet && emptyAction ? undefined : manage}
+        />
+      }
+      toolbar={
+        !nothingYet && (
+          <div className="space-y-2">
+            <PageToolbar
+              search={{
+                label: "Search routine history",
+                placeholder: "Search runs on this page…",
+                value: search,
+                onChange: (value) => setFilters({ query: value || undefined }),
+              }}
+              filters={
+                <>
+                  <FilterBar
+                    aria-label="Routine filters"
+                    value={filterValue}
+                    onValueChange={(value) => {
+                      const id = value.agent?.values[0] ?? "all";
+                      const nextRange: RoutineDateRange =
+                        routineDateRanges.find((range) => range.value === value.date?.values[0])
+                          ?.value ?? "all";
+                      setFilters({
+                        agentFilter: id === "all" ? undefined : id,
+                        dateRange: nextRange === "all" ? undefined : nextRange,
+                        page: undefined,
+                      });
+                    }}
+                    onClear={clearFilters}
+                    fields={[
+                      {
+                        id: "agent",
+                        label: "Agent",
+                        icon: Bot,
+                        kind: "option",
+                        operators: ["is"],
+                        options: agents.map((agent) => ({
+                          value: agent.id,
+                          label: agent.name,
+                          icon: (
+                            <span aria-hidden>
+                              <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
+                            </span>
+                          ),
+                        })),
+                      },
+                      {
+                        id: "date",
+                        label: "Date",
+                        icon: CalendarDays,
+                        kind: "option",
+                        operators: ["is"],
+                        options: routineDateRanges.filter((range) => range.value !== "all"),
+                      },
+                    ]}
                   />
-                }
-              />
-            </section>
-            {pagination && (
-              <div className="shrink-0 border-t pt-4">
-                <Pager {...pagination} />
-              </div>
-            )}
+                  {search.trim() && agentId === "all" && dateRange === "all" && (
+                    <Button variant="ghost" size="sm" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  )}
+                </>
+              }
+            />
+            <p className="text-xs text-muted-foreground">Date filters apply to past runs only.</p>
           </div>
-          {!loading && !error && routines.length > 0 && (
-            <div className="flex min-h-0 min-w-0 flex-col border-t pt-4 @3xl/routine-overview:border-t-0 @3xl/routine-overview:border-l @3xl/routine-overview:pt-0 @3xl/routine-overview:pl-6">
-              <UpcomingRoutines
-                upcoming={upcoming}
-                pending={pending}
-                agents={agents}
-                onManage={onManage}
-              />
-            </div>
-          )}
-        </div>
-      </PageBody>
-    </section>
+        )
+      }
+      footer={pagination && <Pager {...pagination} />}
+      aside={
+        !loading &&
+        !error &&
+        routines.length > 0 && (
+          <UpcomingRoutines
+            upcoming={upcoming}
+            pending={pending}
+            agents={agents}
+            onManage={onManage}
+          />
+        )
+      }
+    >
+      <WorkList
+        groups={groups}
+        loading={loading}
+        error={error}
+        onRetry={() => {
+          onRetryCatalog();
+          void activity.refetch();
+          void needsYou.refetch();
+          schedules.forEach((query) => void query.refetch());
+        }}
+        onSelect={(id) => {
+          const selected = entries.find(({ entry }) => entry.id === id);
+          if (selected)
+            onSelect(
+              selected.agentId,
+              selected.entry.kind === "turn" ? { turnId: id } : { itemId: id },
+            );
+        }}
+        empty={
+          <ContentNotice
+            icon={Repeat}
+            title={emptyTitle}
+            description={emptyDescription}
+            action={emptyAction}
+          />
+        }
+      />
+    </SplitOverviewLayout>
   );
 }

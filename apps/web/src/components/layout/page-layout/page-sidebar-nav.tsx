@@ -12,7 +12,7 @@ export type PageSidebarNavItem = {
   current?: boolean;
 };
 
-type PageSidebarNavGroup = { label: string; items: readonly PageSidebarNavItem[] };
+export type PageSidebarNavGroup = { label: string; items: readonly PageSidebarNavItem[] };
 
 export function PageSidebarNav({
   label,

@@ -11,12 +11,12 @@ import {
   rowsSearchFromFilter,
   tableListFilterFields,
 } from "./list-filters";
-import { NameDialog } from "./name-dialog";
 import { RowDetailsContent } from "./row-details";
 import { TablePane } from "./table-pane";
 import { mutateTables, type listTables } from "@/api/tables/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/data-table";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
 import { PageToolbar, PageSection } from "@/components/layout/page-layout";

@@ -8,14 +8,13 @@ import type {
 import { notificationLevels } from "@substrate/contracts/notifications/preferences";
 
 import { timeOptions, weekdayNames } from "@/components/agent-work/routines/schedule";
-import { OptionSelect } from "@/components/forms/option-select";
 import {
   SettingsCard,
   SettingsRow,
   SettingsSection,
+  SettingsSelect,
   SettingsToggle,
 } from "@/components/layout/settings";
-import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { attentionBridge } from "@/lib/desktop/bridges";
@@ -93,29 +92,25 @@ export function AlertSettings(props: AccountSettingsProps) {
           : "Alerts are system notifications on this computer. Every item stays in your notification feed, even when alerts are off."
       }
     >
-      <SettingsCard>
-        <div className="min-w-0">
-          <SettingsToggle
-            label="Show alerts"
-            id="notification-alerts"
-            description="Turn off to stop alerts on every workspace."
-            checked={preferences.alertsEnabled}
-            disabled={pending}
-            onCheckedChange={(alertsEnabled) => onChange({ alertsEnabled })}
-          />
-          <Separator />
-          <MuteSelect
-            label="Pause alerts"
-            id="notification-pause"
-            description={pauseDescription(pause)}
-            state={pause}
-            choices={pauseChoices}
-            disabled={pending || off}
-            onChange={(choice) => onChange({ pausedUntil: muteUntil(choice) })}
-          />
-          <Separator />
-          <NotificationScheduleRows {...props} />
-        </div>
+      <SettingsCard divided>
+        <SettingsToggle
+          label="Show alerts"
+          id="notification-alerts"
+          description="Turn off to stop alerts on every workspace."
+          checked={preferences.alertsEnabled}
+          disabled={pending}
+          onCheckedChange={(alertsEnabled) => onChange({ alertsEnabled })}
+        />
+        <MuteSelect
+          label="Pause alerts"
+          id="notification-pause"
+          description={pauseDescription(pause)}
+          state={pause}
+          choices={pauseChoices}
+          disabled={pending || off}
+          onChange={(choice) => onChange({ pausedUntil: muteUntil(choice) })}
+        />
+        <NotificationScheduleRows {...props} />
       </SettingsCard>
     </SettingsSection>
   );
@@ -125,40 +120,34 @@ export function AlertAppearanceSettings({ preferences, pending, onChange }: Acco
   const mobile = !useMinWidth("md");
   return (
     <SettingsSection title="Appearance">
-      <SettingsCard>
-        <div className="min-w-0">
-          <SettingSelect
-            label="Preview"
-            id="notification-preview"
-            description={previewDescriptions[preferences.preview]}
-            value={preferences.preview}
-            options={previewOptions}
+      <SettingsCard divided>
+        <SettingsSelect
+          label="Preview"
+          id="notification-preview"
+          description={previewDescriptions[preferences.preview]}
+          value={preferences.preview}
+          options={previewOptions}
+          disabled={pending}
+          onChange={(preview) => onChange({ preview })}
+        />
+        <SettingsToggle
+          label="Sound"
+          id="notification-sound"
+          checked={preferences.sound}
+          disabled={pending}
+          onCheckedChange={(sound) => onChange({ sound })}
+        />
+        {(!mobile || attentionBridge()) && (
+          <SettingsSelect
+            label="Flash taskbar"
+            id="notification-flash"
+            description="Flash the taskbar or Dock icon when an alert arrives. When away flashes only after you stop using this computer."
+            value={preferences.flash}
+            options={flashOptions}
             disabled={pending}
-            onChange={(preview) => onChange({ preview })}
+            onChange={(flash) => onChange({ flash })}
           />
-          <Separator />
-          <SettingsToggle
-            label="Sound"
-            id="notification-sound"
-            checked={preferences.sound}
-            disabled={pending}
-            onCheckedChange={(sound) => onChange({ sound })}
-          />
-          {(!mobile || attentionBridge()) && (
-            <>
-              <Separator />
-              <SettingSelect
-                label="Flash taskbar"
-                id="notification-flash"
-                description="Flash the taskbar or Dock icon when an alert arrives. When away flashes only after you stop using this computer."
-                value={preferences.flash}
-                options={flashOptions}
-                disabled={pending}
-                onChange={(flash) => onChange({ flash })}
-              />
-            </>
-          )}
-        </div>
+        )}
       </SettingsCard>
     </SettingsSection>
   );
@@ -183,41 +172,37 @@ export function WorkspaceAlertSettings({
       title="This workspace"
       description="These settings apply only to you, in this workspace."
     >
-      <SettingsCard>
-        <div className="min-w-0">
-          <SettingSelect
-            label="Channels"
-            id="notification-channels"
-            description="The default for channels. DMs and groups use All. Change one conversation from its menu."
-            value={preferences.channels}
-            options={levelOptions}
-            disabled={pending}
-            onChange={(channels) => onChange({ channels })}
-          />
-          <Separator />
-          <SettingsToggle
-            label="Task assignments"
-            id="notification-assignments"
-            description="Alert when someone assigns a task to you."
-            checked={preferences.assignments}
-            disabled={pending}
-            onCheckedChange={(assignments) => onChange({ assignments })}
-          />
-          <Separator />
-          <MuteSelect
-            label="Mute workspace"
-            id="notification-workspace-mute"
-            description={
-              mute.kind === "off"
-                ? "Stop all alerts from this workspace, mentions too."
-                : "All alerts from this workspace are off, mentions too."
-            }
-            state={mute}
-            choices={workspaceMuteChoices}
-            disabled={pending}
-            onChange={(choice) => onChange({ mutedUntil: muteUntil(choice) })}
-          />
-        </div>
+      <SettingsCard divided>
+        <SettingsSelect
+          label="Channels"
+          id="notification-channels"
+          description="The default for channels. DMs and groups use All. Change one conversation from its menu."
+          value={preferences.channels}
+          options={levelOptions}
+          disabled={pending}
+          onChange={(channels) => onChange({ channels })}
+        />
+        <SettingsToggle
+          label="Task assignments"
+          id="notification-assignments"
+          description="Alert when someone assigns a task to you."
+          checked={preferences.assignments}
+          disabled={pending}
+          onCheckedChange={(assignments) => onChange({ assignments })}
+        />
+        <MuteSelect
+          label="Mute workspace"
+          id="notification-workspace-mute"
+          description={
+            mute.kind === "off"
+              ? "Stop all alerts from this workspace, mentions too."
+              : "All alerts from this workspace are off, mentions too."
+          }
+          state={mute}
+          choices={workspaceMuteChoices}
+          disabled={pending}
+          onChange={(choice) => onChange({ mutedUntil: muteUntil(choice) })}
+        />
       </SettingsCard>
     </SettingsSection>
   );
@@ -281,7 +266,7 @@ function NotificationScheduleRows({ preferences, pending, onChange }: AccountSet
               </ToggleGroup>
             }
           />
-          <SettingSelect
+          <SettingsSelect
             label="From"
             id="notification-schedule-start"
             value={clock(schedule.start)}
@@ -289,7 +274,7 @@ function NotificationScheduleRows({ preferences, pending, onChange }: AccountSet
             disabled={disabled}
             onChange={(value) => save({ start: minutes(value) })}
           />
-          <SettingSelect
+          <SettingsSelect
             label="To"
             id="notification-schedule-end"
             description={schedule.end < schedule.start ? "Ends the next day." : undefined}
@@ -304,37 +289,6 @@ function NotificationScheduleRows({ preferences, pending, onChange }: AccountSet
   );
 }
 
-type SelectRow = {
-  id: string;
-  label: string;
-  description?: string;
-  disabled?: boolean;
-};
-
-function SettingSelect<T extends string>({
-  id,
-  label,
-  description,
-  ...select
-}: SelectRow & {
-  value: T;
-  options: readonly { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <SettingsRow
-      label={label}
-      description={description}
-      htmlFor={id}
-      control={
-        <div className="grid w-56">
-          <OptionSelect {...select} trigger={{ id, width: "fill" }} />
-        </div>
-      }
-    />
-  );
-}
-
 const timedMute = "until";
 
 function MuteSelect({
@@ -342,7 +296,11 @@ function MuteSelect({
   choices,
   onChange,
   ...row
-}: SelectRow & {
+}: {
+  id: string;
+  label: string;
+  description?: string;
+  disabled?: boolean;
   state: MuteState;
   choices: readonly MuteChoice[];
   onChange: (choice: MuteChoice) => void;
@@ -353,7 +311,7 @@ function MuteSelect({
   if (state.kind === "until")
     options.splice(1, 0, { value: timedMute, label: `Until ${formatDateTime(state.until)}` });
   return (
-    <SettingSelect
+    <SettingsSelect
       {...row}
       value={state.kind}
       options={options}

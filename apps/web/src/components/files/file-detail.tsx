@@ -8,7 +8,7 @@ import {
 import { isMarkdownFile } from "@substrate/contracts/files/markdown";
 import { videoContentType } from "@substrate/contracts/files/media";
 
-import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
+import { useForm } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
@@ -27,8 +27,8 @@ import { MediaPlayer } from "@/components/attachments/media-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
-import { FormTextField } from "@/components/forms/form-text-field";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
@@ -245,7 +245,20 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         <RelatedPanel entityId={record.entityId} canEdit={canEdit} />
         <RecordActivity entityId={record.entityId} />
       </RecordDetailLayout>
-      {dialog === "rename" && <FileNameDialog {...edit} onSave={(name) => save({ name })} />}
+      {dialog === "rename" && (
+        <NameDialog
+          title="Rename"
+          saveLabel="Save"
+          field={{ id: "file-name", label: "Name", maxLength: 255, autoFocus: true }}
+          schema={fileNameFormSchema}
+          name={record.name}
+          requireName
+          pending={edit.pending}
+          error={edit.error}
+          onClose={edit.onClose}
+          onSave={(name) => save({ name })}
+        />
+      )}
       {dialog === "move" && (
         <FileMoveDialog {...edit} onSave={(parentFolderId) => save({ parentFolderId })} />
       )}
@@ -335,45 +348,6 @@ function FileActionsMenu({
   );
 }
 
-export function FileNameDialog({
-  record,
-  pending,
-  error,
-  onSave,
-  onClose,
-}: {
-  record?: LibraryRecord;
-  pending: boolean;
-  error: Error | null;
-  onSave: (name: string) => Promise<void>;
-  onClose: () => void;
-}) {
-  const form = useForm({
-    defaultValues: { name: record?.name ?? "" },
-    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: fileNameFormSchema },
-    onSubmit: ({ value }) => onSave(fileNameFormSchema.parse(value).name).catch(() => {}),
-  });
-  const empty = useSelector(form.store, (state) => !state.values.name.trim());
-  return (
-    <FormDialog
-      title={record ? "Rename" : "New folder"}
-      saveLabel={record ? "Save" : "Create folder"}
-      description={null}
-      pending={pending}
-      error={error}
-      disabled={empty}
-      onClose={onClose}
-      onSubmit={() => form.handleSubmit()}
-    >
-      <form.Field name="name">
-        {(field) => (
-          <FormTextField field={field} id="file-name" label="Name" autoFocus maxLength={255} />
-        )}
-      </form.Field>
-    </FormDialog>
-  );
-}
 function FileMoveDialog({
   record,
   pending,

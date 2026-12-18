@@ -9,9 +9,8 @@ import type { Project } from "../../types";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { SettingsCard, SettingsDetail, SettingsFooter } from "@/components/layout/settings";
+import { SettingsDetail, SettingsFormCard } from "@/components/layout/settings";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -106,75 +105,42 @@ export function ProjectForm({
       )
     );
   return (
-    <form
-      noValidate
-      aria-label="Project details"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <form.Subscribe selector={(state) => state.values}>
-        {(values) => {
-          const dirty = values.name !== project.name || values.description !== project.description;
-          return (
-            <>
-              <ProjectDraftGuard dirty={dirty} projectId={project.entityId} />
-              <SettingsCard
-                label="Project details"
-                footer={
-                  (dirty || pending || error) && (
-                    <SettingsFooter
-                      dirty={dirty}
-                      pending={pending}
-                      error={
-                        error && actionErrorMessage(error, "Couldn’t save this project. Try again.")
-                      }
-                      onDiscard={() =>
-                        form.reset({ name: project.name, description: project.description })
-                      }
-                    />
-                  )
-                }
-              >
-                <fieldset disabled={pending} className="min-w-0 divide-y">
-                  <ProjectPicture project={project} />
-                  <SettingsDetail title="Name" description="The name everyone with access sees.">
-                    {nameField}
-                  </SettingsDetail>
-                  <SettingsDetail title="Description">
-                    <div className="max-h-64 overflow-y-auto overscroll-contain">
-                      {descriptionField}
-                    </div>
-                  </SettingsDetail>
-                </fieldset>
-              </SettingsCard>
-            </>
-          );
-        }}
-      </form.Subscribe>
-    </form>
-  );
-}
-
-function ProjectDraftGuard({ dirty, projectId }: { dirty: boolean; projectId: string }) {
-  return (
-    <UnsavedChangesGuard
-      dirty={dirty}
-      description="Your project details aren’t saved."
-      name="Project details"
-      shouldBlock={({ next, current }) => {
-        if (
-          next.routeId !== "/_authenticated/_frame/_workspace/tasks/" ||
-          current.routeId !== "/_authenticated/_frame/_workspace/tasks/"
-        )
-          return true;
+    <form.Subscribe selector={(state) => state.values}>
+      {(values) => {
+        const dirty = values.name !== project.name || values.description !== project.description;
         return (
-          (next.search.projectId ?? current.search.projectId) !== projectId ||
-          next.search.workspaceId !== current.search.workspaceId
+          <SettingsFormCard
+            label="Project details"
+            dirty={dirty}
+            pending={pending}
+            error={error && actionErrorMessage(error, "Couldn’t save this project. Try again.")}
+            guardName="Project details"
+            guardDescription="Your project details aren’t saved."
+            shouldBlock={({ next, current }) => {
+              if (
+                next.routeId !== "/_authenticated/_frame/_workspace/tasks/" ||
+                current.routeId !== "/_authenticated/_frame/_workspace/tasks/"
+              )
+                return true;
+              return (
+                (next.search.projectId ?? current.search.projectId) !== project.entityId ||
+                next.search.workspaceId !== current.search.workspaceId
+              );
+            }}
+            onSubmit={() => void submit()}
+            onDiscard={() => form.reset({ name: project.name, description: project.description })}
+          >
+            <ProjectPicture project={project} />
+            <SettingsDetail title="Name" description="The name everyone with access sees.">
+              {nameField}
+            </SettingsDetail>
+            <SettingsDetail title="Description">
+              <div className="max-h-64 overflow-y-auto overscroll-contain">{descriptionField}</div>
+            </SettingsDetail>
+          </SettingsFormCard>
         );
       }}
-    />
+    </form.Subscribe>
   );
 }
 

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { usePhone } from "@/hooks/media/use-media-query";
 import type { AttachmentDraft, AttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { cn } from "cn";
 import { Camera, FolderOpen, Images, Paperclip, RefreshCw, X } from "lucide-react";
@@ -29,9 +29,7 @@ export function AttachFilesButton({
   const input = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
   function selected(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);

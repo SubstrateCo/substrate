@@ -1,7 +1,8 @@
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { LabeledField } from "./labeled-field";
 import { OptionSelect } from "./option-select";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 
 type Option<T extends string> = { value: T; label: string; icon?: ReactNode };
@@ -26,40 +27,35 @@ export function SelectField<T extends string>({
   disabled?: boolean;
   onBlur?: () => void;
 }) {
-  const id = useId();
-  const invalid = errors.length > 0;
-  const describedBy = invalid ? `${id}-error` : undefined;
   return (
     <div className="min-w-0">
-      <Field data-invalid={invalid}>
-        {hideLabel ? (
-          <div className="sr-only">
-            <FieldLabel htmlFor={id}>{label}</FieldLabel>
-          </div>
-        ) : (
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <LabeledField
+        label={label}
+        hideLabel={hideLabel}
+        invalid={errors.length > 0}
+        errors={errors}
+        renderControl={({ id, invalid, describedBy }) => (
+          <OptionSelect
+            value={value}
+            disabled={disabled}
+            options={options}
+            onChange={onChange}
+            trigger={{
+              id,
+              width: "fill",
+              onBlur,
+              "aria-invalid": invalid,
+              "aria-describedby": describedBy,
+            }}
+            content={{
+              position: "popper",
+              align: "start",
+              width: "trigger",
+              wrap: true,
+            }}
+          />
         )}
-        <OptionSelect
-          value={value}
-          disabled={disabled}
-          options={options}
-          onChange={onChange}
-          trigger={{
-            id,
-            width: "fill",
-            onBlur,
-            "aria-invalid": invalid,
-            "aria-describedby": describedBy,
-          }}
-          content={{
-            position: "popper",
-            align: "start",
-            width: "trigger",
-            wrap: true,
-          }}
-        />
-        {invalid && <FieldError id={`${id}-error`} errors={errors} />}
-      </Field>
+      />
     </div>
   );
 }

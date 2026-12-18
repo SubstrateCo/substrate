@@ -6,6 +6,8 @@ export { PageTabBar } from "@/components/layout/page-layout/page-tab-bar";
 export { PageToolbar } from "@/components/layout/page-layout/page-toolbar";
 export { PageNavigationSidebar } from "./page-navigation-sidebar";
 export { PageLayout } from "@/components/layout/page-layout/page-layout";
+export { SplitOverviewLayout } from "./split-overview-layout";
+export { WorkConsoleLayout } from "./work-console-layout";
 export { usePageAsideCovers, usePageMobileSectionActions } from "./page-layout-context";
 export {
   PageSidebar,

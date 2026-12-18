@@ -1,13 +1,12 @@
-import type { tableFormSchema } from "@substrate/contracts/tables/forms";
-
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import type { z } from "zod";
 
-/** A form dialog that asks for one name, as when creating a table or saving a view. */
+/** A form dialog that asks for one name or text value, such as creating or renaming a record. */
 export function NameDialog({
   field: input,
   schema,
@@ -17,13 +16,22 @@ export function NameDialog({
   ...dialog
 }: Pick<
   ComponentProps<typeof FormDialog>,
-  "title" | "description" | "saveLabel" | "pending" | "error" | "onClose"
+  "title" | "description" | "saveLabel" | "pending" | "error" | "onClose" | "onRestoreFocus"
 > & {
-  field: { id: string; label: string; maxLength: number; autoFocus?: boolean };
-  schema: typeof tableFormSchema;
-  /** The current name, or empty for a new one. */
+  field: {
+    id: string;
+    label: string;
+    maxLength?: number;
+    autoFocus?: boolean;
+    placeholder?: string;
+    description?: ReactNode;
+    type?: string;
+    autoComplete?: string;
+  };
+  schema: z.ZodType<{ name: string }, { name: string }>;
+  /** The current value, or empty for a new one. */
   name?: string;
-  /** Disables saving while the name is blank. */
+  /** Disables saving while the value is blank. */
   requireName?: boolean;
   onSave: (name: string) => Promise<void> | void;
 }) {
@@ -31,7 +39,10 @@ export function NameDialog({
     defaultValues: { name },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: schema },
-    onSubmit: ({ value }) => onSave(value.name),
+    onSubmit: ({ value }) => {
+      const parsed = schema.parse(value);
+      return Promise.resolve(onSave(parsed.name)).catch(() => {});
+    },
   });
   return (
     <form.Subscribe selector={(state) => !state.values.name.trim()}>

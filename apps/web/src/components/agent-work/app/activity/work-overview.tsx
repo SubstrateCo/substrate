@@ -4,7 +4,7 @@ import { WorkList, type WorkListGroup, type WorkListRow } from "../work-list";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { PageToolbar, PageBody } from "@/components/layout/page-layout";
+import { PageToolbar, SplitOverviewLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -58,171 +58,152 @@ export function WorkOverview({
     setOutcome(undefined);
   };
   return (
-    <div className="@container/agent-work flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageBody
-        width="full"
-        scroll="content"
-        header={
-          <PageHeader
-            title="Work"
-            description={
-              <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-                {current.map((group) => (
-                  <span key={group.label}>
-                    <span className="font-medium text-foreground tabular-nums">
-                      {loading || error ? "—" : group.rows.length}
-                    </span>{" "}
-                    {group.label.toLowerCase()}
-                  </span>
-                ))}
-                {desktopLabel && (
-                  <span className="flex items-center gap-1">
-                    <Laptop aria-hidden className="size-3.5 shrink-0" />
-                    {desktopLabel}
-                  </span>
+    <SplitOverviewLayout
+      header={
+        <PageHeader
+          title="Work"
+          description={
+            <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              {current.map((group) => (
+                <span key={group.label}>
+                  <span className="font-medium text-foreground tabular-nums">
+                    {loading || error ? "—" : group.rows.length}
+                  </span>{" "}
+                  {group.label.toLowerCase()}
+                </span>
+              ))}
+              {desktopLabel && (
+                <span className="flex items-center gap-1">
+                  <Laptop aria-hidden className="size-3.5 shrink-0" />
+                  {desktopLabel}
+                </span>
+              )}
+            </span>
+          }
+          actions={
+            <Button variant="outline" size="sm" onClick={onMessage}>
+              <MessageSquare aria-hidden />
+              Message {name}
+            </Button>
+          }
+        />
+      }
+      mainLabel="Recent activity"
+      resultsLabel="Work history results"
+      asideFirstOnMobile
+      toolbar={
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <Heading level={2} variant="section">
+              Recent activity
+            </Heading>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {loading || error ? "—" : visible.length} on this page
+            </span>
+          </div>
+          <PageToolbar
+            search={{
+              label: "Search work history",
+              placeholder: "Search activity on this page…",
+              value: query,
+              onChange: setQuery,
+            }}
+            filters={
+              <>
+                <FilterBar
+                  aria-label="Work history filters"
+                  value={outcome ? { outcome: { operator: "is", values: [outcome] } } : {}}
+                  fields={[
+                    {
+                      id: "outcome",
+                      label: "Outcome",
+                      icon: Check,
+                      kind: "option",
+                      operators: ["is"],
+                      options: outcomes,
+                    },
+                  ]}
+                  onValueChange={(value) => setOutcome(value.outcome?.values[0])}
+                  onClear={clear}
+                />
+                {needle && !outcome && (
+                  <Button variant="ghost" size="sm" onClick={clear}>
+                    Clear search
+                  </Button>
                 )}
-              </span>
-            }
-            actions={
-              <Button variant="outline" size="sm" onClick={onMessage}>
-                <MessageSquare aria-hidden />
-                Message {name}
-              </Button>
+              </>
             }
           />
-        }
-      >
-        <div className="grid min-h-0 min-w-0 flex-1 auto-rows-max grid-cols-1 content-start gap-6 overflow-y-auto overscroll-contain @4xl/agent-work:auto-rows-auto @4xl/agent-work:grid-cols-5 @4xl/agent-work:grid-rows-1 @4xl/agent-work:overflow-hidden">
+        </>
+      }
+      footer={pagination && <Pager {...pagination} />}
+      aside={
+        <aside aria-label="Current work" className="flex min-h-0 min-w-0 flex-1 flex-col gap-4">
+          <header className="flex shrink-0 items-center justify-between gap-2">
+            <Heading level={2} variant="section">
+              Current work
+            </Heading>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {loading || error ? "—" : count} {count === 1 ? "item" : "items"}
+            </span>
+          </header>
           <section
-            aria-label="Recent activity"
-            className="flex min-h-0 min-w-0 flex-col gap-4 @4xl/agent-work:col-span-3"
+            aria-label="Current work items"
+            tabIndex={0}
+            className="min-w-0 @4xl/overview:min-h-0 @4xl/overview:flex-1 @4xl/overview:overflow-y-auto @4xl/overview:overscroll-contain"
           >
-            <div className="shrink-0 space-y-4 border-b pb-4">
-              <div className="flex items-center justify-between gap-2">
-                <Heading level={2} variant="section">
-                  Recent activity
-                </Heading>
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {loading || error ? "—" : visible.length} on this page
-                </span>
-              </div>
-              <PageToolbar
-                search={{
-                  label: "Search work history",
-                  placeholder: "Search activity on this page…",
-                  value: query,
-                  onChange: setQuery,
-                }}
-                filters={
-                  <>
-                    <FilterBar
-                      aria-label="Work history filters"
-                      value={outcome ? { outcome: { operator: "is", values: [outcome] } } : {}}
-                      fields={[
-                        {
-                          id: "outcome",
-                          label: "Outcome",
-                          icon: Check,
-                          kind: "option",
-                          operators: ["is"],
-                          options: outcomes,
-                        },
-                      ]}
-                      onValueChange={(value) => setOutcome(value.outcome?.values[0])}
-                      onClear={clear}
-                    />
-                    {needle && !outcome && (
-                      <Button variant="ghost" size="sm" onClick={clear}>
-                        Clear search
-                      </Button>
-                    )}
-                  </>
-                }
-              />
-            </div>
-            <section
-              aria-label="Work history results"
-              tabIndex={0}
-              className="min-w-0 @4xl/agent-work:min-h-0 @4xl/agent-work:flex-1 @4xl/agent-work:overflow-y-auto @4xl/agent-work:overscroll-contain"
-            >
+            {!error && (
               <WorkList
-                groups={[
-                  { label: "Past work", listLabel: "Work history", icon: History, rows: visible },
-                ]}
+                groups={current}
                 loading={loading}
-                error={error}
+                error={null}
                 onRetry={onRetry}
                 onSelect={onSelect}
                 empty={
                   <ContentNotice
-                    icon={History}
-                    title={filtered ? "No matching activity" : "No past work yet"}
-                    description={
-                      filtered
-                        ? "Try another search or outcome. Search covers this page."
-                        : `Completed work and results from ${name} will appear here.`
-                    }
+                    variant="compact"
+                    icon={ListTodo}
+                    title={history.length ? "No active work" : "Ready for the first task"}
+                    description={`Send ${name} a message to start something new. Past work stays in Recent activity.`}
                     action={
-                      filtered ? (
-                        <Button variant="outline" size="sm" onClick={clear}>
-                          Clear filters
-                        </Button>
-                      ) : undefined
+                      <Button variant="outline" size="sm" onClick={onMessage}>
+                        Message {name}
+                      </Button>
                     }
                   />
                 }
               />
-            </section>
-            {pagination && (
-              <div className="shrink-0 border-t pt-4">
-                <Pager {...pagination} />
-              </div>
             )}
+            {notes && <div className="mt-6 border-t pt-6">{notes}</div>}
           </section>
-          <aside
-            aria-label="Current work"
-            className="order-first flex min-h-0 min-w-0 flex-col gap-4 border-b pb-4 @4xl/agent-work:order-none @4xl/agent-work:col-span-2 @4xl/agent-work:border-b-0 @4xl/agent-work:border-l @4xl/agent-work:pb-0 @4xl/agent-work:pl-6"
-          >
-            <header className="flex shrink-0 items-center justify-between gap-2">
-              <Heading level={2} variant="section">
-                Current work
-              </Heading>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {loading || error ? "—" : count} {count === 1 ? "item" : "items"}
-              </span>
-            </header>
-            <section
-              aria-label="Current work items"
-              tabIndex={0}
-              className="min-w-0 @4xl/agent-work:min-h-0 @4xl/agent-work:flex-1 @4xl/agent-work:overflow-y-auto @4xl/agent-work:overscroll-contain"
-            >
-              {!error && (
-                <WorkList
-                  groups={current}
-                  loading={loading}
-                  error={null}
-                  onRetry={onRetry}
-                  onSelect={onSelect}
-                  empty={
-                    <ContentNotice
-                      variant="compact"
-                      icon={ListTodo}
-                      title={history.length ? "No active work" : "Ready for the first task"}
-                      description={`Send ${name} a message to start something new. Past work stays in Recent activity.`}
-                      action={
-                        <Button variant="outline" size="sm" onClick={onMessage}>
-                          Message {name}
-                        </Button>
-                      }
-                    />
-                  }
-                />
-              )}
-              {notes && <div className="mt-6 border-t pt-6">{notes}</div>}
-            </section>
-          </aside>
-        </div>
-      </PageBody>
-    </div>
+        </aside>
+      }
+    >
+      <WorkList
+        groups={[{ label: "Past work", listLabel: "Work history", icon: History, rows: visible }]}
+        loading={loading}
+        error={error}
+        onRetry={onRetry}
+        onSelect={onSelect}
+        empty={
+          <ContentNotice
+            icon={History}
+            title={filtered ? "No matching activity" : "No past work yet"}
+            description={
+              filtered
+                ? "Try another search or outcome. Search covers this page."
+                : `Completed work and results from ${name} will appear here.`
+            }
+            action={
+              filtered ? (
+                <Button variant="outline" size="sm" onClick={clear}>
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
+        }
+      />
+    </SplitOverviewLayout>
   );
 }

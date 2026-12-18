@@ -58,3 +58,10 @@ export function useMinWidth(breakpoint: keyof typeof widths) {
 export function useCoarsePointer() {
   return useMediaQuery("(pointer: coarse)");
 }
+
+/** True on narrow touch screens (phone layout + coarse pointer). */
+export function usePhone() {
+  const desktop = useMinWidth("md");
+  const coarse = useCoarsePointer();
+  return !desktop && coarse;
+}

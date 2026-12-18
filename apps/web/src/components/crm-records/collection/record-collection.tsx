@@ -13,19 +13,11 @@ import {
   recordFilterValue,
   type RecordFilterFieldId,
 } from "@/components/crm-records/collection/record-filters";
-import { useCursorPages, type AppTablePagination } from "@/components/data-table";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
-import {
-  PageToolbar,
-  PageSection,
-  usePageMobileSectionActions,
-} from "@/components/layout/page-layout";
+import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
 import { Archive, Plus } from "lucide-react";
@@ -81,8 +73,6 @@ export function RecordCollection({
   loading?: ReactNode;
   resultCount?: number;
 }) {
-  const mobile = !useMinWidth("md");
-  const sectionActions = usePageMobileSectionActions();
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
   const rows = state.data ?? [];
@@ -93,7 +83,10 @@ export function RecordCollection({
   };
   const filtered = debounced.query !== "" || archived;
   const onCreate = creationBlocked ? undefined : startCreating;
-  const pagination = collectionPagination(rows, pages);
+  const pagination = pages.tablePagination(
+    rows.length === pageSize ? rows.at(-1)?.entityId : undefined,
+    { pageSize },
+  );
   // The unfiltered empty state shows its own create action, so the header leaves its copy out.
   const loaded = state.status === "ready" && !placeholder;
   const shownCount = resultCount ?? rows.length;
@@ -112,18 +105,7 @@ export function RecordCollection({
   );
   return (
     <>
-      {mobile && sectionActions ? (
-        <>
-          <div className="sr-only">
-            <Heading level={1} variant="page">
-              {sectionLabels[kind]}
-            </Heading>
-          </div>
-          <MobileSectionActions>{actions}</MobileSectionActions>
-        </>
-      ) : (
-        <PageHeader title={sectionLabels[kind]} actions={actions} />
-      )}
+      <PageHeader title={sectionLabels[kind]} actions={actions} collapseToMobileNav />
       <PageSection>
         <PageToolbar
           search={{
@@ -180,21 +162,4 @@ export function RecordCollection({
       )}
     </>
   );
-}
-
-function collectionPagination(
-  rows: CrmListRow[],
-  pages: ReturnType<typeof useCursorPages<string>>,
-) {
-  return {
-    mode: "server",
-    pageIndex: pages.pageIndex,
-    pageSize,
-    hasNextPage: rows.length === pageSize,
-    onPageChange: (pageIndex: number) => {
-      const last = rows.at(-1);
-      if (pageIndex < pages.pageIndex) pages.previous();
-      else if (last) pages.next(last.entityId);
-    },
-  } satisfies AppTablePagination;
 }

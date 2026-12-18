@@ -24,7 +24,7 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
 }));
 await mock.module("./table-pane", () => ({ TablePane: () => null }));
 await mock.module("./row-details", () => ({ RowDetailsContent: () => null }));
-await mock.module("./name-dialog", () => ({
+await mock.module("@/components/feedback/dialogs/name-dialog", () => ({
   NameDialog: ({
     onSave,
     onClose,

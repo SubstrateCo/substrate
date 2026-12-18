@@ -14,15 +14,15 @@ import { useRef, useState } from "react";
 import { ColumnForm } from "./column-form";
 import { tableFilterFields, toTableFilters } from "./filters";
 import { TableGrid } from "./grid/table-grid";
-import { NameDialog } from "./name-dialog";
 import { TableColumnsMenu } from "./table-columns-menu";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { useCursorPages } from "@/components/data-table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
@@ -38,7 +38,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useTableWrites } from "@/queries/tables/mutations";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
@@ -102,7 +101,6 @@ export function TablePane({
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
   const { filters, additional, sort, visible } = query;
   const dirty = viewChanged(table.columns, query, view);
-  const mobile = !useMinWidth("md");
   const viewSelect = useRef<HTMLButtonElement>(null);
   /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
@@ -237,41 +235,26 @@ export function TablePane({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {/* Phones keep the header to one row, as the project header does: icon buttons. */}
-            {mobile ? (
-              <>
-                <IconAction label={shareLabel} onClick={openShare}>
-                  <ShareIcon aria-hidden="true" />
-                </IconAction>
-                {editable && (
-                  <IconAction label="Add column" onClick={addColumn}>
-                    <BetweenVerticalEnd aria-hidden="true" />
-                  </IconAction>
-                )}
-                {editable && (
-                  <IconAction label="New row" disabled={addRowDisabled} onClick={addRow}>
-                    <Plus aria-hidden="true" />
-                  </IconAction>
-                )}
-              </>
-            ) : (
-              <>
-                <Button variant="outline" size="sm" onClick={openShare}>
-                  <ShareIcon aria-hidden="true" />
-                  {shareLabel}
-                </Button>
-                {editable && (
-                  <Button variant="outline" size="sm" onClick={addColumn}>
-                    Add column
-                  </Button>
-                )}
-                {editable && (
-                  <Button size="sm" disabled={addRowDisabled} onClick={addRow}>
-                    <Plus aria-hidden="true" />
-                    New row
-                  </Button>
-                )}
-              </>
+            <ResponsiveAction
+              label={shareLabel}
+              icon={<ShareIcon aria-hidden="true" />}
+              onClick={openShare}
+            />
+            {editable && (
+              <ResponsiveAction
+                label="Add column"
+                icon={<BetweenVerticalEnd aria-hidden="true" />}
+                onClick={addColumn}
+              />
+            )}
+            {editable && (
+              <ResponsiveAction
+                label="New row"
+                variant="default"
+                icon={<Plus aria-hidden="true" />}
+                disabled={addRowDisabled}
+                onClick={addRow}
+              />
             )}
           </>
         }
@@ -374,16 +357,9 @@ export function TablePane({
             pages.reset();
             void rows.refetch();
           }}
-          pagination={{
-            mode: "server",
-            pageIndex: pages.pageIndex,
+          pagination={pages.tablePagination(rows.data?.nextCursor, {
             pageSize: pageSize ?? 1,
-            hasNextPage: !!rows.data?.nextCursor,
             onFitPageSize: fixedPageSize === undefined ? fitPageSize : undefined,
-            onPageChange: (next) =>
-              next < pages.pageIndex
-                ? pages.previous()
-                : rows.data?.nextCursor && pages.next(rows.data.nextCursor),
             sorting: {
               value: sort ? [{ id: sort.fieldId, desc: sort.direction === "desc" }] : [],
               onChange: (value) => {
@@ -395,7 +371,7 @@ export function TablePane({
                 });
               },
             },
-          }}
+          })}
         />
       </PageSection>
       {editingColumn && (

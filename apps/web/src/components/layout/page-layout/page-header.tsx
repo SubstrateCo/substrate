@@ -1,5 +1,7 @@
 import { useContext, type ComponentProps, type ReactNode } from "react";
 
+import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
+import { usePageMobileSectionActions } from "@/components/layout/page-layout/page-layout-context";
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -78,6 +80,7 @@ export function PageHeader({
   icon,
   actions,
   mobileSearch,
+  collapseToMobileNav = false,
   variant = "page",
   bordered = true,
   desktopOnly = false,
@@ -88,13 +91,29 @@ export function PageHeader({
   icon?: ReactNode;
   actions?: ReactNode;
   mobileSearch?: boolean;
+  /** On narrow screens with a section nav bar, moves actions into the bar and keeps an sr-only h1. */
+  collapseToMobileNav?: boolean;
   variant?: "page" | "pane";
   bordered?: boolean;
   desktopOnly?: boolean;
   leading?: ReactNode;
 }) {
   const page = variant === "page";
+  const desktop = useMinWidth("md");
+  const hasSectionBar = usePageMobileSectionActions();
   const search = useContext(MobileWorkspaceControls).search;
+  if (collapseToMobileNav && !desktop && hasSectionBar) {
+    return (
+      <>
+        <div className="sr-only">
+          <Heading level={1} variant="page">
+            {title}
+          </Heading>
+        </div>
+        {actions && <MobileSectionActions>{actions}</MobileSectionActions>}
+      </>
+    );
+  }
   return (
     <header data-slot="page-header" className={headerVariants({ variant, bordered, desktopOnly })}>
       {leading}
