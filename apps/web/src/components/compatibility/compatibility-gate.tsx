@@ -120,21 +120,17 @@ export function CompatibilityGate({
     ) : null,
     () => {},
   );
-  const recoveryActions = (
-    <div className="flex flex-wrap items-center gap-2">
-      {!desktopUnavailable && (
-        <Button
-          variant="ghost"
-          disabled={checking}
-          onClick={() => {
-            setChecking(true);
-            void controller.check(true).finally(() => setChecking(false));
-          }}
-        >
-          {checking ? "Checking…" : "Check again"}
-        </Button>
-      )}
-    </div>
+  const recoveryActions = !desktopUnavailable && (
+    <Button
+      variant="outline"
+      disabled={checking}
+      onClick={() => {
+        setChecking(true);
+        void controller.check(true).finally(() => setChecking(false));
+      }}
+    >
+      {checking ? "Checking…" : "Check again"}
+    </Button>
   );
   return (
     <div className="relative h-full">

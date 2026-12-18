@@ -16,6 +16,7 @@ import { AgentConversationLinks, AgentMessages } from "./agent-page/agent-messag
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
+import { OptionSelect } from "@/components/forms/option-select";
 import { PageBody, PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
@@ -92,6 +93,11 @@ export function AgentWorkspacePage({
   );
   const desktop = useMinWidth("md");
   const homeDevice = runSettings?.homeDevice ?? null;
+  const selectedView = settings ? "settings" : view;
+  const changeView = (next: AgentView | "settings") => {
+    if (next === "settings") onSettingsChange("overview");
+    else onViewChange(next);
+  };
 
   let body: ReactNode;
   if (settings)
@@ -212,26 +218,42 @@ export function AgentWorkspacePage({
             )
           }
         />
-        <Tabs
-          value={settings ? "settings" : view}
-          onValueChange={(next) => {
-            const option = viewOptions.find((candidate) => candidate.value === next);
-            if (option?.value === "settings") onSettingsChange("overview");
-            else if (option) onViewChange(option.value);
-          }}
-          variant="line"
-          listLayout="fill"
-        >
-          <PageTabBar>
-            <TabsList aria-label="Agent view">
-              {viewOptions.map((option) => (
-                <TabsTrigger key={option.value} value={option.value}>
-                  {option.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </PageTabBar>
-        </Tabs>
+        {desktop ? (
+          <Tabs
+            value={selectedView}
+            onValueChange={(next) => {
+              const option = viewOptions.find((candidate) => candidate.value === next);
+              if (option) changeView(option.value);
+            }}
+            variant="line"
+            listLayout="fill"
+          >
+            <PageTabBar>
+              <TabsList aria-label="Agent view">
+                {viewOptions.map((option) => (
+                  <TabsTrigger key={option.value} value={option.value}>
+                    {option.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </PageTabBar>
+          </Tabs>
+        ) : (
+          <div className="shrink-0 border-b px-4 py-1">
+            <OptionSelect
+              value={selectedView}
+              options={viewOptions}
+              onChange={changeView}
+              trigger={{
+                "aria-label": "Agent view",
+                variant: "ghost",
+                width: "fill",
+                touchTarget: "medium",
+              }}
+              content={{ width: "trigger", touchTarget: "medium" }}
+            />
+          </div>
+        )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
     </section>

@@ -14,7 +14,7 @@ const headerVariants = cva("flex shrink-0 justify-between", {
   variants: {
     variant: {
       page: "flex-wrap items-start gap-x-4 gap-y-2",
-      pane: "h-12 items-center gap-2 px-4",
+      pane: "h-12 items-center gap-2 px-4 max-md:h-auto max-md:min-h-12 max-md:py-2",
     },
     bordered: { true: "" },
     desktopOnly: { true: "max-md:hidden" },
@@ -45,7 +45,7 @@ const titleVariants = cva("min-w-0", {
 });
 
 const titleTextVariants = cva("", {
-  variants: { variant: { page: "min-w-0", pane: "truncate" } },
+  variants: { variant: { page: "min-w-0", pane: "truncate max-md:block max-md:min-w-0" } },
 });
 
 const actionsVariants = cva("flex items-center", {
