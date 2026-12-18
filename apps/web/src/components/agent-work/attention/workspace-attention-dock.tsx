@@ -147,7 +147,6 @@ export function WorkspaceAttentionDock({
               </Button>
             </PopoverTrigger>
             <PopoverContent
-              forceMount
               ref={panel}
               side="top"
               align="end"

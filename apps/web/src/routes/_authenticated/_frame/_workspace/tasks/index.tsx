@@ -21,14 +21,24 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
     order: z.enum(["priority", "dueDate", "title"]).optional(),
   }),
   component: TasksRoute,
-  loaderDeps: ({ search }) => ({ taskId: search.taskId, workspaceId: search.workspaceId }),
+  loaderDeps: ({ search }) => ({
+    projectId: search.projectId,
+    taskId: search.taskId,
+    workspaceId: search.workspaceId,
+  }),
   // Router must not hide Query invalidation behind a second freshness cache.
   preloadStaleTime: 0,
-  loader: ({ context, deps }) => loadTasksRoute(context, deps.taskId),
+  loader: ({ context, deps }) => loadTasksRoute(context, deps.taskId, deps.projectId),
 });
 
 function TasksRoute() {
-  const { projectId, taskId, tab } = Route.useSearch();
+  const { projectId, taskId, tab } = Route.useSearch({
+    select: (search) => ({
+      projectId: search.projectId,
+      taskId: search.taskId,
+      tab: search.tab,
+    }),
+  });
   return (
     <AppAvailability app="tasks">
       <TasksWorkspace projectId={projectId} taskId={taskId} tab={tab} />

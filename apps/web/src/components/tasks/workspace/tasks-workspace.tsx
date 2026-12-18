@@ -26,7 +26,6 @@ import {
   projectsQueryOptions,
   projectQueryOptions,
   taskLocationQueryOptions,
-  taskNeedsLocation,
 } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { ArrowRight, FolderKanban, Plus, Unlink } from "lucide-react";
@@ -45,11 +44,12 @@ export function TasksWorkspace({
   const lastProjectId = usePreference(preferences.lastProject({ userId, organizationId }));
   const projects = useQuery(projectsQueryOptions(organizationId));
   const navigate = useNavigate({ from: "/tasks/" });
-  const project = useQuery({
+  const projectHasTask = useQuery({
     ...projectQueryOptions(organizationId, projectId),
     enabled: false,
+    select: (data) => (taskId ? data.tasks.some((task) => task.entityId === taskId) : false),
   });
-  const needsLocation = taskNeedsLocation(taskId, projectId, project.data?.tasks);
+  const needsLocation = !!taskId && (!projectId || !projectHasTask.data);
   const taskLocation = useQuery({
     ...taskLocationQueryOptions(organizationId, taskId),
     enabled: needsLocation,
