@@ -169,9 +169,12 @@ test("a peer response cannot echo back on the same task but can satisfy a separa
 test("one source reply advances each responsible task once, even on replay", async () => {
   const x = await subscriptionFixture(f);
   const other = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Check" });
-  const subscription = await x.run((db) =>
-    ensureResponsibleSubscription(db, x.agentRef, { conversationId: x.dm.id, threadId: null }),
-  );
+  const recorded = recordQueries();
+  const subscription = await ensureResponsibleSubscription(recorded.db, x.agentRef, {
+    conversationId: x.dm.id,
+    threadId: null,
+  });
+  expect(recorded.queries).toHaveLength(1);
   const messageId = crypto.randomUUID();
   const events = [x.task, other].map(({ entityId }) => ({
     entityId,

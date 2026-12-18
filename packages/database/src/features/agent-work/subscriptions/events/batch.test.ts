@@ -7,6 +7,7 @@ import {
 import { agentTurns } from "../../../../schema";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
 import { startTurn } from "../../host/lifecycle/lifecycle";
 import type { SubscriptionRow } from "../subscriptions";
 import { admitSubscriptionMatches } from "./match";
@@ -57,6 +58,27 @@ async function watching(scope: RecordSubscriptionScope) {
   const pending = async () => (await x.items()).filter((item) => item.status === "pending");
   return { x, subscription, match, run, pending };
 }
+
+test("a batch claims receipts in one write and checks replays in one read", async () => {
+  const { x, subscription } = await watching("record");
+  const { db, queries } = recordQueries();
+  const events = Array.from({ length: 20 }, () => ({
+    activityId: crypto.randomUUID(),
+    entityId: x.task.entityId,
+  }));
+  const match = async () => {
+    queries.length = 0;
+    await db.transaction((tx) => admitSubscriptionMatches(tx, f.orgA, [{ subscription, events }]));
+    return queries.filter((query) => query.includes('"idempotent_requests"')).length;
+  };
+  const fresh = await match();
+  const replay = await match();
+  expect((await x.reload(subscription)).eventsMatched).toBe(20);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ activityIds: events.map((event) => event.activityId) }),
+  ]);
+  expect({ fresh, replay }).toEqual({ fresh: 1, replay: 2 });
+});
 
 test("matched events wait as one item per subscription: debounced, then started by the batch window", async () => {
   const { x, subscription, match } = await watching("record");

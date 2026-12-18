@@ -9,6 +9,7 @@ import {
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { recordQueries } from "../../../../testing/queries";
 import { createMessagingService } from "../../../messaging/service";
 import { finishHeldTurn, startTurn } from "../../host/lifecycle/lifecycle";
 import { fireDueReviews, isoWeek } from "./review";
@@ -140,8 +141,10 @@ test("no review for an agent with nothing to report, a disabled agent, or one it
     destinationConversationId: x.dm.id,
     lastEventAt: new Date(),
   });
-  expect(await x.fire()).toBe(0);
+  const recorded = recordQueries();
+  expect(await recorded.db.transaction((tx) => fireDueReviews(tx))).toBe(0);
   expect(await x.reviews()).toEqual([]);
+  expect(recorded.queries).toHaveLength(1);
 });
 
 test("an owner's agents in different workspaces keep weekly review subscriptions and timing separate", async () => {

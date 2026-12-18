@@ -5,12 +5,12 @@ import { actorAuthorKind, actorDisplayName } from "../../../../core/actors/displ
 import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { pairKey, readablePairs } from "../../../../core/permissions/readable-pairs";
 import { entityActivity } from "../../../activity/schema";
 import { visibleConversationIds } from "../../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import type { ItemRow } from "../../queue/items";
 import { runWorkflow, step } from "../../workflow";
-import { pairKey, readablePairs } from "../access";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { and, eq, inArray } from "drizzle-orm";
@@ -143,6 +143,11 @@ function eventBody(subscription: SubscriptionRow, ref: EventRef, lines: string[]
   ].join("\n");
 }
 
+function inReferenceOrder<T extends { id: string }>(rows: T[]) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return (ids: string[]) => [...new Set(ids)].flatMap((id) => byId.get(id) ?? []);
+}
+
 /**
  * The text of each subscription_event item, built when the host reads it: the subscription, its
  * instructions and one line per event the owner can read now. Record titles and values are left out.
@@ -165,21 +170,17 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
       .select()
       .from(agentSubscriptions)
       .where(
-        inArray(
-          agentSubscriptions.id,
-          refs.map(({ ref }) => ref.subscriptionId),
-        ),
+        inArray(agentSubscriptions.id, [...new Set(refs.map(({ ref }) => ref.subscriptionId))]),
       ),
   );
+  const subscriptions = new Map(rows.map((row) => [row.id, row]));
   const groups = new Map<
     string,
     { item: ItemRow; ref: EventRef; subscription: SubscriptionRow }[]
   >();
   for (const { item, ref } of refs) {
-    const subscription = rows.find(
-      (row) => row.id === ref.subscriptionId && row.userAgentId === item.userAgentId,
-    );
-    if (!subscription) {
+    const subscription = subscriptions.get(ref.subscriptionId);
+    if (!subscription || subscription.userAgentId !== item.userAgentId) {
       bodies.set(item.id, "This subscription no longer exists. End the turn without a reply.");
       continue;
     }
@@ -196,47 +197,44 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
     const messages = yield* step(() =>
       messageRows(db, subscription, [...new Set(group.flatMap(({ ref }) => ref.messageIds))]),
     );
-    const pairs = group.flatMap(({ ref, subscription }) =>
-      [
-        ...activities.filter((row) => ref.activityIds.includes(row.id)),
-        ...messages.filter((row) => ref.messageIds.includes(row.id)),
-      ].flatMap((row) =>
+    const activitiesFor = inReferenceOrder(activities);
+    const messagesFor = inReferenceOrder(messages);
+    const batches = group.map((entry) => ({
+      ...entry,
+      activities: activitiesFor(entry.ref.activityIds),
+      messages: messagesFor(entry.ref.messageIds),
+    }));
+    const pairs = batches.flatMap(({ activities, messages, subscription }) =>
+      [...activities, ...messages].flatMap((row) =>
         row.entityId === null
           ? []
           : [{ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }],
       ),
     );
     const readable = yield* step(() => readablePairs(db, subscription.organizationId, pairs));
-    for (const { item, ref, subscription } of group) {
+    for (const { item, ref, subscription, activities, messages } of batches) {
       const visible = (row: { entityId: string | null }) =>
         row.entityId === null ||
         readable.has(
           pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
         );
       const lines = [
-        ...activities
-          .filter((row) => ref.activityIds.includes(row.id) && visible(row))
-          .sort(
-            (left, right) => ref.activityIds.indexOf(left.id) - ref.activityIds.indexOf(right.id),
-          )
-          .map((row) => {
-            const fields = row.changedFields.length
-              ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
-              : "";
-            const label = activityLabel(row.entityType, row.action, row.changedFields);
-            return `- ${row.entityType} ${row.entityId}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
-          }),
+        ...activities.filter(visible).map((row) => {
+          const fields = row.changedFields.length
+            ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
+            : "";
+          const label = activityLabel(row.entityType, row.action, row.changedFields);
+          return `- ${row.entityType} ${row.entityId}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
+        }),
         ...messages
           .filter(
             (row) =>
-              ref.messageIds.includes(row.id) &&
               visible(row) &&
               (subscription.scope !== "conversation" ||
                 (row.conversationId === subscription.scopeConversationId &&
                   (subscription.scopeThreadId === null ||
                     subscription.scopeThreadId === (row.threadId ?? row.id)))),
           )
-          .sort((left, right) => ref.messageIds.indexOf(left.id) - ref.messageIds.indexOf(right.id))
           .map((row) =>
             row.entityId === null
               ? `- message ${row.id} in conversation ${row.conversationId}${row.threadId ? `, thread ${row.threadId}` : ""} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`

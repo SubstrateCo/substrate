@@ -286,7 +286,9 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
       );
   }
   const peerFollows = new Set<string>();
-  const matches = (yield* step(() => conversationCandidates(db, message.conversationId)))
+  const matches = (yield* step(() =>
+    conversationCandidates(db, message.conversationId, message.threadId ?? message.id),
+  ))
     .filter((subscription) => {
       switch (route.kind) {
         case "ambient":
@@ -298,11 +300,6 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
       }
     })
     .filter((subscription) => {
-      if (
-        subscription.scopeThreadId &&
-        subscription.scopeThreadId !== (message.threadId ?? message.id)
-      )
-        return false;
       if (subscription.automaticSlot !== null && subscription.ownerUserId !== senderOwner) {
         // Shared-workspace subscriptions remain independent. Jev only sees local members.
         if (subscription.organizationId !== message.authorOrganizationId)
@@ -323,13 +320,7 @@ export const admitConversationMessages = Effect.fn("admitConversationMessages")(
     }));
   if (!matches.length) return [];
   const hops = origin ?? (yield* eventAgentHopsEffect(db, writer, message.originTurnId));
-  const groups = new Map<string, typeof matches>();
-  for (const match of matches) {
-    const organizationId = match.subscription.organizationId;
-    const group = groups.get(organizationId) ?? [];
-    group.push(match);
-    groups.set(organizationId, group);
-  }
+  const groups = Map.groupBy(matches, ({ subscription }) => subscription.organizationId);
   const hints: RealtimeHint[] = [];
   for (const [organizationId, group] of groups)
     hints.push(

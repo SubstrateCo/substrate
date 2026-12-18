@@ -5,7 +5,7 @@ import { ConflictError } from "../../errors";
 import type { DatabaseExecutor } from "../executor";
 import type { RepositoryContext } from "../repository-context";
 import { idempotentRequests } from "./schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, or } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
@@ -57,10 +57,57 @@ export async function claimRequest(db: DatabaseExecutor, key: RequestKey, finger
     .returning({ requestId: idempotentRequests.requestId });
   if (claimed) return null;
   const [previous] = await db.select().from(idempotentRequests).where(keyIs(key));
+  return verifyPrevious(previous, fingerprint);
+}
+
+function verifyPrevious<T extends { fingerprint: string }>(
+  previous: T | undefined,
+  fingerprint: string,
+) {
   if (!previous) throw new ConflictError("The request did not finish. Try again.");
   if (previous.fingerprint !== fingerprint)
     throw new ConflictError("This request ID was already used with different input.");
   return previous;
+}
+
+/** Claim receipts in input order. Only the first occurrence of a new key wins. */
+export async function claimReceipts(
+  db: DatabaseExecutor,
+  receipts: (RequestKey & { fingerprint: string })[],
+) {
+  const claimed = new Set<number>();
+  const { organizationId, actorEntityId, operation, requestId, fingerprint } = idempotentRequests;
+  const columns = { organizationId, actorEntityId, operation, requestId, fingerprint };
+  const key = (row: RequestKey) =>
+    JSON.stringify([row.organizationId, row.actorEntityId, row.operation, row.requestId]);
+  for (let start = 0; start < receipts.length; start += 256) {
+    const batch = receipts.slice(start, start + 256);
+    const inserted = await db
+      .insert(idempotentRequests)
+      .values(batch)
+      .onConflictDoNothing()
+      .returning(columns);
+    if (inserted.length === batch.length) {
+      for (let i = 0; i < batch.length; i++) claimed.add(start + i);
+      continue;
+    }
+    const fresh = new Set(inserted.map(key));
+    const retries = batch.filter((row) => !fresh.has(key(row)));
+    // A separate statement sees concurrent winners after ON CONFLICT has waited for them.
+    const prior = retries.length
+      ? await db
+          .select(columns)
+          .from(idempotentRequests)
+          .where(or(...retries.map(keyIs)))
+      : [];
+    const saved = new Map([...inserted, ...prior].map((row) => [key(row), row]));
+    for (const [i, row] of batch.entries()) {
+      const id = key(row);
+      verifyPrevious(saved.get(id), row.fingerprint);
+      if (fresh.delete(id)) claimed.add(start + i);
+    }
+  }
+  return claimed;
 }
 
 /** Stores the result of a claimed request, which a retry returns. */

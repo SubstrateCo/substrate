@@ -144,13 +144,12 @@ export async function subscriptionViews(
   });
 }
 
-/** The owner's agent as a subscription owner. Fails for an agent the caller does not own. */
+/** Resolve the workspace actor of the verified owner's agent. */
 async function ownedAgentRef(
   db: DatabaseExecutor,
   identity: SessionIdentity,
-  userAgentId: string,
+  { id: userAgentId }: Awaited<ReturnType<typeof requireOwnedAgent>>,
 ): Promise<AgentRef> {
-  await requireOwnedAgent(db, identity, userAgentId);
   const owner = { organizationId: identity.organizationId, userId: identity.userId };
   const actor = await userAgentActor(db, { ...owner, userAgentId });
   return {
@@ -189,7 +188,8 @@ export async function ownerCreateSubscription(
   identity: SessionIdentity,
   input: Omit<OwnerCreateSubscriptionInput, "organizationId">,
 ) {
-  const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId);
+  const owned = await requireOwnedAgent(ctx.db, identity, input.userAgentId);
+  const agent = await ownedAgentRef(ctx.db, identity, owned);
   const { subscription } = await createSubscription(
     ctx.db,
     agent,
@@ -256,7 +256,7 @@ export async function requestSubscriptionReview(
 ) {
   const agent = await requireOwnedAgent(db, identity, userAgentId);
   if (!agent.enabled) throw new ValidationError("Turn the agent on first.");
-  const ref = await ownedAgentRef(db, identity, userAgentId);
+  const ref = await ownedAgentRef(db, identity, agent);
   const direct = await createMessagingService(db, identity).createConversation({
     kind: "agent_dm",
     agentIds: [userAgentId],
