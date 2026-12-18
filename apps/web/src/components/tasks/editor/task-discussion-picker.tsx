@@ -2,17 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
+import { SearchableSelect, SearchableSelectItem } from "@/components/forms/searchable-select";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxSearch,
-  ComboboxStatus,
-  ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useSearchDebounce } from "@/hooks/timing/use-search-debounce";
@@ -41,48 +33,30 @@ export function TaskDiscussionPicker({
   const choices = (search.pending ? [] : (results.data ?? []))
     .filter((hit) => hit.conversationKind === "channel")
     .map(({ id, title, conversationName }) => ({ id, title, conversationName }));
+  let status: string | null = null;
+  if (search.pending || results.isFetching) status = "Searching messages…";
+  else if (results.error) status = "Couldn’t search messages.";
   return (
     <Field>
       <FieldLabel htmlFor={id}>Main discussion</FieldLabel>
-      <Combobox
-        items={choices}
-        value={value}
-        onValueChange={onChange}
-        filter={null}
+      <SearchableSelect
         open={open}
         onOpenChange={setOpen}
         disabled={disabled}
-        inputValue={query}
-        onInputValueChange={setQuery}
-        itemToStringLabel={(item: MessageChoice) => item.title}
-        isItemEqualToValue={(item: MessageChoice, selected: MessageChoice) =>
-          item.id === selected.id
-        }
-      >
-        <ComboboxTrigger render={<Button id={id} type="button" variant="field" role="combobox" />}>
+        trigger={<Button id={id} type="button" variant="field" role="combobox" />}
+        triggerContent={
           <span className="truncate">{value?.title ?? "Separate task discussion"}</span>
-        </ComboboxTrigger>
-        <ComboboxContent>
-          <ComboboxSearch
-            aria-label="Search channel messages"
-            placeholder="Search channel messages or threads"
-          />
-          <ComboboxEmpty>No matching channel messages.</ComboboxEmpty>
-          <ComboboxList>
-            {(item: MessageChoice) => (
-              <ComboboxItem key={item.id} value={item}>
-                <span className="min-w-0">
-                  <span className="block truncate">{item.title}</span>
-                  <span className="text-xs text-muted-foreground">{item.conversationName}</span>
-                </span>
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-          <ComboboxStatus>
-            {(search.pending || results.isFetching) && "Searching messages…"}
-            {results.error && "Couldn’t search messages."}
-          </ComboboxStatus>
+        }
+        searchLabel="Search channel messages"
+        searchPlaceholder="Search channel messages or threads"
+        shouldFilter={false}
+        query={query}
+        onQueryChange={setQuery}
+        empty="No matching channel messages."
+        status={status}
+        footer={
           <Button
+            type="button"
             variant="property"
             size="sm"
             onClick={() => {
@@ -92,8 +66,29 @@ export function TaskDiscussionPicker({
           >
             Use a separate task discussion
           </Button>
-        </ComboboxContent>
-      </Combobox>
+        }
+      >
+        {choices.length > 0 && (
+          <CommandGroup>
+            {choices.map((item) => (
+              <SearchableSelectItem
+                key={item.id}
+                value={item.id}
+                selected={value?.id === item.id}
+                onSelect={() => {
+                  onChange(item);
+                  setOpen(false);
+                }}
+              >
+                <span className="min-w-0">
+                  <span className="block truncate">{item.title}</span>
+                  <span className="text-xs text-muted-foreground">{item.conversationName}</span>
+                </span>
+              </SearchableSelectItem>
+            ))}
+          </CommandGroup>
+        )}
+      </SearchableSelect>
       <FieldDescription>
         Choose a channel message to keep discussion in its original thread. This cannot change after
         creation. Channel access still applies; replies go to the channel thread’s audience.

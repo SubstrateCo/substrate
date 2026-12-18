@@ -29,6 +29,13 @@ const popoverVariants = cva(
   },
 );
 
+/**
+ * The Radix dialog or sheet that holds a popover. Rendering inside the open surface keeps
+ * popover content inside the dialog or sheet's DOM subtree and focus scope. `DialogContent` and
+ * `SheetContent` provide it.
+ */
+const PopoverPortalContainer = React.createContext<HTMLElement | null>(null);
+
 function Popover({ ...props }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
@@ -56,8 +63,9 @@ function PopoverContent({
   ...props
 }: Omit<React.ComponentProps<typeof PopoverPrimitive.Content>, "className" | "style"> &
   VariantProps<typeof popoverVariants>) {
+  const container = React.useContext(PopoverPortalContainer);
   return (
-    <PopoverPrimitive.Portal forceMount={forceMount}>
+    <PopoverPrimitive.Portal container={container ?? undefined} forceMount={forceMount}>
       <PopoverPrimitive.Content
         data-slot="popover-content"
         forceMount={forceMount}
@@ -87,4 +95,4 @@ function PopoverAnchor({
   );
 }
 
-export { Popover, PopoverAnchor, PopoverContent, PopoverTrigger };
+export { Popover, PopoverAnchor, PopoverContent, PopoverPortalContainer, PopoverTrigger };

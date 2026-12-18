@@ -10,17 +10,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 
 import { OptionSelect } from "@/components/forms/option-select";
+import { SearchableSelect, SearchableSelectItem } from "@/components/forms/searchable-select";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxSearch,
-  ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { conversationTextLabel } from "@/lib/messaging/conversations";
@@ -44,29 +37,17 @@ export function SubscriptionFields({
   return (
     <Field>
       <FieldLabel htmlFor={id}>Field edits</FieldLabel>
-      <Combobox
-        multiple
-        items={fields}
-        itemToStringLabel={fieldLabel}
-        value={value}
-        onValueChange={onChange}
+      <SearchableSelect
         disabled={disabled}
-      >
-        <ComboboxTrigger render={<Button id={id} type="button" variant="field" role="combobox" />}>
+        trigger={<Button id={id} type="button" variant="field" role="combobox" />}
+        triggerContent={
           <span className="truncate">
             {value.length ? value.map(fieldLabel).join(", ") : "Any material field"}
           </span>
-        </ComboboxTrigger>
-        <ComboboxContent>
-          <ComboboxSearch aria-label="Search fields" placeholder="Search fields" />
-          <ComboboxEmpty>No matching fields.</ComboboxEmpty>
-          <ComboboxList>
-            {(field: ActivityField) => (
-              <ComboboxItem key={field} value={field}>
-                {fieldLabel(field)}
-              </ComboboxItem>
-            )}
-          </ComboboxList>
+        }
+        searchLabel="Search fields"
+        empty="No matching fields."
+        footer={
           <Button
             type="button"
             variant="property"
@@ -76,8 +57,26 @@ export function SubscriptionFields({
           >
             Clear selection
           </Button>
-        </ComboboxContent>
-      </Combobox>
+        }
+      >
+        <CommandGroup>
+          {fields.map((field) => {
+            const selected = value.includes(field);
+            return (
+              <SearchableSelectItem
+                key={field}
+                value={fieldLabel(field)}
+                selected={selected}
+                onSelect={() =>
+                  onChange(selected ? value.filter((item) => item !== field) : [...value, field])
+                }
+              >
+                {fieldLabel(field)}
+              </SearchableSelectItem>
+            );
+          })}
+        </CommandGroup>
+      </SearchableSelect>
       <FieldDescription>
         Match edits to any selected field. Other event types still match separately.
       </FieldDescription>

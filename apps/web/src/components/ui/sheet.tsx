@@ -1,8 +1,8 @@
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
-import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
 import { OverlayAccessory } from "@/components/ui/overlay-accessory";
+import { PopoverPortalContainer } from "@/components/ui/popover";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
@@ -52,7 +52,6 @@ function SheetContent({
   side = "right",
   showCloseButton = true,
   container,
-  onEscapeKeyDown,
   ...props
 }: Omit<React.ComponentProps<typeof Dialog.Content>, "className" | "style"> &
   VariantProps<typeof sheetContentVariants> & {
@@ -67,16 +66,12 @@ function SheetContent({
       <Dialog.Content
         data-slot="sheet-content"
         data-side={side}
-        onEscapeKeyDown={(event) => {
-          if (isComboboxEscape(event)) event.preventDefault();
-          else onEscapeKeyDown?.(event);
-        }}
         {...props}
         className={cn(sheetContentVariants({ layout }))}
         style={undefined}
       >
         <OverlayAccessory draggable={side === "bottom" && showCloseButton} />
-        <ComboboxPortalContainer value={popupContainer}>{children}</ComboboxPortalContainer>
+        <PopoverPortalContainer value={popupContainer}>{children}</PopoverPortalContainer>
         <div ref={setPopupContainer} data-slot="sheet-popups" className="contents" />
         {showCloseButton && (
           <span className="absolute top-3 right-3 flex max-sm:top-2 max-sm:right-2">

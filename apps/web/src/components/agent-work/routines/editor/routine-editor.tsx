@@ -25,19 +25,11 @@ import {
 import { RoutineEndingFields } from "./routine-ending-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { LabeledField } from "@/components/forms/labeled-field";
+import { SearchableSelect, SearchableSelectItem } from "@/components/forms/searchable-select";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxSearch,
-  ComboboxTrigger,
-  type ComboboxOption,
-} from "@/components/ui/combobox";
+import { CommandGroup } from "@/components/ui/command";
 import {
   Field,
   FieldContent,
@@ -73,49 +65,48 @@ function TimeZonePicker({
   disabled?: boolean;
   onChange: (zone: string) => void;
 }) {
-  const zones = timeZones(value).map((zone): ComboboxOption => ({
+  const [open, setOpen] = useState(false);
+  const zones = timeZones(value).map((zone) => ({
     value: zone,
     label: formatTimeZone(zone),
   }));
   const current = zones.find((zone) => zone.value === value) ?? null;
   return (
-    <Combobox
-      items={zones}
-      value={current}
-      onValueChange={(next) => next && onChange(next.value)}
-      isItemEqualToValue={(item, chosen) => item.value === chosen.value}
-      filter={(zone, query) => {
-        const text = query.trim().toLowerCase();
-        return zone.label.toLowerCase().includes(text) || zone.value.toLowerCase().includes(text);
-      }}
+    <SearchableSelect
+      open={open}
+      onOpenChange={setOpen}
       disabled={disabled}
+      trigger={
+        <Button
+          id={id}
+          type="button"
+          variant="field"
+          role="combobox"
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+        />
+      }
+      triggerContent={<span className="truncate">{current?.label ?? "Choose a time zone"}</span>}
+      searchLabel="Search time zones"
+      empty="No time zones match."
     >
-      <ComboboxTrigger
-        render={
-          <Button
-            id={id}
-            type="button"
-            variant="field"
-            role="combobox"
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedBy}
-          />
-        }
-      >
-        <span className="truncate">{current?.label ?? "Choose a time zone"}</span>
-      </ComboboxTrigger>
-      <ComboboxContent>
-        <ComboboxSearch aria-label="Search time zones" placeholder="Search time zones" />
-        <ComboboxEmpty>No time zones match.</ComboboxEmpty>
-        <ComboboxList>
-          {(zone: ComboboxOption) => (
-            <ComboboxItem key={zone.value} value={zone}>
-              <span className="truncate">{zone.label}</span>
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+      <CommandGroup>
+        {zones.map((zone) => (
+          <SearchableSelectItem
+            key={zone.value}
+            value={zone.label}
+            keywords={[zone.value]}
+            selected={zone.value === value}
+            onSelect={() => {
+              onChange(zone.value);
+              setOpen(false);
+            }}
+          >
+            <span className="truncate">{zone.label}</span>
+          </SearchableSelectItem>
+        ))}
+      </CommandGroup>
+    </SearchableSelect>
   );
 }
 

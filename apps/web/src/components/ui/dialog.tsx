@@ -1,8 +1,8 @@
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
-import { ComboboxPortalContainer, isComboboxEscape } from "@/components/ui/combobox";
 import { OverlayAccessory } from "@/components/ui/overlay-accessory";
+import { PopoverPortalContainer } from "@/components/ui/popover";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 import { XIcon } from "lucide-react";
@@ -91,13 +91,12 @@ function DialogContent({
   showCloseButton = true,
   onOpenAutoFocus,
   onCloseAutoFocus,
-  onEscapeKeyDown,
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "className" | "style"> &
   VariantProps<typeof dialogContentVariants> & {
     showCloseButton?: boolean;
   }) {
-  // The content does not clip, so a combobox popup that renders inside it can reach past its edges.
+  // The content does not clip, so a popover that renders inside it can reach past its edges.
   const opener = React.useRef<Element | null>(null);
   const [container, setContainer] = React.useState<HTMLDivElement | null>(null);
   return (
@@ -105,10 +104,6 @@ function DialogContent({
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
-        onEscapeKeyDown={(event) => {
-          if (isComboboxEscape(event)) event.preventDefault();
-          else onEscapeKeyDown?.(event);
-        }}
         onOpenAutoFocus={(event) => {
           opener.current = document.activeElement;
           onOpenAutoFocus?.(event);
@@ -128,7 +123,7 @@ function DialogContent({
         style={undefined}
       >
         <OverlayAccessory draggable={showCloseButton} />
-        <ComboboxPortalContainer value={container}>{children}</ComboboxPortalContainer>
+        <PopoverPortalContainer value={container}>{children}</PopoverPortalContainer>
         <div ref={setContainer} data-slot="dialog-popups" className="contents" />
         {showCloseButton && (
           <span className="absolute top-4 right-4 flex max-sm:top-2 max-sm:right-2">
