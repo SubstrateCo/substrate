@@ -1,4 +1,4 @@
-import type { EntityType } from "@substrate/contracts/records";
+import type { EntityType, recordTypes } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import type { SQL, SQLWrapper } from "drizzle-orm";
@@ -21,6 +21,12 @@ export interface StructureEdge {
 }
 
 /**
+ * A search condition over a type's non-title content columns, or `"title_only"` when the type has
+ * no extra searchable content columns beyond `entities.title`.
+ */
+export type ContentSearch = ((record: RecordKey, query: ContentQuery) => SQL) | "title_only";
+
+/**
  * What differs between record types in context reads. Everything else, such as the title, the
  * archive state, the owner, the creator and the location, comes from the `entities` header.
  */
@@ -30,8 +36,9 @@ export interface RecordAdapter {
   /**
    * A search condition over the type's content columns, such as a description, for a record of
    * this type. Name search uses `entities.title` for every type, so this covers only the content.
+   * Every searchable record type (`search: true`) must declare either a predicate or `"title_only"`.
    */
-  contentSearch?: (record: RecordKey & { title: SQLWrapper }, query: ContentQuery) => SQL;
+  contentSearch?: ContentSearch;
   /** A short state code that search results show, such as a task's status. */
   status?: (record: RecordKey) => SQL<TaskStatus | null>;
   /**
@@ -56,5 +63,7 @@ interface ContentQuery {
 export type RecordAdapterType = Exclude<EntityType, "actor">;
 
 export type RecordAdapters<Type extends RecordAdapterType = RecordAdapterType> = {
-  readonly [Key in Type]: RecordAdapter;
+  readonly [Key in Type]: (typeof recordTypes)[Key]["search"] extends true
+    ? RecordAdapter & { contentSearch: ContentSearch }
+    : RecordAdapter;
 };

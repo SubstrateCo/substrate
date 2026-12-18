@@ -31,10 +31,10 @@ export const taskRecordAdapters = {
           sql`SELECT ${tasks.entityId} AS id FROM ${tasks} WHERE ${task(organizationId, tasks.parentTaskEntityId, entityId)}`,
       },
     ],
-    contentSearch: ({ organizationId, entityId, title }, { words }) =>
+    contentSearch: ({ organizationId, entityId }, { words }) =>
       sql`EXISTS (SELECT 1 FROM ${tasks} WHERE ${tasks.organizationId} = ${organizationId}
         AND ${tasks.entityId} = ${entityId}
-        AND ${matchesWords(searchDocument(title, tasks.description), words)})`,
+        AND ${matchesWords(searchDocument(tasks.description), words)})`,
     status: ({ organizationId, entityId }) =>
       sql<TaskStatus | null>`(SELECT ${tasks.status}::text FROM ${tasks}
         WHERE ${tasks.organizationId} = ${organizationId} AND ${tasks.entityId} = ${entityId})`,
@@ -47,10 +47,10 @@ export const taskRecordAdapters = {
           WHERE ${liveProjectTasks(record, record.entityId)}`,
       },
     ],
-    contentSearch: ({ organizationId, entityId, title }, { words }) =>
+    contentSearch: ({ organizationId, entityId }, { words }) =>
       sql`EXISTS (SELECT 1 FROM ${projects} WHERE ${projects.organizationId} = ${organizationId}
         AND ${projects.entityId} = ${entityId}
-        AND ${matchesWords(searchDocument(title, projects.description), words)})`,
+        AND ${matchesWords(searchDocument(projects.description), words)})`,
     messages: {
       referencedIds: (record) =>
         sql`SELECT ${tasks.entityId} FROM ${tasks} WHERE ${liveProjectTasks(record, record.entityId)}`,

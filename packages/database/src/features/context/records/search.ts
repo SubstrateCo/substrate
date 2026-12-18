@@ -82,10 +82,10 @@ function matchCondition(
     OR (btrim(rec.title) = '' AND ${containsText(title, input.query)}))`;
   const content = types.flatMap((type) => {
     const search = recordAdapter(type).contentSearch;
-    if (!search) return [];
+    if (!search || search === "title_only") return [];
     const key = { organizationId: ctx.scope.organizationId, entityId: sql`rec.entity_id` };
     return [
-      sql`(rec.entity_type = ${type} AND ${search({ ...key, title: sql`rec.title` }, { text: input.query, words: input.words })})`,
+      sql`(rec.entity_type = ${type} AND ${search(key, { text: input.query, words: input.words })})`,
     ];
   });
   const anyContent = content.length ? sql`(${sql.join(content, sql` OR `)})` : sql`false`;

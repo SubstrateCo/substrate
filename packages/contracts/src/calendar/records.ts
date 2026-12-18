@@ -24,7 +24,7 @@ export const calendarRecordTypes = {
     context: "link",
     search: true,
     managed: false,
-    interfaceLink: false,
+    interfaceLink: true,
     archive: false,
     discuss: true,
     attach: true,

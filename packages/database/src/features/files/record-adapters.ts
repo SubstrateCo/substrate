@@ -20,6 +20,7 @@ export const fileRecordAdapters = {
       WHERE ${libraryFiles.organizationId} = ${organizationId} AND ${libraryFiles.entityId} = ${entityId}`,
       },
     ],
+    contentSearch: "title_only",
   },
   file_folder: {
     structure: [
@@ -40,6 +41,7 @@ export const fileRecordAdapters = {
       WHERE ${libraryFiles.organizationId} = ${organizationId} AND ${libraryFiles.parentFolderEntityId} = ${entityId}`,
       },
     ],
+    contentSearch: "title_only",
   },
 } as const satisfies Partial<RecordAdapters>;
 
