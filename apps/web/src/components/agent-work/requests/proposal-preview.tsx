@@ -8,6 +8,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { Property, PropertyList } from "@/components/layout/record-section";
 import { MessageMarkdown } from "@/components/messaging/markdown/message-markdown";
 import type {
   ProposalField,
@@ -31,12 +32,7 @@ const hiddenText: Record<RecordKind, string> = {
 type TaskChanges = Extract<ProposalTarget, { type: "update_task" }>["input"]["changes"];
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:gap-3">
-      <dt className="shrink-0 text-muted-foreground sm:w-24">{label}</dt>
-      <dd className="min-w-0 flex-1 wrap-anywhere">{children}</dd>
-    </div>
-  );
+  return <Property label={label}>{children}</Property>;
 }
 
 function RecordField({
@@ -49,14 +45,14 @@ function RecordField({
   kind: RecordKind;
 }) {
   return (
-    <Field label={label}>
+    <Property label={label}>
       <RecordName record={record} kind={kind} />
-    </Field>
+    </Property>
   );
 }
 
 function PreviewFields({ children }: { children: ReactNode }) {
-  return <dl className="grid gap-1.5 text-sm">{children}</dl>;
+  return <PropertyList>{children}</PropertyList>;
 }
 function RecordName({ record, kind }: { record: ProposalRecord; kind: RecordKind }) {
   if (record.access === "loading")

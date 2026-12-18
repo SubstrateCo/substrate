@@ -1,16 +1,13 @@
 import { useId, useState } from "react";
 
 import { ConnectionBadge } from "./connection-badge";
-import { TextField } from "./form-fields";
+import { parseFieldErrors } from "./connection-labels";
+import { TextField, TierCredentialNote } from "./form-fields";
 import type { ManagedEditorProps } from "./managed-connection-editor";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsNote } from "@/components/layout/settings";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { SelectField } from "@/components/forms/select-field";
 import { TextLink } from "@/components/ui/text-link";
 import { managedProviderConnection, type ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
-import { Info } from "lucide-react";
-import { z } from "zod";
 
 export function ManagedProviderEditor({
   tier,
@@ -41,18 +38,15 @@ export function ManagedProviderEditor({
       error={error}
       onClose={onClose}
       onSubmit={() => {
-        try {
-          const input = managedProviderConnection(preset, tier, secret, auth);
-          setErrors({});
-          onSave(input);
-        } catch (failure) {
-          if (!(failure instanceof z.ZodError)) throw failure;
-          setErrors(
-            Object.fromEntries(
-              failure.issues.map((issue) => [issue.path.join("."), issue.message]),
-            ),
-          );
+        const parsed = parseFieldErrors(() =>
+          managedProviderConnection(preset, tier, secret, auth),
+        );
+        if (!parsed.ok) {
+          setErrors(parsed.errors);
+          return;
         }
+        setErrors({});
+        onSave(parsed.value);
       }}
     >
       <div className="flex items-start gap-3">
@@ -60,22 +54,19 @@ export function ManagedProviderEditor({
         <p className="text-sm text-muted-foreground">{preset.description}</p>
       </div>
       {preset.provider === "exa" && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-auth`}>Access</FieldLabel>
-          <OptionSelect
-            value={auth}
-            onChange={(value) => {
-              setAuth(value);
-              setSecret("");
-              setErrors({});
-            }}
-            trigger={{ id: `${id}-auth` }}
-            options={[
-              { value: "none", label: "Free access" },
-              { value: "header", label: "My API key" },
-            ]}
-          />
-        </Field>
+        <SelectField
+          label="Access"
+          value={auth}
+          onChange={(value) => {
+            setAuth(value);
+            setSecret("");
+            setErrors({});
+          }}
+          options={[
+            { value: "none", label: "Free access" },
+            { value: "header", label: "My API key" },
+          ]}
+        />
       )}
       {auth !== "none" && (
         <>
@@ -98,11 +89,11 @@ export function ManagedProviderEditor({
           />
         </>
       )}
-      <SettingsNote icon={<Info />}>
-        {auth === "none"
-          ? "Free access has shared rate limits. Switch to your API key for account limits."
-          : `Credentials are stored on your workspace server. ${tier === "personal" ? "Private to you in this workspace." : "Agents share this credential."}`}
-      </SettingsNote>
+      <TierCredentialNote
+        tier={tier}
+        anonymous={auth === "none"}
+        anonymousMessage="Free access has shared rate limits. Switch to your API key for account limits."
+      />
     </FormDialog>
   );
 }

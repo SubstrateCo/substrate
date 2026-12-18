@@ -6,6 +6,24 @@ import {
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
 import type { TagTone } from "@/components/feedback/badges/tag";
+import { z } from "zod";
+
+/** Maps a Zod error's issues into a `{ fieldPath: message }` lookup. */
+export function zodFieldErrors(error: z.ZodError): Record<string, string> {
+  return Object.fromEntries(error.issues.map((issue) => [issue.path.join("."), issue.message]));
+}
+
+/** Runs a Zod-backed builder and returns either the parsed value or per-field validation messages. */
+export function parseFieldErrors<T>(
+  parse: () => T,
+): { ok: true; value: T } | { ok: false; errors: Record<string, string> } {
+  try {
+    return { ok: true, value: parse() };
+  } catch (failure) {
+    if (!(failure instanceof z.ZodError)) throw failure;
+    return { ok: false, errors: zodFieldErrors(failure) };
+  }
+}
 
 export function managedConnectionStatus(connection: ManagedConnection) {
   let authority = "Credential needed";

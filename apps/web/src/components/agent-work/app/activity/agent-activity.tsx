@@ -8,14 +8,14 @@ import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { WorkListRow } from "../work-list";
 import { WorkDetail } from "./work-detail";
 import { workEntryRow } from "./work-entry-row";
 import { WorkOverview } from "./work-overview";
 import { isAccessFailure } from "@/api/access-failure";
-import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
+import { useInfinitePager } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -69,7 +69,6 @@ export function AgentActivity({
   notes?: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const [pageIndex, setPageIndex] = useState(0);
   const realtimeLive = useRealtimeLive(organizationId);
   const activityOptions = agentActivityOptions(userId, organizationId, agentId);
   const activity = useInfiniteQuery({
@@ -79,6 +78,8 @@ export function AgentActivity({
       (data: InfiniteData<AgentActivityView>) => data.pages[0]?.refreshInMs ?? null,
     ),
   });
+  const pager = useInfinitePager(activity);
+  const pageIndex = pager.pageIndex;
   // The page opens at its first history page, so later pages need not be read again on return.
   useFirstPageOnLeave(activityOptions.queryKey);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
@@ -213,24 +214,7 @@ export function AgentActivity({
   if (status) desktopLabel = "No desktop assigned";
   if (status?.device)
     desktopLabel = `${status.device.name} · ${status.device.online ? "online" : "offline"}`;
-  const pagination: PagerProps | undefined =
-    pageIndex > 0 || !!page?.nextCursor
-      ? {
-          name: "Work history",
-          pageIndex,
-          pageCount: -1,
-          canPrevious: pageIndex > 0,
-          canNext: !!page?.nextCursor,
-          disabled: activity.isFetching,
-          onPageChange: (index) => {
-            if (index < pages.length) setPageIndex(index);
-            else
-              void activity.fetchNextPage().then((result) => {
-                if (!result.isError) setPageIndex(index);
-              });
-          },
-        }
-      : undefined;
+  const pagination = pager.pager("Work history");
   let detail: ReactNode;
   if (selected) {
     detail = (

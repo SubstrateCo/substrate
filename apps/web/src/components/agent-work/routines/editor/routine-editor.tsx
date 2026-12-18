@@ -24,6 +24,7 @@ import {
 } from "./routine-draft";
 import { RoutineEndingFields } from "./routine-ending-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
@@ -41,7 +42,6 @@ import {
   Field,
   FieldContent,
   FieldDescription,
-  FieldError,
   FieldLabel,
   FieldLegend,
   FieldSet,
@@ -101,17 +101,6 @@ export function RoutineEditor({
     form.setFieldValue("cron", scheduleCron(next));
   };
   const fieldId = (name: RoutineField) => `${id}-${name}`;
-  const errorProps = (name: RoutineField, description?: boolean) => ({
-    "aria-invalid": errors[name] ? true : undefined,
-    "aria-describedby":
-      [description && `${fieldId(name)}-description`, errors[name] && `${fieldId(name)}-error`]
-        .filter(Boolean)
-        .join(" ") || undefined,
-  });
-  const fieldError = (name: RoutineField) =>
-    errors[name] && (
-      <FieldError id={`${fieldId(name)}-error`} errors={[{ message: errors[name] }]} />
-    );
   const summary = schedule.frequency === "custom" ? null : `${describeSchedule(cron)}.`;
   return (
     <FormDialog
@@ -126,31 +115,41 @@ export function RoutineEditor({
       onSubmit={() => form.handleSubmit()}
     >
       <div ref={fieldsRef} className="contents">
-        <Field data-invalid={!!errors.name}>
-          <FieldLabel htmlFor={fieldId("name")}>Name</FieldLabel>
-          <Input
-            id={fieldId("name")}
-            placeholder="For example: Weekly design digest"
-            maxLength={routineLimits.name}
-            value={draft.name}
-            onChange={(event) => form.setFieldValue("name", event.target.value)}
-            {...errorProps("name")}
-          />
-          {fieldError("name")}
-        </Field>
-        <Field data-invalid={!!errors.prompt}>
-          <FieldLabel htmlFor={fieldId("prompt")}>What should it do?</FieldLabel>
-          <Textarea
-            id={fieldId("prompt")}
-            rows={4}
-            maxLength={routineLimits.prompt}
-            placeholder="For example: Summarize open design-review threads and list the top issues."
-            value={draft.prompt}
-            onChange={(event) => form.setFieldValue("prompt", event.target.value)}
-            {...errorProps("prompt")}
-          />
-          {fieldError("prompt")}
-        </Field>
+        <LabeledField
+          id={fieldId("name")}
+          label="Name"
+          invalid={Boolean(errors.name)}
+          errorMessage={errors.name}
+          renderControl={({ id: controlId, invalid, describedBy }) => (
+            <Input
+              id={controlId}
+              placeholder="For example: Weekly design digest"
+              maxLength={routineLimits.name}
+              value={draft.name}
+              onChange={(event) => form.setFieldValue("name", event.target.value)}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedBy}
+            />
+          )}
+        />
+        <LabeledField
+          id={fieldId("prompt")}
+          label="What should it do?"
+          invalid={Boolean(errors.prompt)}
+          errorMessage={errors.prompt}
+          renderControl={({ id: controlId, invalid, describedBy }) => (
+            <Textarea
+              id={controlId}
+              rows={4}
+              maxLength={routineLimits.prompt}
+              placeholder="For example: Summarize open design-review threads and list the top issues."
+              value={draft.prompt}
+              onChange={(event) => form.setFieldValue("prompt", event.target.value)}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedBy}
+            />
+          )}
+        />
         <FieldSet>
           <FieldLegend>Schedule</FieldLegend>
           {summary && <FieldDescription aria-live="polite">{summary}</FieldDescription>}
@@ -167,36 +166,42 @@ export function RoutineEditor({
             schedule={schedule}
             onChange={setScheduleField}
             cronField={
-              <Field data-invalid={!!errors.cron}>
-                <FieldLabel htmlFor={fieldId("cron")}>Cron expression</FieldLabel>
-                <Input
-                  id={fieldId("cron")}
-                  placeholder="0 9 * * 1-5"
-                  maxLength={routineLimits.cron}
-                  value={schedule.cron}
-                  onChange={(event) => setScheduleField({ cron: event.target.value })}
-                  {...errorProps("cron", !errors.cron)}
-                />
-                {fieldError("cron") || (
-                  <FieldDescription id={`${fieldId("cron")}-description`}>
-                    Five fields: minute, hour, day of month, month, and weekday.
-                  </FieldDescription>
+              <LabeledField
+                id={fieldId("cron")}
+                label="Cron expression"
+                description="Five fields: minute, hour, day of month, month, and weekday."
+                invalid={Boolean(errors.cron)}
+                errorMessage={errors.cron}
+                renderControl={({ id: controlId, invalid, describedBy }) => (
+                  <Input
+                    id={controlId}
+                    placeholder="0 9 * * 1-5"
+                    maxLength={routineLimits.cron}
+                    value={schedule.cron}
+                    onChange={(event) => setScheduleField({ cron: event.target.value })}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
+                  />
                 )}
-              </Field>
+              />
             }
             timeZone={
-              <Field data-invalid={!!errors.timezone}>
-                <FieldLabel htmlFor={fieldId("timezone")}>Time zone</FieldLabel>
-                <TimeZonePicker
-                  id={fieldId("timezone")}
-                  value={draft.timezone}
-                  invalid={!!errors.timezone}
-                  describedBy={errors.timezone && `${fieldId("timezone")}-error`}
-                  disabled={pending}
-                  onChange={(zone) => form.setFieldValue("timezone", zone)}
-                />
-                {fieldError("timezone")}
-              </Field>
+              <LabeledField
+                id={fieldId("timezone")}
+                label="Time zone"
+                invalid={Boolean(errors.timezone)}
+                errorMessage={errors.timezone}
+                renderControl={({ id: controlId, invalid, describedBy }) => (
+                  <TimeZonePicker
+                    id={controlId}
+                    value={draft.timezone}
+                    invalid={invalid}
+                    describedBy={describedBy}
+                    disabled={pending}
+                    onChange={(zone) => form.setFieldValue("timezone", zone)}
+                  />
+                )}
+              />
             }
           />
           <RoutineEndingFields

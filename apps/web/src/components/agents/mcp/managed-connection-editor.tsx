@@ -5,16 +5,14 @@ import {
 
 import { useId, useState } from "react";
 
+import { zodFieldErrors } from "./connection-labels";
 import { ExcelConnectionEditor } from "./excel-connection-editor";
-import { TextField } from "./form-fields";
+import { TextField, TierCredentialNote } from "./form-fields";
 import { GoogleWorkspaceConnectionEditor } from "./google-workspace-connection-editor";
 import { ManagedProviderEditor } from "./managed-provider-editor";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsNote } from "@/components/layout/settings";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { SelectField } from "@/components/forms/select-field";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
-import { Info } from "lucide-react";
 
 export type ManagedEditorProps = {
   tier: "workspace" | "personal";
@@ -60,11 +58,7 @@ function CustomConnectionEditor({ tier, pending, error, onSave, onClose }: Manag
         if (auth !== "none") input.secret = secret;
         const result = createManagedConnection.safeParse(input);
         if (!result.success) {
-          setErrors(
-            Object.fromEntries(
-              result.error.issues.map((issue) => [issue.path.join("."), issue.message]),
-            ),
-          );
+          setErrors(zodFieldErrors(result.error));
           return;
         }
         setErrors({});
@@ -87,36 +81,30 @@ function CustomConnectionEditor({ tier, pending, error, onSave, onClose }: Manag
         error={errors.endpoint}
         description="Streamable HTTP MCP endpoint, not a REST API URL."
       />
-      <Field>
-        <FieldLabel htmlFor={`${id}-auth`}>Authentication</FieldLabel>
-        <OptionSelect
-          value={auth}
-          onChange={(value) => {
-            setAuth(value);
-            setSecret("");
-            setErrors({});
-          }}
-          trigger={{ id: `${id}-auth` }}
-          options={[
-            { value: "none", label: "Anonymous" },
-            { value: "bearer", label: "Bearer token" },
-            { value: "header", label: "API key header" },
-          ]}
-        />
-      </Field>
+      <SelectField
+        label="Authentication"
+        value={auth}
+        onChange={(value) => {
+          setAuth(value);
+          setSecret("");
+          setErrors({});
+        }}
+        options={[
+          { value: "none", label: "Anonymous" },
+          { value: "bearer", label: "Bearer token" },
+          { value: "header", label: "API key header" },
+        ]}
+      />
       {auth === "header" && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-header`}>Header name</FieldLabel>
-          <OptionSelect
-            value={headerName}
-            onChange={setHeaderName}
-            trigger={{ id: `${id}-header` }}
-            options={["X-API-Key", "Api-Key", "X-Goog-Api-Key"].map((value) => ({
-              value,
-              label: value,
-            }))}
-          />
-        </Field>
+        <SelectField
+          label="Header name"
+          value={headerName}
+          onChange={setHeaderName}
+          options={["X-API-Key", "Api-Key", "X-Goog-Api-Key"].map((value) => ({
+            value,
+            label: value,
+          }))}
+        />
       )}
       {auth !== "none" && (
         <TextField
@@ -129,12 +117,11 @@ function CustomConnectionEditor({ tier, pending, error, onSave, onClose }: Manag
           description="Write-only; never shown again."
         />
       )}
-      <SettingsNote icon={<Info />}>
-        {auth === "none"
-          ? "No sign-in required."
-          : `Credentials are stored on your workspace server. ${tier === "personal" ? "Private to you in this workspace." : "Agents share this credential."}`}{" "}
-        For guided account sign-in, choose a supported provider.
-      </SettingsNote>
+      <TierCredentialNote
+        tier={tier}
+        anonymous={auth === "none"}
+        suffix="For guided account sign-in, choose a supported provider."
+      />
     </FormDialog>
   );
 }

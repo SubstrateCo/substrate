@@ -8,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
+import { CatalogRow } from "../catalog/catalog-row";
 import { matchesSearch } from "../device/configuration-sections";
 import { AddConnection } from "./add-connection-dialog";
 import { ConnectionBadge } from "./connection-badge";
@@ -21,13 +22,13 @@ import {
   usesOAuth,
 } from "./connection-labels";
 import type { CredentialChallenge } from "./server-credentials";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageToolbar } from "@/components/layout/page-layout";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
@@ -37,16 +38,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import {
@@ -54,7 +46,7 @@ import {
   mcpConnectionsOptions,
   useMcpConnectionMutations,
 } from "@/queries/agents/mcp-connections";
-import { Ellipsis, Laptop, LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
+import { Laptop, LogOut, Pencil, PlugZap, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type McpDialog =
@@ -129,88 +121,81 @@ export function McpConnections() {
     const logo = connection.catalogId ? logos?.[connection.catalogId] : undefined;
     const menuLabel = `Actions for ${connection.name}`;
     return (
-      <li key={connection.id}>
-        <Item wrap="small">
-          <ItemMedia>
-            <ConnectionBadge
-              entry={mcpCatalogEntry(connection.catalogId)}
-              transport={connection.transport}
-              icon={view.icon ?? logo}
-            />
-          </ItemMedia>
-          <div className="min-w-0 flex-1 basis-48 wrap-anywhere">
-            <ItemContent>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                <ItemTitle>{connection.name}</ItemTitle>
-                {status && (
-                  <Tag tone={status.tone} size="sm">
-                    {status.label}
-                  </Tag>
-                )}
-              </div>
-              <ItemDescription>
-                This desktop · {detail.kind} · <code className="text-xs">{detail.target}</code>
-              </ItemDescription>
-            </ItemContent>
-          </div>
-          <div className="ml-auto">
-            <ItemActions>
-              {signInNeeded && (
-                <Button
-                  type="button"
-                  size="sm"
-                  aria-label={`Sign in to ${connection.name}`}
-                  disabled={busy}
-                  onClick={() => signInTo(view)}
-                >
-                  Sign in
-                </Button>
-              )}
-              <DropdownMenu>
-                <ActionTooltip label={menuLabel}>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon-sm" disabled={busy} aria-label={menuLabel}>
-                      <Ellipsis />
-                    </Button>
-                  </DropdownMenuTrigger>
-                </ActionTooltip>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
-                    <PlugZap />
-                    Test connection
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
-                    <Pencil />
-                    Edit
-                  </DropdownMenuItem>
-                  {usesOAuth(connection) && view.signIn === "signed-in" && (
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        mutations.signOut.mutate(connection.id, {
-                          onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
-                          onError: (error) =>
-                            toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
-                        })
-                      }
-                    >
-                      <LogOut />
-                      Sign out
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
+      <CatalogRow
+        key={connection.id}
+        picture={
+          <ConnectionBadge
+            entry={mcpCatalogEntry(connection.catalogId)}
+            transport={connection.transport}
+            icon={view.icon ?? logo}
+          />
+        }
+        name={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{connection.name}</span>
+            {status && (
+              <Tag tone={status.tone} size="sm">
+                {status.label}
+              </Tag>
+            )}
+          </span>
+        }
+        detail={
+          <>
+            This desktop · {detail.kind} · <code className="text-xs">{detail.target}</code>
+          </>
+        }
+        actions={
+          <>
+            {signInNeeded && (
+              <Button
+                type="button"
+                size="sm"
+                aria-label={`Sign in to ${connection.name}`}
+                disabled={busy}
+                onClick={() => signInTo(view)}
+              >
+                Sign in
+              </Button>
+            )}
+            <DropdownMenu>
+              <MoreActionsTrigger label={menuLabel} disabled={busy} />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={() => open({ kind: "test", view })}>
+                  <PlugZap />
+                  Test connection
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => open({ kind: "edit", view })}>
+                  <Pencil />
+                  Edit
+                </DropdownMenuItem>
+                {usesOAuth(connection) && view.signIn === "signed-in" && (
                   <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => open({ kind: "delete", view })}
+                    onSelect={() =>
+                      mutations.signOut.mutate(connection.id, {
+                        onSuccess: () => toast.success(`Signed out of ${connection.name}.`),
+                        onError: (error) =>
+                          toast.error(mcpErrorMessage(error, "We couldn't sign out. Try again.")),
+                      })
+                    }
                   >
-                    <Trash2 />
-                    Delete from this desktop
+                    <LogOut />
+                    Sign out
                   </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </ItemActions>
-          </div>
-        </Item>
-      </li>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  onSelect={() => open({ kind: "delete", view })}
+                >
+                  <Trash2 />
+                  Delete from this desktop
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
     );
   };
 

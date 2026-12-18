@@ -107,7 +107,9 @@ export function useInfinitePager<TPage>(
       return;
     }
     if (!query.hasNextPage || query.isFetchingNextPage) return;
-    void query.fetchNextPage().then(() => setPageIndex(activeIndex + 1));
+    void query.fetchNextPage().then((result) => {
+      if (!("isError" in result && result.isError)) setPageIndex(activeIndex + 1);
+    });
   };
   return {
     pageIndex: activeIndex,

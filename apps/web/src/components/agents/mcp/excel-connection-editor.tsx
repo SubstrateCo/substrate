@@ -7,13 +7,13 @@ import {
 
 import { useId, useState } from "react";
 
+import { parseFieldErrors } from "./connection-labels";
 import { TextField } from "./form-fields";
 import { ManagedOAuthCallback } from "./managed-oauth-callback";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SettingsNote } from "@/components/layout/settings";
 import { TextLink } from "@/components/ui/text-link";
 import { Info } from "lucide-react";
-import { z } from "zod";
 
 export function ExcelConnectionEditor({
   tier,
@@ -42,27 +42,24 @@ export function ExcelConnectionEditor({
       error={error}
       onClose={onClose}
       onSubmit={() => {
-        try {
-          const input = createExcelOAuthPreset({
+        const parsed = parseFieldErrors(() =>
+          createExcelOAuthPreset({
             tier,
             name: name.trim(),
             tenantId: tenantId.trim(),
             clientId: clientId.trim(),
-          });
-          if (!secret || /[\r\n]/.test(secret)) {
-            setErrors({ secret: "Enter a client secret without line breaks." });
-            return;
-          }
-          setErrors({});
-          onSave({ ...input, secret, tools: [] });
-        } catch (failure) {
-          if (!(failure instanceof z.ZodError)) throw failure;
-          setErrors(
-            Object.fromEntries(
-              failure.issues.map((issue) => [issue.path.join("."), issue.message]),
-            ),
-          );
+          }),
+        );
+        if (!parsed.ok) {
+          setErrors(parsed.errors);
+          return;
         }
+        if (!secret || /[\r\n]/.test(secret)) {
+          setErrors({ secret: "Enter a client secret without line breaks." });
+          return;
+        }
+        setErrors({});
+        onSave({ ...parsed.value, secret, tools: [] });
       }}
     >
       <ol className="grid list-decimal gap-2 pl-4 text-sm text-muted-foreground">

@@ -2,6 +2,7 @@ import { googleWorkspaceConnection } from "@substrate/contracts/mcp-connections/
 
 import { useId, useState } from "react";
 
+import { parseFieldErrors } from "./connection-labels";
 import { TextField } from "./form-fields";
 import type { ManagedEditorProps } from "./managed-connection-editor";
 import { ManagedOAuthCallback } from "./managed-oauth-callback";
@@ -18,7 +19,6 @@ import {
 } from "@/components/ui/field";
 import { TextLink } from "@/components/ui/text-link";
 import { Info } from "lucide-react";
-import { z } from "zod";
 
 const services = [
   {
@@ -92,23 +92,20 @@ export function GoogleWorkspaceConnectionEditor({
           setErrors({ secret: "Enter your Google OAuth client secret." });
           return;
         }
-        try {
-          const input = googleWorkspaceConnection({
+        const parsed = parseFieldErrors(() =>
+          googleWorkspaceConnection({
             tier,
             clientId: clientId.trim(),
             secret,
             services: selected,
-          });
-          setErrors({});
-          onSave(input);
-        } catch (failure) {
-          if (!(failure instanceof z.ZodError)) throw failure;
-          setErrors(
-            Object.fromEntries(
-              failure.issues.map((issue) => [issue.path.join("."), issue.message]),
-            ),
-          );
+          }),
+        );
+        if (!parsed.ok) {
+          setErrors(parsed.errors);
+          return;
         }
+        setErrors({});
+        onSave(parsed.value);
       }}
     >
       <FieldSet>
