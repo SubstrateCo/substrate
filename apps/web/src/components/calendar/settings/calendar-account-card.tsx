@@ -9,7 +9,6 @@ import { useId } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { ProviderIcon } from "../provider-icon";
-import { ReconnectBrowserNotice } from "./reconnect-browser-notice";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -40,6 +39,7 @@ import { accountAccess, type AccountAccess } from "@/lib/calendar/reconnect";
 import { formatFullTimestamp, formatShortDate } from "@/lib/format/date";
 import { cn } from "cn";
 import {
+  ArrowUpRight,
   Check,
   CircleAlert,
   CirclePause,
@@ -69,10 +69,6 @@ export interface CalendarAccountActions {
   onCancelReconnect: () => void;
 }
 
-/**
- * The calendar table's columns. Below the container breakpoint the row stacks: the name and its
- * menu share the first line, and sync and interactions take full lines under it.
- */
 const columns = {
   name: "col-span-10 @2xl:col-span-4",
   sync: "col-span-12 @2xl:col-span-4",
@@ -86,7 +82,6 @@ const toneIcons: Partial<Record<StatusTone, LucideIcon>> = {
   destructive: CircleAlert,
 };
 
-/** Neutral statuses share a tone, so each names itself with its own icon. */
 const neutralIcons: Partial<Record<CalendarSyncStatus, LucideIcon>> = {
   pending: Clock,
   paused: Pause,
@@ -118,10 +113,6 @@ export function CalendarAccountCard({
   pendingCalendarId: string | null;
   syncingAccount: boolean;
   reconnecting: boolean;
-  /**
-   * Where the latest reconnect stands: in the browser, or how it returned. The account's own
-   * notice reports it, so lost access never shows two warnings.
-   */
   reconnect: "browser" | GoogleLinkOutcome | null;
   actions: CalendarAccountActions;
 }) {
@@ -144,9 +135,7 @@ export function CalendarAccountCard({
               <span className="block truncate">{name}</span>
             </Heading>
             <p className="text-xs text-muted-foreground">
-              {needsAccess
-                ? `${provider} Calendar · ${count}, not syncing`
-                : `${provider} Calendar · ${count} connected`}
+              {`${provider} Calendar · ${count}${needsAccess ? ", not syncing" : " connected"}`}
             </p>
           </div>
         </div>
@@ -185,12 +174,26 @@ export function CalendarAccountCard({
       </header>
       {needsAccess &&
         (reconnect === "browser" ? (
-          <ReconnectBrowserNotice
-            provider={provider}
-            pending={reconnecting}
-            onRetry={actions.onReconnectAccess}
-            onCancel={actions.onCancelReconnect}
-          />
+          <InlineNotice
+            icon={ArrowUpRight}
+            action={
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" size="sm" onClick={actions.onCancelReconnect}>
+                  Cancel
+                </Button>
+                <PendingButton
+                  variant="outline"
+                  size="sm"
+                  pending={reconnecting}
+                  onClick={actions.onReconnectAccess}
+                >
+                  Open browser again
+                </PendingButton>
+              </div>
+            }
+          >
+            {`Continue in your browser. Choose your ${provider} account and allow access to your calendars, then return here.`}
+          </InlineNotice>
         ) : (
           <InlineNotice
             icon={TriangleAlert}
@@ -208,7 +211,6 @@ export function CalendarAccountCard({
       <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5">
         {account.calendars.length > 0 ? (
           <>
-            {/* Column titles above the calendar rows, shown when the rows sit side by side. */}
             <div
               aria-hidden="true"
               className="hidden grid-cols-12 gap-x-4 border-t bg-inset px-5 py-2 text-xs font-medium text-muted-foreground @2xl:grid"
@@ -259,11 +261,7 @@ export function CalendarRow({
       ? undefined
       : (toneIcons[tone] ?? neutralIcons[calendar.syncStatus]);
   const on = calendar.recordsInteractions;
-  const inlineAction = {
-    variant: "link",
-    size: "xs",
-    disabled: pending,
-  } as const;
+  const inlineAction = { variant: "link", size: "xs", disabled: pending } as const;
   return (
     <li
       aria-label={calendar.name}
@@ -295,7 +293,6 @@ export function CalendarRow({
           {summary.detail && <span className="block text-muted-foreground">{summary.detail}</span>}
         </p>
         {actions && allowed.reconnect && (
-          // The negative margin lines the label up with the text above it.
           <span className="-mx-2 inline-flex shrink-0">
             <Button {...inlineAction} onClick={() => actions.onReconnect(calendar)}>
               Reconnect

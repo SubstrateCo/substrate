@@ -39,101 +39,88 @@ export function ChooseCalendars({
 }) {
   const id = useId();
   const query = useQuery(providerCalendarsOptions(organizationId, credentialAccountId));
-  const options = query.data;
-  const loadError = query.error;
   const accessRequired =
     isCalendarAccessRequired(query.error) || isCalendarAccessRequired(mutation.error);
-  const pending = mutation.isPending;
-  const error = reconnectError ?? mutation.error;
   const [chosen, setChosen] = useState<Set<string> | null>(null);
-  const available = options?.filter((option) => !option.connectedEntityId) ?? [];
+  const available = query.data?.filter((option) => !option.connectedEntityId) ?? [];
   const selected =
-    chosen ??
-    new Set(
-      available.filter((option) => option.isPrimary).map((option) => option.providerCalendarId),
-    );
-  const toggle = (calendarId: string, checked: boolean) => {
-    const next = new Set(selected);
-    if (checked) next.add(calendarId);
-    else next.delete(calendarId);
-    setChosen(next);
-  };
-  const count = selected.size;
-  const disabled = accessRequired || count === 0 || available.length === 0;
-  const list = (
-    <ResourceBoundary
-      state={resourceState(query)}
-      name="calendars"
-      variant="compact"
-      loading={<LoadingState label="Loading calendars" variant="compact" />}
-      onRetry={() => void query.refetch()}
-    >
-      {(items) =>
-        items.length === 0 ? (
-          <ContentNotice
-            variant="compact"
-            icon={CalendarDays}
-            title="No calendars in this account"
-            description="Create a calendar in Google Calendar, then try again."
-          />
-        ) : (
-          <div role="group" aria-label="Calendars" className="grid gap-2">
-            {items.map((option, index) => {
-              const connected = !!option.connectedEntityId;
-              return (
-                <FieldLabel key={option.providerCalendarId} htmlFor={`${id}-${index}`}>
-                  <Field orientation="horizontal">
-                    <Checkbox
-                      id={`${id}-${index}`}
-                      checked={connected || selected.has(option.providerCalendarId)}
-                      disabled={connected || pending}
-                      onCheckedChange={(checked) =>
-                        toggle(option.providerCalendarId, checked === true)
-                      }
-                    />
-                    <CalendarColorDot color={option.color} />
-                    <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
-                      <span className="block min-w-0 truncate sm:flex-1" title={option.name}>
-                        {option.name}
-                      </span>
-                      {(option.isPrimary || connected) && (
-                        <div className="mt-1 flex flex-wrap gap-1 sm:mt-0">
-                          {option.isPrimary && <Tag>Primary</Tag>}
-                          {connected && <Tag>Connected</Tag>}
-                        </div>
-                      )}
-                    </div>
-                  </Field>
-                </FieldLabel>
-              );
-            })}
-          </div>
-        )
-      }
-    </ResourceBoundary>
-  );
+    chosen ?? new Set(available.filter((o) => o.isPrimary).map((o) => o.providerCalendarId));
+  const disabled = accessRequired || !selected.size || !available.length;
   return (
     <FormDialog
       title="Add calendars"
       description={
         <span className="wrap-anywhere">{`Choose calendars from ${accountName} to sync with this organization.`}</span>
       }
-      saveLabel={count > 1 ? `Connect ${count} calendars` : "Connect calendar"}
-      pending={pending}
+      saveLabel={selected.size > 1 ? `Connect ${selected.size} calendars` : "Connect calendar"}
+      pending={mutation.isPending}
       disabled={disabled}
-      error={accessRequired ? null : error}
+      error={accessRequired ? null : (reconnectError ?? mutation.error)}
       errorDescription="Couldn’t connect these calendars. Try again."
       onClose={onClose}
       onSubmit={() => {
-        if (disabled) return;
-        mutation.mutate(
-          { credentialAccountId, providerCalendarIds: [...selected] },
-          { onSuccess: onClose },
-        );
+        if (!disabled)
+          mutation.mutate(
+            { credentialAccountId, providerCalendarIds: [...selected] },
+            { onSuccess: onClose },
+          );
       }}
     >
-      {!(accessRequired && loadError) && list}
-      {/* Below the list: a failed connect can report this, and it must not push the list. */}
+      {!(accessRequired && query.error) && (
+        <ResourceBoundary
+          state={resourceState(query)}
+          name="calendars"
+          variant="compact"
+          loading={<LoadingState label="Loading calendars" variant="compact" />}
+          onRetry={() => void query.refetch()}
+        >
+          {(items) =>
+            items.length === 0 ? (
+              <ContentNotice
+                variant="compact"
+                icon={CalendarDays}
+                title="No calendars in this account"
+                description="Create a calendar in Google Calendar, then try again."
+              />
+            ) : (
+              <div role="group" aria-label="Calendars" className="grid gap-2">
+                {items.map((option, index) => {
+                  const connected = !!option.connectedEntityId;
+                  return (
+                    <FieldLabel key={option.providerCalendarId} htmlFor={`${id}-${index}`}>
+                      <Field orientation="horizontal">
+                        <Checkbox
+                          id={`${id}-${index}`}
+                          checked={connected || selected.has(option.providerCalendarId)}
+                          disabled={connected || mutation.isPending}
+                          onCheckedChange={(checked) => {
+                            const next = new Set(selected);
+                            if (checked === true) next.add(option.providerCalendarId);
+                            else next.delete(option.providerCalendarId);
+                            setChosen(next);
+                          }}
+                        />
+                        <CalendarColorDot color={option.color} />
+                        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
+                          <span className="block min-w-0 truncate sm:flex-1" title={option.name}>
+                            {option.name}
+                          </span>
+                          {(option.isPrimary || connected) && (
+                            <div className="mt-1 flex flex-wrap gap-1 sm:mt-0">
+                              {option.isPrimary && <Tag>Primary</Tag>}
+                              {connected && <Tag>Connected</Tag>}
+                            </div>
+                          )}
+                        </div>
+                      </Field>
+                    </FieldLabel>
+                  );
+                })}
+              </div>
+            )
+          }
+        </ResourceBoundary>
+      )}
       {accessRequired && (
         <InlineNotice
           icon={TriangleAlert}

@@ -18,7 +18,6 @@ import { usePictureMutations } from "@/queries/files/mutations";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { Archive } from "lucide-react";
 
-/** Edits a project's details, or creates a project in a dialog when there is no project. */
 export function ProjectForm({
   project,
   onSaved,
@@ -32,15 +31,18 @@ export function ProjectForm({
 }) {
   const { organizationId } = useWorkspaceScope();
   const save = useTasksMutation(organizationId);
-  const pending = save.isPending;
-  const error = save.error;
+  const pictureMutations = usePictureMutations({
+    kind: "project",
+    organizationId,
+    projectEntityId: project?.entityId ?? "",
+  });
   const id = useId();
   const form = useForm({
     defaultValues: { name: project?.name ?? "", description: project?.description ?? "" },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: projectFormSchema },
     onSubmit: ({ value }) => {
-      if (pending) return;
+      if (save.isPending) return;
       save.mutate(
         project
           ? {
@@ -50,7 +52,7 @@ export function ProjectForm({
               ...value,
             }
           : { action: "createProject", organizationId, ...value },
-        { onSuccess: ({ id }) => onSaved?.(id) },
+        { onSuccess: ({ id: savedId }) => onSaved?.(savedId) },
       );
     },
   });
@@ -84,14 +86,14 @@ export function ProjectForm({
     </form.Field>
   );
   const submit = () => {
-    if (!pending) return form.handleSubmit();
+    if (!save.isPending) return form.handleSubmit();
   };
-  if (!project)
+  if (!project) {
     return (
       onClose && (
         <FormDialog
-          pending={pending}
-          error={error}
+          pending={save.isPending}
+          error={save.error}
           onSubmit={submit}
           title="New project"
           description="Share this project to give people access to its tasks. Organization owners and admins need access too."
@@ -104,64 +106,49 @@ export function ProjectForm({
         </FormDialog>
       )
     );
+  }
   return (
     <form.Subscribe selector={(state) => state.values}>
-      {(values) => {
-        const dirty = values.name !== project.name || values.description !== project.description;
-        return (
-          <SettingsFormCard
-            label="Project details"
-            dirty={dirty}
-            pending={pending}
-            error={error && actionErrorMessage(error, "Couldn’t save this project. Try again.")}
-            guardName="Project details"
-            guardDescription="Your project details aren’t saved."
-            shouldBlock={({ next, current }) => {
-              if (
-                next.routeId !== "/_authenticated/_frame/_workspace/tasks/" ||
-                current.routeId !== "/_authenticated/_frame/_workspace/tasks/"
-              )
-                return true;
-              return (
-                (next.search.projectId ?? current.search.projectId) !== project.entityId ||
-                next.search.workspaceId !== current.search.workspaceId
-              );
-            }}
-            onSubmit={() => void submit()}
-            onDiscard={() => form.reset({ name: project.name, description: project.description })}
-          >
-            <ProjectPicture project={project} />
-            <SettingsDetail title="Name" description="The name everyone with access sees.">
-              {nameField}
-            </SettingsDetail>
-            <SettingsDetail title="Description">
-              <div className="max-h-64 overflow-y-auto overscroll-contain">{descriptionField}</div>
-            </SettingsDetail>
-          </SettingsFormCard>
-        );
-      }}
+      {(values) => (
+        <SettingsFormCard
+          label="Project details"
+          dirty={values.name !== project.name || values.description !== project.description}
+          pending={save.isPending}
+          error={
+            save.error && actionErrorMessage(save.error, "Couldn’t save this project. Try again.")
+          }
+          guardName="Project details"
+          guardDescription="Your project details aren’t saved."
+          shouldBlock={({ next, current }) => {
+            const tasksRoute = "/_authenticated/_frame/_workspace/tasks/";
+            if (next.routeId !== tasksRoute || current.routeId !== tasksRoute) return true;
+            return (
+              (next.search.projectId ?? current.search.projectId) !== project.entityId ||
+              next.search.workspaceId !== current.search.workspaceId
+            );
+          }}
+          onSubmit={() => void submit()}
+          onDiscard={() => form.reset({ name: project.name, description: project.description })}
+        >
+          <PictureSettings
+            layout="row"
+            state="ready"
+            title="Project icon"
+            description="Shown beside this project’s name. Anyone who can view the project can see its icon."
+            kind="project-icon"
+            value={project.image}
+            onRetry={() => void pictureMutations.refresh()}
+            {...pictureMutationProps(pictureMutations)}
+          />
+          <SettingsDetail title="Name" description="The name everyone with access sees.">
+            {nameField}
+          </SettingsDetail>
+          <SettingsDetail title="Description">
+            <div className="max-h-64 overflow-y-auto overscroll-contain">{descriptionField}</div>
+          </SettingsDetail>
+        </SettingsFormCard>
+      )}
     </form.Subscribe>
-  );
-}
-
-function ProjectPicture({ project }: { project: Project }) {
-  const { organizationId } = useWorkspaceScope();
-  const mutations = usePictureMutations({
-    kind: "project",
-    organizationId,
-    projectEntityId: project.entityId,
-  });
-  return (
-    <PictureSettings
-      layout="row"
-      state="ready"
-      title="Project icon"
-      description="Shown beside this project’s name. Anyone who can view the project can see its icon."
-      kind="project-icon"
-      value={project.image}
-      onRetry={() => void mutations.refresh()}
-      {...pictureMutationProps(mutations)}
-    />
   );
 }
 
@@ -203,7 +190,7 @@ export function ProjectDelete({ project }: { project: Project }) {
       pending={remove.isPending}
       error={remove.error}
       errorDescription="Couldn’t delete this project. Try again."
-      onReset={() => remove.reset()}
+      onReset={remove.reset}
       onConfirm={(onDeleted) =>
         remove.mutate(
           { action: "deleteProject", organizationId, projectEntityId: project.entityId },

@@ -1,11 +1,12 @@
 import { taskCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
-import { useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useId, useState, type ReactNode } from "react";
 
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
-import { ArchivedNotice } from "../archive/archived-notice";
+import { ArchivedNotice } from "../archive/archived-task-list";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
@@ -14,10 +15,15 @@ import { TaskActions } from "./actions/task-actions";
 import { TaskBlockers } from "./task-blockers";
 import { TaskContext } from "./task-context";
 import { TaskDescription } from "./task-description";
-import { TaskInspectorActive } from "./task-inspector-context";
 import { TaskProperties } from "./task-properties";
-import { TaskSourceAttachments } from "./task-source-attachments";
 import { TaskSubtasks } from "./task-subtasks";
+import {
+  getMessageAttachmentTextPreview,
+  messageAttachmentPlaybackUrl,
+  messageAttachmentPreviewUrl,
+  messageAttachmentUrl,
+  type TaskAttachmentTarget,
+} from "@/api/files/attachments";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -28,20 +34,23 @@ import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-aft
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { useRegisterDraft } from "@/components/feedback/unsaved/unsaved-drafts-context";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import {
   RecordDetailLayout,
   RecordDetailLoading,
   RecordTitle,
 } from "@/components/records/detail/record-detail-layout";
+import { PanelSection } from "@/components/records/panel/panel-section";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { Button } from "@/components/ui/button";
 import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useShareLink } from "@/hooks/navigation/use-share-link";
-import { workLink } from "@/lib/navigation/record-links";
+import { messageLink, workLink } from "@/lib/navigation/record-links";
 import { hiddenTask, isArchivedTask } from "@/lib/tasks/task-status";
 import { useReadRecordNotifications } from "@/queries/context/notifications/mutations";
+import { taskSourceAttachmentsOptions } from "@/queries/files/attachments";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
@@ -49,19 +58,7 @@ import { useLoadedProject } from "@/queries/tasks/use-project";
 import { ChevronRight, Pencil, Share2 } from "lucide-react";
 import { toast } from "sonner";
 
-function ShareTaskLink({ projectId, taskId }: { projectId: string; taskId: string }) {
-  const shareLink = useShareLink();
-  const { organizationId } = useWorkspaceScope();
-  if (!shareLink) return null;
-  const share = () =>
-    void shareLink(workLink(organizationId, projectId, taskId), "Couldn’t share task link");
-  return (
-    <Button variant="ghost" size="sm" onClick={share}>
-      <Share2 aria-hidden="true" />
-      Share task link
-    </Button>
-  );
-}
+const TaskInspectorActive = createContext(true);
 
 export function TaskSheet({
   open,
@@ -97,8 +94,7 @@ type TaskSelection = {
 export function TaskDetail(props: TaskSelection) {
   const { projectEntityId, taskId, visible } = props;
   const { organizationId } = useWorkspaceScope();
-  const { resource } = useLoadedProject(organizationId, projectEntityId);
-  const detail = resource.data;
+  const detail = useLoadedProject(organizationId, projectEntityId).resource.data;
   const listed = detail?.tasks.find((candidate) => candidate.entityId === taskId);
   const unlisted = useQuery({
     ...projectTaskOptions(organizationId, projectEntityId, taskId),
@@ -119,7 +115,6 @@ export type TaskInspectorDetail = Pick<
     currentActorEntityId: string;
   };
 
-/** Shared inspector data; the caller owns project or task-local data loading. */
 export function TaskDetailContent({
   detail,
   task,
@@ -134,6 +129,7 @@ export function TaskDetailContent({
 }) {
   const { organizationId } = useWorkspaceScope();
   const archive = useTaskArchive(organizationId);
+  const shareLink = useShareLink();
   const parentId = task.parentTaskEntityId;
   const listedParent = parentId
     ? [...detail.tasks, ...(detail.archivedParents ?? [])].find((row) => row.entityId === parentId)
@@ -148,23 +144,19 @@ export function TaskDetailContent({
     sourceAttachmentsProjectId: projectEntityId,
   });
   useReadRecordNotifications(organizationId, taskId, visible);
-  const taskRead = useQuery({
-    ...taskQueryOptions(organizationId, taskId),
-    enabled: visible,
-  });
+  const taskRead = useQuery({ ...taskQueryOptions(organizationId, taskId), enabled: visible });
   const update = useTaskUpdate(organizationId, projectEntityId);
   const mobile = !useMinWidth("sm");
   const [editDirty, setEditDirty] = useState(false);
-  const active = useContext(TaskInspectorActive);
-  const dirty = active && editDirty;
+  const dirty = useContext(TaskInspectorActive) && editDirty;
   useRegisterDraft(taskId, dirty);
   const [editing, setEditing] = useState(false);
   const editButtonId = useId();
   const focusAfterRender = useFocusAfterRender();
 
   if (editing && sectionsPending) setEditing(false);
-  const descriptionPending = visible && taskRead.isPending;
-  if (sectionsPending || descriptionPending) return <RecordDetailLoading label="task" />;
+  if (sectionsPending || (visible && taskRead.isPending))
+    return <RecordDetailLoading label="task" />;
 
   const parent = listedParent ?? unlistedParent.data;
   const description = taskRead.data?.description;
@@ -282,7 +274,21 @@ export function TaskDetailContent({
                   successMessage="Task copied"
                   errorMessage="Couldn’t copy task"
                 />
-                {mobile && <ShareTaskLink projectId={projectEntityId} taskId={task.entityId} />}
+                {mobile && shareLink && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      void shareLink(
+                        workLink(organizationId, projectEntityId, task.entityId),
+                        "Couldn’t share task link",
+                      )
+                    }
+                  >
+                    <Share2 aria-hidden="true" />
+                    Share task link
+                  </Button>
+                )}
                 {canArchive && (
                   <TaskActions
                     task={task}
@@ -369,5 +375,48 @@ export function TaskDetailContent({
         </RecordDetailLayout>
       </section>
     </>
+  );
+}
+
+function TaskSourceAttachments({
+  target,
+  visible,
+}: {
+  target: TaskAttachmentTarget;
+  visible: boolean;
+}) {
+  const query = useQuery({ ...taskSourceAttachmentsOptions(target), enabled: visible });
+  const source = query.data?.source;
+  if (!source || !query.data?.attachments.length) return null;
+  const file = (attachmentId: string) => ({
+    organizationId: target.organizationId,
+    conversationId: source.conversationId,
+    messageId: source.messageId,
+    attachmentId,
+  });
+  return (
+    <PanelSection
+      id="sourceFiles"
+      aria-label="Source message files"
+      title="Source message files"
+      description="Only people who can open the source message see these files."
+      actions={
+        <Button variant="link" size="sm" asChild>
+          <Link {...messageLink(target.organizationId, source.conversationId, source.messageId)}>
+            Open source message
+          </Link>
+        </Button>
+      }
+    >
+      <MessageAttachments
+        loadTextPreview={(attachment, signal) =>
+          getMessageAttachmentTextPreview(file(attachment.id), signal)
+        }
+        attachments={query.data.attachments}
+        href={(attachment) => messageAttachmentUrl(file(attachment.id))}
+        playbackHref={(attachment) => messageAttachmentPlaybackUrl(file(attachment.id))}
+        previewHref={(attachment) => messageAttachmentPreviewUrl(file(attachment.id))}
+      />
+    </PanelSection>
   );
 }

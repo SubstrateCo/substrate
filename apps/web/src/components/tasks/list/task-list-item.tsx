@@ -3,7 +3,7 @@ import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
 import { memo } from "react";
 
-import { CompactTaskLabels } from "../labels/compact-task-labels";
+import { CompactTaskLabels } from "../labels/task-labels";
 import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -31,6 +31,30 @@ import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Ban, CornerDownRight } from "lucide-react";
 
+type TaskCues = {
+  labels?: readonly ProjectLabel[];
+  assignee?: ProjectDetail["actors"][number];
+  parentTitle?: string;
+  blocked?: boolean;
+};
+
+export type TaskRowsProps = {
+  tasks: Task[];
+  cues: (task: Task) => TaskCues;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onCreate?: (status?: TaskStatus) => void;
+  onStatusChange?: (taskId: string, status: TaskStatus) => void;
+  statusPending: boolean;
+  pendingTaskId?: string | null;
+};
+
+export type TaskItemProps = TaskCues &
+  Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "statusPending"> & {
+    task: Task;
+    selected: boolean;
+  };
+
 export function TaskBlockedCue() {
   return (
     <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-destructive">
@@ -41,8 +65,52 @@ export function TaskBlockedCue() {
   );
 }
 
-// A static copy of a row for drags: "lifted" follows the pointer, and "slot" marks where the
-// row will land in its new status group.
+export function TaskPriorityCue({
+  priority,
+  board = false,
+}: {
+  priority: Task["priority"];
+  board?: boolean;
+}) {
+  return (
+    <ActionTooltip label={taskPriorityLabels[priority]}>
+      <span
+        className={
+          board
+            ? "relative z-10 flex items-center"
+            : "flex size-5 shrink-0 items-center justify-center"
+        }
+      >
+        <TaskPriorityIcon priority={priority} />
+        <span className="sr-only">
+          {board ? taskPriorityLabels[priority] : `, ${taskPriorityLabels[priority]}`}
+        </span>
+      </span>
+    </ActionTooltip>
+  );
+}
+
+export function TaskParentCue({
+  parentTitle,
+  inline = false,
+}: {
+  parentTitle?: string;
+  inline?: boolean;
+}) {
+  return (
+    <span
+      className={cn(
+        "items-center gap-1 text-xs text-muted-foreground",
+        inline ? "hidden min-w-0 shrink @md:flex" : "flex",
+      )}
+    >
+      <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
+      <span className="sr-only">{inline ? ", subtask of " : "Subtask of "}</span>
+      <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
+    </span>
+  );
+}
+
 export function TaskListRowPreview({
   task,
   status,
@@ -59,8 +127,7 @@ export function TaskListRowPreview({
       as="div"
       aria-hidden="true"
       className={cn(
-        variant === "lifted" && "cursor-grabbing rounded-md bg-surface shadow-raised",
-        variant === "slot" && "opacity-50",
+        variant === "lifted" ? "cursor-grabbing rounded-md bg-surface shadow-raised" : "opacity-50",
       )}
       leading={
         <span className="flex size-6 shrink-0 items-center justify-center">
@@ -83,32 +150,6 @@ export function TaskListRowPreview({
     </TaskRowShell>
   );
 }
-
-type TaskCues = {
-  labels?: readonly ProjectLabel[];
-  assignee?: ProjectDetail["actors"][number];
-  parentTitle?: string;
-  blocked?: boolean;
-};
-
-/** Both views pass stable handlers to memoized rows and cards. */
-export type TaskRowsProps = {
-  tasks: Task[];
-  cues: (task: Task) => TaskCues;
-  selectedId: string | null;
-  onSelect: (id: string) => void;
-  onCreate?: (status?: TaskStatus) => void;
-  onStatusChange?: (taskId: string, status: TaskStatus) => void;
-  statusPending: boolean;
-  /** When set, only this task row receives `statusPending = true` so siblings skip re-renders. */
-  pendingTaskId?: string | null;
-};
-
-export type TaskItemProps = TaskCues &
-  Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "statusPending"> & {
-    task: Task;
-    selected: boolean;
-  };
 
 export const TaskListItem = memo(function TaskListItem({
   task,
@@ -151,12 +192,7 @@ export const TaskListItem = memo(function TaskListItem({
             <CompactTaskLabels labels={selectedLabels} />
           </span>
         )}
-        <ActionTooltip label={taskPriorityLabels[task.priority]}>
-          <span className="flex size-5 shrink-0 items-center justify-center">
-            <TaskPriorityIcon priority={task.priority} />
-            <span className="sr-only">, {taskPriorityLabels[task.priority]}</span>
-          </span>
-        </ActionTooltip>
+        <TaskPriorityCue priority={task.priority} />
         <span className={taskRowDueDateClassName}>
           {task.dueDate && (
             <>
@@ -170,7 +206,6 @@ export const TaskListItem = memo(function TaskListItem({
   );
 });
 
-/** A row's title, cues and parent. Active and archived task rows share it. */
 export function TaskRowTitle({
   task,
   parentTitle,
@@ -195,13 +230,7 @@ export function TaskRowTitle({
         {task.title}
       </span>
       {blocked && <TaskBlockedCue />}
-      {task.parentTaskEntityId && (
-        <span className="hidden min-w-0 shrink items-center gap-1 text-xs text-muted-foreground @md:flex">
-          <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
-          <span className="sr-only">, subtask of </span>
-          <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
-        </span>
-      )}
+      {task.parentTaskEntityId && <TaskParentCue parentTitle={parentTitle} inline />}
     </span>
   );
 }
@@ -215,12 +244,13 @@ export function TaskStatusMenu({
   onChange?: TaskRowsProps["onStatusChange"];
   disabled?: boolean;
 }) {
-  if (!onChange)
+  if (!onChange) {
     return (
       <span className="flex size-6 shrink-0 items-center justify-center">
         <TaskStatusIcon status={status} />
       </span>
     );
+  }
   return (
     <DropdownMenu>
       <ActionTooltip label="Change status">
@@ -263,7 +293,7 @@ export function TaskAssigneeAvatar({
   assignee?: ProjectDetail["actors"][number];
   assigned: boolean;
 }) {
-  if (assignee)
+  if (assignee) {
     return (
       <HoverCard openDelay={400} closeDelay={150}>
         <HoverCardTrigger asChild>
@@ -280,6 +310,7 @@ export function TaskAssigneeAvatar({
         </HoverCardContent>
       </HoverCard>
     );
+  }
   const missingName = assigned ? "Former member" : undefined;
   return (
     <span aria-label={missingName ?? "Unassigned"}>

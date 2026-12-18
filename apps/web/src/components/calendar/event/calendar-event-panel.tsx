@@ -61,10 +61,6 @@ const outcomeIcons = {
   skipped: CircleSlash,
 };
 
-/**
- * The sheet for one event, opened from the calendar and named in its URL. Keep it mounted so the
- * sheet can finish its exit motion.
- */
 export function CalendarEventPanel({
   eventId,
   now,
@@ -75,13 +71,7 @@ export function CalendarEventPanel({
   onClose: () => void;
 }) {
   return (
-    <PageSheet
-      open={Boolean(eventId)}
-      label="Event"
-      onOpenChange={(next) => {
-        if (!next) onClose();
-      }}
-    >
+    <PageSheet open={Boolean(eventId)} label="Event" onOpenChange={(next) => !next && onClose()}>
       {eventId && <CalendarEventSheetContent key={eventId} eventId={eventId} now={now} />}
     </PageSheet>
   );
@@ -112,18 +102,19 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
         const cancelled = event.status === "cancelled";
         const outcomeSummary = meetingOutcomeSummary(event.outcome, event.kind);
         const OutcomeIcon = outcomeIcons[event.outcome.state];
+        const openLabel = `Open in ${providerLabels[event.provider]} Calendar`;
         return (
           <RecordDetailLayout
             panel="calendar_event"
             tools={{
               open: event.htmlLink && (
-                <ActionTooltip label={`Open in ${providerLabels[event.provider]} Calendar`}>
+                <ActionTooltip label={openLabel}>
                   <Button variant="ghost" size="icon-sm" asChild>
                     <a
                       href={event.htmlLink}
                       target="_blank"
                       rel="noreferrer"
-                      aria-label={`Open in ${providerLabels[event.provider]} Calendar`}
+                      aria-label={openLabel}
                     >
                       <ArrowUpRight aria-hidden="true" />
                     </a>
@@ -165,30 +156,30 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
                     {event.allDay ? (
                       <p>{eventWhenLabel(event, now)}</p>
                     ) : (
-                      <div className="grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            ["Start", start],
-                            ["End", end],
-                          ] as const
-                        ).map(([label, date]) => (
-                          <div key={label} className="rounded-lg bg-inset p-2">
-                            <p className="text-xs text-muted-foreground">{label}</p>
-                            <p className="font-medium tabular-nums">{formatTime(date)}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatDayLabel(date, now)}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {!event.allDay && (
-                      <p className="text-xs text-muted-foreground">
-                        {`Times in ${formatTimeZone(zone, start)}`}
-                        {event.timeZone && event.timeZone !== zone
-                          ? ` · Event time zone ${formatTimeZone(event.timeZone, start)}`
-                          : ""}
-                      </p>
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              ["Start", start],
+                              ["End", end],
+                            ] as const
+                          ).map(([label, date]) => (
+                            <div key={label} className="rounded-lg bg-inset p-2">
+                              <p className="text-xs text-muted-foreground">{label}</p>
+                              <p className="font-medium tabular-nums">{formatTime(date)}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {formatDayLabel(date, now)}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {`Times in ${formatTimeZone(zone, start)}`}
+                          {event.timeZone && event.timeZone !== zone
+                            ? ` · Event time zone ${formatTimeZone(event.timeZone, start)}`
+                            : ""}
+                        </p>
+                      </>
                     )}
                   </div>
                 </Property>
@@ -340,8 +331,9 @@ export function CalendarEventSheetContent({ eventId, now }: { eventId: string; n
       }}
     </ResourceBoundary>
   );
-  if (state.data) return content;
-  return (
+  return state.data ? (
+    content
+  ) : (
     <>
       <PageSheetHeader title="Event" />
       <PageSheetBody>{content}</PageSheetBody>

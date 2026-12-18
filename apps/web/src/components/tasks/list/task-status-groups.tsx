@@ -21,7 +21,9 @@ export function taskStatusGroups(
         selected={task.entityId === selectedId}
         onSelect={onSelect}
         onStatusChange={onStatusChange}
-        statusPending={pendingTaskId !== undefined ? pendingTaskId === task.entityId : statusPending}
+        statusPending={
+          pendingTaskId !== undefined ? pendingTaskId === task.entityId : statusPending
+        }
       />
     )),
   }));

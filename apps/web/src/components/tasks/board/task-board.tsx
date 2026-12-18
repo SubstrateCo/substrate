@@ -3,17 +3,17 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 import { memo, useId, type ReactNode } from "react";
 
 import { TaskStatusDrag } from "../drag/task-status-drag";
-import { CompactTaskLabels } from "../labels/compact-task-labels";
+import { CompactTaskLabels } from "../labels/task-labels";
 import {
   TaskAssigneeAvatar,
   TaskBlockedCue,
+  TaskParentCue,
+  TaskPriorityCue,
   TaskStatusMenu,
   type TaskItemProps,
   type TaskRowsProps,
 } from "../list/task-list-item";
 import { taskStatusGroups } from "../list/task-status-groups";
-import { taskPriorityLabels } from "../task-cues/task-options";
-import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail } from "../types";
@@ -24,10 +24,9 @@ import { DueDate } from "@/components/time/due-date";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Heading } from "@/components/ui/heading";
-import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { ChevronRight, CornerDownRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 export function TaskBoard({
   swimlane = "none",
@@ -175,25 +174,12 @@ const TaskBoardCard = memo(function TaskBoardCard({
           {task.title}
         </TaskOpenLink>
       </ActionTooltip>
-      {task.parentTaskEntityId && (
-        <p className="flex items-center gap-1 text-xs text-muted-foreground">
-          <CornerDownRight aria-hidden="true" className="size-3 shrink-0" />
-          <span className="sr-only">Subtask of </span>
-          <span className="truncate">{parentTitle ?? hiddenTaskInline}</span>
-        </p>
-      )}
+      {task.parentTaskEntityId && <TaskParentCue parentTitle={parentTitle} />}
       <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <span className="relative z-10 shrink-0">
           <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
         </span>
-        {task.priority !== "none" && (
-          <ActionTooltip label={taskPriorityLabels[task.priority]}>
-            <span className="relative z-10 flex items-center">
-              <TaskPriorityIcon priority={task.priority} />
-              <span className="sr-only">{taskPriorityLabels[task.priority]}</span>
-            </span>
-          </ActionTooltip>
-        )}
+        {task.priority !== "none" && <TaskPriorityCue priority={task.priority} board />}
         {blocked && <TaskBlockedCue />}
         <span className="min-w-0 flex-1">
           {!!selectedLabels.length && <CompactTaskLabels labels={selectedLabels} onOpen={open} />}

@@ -10,6 +10,7 @@ import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import { archivedByName, useTaskArchive } from "./archive-actions";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -24,7 +25,43 @@ import { projectArchivedOptions } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { Archive, RotateCcw } from "lucide-react";
 
-/** The project's archived tasks, newest first. They are read-only until someone restores them. */
+const archiveEffects = {
+  project: { restore: "Restore project", readOnly: "This project and its tasks are read-only." },
+  task: { restore: "Restore task", readOnly: "This task is read-only." },
+};
+
+export function ArchivedNotice({
+  kind,
+  archivedAt,
+  archivedBy,
+  restorePending = false,
+  onRestore,
+}: {
+  kind: keyof typeof archiveEffects;
+  archivedAt: string;
+  archivedBy?: string;
+  restorePending?: boolean;
+  onRestore?: () => void;
+}) {
+  const copy = archiveEffects[kind];
+  return (
+    <InlineNotice
+      icon={Archive}
+      action={
+        onRestore && (
+          <Button variant="outline" size="sm" disabled={restorePending} onClick={onRestore}>
+            <RotateCcw aria-hidden="true" />
+            {copy.restore}
+          </Button>
+        )
+      }
+    >
+      Archived {archivedBy ? `by ${archivedBy} ` : ""}on{" "}
+      <Timestamp value={archivedAt} format="date" />. {copy.readOnly}
+    </InlineNotice>
+  );
+}
+
 export function ArchivedTaskList({
   detail,
   canEdit,
@@ -32,7 +69,6 @@ export function ArchivedTaskList({
   onSelect,
 }: {
   detail: ProjectDetail;
-  /** Editors can restore archived tasks. */
   canEdit: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -79,7 +115,6 @@ export function ArchivedTaskList({
                   <div className="min-w-0 flex-1">
                     <Heading level={2} variant="inherit">
                       <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
-                        {/* The status groups' fold chevron sits here, so the icons line up with them. */}
                         <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
                         <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
                         Archived

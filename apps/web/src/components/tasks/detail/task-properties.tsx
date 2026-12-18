@@ -2,7 +2,7 @@ import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
 import { useState } from "react";
 
-import { TaskLabelPicker } from "../labels/task-label-picker";
+import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { OptionSelect, type SelectOption } from "@/components/forms/option-select";
@@ -129,12 +129,7 @@ function SelectProperty<T extends string>({
         onChange={(next) => {
           if (next !== value) onChange(next);
         }}
-        trigger={{
-          variant: "ghost",
-          size: "sm",
-          "aria-label": label,
-          children: content,
-        }}
+        trigger={{ variant: "ghost", size: "sm", "aria-label": label, children: content }}
         content={{ position: "popper", align: "start" }}
       />
     </div>

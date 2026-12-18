@@ -39,7 +39,6 @@ export function TaskActions({
 }: {
   task: Task;
   archivePending: boolean;
-  /** Archives an active task, or restores an archived one. */
   onArchive: () => void;
   embedded?: boolean;
 }) {
@@ -55,33 +54,60 @@ export function TaskActions({
   const remove = useTasksMutation(organizationId);
   const navigate = useNavigate();
   const archived = isArchivedTask(task);
+  const menuFocus = embedded ? panel?.menuTrigger.current : undefined;
+  const actionItem = (
+    children: ReactNode,
+    onSelect: () => void,
+    opts?: { destructive?: boolean; disabled?: boolean },
+  ) =>
+    embedded ? (
+      <Button
+        variant={opts?.destructive ? "destructive-ghost" : "ghost"}
+        size="sm"
+        disabled={opts?.disabled}
+        onClick={onSelect}
+      >
+        {children}
+      </Button>
+    ) : (
+      <DropdownMenuItem
+        variant={opts?.destructive ? "destructive" : "default"}
+        disabled={opts?.disabled}
+        onSelect={onSelect}
+      >
+        {children}
+      </DropdownMenuItem>
+    );
   const items = (
     <>
-      {!archived && (
-        <TaskActionItem
-          embedded={embedded}
-          onSelect={() => open("move", embedded ? panel?.menuTrigger.current : undefined)}
-        >
-          <FolderInput aria-hidden="true" />
-          Move task
-        </TaskActionItem>
+      {!archived &&
+        actionItem(
+          <>
+            <FolderInput aria-hidden="true" />
+            Move task
+          </>,
+          () => open("move", menuFocus),
+        )}
+      {actionItem(
+        <>
+          {archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}
+          {archived ? "Restore task" : "Archive task"}
+        </>,
+        onArchive,
+        { disabled: archivePending },
       )}
-      <TaskActionItem embedded={embedded} disabled={archivePending} onSelect={onArchive}>
-        {archived ? <RotateCcw aria-hidden="true" /> : <Archive aria-hidden="true" />}
-        {archived ? "Restore task" : "Archive task"}
-      </TaskActionItem>
       {embedded ? <Separator /> : <DropdownMenuSeparator />}
-      <TaskActionItem
-        embedded={embedded}
-        destructive
-        onSelect={() => {
+      {actionItem(
+        <>
+          <Trash2 aria-hidden="true" />
+          Delete task
+        </>,
+        () => {
           remove.reset();
-          open("delete", embedded ? panel?.menuTrigger.current : undefined);
-        }}
-      >
-        <Trash2 aria-hidden="true" />
-        Delete task
-      </TaskActionItem>
+          open("delete", menuFocus);
+        },
+        { destructive: true },
+      )}
     </>
   );
   return (
@@ -123,46 +149,11 @@ export function TaskActions({
                   resetScroll: false,
                 }),
               )
-              .catch(() => {
-                // The confirmation dialog shows the mutation error.
-              })
+              .catch(() => {})
           }
         />
       )}
     </>
-  );
-}
-
-function TaskActionItem({
-  embedded,
-  destructive = false,
-  disabled,
-  onSelect,
-  children,
-}: {
-  embedded: boolean;
-  destructive?: boolean;
-  disabled?: boolean;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  return embedded ? (
-    <Button
-      variant={destructive ? "destructive-ghost" : "ghost"}
-      size="sm"
-      disabled={disabled}
-      onClick={onSelect}
-    >
-      {children}
-    </Button>
-  ) : (
-    <DropdownMenuItem
-      variant={destructive ? "destructive" : "default"}
-      disabled={disabled}
-      onSelect={onSelect}
-    >
-      {children}
-    </DropdownMenuItem>
   );
 }
 
@@ -183,25 +174,29 @@ function TaskMoveDialog({
   const destination = useQuery(projectQueryOptions(organizationId, projectId));
   const move = useTasksMutation(organizationId);
   const navigate = useNavigate();
-  const destinationResource = resourceState(destination);
+  const destinationData = resourceState(destination).data;
   const { canEdit } = projectCapabilities({
-    level: destinationResource.data?.level,
-    archived: !!destinationResource.data?.project.archivedAt,
+    level: destinationData?.level,
+    archived: !!destinationData?.project.archivedAt,
   });
   if (!source) return null;
   const loadError = projects.error ?? destination.error;
   const parentTaskEntityId = parentId === "none" ? null : parentId;
   const unchanged =
     projectId === task.projectEntityId && parentTaskEntityId === task.parentTaskEntityId;
-  const unavailable = destination.isPending || !!loadError || !canEdit;
-  const canSubmit = !move.isPending && !unchanged && !unavailable;
-  const onRetry = () => {
-    void projects.refetch();
-    void destination.refetch();
-  };
-  let parentField;
+  const canSubmit =
+    !move.isPending && !unchanged && !destination.isPending && !loadError && canEdit;
+  let parentField: ReactNode;
   if (loadError) {
-    parentField = <ErrorState title="Couldn’t load destination" onRetry={onRetry} />;
+    parentField = (
+      <ErrorState
+        title="Couldn’t load destination"
+        onRetry={() => {
+          void projects.refetch();
+          void destination.refetch();
+        }}
+      />
+    );
   } else if (destination.isPending) {
     parentField = <LoadingState label="Loading destination" variant="compact" rows={1} />;
   } else if (!canEdit) {
@@ -212,8 +207,7 @@ function TaskMoveDialog({
     );
   } else {
     const excluded = descendantIds(source.tasks, task.entityId).add(task.entityId);
-    const parents =
-      destinationResource.data?.tasks.filter((row) => !excluded.has(row.entityId)) ?? [];
+    const parents = destinationData?.tasks.filter((row) => !excluded.has(row.entityId)) ?? [];
     parentField = (
       <SelectField
         label="Parent task"

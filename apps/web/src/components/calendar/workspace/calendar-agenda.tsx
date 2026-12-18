@@ -1,5 +1,3 @@
-import type { CalendarEventSummary } from "@substrate/contracts/calendar";
-
 import { CalendarEventMeta } from "./calendar-event-chip";
 import type { CalendarGridProps } from "./calendar-week";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -23,9 +21,10 @@ export function CalendarAgenda({
   days,
   events,
   keep,
-  ...row
+  now,
+  selectedEventId,
+  eventLink,
 }: CalendarGridProps & { keep?: Date }) {
-  const { now } = row;
   const groups = groupEventsByDay(events, days, keep);
   const showCalendar = new Set(events.map((event) => event.calendarEntityId)).size > 1;
   if (!groups.length)
@@ -41,13 +40,12 @@ export function CalendarAgenda({
       <ol aria-label="Agenda" className="mx-auto w-full max-w-4xl space-y-6">
         {groups.map((group) => {
           const label = formatDayLabel(group.day, now);
-          const events = [...group.allDay, ...group.timed];
-          const today = isSameDay(group.day, now);
+          const dayEvents = [...group.allDay, ...group.timed];
           return (
             <li key={group.key} aria-labelledby={`agenda-${group.key}`} className="space-y-2">
               <Heading level={2} id={`agenda-${group.key}`}>
                 <span className="flex items-baseline gap-2">
-                  <span className={cn(today && "text-primary")}>{label}</span>
+                  <span className={cn(isSameDay(group.day, now) && "text-primary")}>{label}</span>
                   {(label === "Today" || label === "Yesterday") && (
                     <span className="text-xs font-normal text-muted-foreground">
                       {formatShortDate(group.day, now)}
@@ -55,19 +53,63 @@ export function CalendarAgenda({
                   )}
                 </span>
               </Heading>
-              {events.length === 0 ? (
+              {dayEvents.length === 0 ? (
                 <ContentNotice variant="inline" title="No events" />
               ) : (
                 <SettingsList>
-                  {events.map((event) => (
-                    <EventRow
-                      key={event.entityId}
-                      event={event}
-                      day={group.day}
-                      showCalendar={showCalendar}
-                      {...row}
-                    />
-                  ))}
+                  {dayEvents.map((event) => {
+                    const selected = event.entityId === selectedEventId;
+                    const cancelled = event.status === "cancelled";
+                    let state: "read" | "closed" | "canceled" = "read";
+                    if (cancelled) state = "canceled";
+                    else if (eventEnded(event, now)) state = "closed";
+                    return (
+                      <li key={event.entityId}>
+                        <Item asChild>
+                          <IntentLink
+                            {...eventLink(event)}
+                            aria-current={selected ? "true" : undefined}
+                            className={cn(
+                              "items-start focus-visible:bg-row-hover",
+                              selected &&
+                                "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
+                            )}
+                          >
+                            <div className="flex w-20 shrink-0 justify-start @min-[32rem]:w-36">
+                              <ItemMedia>
+                                <span className="text-xs text-muted-foreground tabular-nums">
+                                  {agendaTimeLabel(event, group.day)}
+                                </span>
+                              </ItemMedia>
+                            </div>
+                            <span
+                              aria-hidden
+                              style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+                              className="w-1 self-stretch rounded-full bg-(--calendar-color)"
+                            />
+                            <ItemContent>
+                              <div className="flex min-w-0">
+                                <ItemTitle>
+                                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                                    <span
+                                      className={cn(
+                                        "truncate text-sm font-medium",
+                                        rowTitleVariants({ state, selected }),
+                                      )}
+                                    >
+                                      {eventTitle(event.title)}
+                                    </span>
+                                    {cancelled && <Tag>Cancelled</Tag>}
+                                  </span>
+                                </ItemTitle>
+                              </div>
+                              <CalendarEventMeta event={event} showCalendar={showCalendar} />
+                            </ItemContent>
+                          </IntentLink>
+                        </Item>
+                      </li>
+                    );
+                  })}
                 </SettingsList>
               )}
             </li>
@@ -75,71 +117,5 @@ export function CalendarAgenda({
         })}
       </ol>
     </div>
-  );
-}
-
-function EventRow({
-  event,
-  day,
-  showCalendar,
-  now,
-  selectedEventId,
-  eventLink,
-}: Omit<CalendarGridProps, "days" | "events"> & {
-  event: CalendarEventSummary;
-  day: Date;
-  showCalendar?: boolean;
-}) {
-  const selected = event.entityId === selectedEventId;
-  const cancelled = event.status === "cancelled";
-  const ended = eventEnded(event, now);
-  const title = eventTitle(event.title);
-  const time = agendaTimeLabel(event, day);
-  let state: "read" | "closed" | "canceled" = "read";
-  if (cancelled) state = "canceled";
-  else if (ended) state = "closed";
-  return (
-    <li>
-      <Item asChild>
-        <IntentLink
-          {...eventLink(event)}
-          aria-current={selected ? "true" : undefined}
-          className={cn(
-            "items-start focus-visible:bg-row-hover",
-            selected &&
-              "[a]:bg-row-selected [a]:text-row-selected-foreground [a]:hover:bg-row-selected [a]:focus-visible:bg-row-selected",
-          )}
-        >
-          <div className="flex w-20 shrink-0 justify-start @min-[32rem]:w-36">
-            <ItemMedia>
-              <span className="text-xs text-muted-foreground tabular-nums">{time}</span>
-            </ItemMedia>
-          </div>
-          <span
-            aria-hidden
-            style={{ "--calendar-color": event.color ?? "var(--primary)" }}
-            className="w-1 self-stretch rounded-full bg-(--calendar-color)"
-          />
-          <ItemContent>
-            <div className="flex min-w-0">
-              <ItemTitle>
-                <span className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span
-                    className={cn(
-                      "truncate text-sm font-medium",
-                      rowTitleVariants({ state, selected }),
-                    )}
-                  >
-                    {title}
-                  </span>
-                  {cancelled && <Tag>Cancelled</Tag>}
-                </span>
-              </ItemTitle>
-            </div>
-            <CalendarEventMeta event={event} showCalendar={showCalendar} />
-          </ItemContent>
-        </IntentLink>
-      </Item>
-    </li>
   );
 }

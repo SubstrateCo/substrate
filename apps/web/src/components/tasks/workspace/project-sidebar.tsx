@@ -5,13 +5,13 @@ import type { LinkProps } from "@tanstack/react-router";
 
 import { useState, type Ref } from "react";
 
-import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { useProjectRestore } from "../archive/archive-actions";
 import { ProjectIcon } from "../projects/project-icon";
 import type { Project } from "../types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
@@ -57,9 +57,7 @@ export function ProjectSidebar({
   const restore = useProjectRestore(organizationId);
   const projectLink = (id: string) => workLink(organizationId, id);
   const phase = listPhase({ items: projects, loading, error });
-  const selected = [...projects, ...archivedProjects].find(
-    (project) => project.entityId === selectedId,
-  );
+  const selected = [...projects, ...archivedProjects].find((p) => p.entityId === selectedId);
   const navItem = (project: Project, label: string) => ({
     key: project.entityId,
     label,
@@ -71,14 +69,13 @@ export function ProjectSidebar({
     <PageSidebar
       aria-label="Projects"
       mobileNavigation={
-        // The selected project names the bar, so the project needs no header row of its own.
         <MobileSectionNav
           label="Projects"
           current={selected?.name ?? "Projects"}
           icon={selected && <ProjectIcon image={selected.image} />}
           items={[
-            ...projects.map((project) => navItem(project, project.name)),
-            ...archivedProjects.map((project) => navItem(project, `${project.name} (Archived)`)),
+            ...projects.map((p) => navItem(p, p.name)),
+            ...archivedProjects.map((p) => navItem(p, `${p.name} (Archived)`)),
           ]}
           menuFooter={
             <DropdownMenuItem onSelect={onCreate}>
@@ -104,7 +101,7 @@ export function ProjectSidebar({
           </IconAction>
         }
       />
-      {phase.status === "error" ? null : (
+      {phase.status !== "error" && (
         <PageSidebarContent
           variant={phase.status === "empty" && !archivedProjects.length ? "empty" : "list"}
         >
@@ -117,7 +114,21 @@ export function ProjectSidebar({
                 className="flex gap-0.5 overflow-x-auto md:flex-col"
               >
                 {[96, 128, 80].map((width) => (
-                  <ProjectSidebarItem key={width} loading width={width} />
+                  <div
+                    key={width}
+                    aria-hidden="true"
+                    className={cn(
+                      buttonVariants({ variant: "sidebar" }),
+                      "pointer-events-none max-w-full min-w-0 shrink-0 justify-start md:w-full",
+                    )}
+                  >
+                    <div className="size-4 shrink-0">
+                      <Skeleton />
+                    </div>
+                    <span className="truncate">
+                      <SkeletonText width={width} />
+                    </span>
+                  </div>
                 ))}
               </div>
             }
@@ -134,8 +145,9 @@ export function ProjectSidebar({
             {(rows) => (
               <div className="flex gap-0.5 overflow-x-auto md:flex-col">
                 {rows.map((project) => (
-                  <ProjectSidebarItem
+                  <ProjectNavItem
                     key={project.entityId}
+                    organizationId={organizationId}
                     project={project}
                     selected={selectedId === project.entityId}
                     onClick={() => onSelect(project.entityId)}
@@ -147,6 +159,7 @@ export function ProjectSidebar({
           </ListBody>
           {archivedProjects.length > 0 && (
             <ArchivedProjects
+              organizationId={organizationId}
               projects={archivedProjects}
               selectedId={selectedId}
               onSelect={onSelect}
@@ -162,6 +175,7 @@ export function ProjectSidebar({
 }
 
 function ArchivedProjects({
+  organizationId,
   projects,
   selectedId,
   onSelect,
@@ -169,6 +183,7 @@ function ArchivedProjects({
   restoringId,
   projectLink,
 }: {
+  organizationId: string;
   projects: Project[];
   selectedId?: string;
   onSelect: (id: string) => void;
@@ -176,7 +191,7 @@ function ArchivedProjects({
   restoringId?: string;
   projectLink: (id: string) => LinkProps;
 }) {
-  const containsSelected = projects.some((project) => project.entityId === selectedId);
+  const containsSelected = projects.some((p) => p.entityId === selectedId);
   const [open, setOpen] = useState(
     () => containsSelected || preferences.archivedProjectsOpen.read(),
   );
@@ -215,7 +230,8 @@ function ArchivedProjects({
           <div className="flex flex-col gap-0.5">
             {projects.map((project) => (
               <div key={project.entityId} className={cn(actionRow, "flex min-w-0 items-center")}>
-                <ProjectSidebarItem
+                <ProjectNavItem
+                  organizationId={organizationId}
                   project={project}
                   selected={selectedId === project.entityId}
                   onClick={() => onSelect(project.entityId)}
@@ -242,51 +258,21 @@ function ArchivedProjects({
   );
 }
 
-function ProjectSidebarItem(
-  props:
-    | { loading: true; width: number }
-    | {
-        loading?: false;
-        project: Project;
-        selected: boolean;
-        onClick: () => void;
-        link: LinkProps;
-        fill?: boolean;
-      },
-) {
-  const className = "max-w-full min-w-0 shrink-0 justify-start md:w-full";
-  if (props.loading) {
-    return (
-      <div
-        aria-hidden="true"
-        className={cn(buttonVariants({ variant: "sidebar" }), className, "pointer-events-none")}
-      >
-        <div className="size-4 shrink-0">
-          <Skeleton />
-        </div>
-        <span className="truncate">
-          <SkeletonText width={props.width} />
-        </span>
-      </div>
-    );
-  }
-  return <ProjectNavigationItem {...props} />;
-}
-
-function ProjectNavigationItem({
+function ProjectNavItem({
+  organizationId,
   project,
   selected,
   onClick,
   link,
   fill,
 }: {
+  organizationId: string;
   project: Project;
   selected: boolean;
   onClick: () => void;
   link: LinkProps;
   fill?: boolean;
 }) {
-  const { organizationId } = useWorkspaceScope();
   return (
     <div
       className={cn(
