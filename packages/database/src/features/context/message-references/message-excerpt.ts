@@ -9,7 +9,7 @@ import { recordTypes } from "@substrate/contracts/records";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { messagePeople, messageWorkLinks } from "./message-metadata";
+import { messageAgents, messagePeople, messageWorkLinks } from "./message-metadata";
 import { messagingReferencePage } from "./messaging-references";
 
 const unavailableOther = {
@@ -84,6 +84,10 @@ export async function messageExcerpts(
   if (/@\[person:/i.test(bodies))
     for (const people of (await messagePeople(db, scope, messages)).values())
       for (const person of people) labels.set(`person:${person.id}`, `@${person.name}`);
+  signal?.throwIfAborted();
+  if (/@\[agent:/i.test(bodies))
+    for (const agents of (await messageAgents(db, scope, messages)).values())
+      for (const agent of agents) labels.set(`agent:${agent.id}`, `@${agent.name}`);
   signal?.throwIfAborted();
   return new Map(
     messages.map((message) => [message.id, excerptText(message.body, labels, length)]),
