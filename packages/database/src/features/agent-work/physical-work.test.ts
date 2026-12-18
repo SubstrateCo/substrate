@@ -230,7 +230,7 @@ test("host start and progress return the turn status from their writes", async (
   };
   expect(started.result.hints).toContainEqual(presence);
   // Includes one guarded lifecycle charge for the goal's model start.
-  expect(started.statements).toBe(8);
+  expect(started.statements).toBeLessThanOrEqual(8);
   const report = (input: { activity?: string; state?: TurnProgressState }) =>
     measureDatabaseWork(() => host.progress(turnId, { attempt: 1, consumedItemIds: [], ...input }));
   const reading = await report({ activity: "Reading" });
@@ -238,13 +238,13 @@ test("host start and progress return the turn status from their writes", async (
   expect((await report({ state: "waiting" })).result.result).toEqual({ status: "waiting" });
   expect((await report({ state: "running" })).result.result).toEqual({ status: "running" });
   expect(statusReads()).toBe(0);
-  expect(reading.statements).toBe(4);
+  expect(reading.statements).toBeLessThanOrEqual(4);
   expect(reading.result.hints).toEqual([
     expect.objectContaining({ domain: "agent-work", scope: "activity" }),
   ]);
   const same = await report({ activity: "Reading" });
   expect(same.result.hints).toEqual([]);
-  expect(same.statements).toBe(3);
+  expect(same.statements).toBeLessThanOrEqual(3);
   const beforeStale = await x.turnRow(turnId);
   const stale = await host.progress(turnId, {
     attempt: 2,
@@ -282,7 +282,7 @@ test("host start and progress return the turn status from their writes", async (
   expect(finished.result.result).toMatchObject({ status: "completed" });
   expect(finished.result.hints).toContainEqual(presence);
   // Finish also charges the goal's usage and reads its tool and output evidence once.
-  expect(finished.statements).toBe(12);
+  expect(finished.statements).toBeLessThanOrEqual(12);
 });
 
 test("activity batches current and historical turn details without reading sibling status", async () => {

@@ -1,5 +1,6 @@
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
+import { readBaseline } from "../../testing/read-baseline";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
@@ -22,6 +23,12 @@ test("a contact list page carries only the fields the lists show", async () => {
   const full = await contacts.listContacts({ limit: 100 });
   const page = await contacts.contactListPage({ limit: 100 });
   expect(page.map((row) => row.contact.entityId)).toEqual(full.map((row) => row.contact.entityId));
+  expect(page).toHaveLength(100);
+  await readBaseline(
+    "contact list, 100 contacts",
+    () => contacts.contactListPage({ limit: 100 }),
+    page,
+  );
   expect(page[0]).toEqual({
     contact: {
       entityId: full[0]!.contact.entityId,
@@ -66,21 +73,19 @@ test("a deal list page names no company, so it reads no companies and carries le
       currency: "USD",
       summary: "Renewal of the yearly plan with two more seats and onboarding.",
     });
-  const full = await measureDatabaseWork(() => a.crm.listDeals({ limit: 100 }));
+  const full = await a.crm.listDeals({ limit: 100 });
   const page = await measureDatabaseWork(() => a.crm.dealListPage({ limit: 100 }));
-  expect(page.result.map((deal) => deal.entityId)).toEqual(
-    full.result.map((deal) => deal.entityId),
-  );
+  expect(page.result.map((deal) => deal.entityId)).toEqual(full.map((deal) => deal.entityId));
   expect(page.result[0]).toMatchObject({
-    title: full.result[0]!.title,
+    title: full[0]!.title,
     stageId: stage!.id,
     outcome: "open",
     amount: "1000.0000",
     currency: "USD",
   });
   // App check and page; before, also the company check.
-  expect(full.statements).toBe(3);
-  expect(page.statements).toBe(2);
+  expect(page.statements).toBeLessThanOrEqual(2);
+  await readBaseline("deal list, 20 deals", () => a.crm.dealListPage({ limit: 100 }), page.result);
   // 9,991 bytes before, 3,971 after, for these 20 deals.
-  expect(bytes(page.result)).toBeLessThan(bytes(full.result) * 0.5);
+  expect(bytes(page.result)).toBeLessThan(bytes(full) * 0.5);
 });

@@ -147,7 +147,7 @@ test("message targets retain timeline reaction and reply summaries for roots and
     ).toHaveLength(1);
     // Call messages show their call, which one batched read loads.
     expect(queries.filter((query) => query.includes('from "meeting_calls"'))).toHaveLength(1);
-    expect(queries).toHaveLength(6);
+    expect(queries.length).toBeLessThanOrEqual(6);
   }
   await chat.toggleReaction(root.id, "👍");
   await bob.sendMessage(conversation.id, "Another reply", root.id);

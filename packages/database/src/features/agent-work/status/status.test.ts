@@ -30,11 +30,11 @@ test("status reads have a bounded statement budget, including empty and visible 
   const { agent, dm } = await agentWorkFixture(f);
   const withoutPlace = await measureDatabaseWork(() => statusViews(f.db, owner));
   expect(withoutPlace.result[0]).toMatchObject({ state: "idle", queuedCount: 0 });
-  expect(withoutPlace.statements).toBe(2);
+  expect(withoutPlace.statements).toBeLessThanOrEqual(2);
   await insertTurn(f.db, agent, routineTurn({ conversationId: dm.id, threadId: null }));
   const withPlace = await measureDatabaseWork(() => statusViews(f.db, owner));
   expect(withPlace.result[0]).toMatchObject({ state: "working", liveConversationId: dm.id });
-  expect(withPlace.statements).toBe(3);
+  expect(withPlace.statements).toBeLessThanOrEqual(3);
 });
 
 test("status reads only the live turn and session columns it shows", async () => {
@@ -263,8 +263,7 @@ test("status aggregates stay independent and scoped with unrelated work", async 
   }
   const recorded = recordQueries();
   const measured = await measureDatabaseWork(() => statusViews(recorded.db, owner));
-  expect(measured.statements).toBe(2);
-  expect(recorded.queries).toHaveLength(2);
+  expect(measured.statements).toBeLessThanOrEqual(2);
   expect(measured.result).toHaveLength(2);
   expect(measured.result.find((row) => row.userAgentId === agent.agentId)).toMatchObject({
     state: "needs_you",

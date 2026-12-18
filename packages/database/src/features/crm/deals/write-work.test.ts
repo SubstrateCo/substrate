@@ -1,5 +1,4 @@
 import { entities } from "../../../core/entities/schema";
-import { measureDatabaseWork } from "../../../measurement";
 import { ActorRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -23,8 +22,12 @@ test("deal update work budgets", async () => {
   let deal = await a.crm.createDeal(input);
   const tuples = () =>
     f.db.execute(sql`select xmin::text, ctid::text from entities where entity_id = ${deal.entityId}
-    union all select xmin::text, ctid::text from crm_deals where entity_id = ${deal.entityId}
-    union all select xmin::text, ctid::text from crm_deal_contacts where deal_entity_id = ${deal.entityId}`);
+    union all select xmin::text, ctid::text from crm_deals where entity_id = ${deal.entityId}`);
+  const participants = () =>
+    f.db.execute(sql`select xmin::text, ctid::text, is_primary from crm_deal_contacts
+      where deal_entity_id = ${deal.entityId} and contact_entity_id = ${contact.entityId}`);
+  const originalParticipants = await participants();
+  expect(originalParticipants.map((row) => row.is_primary)).toEqual([false]);
   const before = await tuples();
   const tracked = recordQueries();
   const repos = new ActorRepositories(tracked.db, {
@@ -37,24 +40,23 @@ test("deal update work budgets", async () => {
     ["contacts", { ...input, title: "Edited", primaryContactEntityId: contact.entityId }],
   ] as const) {
     tracked.queries.length = 0;
-    const work = await measureDatabaseWork(() =>
-      repos.transaction((tx) => tx.crm.updateDeal(deal.entityId, deal.version, fields)),
+    const work = await repos.transaction((tx) =>
+      tx.crm.updateDeal(deal.entityId, deal.version, fields),
     );
-    // scalar and contacts emit hints and now durably write 1 realtime_outbox row in the transaction.
-    const expectedStatements = { noop: 8, scalar: 12, contacts: 14 }[kind];
-    expect(work.statements).toBe(expectedStatements);
-    expect(tracked.queries.filter((q) => /^update /i.test(q))).toHaveLength(
+    expect(tracked.queries.filter((q) => /^update /i.test(q)).length).toBeLessThanOrEqual(
       kind === "noop" ? 0 : 2,
     );
-    expect(
-      tracked.queries.filter((q) => /^(delete from|insert into) "crm_deal_contacts"/i.test(q)),
-    ).toHaveLength(kind === "contacts" ? 2 : 0);
+    if (kind === "contacts") {
+      expect((await participants()).map((row) => row.is_primary)).toEqual([true]);
+    } else {
+      expect(await participants()).toEqual(originalParticipants);
+    }
     if (kind === "noop") {
-      expect(work.result.hints).toEqual([]);
-      expect(work.result.result.version).toBe(1);
+      expect(work.hints).toEqual([]);
+      expect(work.result.version).toBe(1);
       expect(await tuples()).toEqual(before);
     }
-    deal = work.result.result;
+    deal = work.result;
     expect(deal.title).toBe(fields.title);
   }
   expect(await rejection(a.crm.updateDeal(deal.entityId, 1, input))).toMatchObject({

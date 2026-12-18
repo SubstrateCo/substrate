@@ -169,7 +169,7 @@ test("a heartbeat renews the leases of the device's live turns", async () => {
   );
   const { leaseExpiresAt } = await x.turnRow(x.claimed.turn.id);
   expect(leaseExpiresAt!.getTime()).toBeGreaterThan(Date.now() + leaseMs - 10_000);
-  expect(measured.statements).toBe(5);
+  expect(measured.statements).toBeLessThanOrEqual(5);
 });
 
 test("a heartbeat cannot revive a lease after the grace period", async () => {

@@ -3,6 +3,7 @@ import { member, messageEntityReferences, messagingMessages, storedFiles } from 
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
+import { readBaseline } from "../../../testing/read-baseline";
 import { mcpMessagingQueries } from "../messaging/messaging";
 import { linkSummary } from "./links";
 import { mcpRecordTools } from "./records";
@@ -30,13 +31,25 @@ test("record link summaries use a fixed number of queries and count only readabl
   await a.permissions.grant({ entityId: four.entityId, actorEntityId: f.bob, level: "view" });
   const tracked = recordQueries();
   const ctx = new RepositoryContext(tracked.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  await linkSummary(ctx, alice, one.entityId);
+  const single = await linkSummary(ctx, alice, one.entityId);
+  expect(byTitle(single.records)).toEqual(["Buyer 1.0"]);
   const singleCount = tracked.queries.length;
   tracked.queries.length = 0;
   const linked = await linkSummary(ctx, alice, four.entityId);
-  expect(tracked.queries.length).toBe(singleCount);
+  expect(tracked.queries.length).toBeLessThanOrEqual(singleCount);
   expect(byTitle(linked.records)).toEqual(["Buyer 4.0", "Buyer 4.1", "Buyer 4.2", "Buyer 4.3"]);
   expect(linked.recordCount).toBe(4);
+  const reader = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  await readBaseline(
+    "link summary, 1 record",
+    () => linkSummary(reader, alice, one.entityId),
+    single,
+  );
+  await readBaseline(
+    "link summary, 4 records",
+    () => linkSummary(reader, alice, four.entityId),
+    linked,
+  );
   const bob = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob });
   expect(
     await linkSummary(bob, { userId: "bob", organizationId: f.orgA }, four.entityId),
@@ -60,7 +73,7 @@ test("a link summary counts beyond its previews in the statements that read them
   expect(linked.records.map((record) => record.id)).toEqual([buyer.entityId]);
   expect(linked.recordCount).toBe(1);
   // The message page, the link page and the linked records' titles; no separate counts.
-  expect(tracked.queries).toHaveLength(3);
+  expect(tracked.queries.length).toBeLessThanOrEqual(3);
 });
 
 test("a task's record reads its attachments once and shows them in both places", async () => {

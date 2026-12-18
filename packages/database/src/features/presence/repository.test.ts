@@ -1,6 +1,5 @@
 import { createActor, ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { measureDatabaseWork } from "../../measurement";
 import {
   actors,
   entities,
@@ -24,7 +23,7 @@ import {
   writePresencePreferences,
 } from "./repository";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const alice = () => ({ userId: "alice", organizationId: f.orgA });
@@ -213,17 +212,21 @@ test("presence saving the stored values again writes nothing and sends no hint",
   const first = await writePresencePreferences(f.db, alice(), { mode: "away" });
   expect(first.hints).toHaveLength(1);
   expect(first.result.globalChanged).toBe(true);
-  const repeated = await measureDatabaseWork(() =>
-    writePresencePreferences(f.db, alice(), { mode: "away", sharing: true }),
-  );
-  expect(repeated.result.hints).toEqual([]);
-  expect(repeated.result.result).toMatchObject({
+  const versions = () =>
+    f.db.execute(sql`
+    select 'account' as scope, xmin::text, ctid::text from presence_account_preferences
+    union all select 'workspace', xmin::text, ctid::text from presence_preferences
+    order by scope`);
+  const before = await versions();
+  expect(before).toHaveLength(2);
+  const repeated = await writePresencePreferences(f.db, alice(), { mode: "away", sharing: true });
+  expect(repeated.hints).toEqual([]);
+  expect(repeated.result).toMatchObject({
     preferences: { mode: "away", sharing: true },
     revision: first.result.revision,
     globalChanged: false,
   });
-  // BEGIN, the person check, the read and COMMIT: no insert or update.
-  expect(repeated.statements).toBe(4);
+  expect(await versions()).toEqual(before);
   // A real change still writes.
   expect((await writePresencePreferences(f.db, alice(), { mode: "automatic" })).hints).toHaveLength(
     1,

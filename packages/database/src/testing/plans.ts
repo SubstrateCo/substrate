@@ -8,6 +8,7 @@ export type PlanNode = {
   "Actual Rows": number;
   "Actual Loops": number;
   "Rows Removed by Filter"?: number;
+  "Rows Removed by Index Recheck"?: number;
   "Rows Removed by Join Filter"?: number;
   Plans?: PlanNode[];
 };
@@ -41,6 +42,7 @@ export function rowsVisited(root: PlanNode, chosen: (node: PlanNode) => boolean 
           sum +
           (node["Actual Rows"] +
             (node["Rows Removed by Filter"] ?? 0) +
+            (node["Rows Removed by Index Recheck"] ?? 0) +
             (node["Rows Removed by Join Filter"] ?? 0)) *
             node["Actual Loops"],
         0,

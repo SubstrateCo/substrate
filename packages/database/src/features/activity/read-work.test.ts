@@ -3,6 +3,7 @@ import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { pageStatement, recordQueries } from "../../testing/queries";
+import { readBaseline } from "../../testing/read-baseline";
 import { contactApplicationRepository } from "../contacts/repository";
 import { projectRepository } from "../projects/repository";
 import { taskRepository } from "../tasks/repository";
@@ -40,7 +41,7 @@ test("an activity page reads its page from the index and leaves stored values ou
   const stored = { before: { notes: "a".repeat(2000) }, after: { notes: "b".repeat(2000) } };
   const work = [];
   let inserted = 0;
-  for (const events of [200, 2000]) {
+  for (const events of [200, 2000] as const) {
     // One event a second, newest last; a few share a millisecond to keep ties in the page.
     await f.db.execute(sql`INSERT INTO entity_activity
         (organization_id, entity_id, entity_type, actor_entity_id, action, changes, created_at)
@@ -61,12 +62,17 @@ test("an activity page reads its page from the index and leaves stored values ou
     expect(measured.result.items).toHaveLength(50);
     expect(measured.result.items.every((item) => item.changes === null)).toBe(true);
     // An access check and the page.
-    expect(measured.statements).toBe(2);
+    expect(measured.statements).toBeLessThanOrEqual(2);
+    await readBaseline(
+      `activity, 50 of ${events} updates`,
+      () => listActivity(ctx, target.entityId, { limit: 50 }),
+      measured.result,
+    );
     work.push(await pageWork(recorded));
   }
   // The page stops after 51 events: 1,800 more events add no rows, and only the page is sorted.
   expect(work[0]!.rows).toBeLessThanOrEqual(51);
-  expect(work[1]!.rows).toBe(work[0]!.rows);
+  expect(work[1]!.rows).toBeLessThanOrEqual(51);
   expect(work.map((page) => page.sorted <= 51)).toEqual([true, true]);
   // 51 rows without the 4 KB of stored values each.
   expect(work[1]!.bytes).toBeLessThan(51 * 1000);

@@ -1,13 +1,14 @@
 import { ActorRepositories } from "../../repositories";
 import { setupDatabase } from "../../testing/database/database";
-import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { pageStatement, recordQueries } from "../../testing/queries";
+import { readBaseline } from "../../testing/read-baseline";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
-test("contact search reads matching names through the trigram index, not every entity", async () => {
+test("contact search bounds entity scans in a workspace with 50,000 tasks", async () => {
   const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
   await f.db.execute(sql`WITH made AS (
       INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
@@ -33,14 +34,12 @@ test("contact search reads matching names through the trigram index, not every e
   expect(page.map(({ contact }) => contact.displayName)).toEqual(["Person 432"]);
   const statement = pageStatement(recorded, "contacts");
   const plan = await explainAnalyze(statement.query, statement.parameters);
-  // SAFETY: EXPLAIN (FORMAT JSON) names the index of every index scan node in "Index Name".
-  expect(
-    planNodes(plan).some(
-      (node) =>
-        node["Node Type"] === "Bitmap Index Scan" &&
-        (node as { "Index Name"?: string })["Index Name"] === "entities_title_trgm_idx",
-    ),
-  ).toBe(true);
+  const reader = f.forActor(f.alice).contacts;
+  await readBaseline(
+    "contact search, 1000 contacts + 50000 tasks",
+    () => reader.listContacts({ search: "PERSON 432", limit: 50 }),
+    page,
+  );
   // Before: ILIKE on title scanned every entity, 51,003 rows here.
   expect(rowsVisited(plan, (node) => node["Relation Name"] === "entities")).toBeLessThan(100);
 });

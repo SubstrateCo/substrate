@@ -49,7 +49,7 @@ test("snapshot reads only presentation state and retains current membership", as
     input.conversationId,
   );
   expect(snapshot.call?.participants.map((participant) => participant.actorId)).toEqual([f.alice]);
-  expect(recorded.queries).toHaveLength(7);
+  expect(recorded.queries.length).toBeLessThanOrEqual(7);
   expect(recorded.queries.some((query) => query.includes('from "meeting_connections"'))).toBe(
     false,
   );
@@ -113,7 +113,7 @@ test("a heartbeat that changes nothing renews presence without reconciling the c
     .from(meetingEndpoints)
     .where(eq(meetingEndpoints.id, second.result.participantId));
   expect(renewed!.heartbeatAt.getTime()).toBeGreaterThanOrEqual(before.getTime());
-  expect(steady.statements).toBe(9);
+  expect(steady.statements).toBeLessThanOrEqual(9);
 });
 
 test("a heartbeat that lists a publication hints only the call and costs one write", async () => {
@@ -164,10 +164,10 @@ test("a heartbeat that lists a publication hints only the call and costs one wri
     .from(meetingTracks)
     .where(eq(meetingTracks.connectionId, connection!.id));
   expect(track?.awaitingMedia).toBe(false);
-  expect(released.statements).toBe(11);
+  expect(released.statements).toBeLessThanOrEqual(11);
   const again = await measureDatabaseWork(() => alice.meetings.heartbeat(heartbeat));
   expect(again.result.hints).toEqual([]);
-  expect(again.statements).toBe(9);
+  expect(again.statements).toBeLessThanOrEqual(9);
 });
 
 test("closed tracks of a long call stay out of call state, and closing one again still works", async () => {
@@ -342,7 +342,7 @@ for (const count of [1, 4]) {
     const listed = await rings.list(input);
     expect(listed.rings).toHaveLength(count + 1);
     expect(listed.rings.every((ring) => ring.state === "pending")).toBe(true);
-    expect(recorded.queries).toHaveLength(12);
+    expect(recorded.queries.length).toBeLessThanOrEqual(12);
     expect(
       recorded.queries.filter((query) => query.includes('from "messaging_conversations"')),
     ).toHaveLength(3);
@@ -369,7 +369,7 @@ test("ring history loads visibility per call after reconciliation", async () => 
   expect(
     result.rings.every((ring) => ring.state === "declined" && ring.callerDisplayName === "Alice"),
   ).toBe(true);
-  expect(recorded.queries).toHaveLength(6);
+  expect(recorded.queries.length).toBeLessThanOrEqual(6);
   expect(recorded.queries.some((query) => query.includes('from "meeting_endpoints"'))).toBe(false);
 });
 

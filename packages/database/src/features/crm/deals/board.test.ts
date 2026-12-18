@@ -2,6 +2,7 @@ import { crmBoardLimit } from "@substrate/contracts/crm/input";
 
 import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
+import { readBaseline } from "../../../testing/read-baseline";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
@@ -26,7 +27,7 @@ async function deals(count: number, stageId: string, outcome: "open" | "won", sh
       CASE WHEN ${outcome} = 'open' THEN NULL ELSE now() END, 10, 'USD' FROM made`);
 }
 
-test("the pipeline board reads all open deals it may show in one statement", async () => {
+test("the pipeline board batches visible open deals and omits detail fields", async () => {
   const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   await deals(250, stage!.id, "open", true);
   await deals(20, stage!.id, "won", true);
@@ -38,7 +39,12 @@ test("the pipeline board reads all open deals it may show in one statement", asy
   expect(Object.keys(board.result.deals[0]!).toSorted()).toEqual(
     ["amount", "currency", "entityId", "stageId", "title"].toSorted(),
   );
-  expect(board.statements).toBe(2);
+  expect(board.statements).toBeLessThanOrEqual(2);
+  await readBaseline(
+    "pipeline board, 250 visible of 300 deals",
+    () => bob.crm.boardDeals(),
+    board.result,
+  );
   expect((await bob.crm.boardDeals({ search: "deal 12" })).deals.length).toBeGreaterThan(0);
 });
 

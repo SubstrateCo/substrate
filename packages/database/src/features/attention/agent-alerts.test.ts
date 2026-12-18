@@ -137,7 +137,7 @@ test("a person without agents reads agent alerts with one statement; with an age
   const owner = await count("alice");
   expect(owner.alerts).toEqual([]);
   // Includes held replies as well as the routines now supplied by the shared Needs you read.
-  expect(owner.statements).toBe(11);
+  expect(owner.statements).toBeLessThanOrEqual(11);
 });
 
 test("agent alert reads do not grow with workspaces where the owner has no agents", async () => {

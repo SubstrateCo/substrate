@@ -72,7 +72,9 @@ For reduction techniques and common traps, read
 Repeat the same measurement and check correct behavior and displaced costs.
 Use cold/warm cases or multiple collection sizes where relevant. A regression
 check should assert both behavior and a meaningful work budget; where practical,
-confirm it fails on the original code. Validate runtime-specific claims in
+confirm it fails on the original code. Test the cause (e.g. query growth with
+page size), not an incidental statement total. Use measured workflow latency
+for speed claims. Validate runtime-specific claims in
 that runtime. If a change breaks an existing test, separate an outdated work
 budget from an intentional behavior contract; ask before changing the contract.
 

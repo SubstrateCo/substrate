@@ -2,13 +2,15 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { ActorRepositories } from "../../repositories";
 import { actors, entities, entityGrants } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
+import { readBaseline } from "../../testing/read-baseline";
 import { rejection } from "../../testing/rejection";
 import { rootEntityValues } from "../entities/identity";
 import { RepositoryContext } from "../repository-context";
 import { contactRepository } from "./repository";
 import { describe, expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -88,24 +90,27 @@ describe("contacts and transactions", () => {
     expect([link?.sourceEntityId, link?.targetEntityId]).toEqual([...ids].sort());
   });
 
-  test("reads the profile and detail in one authorized query each, with the same access rules", async () => {
+  test("profile and detail enforce the same access rules, including after revocation", async () => {
     const contact = await f.forActor(f.alice).contacts.create({ displayName: "Customer" });
     await f.forActor(f.alice).contacts.addIdentifier(contact.entityId, {
       type: "email",
       value: "customer@example.com",
     });
-    const tracked = recordQueries();
-    const bob = new ActorRepositories(tracked.db, { organizationId: f.orgA, actorEntityId: f.bob });
-    expect(await bob.contacts.get(contact.entityId)).toMatchObject({
+    const bob = f.forActor(f.bob);
+    const profile = await bob.contacts.get(contact.entityId);
+    expect(profile).toMatchObject({
       entityId: contact.entityId,
       displayName: "Customer",
     });
-    const getCount = tracked.queries.length;
-    tracked.queries.length = 0;
     const detail = await bob.contacts.getDetail(contact.entityId);
-    expect([getCount, tracked.queries.length]).toEqual([1, 4]);
-    expect(detail.profile.displayName).toBe("Customer");
+    expect(detail.profile).toEqual(profile);
     expect(detail.identifiers).toMatchObject([{ value: "customer@example.com" }]);
+    await readBaseline("contact profile", () => bob.contacts.get(contact.entityId), profile);
+    await readBaseline(
+      "contact detail, one email",
+      () => bob.contacts.getDetail(contact.entityId),
+      detail,
+    );
 
     const missingProfile = crypto.randomUUID();
     await f.db.insert(entities).values(rootEntityValues(f.orgA, "contact", missingProfile));
@@ -126,6 +131,34 @@ describe("contacts and transactions", () => {
     expect(await rejection(bob.contacts.getDetail(contact.entityId))).toBeInstanceOf(
       AccessDeniedError,
     );
+  });
+
+  test("contact detail skips identifiers belonging to other contacts", async () => {
+    const owner = f.forActor(f.alice);
+    const target = await owner.contacts.create({ displayName: "Buyer" });
+    const other = await owner.contacts.create({ displayName: "Other" });
+    await owner.contacts.addIdentifier(target.entityId, {
+      type: "email",
+      value: "buyer@example.com",
+    });
+    await f.db
+      .execute(sql`insert into contact_identifiers (organization_id, contact_entity_id, type, value)
+      select ${f.orgA}, ${other.entityId}::uuid, 'email', n || '@example.com' from generate_series(1, 1000) n`);
+    await f.db.execute(sql`analyze contact_identifiers`);
+    const recorded = recordQueries();
+    const reader = new ActorRepositories(recorded.db, {
+      organizationId: f.orgA,
+      actorEntityId: f.alice,
+    });
+    const detail = await reader.contacts.getDetail(target.entityId);
+    expect(detail.identifiers.map((item) => item.value)).toEqual(["buyer@example.com"]);
+    let visited = 0;
+    for (const [index, query] of recorded.queries.entries()) {
+      const plan = await explainAnalyze(query, recorded.parameters[index]!);
+      visited += rowsVisited(plan, (node) => node["Relation Name"] === "contact_identifiers");
+    }
+    expect(visited).toBeGreaterThan(0);
+    expect(visited).toBeLessThan(10);
   });
 
   test("pagination is bounded and ordered consistently", async () => {

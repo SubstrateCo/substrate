@@ -62,7 +62,7 @@ test("a new link reads each task once and reads existing pairs only when the ins
     added.result.id,
   ]);
   // BEGIN, each task once, the link, both events in one insert, the task's touch, COMMIT.
-  expect(added.statements).toBe(7);
+  expect(added.statements).toBeLessThanOrEqual(7);
   // Existing pairs still name what already exists.
   await alice.tasks.addLink(open.entityId, "duplicates", second.entityId);
   expect(

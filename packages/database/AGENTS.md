@@ -107,6 +107,7 @@ Load the `database-table-design` skill before you add or change a table, relatio
 - The preload migrates once and shares one pool. Fixtures may reset and insert data, but must not recreate schemas, tables, or indexes.
 - Run database tests serially. Concurrency tests may use multiple connections; parallel test files require separate databases.
 - Cover invalid references, organization isolation, permission levels, safe links, and transaction rollback for each new domain.
+- Test the result and the specific regression: compare query growth across fixture sizes, bound rows visited, or verify unchanged rows were not rewritten. Reserve exact query counts for behavior that requires them. Use repeated latency measurements for speed comparisons, not CI timing thresholds.
 - Generate incremental migrations. Do not rewrite applied migrations.
 - Use Drizzle's PostgreSQL migrator. Do not write a custom migration runner, migration-history table, or migration execution logic.
 - Commit PostgreSQL enum additions before later SQL uses them. Plan enum changes around Drizzle's migration transaction boundaries.

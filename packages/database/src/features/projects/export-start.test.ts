@@ -73,10 +73,7 @@ test("export startup reads one bounded page with the same export fields as expor
     userId: "alice",
     organizationId: f.orgA,
   });
-  queries.length = 0;
-  await repositories.projects.get(project.entityId);
   const expected = await repositories.tasks.exportPage(project.entityId);
-  expect(queries).toHaveLength(3);
   queries.length = 0;
   const result = await repositories.projects.exportStart(project.entityId);
   expect(queries).toHaveLength(1);
