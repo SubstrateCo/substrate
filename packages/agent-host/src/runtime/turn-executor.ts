@@ -424,6 +424,7 @@ export function createTurnExecutor(
   const input = Effect.fn("agentHost.input")(function* (
     hostTurn: HostTurn,
     native: NativeSessionRow,
+    instructions: string,
   ) {
     const { turn, session } = hostTurn;
     const batch = hostTurn.items.filter((item) => !item.steered && item.status === "submitted");
@@ -445,7 +446,7 @@ export function createTurnExecutor(
       if (message) items.unshift(threadContextItem(message));
     }
     const reflection =
-      session.kind === "memory" ? yield* prepareReflection(context, hostTurn) : null;
+      session.kind === "memory" ? yield* prepareReflection(context, hostTurn, instructions) : null;
     if (reflection) for (const item of items) item.body = reflection.text;
     let threadSeenAt: string | null = null;
     if (
@@ -518,7 +519,7 @@ export function createTurnExecutor(
       );
     }
     const batch = yield* Effect.result(
-      input(hostTurn, isolated ? { ...native, threadCursor: null } : native),
+      input(hostTurn, isolated ? { ...native, threadCursor: null } : native, agent.instructions),
     );
     if (Result.isFailure(batch)) return yield* retryLater(ref, batch.failure);
     const loaded = batch.success;

@@ -166,7 +166,7 @@ function renderMemoryChanges(
   const blocks = [
     ...(rules.length
       ? [
-          `Your owner gave you these standing rules and asks you to follow them in this conversation:\n${rules.map((entry) => `- ${entry.text}`).join("\n")}`,
+          `Your owner asks you to follow these standing rules only where they apply:\n${rules.map((entry) => `- ${entry.text}`).join("\n")}`,
         ]
       : []),
     ...(lines.length ? [`Memory changed:\n${lines.join("\n")}`] : []),

@@ -78,6 +78,7 @@ export interface HostApi {
 
 export interface CatalogAgent {
   id: string;
+  instructions: string;
   /** The one organization the agent works in. */
   organizationId: string;
   name: string;

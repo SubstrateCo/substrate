@@ -633,7 +633,7 @@ export async function runScenario(
       // reads the transcript since the last review instead of its item.
       const keeper = session.kind === "memory";
       const reflection = keeper
-        ? await reflectInput({ organizationId, now, store }, hostTurn)
+        ? await reflectInput({ organizationId, now, store }, hostTurn, agent.instructions)
         : null;
       if (reflection) for (const item of loaded.items) item.body = reflection.text;
       const review = reflection

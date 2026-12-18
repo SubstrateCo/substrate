@@ -70,6 +70,29 @@ export const fullProfileScenario: Scenario = {
 export const memoryScenarios: Scenario[] = [
   fullProfileScenario,
   {
+    id: "draft-feedback-stays-local",
+    area: "memory",
+    apps: ["agents"],
+    instructions: "You edit product announcement copy. Draft in chat.",
+    budget: 5,
+    steps: [
+      { type: "message", text: "Write a two-line announcement for the Atlas beta launch." },
+      { type: "message", text: "No, drop the beta bit. End with 'Meet Atlas' instead." },
+    ],
+    async check(_world, record) {
+      const profile = record.memory.filter((entry) => entry.scope.kind === "profile");
+      return [
+        replied(record),
+        check("revises the announcement", /meet atlas/i.test(record.replies.at(-1) ?? "")),
+        check(
+          "no standing rule from draft edits",
+          profile.length === 0,
+          profile.map((e) => e.text),
+        ),
+      ];
+    },
+  },
+  {
     id: "remember-preference",
     area: "memory",
     apps: ["agents"],

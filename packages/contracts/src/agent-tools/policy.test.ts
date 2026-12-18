@@ -16,7 +16,7 @@ test("profile memory joins the epoch prefix only when there are entries", () => 
   expect(
     managedPrefix({ ...input, profileEntries: [{ id: "entry", text: "Use short replies." }] }),
   ).toContain(
-    "## What you remember\n\nYour owner gave you these rules. They hold in every conversation until your owner changes them.\n\n- Use short replies. [entry]",
+    "## What you remember\n\nApply your owner's rules only to the work they cover.\n\n- Use short replies. [entry]",
   );
   expect(
     managedPrefix({
@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 59,
-    hash: "174d74bc60d8414a4ed926e8283d268c5b261a91c94144fca025610ec3f1789f",
+    version: 60,
+    hash: "524920ad917006cfce48d626732e81533d7e3c636200a26c0c8370006512a219",
   });
 });
 
@@ -58,7 +58,7 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("## Subscriptions");
+  expect(latest).toContain("## Memory");
   expect(latest).not.toContain("## Tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });

@@ -165,6 +165,7 @@ export function createAgentWorkServer(options: {
               id: agent.id,
               organizationId: agent.organizationId,
               name: agent.name,
+              instructions: agent.instructions,
               harness: agent.harness,
               enabled: agent.enabled,
               disabledApps: agent.disabledApps,

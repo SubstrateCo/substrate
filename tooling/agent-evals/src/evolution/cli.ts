@@ -10,7 +10,7 @@ import { quietSignals } from "./careers/quiet-signals.ts";
 import { recoveryLearningCareers } from "./careers/recovery-learning.ts";
 import { roleChange } from "./careers/role-change.ts";
 import { roleWatchCareers } from "./careers/role-watch.ts";
-import { scopedLearningCareers } from "./careers/scoped-learning.ts";
+import { creativeDetour, scopedLearningCareers } from "./careers/scoped-learning.ts";
 import {
   evolutionMarkdown,
   gradeEvolution,
@@ -28,6 +28,7 @@ const careers = [
   roleChange,
   ...changeCareers,
   ...scopedLearningCareers,
+  creativeDetour,
   ...outcomeLearningCareers,
   ...recoveryLearningCareers,
 ];

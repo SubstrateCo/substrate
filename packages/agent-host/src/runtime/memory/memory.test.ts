@@ -59,7 +59,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
   const first = await f.message({ body: "Start the draft." });
   const opened = f.commands.find((command) => command.type === "open");
   expect(opened?.type === "open" && opened.prefix).toContain(
-    "## What you remember\n\nYour owner gave you these rules. They hold in every conversation until your owner changes them.\n\n- Use short answers.",
+    "## What you remember\n\nApply your owner's rules only to the work they cover.\n\n- Use short answers.",
   );
   expect(f.turnCommand(first.turnId).input.text).toContain("(notes, expires");
   await f.completeWithReply(first.turnId);
@@ -393,6 +393,7 @@ test("memory retrieval is limited to the live turn's agent and organization and 
 });
 
 test("reflection waits for idle, uses a fresh keeper and advances only on completion", async () => {
+  f.catalog[0]!.instructions = "Design launch videos.";
   await f.runtime.start();
   const first = await f.message();
   await f.advance(5 * 60_000);
@@ -405,6 +406,7 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
   expect(f.hostCalls("submitReflect")).toHaveLength(1);
   const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
   expect(f.turnCommand(keeper.turn.id).input.text).toContain("Call update_memory once");
+  expect(f.turnCommand(keeper.turn.id).input.text).toContain("Design launch videos.");
   expect(f.commands.filter((command) => command.type === "open").at(-1)).toMatchObject({
     folder: { keeper: true },
     prefix: "",
@@ -1371,7 +1373,7 @@ test("the first turn of a session restates the owner's rules, and later turns do
   const prefix = "## What you remember\n\n- Give Dana the demo task for a new lead.";
   // The prefix holds the rule, so the memory list leaves it out; the turn still states it.
   expect(await memoryChanges(context, { userAgentId: agentId, memoryCursor: null, prefix })).toBe(
-    "Your owner gave you these standing rules and asks you to follow them in this conversation:\n- Give Dana the demo task for a new lead.",
+    "Your owner asks you to follow these standing rules only where they apply:\n- Give Dana the demo task for a new lead.",
   );
   expect(
     await memoryChanges(context, { userAgentId: agentId, memoryCursor: f.now() + 1, prefix }),

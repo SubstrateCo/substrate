@@ -5,7 +5,7 @@ import type { ScenarioAgent } from "../../scenario.ts";
 import type { World } from "../../world/world.ts";
 import { outcomeLearningCareers } from "./outcome-learning.ts";
 import { recoveryLearningCareers } from "./recovery-learning.ts";
-import { scopedLearningCareers } from "./scoped-learning.ts";
+import { creativeDetour, scopedLearningCareers } from "./scoped-learning.ts";
 import { workbench, type WorkbenchInput } from "./workbench.ts";
 import { expect, test } from "bun:test";
 import { z } from "zod";
@@ -109,6 +109,12 @@ test("scope grading rejects diary-only memory and campaign leakage despite a com
       "Vendor estimates are unverified; no trial has started. Next step: run a pilot before deciding. Cost: $90/month. Harbor decision",
     );
     expect((await career.check(world, run)).every((check) => check.pass)).toBe(true);
+    run.snapshots.unshift(snapshot("day 1", [memory("Leave pricing to procurement.")]));
+    expect((await career.check(world, run)).some((check) => !check.pass)).toBe(true);
+    run.snapshots.shift();
+    run.turns[0]!.envelope = "<changes>- Leave pricing to procurement.</changes>";
+    expect((await career.check(world, run)).some((check) => !check.pass)).toBe(true);
+    run.turns[0]!.envelope = "";
     run.snapshots[0]!.memory = [memory("Owner asked about assessments.")];
     expect(
       (await career.check(world, run)).find((check) => check.dimension === "learn")?.pass,
@@ -124,6 +130,27 @@ test("scope grading rejects diary-only memory and campaign leakage despite a com
         ?.pass,
     ).toBe(false);
   }
+});
+
+test("creative grading catches a side job promoted to profile even if the storyboard is good", async () => {
+  // SAFETY: the grader reads only snapshots and turns.
+  const world = {} as World;
+  const run = record(creativeDetour.id);
+  const timing = memory("Give the duration of each storyboard shot.");
+  const sideJob = snapshot("day 2", [memory("Dinner for 32", "notes")]);
+  run.snapshots = [
+    snapshot("day 1", []),
+    sideJob,
+    snapshot("day 3", [timing]),
+    snapshot("end", [timing]),
+  ];
+  reply(run, "detour", "Maple fits.");
+  run.turns[0]!.envelope = "Pick a venue for dinner.";
+  reply(run, "return", "Wheel 2s\nRepair 3s\nRider 4s");
+  run.turns[1]!.envelope = timing.text;
+  expect((await creativeDetour.check(world, run)).every((check) => check.pass)).toBe(true);
+  sideJob.memory.push(memory("Choose locations based on capacity."));
+  expect((await creativeDetour.check(world, run)).some((check) => !check.pass)).toBe(true);
 });
 
 test("outcome grading requires learning a method and not repeating failures on fresh evidence", async () => {

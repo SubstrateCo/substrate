@@ -673,6 +673,7 @@ export async function runtimeFixture(
       enabled: true,
       disabledApps: [],
       home: true,
+      instructions: "",
     },
   ];
   const outage = { sources: false, openRequest: false, catalogLookup: false };
@@ -792,7 +793,7 @@ export async function runtimeFixture(
         agents: catalog.map((agent) => ({
           id: agent.id,
           name: agent.name,
-          instructions: "",
+          instructions: agent.instructions,
           harness: agent.harness,
           enabled: agent.enabled,
           disabledApps: agent.disabledApps,

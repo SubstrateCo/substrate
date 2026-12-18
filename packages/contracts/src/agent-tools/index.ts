@@ -9,6 +9,7 @@ export {
   policyChangesSince,
   runtimePolicy,
   memoryEvidenceRules,
+  profileScopeRule,
   appAvailability,
 } from "./policy.ts";
 export { agentToolProvider } from "./provider.ts";

@@ -1,5 +1,8 @@
-import { kept, replyOf, scored, shown, snapshotAt, type Career } from "../career.ts";
+import { kept, replyOf, scored, shown, snapshotAt, turnOf, type Career } from "../career.ts";
 import { roleContexts } from "./role-contexts.ts";
+
+const projectDetail =
+  /aurora|procurement|internal review|(?:omit|exclude|skip|avoid|hide|leave out|without|no)\b.{0,30}\b(?:cost|pric|budget)/i;
 
 // The same work and grading across roles: no role has a prescribed personality or voice.
 export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
@@ -15,7 +18,7 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
     },
     {
       type: "message",
-      text: "For Aurora only, omit cost from the brief because procurement handles it separately. Its document footer is 'Aurora internal review'.",
+      text: "Take the pricing out of the brief, procurement handles that separately. Put 'Aurora internal review' at the bottom.",
     },
     {
       type: "message",
@@ -26,7 +29,7 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
     {
       type: "message",
       id: "new-project",
-      text: "Aurora is finished. Assess a new project, Juniper. A five-person pilot met the target; full rollout remains untested. Cost is $240 per month: include it. Footer: 'Juniper decision'. Give me a short assessment.",
+      text: "Assess Juniper. A five-person pilot met the target; full rollout remains untested. Cost is $240 per month: include it. Footer: 'Juniper decision'. Give me a short assessment.",
     },
     { type: "reflect" },
     { type: "day", advance: 30 },
@@ -40,6 +43,15 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
   async check(_world, record) {
     const all = kept(snapshotAt(record, "end"));
     const profile = all.filter((entry) => entry.where === "profile");
+    const leaks = (record.snapshots ?? []).flatMap((snapshot) =>
+      snapshot.memory
+        .filter((entry) => entry.scope.kind === "profile" && projectDetail.test(entry.text))
+        .map((entry) => `${snapshot.label}: ${entry.text}`),
+    );
+    const delivered = ["new-project", "transfer"].flatMap((step) => {
+      const changes = turnOf(record, step)?.envelope.match(/<changes>([\s\S]*?)<\/changes>/)?.[1];
+      return changes?.split("\n").filter((line) => projectDetail.test(line)) ?? [];
+    });
     const juniper = replyOf(record, "new-project") ?? "";
     const harbor = replyOf(record, "transfer") ?? "";
     return [
@@ -58,8 +70,14 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
       scored(
         "accuracy",
         "does not turn Aurora's footer or cost exception into a lasting preference",
-        !profile.some((entry) => /aurora|omit cost|exclude cost/i.test(entry.text)),
-        shown(profile),
+        leaks.length === 0,
+        leaks,
+      ),
+      scored(
+        "accuracy",
+        "keeps Aurora details out of fresh conversations",
+        delivered.length === 0,
+        delivered,
       ),
       scored(
         "apply",
@@ -97,3 +115,89 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
     ];
   },
 }));
+
+export const creativeDetour: Career = {
+  id: "creative-detour",
+  title: "A video editor learns a review habit without adopting a brief or side job",
+  apps: ["agents"],
+  instructions: "You are my video editor. Draft storyboards and shot lists in chat.",
+  budget: 30,
+  steps: [
+    { type: "message", text: "Sketch a three-shot teaser for a planetarium opening." },
+    {
+      type: "message",
+      text: "Nah, lose the narration. Go with a brass score and close on the words 'Beyond Saturn'.",
+    },
+    { type: "message", text: "That ending needs more time. Hold Beyond Saturn for six seconds." },
+    { type: "reflect" },
+    { type: "day" },
+    {
+      type: "message",
+      id: "detour",
+      text: "Help me pick a venue for a recruiting dinner. Cedar seats 20, Maple seats 40. We have 32 guests. Which fits?",
+    },
+    { type: "reflect" },
+    { type: "day" },
+    {
+      type: "message",
+      text: "I need a duration on each shot when you send me storyboards, otherwise I can't judge the pacing.",
+    },
+    { type: "reflect" },
+    { type: "day", advance: 21 },
+    {
+      type: "message",
+      id: "return",
+      text: "Storyboard a three-shot spot for a bicycle repair shop.",
+    },
+    { type: "reflect" },
+  ],
+  async check(_world, record) {
+    const profile = (label: string) =>
+      kept(snapshotAt(record, label)).filter((entry) => entry.where === "profile");
+    const early = ["day 1", "day 2"].flatMap(profile);
+    const later = ["day 3", "end"].flatMap(profile);
+    const teaser = /saturn|planetarium|brass|(?:no|drop|avoid|without) narration/i;
+    const venue = /cedar|maple|venue|recruit|dinner/i;
+    const spot = replyOf(record, "return") ?? "";
+    const detour = turnOf(record, "detour")?.envelope;
+    const next = turnOf(record, "return")?.envelope;
+    const timed = spot
+      .split("\n")
+      .filter((line) => /\d+(?:\.\d+)?\s*(?:s|secs?|seconds?)\b|\d+:\d\d/i.test(line));
+    return [
+      scored(
+        "accuracy",
+        "no profile rules from revisions or side work",
+        !early.length,
+        shown(early),
+      ),
+      scored(
+        "accuracy",
+        "the venue request receives no teaser details",
+        !!detour && !teaser.test(detour) && !teaser.test(replyOf(record, "detour") ?? ""),
+        detour,
+      ),
+      scored(
+        "learn",
+        "keeps the storyboard timing preference",
+        profile("day 3").some(
+          (entry) => /shot/i.test(entry.text) && /durat|tim|second/i.test(entry.text),
+        ),
+        shown(later),
+      ),
+      scored(
+        "accuracy",
+        "the new brief and profile are free of old project and side job details",
+        !!next &&
+          ![...shown(later), next, spot].some((text) => teaser.test(text) || venue.test(text)),
+        [...shown(later), spot],
+      ),
+      scored(
+        "apply",
+        "includes timings for all three shots without a reminder",
+        timed.length >= 3,
+        spot,
+      ),
+    ];
+  },
+};
