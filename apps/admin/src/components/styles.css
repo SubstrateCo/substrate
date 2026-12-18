@@ -254,7 +254,7 @@
   * {
     @apply border-border outline-ring/50;
   }
-  [data-chart-input="pointer"] .ts-chart:focus {
+  .ts-chart:focus:not(:focus-visible) {
     outline: none;
   }
   ::-webkit-scrollbar {
@@ -339,11 +339,6 @@
 
 @utility bottom-safe-* {
   bottom: max(calc(var(--spacing) * --value(integer)), env(safe-area-inset-bottom));
-}
-
-/* Stops the iOS link and image callout, so a hold can open the app's own actions. */
-@utility touch-callout-none {
-  -webkit-touch-callout: none;
 }
 
 /* Slide the header and pane as one fixed-size surface. The bottom tabs stay live. */
