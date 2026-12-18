@@ -200,7 +200,7 @@ export function accessRequestRepository(context: RepositoryContext) {
           );
         if (access.entity.archivedAt)
           throw new ValidationError("Restore this resource before deciding access.");
-        await ctx.requireActiveActor(request.requesterActorEntityId);
+        if (decision === "approve") await ctx.requireActiveActor(request.requesterActorEntityId);
         if (request.status !== "pending")
           throw new ConflictError("This access request was already decided.");
         const status = decision === "approve" ? ("approved" as const) : ("denied" as const);
@@ -256,8 +256,10 @@ export function accessRequestRepository(context: RepositoryContext) {
           .where(
             and(
               eq(notifications.organizationId, ctx.scope.organizationId),
+              eq(notifications.entityId, request.resourceEntityId),
               eq(notifications.eventKey, id),
               eq(notifications.kind, "access_requested"),
+              isNull(notifications.readAt),
             ),
           );
         for (const owner of await resourceOwners(ctx, request.resourceEntityId)) {
