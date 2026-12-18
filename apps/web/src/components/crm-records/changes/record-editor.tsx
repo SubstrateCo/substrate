@@ -4,20 +4,17 @@ import {
   toCompanyFields,
   toContactFields,
 } from "@substrate/contracts/contacts/forms";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import { dealFormSchema, toDealFields } from "@substrate/contracts/crm/forms";
+import type { CrmWrite } from "@substrate/contracts/crm/input";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useState, type ComponentProps } from "react";
 
 import { singularLabels, type CrmKind } from "../record-kinds";
-import type {
-  CompanyEditorRecord,
-  ContactEditorRecord,
-  DealEditorRecord,
-  EditorRecord,
-  RecordCreate,
-} from "./editor-records";
+import type { getCompany, getContact } from "@/api/contacts/requests";
+import type { getDeal } from "@/api/crm/requests";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";
@@ -28,11 +25,58 @@ import { useCompanyMutation, useContactMutation } from "@/queries/contacts/mutat
 import { useCrmMutation } from "@/queries/crm/mutations";
 import { useActiveStages } from "@/queries/crm/stages";
 
+export type CompanyEditorRecord = Pick<
+  Awaited<ReturnType<typeof getCompany>>["company"],
+  "entityId" | "name" | "website" | "domain" | "summary"
+>;
+export type ContactEditorRecord = Pick<
+  Awaited<ReturnType<typeof getContact>>["profile"],
+  "entityId" | "displayName" | "notes"
+>;
+export type DealEditorRecord = Pick<
+  Awaited<ReturnType<typeof getDeal>>["deal"],
+  | "entityId"
+  | "title"
+  | "companyEntityId"
+  | "stageId"
+  | "amount"
+  | "currency"
+  | "expectedCloseDate"
+  | "summary"
+  | "version"
+> & {
+  companyName?: string;
+  contactEntityIds: string[];
+  primaryContactEntityId: string | null;
+  primaryContactName?: string;
+};
+
+export type EditorRecord =
+  | { kind: "companies"; record?: CompanyEditorRecord }
+  | { kind: "contacts"; record?: ContactEditorRecord }
+  | { kind: "deals"; record?: DealEditorRecord; defaultCurrency?: string | null };
+
+export type RecordCreate = Extract<
+  CompanyWrite | ContactWrite | CrmWrite,
+  { action: "createCompany" | "createContact" | "createDeal" }
+>;
+
 type EditorProps = {
   onClose: () => void;
   onSaved?: (entityId: string) => void;
   onCreate?: (draft: RecordCreate) => void;
 };
+
+const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
+const nameFields: Record<CrmKind, { label: string; maxLength: number }> = {
+  companies: { label: "Name", maxLength: 300 },
+  contacts: { label: "Name", maxLength: 500 },
+  deals: { label: "Title", maxLength: 300 },
+};
+const customerFields = [
+  { name: "companyId", kind: "company", label: "Company", initial: "companyName" },
+  { name: "contactId", kind: "contact", label: "Primary contact", initial: "primaryContactName" },
+] as const;
 
 export function RecordEditor(props: EditorProps & EditorRecord) {
   if (props.kind === "companies") return <CompanyEditor {...props} />;
@@ -40,17 +84,25 @@ export function RecordEditor(props: EditorProps & EditorRecord) {
   return <DealEditor {...props} />;
 }
 
-const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
+function finishSave(
+  onClose: () => void,
+  onSaved?: (entityId: string) => void,
+): (result: { entityId?: string }) => void {
+  return (result) => {
+    onClose();
+    if (result.entityId) onSaved?.(result.entityId);
+  };
+}
 
 function CompanyEditor({
-  record: openedRecord,
+  record: opened,
   onSaved,
   onCreate,
-  ...dialog
+  onClose,
 }: EditorProps & { record?: CompanyEditorRecord }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useCompanyMutation(organizationId);
-  const [record] = useState(openedRecord);
+  const [record] = useState(opened);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
     defaultValues: {
@@ -63,34 +115,28 @@ function CompanyEditor({
     validators: { onDynamic: companyFormSchema },
     onSubmit: ({ value }) => {
       const fields = { organizationId, ...toCompanyFields(value) };
-      if (!record && onCreate) {
-        onCreate({ action: "createCompany", requestId, ...fields });
-        return;
-      }
+      if (!record && onCreate) return onCreate({ action: "createCompany", requestId, ...fields });
       mutation.mutate(
         record
           ? { action: "updateCompany", entityId: record.entityId, ...fields }
           : { action: "createCompany", requestId, ...fields },
-        {
-          onSuccess: (result) => {
-            dialog.onClose();
-            onSaved?.(result.entityId);
-          },
-        },
+        { onSuccess: finishSave(onClose, onSaved) },
       );
     },
   });
   return (
     <RecordEditorDialog
       kind="companies"
-      editing={!!record}
+      editing={Boolean(record)}
       pending={mutation.isPending}
       error={mutation.error}
-      {...dialog}
+      onClose={onClose}
       onSubmit={() => void form.handleSubmit()}
     >
       <form.Field name="name">
-        {(field) => <RecordNameField kind="companies" field={field} />}
+        {(field) => (
+          <FormTextField field={field} id="crm-name" {...nameFields.companies} aria-required />
+        )}
       </form.Field>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <form.Field name="website">
@@ -117,78 +163,77 @@ function CompanyEditor({
         </form.Field>
       </div>
       <form.Field name="summary">
-        {(field) => <RecordSummaryField label="Summary" field={field} />}
+        {(field) => (
+          <FormTextField
+            field={field}
+            id="crm-summary"
+            label="Summary"
+            multiline
+            maxLength={20000}
+          />
+        )}
       </form.Field>
     </RecordEditorDialog>
   );
 }
 
 function ContactEditor({
-  record: openedRecord,
+  record: opened,
   onSaved,
   onCreate,
-  ...dialog
+  onClose,
 }: EditorProps & { record?: ContactEditorRecord }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useContactMutation(organizationId);
-  const [record] = useState(openedRecord);
+  const [record] = useState(opened);
   const form = useForm({
     defaultValues: { name: record?.displayName ?? "", summary: record?.notes ?? "" },
     validationLogic,
     validators: { onDynamic: contactFormSchema },
     onSubmit: ({ value }) => {
       const fields = { organizationId, ...toContactFields(value) };
-      if (!record && onCreate) {
-        onCreate({ action: "createContact", ...fields });
-        return;
-      }
+      if (!record && onCreate) return onCreate({ action: "createContact", ...fields });
       mutation.mutate(
         record
           ? { action: "updateContact", entityId: record.entityId, ...fields }
           : { action: "createContact", ...fields },
-        {
-          onSuccess: (result) => {
-            dialog.onClose();
-            if ("entityId" in result) onSaved?.(result.entityId);
-          },
-        },
+        { onSuccess: finishSave(onClose, onSaved) },
       );
     },
   });
   return (
     <RecordEditorDialog
       kind="contacts"
-      editing={!!record}
+      editing={Boolean(record)}
       pending={mutation.isPending}
       error={mutation.error}
-      {...dialog}
+      onClose={onClose}
       onSubmit={() => void form.handleSubmit()}
     >
       <form.Field name="name">
-        {(field) => <RecordNameField kind="contacts" field={field} />}
+        {(field) => (
+          <FormTextField field={field} id="crm-name" {...nameFields.contacts} aria-required />
+        )}
       </form.Field>
       <form.Field name="summary">
-        {(field) => <RecordSummaryField label="Notes" field={field} />}
+        {(field) => (
+          <FormTextField field={field} id="crm-summary" label="Notes" multiline maxLength={20000} />
+        )}
       </form.Field>
     </RecordEditorDialog>
   );
 }
 
-const customerFields = [
-  { name: "companyId", kind: "company", label: "Company", initial: "companyName" },
-  { name: "contactId", kind: "contact", label: "Primary contact", initial: "primaryContactName" },
-] as const;
-
 function DealEditor({
-  record: openedRecord,
+  record: opened,
   defaultCurrency,
   onSaved,
   onCreate,
-  ...dialog
+  onClose,
 }: EditorProps & { record?: DealEditorRecord; defaultCurrency?: string | null }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useCrmMutation(organizationId);
-  const [record] = useState(openedRecord);
+  const [record] = useState(opened);
   const { options: stages } = useActiveStages(organizationId, true);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
@@ -207,15 +252,8 @@ function DealEditor({
     onSubmit: ({ value }) => {
       const contactIds = new Set(record?.contactEntityIds);
       if (value.contactId) contactIds.add(value.contactId);
-      const fields = {
-        organizationId,
-        ...toDealFields(value),
-        contactEntityIds: [...contactIds],
-      };
-      if (!record && onCreate) {
-        onCreate({ action: "createDeal", requestId, ...fields });
-        return;
-      }
+      const fields = { organizationId, ...toDealFields(value), contactEntityIds: [...contactIds] };
+      if (!record && onCreate) return onCreate({ action: "createDeal", requestId, ...fields });
       mutation.mutate(
         record
           ? {
@@ -225,17 +263,11 @@ function DealEditor({
               ...fields,
             }
           : { action: "createDeal", requestId, ...fields },
-        {
-          onSuccess: (result) => {
-            dialog.onClose();
-            if ("entityId" in result) onSaved?.(result.entityId);
-          },
-        },
+        { onSuccess: finishSave(onClose, onSaved) },
       );
     },
   });
   return (
-    // The pickers have no error slot, so a missing customer shows as the dialog error after submit.
     <form.Subscribe
       selector={(state) =>
         state.submissionAttempts > 0 ? state.fieldMeta.companyId?.errors[0]?.message : undefined
@@ -244,15 +276,17 @@ function DealEditor({
       {(customerError) => (
         <RecordEditorDialog
           kind="deals"
-          editing={!!record}
+          editing={Boolean(record)}
           size="lg"
           pending={mutation.isPending}
           error={customerError ?? mutation.error}
-          {...dialog}
+          onClose={onClose}
           onSubmit={() => void form.handleSubmit()}
         >
           <form.Field name="title">
-            {(field) => <RecordNameField kind="deals" field={field} />}
+            {(field) => (
+              <FormTextField field={field} id="crm-name" {...nameFields.deals} aria-required />
+            )}
           </form.Field>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {customerFields.map(({ name, kind, label, initial }) => (
@@ -264,7 +298,6 @@ function DealEditor({
                     value={field.state.value}
                     onChange={(value) => {
                       field.handleChange(value);
-                      // The picker has no blur, so a choice revalidates the customer rule.
                       field.handleBlur();
                     }}
                     initialLabel={record?.[initial]}
@@ -278,11 +311,11 @@ function DealEditor({
               <SelectField
                 label="Stage"
                 value={field.state.value}
-                onChange={(value) => field.handleChange(value)}
+                onChange={field.handleChange}
                 onBlur={field.handleBlur}
                 errors={field.state.meta.errors}
                 options={stages}
-                disabled={!!record}
+                disabled={Boolean(record)}
               />
             )}
           </form.Field>
@@ -317,7 +350,15 @@ function DealEditor({
             </form.Field>
           </div>
           <form.Field name="summary">
-            {(field) => <RecordSummaryField label="Summary" field={field} />}
+            {(field) => (
+              <FormTextField
+                field={field}
+                id="crm-summary"
+                label="Summary"
+                multiline
+                maxLength={20000}
+              />
+            )}
           </form.Field>
         </RecordEditorDialog>
       )}
@@ -332,10 +373,7 @@ function RecordEditorDialog({
 }: Pick<
   ComponentProps<typeof FormDialog>,
   "pending" | "error" | "onClose" | "onSubmit" | "children" | "size"
-> & {
-  kind: CrmKind;
-  editing: boolean;
-}) {
+> & { kind: CrmKind; editing: boolean }) {
   const singular = singularLabels[kind];
   let description = "Everyone in the workspace can read and edit it.";
   if (editing) description = "Update this record without changing its access.";
@@ -351,20 +389,4 @@ function RecordEditorDialog({
       errorDescription="Couldn’t save this record. Refresh it and try again."
     />
   );
-}
-
-type TextField = ComponentProps<typeof FormTextField>["field"];
-
-const nameFields = {
-  companies: { label: "Name", maxLength: 300 },
-  contacts: { label: "Name", maxLength: 500 },
-  deals: { label: "Title", maxLength: 300 },
-} satisfies Record<CrmKind, { label: string; maxLength: number }>;
-
-function RecordNameField({ kind, field }: { kind: CrmKind; field: TextField }) {
-  return <FormTextField field={field} id="crm-name" {...nameFields[kind]} aria-required />;
-}
-
-function RecordSummaryField({ label, field }: { label: string; field: TextField }) {
-  return <FormTextField field={field} id="crm-summary" label={label} multiline maxLength={20000} />;
 }

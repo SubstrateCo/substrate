@@ -34,17 +34,13 @@ export function RelatedPanel({
   show = "both",
 }: {
   entityId: string;
-  /** Names what the structural neighbors are, such as "Companies and deals". */
   structureTitle?: string;
   canEdit?: boolean;
   excludeRelations?: readonly string[];
-  /** Record kinds another section of the panel already lists. */
   excludeStructureTypes?: readonly string[];
-  /** Linked records another section of the panel already lists, such as open follow-ups. */
   excludeLinkIds?: readonly string[];
   structureCreate?: PanelCreate | false;
   renderStructureDescription?: (record: RecordRelation) => ReactNode;
-  /** Panels list structure near the top and linked records with the other context. */
   show?: "both" | RelatedRecordGroup;
 }) {
   return (
@@ -55,7 +51,7 @@ export function RelatedPanel({
           group="structure"
           title={structureTitle}
           create={structureCreate}
-          exclude={(record) => !!excludeStructureTypes?.includes(record.entityType)}
+          exclude={(record) => Boolean(excludeStructureTypes?.includes(record.entityType))}
           renderDescription={renderStructureDescription}
         />
       )}
@@ -66,8 +62,10 @@ export function RelatedPanel({
           title="Linked records"
           canEdit={canEdit}
           exclude={(record) =>
-            !!excludeRelations?.includes(record.relation) ||
-            !!excludeLinkIds?.includes(record.entityId)
+            Boolean(
+              excludeRelations?.includes(record.relation) ||
+              excludeLinkIds?.includes(record.entityId),
+            )
           }
         />
       )}
@@ -105,122 +103,10 @@ function RelatedGroup({
   const [dialog, setDialog] = useState<
     { kind: "add"; otherEntityId: string } | { kind: "remove"; record: RecordRelation } | null
   >(null);
-  const retry = () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch());
   const empty = state.status === "ready" && !records.length && !query.hasNextPage;
-  const openLink = () => {
-    mutation.reset();
-    setDialog({ kind: "add", otherEntityId: "" });
-  };
-  // Structure is useful only when the record has structural neighbors.
-  const emptyStructure = group === "structure" && !create;
-  if (emptyStructure && (state.status === "loading" || (empty && !panel))) return null;
-  let body: ReactNode;
-  if (state.status === "loading") {
-    body = <LoadingState label={`Loading ${title.toLowerCase()}`} variant="inline" />;
-  } else if (!state.data) {
-    body = (
-      <ErrorState
-        variant="inline"
-        title="Related records unavailable"
-        onRetry={state.status === "error" ? retry : undefined}
-      />
-    );
-  } else {
-    body = (
-      <>
-        {records.length ? (
-          <RelatedRecords
-            records={records}
-            renderDescription={renderDescription}
-            renderActions={
-              canEdit
-                ? (record) =>
-                    record.relation === "related_to" && (
-                      <RowAction
-                        label={`Unlink ${record.title}`}
-                        destructive
-                        disabled={mutation.isPending}
-                        onClick={() => {
-                          mutation.reset();
-                          setDialog({ kind: "remove", record });
-                        }}
-                      >
-                        <Unlink aria-hidden="true" />
-                      </RowAction>
-                    )
-                : undefined
-            }
-          />
-        ) : (
-          <ContentNotice variant="inline" title="No linked records you can access" />
-        )}
-        {query.hasNextPage && (
-          <PendingButton
-            variant="outline"
-            size="sm"
-            pending={query.isFetching}
-            onClick={() => {
-              if (!query.isFetching) void query.fetchNextPage();
-            }}
-          >
-            Show more {title.toLowerCase()}
-          </PendingButton>
-        )}
-      </>
-    );
-  }
-  const dialogs = (
-    <>
-      {canEdit && dialog?.kind === "add" && state.data && (
-        <FormDialog
-          title="Link record"
-          saveLabel="Link record"
-          description="Link related work without sharing either record or changing access."
-          pending={mutation.isPending}
-          disabled={!dialog.otherEntityId}
-          error={mutation.error}
-          onClose={() => setDialog(null)}
-          onSubmit={() =>
-            mutation.mutate(
-              { otherEntityId: dialog.otherEntityId, remove: false },
-              { onSuccess: () => setDialog(null) },
-            )
-          }
-        >
-          <RecordPicker
-            label="Record"
-            kinds={contextEntityTypes}
-            value={dialog.otherEntityId}
-            excludeIds={[
-              entityId,
-              ...records
-                .filter((record) => record.relation === "related_to")
-                .map((record) => record.entityId),
-            ]}
-            disabled={mutation.isPending}
-            onChange={(otherEntityId) => setDialog({ kind: "add", otherEntityId })}
-          />
-        </FormDialog>
-      )}
-      {canEdit && dialog?.kind === "remove" && state.data && (
-        <ConfirmDialog
-          title={`Unlink ${dialog.record.title}?`}
-          description="Remove this context link. Both records and their access stay unchanged."
-          destructive
-          confirmLabel="Unlink record"
-          pending={mutation.isPending}
-          error={mutation.error}
-          onClose={() => setDialog(null)}
-          onConfirm={() =>
-            mutation.mutate(
-              { otherEntityId: dialog.record.entityId, remove: true },
-              { onSuccess: () => setDialog(null) },
-            )
-          }
-        />
-      )}
-    </>
-  );
+  if (group === "structure" && !create && (state.status === "loading" || (empty && !panel)))
+    return null;
+  const close = () => setDialog(null);
   return (
     <PanelSection
       id={group === "structure" ? "related" : "links"}
@@ -228,13 +114,130 @@ function RelatedGroup({
       create={
         group === "structure"
           ? create
-          : canEdit && state.data && { label: "Link record", icon: Link2, onClick: openLink }
+          : canEdit &&
+            state.data && {
+              label: "Link record",
+              icon: Link2,
+              onClick: () => {
+                mutation.reset();
+                setDialog({ kind: "add", otherEntityId: "" });
+              },
+            }
       }
-      overlay={dialogs}
+      overlay={
+        canEdit &&
+        state.data && (
+          <>
+            {dialog?.kind === "add" && (
+              <FormDialog
+                title="Link record"
+                saveLabel="Link record"
+                description="Link related work without sharing either record or changing access."
+                pending={mutation.isPending}
+                disabled={!dialog.otherEntityId}
+                error={mutation.error}
+                onClose={close}
+                onSubmit={() =>
+                  mutation.mutate(
+                    { otherEntityId: dialog.otherEntityId, remove: false },
+                    { onSuccess: close },
+                  )
+                }
+              >
+                <RecordPicker
+                  label="Record"
+                  kinds={contextEntityTypes}
+                  value={dialog.otherEntityId}
+                  excludeIds={[
+                    entityId,
+                    ...records
+                      .filter((record) => record.relation === "related_to")
+                      .map((record) => record.entityId),
+                  ]}
+                  disabled={mutation.isPending}
+                  onChange={(otherEntityId) => setDialog({ kind: "add", otherEntityId })}
+                />
+              </FormDialog>
+            )}
+            {dialog?.kind === "remove" && (
+              <ConfirmDialog
+                title={`Unlink ${dialog.record.title}?`}
+                description="Remove this context link. Both records and their access stay unchanged."
+                destructive
+                confirmLabel="Unlink record"
+                pending={mutation.isPending}
+                error={mutation.error}
+                onClose={close}
+                onConfirm={() =>
+                  mutation.mutate(
+                    { otherEntityId: dialog.record.entityId, remove: true },
+                    { onSuccess: close },
+                  )
+                }
+              />
+            )}
+          </>
+        )
+      }
       title={title}
       aria-label={title}
     >
-      {body}
+      {state.status === "loading" && (
+        <LoadingState label={`Loading ${title.toLowerCase()}`} variant="inline" />
+      )}
+      {state.status !== "loading" && !state.data && (
+        <ErrorState
+          variant="inline"
+          title="Related records unavailable"
+          onRetry={
+            state.status === "error"
+              ? () => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())
+              : undefined
+          }
+        />
+      )}
+      {state.data && (
+        <>
+          {records.length ? (
+            <RelatedRecords
+              records={records}
+              renderDescription={renderDescription}
+              renderActions={
+                canEdit
+                  ? (record) =>
+                      record.relation === "related_to" && (
+                        <RowAction
+                          label={`Unlink ${record.title}`}
+                          destructive
+                          disabled={mutation.isPending}
+                          onClick={() => {
+                            mutation.reset();
+                            setDialog({ kind: "remove", record });
+                          }}
+                        >
+                          <Unlink aria-hidden="true" />
+                        </RowAction>
+                      )
+                  : undefined
+              }
+            />
+          ) : (
+            <ContentNotice variant="inline" title="No linked records you can access" />
+          )}
+          {query.hasNextPage && (
+            <PendingButton
+              variant="outline"
+              size="sm"
+              pending={query.isFetching}
+              onClick={() => {
+                if (!query.isFetching) void query.fetchNextPage();
+              }}
+            >
+              Show more {title.toLowerCase()}
+            </PendingButton>
+          )}
+        </>
+      )}
     </PanelSection>
   );
 }

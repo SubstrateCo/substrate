@@ -8,7 +8,7 @@ import { useState } from "react";
 import { createCrmFromMessage } from "@/api/context/crm-from-message";
 import { messageRecordInput, type MessageRecordDraft } from "@/api/context/crm-from-message-input";
 import { RecordEditor } from "@/components/crm-records/changes/record-editor";
-import { singularLabels, type CrmKind } from "@/components/crm-records/record-kinds";
+import { singularLabels } from "@/components/crm-records/record-kinds";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -31,9 +31,10 @@ const messageRecordSections = {
   contact: "contacts",
   deal: "deals",
 } as const;
+type CreationKind = keyof typeof messageRecordSections;
 
-const messageCreationKinds = contextEntityTypes.filter(
-  (kind): kind is keyof typeof messageRecordSections => Object.hasOwn(messageRecordSections, kind),
+const messageCreationKinds = contextEntityTypes.filter((kind): kind is CreationKind =>
+  Object.hasOwn(messageRecordSections, kind),
 );
 
 export function LinkMessageWork({
@@ -50,7 +51,7 @@ export function LinkMessageWork({
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const kinds = contextEntityTypes.filter((kind) => apps.entityEnabled(kind));
-  const [creating, setCreating] = useState<keyof typeof messageRecordSections | null>(null);
+  const [creating, setCreating] = useState<CreationKind | null>(null);
   const [chosen, setChosen] = useState<RecordChoice[]>([]);
   const selected = chosen.filter(
     (item) => kinds.includes(item.kind) && !linkedIds.includes(item.id),
@@ -136,17 +137,18 @@ function MessageRecordCreator({
   onCreated,
 }: {
   messageId: string;
-  kind: keyof typeof messageRecordSections;
+  kind: CreationKind;
   onClose: () => void;
   onCreated: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
   const [requestId] = useState(() => crypto.randomUUID());
+  const [draft, setDraft] = useState<MessageRecordDraft | null>(null);
   const navigate = useNavigate();
   const client = useQueryClient();
   const create = useMutation({
-    mutationFn: (draft: MessageRecordDraft) =>
-      createCrmFromMessage({ data: messageRecordInput(messageId, requestId, draft) }),
+    mutationFn: (value: MessageRecordDraft) =>
+      createCrmFromMessage({ data: messageRecordInput(messageId, requestId, value) }),
     onSuccess: (record) =>
       invalidateRecord(client, organizationId, record.entityType, record.entityId),
   });
@@ -180,65 +182,40 @@ function MessageRecordCreator({
         )}
       </ConfirmDialog>
     );
-  return (
-    <MessageRecordEditor
-      kind={messageRecordSections[kind]}
-      defaultCurrency={settings.data?.defaultCurrency}
-      pending={create.isPending}
-      error={create.error}
-      onClose={onClose}
-      onConfirm={(draft) =>
-        create.mutate(draft, {
-          onSuccess: (result) => {
-            const target = directoryLink(
-              organizationId,
-              messageRecordSections[result.entityType],
-              result.entityId,
-            );
-            toast.success(`Created ${kind} with message provenance.`, {
-              action: { label: `Open ${kind}`, onClick: () => void navigate(target) },
-            });
-            onCreated();
-          },
-        })
-      }
-    />
-  );
-}
-
-function MessageRecordEditor({
-  kind,
-  defaultCurrency,
-  pending,
-  error,
-  onConfirm,
-  onClose,
-}: {
-  kind: CrmKind;
-  defaultCurrency?: string | null;
-  pending: boolean;
-  error: Error | null;
-  onConfirm: (draft: MessageRecordDraft) => void;
-  onClose: () => void;
-}) {
-  const [draft, setDraft] = useState<MessageRecordDraft | null>(null);
-  const singular = singularLabels[kind];
+  const section = messageRecordSections[kind];
+  const singular = singularLabels[section];
   if (draft)
     return (
       <ConfirmDialog
         title={`Create ${singular} from this message?`}
         description="The fields you entered become visible to this record’s readers. They can remain visible after the message is restricted or deleted. The private message stays separately restricted. Creating the record saves a source reference; removing a discussion association does not remove that provenance."
         confirmLabel={`Create ${singular} and save source`}
-        pending={pending}
-        error={error}
+        pending={create.isPending}
+        error={create.error}
         errorDescription="Couldn’t create this record from the message. Check your access and try again."
-        onConfirm={() => onConfirm(draft)}
         onClose={onClose}
+        onConfirm={() =>
+          create.mutate(draft, {
+            onSuccess: (result) => {
+              const target = directoryLink(
+                organizationId,
+                messageRecordSections[result.entityType],
+                result.entityId,
+              );
+              toast.success(`Created ${kind} with message provenance.`, {
+                action: { label: `Open ${kind}`, onClick: () => void navigate(target) },
+              });
+              onCreated();
+            },
+          })
+        }
       />
     );
   return (
     <RecordEditor
-      {...(kind === "deals" ? { kind, defaultCurrency } : { kind })}
+      {...(section === "deals"
+        ? { kind: section, defaultCurrency: settings.data?.defaultCurrency }
+        : { kind: section })}
       onClose={onClose}
       onCreate={setDraft}
     />

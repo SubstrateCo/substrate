@@ -1,4 +1,8 @@
-import { permissionLabels, type PermissionLevel } from "@substrate/contracts/access/levels";
+import {
+  permissionLabels,
+  permissionLevels,
+  type PermissionLevel,
+} from "@substrate/contracts/access/levels";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { useMutation } from "@tanstack/react-query";
@@ -6,22 +10,23 @@ import { useMutation } from "@tanstack/react-query";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { AccessSheet } from "./access-sheet";
-import { SharePeopleForm } from "./share-people-form";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { keepFocusOnPointerDown } from "@/components/feedback/dialogs/keep-focus";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { SelectField } from "@/components/forms/select-field";
 import { PageTabBar } from "@/components/layout/page-layout";
 import { AccessList, type AccessPerson } from "@/components/people/access-list";
+import { PeoplePickerField } from "@/components/people/people-picker-field";
+import { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
 import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
-/** Another access section, such as a project's discussion agents, shown in its own tab. */
 export type ShareAccessTab = { value: string; label: ReactNode; content: ReactNode };
-
 type Change = { people: AccessPerson[]; level: PermissionLevel | null };
 
-/** Carries the people whose access changed before one change failed. */
 class ShareAccessError extends Error {
   readonly completed: ReadonlySet<string>;
   override readonly cause: Error;
@@ -33,7 +38,6 @@ class ShareAccessError extends Error {
   }
 }
 
-/** Who can open a resource, in a sheet beside it: add people at the top, the full list below. */
 export function ShareAccessSheet({
   name,
   idPrefix,
@@ -71,16 +75,13 @@ export function ShareAccessSheet({
   loading?: boolean;
   loadError?: Error | null;
   onRetry?: () => void;
-  /** More access sections. With any, people and each section get their own tab. */
   tabs?: ShareAccessTab[];
 }) {
   const [recipients, setRecipients] = useState<PickedRecipient[]>([]);
   const [change, setChange] = useState<Change | null>(null);
   const [status, setStatus] = useState("");
-  const removeRecipients = (completed: ReadonlySet<string>) =>
-    setRecipients((current) =>
-      current.filter((recipient) => !completed.has(recipient.person?.id ?? "")),
-    );
+  const dropCompleted = (done: ReadonlySet<string>) =>
+    setRecipients((cur) => cur.filter((r) => !done.has(r.person?.id ?? "")));
   const mutation = useMutation<ReadonlySet<string>, ShareAccessError, Change>({
     mutationFn: async (next) => {
       const completed = new Set<string>();
@@ -97,30 +98,20 @@ export function ShareAccessSheet({
     onSuccess: (completed, next) => {
       setStatus(next.level === null ? "Direct access removed." : "Access updated.");
       setChange(null);
-      removeRecipients(completed);
+      dropCompleted(completed);
     },
     onError: (error, next) => {
-      setChange({
-        ...next,
-        people: next.people.filter((person) => !error.completed.has(person.entityId)),
-      });
-      removeRecipients(error.completed);
+      setChange({ ...next, people: next.people.filter((p) => !error.completed.has(p.entityId)) });
+      dropCompleted(error.completed);
     },
   });
   const busy = pending || mutation.isPending;
-  const available = people.filter(
-    (person) => !members.some((member) => member.actorEntityId === person.entityId),
-  );
+  const available = people.filter((p) => !members.some((m) => m.actorEntityId === p.entityId));
   const review = (next: Change) => {
     mutation.reset();
     setStatus("");
     setChange(next);
   };
-  const apply = () => {
-    if (!change || busy || !canManage) return;
-    mutation.mutate(change);
-  };
-  // The form stays at the top and the list fills the rest of the sheet, so only the list scrolls.
   const peoplePanel = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 px-5 py-5 max-sm:px-4">
       {canManage && (
@@ -132,7 +123,7 @@ export function ShareAccessSheet({
             onRecipientsChange={setRecipients}
             labels={labels}
             pending={busy}
-            onReview={(people, level) => review({ people, level })}
+            onReview={(picked, level) => review({ people: picked, level })}
           />
           {status && (
             <p role="status" className="pt-2 text-sm text-muted-foreground">
@@ -161,12 +152,10 @@ export function ShareAccessSheet({
           pending={busy}
           labels={labels}
           ownerNoun={ownerNoun}
-          onChange={
-            canManage ? (person, next) => review({ people: [person], level: next }) : undefined
-          }
+          onChange={canManage ? (person, level) => review({ people: [person], level }) : undefined}
           onRemove={canManage ? (person) => review({ people: [person], level: null }) : undefined}
         />
-        {canManage && members.filter((member) => member.level === "owner").length === 1 && (
+        {canManage && members.filter((m) => m.level === "owner").length === 1 && (
           <div className="shrink-0">
             <FieldDescription>
               Add another {ownerNoun} before changing or removing the only {ownerNoun}.
@@ -177,7 +166,7 @@ export function ShareAccessSheet({
     </div>
   );
   let body = peoplePanel;
-  if (loading || loadError)
+  if (loading || loadError) {
     body = (
       <div className="px-5 py-5">
         {loading ? (
@@ -187,7 +176,7 @@ export function ShareAccessSheet({
         )}
       </div>
     );
-  else if (tabs.length)
+  } else if (tabs.length) {
     body = (
       <Tabs defaultValue="people" layout="fill" variant="line" contentLayout="column">
         <div className="shrink-0 px-5 max-sm:px-4">
@@ -214,6 +203,7 @@ export function ShareAccessSheet({
         ))}
       </Tabs>
     );
+  }
   return (
     <>
       <AccessSheet
@@ -242,7 +232,9 @@ export function ShareAccessSheet({
             setChange(null);
             mutation.reset();
           }}
-          onConfirm={apply}
+          onConfirm={() => {
+            if (!busy && canManage) mutation.mutate(change);
+          }}
         >
           {change.people.length > 1 && (
             <ul className="grid gap-2 text-sm">
@@ -254,5 +246,75 @@ export function ShareAccessSheet({
         </ConfirmDialog>
       )}
     </>
+  );
+}
+
+function SharePeopleForm({
+  id,
+  people,
+  recipients,
+  onRecipientsChange,
+  labels,
+  pending,
+  onReview,
+}: {
+  id: string;
+  people: readonly AccessPerson[];
+  recipients: PickedRecipient[];
+  onRecipientsChange: (recipients: PickedRecipient[]) => void;
+  labels: Record<PermissionLevel, string>;
+  pending: boolean;
+  onReview: (people: AccessPerson[], level: PermissionLevel) => void;
+}) {
+  const unfinished = useUnfinishedRecipient(id);
+  const selected = recipients.flatMap((r) => {
+    const person = people.find((p) => p.entityId === r.person?.id);
+    return person ? [person] : [];
+  });
+  const [level, setLevel] = useState<PermissionLevel>("view");
+  return (
+    <form
+      className="grid min-w-0 gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!pending && !unfinished.refuse() && selected.length) onReview(selected, level);
+      }}
+    >
+      <PeoplePickerField
+        label="Add people"
+        unfinished={unfinished}
+        unfinishedMessage="Choose a person from the list, or clear your search."
+        people={people.map((person) => ({ ...person, id: person.entityId }))}
+        allowEmail={false}
+        value={recipients}
+        onValueChange={onRecipientsChange}
+        placeholder="Search people"
+        disabled={pending}
+      />
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-0 flex-1 basis-40">
+          <SelectField
+            label="Access"
+            value={level}
+            onChange={setLevel}
+            options={permissionLevels.map((value) => ({ value, label: labels[value] }))}
+            disabled={pending}
+          />
+        </div>
+        {selected.length > 0 && (
+          <p role="status" className="flex h-8 items-center text-sm text-muted-foreground">
+            {selected.length} chosen
+          </p>
+        )}
+        <PendingButton
+          type="submit"
+          pending={pending}
+          disabled={!selected.length && !unfinished.pendingText.trim()}
+          onPointerDown={keepFocusOnPointerDown}
+        >
+          Review access
+        </PendingButton>
+      </div>
+    </form>
   );
 }
