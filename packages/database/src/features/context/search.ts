@@ -180,7 +180,13 @@ export async function contextSearch(
             messagingConversations,
             eq(messagingConversations.id, messagingMessages.conversationId),
           )
-          .where(and(eq(messagingMessages.id, anchorId), visibleConversations(db, scope)));
+          .where(
+            and(
+              eq(messagingMessages.id, anchorId),
+              isNull(messagingMessages.deletedAt),
+              visibleConversations(db, scope),
+            ),
+          );
         signal?.throwIfAborted();
         if (!message) throw new AccessDeniedError();
         anchorKind = "message";
@@ -373,7 +379,7 @@ export async function contextSearch(
           eq(messagingConversations.kind, "channel"),
           isNull(messagingMessages.threadId),
           isNull(messagingMessages.deletedAt),
-          sql`exists (select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = ${messagingMessages.id})`,
+          sql`exists (select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = ${messagingMessages.id} and replies.deleted_at is null)`,
           relatedMessages,
           query
             ? or(
@@ -381,7 +387,7 @@ export async function contextSearch(
                 containsText(conversationName(), query),
                 sql`exists (
           select 1 from messaging_messages replies where replies.conversation_id = ${messagingMessages.conversationId}
-            and replies.thread_id = ${messagingMessages.id} and ${matchesWords(searchDocument(sql`replies.body`), words)}
+            and replies.thread_id = ${messagingMessages.id} and replies.deleted_at is null and ${matchesWords(searchDocument(sql`replies.body`), words)}
         )`,
               )
             : undefined,

@@ -56,6 +56,7 @@ export async function checkMessagingReferences(
                   and(
                     eq(replies.conversationId, messagingMessages.conversationId),
                     eq(replies.threadId, messagingMessages.id),
+                    isNull(replies.deletedAt),
                   ),
                 ),
             ),

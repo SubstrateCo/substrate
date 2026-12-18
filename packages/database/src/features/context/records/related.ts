@@ -244,7 +244,7 @@ async function messagePage(
     authorType: actors.type,
     createdAt: messagingMessages.createdAt,
     at: millis(messagingMessages.createdAt),
-    replyCount: sql<number>`(select count(*)::int from ${messagingMessages} replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id}))`,
+    replyCount: sql<number>`(select count(*)::int from ${messagingMessages} replies where replies.conversation_id = ${messagingMessages.conversationId} and replies.thread_id = coalesce(${messagingMessages.threadId}, ${messagingMessages.id}) and replies.deleted_at is null)`,
   };
   const purpose = sql<MessagePurpose>`${messageEntityReferences.purpose}::text`;
   const referenced = joinActorProfile(
