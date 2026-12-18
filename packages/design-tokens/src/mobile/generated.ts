@@ -1,5 +1,5 @@
 /* Generated from apps/web/src/components/styles.css and Tailwind defaults. Do not edit.
-Source SHA-256: 97893231cc30cd00d9567393933ca627fab93c32d696e9ea2f057e4f0100c427 */
+Source SHA-256: fa8a41ffa3d961bb19f24c3736c9ae7cb6007c7ef378d7e3107a41c1f8edd72a */
 import { metrics } from "../generated.ts";
 export const mobileTheme = {
   light: {
