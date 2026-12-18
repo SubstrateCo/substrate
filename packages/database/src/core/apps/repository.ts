@@ -2,6 +2,9 @@ import { optionalAppIds, updateApps, type AppSettings } from "@substrate/contrac
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError } from "../../errors";
+import { activeActorCondition } from "../actors/access";
+import { actors } from "../actors/schema";
+import { entities } from "../entities/schema";
 import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
 import type { RepositoryContext } from "../repository-context";
@@ -33,6 +36,7 @@ export function appRepository(context: RepositoryContext, identity: SessionIdent
   return {
     get,
     async update(apps: AppSettings["enabledApps"]): Promise<AppSettings> {
+      if (identity.actorEntityId) throw new AccessDeniedError();
       const parsed = updateApps.safeParse({
         organizationId: identity.organizationId,
         enabledApps: apps,
@@ -48,6 +52,13 @@ export function appRepository(context: RepositoryContext, identity: SessionIdent
         FROM (VALUES ${values}) AS app(app_id, enabled)
         WHERE EXISTS (
           SELECT 1 FROM ${member}
+          JOIN ${actors} ON ${actors.organizationId} = ${member.organizationId}
+            AND ${actors.entityId} = ${context.scope.actorEntityId}::uuid
+            AND ${actors.type} = 'human'
+            AND ${activeActorCondition(actors)}
+          JOIN ${entities} ON ${entities.organizationId} = ${actors.organizationId}
+            AND ${entities.entityId} = ${actors.entityId}
+            AND ${entities.deletedAt} IS NULL
           WHERE ${member.organizationId} = ${identity.organizationId}
             AND ${member.userId} = ${identity.userId}
             AND ${adminRoleCondition(member.role)}
