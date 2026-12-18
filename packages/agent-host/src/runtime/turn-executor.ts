@@ -1201,11 +1201,16 @@ export function createTurnExecutor(
   });
 
   const outside = deps.work.serial();
-  const quotas = new Map<string, Extract<HarnessEvent, { type: "quota.updated" }>>();
+  const quotaRenewIntervalMs = 5 * 60_000;
+  const quotas = new Map<
+    string,
+    { event: Extract<HarnessEvent, { type: "quota.updated" }>; reportedAt: number | null }
+  >();
   const reportQuota = Effect.fnUntraced(function* (
     event: Extract<HarnessEvent, { type: "quota.updated" }>,
   ) {
-    if (event.snapshot && quotas.get(event.sessionId) !== event) return;
+    const entry = quotas.get(event.sessionId);
+    if (event.snapshot && entry?.event !== event) return;
     const native = yield* runtimeCall(() => context.store.nativeSessions.get(org, event.sessionId));
     if (!native) return;
     yield* runtimeCall(() =>
@@ -1217,6 +1222,8 @@ export function createTurnExecutor(
         receivedAt: new Date(event.timestamp).toISOString(),
       }),
     );
+    if (event.snapshot && quotas.get(event.sessionId)?.event === event)
+      quotas.set(event.sessionId, { event, reportedAt: context.now() });
   });
 
   const interrupt = Effect.fn("agentHost.interrupt")(function* (
@@ -1418,13 +1425,15 @@ export function createTurnExecutor(
     reportEnds: Effect.fnUntraced(function* () {
       for (const [turnId, { attempt, input }] of unreported)
         yield* reportEnd({ turnId, attempt }, input);
-      for (const event of quotas.values())
-        outside.run(reportQuota(event), "Could not renew account usage.");
+      const now = context.now();
+      for (const { event, reportedAt } of quotas.values())
+        if (reportedAt === null || now - reportedAt >= quotaRenewIntervalMs)
+          outside.run(reportQuota(event), "Could not renew account usage.");
     }),
     onEvent(event: HarnessEvent) {
       if (event.type === "quota.updated") {
-        if (event.snapshot) quotas.set(event.sessionId, event);
-        else if (quotas.get(event.sessionId)?.connectionId === event.connectionId)
+        if (event.snapshot) quotas.set(event.sessionId, { event, reportedAt: null });
+        else if (quotas.get(event.sessionId)?.event.connectionId === event.connectionId)
           quotas.delete(event.sessionId);
         outside.run(reportQuota(event), "Could not report account usage.");
         return;
@@ -1447,7 +1456,10 @@ export function createTurnExecutor(
         const quota = quotas.get(event.sessionId);
         if (quota) {
           quotas.delete(event.sessionId);
-          outside.run(reportQuota({ ...quota, snapshot: null }), "Could not clear account usage.");
+          outside.run(
+            reportQuota({ ...quota.event, snapshot: null }),
+            "Could not clear account usage.",
+          );
         }
         outside.run(
           Effect.sync(() => compacting.delete(event.sessionId)),

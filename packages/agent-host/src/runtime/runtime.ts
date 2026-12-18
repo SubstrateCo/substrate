@@ -166,6 +166,7 @@ export function createAgentWorkRuntime(
       }),
     );
     if (!active()) return;
+    memoryCleanup.markChecked();
     yield* memoryCleanup.remove(result.removedMemoryScopes);
     wakeAt(result.nextAvailableAt);
     yield* executor.reconcile(result.turns);
@@ -338,6 +339,7 @@ export function createAgentWorkRuntime(
       return runRuntime(
         Effect.gen(function* () {
           if (!active()) return;
+          memoryCleanup.invalidate();
           if (options.agentsChanged) executor.unsynchronize();
           yield* control.run(refreshSettings, refreshFailure);
           pump();
