@@ -77,8 +77,10 @@ export function interfacesRepository(ctx: RepositoryContext) {
 
   async function get(interfaceId: string) {
     const access = await ctx.requireAccess(interfaceId, "view", { type: "interface" });
-    const row = await interfaceProfile(ctx, interfaceId);
-    const members = await containerGrants(db, scope.organizationId, interfaceId);
+    const [row, members] = await Promise.all([
+      interfaceProfile(ctx, interfaceId),
+      containerGrants(db, scope.organizationId, interfaceId),
+    ]);
     return { ...row, name: access.entity.title, level: access.level, members };
   }
 
@@ -197,7 +199,9 @@ export function interfacesRepository(ctx: RepositoryContext) {
         .returning({ entityId: interfaces.entityId });
       if (!claimed)
         throw new ConflictError(
-          `The interface is at version ${before.version}, not ${input.expectedVersion}. Read it again and apply your change to the current definition.`,
+          before.version === input.expectedVersion
+            ? `The interface changed concurrently while updating from version ${input.expectedVersion}. Read it again and apply your change to the current definition.`
+            : `The interface is at version ${before.version}, not ${input.expectedVersion}. Read it again and apply your change to the current definition.`,
         );
       await tx.db.insert(interfaceVersions).values({
         organizationId: scope.organizationId,

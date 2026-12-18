@@ -4,8 +4,11 @@ import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
+import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
+import { pageStatement, recordQueries } from "../../testing/queries";
 import { tablesRepository } from "./repository";
 import { expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -51,13 +54,13 @@ test("a rows page and a row read only the cells their columns can hold", async (
       .toSorted((a, b) => a.localeCompare(b)),
   ).toEqual(['"Ada"', '"Grace"']);
   expect(names.result.rows.every((row) => Object.keys(row.values).length === 1)).toBe(true);
-  // Access, table, columns, rows and titles. Before: also members, actor and record cells (8).
-  expect(names.statements).toBe(5);
+  // Access, table, columns and rows (with joined titles). Before: 5 statements (separate title read).
+  expect(names.statements).toBe(4);
 
   const all = await page();
   expect(all.result.rows.map((row) => row.values[owner.id])).toEqual([[f.alice], [f.alice]]);
-  // Actor cells are read for the owner column; record cells still are not.
-  expect(all.statements).toBe(6);
+  // Actor cells are read for the owner column; record cells and separate titles are not.
+  expect(all.statements).toBe(5);
 
   const row = await measureDatabaseWork(() => repository.getRow(table.entityId, rows[0]!.entityId));
   expect(row.result).toMatchObject({
@@ -81,4 +84,51 @@ test("a rows page and a row read only the cells their columns can hold", async (
   expect(detail.statements).toBe(4);
   const people = await repository.availableActors(table.entityId);
   expect(people.map((person) => person.entityId)).toContain(f.alice);
+});
+
+test("default unsorted table pagination scans the primary key index without sorting all rows", async () => {
+  await f.db.insert(organizationApps).values({
+    organizationId: f.orgA,
+    appId: "tables",
+    enabled: true,
+  });
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const name = { id: crypto.randomUUID(), name: "Name", type: "text" as const };
+  const table = await tablesRepository(ctx).create(
+    createTable.parse({ requestId: crypto.randomUUID(), name: "Big", columns: [name] }),
+  );
+  await f.db.execute(sql`WITH ids AS (SELECT gen_random_uuid() AS id FROM generate_series(1, 1000)),
+    e AS (
+      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
+      SELECT id, ${f.orgA}, 'table_row', ${table.entityId}::uuid, 'Row'
+      FROM ids RETURNING entity_id)
+    INSERT INTO table_rows (organization_id, entity_id, table_entity_id, values)
+    SELECT ${f.orgA}, entity_id, ${table.entityId}::uuid, '{}'::jsonb FROM e`);
+  await f.db.execute(sql`ANALYZE entities, table_rows`);
+
+  const recorded = recordQueries();
+  const reader = tablesRepository(
+    new RepositoryContext(recorded.db, { organizationId: f.orgA, actorEntityId: f.alice }),
+  );
+  const first = await reader.query(queryRows.parse({ tableId: table.entityId, limit: 25 }));
+  expect(first.rows).toHaveLength(25);
+  expect(first.nextCursor).toBeTruthy();
+  const stmt = pageStatement(recorded, "table_rows");
+  const plan = await explainAnalyze(stmt.query, stmt.parameters);
+  // Before using table_rows.entity_id directly instead of entity_id::text COLLATE "C",
+  // Postgres scanned all 1,000 rows and performed a top-N Sort.
+  expect(planNodes(plan).filter((node) => node["Node Type"] === "Sort")).toEqual([]);
+  expect(rowsVisited(plan, (node) => node["Relation Name"] === "table_rows")).toBeLessThan(60);
+
+  // Cursor page 2 also uses keyset seeking directly on entity_id with zero Sort.
+  recorded.queries.length = 0;
+  recorded.parameters.length = 0;
+  const second = await reader.query(
+    queryRows.parse({ tableId: table.entityId, limit: 25, cursor: first.nextCursor! }),
+  );
+  expect(second.rows).toHaveLength(25);
+  expect(second.rows[0]!.entityId > first.rows.at(-1)!.entityId).toBe(true);
+  const stmt2 = pageStatement(recorded, "table_rows");
+  const plan2 = await explainAnalyze(stmt2.query, stmt2.parameters);
+  expect(planNodes(plan2).filter((node) => node["Node Type"] === "Sort")).toEqual([]);
 });
