@@ -1,4 +1,4 @@
-import { startHeartbeat } from "./heartbeat";
+import { startHeartbeat } from "./use-meeting-lifecycle";
 import { afterEach, expect, mock, test, vi } from "bun:test";
 
 afterEach(() => vi.useRealTimers());

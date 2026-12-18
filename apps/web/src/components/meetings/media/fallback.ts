@@ -30,9 +30,7 @@ export function createMeetingFallback(source: MediaSource): MeetingFallback {
       },
     };
   }
-  const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 360;
+  const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 360 });
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Could not create muted meeting video.");
   const draw = () => {

@@ -6,11 +6,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
-import { useMeetingSounds } from "@/components/meetings/sounds/use-meeting-sounds";
+import { useMeetingSounds } from "@/components/meetings/sounds";
 import {
   meetingWindowStaleMs,
-  meetingWindowWatchMs,
   meetingWindowURL,
+  meetingWindowWatchMs,
   openMeetingWindow,
   openMeetingWindowChannel,
 } from "@/components/meetings/window/meeting-window-channel";
@@ -44,14 +44,12 @@ export function MeetingWorkspaceProvider({
       if (message.type === "active") {
         activeWindowId.current = message.windowId;
         lastAnnounced.current = Date.now();
-        // A repeated announcement keeps the same selection, so consumers do not render again.
         setSelection((current) =>
           current && sameMeetingScope(current, message.scope) ? current : message.scope,
         );
-      }
-      if (message.type === "closed" && message.windowId === activeWindowId.current) closed();
-      // Links opened in the call window open here, in the workspace.
-      if (
+      } else if (message.type === "closed" && message.windowId === activeWindowId.current) {
+        closed();
+      } else if (
         message.type === "navigate" &&
         message.href.startsWith("/") &&
         !message.href.startsWith("//")
@@ -60,7 +58,6 @@ export function MeetingWorkspaceProvider({
         window.focus();
       }
     });
-    // A meeting window that outlived a reload of this window reports itself.
     channel.post({ type: "query" });
     closeWatched.current = closed;
     return () => {
@@ -71,9 +68,6 @@ export function MeetingWorkspaceProvider({
   const open = selection !== null;
   useEffect(() => {
     if (!open) return;
-    // A closing or crashed meeting window cannot always report that it closed. Without a handle,
-    // as after this window reloads, the window counts as closed once it stops announcing itself.
-    // Only an open meeting is watched.
     const watch = setInterval(() => {
       const opened = meetingWindow.current;
       const silent =
@@ -88,12 +82,10 @@ export function MeetingWorkspaceProvider({
         userId,
         selection,
         sounds,
-        openMeeting: (organizationId, conversation, threadId, callId, durationMinutes, ringId) => {
+        openMeeting(organizationId, conversation, threadId, callId, durationMinutes, ringId) {
           const scope = { organizationId, conversationId: conversation.id, threadId };
-          // Keep a live call until the person explicitly leaves it.
           if (selection && !sameMeetingScope(selection, scope)) return;
           if (selection) {
-            // An empty URL focuses the open window by name without reloading its call.
             (meetingWindow.current ?? window.open("", meetingWindowName))?.focus();
             return;
           }

@@ -1,17 +1,16 @@
+import { useEffect, useState } from "react";
+
 import {
   createSoundLifecycle,
   type MeetingAudioStatus,
   type SoundOutput,
   type SoundPattern,
 } from "./lifecycle";
-import { createOutputRouting, type AudioSink } from "./output-routing";
+import { asAudioSink, createOutputRouting } from "./output-routing";
+import { useDisposeOnUnmount } from "@/hooks/lifecycle/use-dispose-on-unmount";
+import { useMeetingRingPreferences } from "@/lib/device-preferences/meeting-ring";
 
-function supportsOutputRouting(context: AudioContext): context is AudioContext & AudioSink {
-  // oxlint-disable-next-line deslop/no-runtime-typeof -- Web Audio capability differs by browser; verify the optional method before calling it.
-  return "setSinkId" in context && typeof context.setSinkId === "function";
-}
-
-// Each tuple is [frequency, offset, duration]. Rings use a sustained envelope at the ring volume.
+// [frequency, offset, duration]
 const patterns: Record<SoundPattern, readonly (readonly [number, number, number])[]> = {
   incoming: [
     [523.25, 0, 0.16],
@@ -19,7 +18,6 @@ const patterns: Record<SoundPattern, readonly (readonly [number, number, number]
     [523.25, 0.65, 0.16],
     [659.25, 0.85, 0.22],
   ],
-  // A ringback: a long two-tone burst each pulse, so the caller hears that the call is ringing.
   outgoing: [
     [440, 0, 1.2],
     [480, 0, 1.2],
@@ -47,142 +45,117 @@ function createWebAudioOutput(): SoundOutput {
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   const voices = new Map<OscillatorNode, GainNode>();
-  const routing = createOutputRouting(() => {
-    for (const listener of listeners) listener();
-  });
-
-  function isDisposed() {
-    return status === "disposed";
-  }
-
-  function updateStatus(next: MeetingAudioStatus) {
-    if (next === status) return;
-    status = next;
-    for (const listener of listeners) listener();
-  }
-
-  function stop() {
+  const emit = () => listeners.forEach((fn) => fn());
+  const routing = createOutputRouting(emit);
+  const isDisposed = () => status === "disposed";
+  const setStatus = (next: MeetingAudioStatus) => {
+    if (next !== status) {
+      status = next;
+      emit();
+    }
+  };
+  const suspend = () => {
+    if (!context || isDisposed()) return;
+    idle = true;
+    setStatus("inactive");
+    void context.suspend().catch(() => {});
+  };
+  const scheduleIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => !voices.size && suspend(), 0);
+  };
+  const stop = () => {
     ++revision;
     clearTimeout(idleTimer);
-    for (const [oscillator, gain] of voices) {
-      oscillator.onended = null;
-      oscillator.stop();
-      oscillator.disconnect();
+    for (const [osc, gain] of voices) {
+      osc.onended = null;
+      osc.stop();
+      osc.disconnect();
       gain.disconnect();
     }
     voices.clear();
     scheduleIdle();
-  }
-
-  function suspend() {
-    if (!context || isDisposed()) return;
-    idle = true;
-    updateStatus("inactive");
-    void context.suspend().catch(() => {});
-  }
-
-  function scheduleIdle() {
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => {
-      if (!voices.size) suspend();
-    }, 0);
-  }
+  };
 
   return {
-    setRingVolume(volume) {
-      ringVolume = Math.max(0, Math.min(100, volume));
-    },
+    setRingVolume: (v) => void (ringVolume = Math.max(0, Math.min(100, v))),
     setOutputDevice: routing.setOutputDevice,
     getOutputStatus: routing.getOutputStatus,
     getStatus: () => status,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+    subscribe(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
     },
     async activate() {
-      if (status === "disposed") return status;
+      if (isDisposed()) return status;
       if (typeof AudioContext === "undefined") {
-        updateStatus("unavailable");
+        setStatus("unavailable");
         return status;
       }
       try {
         const creating = !context;
-        context ??= new AudioContext();
-        const activeContext = context;
+        const ctx = (context ??= new AudioContext());
         const resumingIdle = idle;
         idle = false;
-        context.onstatechange = () => {
-          if (status !== "disposed") {
-            let next: MeetingAudioStatus = context?.state === "running" ? "ready" : "blocked";
-            if (idle) next = "inactive";
-            updateStatus(next);
-          }
+        ctx.onstatechange = () => {
+          if (isDisposed()) return;
+          const active = ctx.state === "running" ? "ready" : "blocked";
+          setStatus(idle ? "inactive" : active);
         };
-        if (context.state !== "running" && !resumingIdle) updateStatus("blocked");
-        // Call directly from a user gesture; do not await other work first.
-        const resumed = context.resume();
-        const routed = creating
-          ? routing.attach(
-              supportsOutputRouting(activeContext)
-                ? { setSinkId: (deviceId) => activeContext.setSinkId(deviceId) }
-                : null,
-            )
-          : Promise.resolve(routing.getOutputStatus());
-        await Promise.all([resumed, routed]);
+        if (ctx.state !== "running" && !resumingIdle) setStatus("blocked");
+        await Promise.all([
+          ctx.resume(),
+          creating ? routing.attach(asAudioSink(ctx)) : Promise.resolve(),
+        ]);
         if (!isDisposed()) {
-          updateStatus(context.state === "running" ? "ready" : "blocked");
+          setStatus(ctx.state === "running" ? "ready" : "blocked");
           scheduleIdle();
         }
       } catch {
-        if (!isDisposed()) updateStatus("blocked");
+        if (!isDisposed()) setStatus("blocked");
       }
       return status;
     },
     play(pattern) {
-      if (status === "disposed" || status === "unavailable") return;
+      if (isDisposed() || status === "unavailable") return;
       clearTimeout(idleTimer);
       if (idle) {
-        const request = revision;
-        void this.activate().then((status) => {
-          if (status === "ready" && request === revision) this.play(pattern);
-        });
+        const req = revision;
+        void this.activate().then(
+          (next) => next === "ready" && req === revision && this.play(pattern),
+        );
         return;
       }
-      if (!context || context.state !== "running") {
-        updateStatus("blocked");
-        return;
-      }
-      const outputStatus = routing.getOutputStatus();
-      if (outputStatus === "pending" || outputStatus === "unavailable") return;
-      for (const [frequency, offset, duration] of patterns[pattern]) {
-        const oscillator = context.createOscillator();
+      if (!context || context.state !== "running") return setStatus("blocked");
+      const out = routing.getOutputStatus();
+      if (out === "pending" || out === "unavailable") return;
+      const ring = pattern === "incoming" || pattern === "outgoing";
+      let peak = 0.045;
+      if (pattern === "incoming") peak = 0.28 * (ringVolume / 100);
+      else if (pattern === "outgoing") peak = 0.12 * (ringVolume / 100);
+      for (const [freq, offset, dur] of patterns[pattern]) {
+        const osc = context.createOscillator();
         const gain = context.createGain();
         const start = context.currentTime + offset;
-        oscillator.type = "sine";
-        oscillator.frequency.value = frequency;
+        osc.type = "sine";
+        osc.frequency.value = freq;
         gain.gain.setValueAtTime(0, start);
-        const ring = pattern === "incoming" || pattern === "outgoing";
-        let peak = 0.045;
-        if (pattern === "incoming") peak = 0.28 * (ringVolume / 100);
-        else if (pattern === "outgoing") peak = 0.12 * (ringVolume / 100);
         gain.gain.linearRampToValueAtTime(peak, start + 0.015);
         if (ring) {
-          gain.gain.setValueAtTime(peak, start + duration * 0.65);
-          gain.gain.linearRampToValueAtTime(0, start + duration);
-        } else {
-          gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
-        }
-        oscillator.connect(gain);
+          gain.gain.setValueAtTime(peak, start + dur * 0.65);
+          gain.gain.linearRampToValueAtTime(0, start + dur);
+        } else gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+        osc.connect(gain);
         gain.connect(context.destination);
-        voices.set(oscillator, gain);
-        oscillator.onended = () => {
-          voices.delete(oscillator);
-          oscillator.disconnect();
+        voices.set(osc, gain);
+        osc.onended = () => {
+          voices.delete(osc);
+          osc.disconnect();
           gain.disconnect();
           if (!voices.size) suspend();
         };
-        oscillator.start(start);
-        oscillator.stop(start + duration + 0.01);
+        osc.start(start);
+        osc.stop(start + dur + 0.01);
       }
     },
     stop,
@@ -190,7 +163,7 @@ function createWebAudioOutput(): SoundOutput {
       stop();
       clearTimeout(idleTimer);
       routing.dispose();
-      updateStatus("disposed");
+      setStatus("disposed");
       if (context) {
         context.onstatechange = null;
         void context.close().catch(() => {});
@@ -214,3 +187,13 @@ export function createMeetingSoundController() {
 }
 
 export type MeetingSoundController = ReturnType<typeof createMeetingSoundController>;
+
+/** This window's meeting sounds, on the person's chosen speaker and ring volume. */
+export function useMeetingSounds(userId: string) {
+  const [sounds] = useState(createMeetingSoundController);
+  const { speakerId, volume } = useMeetingRingPreferences(userId);
+  useEffect(() => void sounds.setOutputDevice(speakerId), [speakerId, sounds]);
+  useEffect(() => sounds.setRingVolume(volume), [volume, sounds]);
+  useDisposeOnUnmount(sounds, (c) => c.dispose());
+  return sounds;
+}

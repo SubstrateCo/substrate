@@ -4,20 +4,34 @@ import type { ReactNode } from "react";
 
 import type { Message } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { CallDuration } from "@/components/meetings/conversation/call-duration";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { formatDuration } from "@/lib/agent-work/time";
 import { loadConversation } from "@/queries/messaging/options";
 import { Video } from "lucide-react";
+
+export function CallDuration({
+  startedAt,
+  endedAt,
+}: {
+  startedAt: string;
+  endedAt: string | null;
+}) {
+  if (!endedAt) return null;
+  return (
+    <span className="text-muted-foreground tabular-nums">
+      · Lasted {formatDuration(Date.parse(endedAt) - Date.parse(startedAt))}
+    </span>
+  );
+}
 
 export function CallMessage({
   message,
   replies,
 }: {
   message: Message & { meeting: NonNullable<Message["meeting"]> };
-  /** The thread link. It stays on the call line, so the message stays one line tall. */
   replies?: ReactNode;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -50,7 +64,6 @@ export function CallMessage({
             · {call.participantCount} {call.participantCount === 1 ? "participant" : "participants"}
           </span>
         </p>
-        {/* The meeting window has no workspace meeting context: you are already in the call. */}
         {!call.endedAt && workspace && !selected && (
           <Button
             size="sm"

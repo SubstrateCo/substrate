@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { FloatingNotice } from "@/components/feedback/floating-notice";
+import { applyAudioSink, asAudioSink } from "@/components/meetings/sounds/output-routing";
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
@@ -13,7 +14,6 @@ export function MeetingVideo({
   track: MediaStreamTrack;
   local?: boolean;
   contain?: boolean;
-  /** Flips only this element, as a mirror. The transmitted track is unchanged. */
   mirrored?: boolean;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
@@ -58,57 +58,28 @@ function MeetingAudioTrack({
   const ref = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     const audio = ref.current;
-    if (audio) return register(audio);
-  }, [register]);
-  useEffect(() => {
-    const audio = ref.current;
     if (!audio) return;
-    // An object, not a reassigned variable, so the React Compiler can memoise this track.
+    const unregister = register(audio);
     const run = { active: true };
     audio.srcObject = new MediaStream([track]);
     void audio.play().then(
-      () => {
-        if (run.active) onBlocked(audio, false);
-      },
-      () => {
-        if (run.active) onBlocked(audio, true);
-      },
+      () => run.active && onBlocked(audio, false),
+      () => run.active && onBlocked(audio, true),
     );
     return () => {
       run.active = false;
       audio.srcObject = null;
       onBlocked(audio, false);
+      unregister();
     };
-  }, [onBlocked, track]);
+  }, [onBlocked, register, track]);
   useEffect(() => {
     const audio = ref.current;
     if (!audio || track.readyState === "ended") return;
-    // An object, not a reassigned variable, so the React Compiler can memoise this track.
     const run = { active: true };
-    const route = async () => {
-      // oxlint-disable-next-line deslop/no-runtime-typeof -- Speaker routing is an optional browser capability.
-      if (typeof audio.setSinkId !== "function") {
-        if (speakerId)
-          throw new Error("Speaker selection is unavailable here. Use your system sound settings.");
-        return;
-      }
-      try {
-        await audio.setSinkId(speakerId);
-      } catch {
-        await audio.setSinkId("").catch(() => {});
-        throw new Error(
-          "Your selected speaker is unavailable or access was denied. Using the system default.",
-        );
-      }
-    };
-    void route().then(
-      () => {
-        if (run.active) onOutputError(audio, false);
-      },
-      () => {
-        if (run.active) onOutputError(audio, true);
-      },
-    );
+    void applyAudioSink(asAudioSink(audio), speakerId, () => run.active).then((status) => {
+      if (status && run.active) onOutputError(audio, status !== "default" && status !== "ready");
+    });
     return () => {
       run.active = false;
       onOutputError(audio, false);
@@ -117,7 +88,6 @@ function MeetingAudioTrack({
   return <audio ref={ref} autoPlay />;
 }
 
-/** Returns the set with or without the item, or the same set when nothing changes. */
 function withMember<T>(set: Set<T>, item: T, member: boolean) {
   if (set.has(item) === member) return set;
   const next = new Set(set);
@@ -138,16 +108,17 @@ export function MeetingAudio({
   const [outputErrors, setOutputErrors] = useState(new Set<HTMLAudioElement>());
   const register = useCallback((audio: HTMLAudioElement) => {
     elements.current.add(audio);
-    return () => {
-      elements.current.delete(audio);
-    };
+    return () => void elements.current.delete(audio);
   }, []);
-  const onBlocked = useCallback((audio: HTMLAudioElement, failed: boolean) => {
-    setBlocked((previous) => withMember(previous, audio, failed));
-  }, []);
-  const onOutputError = useCallback((audio: HTMLAudioElement, failed: boolean) => {
-    setOutputErrors((previous) => withMember(previous, audio, failed));
-  }, []);
+  const onBlocked = useCallback(
+    (audio: HTMLAudioElement, failed: boolean) => setBlocked((s) => withMember(s, audio, failed)),
+    [],
+  );
+  const onOutputError = useCallback(
+    (audio: HTMLAudioElement, failed: boolean) =>
+      setOutputErrors((s) => withMember(s, audio, failed)),
+    [],
+  );
   return (
     <>
       {tracks.map((track) => (
@@ -173,12 +144,8 @@ export function MeetingAudio({
                 onClick={() => {
                   for (const audio of elements.current)
                     void audio.play().then(
-                      () => {
-                        if (elements.current.has(audio)) onBlocked(audio, false);
-                      },
-                      () => {
-                        if (elements.current.has(audio)) onBlocked(audio, true);
-                      },
+                      () => elements.current.has(audio) && onBlocked(audio, false),
+                      () => elements.current.has(audio) && onBlocked(audio, true),
                     );
                 }}
               >

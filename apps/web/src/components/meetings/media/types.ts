@@ -35,13 +35,10 @@ export interface ReceiverDemand {
 export type MeetingTracks = Pick<PartyTracks, "session$" | "push" | "pull"> & {
   history: EventTarget;
 };
-
-/** Application policy and membership stay outside the SDK's media lifecycle. */
 export interface MeetingMediaSignaling {
   createTracks(this: void, iceServers: RTCIceServer[], headers: Headers): MeetingTracks;
   getIceServers?(this: void): Promise<RTCIceServer[]>;
   discardSession(this: void, sessionId: string): Promise<void>;
-  /** `sending` names this connection's own publications that already send media. */
   setReceiverDemand(
     this: void,
     demand: ReceiverDemand[],
@@ -63,14 +60,8 @@ export interface MeetingMediaState {
   metrics?: MeetingMediaMetrics;
   receptionErrors?: string[];
   local: Record<MediaSource, LocalMediaState>;
-  /** `stale` keeps the last media of a participant's source until its replacement arrives. */
   remote: { publication: RemotePublication; track: MediaStreamTrack; stale?: boolean }[];
-  /**
-   * Transport health only. "connecting" is the first setup, "reconnecting" recovers or replaces a
-   * transport that worked, and "error" means automatic recovery stopped.
-   */
   connection: "idle" | "connecting" | "reconnecting" | "connected" | "error" | "left";
-  /** Only messages the user can act on. */
   error: string | null;
 }
 export type MeetingActiveConnectionState = Exclude<

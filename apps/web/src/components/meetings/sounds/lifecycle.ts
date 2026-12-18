@@ -1,3 +1,5 @@
+import type { MeetingOutputStatus } from "./output-routing";
+
 export type MeetingSoundCue = "participant-joined" | "participant-left" | "call-ended";
 export type MeetingRing = { id: string; direction: "incoming" | "outgoing"; expiresAt: number };
 export type MeetingAudioStatus = "inactive" | "ready" | "blocked" | "unavailable" | "disposed";
@@ -14,13 +16,12 @@ export interface SoundOutput {
   stop: () => void;
   dispose: () => void;
 }
-
 interface SoundClock {
   now: () => number;
   schedule: (callback: () => void, delay: number) => () => void;
 }
 
-const clock: SoundClock = {
+const defaultClock: SoundClock = {
   now: Date.now,
   schedule(callback, delay) {
     const timer = setTimeout(callback, delay);
@@ -28,55 +29,52 @@ const clock: SoundClock = {
   },
 };
 
-export function createSoundLifecycle(output: SoundOutput, timer: SoundClock = clock) {
+export function createSoundLifecycle(output: SoundOutput, timer: SoundClock = defaultClock) {
   let ring: MeetingRing | null = null;
-  let cancelTimer: (() => void) | undefined;
+  let cancelPulse: (() => void) | undefined;
   let cancelExpiry: (() => void) | undefined;
   let disposed = false;
   const finishedRings = new Set<string>();
   const playedEvents = new Set<string>();
-
-  function isDisposed() {
-    return disposed;
-  }
-  function canTestRing() {
-    return !disposed && !ring;
-  }
+  const isDisposed = () => disposed;
+  const canTestRing = () => !disposed && !ring;
 
   function stopAll() {
     if (ring) finishedRings.add(ring.id);
     ring = null;
-    cancelTimer?.();
-    cancelTimer = undefined;
+    cancelPulse?.();
     cancelExpiry?.();
-    cancelExpiry = undefined;
+    cancelPulse = cancelExpiry = undefined;
     output.stop();
   }
-
   function pulse() {
-    cancelTimer?.();
+    cancelPulse?.();
     if (!ring || disposed) return;
     const remaining = ring.expiresAt - timer.now();
-    if (remaining <= 0) {
-      stopAll();
-      return;
-    }
+    if (remaining <= 0) return stopAll();
     output.play(ring.direction);
-    cancelTimer = timer.schedule(pulse, Math.min(remaining, 3_200));
+    cancelPulse = timer.schedule(pulse, Math.min(remaining, 3_200));
+  }
+  function scheduleExpiry(expiresAt: number) {
+    cancelExpiry?.();
+    const remaining = expiresAt - timer.now();
+    if (!Number.isFinite(expiresAt) || remaining <= 0) return false;
+    cancelExpiry = timer.schedule(stopAll, remaining);
+    return true;
   }
 
   return {
     setOutputDevice: output.setOutputDevice,
     setRingVolume: output.setRingVolume,
+    getOutputStatus: output.getOutputStatus,
+    getStatus: output.getStatus,
+    subscribe: output.subscribe,
     async testRing() {
       if (!canTestRing()) return;
       const status = await output.activate();
       if (canTestRing() && status === "ready") output.play("incoming");
       return status;
     },
-    getOutputStatus: output.getOutputStatus,
-    getStatus: output.getStatus,
-    subscribe: output.subscribe,
     async activate() {
       if (disposed) return "disposed" as const;
       const wasReady = output.getStatus() === "ready";
@@ -88,28 +86,20 @@ export function createSoundLifecycle(output: SoundOutput, timer: SoundClock = cl
     setRing(next: MeetingRing | null) {
       if (disposed) return;
       if (next && ring?.id === next.id) {
-        // A repeated server snapshot must not restart the audible pattern.
         ring = next;
-        cancelExpiry?.();
-        if (!Number.isFinite(next.expiresAt) || next.expiresAt <= timer.now()) stopAll();
-        else cancelExpiry = timer.schedule(stopAll, next.expiresAt - timer.now());
+        if (!scheduleExpiry(next.expiresAt)) stopAll();
         return;
       }
       stopAll();
       if (!next || finishedRings.has(next.id)) return;
-      if (!Number.isFinite(next.expiresAt) || next.expiresAt <= timer.now()) {
-        finishedRings.add(next.id);
-        return;
-      }
+      if (!scheduleExpiry(next.expiresAt)) return void finishedRings.add(next.id);
       ring = next;
-      cancelExpiry = timer.schedule(stopAll, next.expiresAt - timer.now());
       pulse();
     },
     playEvent(eventId: string, cue: MeetingSoundCue) {
       if (disposed || playedEvents.has(eventId)) return;
       playedEvents.add(eventId);
       if (cue === "call-ended") stopAll();
-      // Never queue a one-shot cue for a later user gesture.
       output.play(cue);
     },
     stopAll,
@@ -121,4 +111,3 @@ export function createSoundLifecycle(output: SoundOutput, timer: SoundClock = cl
     },
   };
 }
-import type { MeetingOutputStatus } from "./output-routing";

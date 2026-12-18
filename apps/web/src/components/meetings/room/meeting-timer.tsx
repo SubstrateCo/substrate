@@ -27,8 +27,11 @@ export function MeetingTimer({
   pending?: boolean;
 }) {
   const now = useNow(true);
+  const elapsed = formatDuration(now - Date.parse(startedAt));
   const remaining = endsAt ? Math.max(0, Date.parse(endsAt) - now) : undefined;
   const warning = remaining !== undefined && remaining <= 60_000;
+  const remainingText = remaining !== undefined ? formatDuration(remaining) : "";
+  const tooltipText = `${elapsed} elapsed. This call ends for everyone in ${remainingText}.`;
   const countdown = remaining !== undefined && (
     <span
       className={cn(
@@ -37,11 +40,7 @@ export function MeetingTimer({
       )}
     >
       {warning ? <TriangleAlert aria-hidden="true" /> : <Timer aria-hidden="true" />}
-      <span>
-        {warning ? "Ends in " : ""}
-        {formatDuration(remaining)}
-        {warning ? "" : " left"}
-      </span>
+      <span>{warning ? `Ends in ${remainingText}` : `${remainingText} left`}</span>
     </span>
   );
   return (
@@ -52,7 +51,7 @@ export function MeetingTimer({
       {remaining === undefined && (
         <span className="flex w-28 items-center gap-2 whitespace-nowrap text-muted-foreground">
           <Clock aria-hidden="true" className="size-3.5" />
-          {formatDuration(now - Date.parse(startedAt))} elapsed
+          {elapsed} elapsed
         </span>
       )}
       {remaining !== undefined && onAddTime && (
@@ -65,7 +64,7 @@ export function MeetingTimer({
                     variant="outline"
                     size="sm"
                     aria-label="Add time"
-                    title={`${formatDuration(now - Date.parse(startedAt))} elapsed. This call ends for everyone in ${formatDuration(remaining)}.`}
+                    title={tooltipText}
                     disabled={pending || remaining === 0}
                   >
                     {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
@@ -92,12 +91,11 @@ export function MeetingTimer({
       {remaining !== undefined && !onAddTime && (
         <span
           className="flex h-7 w-36 items-center justify-center text-sm [&_svg]:size-3.5"
-          title={`${formatDuration(now - Date.parse(startedAt))} elapsed. This call ends for everyone in ${formatDuration(remaining)}.`}
+          title={tooltipText}
         >
           {countdown}
         </span>
       )}
-      {/* Announce once at the threshold, not once per second. */}
       <span role="alert" className="sr-only">
         {warning ? "This call ends for everyone in less than one minute." : ""}
       </span>

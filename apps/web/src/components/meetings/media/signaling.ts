@@ -9,6 +9,7 @@ import { PartyTracks, setLogLevel } from "partytracks/client";
 import type { z } from "zod";
 
 type Participant = z.input<typeof meetingParticipantInput>;
+const timeout = () => AbortSignal.timeout(15_000);
 setLogLevel("none");
 
 export function createMeetingMediaSignaling(
@@ -16,10 +17,9 @@ export function createMeetingMediaSignaling(
   onSnapshot: (snapshot: MeetingSnapshot) => void,
 ): MeetingMediaSignaling {
   return {
-    createTracks: (iceServers, headers) => {
+    createTracks(iceServers, headers) {
       headers.set("Content-Type", "application/json");
       headers.set(apiProtocolHeader, String(apiProtocol));
-      // The server lists a pushed track to others only after the heartbeat reports it sending.
       headers.set("x-substrate-media-announce", "sending");
       const params = new URLSearchParams({
         organizationId: participant.organizationId,
@@ -42,33 +42,33 @@ export function createMeetingMediaSignaling(
       return tracks;
     },
     getIceServers: async () =>
-      (await getMeetingIceServers({ data: participant, signal: AbortSignal.timeout(15_000) }))
-        .iceServers,
-    discardSession: async (connectionId) => {
-      const result = await api.meetings.partytracks.sessions[":sessionId"].$delete(
-        { param: { sessionId: connectionId }, query: participant },
-        { init: { signal: AbortSignal.timeout(15_000) } },
+      (await getMeetingIceServers({ data: participant, signal: timeout() })).iceServers,
+    discardSession: async (sessionId) => {
+      const res = await api.meetings.partytracks.sessions[":sessionId"].$delete(
+        { param: { sessionId }, query: participant },
+        { init: { signal: timeout() } },
       );
-      if (!result.ok) throw new Error("Could not discard the media session.");
+      if (!res.ok) throw new Error("Could not discard the media session.");
     },
     setReceiverDemand: createReceiverDemandWriter(async (readLatest) => {
       const { receivers: demand, sending, sources } = readLatest();
-      const snapshot = await heartbeatMeeting({
-        data: {
-          ...participant,
-          receiveAudio: demand.some((item) => item.source === "microphone"),
-          receiveVideo: demand.some((item) => item.source === "camera"),
-          receiveScreen: demand.some((item) => item.source === "screen"),
-          demands: demand.map((item) => ({
-            participantId: item.participantId,
-            kind: sourceKinds[item.source],
-          })),
-          sending,
-          sources,
-        },
-        signal: AbortSignal.timeout(15_000),
-      });
-      onSnapshot(snapshot);
+      onSnapshot(
+        await heartbeatMeeting({
+          data: {
+            ...participant,
+            receiveAudio: demand.some((i) => i.source === "microphone"),
+            receiveVideo: demand.some((i) => i.source === "camera"),
+            receiveScreen: demand.some((i) => i.source === "screen"),
+            demands: demand.map((i) => ({
+              participantId: i.participantId,
+              kind: sourceKinds[i.source],
+            })),
+            sending,
+            sources,
+          },
+          signal: timeout(),
+        }),
+      );
     }),
   };
 }

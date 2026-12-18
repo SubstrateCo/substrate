@@ -18,8 +18,8 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Slider } from "@/components/ui/slider";
 import { useNow } from "@/hooks/timing/use-now";
 import {
-  resolveMediaDeviceId,
   mediaDeviceChoices,
+  resolveMediaDeviceId,
   setMediaDevicePreference,
   useMediaDevicePreferences,
 } from "@/lib/device-preferences/media";
@@ -30,30 +30,30 @@ import {
 
 const preventDismiss = (event: Event) => event.preventDefault();
 
-function MeetingDialog({
+export function MeetingDialog({
   title,
   description,
+  size,
   onClose,
   footer,
   children,
 }: {
   title: string;
   description: ReactNode;
+  size?: "lg";
   onClose?: () => void;
   footer: ReactNode;
   children?: ReactNode;
 }) {
   const modal = onClose ? modalDialogProps({ onClose }) : null;
-  const contentProps = modal
-    ? modal.content
-    : {
-        showCloseButton: false,
-        onEscapeKeyDown: preventDismiss,
-        onInteractOutside: preventDismiss,
-      };
+  const contentProps = modal?.content ?? {
+    showCloseButton: false,
+    onEscapeKeyDown: preventDismiss,
+    onInteractOutside: preventDismiss,
+  };
   return (
     <Dialog {...(modal ? modal.root : { open: true })}>
-      <DialogContent {...contentProps}>
+      <DialogContent size={size} {...contentProps}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -74,8 +74,7 @@ export function MeetingIdleDialog({
   onStay: () => void;
   onLeave: () => void;
 }) {
-  const now = useNow(true);
-  const seconds = Math.max(0, Math.ceil((deadline - now) / 1_000));
+  const seconds = Math.max(0, Math.ceil((deadline - useNow(true)) / 1_000));
   return (
     <MeetingDialog
       title="Are you still there?"
@@ -107,22 +106,24 @@ export function MeetingDeviceDialog({
   const preferences = useMediaDevicePreferences(userId);
   const ring = useMeetingRingPreferences(userId);
   const setRing = (patch: Partial<typeof ring>) => {
-    const preference = meetingRingPreference(userId);
-    preference.write({ ...preference.read(), ...patch });
+    const pref = meetingRingPreference(userId);
+    pref.write({ ...pref.read(), ...patch });
   };
   const { microphone, camera, speaker } = mediaDeviceChoices(preferences, devices);
-  const value = resolveMediaDeviceId(ring.speakerId, "audiooutput", devices);
-  const ringSpeaker = {
-    ...speaker,
-    label: "Ring speaker",
-    value,
-    missing: Boolean(ring.speakerId && !value),
-    onChange: (speakerId: string) => setRing({ speakerId }),
-  };
-  const fields = [microphone, camera, speaker].map((choice) => ({
-    ...choice,
-    onChange: (deviceId: string) => setMediaDevicePreference(userId, choice.preference, deviceId),
-  }));
+  const ringSpeakerId = resolveMediaDeviceId(ring.speakerId, "audiooutput", devices);
+  const choices = [
+    ...[microphone, camera, speaker].map((c) => ({
+      ...c,
+      onChange: (deviceId: string) => setMediaDevicePreference(userId, c.preference, deviceId),
+    })),
+    {
+      ...speaker,
+      label: "Ring speaker",
+      value: ringSpeakerId,
+      missing: Boolean(ring.speakerId && !ringSpeakerId),
+      onChange: (speakerId: string) => setRing({ speakerId }),
+    },
+  ];
   return (
     <MeetingDialog
       title="Device settings"
@@ -131,8 +132,13 @@ export function MeetingDeviceDialog({
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <div className="flex flex-col gap-4">
-        {[...fields, ringSpeaker].map((choice) => {
+        {choices.map((choice) => {
           const fieldId = `${id}-${choice.label.replaceAll(" ", "-")}`;
+          let note: string | null = null;
+          if (choice.disabled)
+            note = "Speaker selection is not available here. Use your system sound settings.";
+          else if (choice.missing)
+            note = "Your saved device is unavailable. Using the system default until it returns.";
           return (
             <Field key={choice.label}>
               <FieldLabel htmlFor={fieldId}>{choice.label}</FieldLabel>
@@ -141,17 +147,7 @@ export function MeetingDeviceDialog({
                 meetingFieldId={fieldId}
                 onChange={choice.onChange}
               />
-              {choice.disabled ? (
-                <FieldDescription>
-                  Speaker selection is not available here. Use your system sound settings.
-                </FieldDescription>
-              ) : (
-                choice.missing && (
-                  <FieldDescription>
-                    Your saved device is unavailable. Using the system default until it returns.
-                  </FieldDescription>
-                )
-              )}
+              {note && <FieldDescription>{note}</FieldDescription>}
             </Field>
           );
         })}
@@ -170,12 +166,7 @@ export function MeetingDeviceDialog({
             Call alerts use the ring speaker. Voices use the speaker above.
           </FieldDescription>
         </Field>
-        <Button
-          variant="outline"
-          onClick={() => {
-            void sounds.testRing();
-          }}
-        >
+        <Button variant="outline" onClick={() => void sounds.testRing()}>
           Test ring
         </Button>
         <MeetingRingSoundNotice sounds={sounds} />

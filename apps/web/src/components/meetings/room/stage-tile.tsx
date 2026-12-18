@@ -2,9 +2,6 @@ import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { cn } from "cn";
 
-const tilePill =
-  "pointer-events-none max-w-full truncate rounded-md bg-surface/85 px-2 py-0.5 text-xs font-medium text-foreground backdrop-blur-sm";
-
 const tileHoverAction =
   "opacity-0 transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100";
 
@@ -41,7 +38,9 @@ export function StageTile({
         {children}
       </div>
       <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex items-end gap-2">
-        <span className={cn(tilePill, "min-w-0")}>{label}</span>
+        <span className="pointer-events-none max-w-full min-w-0 truncate rounded-md bg-surface/85 px-2 py-0.5 text-xs font-medium text-foreground backdrop-blur-sm">
+          {label}
+        </span>
         {action && (
           <span
             className={cn(

@@ -24,14 +24,14 @@ export function MeetingScreenShares({
   const focused = shares.find((share) => share.id === focusedId);
   if (focusedId && !focused) setFocusedId(null);
   const visible = focused ? [focused] : shares;
-  const style: CSSProperties & { "--meeting-share-columns": string } = {
-    "--meeting-share-columns": `repeat(${Math.ceil(Math.sqrt(visible.length))}, minmax(0, 1fr))`,
-  };
   const visibleIds = visible.map((share) => share.id).join(",");
   useEffect(() => {
-    onVisibleSharesChange?.(visibleIds.split(",").filter(Boolean));
+    onVisibleSharesChange?.(visibleIds ? visibleIds.split(",") : []);
   }, [onVisibleSharesChange, visibleIds]);
   useEffect(() => () => onVisibleSharesChange?.(undefined), [onVisibleSharesChange]);
+  const gridStyle: CSSProperties & { "--meeting-share-columns": string } = {
+    "--meeting-share-columns": `repeat(${Math.ceil(Math.sqrt(visible.length))}, minmax(0, 1fr))`,
+  };
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {focused && shares.length > 1 && (
@@ -56,7 +56,7 @@ export function MeetingScreenShares({
       <div
         aria-label="Shared screens"
         className="grid min-h-0 min-w-0 flex-1 auto-rows-fr grid-cols-(--meeting-share-columns) gap-3"
-        style={style}
+        style={gridStyle}
       >
         {visible.map((share) => (
           <StageTile

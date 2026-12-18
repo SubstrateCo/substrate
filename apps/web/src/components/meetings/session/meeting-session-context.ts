@@ -29,12 +29,10 @@ export interface MeetingSessionContextValue {
 const MeetingSessionContext = createContext<MeetingSessionContextValue | null>(null);
 export const MeetingSessionProvider = MeetingSessionContext.Provider;
 
-export function useMeetingSession(): MeetingSessionContextValue {
+export function useMeetingSession() {
   const session = useContext(MeetingSessionContext);
   if (!session) throw new Error("useMeetingSession must be used inside MeetingSessionProvider");
   return session;
 }
 
-export function useOptionalMeetingSession(): MeetingSessionContextValue | null {
-  return useContext(MeetingSessionContext);
-}
+export const useOptionalMeetingSession = () => useContext(MeetingSessionContext);
