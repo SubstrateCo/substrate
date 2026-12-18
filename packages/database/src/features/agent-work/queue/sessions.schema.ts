@@ -72,6 +72,12 @@ export const agentSessions = pgTable(
       .onUpdate("cascade"),
     index("agent_sessions_origin_idx").on(table.originConversationId),
     index("agent_sessions_destination_idx").on(table.destinationConversationId),
+    // Status views read max(updated_at) per agent inside an organization.
+    index("agent_sessions_agent_updated_idx").on(
+      table.organizationId,
+      table.userAgentId,
+      table.updatedAt,
+    ),
     check("agent_sessions_key_check", sql`length(${table.key}) BETWEEN 1 AND 200`),
     check("agent_sessions_reset_check", sql`${table.resetGeneration} >= 0`),
   ],

@@ -115,6 +115,13 @@ export const agentTurns = pgTable(
     index("agent_turns_attention_idx")
       .on(table.userAgentId)
       .where(sql`${table.status} = 'needs_attention'`),
+    // Lease sweeps and host heartbeats/reconciles only touch the few live turns.
+    index("agent_turns_live_lease_idx")
+      .on(table.leaseExpiresAt)
+      .where(sql`${table.status} IN ${liveStates} AND ${table.leaseExpiresAt} IS NOT NULL`),
+    index("agent_turns_live_device_idx")
+      .on(table.ownerUserId, table.leaseDeviceId)
+      .where(sql`${table.status} IN ${liveStates}`),
     check(
       "agent_turns_activity_check",
       sql`${table.activity} IS NULL OR length(${table.activity}) <= ${sql.raw(String(agentActivityMaxLength))}`,

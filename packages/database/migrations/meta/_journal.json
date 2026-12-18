@@ -589,6 +589,13 @@
       "when": 1797441578361,
       "tag": "0083_absurd_silver_sable",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1797564974280,
+      "tag": "0084_perf_indexes_and_subscription_merge",
+      "breakpoints": true
     }
   ]
 }

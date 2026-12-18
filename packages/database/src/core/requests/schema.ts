@@ -54,6 +54,10 @@ export const idempotentRequests = pgTable(
       columns: [t.organizationId, t.entityId],
       foreignColumns: [entities.organizationId, entities.entityId],
     }),
+    // Hard-deleting an entity (channel delete, actor rollback) checks this FK without scanning the ledger.
+    index("idempotent_request_entity_idx")
+      .on(t.organizationId, t.entityId)
+      .where(sql`${t.entityId} IS NOT NULL`),
     // Retention deletes the oldest rows. Rows arrive in time order, so a BRIN index finds them at
     // almost no write cost; a btree would add an entry to every ledger insert.
     index("idempotent_request_created_brin").using("brin", t.createdAt),
