@@ -5,7 +5,7 @@ import {
 } from "@substrate/contracts/agents/marketplace";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
@@ -13,15 +13,12 @@ import { CapabilityPicker } from "./capability-picker";
 import { useCapabilityConnections } from "./use-capability-connections";
 import { saveAgent, setAgentAvatar } from "@/api/agents/requests";
 import { ManagedMcpSetupDialog } from "@/components/agents/mcp/managed-mcp-setup-dialog";
-import { ModelList } from "@/components/agents/model-picker/model-list";
-import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
-import { RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
-import { useHarnessReadiness } from "@/components/agents/runtime/use-harness-readiness";
+import { RuntimeModelFields } from "@/components/agents/runtime/runtime-model-fields";
+import { useRuntimeSelection } from "@/components/agents/runtime/use-harness-readiness";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { NativeField } from "@/components/forms/native-form";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { defaultHarness } from "@/lib/agents/harness/harness-readiness";
 import { setUpBlueprint } from "@/lib/agents/install-blueprint";
 import {
   managedCatalogEntries,
@@ -31,7 +28,6 @@ import {
 import { desktopLocalConfiguration } from "@/lib/desktop/agents/local-configuration";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { invalidateAgents } from "@/queries/agents/mutations";
 import { skillPackageController } from "@/queries/agents/skill-catalog";
 
@@ -56,20 +52,14 @@ export function MarketplaceInstallDialog({
   const client = useQueryClient();
   const id = useId();
   const [name, setName] = useState(template.name);
-  const [picked, setPicked] = useState<HarnessKind>();
-  const [model, setModel] = useState<string>();
   const [adding, setAdding] = useState<{ requirementId: string; preset: ManagedMcpPreset }>();
   const connections = useCapabilityConnections(userId, organizationId, template.requirements);
   /** Created identity, retained for this dialog's lifetime. */
   const [created, setCreated] = useState<{ id: string; harness: HarnessKind }>();
-  const { readiness } = useHarnessReadiness();
-  const harness = created?.harness ?? picked ?? defaultHarness(readiness);
-  const models = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness ?? "opencode"),
-    enabled: !!harnessBridge() && !!harness,
+  const { readiness, harness, model, models, setModel, selectHarness } = useRuntimeSelection({
+    lockedHarness: created?.harness,
   });
-  const choices = models.data?.models ?? [];
-  const selectedModel = model ?? choices.find((entry) => entry.isDefault)?.id ?? choices[0]?.id;
+  const selectedModel = model ?? models.find((entry) => entry.isDefault)?.id ?? models[0]?.id;
   const install = useMutation({
     mutationFn: async (runtime: HarnessKind) => {
       let agent = created;
@@ -194,20 +184,13 @@ export function MarketplaceInstallDialog({
             Setup is incomplete. Retry here or finish in agent settings.
           </p>
         ) : (
-          <>
-            <RuntimeChoice
-              value={harness}
-              readiness={readiness}
-              onValueChange={(next) => {
-                setPicked(next);
-                setModel(undefined);
-              }}
-            />
-            {harness && <HarnessSetup harness={harness} />}
-            {harness && (
-              <ModelList inline harness={harness} model={selectedModel} onSelect={setModel} />
-            )}
-          </>
+          <RuntimeModelFields
+            harness={harness}
+            readiness={readiness}
+            model={selectedModel}
+            onHarnessChange={selectHarness}
+            onModelChange={setModel}
+          />
         )}
         {!harnessBridge() && (
           <p className="text-sm text-muted-foreground">

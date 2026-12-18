@@ -2,9 +2,15 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useQueries, useQuery } from "@tanstack/react-query";
 
+import { useState } from "react";
+
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
-import { harnessReadiness, type HarnessReadiness } from "@/lib/agents/harness/harness-readiness";
+import {
+  defaultHarness,
+  harnessReadiness,
+  type HarnessReadiness,
+} from "@/lib/agents/harness/harness-readiness";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
@@ -52,4 +58,31 @@ export function useHarnessReadiness(agentId?: string, local = true) {
       harnessOptions.some((option) => readiness[option.value] === "checking"),
     recheck: () => recheck.mutate(),
   };
+}
+
+/** Tracks harness readiness, the chosen runtime/model pair, and its local model catalog. */
+export function useRuntimeSelection({
+  local = true,
+  lockedHarness,
+}: {
+  local?: boolean;
+  lockedHarness?: HarnessKind;
+} = {}) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const desktop = local && !!harnessBridge();
+  const { readiness } = useHarnessReadiness(undefined, local);
+  const [picked, setPicked] = useState<HarnessKind>();
+  const [model, setModel] = useState<string>();
+  const harness = lockedHarness ?? picked ?? defaultHarness(readiness);
+  const catalog = useQuery({
+    ...harnessModelsQueryOptions(userId, organizationId, harness ?? "opencode"),
+    enabled: desktop && !!harness,
+  });
+  const models = (desktop && catalog.data?.models) || [];
+  const selectHarness = (next: HarnessKind) => {
+    // A model belongs to its harness.
+    if (next !== harness) setModel(undefined);
+    setPicked(next);
+  };
+  return { readiness, harness, model, models, setModel, selectHarness };
 }

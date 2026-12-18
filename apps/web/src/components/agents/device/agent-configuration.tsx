@@ -7,11 +7,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import { CatalogRow } from "../catalog/catalog-row";
-import { McpConnectionCatalogs } from "../mcp/connection-catalogs";
 import { CatalogSkills, type SkillCatalogView } from "./catalog-skills";
 import { BuiltInGroup, ConfigurationStatus } from "./configuration-page";
 import { matchesSearch, type AgentSection } from "./configuration-sections";
+import { CatalogRow } from "@/components/agents/catalog/catalog-row";
+import { McpConnectionCatalogs } from "@/components/agents/mcp/connection-catalogs";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -19,7 +19,7 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { PageToolbar } from "@/components/layout/page-layout";
+import { PageTabBar, PageToolbar } from "@/components/layout/page-layout";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -307,15 +307,13 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
           if (value === "installed" || value === "discover" || value === "updates") setView(value);
         }}
       >
-        <div className="border-b pb-1">
-          <div className="grid h-8 w-full sm:w-fit">
-            <TabsList aria-label="Skills views">
-              <TabsTrigger value="installed">Installed</TabsTrigger>
-              <TabsTrigger value="discover">Browse skills</TabsTrigger>
-              <TabsTrigger value="updates">Updates</TabsTrigger>
-            </TabsList>
-          </div>
-        </div>
+        <PageTabBar variant="inline">
+          <TabsList aria-label="Skills views">
+            <TabsTrigger value="installed">Installed</TabsTrigger>
+            <TabsTrigger value="discover">Browse skills</TabsTrigger>
+            <TabsTrigger value="updates">Updates</TabsTrigger>
+          </TabsList>
+        </PageTabBar>
         <TabsContent value={view}>
           <div className="grid min-w-0 gap-6 pt-6">
             {view === "installed" && (

@@ -17,7 +17,7 @@ import { CatalogRow } from "@/components/agents/catalog/catalog-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
-import { PageToolbar, PageBody, PageSection } from "@/components/layout/page-layout";
+import { PageBody, PageSection, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
@@ -233,15 +233,13 @@ function MarketplaceDetail({
         </span>
       </div>
       <Tabs defaultValue="overview" variant="line" listLayout="fill">
-        <div className="border-b">
-          <div className="grid h-8 w-fit max-md:h-11">
-            <TabsList aria-label="Agent details">
-              <TabsTrigger value="overview">Overview</TabsTrigger>
-              <TabsTrigger value="included">Included</TabsTrigger>
-              <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
-            </TabsList>
-          </div>
-        </div>
+        <PageTabBar variant="inline">
+          <TabsList aria-label="Agent details">
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="included">Included</TabsTrigger>
+            <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
+          </TabsList>
+        </PageTabBar>
         <TabsContent value="overview">
           <div className="grid gap-6 pt-6 @3xl/marketplace:grid-cols-2">
             <SettingsSection title="What this agent can do">

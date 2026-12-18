@@ -9,8 +9,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { CatalogRow } from "../catalog/catalog-row";
-import { ConfigurationStatus } from "../device/configuration-page";
 import { ConnectionBadge } from "./connection-badge";
 import { McpSignIn } from "./connection-dialogs";
 import {
@@ -22,15 +20,18 @@ import {
   needsSignIn,
 } from "./connection-labels";
 import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
+import { CatalogRow } from "@/components/agents/catalog/catalog-row";
+import { ConfigurationStatus } from "@/components/agents/device/configuration-page";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { SettingsList, SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { managedCatalogEntries } from "@/lib/agents/mcp/managed-presets";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
+import { resourceState } from "@/lib/resource-state";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
 import {
   mcpCatalogLogosOptions,
@@ -89,6 +90,29 @@ export function AgentConnections({
     });
   const row = (item: Connection) => {
     const enabled = attached(item);
+    const actions = (
+      name: string,
+      attachDisabled: boolean,
+      onToggle: () => void,
+      onSignIn?: () => void,
+    ) => (
+      <>
+        {onSignIn && (
+          <Button size="sm" disabled={busy} aria-label={`Sign in to ${name}`} onClick={onSignIn}>
+            Sign in
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={`${enabled ? "Detach" : "Attach"} ${name}`}
+          disabled={busy || (!enabled && attachDisabled)}
+          onClick={onToggle}
+        >
+          {enabled ? "Detach" : "Attach"}
+        </Button>
+      </>
+    );
     if (item.kind === "managed") {
       const connection = item.view;
       const entry = managedCatalogEntries.find((preset) => preset.url === connection.endpoint);
@@ -105,39 +129,23 @@ export function AgentConnections({
               {managedConnectionStatus(connection)}
             </>
           }
-          actions={
-            <>
-              {connection.auth === "oauth" && !connection.connected && (
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  aria-label={`Sign in to ${connection.name}`}
-                  onClick={() => setSignIn(item)}
-                >
-                  Sign in
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="outline"
-                aria-label={`${enabled ? "Detach" : "Attach"} ${connection.name}`}
-                disabled={busy || (!enabled && (!connection.connected || !connection.tools.length))}
-                onClick={() =>
-                  remoteMutations.assign.mutate(
-                    { connectionId: connection.id, agentId, enabled: !enabled },
-                    { onError },
-                  )
-                }
-              >
-                {enabled ? "Detach" : "Attach"}
-              </Button>
-            </>
-          }
+          actions={actions(
+            connection.name,
+            !connection.connected || !connection.tools.length,
+            () =>
+              remoteMutations.assign.mutate(
+                { connectionId: connection.id, agentId, enabled: !enabled },
+                { onError },
+              ),
+            connection.auth === "oauth" && !connection.connected
+              ? () => setSignIn(item)
+              : undefined,
+          )}
         />
       );
     }
     const view = item.view;
-    const connection = view.connection;
+    const { connection } = view;
     const detail = connectionDetail(connection);
     const status = connectionStatus(view);
     return (
@@ -156,37 +164,21 @@ export function AgentConnections({
             This desktop · {status?.label ?? detail.kind} · {detail.target}
           </>
         }
-        actions={
-          <>
-            {needsSignIn(view) && (
-              <Button
-                size="sm"
-                disabled={busy}
-                aria-label={`Sign in to ${connection.name}`}
-                onClick={() => {
-                  setSignIn(item);
-                  startLocalSignIn(view);
-                }}
-              >
-                Sign in
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              aria-label={`${enabled ? "Detach" : "Attach"} ${connection.name}`}
-              disabled={busy || (!enabled && full)}
-              onClick={() =>
-                localMutations.setAgent.mutate(
-                  { connectionId: connection.id, agentId, enabled: !enabled },
-                  { onError },
-                )
+        actions={actions(
+          connection.name,
+          full,
+          () =>
+            localMutations.setAgent.mutate(
+              { connectionId: connection.id, agentId, enabled: !enabled },
+              { onError },
+            ),
+          needsSignIn(view)
+            ? () => {
+                setSignIn(item);
+                startLocalSignIn(view);
               }
-            >
-              {enabled ? "Detach" : "Attach"}
-            </Button>
-          </>
-        }
+            : undefined,
+        )}
       />
     );
   };
@@ -195,18 +187,14 @@ export function AgentConnections({
   const available = connections.filter((item) => !attached(item));
   return (
     <div className="grid min-w-0 gap-6">
-      {managed.isPending && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading remote connections…
-        </p>
-      )}
-      {managed.error && !managed.data && (
-        <ErrorState
-          variant="compact"
-          title="Couldn't read remote connections"
-          onRetry={() => void managed.refetch()}
-        />
-      )}
+      <ResourceBoundary
+        state={resourceState(managed)}
+        name="remote connections"
+        variant="compact"
+        onRetry={() => void managed.refetch()}
+      >
+        {() => null}
+      </ResourceBoundary>
       <SettingsList title="Attached">
         {used.length ? (
           used.map(row)

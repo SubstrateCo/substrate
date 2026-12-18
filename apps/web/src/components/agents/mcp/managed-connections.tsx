@@ -4,23 +4,26 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { TextField } from "./form-fields";
 import { ManagedCatalogDialog } from "./managed-catalog-dialog";
 import { ManagedConnectionRow } from "./managed-connection-row";
 import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
+import { resourceState } from "@/lib/resource-state";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
 import { mcpCatalogLogosOptions } from "@/queries/agents/mcp-connections";
 import { Globe, Plus } from "lucide-react";
+import { z } from "zod";
+
+const rotateSecretSchema = z.object({ name: z.string().min(1, "Enter a secret.") });
 
 type Dialog =
   | { kind: "catalog" }
@@ -35,24 +38,20 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
   const list = useQuery(managedMcpOptions(userId, organizationId));
   const mutations = useManagedMcpMutations(userId, organizationId);
   const [dialog, setDialog] = useState<Dialog>();
-  const [secret, setSecret] = useState("");
-  const connections = list.data?.connections.filter((connection) => connection.tier === tier) ?? [];
   const canCreate = !!list.data && (tier === "personal" || list.data.canPublish);
   const busy = Object.values(mutations).some((mutation) => mutation.isPending);
   const close = () => {
     setDialog(undefined);
-    setSecret("");
     mutations.create.reset();
     mutations.remove.reset();
     mutations.disconnect.reset();
     mutations.rotate.reset();
     mutations.tools.reset();
   };
-  const failed = !!list.error && !list.data;
   const accessError = mutations.remove.error ?? mutations.disconnect.error;
 
   return (
-    <div className="grid min-w-0 gap-6">
+    <>
       <SettingsSection
         title={tier === "personal" ? "Personal connections" : "Workspace connections"}
         description={
@@ -74,41 +73,35 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
           )
         }
       >
-        {list.isPending && (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading remote connections…
-          </p>
-        )}
-        {!list.isPending && failed && (
-          <ErrorState
-            variant="compact"
-            title="Couldn't read remote connections"
-            onRetry={() => void list.refetch()}
-          />
-        )}
-        {!list.isPending && !failed && connections.length > 0 && (
-          <SettingsList label="Configured connections">
-            {connections.map((connection) => (
-              <ManagedConnectionRow
-                key={connection.id}
-                connection={connection}
-                logos={logos}
-                busy={busy}
-                onConnect={() => setDialog({ kind: "setup", connectionId: connection.id })}
-                onProbe={() => setDialog({ kind: "setup", connectionId: connection.id })}
-                onRemove={() => setDialog({ kind: "remove", connection })}
-                onDisconnect={() => setDialog({ kind: "disconnect", connection })}
-                onRotate={() => {
-                  setSecret("");
-                  setDialog({ kind: "rotate", connection });
-                }}
-              />
-            ))}
-          </SettingsList>
-        )}
-        {!list.isPending && !failed && connections.length === 0 && (
-          <ContentNotice variant="compact" icon={Globe} title="No configured connections" />
-        )}
+        <ResourceBoundary
+          state={resourceState(list)}
+          name="remote connections"
+          variant="compact"
+          onRetry={() => void list.refetch()}
+        >
+          {(data) => {
+            const connections = data.connections.filter((connection) => connection.tier === tier);
+            return connections.length > 0 ? (
+              <SettingsList label="Configured connections">
+                {connections.map((connection) => (
+                  <ManagedConnectionRow
+                    key={connection.id}
+                    connection={connection}
+                    logos={logos}
+                    busy={busy}
+                    onConnect={() => setDialog({ kind: "setup", connectionId: connection.id })}
+                    onProbe={() => setDialog({ kind: "setup", connectionId: connection.id })}
+                    onRemove={() => setDialog({ kind: "remove", connection })}
+                    onDisconnect={() => setDialog({ kind: "disconnect", connection })}
+                    onRotate={() => setDialog({ kind: "rotate", connection })}
+                  />
+                ))}
+              </SettingsList>
+            ) : (
+              <ContentNotice variant="compact" icon={Globe} title="No configured connections" />
+            );
+          }}
+        </ResourceBoundary>
       </SettingsSection>
       {dialog?.kind === "setup" && (
         <ManagedMcpSetupDialog
@@ -155,27 +148,27 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
         />
       )}
       {dialog?.kind === "rotate" && (
-        <FormDialog
+        <NameDialog
           title="Rotate credential"
           saveLabel="Rotate credential"
           description={dialog.connection.name}
+          field={{
+            id: "managed-replacement-secret",
+            label: "Secret",
+            type: "password",
+            autoComplete: "new-password",
+            autoFocus: true,
+          }}
+          schema={rotateSecretSchema}
+          requireName
           pending={mutations.rotate.isPending}
           error={mutations.rotate.error}
-          disabled={!secret}
           onClose={close}
-          onSubmit={() =>
+          onSave={(secret) =>
             mutations.rotate.mutate({ id: dialog.connection.id, secret }, { onSuccess: close })
           }
-        >
-          <TextField
-            id="managed-replacement-secret"
-            label="Secret"
-            type="password"
-            value={secret}
-            onChange={setSecret}
-          />
-        </FormDialog>
+        />
       )}
-    </div>
+    </>
   );
 }

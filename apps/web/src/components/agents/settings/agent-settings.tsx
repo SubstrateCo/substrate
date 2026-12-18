@@ -75,7 +75,7 @@ function AgentGeneralSettings({
   const defaultId = useId();
   const pending = save.isPending || remove.isPending;
   return (
-    <div className="grid min-w-0 gap-6">
+    <>
       <AgentForm
         local={local}
         key={agent.id}
@@ -128,7 +128,7 @@ function AgentGeneralSettings({
             .catch(() => {})
         }
       />
-    </div>
+    </>
   );
 }
 
@@ -147,34 +147,32 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
       title="Substrate apps"
       description="Each app adds its skill and tools. It can always reply, message and search."
     >
-      <SettingsCard>
-        <div className="min-w-0 divide-y">
-          {available.map((app) => (
-            <SettingsToggle
-              key={app}
-              label={appCopy[app].label}
-              description={appCopy[app].description}
-              id={`${id}-app-${app}`}
-              checked={!disabledApps.includes(app)}
-              disabled={save.isPending}
-              onCheckedChange={(enabled) => {
-                save.reset();
-                save.mutate(
-                  savedAgentInput(agent, {
-                    disabledApps: enabled
-                      ? agent.disabledApps.filter((disabled) => disabled !== app)
-                      : [...agent.disabledApps, app],
-                  }),
-                );
-              }}
-            />
-          ))}
-        </div>
-        <FormMessage
-          error={save.variables?.id === agent.id ? save.error : null}
-          errorDescription="We couldn’t save that change. Try again."
-        />
+      <SettingsCard divided>
+        {available.map((app) => (
+          <SettingsToggle
+            key={app}
+            label={appCopy[app].label}
+            description={appCopy[app].description}
+            id={`${id}-app-${app}`}
+            checked={!disabledApps.includes(app)}
+            disabled={save.isPending}
+            onCheckedChange={(enabled) => {
+              save.reset();
+              save.mutate(
+                savedAgentInput(agent, {
+                  disabledApps: enabled
+                    ? agent.disabledApps.filter((disabled) => disabled !== app)
+                    : [...agent.disabledApps, app],
+                }),
+              );
+            }}
+          />
+        ))}
       </SettingsCard>
+      <FormMessage
+        error={save.variables?.id === agent.id ? save.error : null}
+        errorDescription="We couldn’t save that change. Try again."
+      />
     </SettingsSection>
   );
 }
@@ -225,12 +223,12 @@ export function AgentSettings({
         return <AgentAppearance agent={agent} />;
       case "running":
         return (
-          <div className="grid min-w-0 gap-6">
+          <>
             {runSettings && (
               <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />
             )}
             <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
-          </div>
+          </>
         );
       case "skills":
       case "mcps": {
@@ -246,10 +244,10 @@ export function AgentSettings({
         return page === "mcps" ? (
           configuration
         ) : (
-          <div className="grid min-w-0 gap-6">
+          <>
             <AgentApps agent={agent} />
             {configuration}
-          </div>
+          </>
         );
       }
     }

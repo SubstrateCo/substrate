@@ -7,14 +7,22 @@ import {
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 
+import { DesktopResourceBoundary } from "./configuration-page";
+import { CatalogRow } from "@/components/agents/catalog/catalog-row";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { GroupTitle, SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import { TextLink } from "@/components/ui/text-link";
 import { Check, Search, ArrowLeft, ArrowRight, Link2 } from "lucide-react";
+
+const communitySkillNotice = (
+  <p className="text-xs text-muted-foreground">
+    Community skills can contain instructions and scripts. Review the source before adding. Adding a
+    skill does not grant new permissions.
+  </p>
+);
 
 export function SkillCatalogBrowser({
   query,
@@ -72,30 +80,25 @@ export function SkillCatalogBrowser({
             }
           />
         </div>
-        {!available && (
-          <ContentNotice
-            variant="inline"
-            title="Open this agent on its home desktop to preview and add skills."
-          />
-        )}
-        {available && previewPending && (
-          <ContentNotice variant="inline" title="Reading skills from GitHub…" />
-        )}
-        {previewError && <ContentNotice variant="inline" tone="error" title={previewError} />}
-        {skills && (
-          <SettingsList label="Skills from this repository">
-            {skills.map((skill) => {
-              const added = installed.includes(skill.name);
-              return (
-                <li key={skill.name}>
-                  <Item>
-                    <div className="min-w-0 flex-1 wrap-anywhere">
-                      <ItemContent>
-                        <ItemTitle>{skill.name}</ItemTitle>
-                        <p className="text-sm text-muted-foreground">{skill.description}</p>
-                      </ItemContent>
-                    </div>
-                    <ItemActions>
+        <DesktopResourceBoundary
+          available={available}
+          variant="inline"
+          unavailableTitle="Open this agent on its home desktop to preview and add skills."
+          loading={previewPending}
+          loadingLabel="Reading skills from GitHub…"
+          error={!!previewError}
+          errorTitle={previewError ?? ""}
+        >
+          {skills && (
+            <SettingsList label="Skills from this repository">
+              {skills.map((skill) => {
+                const added = installed.includes(skill.name);
+                return (
+                  <CatalogRow
+                    key={skill.name}
+                    name={skill.name}
+                    detail={skill.description}
+                    actions={
                       <PendingButton
                         size="sm"
                         pending={installing === skill.name}
@@ -105,22 +108,19 @@ export function SkillCatalogBrowser({
                         {added ? <Check /> : undefined}
                         {added ? "Added" : "Add skill"}
                       </PendingButton>
-                    </ItemActions>
-                  </Item>
+                    }
+                  />
+                );
+              })}
+              {!skills.length && (
+                <li className="px-3 py-4 text-center text-sm text-muted-foreground">
+                  No matching skills in this repository.
                 </li>
-              );
-            })}
-            {!skills.length && (
-              <li className="px-3 py-4 text-center text-sm text-muted-foreground">
-                No matching skills in this repository.
-              </li>
-            )}
-          </SettingsList>
-        )}
-        <p className="text-xs text-muted-foreground">
-          Community skills can contain instructions and scripts. Review the source before adding.
-          Adding a skill does not grant new permissions.
-        </p>
+              )}
+            </SettingsList>
+          )}
+        </DesktopResourceBoundary>
+        {communitySkillNotice}
       </div>
     );
   }
@@ -174,43 +174,42 @@ export function SkillCatalogBrowser({
             />
           )}
           <SettingsList label="Skill search results">
-            {results.map((skill) => (
-              <li key={`${skill.source}/${skill.name}`}>
-                <Item>
-                  <div className="min-w-0 flex-1 wrap-anywhere">
-                    <ItemContent>
-                      <ItemTitle>{skill.name}</ItemTitle>
-                      <ItemDescription>{skill.source}</ItemDescription>
-                      <p className="text-xs text-muted-foreground">
+            {results.map((skill) => {
+              const added = installed.includes(skill.name);
+              return (
+                <CatalogRow
+                  key={`${skill.source}/${skill.name}`}
+                  name={skill.name}
+                  detail={
+                    <>
+                      <span className="block">{skill.source}</span>
+                      <span className="block text-xs">
                         {skill.installs.toLocaleString()} installs
-                      </p>
-                    </ItemContent>
-                  </div>
-                  <ItemActions>
-                    <Button variant="outline" size="sm" onClick={() => onSelect(skill)}>
-                      View <ArrowRight />
-                    </Button>
-                    <PendingButton
-                      size="sm"
-                      aria-label={
-                        installed.includes(skill.name) ? `${skill.name} added` : `Add ${skill.name}`
-                      }
-                      pending={installing === skill.name}
-                      disabled={!!installing || installed.includes(skill.name) || !available}
-                      onClick={() => onInstall(skill.source, skill.name)}
-                    >
-                      {installed.includes(skill.name) ? <Check /> : undefined}
-                      {installed.includes(skill.name) ? "Added" : "Add skill"}
-                    </PendingButton>
-                  </ItemActions>
-                </Item>
-              </li>
-            ))}
+                      </span>
+                    </>
+                  }
+                  actions={
+                    <>
+                      <Button variant="outline" size="sm" onClick={() => onSelect(skill)}>
+                        View <ArrowRight />
+                      </Button>
+                      <PendingButton
+                        size="sm"
+                        aria-label={added ? `${skill.name} added` : `Add ${skill.name}`}
+                        pending={installing === skill.name}
+                        disabled={!!installing || added || !available}
+                        onClick={() => onInstall(skill.source, skill.name)}
+                      >
+                        {added ? <Check /> : undefined}
+                        {added ? "Added" : "Add skill"}
+                      </PendingButton>
+                    </>
+                  }
+                />
+              );
+            })}
           </SettingsList>
-          <p className="text-xs text-muted-foreground">
-            Community skills can contain instructions and scripts. Review the source before adding.
-            Adding a skill does not grant new permissions.
-          </p>
+          {communitySkillNotice}
         </>
       )}
       <div className="grid gap-3 border-t pt-6">

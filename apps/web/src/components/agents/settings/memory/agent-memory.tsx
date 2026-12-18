@@ -5,11 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useRef } from "react";
 
+import { DesktopResourceBoundary } from "@/components/agents/device/configuration-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsSection } from "@/components/layout/settings";
@@ -20,7 +20,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { memoryInScope, memoryEditError, memoryTextLimit } from "@/lib/agent-work/memory";
 import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridge/local";
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
-import { Brain, Laptop, Pencil, Trash2 } from "lucide-react";
+import { Brain, Pencil, Trash2 } from "lucide-react";
 
 const groupDescriptions: Record<MemoryEntry["scope"]["kind"], string> = {
   profile: "Lasting rules for how you want things done.",
@@ -132,87 +132,73 @@ export function AgentMemory({
   const loaded = available && !!memory.data;
   const error = homed.error ?? (available ? memory.error : null);
   const scoped = memoryInScope(entries, scope);
+  const checking = localWorkEnabled(userId) && homed.isPending;
+  const loading = (checking || (available && memory.isPending)) && !loaded;
   const onRetry = () => {
     void homed.refetch();
     if (available) void memory.refetch();
   };
-  function memoryList() {
-    const loading =
-      (localWorkEnabled(userId) && homed.isPending) || (available && memory.isPending);
-    if (loading && !loaded) return <MemoryLoading />;
-    if (error && !loaded)
-      return <ErrorState variant="compact" title="Couldn't load memory" onRetry={onRetry} />;
-    if (!available)
-      return (
-        <SettingsSection
-          title={scopeTitles[scope.kind]}
-          description={groupDescriptions[scope.kind]}
-        >
-          <ContentNotice
-            variant="compact"
-            icon={Laptop}
-            title={
-              device ? `Memory is stored on ${device}` : "Memory is stored on its home desktop"
-            }
-            description={
-              device
-                ? `Open Substrate on ${device} to see and edit its memory.`
-                : "Open the desktop app that runs this agent to see and edit its memory."
-            }
-          />
-        </SettingsSection>
-      );
-    if (scoped.length === 0)
-      return (
-        <SettingsSection
-          title={scopeTitles[scope.kind]}
-          description={groupDescriptions[scope.kind]}
-        >
-          <ContentNotice
-            variant="compact"
-            icon={Brain}
-            title={scope.kind === "notes" ? "No notes yet" : "No memory yet"}
-          />
-        </SettingsSection>
-      );
-    return (
-      <SettingsSection title={scopeTitles[scope.kind]} description={groupDescriptions[scope.kind]}>
-        <ul aria-label={scopeTitles[scope.kind]} className="min-w-0 divide-y">
-          {scoped.map((entry) => (
-            <Item key={entry.id} asChild alignment="start">
-              <li className="group/row">
-                <ItemContent>
-                  <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{entry.text}</p>
-                  {entry.expiresAt && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Expires <Timestamp value={entry.expiresAt} format="datetime" />
-                    </p>
-                  )}
-                </ItemContent>
-                <ItemActions>
-                  <RowActions label="Memory actions">
-                    <RowAction label="Edit memory" onClick={() => editor.open(entry)}>
-                      <Pencil />
-                    </RowAction>
-                    <RowAction
-                      label="Delete memory"
-                      destructive
-                      onClick={() => deletion.open(entry)}
-                    >
-                      <Trash2 />
-                    </RowAction>
-                  </RowActions>
-                </ItemActions>
-              </li>
-            </Item>
-          ))}
-        </ul>
-      </SettingsSection>
-    );
-  }
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
-      {memoryList()}
+      <SettingsSection title={scopeTitles[scope.kind]} description={groupDescriptions[scope.kind]}>
+        <DesktopResourceBoundary
+          available={available || checking || !!homed.error}
+          unavailableTitle={
+            device ? `Memory is stored on ${device}` : "Memory is stored on its home desktop"
+          }
+          unavailableDescription={
+            device
+              ? `Open Substrate on ${device} to see and edit its memory.`
+              : "Open the desktop app that runs this agent to see and edit its memory."
+          }
+          loading={loading}
+          loadingView={<MemoryLoading />}
+          error={!!error && !loaded}
+          errorTitle="Couldn't load memory"
+          onRetry={onRetry}
+        >
+          {scoped.length === 0 ? (
+            <ContentNotice
+              variant="compact"
+              icon={Brain}
+              title={scope.kind === "notes" ? "No notes yet" : "No memory yet"}
+            />
+          ) : (
+            <ul aria-label={scopeTitles[scope.kind]} className="min-w-0 divide-y">
+              {scoped.map((entry) => (
+                <Item key={entry.id} asChild alignment="start">
+                  <li className="group/row">
+                    <ItemContent>
+                      <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">
+                        {entry.text}
+                      </p>
+                      {entry.expiresAt && (
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Expires <Timestamp value={entry.expiresAt} format="datetime" />
+                        </p>
+                      )}
+                    </ItemContent>
+                    <ItemActions>
+                      <RowActions label="Memory actions">
+                        <RowAction label="Edit memory" onClick={() => editor.open(entry)}>
+                          <Pencil />
+                        </RowAction>
+                        <RowAction
+                          label="Delete memory"
+                          destructive
+                          onClick={() => deletion.open(entry)}
+                        >
+                          <Trash2 />
+                        </RowAction>
+                      </RowActions>
+                    </ItemActions>
+                  </li>
+                </Item>
+              ))}
+            </ul>
+          )}
+        </DesktopResourceBoundary>
+      </SettingsSection>
       {available && editing && (
         <MemoryEditor
           key={editing.id}

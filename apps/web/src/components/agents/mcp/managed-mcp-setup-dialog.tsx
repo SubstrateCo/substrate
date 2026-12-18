@@ -1,5 +1,3 @@
-import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
-
 import { useQuery } from "@tanstack/react-query";
 
 import { useEffect, useRef, useState } from "react";
@@ -66,6 +64,11 @@ export function ManagedMcpSetupDialog({
   const requestLink = connect.mutate;
   const signInId =
     connection?.auth === "oauth" && !connection.connected ? connection.id : undefined;
+  const needsTools = !signInId && !signInOnly && !!connection?.canManage;
+  const discovery = useQuery({
+    ...managedMcpProbeOptions(userId, organizationId, connectionId ?? ""),
+    enabled: needsTools,
+  });
   const requested = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!signInId || requested.current === signInId) return;
@@ -87,31 +90,7 @@ export function ManagedMcpSetupDialog({
       />
     );
 
-  if (!connection)
-    return (
-      <FormDialog
-        title="Connection setup"
-        saveLabel="Continue"
-        pending={false}
-        disabled
-        onClose={onClose}
-        onSubmit={() => {}}
-      >
-        {list.isPending || list.isFetching ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Loading connection…
-          </p>
-        ) : (
-          <ErrorState
-            variant="compact"
-            title="Couldn't load this connection"
-            onRetry={() => void list.refetch()}
-          />
-        )}
-      </FormDialog>
-    );
-
-  if (signInId) {
+  if (signInId && connection) {
     const modal = modalDialogProps({ onClose });
     const linkLabel = connect.error ? "Try again" : "Preparing sign-in…";
     return (
@@ -155,94 +134,72 @@ export function ManagedMcpSetupDialog({
     );
   }
 
-  if (signInOnly || !connection.canManage)
+  const finish = () => {
+    if (connection) onComplete?.(connection.id);
+    onClose();
+  };
+
+  const discovered = needsTools && !discovery.isFetching ? discovery.data : undefined;
+  if (connection && discovered)
+    return (
+      <ManagedToolsDialog
+        key={discovery.dataUpdatedAt}
+        connection={connection}
+        tools={discovered.tools}
+        descriptions={discovered.descriptions}
+        revision={discovered.revision}
+        hasAssignedAgents={discovered.hasAssignedAgents}
+        pending={mutations.tools.isPending}
+        error={mutations.tools.error}
+        onClose={onClose}
+        onDiscover={() => {
+          mutations.tools.reset();
+          void discovery.refetch();
+        }}
+        onSave={(input) =>
+          mutations.tools.mutate({ connectionId: connection.id, ...input }, { onSuccess: finish })
+        }
+      />
+    );
+
+  if (connection && !needsTools)
     return (
       <FormDialog
         title={connection.name}
         saveLabel="Done"
         pending={false}
         onClose={onClose}
-        onSubmit={() => {
-          onComplete?.(connection.id);
-          onClose();
-        }}
+        onSubmit={finish}
       >
         <p className="text-sm text-muted-foreground">Your account is connected.</p>
       </FormDialog>
     );
 
+  const loading = connection ? discovery.isFetching : list.isPending || list.isFetching;
+  const discoveryError = discovery.error
+    ? actionErrorMessage(discovery.error, "Check the connection and try again.")
+    : "Check the connection and try again.";
   return (
-    <ManagedToolSelection
-      connection={connection}
+    <FormDialog
+      title={connection ? `Read tools on ${connection.name}` : "Connection setup"}
+      saveLabel={connection ? "Save" : "Continue"}
+      pending={false}
+      disabled
       onClose={onClose}
-      onComplete={() => {
-        onComplete?.(connection.id);
-        onClose();
-      }}
-    />
-  );
-}
-
-function ManagedToolSelection({
-  connection,
-  onClose,
-  onComplete,
-}: {
-  connection: ManagedConnection;
-  onClose: () => void;
-  onComplete: () => void;
-}) {
-  const { userId, organizationId } = useWorkspaceScope();
-  const discovery = useQuery(managedMcpProbeOptions(userId, organizationId, connection.id));
-  const mutations = useManagedMcpMutations(userId, organizationId);
-
-  if (discovery.isFetching || !discovery.data)
-    return (
-      <FormDialog
-        title={`Read tools on ${connection.name}`}
-        saveLabel="Save"
-        pending={false}
-        disabled
-        onClose={onClose}
-        onSubmit={() => {}}
-      >
-        {discovery.isFetching ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Discovering read tools…
-          </p>
-        ) : (
-          <ErrorState
-            variant="compact"
-            title="Couldn't discover tools"
-            description={
-              discovery.error
-                ? actionErrorMessage(discovery.error, "Check the connection and try again.")
-                : "Check the connection and try again."
-            }
-            onRetry={() => void discovery.refetch()}
-          />
-        )}
-      </FormDialog>
-    );
-
-  return (
-    <ManagedToolsDialog
-      key={discovery.dataUpdatedAt}
-      connection={connection}
-      tools={discovery.data.tools}
-      descriptions={discovery.data.descriptions}
-      revision={discovery.data.revision}
-      hasAssignedAgents={discovery.data.hasAssignedAgents}
-      pending={mutations.tools.isPending}
-      error={mutations.tools.error}
-      onClose={onClose}
-      onDiscover={() => {
-        mutations.tools.reset();
-        void discovery.refetch();
-      }}
-      onSave={(input) =>
-        mutations.tools.mutate({ connectionId: connection.id, ...input }, { onSuccess: onComplete })
-      }
-    />
+      onSubmit={() => {}}
+    >
+      {loading ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {connection ? "Discovering read tools…" : "Loading connection…"}
+        </p>
+      ) : (
+        <ErrorState
+          variant="compact"
+          title={connection ? "Couldn't discover tools" : "Couldn't load this connection"}
+          description={connection ? discoveryError : undefined}
+          onRetry={() => void (connection ? discovery.refetch() : list.refetch())}
+        />
+      )}
+    </FormDialog>
   );
 }
