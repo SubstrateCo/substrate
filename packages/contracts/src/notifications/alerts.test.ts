@@ -28,6 +28,17 @@ test("record updates stay in the feed and never alert, even with assignments on"
   expect(alert({ kind: "update", conversationKind: null })).toBe(false);
 });
 
+test("reactions never alert, including direct messages and channels set to all", () => {
+  expect(alert({ kind: "reaction", conversationKind: "dm" })).toBe(false);
+  expect(
+    alert({
+      kind: "reaction",
+      conversationKind: "channel",
+      workspace: { ...defaultWorkspaceNotificationPreferences, channels: "all" },
+    }),
+  ).toBe(false);
+});
+
 describe("conversation levels", () => {
   test("direct and group conversations alert for every message by default", () => {
     expect(alert({ conversationKind: "dm" })).toBe(true);

@@ -78,7 +78,7 @@ export function mcpNotificationTools(ctx: RepositoryContext, identity: SessionId
       );
       return {
         items: page.items.flatMap(({ kind, ...item }) =>
-          kind === "update" || isAccessNotification(kind)
+          kind === "update" || kind === "reaction" || isAccessNotification(kind)
             ? []
             : [
                 {

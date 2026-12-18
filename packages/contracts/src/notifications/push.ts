@@ -70,6 +70,7 @@ export function alertSummary(counts: AlertCounts, latest: Pick<PushPayload, "tit
     assignment: ["assignment", "assignments"],
     reply: ["reply", "replies"],
     message: ["message", "messages"],
+    reaction: ["reaction", "reactions"],
     update: ["update", "updates"],
     access_granted: ["access change", "access changes"],
     access_changed: ["access change", "access changes"],

@@ -21,7 +21,9 @@ const cursor = z
   });
 const groupKey = z
   .string()
-  .regex(/^(thread|entity):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  .regex(
+    /^(?:(thread|entity):[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|reaction:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:.{1,32})$/iu,
+  );
 const page = z.object({
   organizationId,
   after: cursor.optional(),
@@ -30,9 +32,9 @@ const page = z.object({
 
 const kinds = z
   .string()
-  .max(120)
+  .max(160)
   .regex(
-    /^(mention|reply|assignment|message|update|access_granted|access_changed|access_removed|access_requested|access_denied)(,(mention|reply|assignment|message|update|access_granted|access_changed|access_removed|access_requested|access_denied))*$/,
+    /^(mention|reply|assignment|message|reaction|update|access_granted|access_changed|access_removed|access_requested|access_denied)(,(mention|reply|assignment|message|reaction|update|access_granted|access_changed|access_removed|access_requested|access_denied))*$/,
   )
   .optional();
 export const notificationGroupsInput = page.extend({

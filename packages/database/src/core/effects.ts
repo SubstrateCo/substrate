@@ -35,6 +35,7 @@ export class RepositoryEffects {
    */
   async notify<T extends { organizationId: string; actorId: string; userId?: string | null }>(
     write: () => Promise<T[]>,
+    push = true,
   ): Promise<T[]> {
     const inserted = await write();
     for (const row of inserted) {
@@ -44,7 +45,7 @@ export class RepositoryEffects {
       });
       if (row.userId) this.hint(attentionHint(row.userId, row.organizationId));
     }
-    if (inserted.length) this.pushQueued = true;
+    if (inserted.length && push) this.pushQueued = true;
     return inserted;
   }
 

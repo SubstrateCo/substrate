@@ -96,7 +96,15 @@ export async function notify(
   ctx: RepositoryContext,
   groups: { kind: Kind; recipients: Recipient[] }[],
   target: Target,
-  { seenBy = [] }: { seenBy?: string[] } = {},
+  {
+    seenBy = [],
+    reactionActor,
+    reactionEmoji,
+  }: {
+    seenBy?: string[];
+    reactionActor?: { organizationId: string; entityId: string };
+    reactionEmoji?: string;
+  } = {},
 ) {
   const recipients = groups.flatMap((group) => group.recipients);
   if (!recipients.length) return [];
@@ -124,12 +132,13 @@ export async function notify(
     ? sql<Date | null>`CASE WHEN ${inArray(actors.entityId, seenBy)} THEN now() END`
     : sql<Date | null>`NULL::timestamptz`;
   const silent = groups.every(
-    (group) => group.kind === "update" || isAccessNotification(group.kind),
+    (group) =>
+      group.kind === "reaction" || group.kind === "update" || isAccessNotification(group.kind),
   );
   const pushDueAt = silent
     ? sql<Date | null>`NULL::timestamptz`
     : sql<Date | null>`CASE WHEN ${readAt} IS NULL
-    AND (${kind}) NOT IN ('update', 'access_granted', 'access_changed', 'access_removed') THEN now() END`;
+    AND (${kind}) NOT IN ('reaction', 'update', 'access_granted', 'access_changed', 'access_removed') THEN now() END`;
   const candidates = ctx.db
     .select({
       id: sql<string>`uuidv7()`.as("id"),
@@ -147,6 +156,13 @@ export async function notify(
       createdAt: sql<Date>`now()`.as("created_at"),
       pushDueAt: pushDueAt.as("push_due_at"),
       pushAttempts: sql<number>`0`.as("push_attempts"),
+      reactionActorOrganizationId: sql<
+        string | null
+      >`${reactionActor?.organizationId ?? null}::text`.as("reaction_actor_organization_id"),
+      reactionActorEntityId: sql<string | null>`${reactionActor?.entityId ?? null}::uuid`.as(
+        "reaction_actor_entity_id",
+      ),
+      reactionEmoji: sql<string | null>`${reactionEmoji ?? null}::text`.as("reaction_emoji"),
     })
     .from(actors)
     .innerJoin(user, and(eq(user.id, actors.userId), eq(user.emailVerified, true)))
@@ -185,7 +201,7 @@ export async function notify(
                   )
                 : sql`false`,
             )
-          : sql`((${kind}) = 'mention' OR EXISTS (SELECT 1 FROM ${messagingMessages}
+          : sql`((${kind}) IN ('mention', 'reaction') OR EXISTS (SELECT 1 FROM ${messagingMessages}
              WHERE ${messagingMessages.id} = ${target.threadId ?? target.messageId}::uuid
                AND ${messagingMessages.settledAt} IS NULL))
             AND EXISTS (SELECT 1 FROM ${messagingConversations}
@@ -203,19 +219,21 @@ export async function notify(
     readAt: notifications.readAt,
   });
   // The recipient's account rides on the insert, so their attention hint costs no read.
-  return ctx.effects.notify(async () =>
-    (
-      await ctx.db.execute<{
-        organizationId: string;
-        actorId: string;
-        readAt: string | null;
-        userId: string | null;
-      }>(sql`WITH inserted AS ${insert}
+  return ctx.effects.notify(
+    async () =>
+      (
+        await ctx.db.execute<{
+          organizationId: string;
+          actorId: string;
+          readAt: string | null;
+          userId: string | null;
+        }>(sql`WITH inserted AS ${insert}
         SELECT inserted.organization_id AS "organizationId",
           inserted.recipient_actor_entity_id AS "actorId", inserted.read_at AS "readAt",
           ${actors.userId} AS "userId"
         FROM inserted JOIN ${actors} ON ${actors.organizationId} = inserted.organization_id
           AND ${actors.entityId} = inserted.recipient_actor_entity_id`)
-    ).flatMap(({ readAt, ...row }) => (readAt ? [] : [row])),
+      ).flatMap(({ readAt, ...row }) => (readAt ? [] : [row])),
+    !silent,
   );
 }

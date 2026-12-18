@@ -33,7 +33,11 @@ export type NoticeTarget =
 
 /** Where a click on the row's alert goes, or null when the row has nothing to open. */
 export function noticeTarget(row: NoticeRow, organizationId: string): NoticeTarget | null {
-  if (row.conversationId && row.messageId && ["message", "mention", "reply"].includes(row.kind))
+  if (
+    row.conversationId &&
+    row.messageId &&
+    ["message", "mention", "reply", "reaction"].includes(row.kind)
+  )
     return {
       kind: "message",
       organizationId,
@@ -144,6 +148,7 @@ export function alertText(row: NoticeRow, preview: NotificationPreview) {
       ? `${sender ? `${sender} commented` : "New comment"}${source ? ` on ${source}` : ""}`
       : `${sender ? `${sender} replied` : "New thread reply"}${place}`,
     update: sender ? `${sender} updated a record` : "Record updated",
+    reaction: sender ? `${sender} reacted to your message` : "New reaction to your message",
     access_granted: "A resource was shared with you",
     access_changed: "Your resource access changed",
     access_removed: "Your resource access was removed",

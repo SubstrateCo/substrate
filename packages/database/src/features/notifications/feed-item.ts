@@ -41,6 +41,7 @@ export interface FeedRow {
   /** The record's current task status or deal outcome. */
   recordState: TaskStatus | DealOutcome | null;
   accessLevel?: PermissionLevel | null;
+  reactionEmoji?: string | null;
 }
 
 /**
@@ -65,6 +66,8 @@ export function toFeedItem(row: FeedRow) {
   const access: Pick<FeedRow, "accessLevel"> = {};
   if (isAccessNotification(row.kind))
     access.accessLevel = row.work ? (row.accessLevel ?? null) : null;
+  const reaction: Pick<FeedRow, "reactionEmoji"> = {};
+  if (row.kind === "reaction") reaction.reactionEmoji = row.reactionEmoji ?? null;
   const base = {
     id: row.id,
     kind: row.kind,
@@ -74,6 +77,7 @@ export function toFeedItem(row: FeedRow) {
     actorImage: row.actorImage,
     actorAvatar: row.actorAvatar,
     alert: row.alert,
+    ...reaction,
     ...access,
   };
   if (row.entityId) {
@@ -111,6 +115,7 @@ export function toFeedItem(row: FeedRow) {
   const titles = {
     mention: "You were mentioned",
     message: "New message",
+    reaction: "New reaction to your message",
     reply: "New thread reply",
     assignment: "New thread reply",
     update: "New thread reply",

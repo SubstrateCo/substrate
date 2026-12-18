@@ -675,6 +675,8 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
       scope: "read",
       conversationId: channel.id,
     },
+    { audience: realtimeKeys.actor(fixture.orgA, fixture.alice), domain: "notifications" },
+    attentionHint("alice", fixture.orgA),
   ]);
   expect((await service("alice").listMessages(channel.id))[0]?.reactions).toEqual([
     { emoji: "👍", count: 2, reacted: true },

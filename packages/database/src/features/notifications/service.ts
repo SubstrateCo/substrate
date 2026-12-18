@@ -93,6 +93,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           createdAt: notifications.createdAt,
           entityId: notifications.entityId,
           messageId: notifications.messageId,
+          reactionEmoji: notifications.reactionEmoji,
           title: displayTitle(noticeEntity),
           entityType: noticeEntity.entityType,
           location: sql<
@@ -191,7 +192,8 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actor,
           eq(
             actor.entityId,
-            sql`coalesce(${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId},
+            sql`coalesce(${notifications.reactionActorEntityId},
+              ${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId},
               CASE WHEN ${notifications.kind} = 'access_requested'
                 THEN ${accessRequests.requesterActorEntityId} ELSE ${accessRequests.decidedByActorEntityId} END)`,
           ),
@@ -281,7 +283,8 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           WHERE ${notifications.organizationId} = ${scope.organizationId}
             AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
             AND ${notifications.readAt} IS NULL
-          RETURNING ${notifications.messageId}
+          RETURNING CASE WHEN ${notifications.kind} <> 'reaction'
+            THEN ${notifications.messageId} END AS message_id
         ), newest AS (
           SELECT DISTINCT ON (${messagingMessages.conversationId}, ${messagingMessages.threadId})
             ${messagingMessages.conversationId} AS conversation_id,
