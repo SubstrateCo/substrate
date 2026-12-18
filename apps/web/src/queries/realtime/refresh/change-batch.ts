@@ -7,6 +7,12 @@ export interface BatchedChanges {
   since: number | undefined;
 }
 
+function targetKey(target: RealtimeQueryTarget) {
+  return JSON.stringify(target, (_key, value: unknown) =>
+    value instanceof Set ? [...value].map(String).sort() : value,
+  );
+}
+
 export function createChangeBatch() {
   const targets = new Map<string, RealtimeQueryTarget>();
   let route = false;
@@ -15,8 +21,11 @@ export function createChangeBatch() {
     get size() {
       return targets.size;
     },
+    get hasPending() {
+      return targets.size > 0 || route;
+    },
     add(added: RealtimeQueryTarget[], at: number, revalidatesRoute = false) {
-      for (const target of added) targets.set(JSON.stringify(target), target);
+      for (const target of added) targets.set(targetKey(target), target);
       since = Math.max(since ?? 0, at);
       route ||= revalidatesRoute;
     },
