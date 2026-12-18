@@ -10,18 +10,18 @@ Paths are relative to `apps/web/src`. Follow `AGENTS.md` for primitive changes.
 
 ### Type and radius
 
-| Role                                                         | Use                                                                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Page title                                                   | `PageHeader variant="page"`, `AuthFrame`                                             |
-| Record name in a sheet or aside body                         | `Heading variant="record"`                                                           |
-| Settings section title                                       | `SettingsSection`                                                                    |
-| Pane and sidebar title                                       | `PageHeader variant="pane"`, `PageSidebarHeader`                                     |
-| Group or card title (settings card, home card, board column) | `GroupTitle` (`SettingsCard`, `SettingsList`), `CardTitle` in `Card size="sm"`       |
-| Group label (sidebar section, record section, table head)    | `Heading variant="label"`, `RecordSection`, `PageSidebarGroupTitle`, `TableHead`     |
-| Body / long-form text                                        | `text-sm` / `text-sm/relaxed` (record body, `MessageMarkdown`)                       |
-| Description under a title                                    | `text-sm text-muted-foreground`; `text-xs` only under a group label                  |
-| Meta and caption (times, counts, a row's second line)        | `text-xs text-muted-foreground`, `Timestamp`                                         |
-| Emphasis in a row                                            | `font-medium`. Lint keeps `font-semibold` to unread items, message authors, initials |
+| Role                                                         | Use                                                                              |
+| ------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Page title                                                   | `PageHeader variant="page"`, `AuthFrame`                                         |
+| Record name in a sheet or aside body                         | `Heading variant="record"`                                                       |
+| Settings section title                                       | `SettingsSection`                                                                |
+| Pane and sidebar title                                       | `PageHeader variant="pane"`, `PageSidebarHeader`                                 |
+| Group or card title (settings card, home card, board column) | `GroupTitle` (`SettingsCard`, `SettingsList`), `CardTitle` in `Card size="sm"`   |
+| Group label (sidebar section, record section, table head)    | `Heading variant="label"`, `RecordSection`, `PageSidebarGroupTitle`, `TableHead` |
+| Body / long-form text                                        | `text-sm` / `text-sm/relaxed` (record body, `MessageMarkdown`)                   |
+| Description under a title                                    | `text-sm text-muted-foreground`; `text-xs` only under a group label              |
+| Meta and caption (times, counts, a row's second line)        | `text-xs text-muted-foreground`, `Timestamp`                                     |
+| Emphasis in a row                                            | `font-medium`; use `font-semibold` for stronger emphasis where needed            |
 
 - **Radius by nesting:** `rounded-xl` for a top-level container on a page (a bordered list, a stat tile beside cards). `rounded-lg` for a block inside a container, pane, sheet, or dialog (callout, dashed note, drop zone, message card) and for icon tiles of `size-8` and larger. `rounded-md` for rows, chips, and tiles of `size-7` and smaller. `rounded-full` only for people, count badges, and dots.
 - **Inset surfaces** (quotes, callouts, card footers, a featured row) use `bg-inset`. A selected icon tile uses `bg-row-selected text-row-selected-foreground`.

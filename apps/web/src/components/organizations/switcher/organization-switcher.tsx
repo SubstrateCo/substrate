@@ -12,7 +12,6 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -70,7 +69,7 @@ export function OrganizationSwitcher({
           aria-hidden="true"
           className={cn(
             "flex size-6 items-center justify-center overflow-hidden rounded-md text-xs",
-            emphasisVariants({ reason: "initials" }),
+            "font-semibold",
           )}
         >
           {pending ? (

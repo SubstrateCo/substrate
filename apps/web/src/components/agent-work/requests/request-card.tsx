@@ -6,7 +6,7 @@ import { ApiError } from "@substrate/contracts/http-result";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { DecisionActions } from "../attention/decision-actions";
 import { ProposalPreview } from "./proposal-preview";
@@ -15,7 +15,6 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { MessageCard, MessageCardBody } from "@/components/messaging/messages/message-card";
 import { Fold } from "@/components/motion/fold";
-import { useArrivedLive } from "@/components/motion/use-arrived-live";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import {
   DropdownMenu,
@@ -45,6 +44,13 @@ import { projectQueryOptions } from "@/queries/tasks/options";
 import { ArrowUpRight, ChevronDown, CircleAlert, Hand, Lightbulb } from "lucide-react";
 
 const hiddenRequestTitle = "A request you can’t open";
+
+const LIVE_WINDOW_MS = 10_000;
+
+function useArrivedLive(createdAt: string | Date) {
+  const [mountedAt] = useState(Date.now);
+  return Math.abs(mountedAt - new Date(createdAt).getTime()) < LIVE_WINDOW_MS;
+}
 
 const failures: Record<RequestAction["kind"], string> = {
   respond: "We couldn’t send your answer. Try again.",

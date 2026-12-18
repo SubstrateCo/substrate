@@ -15,7 +15,6 @@ import {
   type Notification,
 } from "./inbox-model";
 import { isAccessFailure } from "@/api/access-failure";
-import { entityKinds } from "@/components/records/entity-kinds";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -23,9 +22,9 @@ import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -189,7 +188,7 @@ export function InboxUpdateRow({
                     {...item.link}
                     className={cn(
                       "text-left font-medium text-foreground",
-                      !item.read && emphasisVariants({ reason: "unread" }),
+                      !item.read && "font-semibold",
                     )}
                   >
                     {summary.people}
@@ -198,7 +197,7 @@ export function InboxUpdateRow({
                   <span
                     className={cn(
                       "block rounded-sm text-left font-medium text-foreground",
-                      !item.read && emphasisVariants({ reason: "unread" }),
+                      !item.read && "font-semibold",
                     )}
                   >
                     {summary.people}

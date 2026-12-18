@@ -28,7 +28,6 @@ import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { emphasisVariants } from "@/components/layout/emphasis";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
 import {
   ComposerDrafts,
@@ -411,7 +410,7 @@ function MessageByline({
             className={cn(
               "text-sm wrap-anywhere",
               status && "max-md:pointer-coarse:block max-md:pointer-coarse:truncate",
-              emphasisVariants({ reason: "author" }),
+              "font-semibold",
               hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
             )}
           >
