@@ -156,7 +156,7 @@ test("an agent names a record only for a record or container scope", async () =>
     x.subscribe({ scope: "type", recordTypes: ["task"], recordId: x.task.entityId }),
   );
   expect(mixed).toBeInstanceOf(ValidationError);
-  expect(mixed.message).toContain("Leave the record out");
+  expect(mixed.message).toContain("Leave recordId out for this scope.");
   const typed = await x.subscribe({ scope: "type", recordTypes: ["task"] });
   expect(typed).toMatchObject({ scope: "type", recordTypes: ["task"] });
 });

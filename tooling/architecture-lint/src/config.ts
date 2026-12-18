@@ -11,6 +11,44 @@ const ownedTables: OwnedInsertsOptions = {
       files: ["packages/database/src/features/agent-work/wakes/admission.ts"],
       use: "`admit()` in packages/database/src/features/agent-work/wakes/admission.ts, which applies `decideAdmission`",
     },
+    entities: {
+      files: [
+        "packages/database/src/core/repository-context.ts",
+        "packages/database/src/core/actors/provisioning/provisioning.ts",
+        "packages/database/src/features/calendar/sync.ts",
+      ],
+      use: "`ctx.createEntity()` or `ctx.createChildEntity()` in packages/database/src/core/repository-context.ts",
+    },
+    entityGrants: {
+      files: [
+        "packages/database/src/core/repository-context.ts",
+        "packages/database/src/core/actors/provisioning/provisioning.ts",
+        "packages/database/src/core/permissions/repository.ts",
+        "packages/database/src/features/files/library/library.ts",
+        "packages/database/src/features/messaging/conversations/members.ts",
+      ],
+      use: "`changePermission()` in packages/database/src/core/permissions/repository.ts or `ctx.createEntity()`",
+    },
+    entityLinks: {
+      files: [
+        "packages/database/src/core/links/repository.ts",
+        "packages/database/src/features/tasks/links.ts",
+      ],
+      use: "`linkRepository(ctx)` or `recordCreatedFrom()` in packages/database/src/core/links/repository.ts",
+    },
+    messageEntityReferences: {
+      files: [
+        "packages/database/src/features/context/source.ts",
+        "packages/database/src/features/context/service.ts",
+        "packages/database/src/features/context/message-references/message-effects.ts",
+        "packages/database/src/features/messaging/discussion-target.ts",
+      ],
+      use: "`recordSource()`, `recordSources()`, `recordAssociation()` in features/context/source.ts, or `attachReference()` in features/context/service.ts",
+    },
+    entityActivity: {
+      files: ["packages/database/src/features/activity/activity.ts"],
+      use: "`recordActivity()` or `recordActivities()` in packages/database/src/features/activity/activity.ts",
+    },
   },
 };
 

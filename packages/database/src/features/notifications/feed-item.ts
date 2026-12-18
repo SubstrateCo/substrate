@@ -1,7 +1,7 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { ActivityAction } from "@substrate/contracts/activity";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
@@ -18,7 +18,7 @@ export interface FeedRow {
   entityId: string | null;
   messageId: string | null;
   /** Set when the record is readable now. */
-  work: { title: string; entityType: ContextTargetType; location: string | null } | null;
+  work: { title: string; entityType: ContextEntityType; location: string | null } | null;
   /** Set when the message's conversation is visible now. */
   conversationId: string | null;
   /** The visible conversation, as the recipient sees it, and the message excerpt. */
@@ -44,6 +44,7 @@ export interface FeedRow {
   /** The record's current task status or deal outcome. */
   recordState: TaskStatus | DealOutcome | null;
   accessLevel?: PermissionLevel | null;
+  reactionEmoji?: string | null;
 }
 
 /**
@@ -68,6 +69,8 @@ export function toFeedItem(row: FeedRow) {
   const access: Pick<FeedRow, "accessLevel"> = {};
   if (isAccessNotification(row.kind))
     access.accessLevel = row.work ? (row.accessLevel ?? null) : null;
+  const reaction: Pick<FeedRow, "reactionEmoji"> = {};
+  if (row.kind === "reaction") reaction.reactionEmoji = row.reactionEmoji ?? null;
   const base = {
     id: row.id,
     kind: row.kind,
@@ -78,6 +81,7 @@ export function toFeedItem(row: FeedRow) {
     actorAvatar: row.actorAvatar,
     actorProvider: row.actorProvider,
     alert: row.alert,
+    ...reaction,
     ...access,
   };
   if (row.entityId) {
@@ -115,6 +119,7 @@ export function toFeedItem(row: FeedRow) {
   const titles = {
     mention: "You were mentioned",
     message: "New message",
+    reaction: "New reaction to your message",
     reply: "New thread reply",
     assignment: "New thread reply",
     update: "New thread reply",

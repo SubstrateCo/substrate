@@ -28,15 +28,9 @@ export const contextTargets = workspaceInput.extend({
     .max(contextTargetsLimit),
 });
 export const contextLink = contextMessage.extend({ entityId: z.uuid() });
-/** Records that people link to messages and reference from them. */
-export const contextEntityTypes = recordTypesWith("context", "link");
+/** Records that people link, reference from messages, and show in context views. */
+export const contextEntityTypes = recordTypesWith("context", true);
 export type ContextEntityType = (typeof contextEntityTypes)[number];
-/**
- * Records that context views show as related, such as an interaction's linked records. A type with
- * `context: "target"` is shown but cannot be linked by hand or referenced from a message.
- */
-export const contextTargetTypes = recordTypesWith("context", "link", "target");
-export type ContextTargetType = (typeof contextTargetTypes)[number];
 /**
  * The groups of a record's related context: structural records (such as a task's project), linked
  * records (`entity_links`), and messages that reference or discuss it.
@@ -92,7 +86,7 @@ export const contextRecordLabels = workspaceInput.extend({
   ids: z.array(z.uuid()).min(1).max(50),
 });
 const recordLabelTypes = [
-  ...contextTargetTypes,
+  ...contextEntityTypes,
   "conversation",
   "message",
   "actor",

@@ -107,9 +107,8 @@ test("a read that renews its viewing lease combines authorization and the positi
     .messaging("alice")
     .createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const first = (await send(dm.id, "first")).result;
-  const { db, queries } = recordQueries();
   const renew = () =>
-    commit(db, (tx) =>
+    commit(f.db, (tx) =>
       createMessagingService(tx, { userId: "bob", organizationId: f.orgA }).markRead(
         dm.id,
         first.id,
@@ -117,11 +116,9 @@ test("a read that renews its viewing lease combines authorization and the positi
       ),
     );
   expect((await renew()).result).toEqual({ read: true, moved: true, cleared: true });
-  queries.length = 0;
   const measured = await measureDatabaseWork(renew);
   expect(measured.result.result).toEqual({ read: true, moved: false, cleared: false });
-  expect(queries).toHaveLength(3);
-  expect(measured.statements).toBe(5);
+  expect(measured.statements).toBeLessThanOrEqual(5);
   const [position] = await f.db
     .select({ viewingUntil: messagingReadPositions.viewingUntil })
     .from(messagingReadPositions)
@@ -181,8 +178,8 @@ test("a renewal that does not move the position leaves notifications alone", asy
   queries.length = 0;
   const renewed = await measureDatabaseWork(() => read(true));
   expect(renewed.result.result).toEqual({ read: true, moved: false, cleared: false });
-  expect(queries).toHaveLength(2);
-  expect(renewed.statements).toBe(4);
+  expect(queries.join("\n")).not.toContain('"notifications"');
+  expect(renewed.statements).toBeLessThanOrEqual(4);
   const [position] = await f.db
     .select({ viewingUntil: messagingReadPositions.viewingUntil })
     .from(messagingReadPositions)

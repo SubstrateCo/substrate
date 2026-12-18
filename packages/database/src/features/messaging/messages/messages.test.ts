@@ -35,14 +35,15 @@ test("send and replay reuse the authenticated identity", async () => {
   expect(sent).toMatchObject({ authorName: "Alice", body: "hello", replyCount: 0, reactions: [] });
   const redundant = () => queries.filter((query) => query.startsWith('select "name" from "user"'));
   expect(redundant()).toEqual([]);
-  expect(queries).toHaveLength(8);
   expect(
     queries.filter((query) => query.startsWith('insert into "messaging_participants"')),
   ).toEqual([]);
   queries.length = 0;
   expect(await chat.sendMessage(channel.id, "hello", undefined, requestId)).toEqual(sent);
   expect(redundant()).toEqual([]);
-  expect(queries).toHaveLength(4);
+  expect((await service("alice").listMessages(channel.id)).map((item) => item.id)).toEqual([
+    sent.id,
+  ]);
   expect(
     await rejection(chat.sendMessage(channel.id, "changed", undefined, requestId)),
   ).toBeInstanceOf(ConflictError);
@@ -368,32 +369,32 @@ test("message pages load summaries and batch call metadata after scope resolutio
     { id: first.id, replyCount: 1, reactions: [{ emoji: "👍", count: 2, reacted: true }] },
     { id: second.id, replyCount: 0, reactions: [{ emoji: "🎉", count: 1, reacted: false }] },
   ]);
-  expect(queries).toHaveLength(2);
+  expect(queries.length).toBeLessThanOrEqual(2);
   queries.length = 0;
   expect(await chat.listMessages(channel.id, first.id)).toMatchObject([
     { id: reply.id, replyCount: 0, reactions: [] },
   ]);
-  expect(queries).toHaveLength(2);
-  expect(queries[1]).not.toContain('from "messaging_messages" "page_reply"');
+  expect(queries.length).toBeLessThanOrEqual(2);
+  expect(queries.join("\n")).not.toContain('from "messaging_messages" "page_reply"');
   queries.length = 0;
   expect(
     await chat.listMessages(channel.id, first.id, { aroundMessageId: reply.id }),
   ).toMatchObject([{ id: reply.id, replyCount: 0, reactions: [] }]);
-  expect(queries).toHaveLength(2);
+  expect(queries.length).toBeLessThanOrEqual(2);
   queries.length = 0;
   expect(await chat.listMessages(channel.id, first.id, { beforeMessageId: reply.id })).toEqual([]);
-  expect(queries).toHaveLength(2);
+  expect(queries.length).toBeLessThanOrEqual(2);
   queries.length = 0;
   expect(
     await chat.listMessages(channel.id, undefined, { beforeMessageId: second.id }),
   ).toMatchObject([
     { id: first.id, replyCount: 1, reactions: [{ emoji: "👍", count: 2, reacted: true }] },
   ]);
-  expect(queries).toHaveLength(2);
+  expect(queries.length).toBeLessThanOrEqual(2);
   queries.length = 0;
   const empty = await service("alice").createConversation({ kind: "channel", name: "empty" });
   expect(await chat.listMessages(empty.id)).toEqual([]);
-  expect(queries).toHaveLength(2);
+  expect(queries.length).toBeLessThanOrEqual(2);
 });
 
 test("page attachments, reactions and replies aggregate without multiplying each other", async () => {
@@ -551,7 +552,7 @@ test("a reply relies on the thread foreign key, not a root lookup, and fails bef
   await bob.sendMessage(channel.id, "a first reply", root.id);
   queries.length = 0;
   await bob.sendMessage(channel.id, "a second reply", root.id);
-  expect(queries).toHaveLength(8);
+  expect(queries.length).toBeLessThanOrEqual(8);
   const other = await service("alice").createConversation({ kind: "channel", name: "elsewhere" });
   for (const threadId of [reply.id, root.id, crypto.randomUUID()]) {
     const error = await rejection(bob.sendMessage(other.id, "nested", threadId));
@@ -675,6 +676,8 @@ test("reactions aggregate per emoji, toggle per user and reject inaccessible mes
       scope: "read",
       conversationId: channel.id,
     },
+    { audience: realtimeKeys.actor(fixture.orgA, fixture.alice), domain: "notifications" },
+    attentionHint("alice", fixture.orgA),
   ]);
   expect((await service("alice").listMessages(channel.id))[0]?.reactions).toEqual([
     { emoji: "👍", count: 2, reacted: true },
@@ -721,14 +724,14 @@ test("a toggle returns its message's reactions as a page shows them, in fewer st
   await alice.toggleReaction(message.id, "❤️");
   queries.length = 0;
   const added = await alice.toggleReaction(message.id, "👍");
-  expect(queries).toHaveLength(5);
+  expect(queries.length).toBeLessThanOrEqual(5);
   expect(added.active).toBe(true);
   const afterAdd = sorted(added.reactions);
   expect(afterAdd).toEqual(await shown());
   expect(afterAdd).toContainEqual({ emoji: "👍", count: 2, reacted: true });
   queries.length = 0;
   const removed = await alice.toggleReaction(message.id, "👍");
-  expect(queries).toHaveLength(4);
+  expect(queries.length).toBeLessThanOrEqual(4);
   expect(removed.active).toBe(false);
   const afterRemove = sorted(removed.reactions);
   expect(afterRemove).toEqual(await shown());

@@ -7,10 +7,11 @@ import {
   type TableColumn,
 } from "@substrate/contracts/tables/input";
 
-import { requireUnarchived } from "../../core/entities/archive";
+import { requireOpenAccess } from "../../core/entities/archive";
 import { accessContainerOn, displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { entityAppsEnabled } from "../../core/permissions/app-visibility";
+import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { tableRowReferences } from "./schema";
@@ -54,7 +55,7 @@ export async function readReferences(
       entityId: tableRowReferences.referencedEntityId,
       entityType: entities.entityType,
       title: displayTitle(),
-      readable: sql<boolean>`${ctx.readable(tableRowReferences.referencedEntityId)}`,
+      readable: sql<boolean>`${readableJoinedEntity(ctx.scope, entities, container, "view")}`,
     })
     .from(tableRowReferences)
     .innerJoin(entities, live.record)
@@ -176,15 +177,16 @@ export async function writeReferences(
   );
   if (added.length) {
     const accesses = await requireReadable(ctx, [...new Set(added.map((item) => item.entityId))]);
-    const records = new Map(accesses.map((access) => [access.entity.entityId, access.entity]));
+    const byId = new Map(accesses.map((access) => [access.entity.entityId, access]));
     for (const { column, entityId } of added) {
-      const record = records.get(entityId);
-      if (!record) throw new ValidationError(unavailable);
+      const access = byId.get(entityId);
+      if (!access) throw new ValidationError(unavailable);
+      const record = access.entity;
       if (!column.types.some((type) => type === record.entityType))
         throw new ValidationError(
           `"${column.name}" references ${column.types.join(", ")}, not ${record.entityType}. Choose a record of an allowed type.`,
         );
-      requireUnarchived(record, "An archived record cannot be added to a cell. Restore it first.");
+      requireOpenAccess(access, "An archived record cannot be added to a cell. Restore it first.");
     }
   }
   if (replacedCells) await ctx.db.delete(tableRowReferences).where(replacedCells);

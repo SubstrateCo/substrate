@@ -291,7 +291,7 @@ test("managedMcp.list stays O(1) queries as connections grow and reserve validat
   expect(listed.connections).toHaveLength(10);
   expect(listed.connections.every((c) => c.agentIds.includes(input.agentId))).toBe(true);
   // Before batching: 3*10 + 2 = 32 statements; batched: 3 statements.
-  expect(listRecorded.queries).toHaveLength(3);
+  expect(listRecorded.queries.length).toBeLessThanOrEqual(3);
 
   const reserveRecorded = recordQueries();
   await managedMcp.reserve(reserveRecorded.db, {

@@ -14,7 +14,7 @@ import { crmStages } from "../../crm/schema";
 import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
-import { readableTargetsOf } from "../target-page";
+import { contextTargetsOf } from "../target-page";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 const label = (
@@ -47,7 +47,7 @@ export async function recordLabels(
   const found = new Map<string, RecordLabel>();
   const missing = () => [...new Set(ids)].filter((id) => !found.has(id));
 
-  for (const [id, target] of await readableTargetsOf(ctx, ids))
+  for (const [id, target] of await contextTargetsOf(ctx, ids))
     found.set(id, label(id, target.entityType, target.title, { location: target.location }));
 
   if (missing().length) {
@@ -137,7 +137,7 @@ export async function recordLabels(
       .where(
         and(eq(entityLinks.organizationId, organizationId), inArray(entityLinks.id, missing())),
       );
-    const ends = await readableTargetsOf(
+    const ends = await contextTargetsOf(
       ctx,
       links.flatMap((link) => [link.sourceId, link.targetId]),
     );
@@ -196,7 +196,7 @@ export async function recordLabels(
         .where(and(eq(contactUrls.organizationId, organizationId), inArray(contactUrls.id, rest))),
     ]);
     const details = [...identifiers, ...addresses, ...urls];
-    const owners = await readableTargetsOf(
+    const owners = await contextTargetsOf(
       ctx,
       details.map((detail) => detail.contactId),
     );

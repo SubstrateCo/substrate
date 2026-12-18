@@ -1,3 +1,5 @@
+import { ownerRequestedSources, upkeepSources } from "@substrate/contracts/agent-work";
+
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../core/devices/schema";
@@ -5,6 +7,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { messagingMessages, messagingParticipants } from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
@@ -26,7 +29,10 @@ import {
 } from "drizzle-orm";
 import { Effect } from "effect";
 
-function optionalWatch() {
+type DeliveryPhase = "claim" | "start";
+
+/** Matches `subscriptionPolicy` kinds with `optionalObservation: true` (`observation`, `completion_watch`). */
+function optionalWatchPredicate() {
   return and(
     ne(agentSubscriptions.scope, "responsible"),
     eq(agentSubscriptions.standing, false),
@@ -47,10 +53,10 @@ const discardObservationsEffect = Effect.fn("discardObservationsEffect")(functio
       agentSubscriptions,
       and(
         eq(agentSubscriptions.userAgentId, userAgents.id),
-        sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
+        eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
       ),
     )
-    .where(and(where, eq(agentWorkItems.source, "subscription_event"), optionalWatch()));
+    .where(and(where, eq(agentWorkItems.source, "subscription_event"), optionalWatchPredicate()));
   yield* step(() =>
     invalidateUnstarted(db, inArray(agentWorkItems.id, rows), "observation_suppressed"),
   );
@@ -60,7 +66,7 @@ export function discardObservations(...args: Parameters<typeof discardObservatio
   return runWorkflow(discardObservationsEffect(...args));
 }
 
-const inferredReply = and(
+const inferredReplyPredicate = and(
   inArray(agentWorkItems.source, ["owner_message", "agent_message"]),
   sql`${agentWorkItems.sourceRef}->>'reason' = 'inferred'`,
 );
@@ -68,7 +74,7 @@ const inferredReply = and(
 export function discardInferredReplies(db: DatabaseExecutor, agentId: string) {
   return invalidateUnstarted(
     db,
-    and(eq(agentWorkItems.userAgentId, agentId), inferredReply)!,
+    and(eq(agentWorkItems.userAgentId, agentId), inferredReplyPredicate)!,
     "proactive_disabled",
   );
 }
@@ -88,8 +94,10 @@ export function liveParent(sessionId: SQLWrapper) {
   )`;
 }
 
-/** Follow automatic inputs only. A new assignment in a shared task session is
- * independent of timers set by a responsible-subscription turn in that session. */
+/**
+ * Follow automatic inputs only. A new assignment in a shared task session is
+ * independent of timers set by a responsible-subscription turn in that session.
+ */
 export function automaticAncestors(turnId: SQLWrapper, sessionId: SQLWrapper, stopAtWake = false) {
   return sql`with recursive ancestors(id) as (
     select ${turnId}::uuid
@@ -140,27 +148,17 @@ export function upstreamHeld(source: typeof agentWorkItems | typeof agentTurns) 
   )`;
 }
 
-/** Same policy expression for the host and the owner's explanation of a queued input. */
-type DeliveryPhase = "claim" | "start";
-export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
-  const setup = and(
+function ownerRequestedItemPredicate() {
+  const setupReview = and(
     eq(agentWorkItems.source, "subscription_review"),
     sql`${agentWorkItems.sourceRef}->>'reason' = 'setup'`,
   );
-  const requested = or(
-    inArray(agentWorkItems.source, ["owner_message", "answer", "approval_result", "record_event"]),
-    setup,
-  );
-  const upkeep = inArray(agentWorkItems.source, ["reflect", "subscription_review"]);
-  const parentTurn = sql`coalesce(${agentWorkItems.sourceRef}->>'setInTurnId',
-    ${agentWorkItems.sourceRef}->>'turnId', ${agentWorkItems.goalTurnId}::text)`;
-  const sameWatch = and(
-    eq(agentSubscriptions.userAgentId, agentWorkItems.userAgentId),
-    eq(agentSubscriptions.organizationId, agentWorkItems.organizationId),
-    sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
-  );
-  // Claim already drops expired or missing subscriptions. Let those reach its cleanup.
-  const peerFollowRevoked = sql`(
+  return or(inArray(agentWorkItems.source, [...ownerRequestedSources]), setupReview);
+}
+
+/** Checks whether an automatic thread follow lost conversation membership or proactive authority. */
+function peerFollowRevokedPredicate() {
+  return sql`(
     ${agentSubscriptions.automaticSlot} is not null
     and (not exists (
       select 1 from ${messagingParticipants} p
@@ -175,7 +173,19 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
       )
     )))
   )`;
-  const watch = and(
+}
+
+/**
+ * Checks whether a queued `subscription_event`'s underlying watch is still valid at this revision.
+ * At `claim` phase, expired or missing subscriptions pass through so claim can explicitly drop them.
+ */
+function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPhase) {
+  const sameWatch = and(
+    eq(agentSubscriptions.userAgentId, agentWorkItems.userAgentId),
+    eq(agentSubscriptions.organizationId, agentWorkItems.organizationId),
+    eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
+  );
+  return and(
     notExists(
       db
         .select({ id: agentSubscriptions.id })
@@ -185,8 +195,8 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
             sameWatch,
             or(
               eq(agentSubscriptions.status, "paused"),
-              peerFollowRevoked,
-              sql`${agentSubscriptions.revision} <> (${agentWorkItems.sourceRef}->>'revision')::integer`,
+              peerFollowRevokedPredicate(),
+              ne(agentSubscriptions.revision, sourceRefSql.revision),
             ),
           ),
         ),
@@ -206,24 +216,38 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
         )
       : undefined,
   );
+}
+
+/** Checks whether a `self_wake`, `recovery`, or `epoch` item's parent session and lineage remain live. */
+function continuationLineageHeldPredicate() {
+  const parentTurn = sourceRefSql.lineageParentTurnIdText;
+  return sql`${agentWorkItems.source} in ('self_wake','recovery','epoch') and (
+    not (${liveParent(agentWorkItems.sessionId)}) or
+    ((${agentWorkItems.source}<>'epoch' or ${parentTurn} is not null)
+      and not (${activeLineage(parentTurn, agentWorkItems.sessionId)}))
+  )`;
+}
+
+/** Same policy expression for the host and the owner's explanation of a queued input. */
+export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
+  const requested = ownerRequestedItemPredicate();
+  const upkeep = inArray(agentWorkItems.source, [...upkeepSources]);
+  const watchLive = subscriptionWatchLivePredicate(db, phase);
+
   return sql<"background_paused" | "source_held" | "budget_held" | null>`case
     when not (${collaborationLive(db, agentWorkItems.collaborationRootTurnId)}) then 'source_held'
     when ${agentWorkItems.source}<>'thread_context' and ${agentWorkItems.collaborationRootTurnId} is not null
       and ${collaborationHeld(agentWorkItems.collaborationRootTurnId)} then 'budget_held'
     when ${agentWorkItems.source}='agent_message' and not (${liveDelegation(db)}) then 'source_held'
     when not (${currentTaskScope(agentWorkItems.sessionId)}) then 'source_held'
-    when ${inferredReply} and not ${userAgents.proactiveEnabled} then 'source_held'
+    when ${inferredReplyPredicate} and not ${userAgents.proactiveEnabled} then 'source_held'
     when ${requested} then null
     when ${desktopDevices.backgroundPaused} then 'background_paused'
     when ${upkeep} then null
     when ${agentWorkItems.goalTurnId} is not null and ${upstreamHeld(agentWorkItems)} then 'source_held'
     when ${agentWorkItems.source} <> 'routine' and ${exhausted(agentWorkItems.sessionId, agentWorkItems.goalTurnId)} then 'budget_held'
-    when ${agentWorkItems.source} = 'subscription_event' and not (${watch}) then 'source_held'
-    when ${agentWorkItems.source} in ('self_wake','recovery','epoch') and (
-      not (${liveParent(agentWorkItems.sessionId)}) or
-      ((${agentWorkItems.source}<>'epoch' or ${parentTurn} is not null)
-        and not (${activeLineage(parentTurn, agentWorkItems.sessionId)}))
-    ) then 'source_held'
+    when ${agentWorkItems.source} = 'subscription_event' and not (${watchLive}) then 'source_held'
+    when ${continuationLineageHeldPredicate()} then 'source_held'
     else null end`;
 }
 

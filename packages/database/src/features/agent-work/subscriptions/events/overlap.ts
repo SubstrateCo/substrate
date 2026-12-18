@@ -1,3 +1,5 @@
+import { subscriptionKindOf } from "@substrate/contracts/agent-work";
+
 import type { SubscriptionRow } from "../subscriptions";
 
 export type Watch = Pick<
@@ -24,7 +26,7 @@ export type DeliveryDecision =
 const tier = { standingThread: 0, standingChannel: 1, exact: 2, broad: 3, recordType: 4 };
 
 function priority(watch: Watch) {
-  if (watch.scope === "conversation" && watch.standing)
+  if (watch.scope === "conversation" && subscriptionKindOf(watch) === "standing")
     return watch.scopeThreadId ? tier.standingThread : tier.standingChannel;
   if (watch.scope === "record" || watch.scopeThreadId) return tier.exact;
   return watch.scope === "type" ? tier.recordType : tier.broad;

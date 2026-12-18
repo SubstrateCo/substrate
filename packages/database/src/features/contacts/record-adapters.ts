@@ -1,9 +1,11 @@
-import { contactAffiliations } from "../../core/contacts/companies.schema";
+import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import {
   contactInteractions,
   interactionParticipants,
 } from "../../core/contacts/interactions/interactions.schema";
-import { containsText } from "../../core/search/matching";
+import { contactIdentifiers, contacts } from "../../core/contacts/schema";
+import { searchDocument } from "../../core/search/indexing";
+import { containsText, matchesWords } from "../../core/search/matching";
 import type { RecordAdapters } from "../context/records/adapter";
 import { crmCompanyEdges, crmContactEdges } from "../crm/record-adapters";
 import { sql } from "drizzle-orm";
@@ -32,6 +34,16 @@ export const contactRecordAdapters = {
             AND ${interactionParticipants.contactEntityId} = ${entityId}`,
       },
     ],
+    contentSearch: ({ organizationId, entityId }, { text, words }) =>
+      sql`(EXISTS (SELECT 1 FROM ${contacts}
+        WHERE ${contacts.organizationId} = ${organizationId}
+          AND ${contacts.entityId} = ${entityId}
+          AND (${containsText(sql`coalesce(${contacts.nickname}, '')`, text)}
+            OR ${matchesWords(searchDocument(sql`coalesce(${contacts.notes}, '')`), words)}))
+        OR EXISTS (SELECT 1 FROM ${contactIdentifiers}
+          WHERE ${contactIdentifiers.organizationId} = ${organizationId}
+            AND ${contactIdentifiers.contactEntityId} = ${entityId}
+            AND ${containsText(contactIdentifiers.value, text)}))`,
   },
   company: {
     structure: [
@@ -46,6 +58,13 @@ export const contactRecordAdapters = {
       },
       ...crmCompanyEdges,
     ],
+    contentSearch: ({ organizationId, entityId }, { text, words }) =>
+      sql`EXISTS (SELECT 1 FROM ${companies}
+        WHERE ${companies.organizationId} = ${organizationId}
+          AND ${companies.entityId} = ${entityId}
+          AND (${containsText(sql`coalesce(${companies.domain}, '')`, text)}
+            OR ${containsText(sql`coalesce(${companies.website}, '')`, text)}
+            OR ${matchesWords(searchDocument(companies.summary), words)}))`,
   },
   contact_interaction: {
     structure: [

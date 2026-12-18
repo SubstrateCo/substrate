@@ -54,8 +54,16 @@ function groupKeyCondition(groupKey?: string) {
   if (groupKey.startsWith("thread:")) {
     const id = groupKey.slice("thread:".length);
     return uuidPattern.test(id)
-      ? sql`${notifications.entityId} IS NULL
+      ? sql`${notifications.entityId} IS NULL AND ${notifications.kind} <> 'reaction'
           AND (${messagingMessages.id} = ${id}::uuid OR ${messagingMessages.threadId} = ${id}::uuid)`
+      : sql`false`;
+  }
+  if (groupKey.startsWith("reaction:")) {
+    const id = groupKey.slice("reaction:".length, "reaction:".length + 36);
+    const emoji = groupKey.slice("reaction:".length + 37);
+    return uuidPattern.test(id)
+      ? sql`${notifications.kind} = 'reaction' AND ${notifications.messageId} = ${id}::uuid
+          AND ${notifications.reactionEmoji} = ${emoji}`
       : sql`false`;
   }
   return sql`false`;
@@ -73,9 +81,11 @@ function eligible(
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
       ${notifications.eventKey} AS event_key, ${notifications.entityId} AS entity_id,
-      ${messagingMessages.authorActorEntityId} AS message_actor,
+      coalesce(${notifications.reactionActorEntityId}, ${messagingMessages.authorActorEntityId}) AS message_actor,
       CASE WHEN ${notifications.entityId} IS NOT NULL
         THEN 'entity:' || ${notifications.entityId}::text
+        WHEN ${notifications.kind} = 'reaction' THEN 'reaction:' || ${notifications.messageId}::text
+          || ':' || ${notifications.reactionEmoji}
         ELSE 'thread:' || coalesce(${messagingMessages.threadId}, ${messagingMessages.id})::text
       END AS group_key
     FROM ${notifications}

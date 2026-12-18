@@ -183,11 +183,14 @@ export function interfacesRepository(ctx: RepositoryContext) {
       if (previous) return repo.get(previous);
       const before = await interfaceProfile(tx, input.interfaceId);
       const version = input.expectedVersion + 1;
+      const description = input.description ?? before.description;
+      const definition = input.definition ?? before.definition;
+      const name = input.name ?? access.entity.title;
       const [claimed] = await tx.db
         .update(interfaces)
         .set({
           currentVersion: version,
-          description: input.description ?? before.description,
+          description,
         })
         .where(
           and(
@@ -203,17 +206,43 @@ export function interfacesRepository(ctx: RepositoryContext) {
             ? `The interface changed concurrently while updating from version ${input.expectedVersion}. Read it again and apply your change to the current definition.`
             : `The interface is at version ${before.version}, not ${input.expectedVersion}. Read it again and apply your change to the current definition.`,
         );
-      await tx.db.insert(interfaceVersions).values({
-        organizationId: scope.organizationId,
-        interfaceEntityId: input.interfaceId,
-        version,
-        definition: input.definition ?? before.definition,
-        actorEntityId: scope.actorEntityId,
-      });
-      await tx.updateHeader(input.interfaceId, { title: input.name ?? access.entity.title });
+      const [published] = await tx.db
+        .insert(interfaceVersions)
+        .values({
+          organizationId: scope.organizationId,
+          interfaceEntityId: input.interfaceId,
+          version,
+          definition,
+          actorEntityId: scope.actorEntityId,
+        })
+        .returning({ createdAt: interfaceVersions.createdAt });
+      await tx.updateHeader(input.interfaceId, { title: name });
+      const changedFields = [
+        ...(input.name !== undefined && input.name !== access.entity.title
+          ? (["name"] as const)
+          : []),
+        ...(input.description !== undefined && input.description !== before.description
+          ? (["description"] as const)
+          : []),
+      ];
+      await recordActivity(
+        tx,
+        { entityId: input.interfaceId, action: "updated", changedFields },
+        access,
+      );
       await recordRequest(tx, "update_interface", input.requestId, input.interfaceId);
       changed(tx, input.interfaceId);
-      return repo.get(input.interfaceId);
+      const members = await containerGrants(tx.db, scope.organizationId, input.interfaceId);
+      return {
+        entityId: input.interfaceId,
+        name,
+        description,
+        version,
+        definition,
+        updatedAt: published!.createdAt,
+        level: access.level,
+        members,
+      };
     });
   }
 

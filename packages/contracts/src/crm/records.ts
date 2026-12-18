@@ -8,7 +8,7 @@ export const crmRecordTypes = {
     plural: "Deals",
     apps: ["crm"],
     sharing: "grants",
-    context: "link",
+    context: true,
     search: true,
     managed: true,
     interfaceLink: true,

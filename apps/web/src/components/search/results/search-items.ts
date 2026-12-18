@@ -1,4 +1,4 @@
-import { contextTargetTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextSearchKind } from "@substrate/contracts/context/input";
 import type { ChannelMembership } from "@substrate/contracts/messaging/input";
 import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import type { EntityType } from "@substrate/contracts/records";
@@ -26,7 +26,7 @@ export function searchResultItems<T extends SearchHit>(
   apps: { entityEnabled: (type: EntityType) => boolean },
 ): (T & { link: RecordLink; intent?: NavigationIntent })[] {
   return hits.flatMap((item): (T & { link: RecordLink; intent?: NavigationIntent })[] => {
-    const entityType = contextTargetTypes.find((type) => type === item.kind);
+    const entityType = contextEntityTypes.find((type) => type === item.kind);
     if (entityType) {
       if (!apps.entityEnabled(entityType)) return [];
       const target = { entityType, entityId: item.id, location: item.location };

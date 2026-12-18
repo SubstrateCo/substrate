@@ -1,5 +1,5 @@
 import { agentAlert, type AgentAlert } from "@substrate/contracts/attention";
-import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { storedConversationKind } from "@substrate/contracts/messaging/input";
 import { notificationKinds } from "@substrate/contracts/notifications/alerts";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
@@ -23,7 +23,7 @@ const feed = z.object({
         conversationId: z.uuid().nullable(),
         messageId: z.uuid().nullable(),
         entityId: z.uuid().nullable().default(null),
-        entityType: z.enum(contextTargetTypes).nullable(),
+        entityType: z.enum(contextEntityTypes).nullable(),
         location: z.uuid().nullable(),
         title: z.string().max(500).default("New message"),
         actorName: z.string().max(500).nullable().default(null),

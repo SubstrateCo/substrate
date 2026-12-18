@@ -12,11 +12,13 @@ import { realtimeKeys, recordHint } from "@substrate/contracts/realtime";
 
 import { permissionActorEntityId } from "../../../core/actors/access";
 import { workspacePeople } from "../../../core/actors/people";
+import { accessContainerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import { recordCreatedFrom } from "../../../core/links/repository";
 import { containerGrants } from "../../../core/permissions/repository";
 import { entityGrants } from "../../../core/permissions/schema";
-import type { PermissionLevel, RepositoryContext } from "../../../core/repository-context";
+import { activeScopeActorCondition } from "../../../core/permissions/visibility";
+import type { RepositoryContext } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { containsText } from "../../../core/search/matching";
 import { storedFiles } from "../../../core/storage/schema";
@@ -28,7 +30,8 @@ import { resolveAgentAttachments } from "../agent-attachments";
 import { publishFiles } from "../publication";
 import { folderHasChildren, folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { z } from "zod";
 
 const types = libraryRecordTypes;
@@ -108,12 +111,27 @@ export function libraryRepository(ctx: RepositoryContext) {
         WHERE ${libraryFiles.organizationId} = ${org}
           AND ${libraryFiles.parentFolderEntityId} = ${input.parentFolderId}
       )`;
-    // A level is null exactly when the record is not readable, so one probe per record both
-    // checks access and picks the view. The selected level is computed only for the page rows.
-    const level = ctx.accessLevel(entities.entityId);
-    let access = sql`${level} IS NOT NULL`;
-    if (input.view === "mine") access = sql`${level} = 'owner'`;
-    else if (input.view === "shared") access = sql`${level} <> 'owner'`;
+    const container = alias(entities, "library_container");
+    const grant = alias(entityGrants, "library_grant");
+    let viewFilter;
+    if (input.view === "mine") viewFilter = eq(grant.level, "owner");
+    else if (input.view === "shared") viewFilter = ne(grant.level, "owner");
+    // LATERAL + LIMIT 1 keeps Postgres driving from entities_library_idx instead of flipping to
+    // entity_grants -> entities (which would scan non-library children of shared containers).
+    const access = db
+      .select({ level: grant.level })
+      .from(container)
+      .innerJoin(
+        grant,
+        and(
+          eq(grant.organizationId, container.organizationId),
+          eq(grant.entityId, container.entityId),
+          eq(grant.actorEntityId, permissionActorEntityId(scope)),
+        ),
+      )
+      .where(and(accessContainerOn(container), isNull(container.deletedAt), viewFilter))
+      .limit(1)
+      .as("library_access");
     const rows = await db
       .select({
         entityId: entities.entityId,
@@ -121,7 +139,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         name: entities.title,
         parentFolderId: parentId,
         accessEntityId: entities.accessEntityId,
-        level: sql<PermissionLevel>`${ctx.accessLevel(entities.entityId)}`,
+        level: access.level,
         archived: sql<boolean>`${entities.archivedAt} IS NOT NULL`,
         contentType: storedFiles.contentType,
         size: storedFiles.size,
@@ -129,6 +147,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         updatedAt: entities.updatedAt,
       })
       .from(entities)
+      .innerJoinLateral(access, sql`true`)
       .leftJoin(
         fileFolders,
         and(eq(fileFolders.organizationId, org), eq(fileFolders.entityId, entities.entityId)),
@@ -143,7 +162,7 @@ export function libraryRepository(ctx: RepositoryContext) {
           eq(entities.organizationId, org),
           inArray(entities.entityType, types),
           isNull(entities.deletedAt),
-          access,
+          activeScopeActorCondition(scope),
           input.kind
             ? eq(entities.entityType, input.kind === "folder" ? "file_folder" : "file")
             : undefined,

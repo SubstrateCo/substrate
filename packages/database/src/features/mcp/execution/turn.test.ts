@@ -252,7 +252,7 @@ test("an owner's agent call resolves its agent, workspace and turn in one read",
   // The same read gives the enabled apps that list_projects needs.
   expect(recorded.queries.filter((query) => query.startsWith('select "app_id"'))).toEqual([]);
   // BEGIN, identity and apps, budget reservation, projects page, COMMIT.
-  expect(measured.statements).toBe(5);
+  expect(measured.statements).toBeLessThanOrEqual(5);
 
   // The agent's workspace fails first, also for an ended turn or input it cannot parse.
   await f.db

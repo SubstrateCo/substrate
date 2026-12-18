@@ -1,10 +1,15 @@
 import { eventGroups, type ActivityField, type EventGroup } from "@substrate/contracts/activity";
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import {
+  conversationFilterRefused,
+  conversationKindRefused,
+  policyForSubscription,
   sessionKeys,
   subscriptionConditionError,
+  subscriptionKindOf,
   subscriptionLimits,
   subscriptionMachine,
+  subscriptionTargetIssues,
   type CreatedSubscriptionScope,
   type InboxSourceRef,
   type RecordSubscriptionScope,
@@ -31,6 +36,7 @@ import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
 import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
@@ -48,11 +54,6 @@ const noDestination =
 
 const ownerPauseRefused =
   "Your owner paused this subscription. Only your owner can resume it; ask them in a reply.";
-
-export const conversationKindRefused =
-  "An agent can subscribe only to channels and groups. For a record's discussion, subscribe to the record with events comments.";
-export const conversationFilterRefused =
-  "A conversation subscription hears messages, not record events. Leave events and changed fields out.";
 
 export interface NewSubscription {
   taskStatus?: TaskStatus;
@@ -281,39 +282,14 @@ export async function createSubscription(
   checkFilter({ groups: input.groups, entityTypes: input.recordTypes });
   if (caller !== "owner" && input.standing)
     throw new ValidationError("Only the owner can authorize a standing instruction.");
-  const error = subscriptionConditionError({ ...input, entityTypes: input.recordTypes });
-  if (error) throw new ValidationError(error);
+  const [issue] = subscriptionTargetIssues(input);
+  if (issue) throw new ValidationError(issue.message);
   if (input.standing && !input.instructions.trim())
     throw new ValidationError("Supply a standing instruction.");
-  const needsRecord = input.scope === "record" || input.scope === "container";
-  if (needsRecord !== (input.recordId !== undefined))
-    throw new ValidationError(
-      needsRecord ? "Name the record." : "Leave the record out for this scope.",
-    );
-  if ((input.scope === "type") !== (input.recordTypes !== undefined))
-    throw new ValidationError(
-      input.scope === "type"
-        ? "Name the record types."
-        : "Leave the record types out for this scope.",
-    );
   const conversation = input.scope === "conversation";
-  if (conversation !== (input.conversationId !== undefined))
-    throw new ValidationError(
-      conversation ? "Name the channel or group." : "Leave the conversation out for this scope.",
-    );
-  if (conversation && (input.groups !== undefined || input.changedFields !== undefined))
-    throw new ValidationError(conversationFilterRefused);
   const inbox = agent.kind === "external";
   if (inbox && input.destination) throw new ValidationError(noDestination);
-  if (!conversation && input.threadId !== undefined)
-    throw new ValidationError("Only a conversation subscription can have a threadId.");
   const target = await targetOf(db, agent, input);
-  if (input.stopOnCompletion) {
-    if (input.scope !== "record" || input.standing)
-      throw new ValidationError("Only a non-standing single-task watch can stop on completion.");
-    if (input.groups && !input.groups.includes("progress"))
-      throw new ValidationError("Include progress to receive task completion.");
-  }
   if (input.taskStatus || input.stopOnCompletion)
     await checkStatusTarget(db, agent.organizationId, input.scope, target.scopeEntityId);
   const existing = await existingSubscription(db, agent, input.scope, target);
@@ -463,7 +439,7 @@ async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: st
         or(
           and(
             eq(agentWorkItems.source, "subscription_event"),
-            sql`${agentWorkItems.sourceRef}->>'subscriptionId'=${row.id}`,
+            eq(sourceRefSql.subscriptionIdText, row.id),
           ),
           and(
             eq(agentSessions.key, sessionKeys.subscription(row.id)),
@@ -496,11 +472,12 @@ export async function updateSubscription(
   )
     throw new ValidationError(conversationFilterRefused);
   const { paused, destination, threadId, ...fields } = changes;
+  const rowPolicy = policyForSubscription(row);
   if (
     caller !== "owner" &&
     !ownerAuthorized &&
     ((fields.standing !== undefined && fields.standing !== row.standing) ||
-      (row.standing &&
+      (rowPolicy.ownerControlled &&
         Object.values({
           instructions: fields.instructions,
           entityTypes: fields.entityTypes,
@@ -512,7 +489,7 @@ export async function updateSubscription(
     throw new ValidationError("Only the owner can change a standing instruction.");
   const values: Partial<typeof agentSubscriptions.$inferInsert> = { ...fields, updatedAt: now };
   if (threadId !== undefined) {
-    if (row.automaticSlot !== null && threadId !== row.scopeThreadId)
+    if (subscriptionKindOf(row) === "thread_follow" && threadId !== row.scopeThreadId)
       throw new ValidationError(
         "An automatic follow watches its original thread. Create a manual subscription to watch another target.",
       );
@@ -605,9 +582,8 @@ export async function updateSubscription(
     )
     .returning();
   if (!updated) throw new ConflictError("The subscription changed. Try again.");
-  const optional = !row.standing && row.scope !== "responsible" && row.automaticSlot === null;
   if (updated.revision !== row.revision) await dropQueued(db, updated, "subscription_changed");
-  else if (optional && updated.status === "paused" && row.status === "active")
+  else if (rowPolicy.optionalObservation && updated.status === "paused" && row.status === "active")
     await dropQueued(db, updated, "subscription_paused");
   if (values.destinationConversationId && updated.destinationConversationId)
     await db

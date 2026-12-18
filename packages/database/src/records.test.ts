@@ -1,4 +1,4 @@
-import { contextEntityTypes, contextTargetTypes } from "@substrate/contracts/context/input";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import {
   attachmentTypes,
@@ -6,7 +6,9 @@ import {
   discussionTypes,
   recordTypes,
 } from "@substrate/contracts/records";
+import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
+import { organizationApps } from "./core/apps/schema";
 import { commit } from "./core/effects";
 import { requireUnarchived, setArchived } from "./core/entities/archive";
 import { entities } from "./core/entities/schema";
@@ -16,6 +18,8 @@ import { RepositoryContext } from "./core/repository-context";
 import { storedFiles } from "./core/storage/schema";
 import { AccessDeniedError, ValidationError } from "./errors";
 import { entityActivity } from "./features/activity/schema";
+import { messageWorkLinks } from "./features/context/message-references/message-metadata";
+import { recordAdapter } from "./features/context/records/adapters";
 import { recordLabels } from "./features/context/records/labels";
 import { related } from "./features/context/records/related";
 import { messageEntityReferences } from "./features/context/schema";
@@ -25,6 +29,7 @@ import { createAttachmentRepository } from "./features/files/repository";
 import { ensureDiscussion } from "./features/messaging/discussions";
 import { notifications } from "./features/notifications/schema";
 import { createFeedService } from "./features/notifications/service";
+import { tablesRepository } from "./features/tables/repository";
 import { setupDatabase } from "./testing/database/database";
 import { createAcceptedMessagingService } from "./testing/messaging";
 import {
@@ -63,7 +68,7 @@ for (const type of createdTypes) {
       createdByActorEntityId: f.alice,
       originTurnId: synced.has(type) ? null : turnId,
     });
-    if (!contextTargetTypes.some((target) => target === type)) return;
+    if (!contextEntityTypes.some((target) => target === type)) return;
     const labels = await recordLabels(context(), { userId: "alice", organizationId: f.orgA }, [
       made.entityId,
     ]);
@@ -198,6 +203,17 @@ for (const type of contextEntityTypes) {
     const found = await contextSearch(ctx, identity, { query, kind: type });
     expect(found.map((row) => row.id)).toContain(made.entityId);
 
+    // Every searchable type with non-title contentSearch is also found by its content.
+    const adapter = recordAdapter(type);
+    if (adapter.contentSearch && adapter.contentSearch !== "title_only") {
+      expect(made.contentQuery).toBeTruthy();
+      const byContent = await contextSearch(ctx, identity, {
+        query: made.contentQuery!,
+        kind: type,
+      });
+      expect(byContent.map((row) => row.id)).toContain(made.entityId);
+    }
+
     // A linked record shows in the related records of both ends.
     const other = await recordFixtures.contact(ctx);
     await linkRepository(ctx).create({ entityId: made.entityId, otherEntityId: other.entityId });
@@ -230,6 +246,113 @@ for (const type of contextEntityTypes) {
     expect(messages.items).toMatchObject([{ messageId: message.id, purpose: "mention" }]);
   });
 }
+
+for (const type of contextEntityTypes.filter((value) => recordTypes[value].archive)) {
+  test(`archiving a ${type} blocks message detach, canRemove, links, and table record cells`, async () => {
+    await f.verifyEmails();
+    const ctx = context();
+    const made = await recordFixtures[type](ctx);
+    const other = await recordFixtures.contact(ctx);
+    const chat = createAcceptedMessagingService(f.db, identity);
+    const channel = await chat.createConversation({ kind: "channel", name: `Archive ${type}` });
+    const message = await chat.sendMessage(channel.id, "Attached before archive");
+    await ctx.transaction((tx) =>
+      attachReference(tx, identity, { messageId: message.id }, { id: made.entityId, type }),
+    );
+    await f.db
+      .insert(organizationApps)
+      .values({ organizationId: f.orgA, appId: "tables", enabled: true })
+      .onConflictDoUpdate({
+        target: [organizationApps.organizationId, organizationApps.appId],
+        set: { enabled: true },
+      });
+    const refColumn = {
+      id: crypto.randomUUID(),
+      name: "Ref",
+      type: "record" as const,
+      types: [type],
+      multiple: false,
+    };
+    const table = await tablesRepository(ctx).create(
+      createTable.parse({
+        requestId: crypto.randomUUID(),
+        name: `Refs ${type}`,
+        columns: [refColumn],
+      }),
+    );
+
+    await setArchived(ctx, await ctx.requireAccess(made.entityId, "edit"), true);
+
+    const linksByMessage = await messageWorkLinks(ctx, [message.id]);
+    expect(linksByMessage.get(message.id)).toMatchObject([
+      { entityId: made.entityId, canRemove: false },
+    ]);
+    expect(
+      await rejection(
+        ctx.transaction((tx) =>
+          detachReference(tx, identity, { messageId: message.id }, { id: made.entityId, type }),
+        ),
+      ),
+    ).toBeInstanceOf(ValidationError);
+    expect(
+      await rejection(
+        linkRepository(ctx).create({ entityId: made.entityId, otherEntityId: other.entityId }),
+      ),
+    ).toBeInstanceOf(ValidationError);
+    expect(
+      await rejection(
+        tablesRepository(ctx).mutate(
+          mutateRows.parse({
+            requestId: crypto.randomUUID(),
+            tableId: table.entityId,
+            expectedSchemaVersion: 1,
+            mutations: [{ action: "create", values: { [refColumn.id]: [made.entityId] } }],
+          }),
+        ),
+      ),
+    ).toBeInstanceOf(ValidationError);
+  });
+}
+
+test("archiving a container blocks referencing its child record in a table cell", async () => {
+  const ctx = context();
+  const task = await recordFixtures.task(ctx);
+  const projectId = (await header(task.entityId)).accessEntityId;
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "tables", enabled: true })
+    .onConflictDoUpdate({
+      target: [organizationApps.organizationId, organizationApps.appId],
+      set: { enabled: true },
+    });
+  const refColumn = {
+    id: crypto.randomUUID(),
+    name: "Task",
+    type: "record" as const,
+    types: ["task" as const],
+    multiple: false,
+  };
+  const table = await tablesRepository(ctx).create(
+    createTable.parse({
+      requestId: crypto.randomUUID(),
+      name: "Container archive check",
+      columns: [refColumn],
+    }),
+  );
+  await setArchived(ctx, await ctx.requireAccess(projectId, "edit"), true);
+  expect(
+    await rejection(
+      tablesRepository(ctx).mutate(
+        mutateRows.parse({
+          requestId: crypto.randomUUID(),
+          tableId: table.entityId,
+          expectedSchemaVersion: 1,
+          mutations: [{ action: "create", values: { [refColumn.id]: [task.entityId] } }],
+        }),
+      ),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
 
 const outsider = { userId: "outsider", organizationId: f.orgB };
 const bob = { userId: "bob", organizationId: f.orgA };

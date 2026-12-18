@@ -24,24 +24,17 @@ import { organizationBilling } from "../../../core/billing/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { organization } from "../../../core/organizations/schema";
 import { homeDeviceOf } from "../device/home";
-import {
-  enqueueEffect,
-  openStatuses,
-  setItemStatusEffect,
-  subscriptionEventIds,
-  type ItemRow,
-  type SubscriptionBatch,
-} from "../queue/items";
+import { subscriptionEventIds, type SubscriptionBatch } from "../queue/batching";
+import { enqueueEffect, openStatuses, type ItemRow } from "../queue/items";
 import { ensureSessionEffect, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { ensureThreadFollowEffect } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../workflow";
-import { openCollaboration } from "./collaboration";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
+import { afterAdmitTriggerEffect, beforeEnqueueTriggerEffect } from "./hooks";
 import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
 import { wakeSessionKey } from "./wake-kind";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { createHash } from "node:crypto";
 
@@ -200,7 +193,6 @@ export type ThreadTurnFacts = {
 
 export type MessageFacts = {
   delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
-  addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
   mentioned: boolean;
   disabled: readonly AgentTriggerKind[];
@@ -237,8 +229,6 @@ export type AdmissionInput = { locked?: boolean } & (
 );
 
 type AdmissionDenial =
-  | "pending_address"
-  | "blocked_address"
   | OwnerWorkDenial
   | "invalid_session"
   | "not_homed"
@@ -298,11 +288,6 @@ function threadContext(
 }
 
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
-  if (facts.addressing)
-    return {
-      type: "deny",
-      reason: facts.addressing === "decide" ? "pending_address" : "blocked_address",
-    };
   const { author, message, conversationKind } = trigger;
   const owner = decideOwnerWork(
     {
@@ -688,34 +673,8 @@ const inputsFor = Effect.fn("inputsFor")(function* (
   }
 });
 
-const supersedeWeeklyReviews = Effect.fn("supersedeWeeklyReviews")(function* (
-  db: DatabaseExecutor,
-  item: ItemRow,
-) {
-  if (item.sourceRef.source !== "subscription_review" || item.sourceRef.reason !== "weekly") return;
-  const older = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.sessionId, item.sessionId),
-          eq(agentWorkItems.source, item.source),
-          sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
-          eq(agentWorkItems.status, "pending"),
-          ne(agentWorkItems.id, item.id),
-        ),
-      ),
-  );
-  yield* setItemStatusEffect(
-    db,
-    older.map((row) => row.id),
-    "supersede",
-  );
-});
-
 /** Whether a workspace is locked, read once per workspace and admission. */
-function workspaceLocks(db: DatabaseExecutor, now: Date) {
+export function workspaceLocks(db: DatabaseExecutor, now: Date) {
   const known = new Map<string, Effect.Effect<boolean, WorkFailure>>();
   return Effect.fn("workspaceLocked")(function* (organizationId: string) {
     let locked = known.get(organizationId);
@@ -769,7 +728,6 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   now = new Date(),
 ) {
   const suppressFollows = new Set<string>();
-  let pendingAddress = false;
   const items: ItemRow[] = [];
   const locked = workspaceLocks(db, now);
   for (const trigger of triggers)
@@ -778,19 +736,11 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         ...input,
         locked: yield* locked(agent.organizationId),
       });
-      if (decision.type !== "admit") {
-        if (decision.reason === "pending_address") pendingAddress = true;
-        if (decision.reason === "pending_address" || decision.reason === "blocked_address")
-          suppressFollows.add(agent.userAgentId);
-        continue;
-      }
+      if (decision.type !== "admit") continue;
       // A replay still owns its route even when the queue inserts nothing.
       if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
-      if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
-        yield* step(() => openCollaboration(db, input.facts.delegation!));
-      if (input.type === "record" && input.facts.delegation)
-        yield* step(() => openCollaboration(db, input.facts.delegation!));
+      yield* beforeEnqueueTriggerEffect(db, input, decision);
       const item = yield* enqueueEffect(
         db,
         {
@@ -810,28 +760,12 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         now,
       );
       if (!item) continue;
-      const channelMessage =
-        trigger.type === "message" &&
-        (trigger.conversationKind === "channel" || trigger.conversationKind === "group");
-      if (
-        channelMessage &&
-        decision.sourceRef.source === "owner_message" &&
-        decision.sourceRef.reason === "mention"
-      )
-        yield* ensureThreadFollowEffect(
-          db,
-          agent,
-          trigger.message.conversationId,
-          trigger.message.threadId ?? trigger.message.id,
-          now,
-        );
-      yield* supersedeWeeklyReviews(db, item);
+      yield* afterAdmitTriggerEffect(db, trigger, agent, decision, item, now);
       items.push(item);
     }
   return {
     items,
     suppressFollows,
-    pendingAddress,
     hints: items.map<RealtimeHint>((item) => ({
       audience: realtimeKeys.user(item.ownerUserId),
       domain: "agent-work",

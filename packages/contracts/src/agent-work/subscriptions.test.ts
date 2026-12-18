@@ -1,6 +1,9 @@
 import { eventGroups } from "../activity/groups.ts";
 import {
   ownerCreateSubscriptionInput,
+  policyForSubscription,
+  subscriptionKindOf,
+  subscriptionTargetIssues,
   type OwnerCreateSubscriptionInput,
 } from "./subscriptions.ts";
 import { expect, test } from "bun:test";
@@ -53,4 +56,41 @@ test("a task transition cannot be combined with unrelated triggers or record typ
   expect(
     ownerCreateSubscriptionInput.safeParse({ ...task, events: ["progress", "comments"] }).success,
   ).toBe(false);
+});
+
+test("subscriptionKindOf and policyForSubscription classify every subscription mode", () => {
+  expect(subscriptionKindOf({ scope: "responsible" })).toBe("responsible");
+  expect(subscriptionKindOf({ scope: "conversation", automaticSlot: 1, standing: false })).toBe(
+    "thread_follow",
+  );
+  expect(subscriptionKindOf({ scope: "record", standing: true })).toBe("standing");
+  expect(subscriptionKindOf({ scope: "record", stopOnCompletion: true })).toBe("completion_watch");
+  expect(subscriptionKindOf({ scope: "record" })).toBe("observation");
+
+  expect(policyForSubscription({ scope: "record" })).toMatchObject({
+    countsTowardManualLimit: true,
+    optionalObservation: true,
+    suppressWhenAddressed: true,
+    ownerControlled: false,
+  });
+  expect(policyForSubscription({ scope: "record", standing: true })).toMatchObject({
+    countsTowardManualLimit: true,
+    optionalObservation: false,
+    suppressWhenAddressed: false,
+    ownerControlled: true,
+  });
+  expect(
+    subscriptionTargetIssues({
+      scope: "record",
+      recordId: crypto.randomUUID(),
+      groups: ["progress"],
+      stopOnCompletion: true,
+      standing: true,
+    }),
+  ).toEqual([
+    {
+      path: "stopOnCompletion",
+      message: "Only a non-standing single-task watch can stop on completion.",
+    },
+  ]);
 });

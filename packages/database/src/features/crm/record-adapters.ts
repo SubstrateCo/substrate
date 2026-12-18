@@ -1,3 +1,5 @@
+import { searchDocument } from "../../core/search/indexing";
+import { matchesWords } from "../../core/search/matching";
 import type { RecordAdapter, RecordAdapters } from "../context/records/adapter";
 import { crmDealContacts, crmDeals } from "./schema";
 import { sql } from "drizzle-orm";
@@ -18,6 +20,11 @@ export const crmRecordAdapters = {
             AND ${crmDealContacts.dealEntityId} = ${entityId}`,
       },
     ],
+    contentSearch: ({ organizationId, entityId }, { words }) =>
+      sql`EXISTS (SELECT 1 FROM ${crmDeals}
+        WHERE ${crmDeals.organizationId} = ${organizationId}
+          AND ${crmDeals.entityId} = ${entityId}
+          AND ${matchesWords(searchDocument(crmDeals.summary, sql`coalesce(${crmDeals.lostReason}, '')`), words)})`,
   },
 } as const satisfies Partial<RecordAdapters>;
 

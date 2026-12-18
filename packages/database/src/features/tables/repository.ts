@@ -36,7 +36,7 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../core/r
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivity, recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
-import { recordSource } from "../context/source";
+import { recordSources } from "../context/source";
 import { changeResourceAccess } from "../notifications/access-changes";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
 import { compileQuery } from "./query/query";
@@ -235,8 +235,7 @@ function tableOperations(ctx: RepositoryContext) {
       (cells[item.columnId] ??= []).push(item.actorId);
       byRow.set(item.rowId, cells);
     }
-    const titles =
-      preloadedTitles ?? new Map(titleRows!.map((row) => [row.entityId, row.title]));
+    const titles = preloadedTitles ?? new Map(titleRows!.map((row) => [row.entityId, row.title]));
     return rows.map((row) => ({
       entityId: row.entityId,
       tableEntityId: row.tableEntityId,
@@ -256,7 +255,10 @@ function tableOperations(ctx: RepositoryContext) {
   async function structure(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
     const [[table], columns] = await Promise.all([
-      db.select({ schemaVersion: dataTables.schemaVersion }).from(dataTables).where(tableWhere(tableId)),
+      db
+        .select({ schemaVersion: dataTables.schemaVersion })
+        .from(dataTables)
+        .where(tableWhere(tableId)),
       columnsOf(tableId),
     ]);
     if (!table) throw new AccessDeniedError();
@@ -1011,17 +1013,22 @@ function tableOperations(ctx: RepositoryContext) {
       );
       if (changedRows.length) tableHint.rowIds = changedRows;
       tx.effects.hint(tableHint);
+      const sourcesByMessage = new Map<
+        string,
+        { entityId: string; entityType: "table_row"; accessEntityId: string }[]
+      >();
       for (const [index, { mutation }] of creates.entries())
-        if (mutation.action === "create" && mutation.sourceMessageId)
-          await recordSource(
-            tx,
-            { messageId: mutation.sourceMessageId },
-            {
-              entityId: createdEntities[index]!.entityId,
-              entityType: "table_row",
-              accessEntityId: input.tableId,
-            },
-          );
+        if (mutation.action === "create" && mutation.sourceMessageId) {
+          const group = sourcesByMessage.get(mutation.sourceMessageId) ?? [];
+          group.push({
+            entityId: createdEntities[index]!.entityId,
+            entityType: "table_row",
+            accessEntityId: input.tableId,
+          });
+          sourcesByMessage.set(mutation.sourceMessageId, group);
+        }
+      for (const [messageId, records] of sourcesByMessage)
+        await recordSources(tx, { messageId }, records);
       await tx.touch(input.tableId, []);
       await recordRequest(tx, "mutate_table_rows", input.requestId, input.tableId);
       return {

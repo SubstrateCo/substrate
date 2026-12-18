@@ -1,7 +1,7 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import type { ProposalAction } from "@substrate/contracts/agent-work";
 import {
-  contextTargetTypes,
+  contextEntityTypes,
   type RecordLabel,
   type RecordLabelType,
 } from "@substrate/contracts/context/input";
@@ -66,7 +66,7 @@ function labelLink(lookups: ProposalLookups, label: RecordLabel): RecordLink | u
       ? messageLink(organizationId, label.conversationId, label.id)
       : undefined;
   // People, pipeline stages, task links and contact details have no page of their own.
-  const entityType = contextTargetTypes.find((type) => type === label.type);
+  const entityType = contextEntityTypes.find((type) => type === label.type);
   return entityType
     ? recordLink(organizationId, { entityType, entityId: label.id, location: label.location })
     : undefined;

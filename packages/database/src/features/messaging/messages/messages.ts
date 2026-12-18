@@ -34,6 +34,7 @@ import { insertMessageAttachments, messageAttachmentMetadata } from "../../files
 import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
 import { messageMeeting, messageMeetingColumn, messageMeetings } from "../../meetings/messages";
+import { notifyReaction } from "../../notifications/reactions";
 import { membershipHints, messageChangeHints, reactionChangeHints } from "../../realtime/routing";
 import {
   denyDeletedConversation,
@@ -646,7 +647,10 @@ export function messageOperations(
         meeting: messageMeetingColumn(messagingMessages.id),
         replies: rootOnly(
           () => replySummary(conversationId, "page_reply"),
-          sql<{ count: number; hasLiveReplies: boolean }>`'{"count":0,"hasLiveReplies":false}'::json`,
+          sql<{
+            count: number;
+            hasLiveReplies: boolean;
+          }>`'{"count":0,"hasLiveReplies":false}'::json`,
         ),
       })
       .from(conversation)
@@ -892,7 +896,10 @@ export function messageOperations(
             .getSQL(),
           "added",
         );
-        if (added.changed) return { active: true, reactions: added.reactions, actorId };
+        if (added.changed) {
+          await notifyReaction(context, message, conversation.organizationId, emoji);
+          return { active: true, reactions: added.reactions, actorId };
+        }
         return { active: false, reactions: (await remove()).reactions, actorId };
       });
     },

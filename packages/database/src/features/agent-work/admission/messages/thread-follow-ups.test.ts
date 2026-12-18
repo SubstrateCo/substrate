@@ -28,12 +28,11 @@ async function council(size = 2) {
   for (let i = 0; i < size; i++) {
     const agent = i === 0 ? x.agent : await ownedAgent(f, "alice", `Editor ${i}`);
     await x.alice.addAgent(channel.id, agent.agentId);
-    messages.push(
-      await createMessagingService(f.db, {
-        ...x.agentIdentity,
-        actorEntityId: agent.actorId,
-      }).sendMessage(channel.id, "Ready", root.id),
-    );
+    const message = await createMessagingService(f.db, {
+      ...x.agentIdentity,
+      actorEntityId: agent.actorId,
+    }).sendMessage(channel.id, "Ready", root.id);
+    messages.push({ ...message, agentId: agent.agentId });
   }
   return {
     ...x,
@@ -286,8 +285,10 @@ test("a large thread counts authors outside the bounded evidence window", async 
 
 test("blocked participants stay quiet before scheduling and when eligibility changes before claim", async () => {
   const x = await council();
+  await x.turn(threadTurn(x.channel.id, x.root.id));
   const pending = await x.send("Revise");
-  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));
+  expect(await messageWakes(pending.id)).toEqual([]);
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.target.agentId));
   const claim = await claimThreadReply(f.db);
   expect(claim?.packet).toBeUndefined();
   await claim!.complete(null);

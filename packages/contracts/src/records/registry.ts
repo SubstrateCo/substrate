@@ -37,13 +37,6 @@ export type EntityType = (typeof entityTypes)[number];
 type ContainerSharing = "grants" | "members";
 
 /**
- * How messages and context views use a record type.
- * - `link`: people link it to messages and reference it from them.
- * - `target`: context views show it as related, but people cannot link or reference it.
- */
-type RecordContext = "link" | "target" | false;
-
-/**
  * What every part of the app knows about one entity type.
  *
  * A root entity is its own access container and sets its sharing. A child uses its parent's
@@ -56,7 +49,8 @@ export type RecordType = {
   plural: string;
   /** Optional apps that the organization must enable to read or create the record. */
   apps: readonly OptionalAppId[];
-  context: RecordContext;
+  /** People link this record type in context views, reference it from messages, and open it. */
+  context: boolean;
   /** Context search finds records of this type. */
   search: boolean;
   /** Admins archive, restore or delete these roots in the organization's resource settings. */

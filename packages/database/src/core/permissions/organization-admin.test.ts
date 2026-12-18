@@ -7,12 +7,7 @@ import { entities } from "../entities/schema";
 import { member } from "../organizations/schema";
 import { RepositoryContext } from "../repository-context";
 import { entityGrants } from "./schema";
-import {
-  entityAccessLevel,
-  readableCondition,
-  readableFromCte,
-  withVisibility,
-} from "./visibility";
+import { entityAccessLevel, readableCondition, readableJoinedEntity } from "./visibility";
 import { expect, test } from "bun:test";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
@@ -75,26 +70,36 @@ test("a stored owner grant cannot elevate a member on a workspace-wide contact",
     level: "owner",
   });
   const scope = { organizationId: f.orgA, actorEntityId: f.bob };
+  const entityCols = {
+    organizationId: sql`e.organization_id`,
+    entityId: sql`e.entity_id`,
+    entityType: sql`e.entity_type`,
+    deletedAt: sql`e.deleted_at`,
+  };
+  const containerCols = {
+    organizationId: sql`c.organization_id`,
+    entityId: sql`c.entity_id`,
+    entityType: sql`c.entity_type`,
+    deletedAt: sql`c.deleted_at`,
+  };
   for (const minimum of ["view", "comment", "edit", "owner"] as const) {
     const [seen] = await f.db.execute<{
       readable: boolean;
       typed: boolean;
-      fromCte: boolean;
+      joined: boolean;
       level: string;
-    }>(
-      withVisibility(
-        scope,
-        sql`SELECT
-          ${readableCondition(scope, sql`${contact.entityId}::uuid`, minimum)} AS readable,
-          ${readableCondition(scope, sql`${contact.entityId}::uuid`, minimum, "contact")} AS typed,
-          ${readableFromCte(scope, sql`${contact.entityId}::uuid`, minimum)} AS "fromCte",
-          ${entityAccessLevel(scope, contact.entityId)} AS level`,
-      ),
-    );
+    }>(sql`SELECT
+        ${readableCondition(scope, sql`${contact.entityId}::uuid`, minimum)} AS readable,
+        ${readableCondition(scope, sql`${contact.entityId}::uuid`, minimum, "contact")} AS typed,
+        ${readableJoinedEntity(scope, entityCols, containerCols, minimum)} AS joined,
+        ${entityAccessLevel(scope, contact.entityId)} AS level
+      FROM entities e
+      JOIN entities c ON c.organization_id = e.organization_id AND c.entity_id = e.access_entity_id
+      WHERE e.organization_id = ${f.orgA} AND e.entity_id = ${contact.entityId}::uuid`);
     expect(seen).toEqual({
       readable: minimum !== "owner",
       typed: minimum !== "owner",
-      fromCte: minimum !== "owner",
+      joined: minimum !== "owner",
       level: "edit",
     });
   }

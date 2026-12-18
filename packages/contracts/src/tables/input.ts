@@ -40,7 +40,7 @@ export function canTitleRows(
   return primaryColumnTypes.some((type) => type === column.type);
 }
 /** Record types that a record column can reference: the types people link to messages. */
-export const referenceableTypes = recordTypesWith("context", "link");
+export const referenceableTypes = recordTypesWith("context", true);
 export type ReferenceableType = (typeof referenceableTypes)[number];
 export function isReferenceableType(type: EntityType): type is ReferenceableType {
   return referenceableTypes.some((item) => item === type);

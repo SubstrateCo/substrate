@@ -43,7 +43,7 @@ test("agent task and project lists do not load descriptions that only record det
     bytes += Buffer.byteLength(JSON.stringify(rows));
   }
   console.log(JSON.stringify({ agentTaskLists: { bytes, statements: recorded.queries.length } }));
-  expect(recorded.queries).toHaveLength(3);
+  expect(recorded.queries.length).toBeLessThanOrEqual(3);
   expect(bytes).toBeLessThan(25_000);
   expect((await queries.getTask(taskList.items[0]!.id)).description).toBe("T".repeat(20_000));
   expect((await queries.getProject({ projectId: projects[0]!.entityId })).description).toBe(

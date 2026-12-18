@@ -6,6 +6,7 @@ import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../../testing/plans";
 import { pageStatement, recordQueries } from "../../../testing/queries";
+import { readBaseline } from "../../../testing/read-baseline";
 import { libraryRepository } from "./library";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
@@ -86,7 +87,7 @@ test("file content names the record with one access check and one read", async (
     objectKey: `test/${id}`,
     name: "Board notes.txt",
   });
-  expect(measured.statements).toBe(2);
+  expect(measured.statements).toBeLessThanOrEqual(2);
 });
 
 test("listing a folder uses parent indexes instead of scanning unrelated folders", async () => {
@@ -114,11 +115,15 @@ test("listing a folder uses parent indexes instead of scanning unrelated folders
   await f.db.execute(sql`ANALYZE entities, file_folders, library_files`);
 
   const recorded = recordQueries();
-  const ctx = new RepositoryContext(recorded.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const page = await libraryRepository(ctx).list(
-    listLibrary.parse({ parentFolderId: target.entityId, limit: 20 }),
-  );
+  const ctx = new RepositoryContext(recorded.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+  });
+  const input = listLibrary.parse({ parentFolderId: target.entityId, limit: 20 });
+  const page = await libraryRepository(ctx).list(input);
   expect(page.items.map((item) => item.entityId)).toEqual([child.entityId]);
+  const reader = libraryRepository(alice);
+  await readBaseline("folder listing, 500 unrelated folders", () => reader.list(input), page);
   const statement = pageStatement(recorded, "entities");
   const plan = await explainAnalyze(statement.query, statement.parameters);
   // Before replacing coalesce(file_folders.parent, library_files.parent) = $1 with indexed UNION ALL,

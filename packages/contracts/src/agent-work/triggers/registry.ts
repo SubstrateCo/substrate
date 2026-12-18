@@ -1,5 +1,10 @@
 import type { TurnKind } from "../../harness-runtime/runtime.ts";
-import type { InboxLane, InboxSource } from "../sessions/turns.ts";
+import {
+  inboxSources,
+  type InboxLane,
+  type InboxSource,
+  type InboxSourceRef,
+} from "../sessions/turns.ts";
 
 export interface TriggerDefinition {
   /** server: admission creates it. host: the agent's home host submits it, and admission checks the home. */
@@ -154,3 +159,22 @@ export const triggerRegistry: Record<InboxSource, TriggerDefinition> = {
     envelope: "system",
   },
 };
+
+/** Sources that always carry direct owner authority (derived from `triggerRegistry`). */
+export const ownerRequestedSources: readonly InboxSource[] = inboxSources.filter(
+  (source) => triggerRegistry[source].principal === "owner",
+);
+
+/** Periodic server/host maintenance sources exempt from background pause holds. */
+export const upkeepSources = [
+  "reflect",
+  "subscription_review",
+] as const satisfies readonly InboxSource[];
+
+/** Whether an individual work item carries direct owner request priority. */
+export function isOwnerRequestedRef(ref: InboxSourceRef): boolean {
+  return (
+    triggerRegistry[ref.source].principal === "owner" ||
+    (ref.source === "subscription_review" && ref.reason === "setup")
+  );
+}

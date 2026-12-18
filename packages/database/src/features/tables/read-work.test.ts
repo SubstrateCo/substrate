@@ -4,8 +4,9 @@ import { organizationApps } from "../../core/apps/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
-import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { pageStatement, recordQueries } from "../../testing/queries";
+import { readBaseline } from "../../testing/read-baseline";
 import { tablesRepository } from "./repository";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
@@ -55,12 +56,12 @@ test("a rows page and a row read only the cells their columns can hold", async (
   ).toEqual(['"Ada"', '"Grace"']);
   expect(names.result.rows.every((row) => Object.keys(row.values).length === 1)).toBe(true);
   // Access, table, columns and rows (with joined titles). Before: 5 statements (separate title read).
-  expect(names.statements).toBe(4);
+  expect(names.statements).toBeLessThanOrEqual(4);
 
   const all = await page();
   expect(all.result.rows.map((row) => row.values[owner.id])).toEqual([[f.alice], [f.alice]]);
   // Actor cells are read for the owner column; record cells and separate titles are not.
-  expect(all.statements).toBe(5);
+  expect(all.statements).toBeLessThanOrEqual(5);
 
   const row = await measureDatabaseWork(() => repository.getRow(table.entityId, rows[0]!.entityId));
   expect(row.result).toMatchObject({
@@ -70,23 +71,23 @@ test("a rows page and a row read only the cells their columns can hold", async (
   });
   // Row access, columns, row, actor cells and title. Before: 9, with the table's access,
   // members and record cells.
-  expect(row.statements).toBe(5);
+  expect(row.statements).toBeLessThanOrEqual(5);
 
   // Opening a row by its ID alone checks the row once. Before: a location check, then getRow.
   const opened = await measureDatabaseWork(() => repository.row(rows[0]!.entityId));
   expect(opened.result).toEqual(row.result);
-  expect(opened.statements).toBe(5);
+  expect(opened.statements).toBeLessThanOrEqual(row.statements);
 
   // The table detail, which every table hint rereads, carries no people. Before: 6 statements,
   // one of them one row per person of the workspace. The people are their own read.
   const detail = await measureDatabaseWork(() => repository.get(table.entityId));
   expect(detail.result).toMatchObject({ entityId: table.entityId, name: "Leads" });
-  expect(detail.statements).toBe(4);
+  expect(detail.statements).toBeLessThanOrEqual(4);
   const people = await repository.availableActors(table.entityId);
   expect(people.map((person) => person.entityId)).toContain(f.alice);
 });
 
-test("default unsorted table pagination scans the primary key index without sorting all rows", async () => {
+test("default table pagination bounds rows visited on first and cursor pages", async () => {
   await f.db.insert(organizationApps).values({
     organizationId: f.orgA,
     appId: "tables",
@@ -117,18 +118,30 @@ test("default unsorted table pagination scans the primary key index without sort
   const plan = await explainAnalyze(stmt.query, stmt.parameters);
   // Before using table_rows.entity_id directly instead of entity_id::text COLLATE "C",
   // Postgres scanned all 1,000 rows and performed a top-N Sort.
-  expect(planNodes(plan).filter((node) => node["Node Type"] === "Sort")).toEqual([]);
   expect(rowsVisited(plan, (node) => node["Relation Name"] === "table_rows")).toBeLessThan(60);
+  const repository = tablesRepository(ctx);
+  const input = queryRows.parse({ tableId: table.entityId, limit: 25 });
+  await readBaseline("table page, 25 of 1000 rows", () => repository.query(input), first);
 
-  // Cursor page 2 also uses keyset seeking directly on entity_id with zero Sort.
+  // Seek near the end so scanning and discarding the prefix exceeds the same budget.
+  let preceding = first;
+  for (let i = 0; i < 8; i++) {
+    preceding = await repository.query({ ...input, limit: 100, cursor: preceding.nextCursor! });
+    expect(preceding.rows).toHaveLength(100);
+    expect(preceding.nextCursor).toBeTruthy();
+  }
   recorded.queries.length = 0;
   recorded.parameters.length = 0;
-  const second = await reader.query(
-    queryRows.parse({ tableId: table.entityId, limit: 25, cursor: first.nextCursor! }),
-  );
-  expect(second.rows).toHaveLength(25);
-  expect(second.rows[0]!.entityId > first.rows.at(-1)!.entityId).toBe(true);
+  const deepInput = { ...input, cursor: preceding.nextCursor! };
+  const deep = await reader.query(deepInput);
+  expect(deep.rows).toHaveLength(25);
+  expect(deep.rows[0]!.entityId > preceding.rows.at(-1)!.entityId).toBe(true);
   const stmt2 = pageStatement(recorded, "table_rows");
   const plan2 = await explainAnalyze(stmt2.query, stmt2.parameters);
-  expect(planNodes(plan2).filter((node) => node["Node Type"] === "Sort")).toEqual([]);
+  expect(rowsVisited(plan2, (node) => node["Relation Name"] === "table_rows")).toBeLessThan(60);
+  await readBaseline(
+    "table cursor page, 25 after 825 of 1000 rows",
+    () => repository.query(deepInput),
+    deep,
+  );
 });

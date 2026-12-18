@@ -12,6 +12,7 @@ export const tableRecordAdapters = {
             AND ${tableRows.tableEntityId} = ${entityId}`,
       },
     ],
+    contentSearch: "title_only",
   },
   table_row: {
     structure: [
@@ -30,6 +31,7 @@ export const tableRecordAdapters = {
             AND ${tableRowReferences.rowEntityId} = ${entityId}`,
       },
     ],
+    contentSearch: "title_only",
   },
 } as const satisfies Partial<RecordAdapters>;
 

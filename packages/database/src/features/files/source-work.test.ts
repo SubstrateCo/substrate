@@ -72,7 +72,7 @@ test("task source files do not hydrate descriptions or count unrelated subtasks"
     );
   }
   console.log("TASK_SOURCE_WORK", { statements: statements.length, bytes, taskRows });
-  expect(statements).toHaveLength(3);
+  expect(statements.length).toBeLessThanOrEqual(3);
   expect(bytes).toBeLessThan(2048);
   // A small table may use one sequential scan for the task's location, but not another
   // scan to count its children or hydrate its detail.

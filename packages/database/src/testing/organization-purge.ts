@@ -26,6 +26,7 @@ import {
 } from "../features/mcp-connections/schema";
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
+import { notifications } from "../features/notifications/schema";
 import { projects } from "../features/projects/schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
@@ -470,6 +471,28 @@ export async function organizationPurgeFixture(f: Fixture) {
   );
   const settledInB = await chatB.sendMessage(hostedByB.id, "B settled by A");
   const keptInB = await chatB.sendMessage(hostedByB.id, "B kept");
+  await f.db.insert(notifications).values([
+    {
+      organizationId: f.orgB,
+      recipientActorEntityId: f.outsider,
+      kind: "reaction",
+      eventKey: `reaction:${keptInB.id}:${f.alice}`,
+      messageId: keptInB.id,
+      reactionActorOrganizationId: f.orgA,
+      reactionActorEntityId: f.alice,
+      reactionEmoji: "👍",
+    },
+    {
+      organizationId: f.orgA,
+      recipientActorEntityId: f.alice,
+      kind: "reaction",
+      eventKey: `reaction:${rootInA.id}:${f.outsider}`,
+      messageId: rootInA.id,
+      reactionActorOrganizationId: f.orgB,
+      reactionActorEntityId: f.outsider,
+      reactionEmoji: "👍",
+    },
+  ]);
   await db
     .update(messagingMessages)
     .set({ settledAt: new Date(), settledByActorEntityId: f.alice })

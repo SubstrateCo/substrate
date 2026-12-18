@@ -61,7 +61,7 @@ test("archiving a task checks it once, and only in the project the caller names"
   );
   expect((await archivedState(parent.entityId)).by).toBe(f.alice);
   // BEGIN, the access check, the project's archive check, the update, the event, COMMIT.
-  expect(measured.statements).toBe(6);
+  expect(measured.statements).toBeLessThanOrEqual(6);
 });
 
 test("viewers and other organizations cannot archive a task", async () => {

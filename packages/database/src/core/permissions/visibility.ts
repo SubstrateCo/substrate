@@ -76,46 +76,77 @@ export function inlineContainerAccessLevel(
     ELSE ${grantLevel} END`;
 }
 
+export interface JoinedEntityColumns {
+  organizationId: SQLWrapper;
+  entityId: SQLWrapper;
+  entityType: SQLWrapper;
+  deletedAt: SQLWrapper;
+}
+
+/**
+ * Visibility predicate for queries where the entity and its access container are already joined.
+ * Avoids re-joining `entities` twice per row inside `readableCondition`.
+ */
+export function readableJoinedEntity(
+  scope: ScopeExpression,
+  entity: JoinedEntityColumns,
+  container: JoinedEntityColumns,
+  minimum: PermissionLevel = "view",
+  types?: readonly EntityType[],
+) {
+  const hasGrant = !types || types.some((type) => !isMemberEdited(type));
+  const hasMember = !types || types.some((type) => isMemberEdited(type));
+  const branches: SQL[] = [];
+  if (hasGrant)
+    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND EXISTS (
+      SELECT 1 FROM ${entityGrants} g
+      WHERE g.organization_id = ${container.organizationId}
+        AND g.entity_id = ${container.entityId}
+        AND g.actor_entity_id = ${permissionActorEntityId(scope)}
+        AND g.level >= ${minimum}::permission_level
+    ))`);
+  if (hasMember)
+    branches.push(
+      sql`(${container.entityType} IN (${memberEditedTypes}) AND ${organizationMemberCondition(
+        scope,
+        {
+          admin: minimum === "owner",
+        },
+      )})`,
+    );
+  if (!branches.length) return sql`false`;
+  return sql`(${activeScopeActorCondition(scope)}
+    AND ${entity.deletedAt} IS NULL
+    AND ${container.deletedAt} IS NULL
+    AND ${entityAppsEnabled(scope.organizationId, entity.entityType)}
+    AND (${sql.join(branches, sql` OR `)}))`;
+}
+
 /**
  * Visibility predicate for `searchRecords` where `rec` and its container `loc` are already joined.
- * Avoids materializing every visible entity across the organization in a CTE.
  */
 export function readableSearchEntity(
   scope: ActorScope,
   types: readonly EntityType[],
   minimum: PermissionLevel = "view",
 ) {
-  const hasGrant = types.some((type) => !isMemberEdited(type));
-  const hasMember = types.some((type) => isMemberEdited(type));
-  const branches: SQL[] = [];
-  if (hasGrant)
-    branches.push(sql`(loc.entity_type NOT IN (${memberEditedTypes}) AND EXISTS (
-      SELECT 1 FROM ${entityGrants} g
-      WHERE g.organization_id = loc.organization_id
-        AND g.entity_id = loc.entity_id
-        AND g.actor_entity_id = ${permissionActorEntityId(scope)}
-        AND g.level >= ${minimum}::permission_level
-    ))`);
-  if (hasMember)
-    branches.push(
-      sql`(loc.entity_type IN (${memberEditedTypes}) AND ${organizationMemberCondition(scope, {
-        admin: minimum === "owner",
-      })})`,
-    );
-  if (!branches.length) return sql`false`;
-  return sql`(${activeScopeActorCondition(scope)}
-    AND loc.deleted_at IS NULL
-    AND ${entityAppsEnabled(scope.organizationId, sql`rec.entity_type`)}
-    AND (${sql.join(branches, sql` OR `)}))`;
-}
-
-function visibleEntitiesQuery(scope: ScopeExpression) {
-  return sql`SELECT e.entity_id, g.level FROM ${entityGrants} g
-    JOIN ${entities} c ON c.organization_id = g.organization_id AND c.entity_id = g.entity_id
-      AND c.deleted_at IS NULL AND c.entity_type NOT IN (${memberEditedTypes})
-    JOIN ${entities} e ON e.organization_id = c.organization_id AND e.access_entity_id = c.entity_id
-      AND e.deleted_at IS NULL AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}
-    WHERE g.organization_id = ${scope.organizationId} AND g.actor_entity_id = ${permissionActorEntityId(scope)}`;
+  return readableJoinedEntity(
+    scope,
+    {
+      organizationId: sql`rec.organization_id`,
+      entityId: sql`rec.entity_id`,
+      entityType: sql`rec.entity_type`,
+      deletedAt: sql`rec.deleted_at`,
+    },
+    {
+      organizationId: sql`loc.organization_id`,
+      entityId: sql`loc.entity_id`,
+      entityType: sql`loc.entity_type`,
+      deletedAt: sql`loc.deleted_at`,
+    },
+    minimum,
+    types,
+  );
 }
 
 /**
@@ -145,14 +176,6 @@ function grantReachesCondition(
   )`;
 }
 
-function visibilityCte(scope: ActorScope) {
-  return sql`WITH visible_entities(entity_id, level) AS (${visibleEntitiesQuery(scope)})`;
-}
-
-export function withVisibility(scope: ActorScope, query: SQL) {
-  return sql`${visibilityCte(scope)} ${query}`;
-}
-
 function memberReachesCondition(
   scope: ScopeExpression,
   entityId: SQLWrapper,
@@ -172,17 +195,6 @@ function memberReachesCondition(
 
 function readableFrom(scope: ScopeExpression, branches: SQL[]) {
   return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
-}
-
-export function readableFromCte(
-  scope: ActorScope,
-  entityId: SQLWrapper,
-  minimum: PermissionLevel = "view",
-) {
-  return readableFrom(scope, [
-    sql`${entityId} IN (SELECT entity_id FROM visible_entities WHERE level >= ${minimum}::permission_level)`,
-    memberReachesCondition(scope, entityId, minimum),
-  ]);
 }
 
 export function readableCondition(

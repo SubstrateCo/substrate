@@ -3,11 +3,24 @@ import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../../core/executor";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
+import type { ConversationRoute } from "../../subscriptions/events/message-match";
 import { runWorkflow, step } from "../../workflow";
-import { admitEffect, lockedWorkspaces, type MessageTrigger } from "../admission";
-import { addressedText, mentionedAgents, namesAgent, threadAddressEffect } from "./addressing";
-import { bareAgentMention, fragment } from "./focus";
-import { admitConversationMessages } from "./router";
+import { lockedWorkspaces, type MessageTrigger } from "../admission";
+import {
+  addressedText,
+  mentionedAgents,
+  namesAgent,
+  threadAddressEffect,
+  type DelegationOrigin,
+  type ThreadAgent,
+} from "./addressing";
+import {
+  bareAgentMention,
+  collectPendingFragments,
+  hasLaterFragmentSql,
+  type MessageRow,
+} from "./fragments";
+import { executeMessageRoutePlanEffect, type MessageRoutePlan } from "./route-plan";
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -25,26 +38,58 @@ export type AddressPacket = {
 
 type Selection = number | number[] | "multiple" | "none" | "unavailable" | null;
 
-// Keep older fragments pending until the newest decision commits, including during lease recovery.
-const laterFragment = sql`exists (
-  select 1 from ${messagingMessages} newer
-  where newer.thread_id = ${messagingMessages.threadId}
-    and newer.conversation_id = ${messagingMessages.conversationId}
-    and newer.author_actor_entity_id = ${messagingMessages.authorActorEntityId}
-    and newer.origin_turn_id is not distinct from ${messagingMessages.originTurnId}
-    and newer.attention_due_at is not null
-    and newer.body ~* ${fragment.source}
-    and not exists (
-      select 1 from ${messagingMessages} between_posts
-      where between_posts.thread_id=newer.thread_id and between_posts.deleted_at is null
-        and (between_posts.created_at,between_posts.id)>(${messagingMessages.createdAt},${messagingMessages.id})
-        and (between_posts.created_at,between_posts.id)<(newer.created_at,newer.id)
-        and (between_posts.author_actor_entity_id<>newer.author_actor_entity_id
-          or between_posts.attention_due_at is null or between_posts.body !~* ${fragment.source})
-    )
-    and (newer.created_at, newer.id) > (${messagingMessages.createdAt}, ${messagingMessages.id})
-    and newer.created_at <= ${messagingMessages.createdAt} + interval '2 seconds'
-)`;
+type EvidenceSnapshot = {
+  trigger: MessageTrigger;
+  owner: string;
+  packet: AddressPacket;
+  agents: ThreadAgent[];
+  messages: MessageRow[];
+  origin?: DelegationOrigin;
+};
+
+function buildAddressPacket(input: {
+  senderIsAgent: boolean;
+  ownerUserId: string;
+  authorActorEntityId: string;
+  agents: ThreadAgent[];
+  assigned?: string[];
+  reply: string;
+  priorHistory: MessageRow[];
+}): AddressPacket {
+  const { senderIsAgent, ownerUserId, authorActorEntityId, agents, assigned, reply, priorHistory } =
+    input;
+  const mentions = mentionedAgents(reply);
+  const named = agents.flatMap((agent, index) =>
+    mentions.has(agent.actorId) || namesAgent(reply.slice(0, 1024), agent.name) ? [index] : [],
+  );
+  const labelMentions = (text: string) =>
+    text.replace(/@\[agent:([^\]]+)\]/g, (_, actorId: string) => {
+      const target = agents.findIndex((agent) => agent.actorId === actorId);
+      return target < 0 ? "@other" : `@agent_${target}`;
+    });
+  const labeled = labelMentions(reply);
+  const packet: AddressPacket = {
+    ...(senderIsAgent && { senderKind: "agent" as const }),
+    agents: agents.map((agent) => agent.name),
+    owners: agents.map((agent) => agent.ownerName),
+    unavailable: agents.flatMap((agent, index) =>
+      agent.proactiveEnabled && agent.homeDeviceId ? [] : [index],
+    ),
+    relationships: agents.map((agent) => (agent.ownerUserId === ownerUserId ? "own" : "colleague")),
+    focused: agents.flatMap((agent, index) => (assigned?.includes(agent.actorId) ? [index] : [])),
+    context: priorHistory.reverse().map((item) => {
+      const index = agents.findIndex((agent) => agent.actorId === item.authorActorEntityId);
+      const role = item.authorActorEntityId === authorActorEntityId ? "sender" : "other";
+      const speaker = index >= 0 ? index : role;
+      const body = labelMentions(item.body);
+      const text = body.length > 512 ? `${body.slice(0, 255)}…${body.slice(-256)}` : body;
+      return { speaker, text };
+    }),
+    reply: labeled.length > 1024 ? `${labeled.slice(0, 511)}…${labeled.slice(-512)}` : labeled,
+  };
+  if (named.length > 1 && named.length <= 4) packet.named = named;
+  return packet;
+}
 
 const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: string, now: Date) {
   const [row] = yield* step(() =>
@@ -115,18 +160,7 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
   );
   // An explicit targeted resend can replace the same input. Other speakers cannot.
   if (history[0]?.id !== message.id) return;
-  const messages = [message];
-  for (const prior of history.slice(1)) {
-    if (!fragment.test(messages[0]!.body)) break;
-    if (!prior.attentionDueAt || prior.editedAt || prior.threadId !== message.threadId) break;
-    if (
-      prior.authorActorEntityId !== message.authorActorEntityId ||
-      prior.originTurnId !== message.originTurnId ||
-      message.createdAt.getTime() - prior.createdAt.getTime() > 2_000
-    )
-      break;
-    messages.unshift(prior);
-  }
+  const messages = collectPendingFragments(message, history.slice(1));
   const reply = messages
     .map((item) => addressedText(item.body))
     .join("\n")
@@ -137,45 +171,15 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     message: { ...message, body: reply },
   });
   if (address?.kind !== "decide") return unresolved;
-  const mentions = mentionedAgents(reply);
-  const named = address.agents.flatMap((agent, index) =>
-    mentions.has(agent.actorId) || namesAgent(reply.slice(0, 1024), agent.name) ? [index] : [],
-  );
-  const labelMentions = (text: string) =>
-    text.replace(/@\[agent:([^\]]+)\]/g, (_, actorId: string) => {
-      const target = address.agents.findIndex((agent) => agent.actorId === actorId);
-      return target < 0 ? "@other" : `@agent_${target}`;
-    });
-  const labeled = labelMentions(reply);
-  const packet: AddressPacket = {
-    ...(row.agent && { senderKind: "agent" as const }),
-    agents: address.agents.map((agent) => agent.name),
-    owners: address.agents.map((agent) => agent.ownerName),
-    unavailable: address.agents.flatMap((agent, index) =>
-      agent.proactiveEnabled && agent.homeDeviceId ? [] : [index],
-    ),
-    relationships: address.agents.map((agent) =>
-      agent.ownerUserId === row.userId ? "own" : "colleague",
-    ),
-    focused: address.agents.flatMap((agent, index) =>
-      address.assigned?.includes(agent.actorId) ? [index] : [],
-    ),
-    context: history
-      .slice(messages.length)
-      .reverse()
-      .map((item) => {
-        const index = address.agents.findIndex(
-          (agent) => agent.actorId === item.authorActorEntityId,
-        );
-        const role = item.authorActorEntityId === message.authorActorEntityId ? "sender" : "other";
-        const speaker = index >= 0 ? index : role;
-        const body = labelMentions(item.body);
-        const text = body.length > 512 ? `${body.slice(0, 255)}…${body.slice(-256)}` : body;
-        return { speaker, text };
-      }),
-    reply: labeled.length > 1024 ? `${labeled.slice(0, 511)}…${labeled.slice(-512)}` : labeled,
-  };
-  if (named.length > 1 && named.length <= 4) packet.named = named;
+  const packet = buildAddressPacket({
+    senderIsAgent: Boolean(row.agent),
+    ownerUserId: row.userId,
+    authorActorEntityId: message.authorActorEntityId,
+    agents: address.agents,
+    assigned: address.assigned,
+    reply,
+    priorHistory: history.slice(messages.length),
+  });
   return {
     trigger,
     packet,
@@ -183,8 +187,78 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     owner: row.userId,
     messages,
     origin: address.origin,
-  };
+  } satisfies EvidenceSnapshot;
 });
+
+/** Pure planner converting a revalidated classifier decision into the shared route plan. */
+function buildClassifierRoutePlan(
+  current: EvidenceSnapshot,
+  selected: Selection,
+  overhead: { tokens: number; elapsedMs: number } | undefined,
+  continuation: boolean,
+): MessageRoutePlan {
+  const { messages, agents, trigger, owner, packet } = current;
+  const indices = selected === "multiple" ? packet.named : selected;
+  const targets = agents.filter((_, index) =>
+    Array.isArray(indices) ? indices.includes(index) : index === indices,
+  );
+  const peer = trigger.author.kind === "agent";
+  const ambient = selected === "none";
+  if (
+    !ambient &&
+    !(targets.length && targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
+  )
+    return { kind: "noop" };
+
+  const own = targets.filter((agent) => agent.ownerUserId === owner);
+  const others = targets.filter((agent) => agent.ownerUserId !== owner);
+  const directTriggers = messages.flatMap((message, index) => {
+    if (ambient) return mentionedAgents(message.body).size ? [] : [{ ...trigger, message }];
+    return own.map((agent, recipient) => ({
+      ...trigger,
+      message,
+      implicitActorId: agent.actorId,
+      resolvedPeer: current.origin,
+      inferred: true,
+      continuation,
+      overhead: !recipient && !index ? overhead : undefined,
+    }));
+  });
+
+  const observe = peer || ambient;
+  let conversation: ConversationRoute | undefined;
+  if (others.length) {
+    conversation = {
+      kind: "direct",
+      actors: new Set(others.map((agent) => agent.actorId)),
+      continuation,
+      invited: others.map((agent) => ({
+        organizationId: trigger.organizationId,
+        ownerUserId: agent.ownerUserId,
+        userAgentId: agent.userAgentId,
+        agentActorEntityId: agent.actorId,
+      })),
+    };
+  } else if (observe) {
+    conversation = {
+      kind: peer && !mentionedAgents(trigger.message.body).size ? "observe" : "ambient",
+    };
+  }
+
+  return {
+    kind: "dispatch",
+    organizationId: trigger.organizationId,
+    conversationKind: trigger.conversationKind,
+    messages,
+    writer: {
+      actorEntityId: messages[0]!.authorActorEntityId,
+      kind: trigger.author.kind,
+    },
+    senderOwner: owner,
+    directTriggers,
+    subscriptions: { conversation },
+  };
+}
 
 /** Only the source message is pending. No executable work exists until revalidation. */
 export async function claimThreadReply(db: Database, now = new Date()) {
@@ -224,7 +298,7 @@ const claimReply = Effect.fn("claimReply")(function* (db: Database, now: Date) {
       .from(messagingMessages)
       .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
       .leftJoin(userAgents, eq(userAgents.id, actors.userAgentId))
-      .where(and(lte(messagingMessages.attentionDueAt, now), sql`not ${laterFragment}`))
+      .where(and(lte(messagingMessages.attentionDueAt, now), sql`not ${hasLaterFragmentSql}`))
       .orderBy(messagingMessages.attentionDueAt)
       .limit(1),
   );
@@ -248,6 +322,15 @@ const claimReply = Effect.fn("claimReply")(function* (db: Database, now: Date) {
   return { before, lease, analytics, messageId: next.id };
 });
 
+function sameEvidenceSnapshot(before: EvidenceSnapshot, current: EvidenceSnapshot) {
+  return (
+    current.trigger.message.conversationId === before.trigger.message.conversationId &&
+    current.trigger.message.threadId === before.trigger.message.threadId &&
+    JSON.stringify([current.packet, current.agents, current.messages.map((item) => item.id)]) ===
+      JSON.stringify([before.packet, before.agents, before.messages.map((item) => item.id)])
+  );
+}
+
 const completeReply = Effect.fn("completeReply")(function* (
   tx: DatabaseExecutor,
   messageId: string,
@@ -263,7 +346,7 @@ const completeReply = Effect.fn("completeReply")(function* (
     tx
       .update(messagingMessages)
       .set({
-        attentionDueAt: sql`case when ${laterFragment} then ${finished.toISOString()}::timestamptz else null end`,
+        attentionDueAt: sql`case when ${hasLaterFragmentSql} then ${finished.toISOString()}::timestamptz else null end`,
       })
       .where(and(eq(messagingMessages.id, messageId), eq(messagingMessages.attentionDueAt, lease)))
       .returning({ due: messagingMessages.attentionDueAt }),
@@ -272,18 +355,9 @@ const completeReply = Effect.fn("completeReply")(function* (
   if (!before.packet) return "quiet" as const;
   const current = yield* evidence(tx, messageId, finished);
   if (!current) return "stale" as const;
-  const sameThread =
-    current.trigger.message.conversationId === before.trigger.message.conversationId &&
-    current.trigger.message.threadId === before.trigger.message.threadId;
-  if (
-    !current.packet ||
-    !sameThread ||
-    JSON.stringify([current.packet, current.agents, current.messages.map((item) => item.id)]) !==
-      JSON.stringify([before.packet, before.agents, before.messages.map((item) => item.id)])
-  )
-    return "quiet" as const;
-  const { messages, agents, trigger, owner, packet } = current;
-  if (messages.length > 1)
+  if (!current.packet || !sameEvidenceSnapshot(before, current)) return "quiet" as const;
+
+  if (current.messages.length > 1)
     yield* step(() =>
       tx
         .update(messagingMessages)
@@ -291,66 +365,13 @@ const completeReply = Effect.fn("completeReply")(function* (
         .where(
           inArray(
             messagingMessages.id,
-            messages.slice(0, -1).map((item) => item.id),
+            current.messages.slice(0, -1).map((item) => item.id),
           ),
         ),
     );
-  const indices = selected === "multiple" ? packet.named : selected;
-  const targets = agents.filter((_, index) =>
-    Array.isArray(indices) ? indices.includes(index) : index === indices,
-  );
-  const peer = trigger.author.kind === "agent";
-  const ambient = selected === "none";
-  if (
-    ambient ||
-    (targets.length && targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
-  ) {
-    const own = targets.filter((agent) => agent.ownerUserId === owner);
-    const others = targets.filter((agent) => agent.ownerUserId !== owner);
-    const inputs = messages.flatMap((message, index) => {
-      if (ambient) return mentionedAgents(message.body).size ? [] : [{ ...trigger, message }];
-      return own.map((agent, recipient) => ({
-        ...trigger,
-        message,
-        implicitActorId: agent.actorId,
-        resolvedPeer: current.origin,
-        inferred: true,
-        continuation,
-        overhead: !recipient && !index ? overhead : undefined,
-      }));
-    });
-    const { hints, suppressFollows: addressedAgents } = yield* admitEffect(tx, inputs, finished);
-    const observe = peer || ambient;
-    if (observe || others.length) {
-      const writer = {
-        actorEntityId: trigger.message.authorActorEntityId,
-        kind: trigger.author.kind,
-      };
-      hints.push(
-        ...(yield* admitConversationMessages(
-          tx,
-          messages,
-          writer,
-          addressedAgents,
-          others.length
-            ? {
-                kind: "direct",
-                actors: new Set(others.map((agent) => agent.actorId)),
-                continuation,
-                invited: others.map((agent) => ({
-                  organizationId: trigger.organizationId,
-                  ownerUserId: agent.ownerUserId,
-                  userAgentId: agent.userAgentId,
-                  agentActorEntityId: agent.actorId,
-                })),
-              }
-            : { kind: peer && !mentionedAgents(trigger.message.body).size ? "observe" : "ambient" },
-          owner,
-        )),
-      );
-    }
-    for (const hint of hints) effectsFor(tx).hint(hint);
-    if (hints.length) return "admitted" as const;
-  }
-  return "quiet" as const;
+
+  const plan = buildClassifierRoutePlan(current, selected, overhead, continuation);
+  const hints = yield* executeMessageRoutePlanEffect(tx, plan, finished);
+  for (const hint of hints) effectsFor(tx).hint(hint);
+  return hints.length ? ("admitted" as const) : ("quiet" as const);
 });

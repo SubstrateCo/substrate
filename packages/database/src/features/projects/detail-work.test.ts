@@ -3,6 +3,7 @@ import { AccessDeniedError } from "../../errors";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
+import { readBaseline } from "../../testing/read-baseline";
 import { rejection } from "../../testing/rejection";
 import { projectRepository } from "./repository";
 import { expect, test } from "bun:test";
@@ -115,7 +116,7 @@ test("project detail reads the links of its own tasks, not every link of the wor
     [c.entityId, x.entityId].sort(),
   ];
   const work = [];
-  for (const tasks of [1000, 3000]) {
+  for (const tasks of [1000, 3000] as const) {
     await addLinkedTasks(other.entityId, tasks === 1000 ? 1000 : 2000);
     const recorded = recordQueries();
     const ctx = new RepositoryContext(recorded.db, {
@@ -127,6 +128,11 @@ test("project detail reads the links of its own tasks, not every link of the wor
       expected,
     );
     expect(detail.links.map((link) => link.blocking)).toEqual([true, true, false]);
+    await readBaseline(
+      `project detail, 3 tasks + ${tasks} unrelated`,
+      () => alice.projects.getDetail(project.entityId),
+      detail,
+    );
     expect(recorded.queries).toHaveLength(1);
     const plan = await explainAnalyze(recorded.queries[0]!, recorded.parameters[0]!);
     work.push({

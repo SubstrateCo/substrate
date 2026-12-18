@@ -87,9 +87,10 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
         )
       : (trigger.resolvedPeer ?? null);
   const delegation = origin?.approvedOnly ? null : origin;
-  const hasRoute = passive || delegation || trigger.addressing;
-  if (author.kind === "agent" && !hasRoute) return [];
   const owner = author.kind === "human" ? author.userId : delegation?.ownerUserId;
+  if (trigger.ownerMentionOnly && (!owner || !mentioned.size)) return [];
+  const hasRoute = passive || delegation;
+  if (author.kind === "agent" && !hasRoute) return [];
   const rows = yield* step(() =>
     db
       .select({
@@ -106,6 +107,9 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
           liveAgentMember(message.conversationId),
           trigger.inferred ? eq(userAgents.proactiveEnabled, true) : undefined,
           trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
+          trigger.ownerMentionOnly
+            ? and(eq(userAgents.userId, owner!), inArray(actors.entityId, [...mentioned]))
+            : undefined,
           trigger.conversationKind === "discussion"
             ? exists(
                 db
@@ -124,7 +128,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
             : undefined,
           eq(actors.organizationId, trigger.organizationId),
           author.kind === "agent" ? ne(actors.entityId, author.actorEntityId) : undefined,
-          author.kind === "human" && !passive && !trigger.addressing
+          author.kind === "human" && !passive && !trigger.ownerMentionOnly
             ? eq(userAgents.userId, author.userId)
             : undefined,
         ),
@@ -134,7 +138,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
   const turns =
     passive &&
     message.threadId &&
-    !trigger.addressing &&
+    !trigger.ownerMentionOnly &&
     !trigger.implicitActorId &&
     !(author.kind === "human" && mentioned.size)
       ? yield* threadTurns(
@@ -150,11 +154,6 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       agent,
       delegation,
       mentioned: mentioned.has(agent.actorId) || trigger.implicitActorId === agent.actorId,
-      // A mixed mention can delegate locally while Jev considers other owners.
-      addressing:
-        owner === agent.ownerUserId && mentioned.has(agent.actorId)
-          ? undefined
-          : trigger.addressing,
       disabled: [],
       threadTurn: turns.get(agent.userAgentId) ?? null,
     },

@@ -1,5 +1,5 @@
 import { permissionLevels } from "@substrate/contracts/access/levels";
-import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 import { shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -52,8 +52,8 @@ import { notifications } from "./schema";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-function isRecordType(type: string | null): type is ContextTargetType {
-  return contextTargetTypes.some((target) => target === type);
+function isRecordType(type: string | null): type is ContextEntityType {
+  return contextEntityTypes.some((target) => target === type);
 }
 
 export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdentity) {
@@ -93,6 +93,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           createdAt: notifications.createdAt,
           entityId: notifications.entityId,
           messageId: notifications.messageId,
+          reactionEmoji: notifications.reactionEmoji,
           title: displayTitle(noticeEntity),
           entityType: noticeEntity.entityType,
           location: sql<
@@ -192,7 +193,8 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actor,
           eq(
             actor.entityId,
-            sql`coalesce(${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId},
+            sql`coalesce(${notifications.reactionActorEntityId},
+              ${messagingMessages.authorActorEntityId}, ${entityActivity.actorEntityId},
               CASE WHEN ${notifications.kind} = 'access_requested'
                 THEN ${accessRequests.requesterActorEntityId} ELSE ${accessRequests.decidedByActorEntityId} END)`,
           ),
@@ -282,7 +284,8 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           WHERE ${notifications.organizationId} = ${scope.organizationId}
             AND ${notifications.recipientActorEntityId} = ${ctx.scope.actorEntityId}
             AND ${notifications.readAt} IS NULL
-          RETURNING ${notifications.messageId}
+          RETURNING CASE WHEN ${notifications.kind} <> 'reaction'
+            THEN ${notifications.messageId} END AS message_id
         ), newest AS (
           SELECT DISTINCT ON (${messagingMessages.conversationId}, ${messagingMessages.threadId})
             ${messagingMessages.conversationId} AS conversation_id,

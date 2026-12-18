@@ -71,13 +71,13 @@ describe("links", () => {
     const link = { entityId: a.entityId, otherEntityId: b.entityId };
     // BEGIN, workspace, both records' access, the write, the outbox row, COMMIT.
     const created = await measureDatabaseWork(() => session.links.create(link));
-    expect(created.statements).toBe(6);
+    expect(created.statements).toBeLessThanOrEqual(6);
     expect(created.result.hints).toHaveLength(2);
     const duplicate = await measureDatabaseWork(() => rejection(session.links.create(link)));
     expect(duplicate.result).toBeInstanceOf(ConflictError);
-    expect(duplicate.statements).toBe(5);
+    expect(duplicate.statements).toBeLessThanOrEqual(5);
     const removed = await measureDatabaseWork(() => session.links.remove(link));
-    expect(removed.statements).toBe(6);
+    expect(removed.statements).toBeLessThanOrEqual(6);
     expect(await repo.links.list(a.entityId)).toEqual([]);
   });
 

@@ -1,4 +1,4 @@
-import { contextTargetTypes } from "../../context/input.ts";
+import { contextEntityTypes } from "../../context/input.ts";
 import { libraryRecord } from "../../files/library.ts";
 import { recordTypesWith } from "../../records/registry.ts";
 import { relationDirections } from "../../records/relations.ts";
@@ -47,7 +47,7 @@ const record = <Type extends string, Detail extends z.ZodType>(type: Type, detai
   z.object({ ...header, type: z.literal(type), detail });
 
 const relatedRecord = z.object({
-  entityType: z.enum(contextTargetTypes),
+  entityType: z.enum(contextEntityTypes),
   entityId: id,
   title: z.string(),
   archived: z.boolean(),
@@ -72,8 +72,8 @@ const linkInput = z.strictObject({
     ),
 });
 const linkTargets = [
-  { field: "recordId", access: "edit", type: contextTargetTypes },
-  { field: "otherRecordId", access: "view", type: contextTargetTypes },
+  { field: "recordId", access: "edit", type: contextEntityTypes },
+  { field: "otherRecordId", access: "view", type: contextEntityTypes },
   { field: "messageId", access: "message" },
 ] as const;
 /** Record types each generic verb accepts. The handler names the right tool for any other type. */

@@ -6,7 +6,7 @@ export const interfaceRecordTypes = {
     plural: "Interfaces",
     apps: ["interfaces"],
     sharing: "grants",
-    context: "link",
+    context: true,
     search: true,
     managed: true,
     interfaceLink: true,

@@ -6,6 +6,7 @@ import {
 } from "@substrate/contracts/agent-work";
 
 import type { DatabaseExecutor } from "../../../core/executor";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { deliversToInbox, type SubscriptionRow } from "./subscriptions";
@@ -36,7 +37,7 @@ export async function subscriptionNextRuns(
 ): Promise<Map<string, NextRun>> {
   const heard = rows.filter((row) => row.lastEventAt && !deliversToInbox(row));
   if (!heard.length) return new Map<string, NextRun>();
-  const subscriptionId = sql<string>`${agentWorkItems.sourceRef}->>'subscriptionId'`;
+  const subscriptionId = sourceRefSql.subscriptionIdText;
   const pending = await db
     .selectDistinctOn([subscriptionId], {
       subscriptionId,

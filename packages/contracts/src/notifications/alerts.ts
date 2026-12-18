@@ -20,6 +20,7 @@ export const notificationKinds = [
   "mention",
   "reply",
   "message",
+  "reaction",
   "update",
   ...accessNotificationKinds,
 ] as const;
@@ -100,7 +101,8 @@ export function shouldAlert(input: {
   now: Date;
 }) {
   const { workspace, conversation, now } = input;
-  if (input.kind === "update" || isAccessNotification(input.kind)) return false;
+  if (input.kind === "reaction" || input.kind === "update" || isAccessNotification(input.kind))
+    return false;
   if (!alertsAllowed(input)) return false;
   if (input.kind === "assignment") return workspace.assignments;
   if (!input.conversationKind) return false;

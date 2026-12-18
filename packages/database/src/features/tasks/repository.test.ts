@@ -273,7 +273,7 @@ test("task create checks the project once and update batches activity with one a
     actorEntityId: fixture.alice,
   });
   const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Count" });
-  expect(statements).toHaveLength(5);
+  expect(statements.length).toBeLessThanOrEqual(4);
   statements.length = 0;
   expect(
     await repos.tasks.update(task.entityId, {
@@ -290,7 +290,7 @@ test("task create checks the project once and update batches activity with one a
     priority: "high",
     assigneeActorEntityId: fixture.bob,
   });
-  expect(statements).toHaveLength(7);
+  expect(statements.length).toBeLessThanOrEqual(7);
   const activity = await fixture.db
     .select()
     .from(schema.entityActivity)

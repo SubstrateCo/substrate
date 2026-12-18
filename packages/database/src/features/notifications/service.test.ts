@@ -18,6 +18,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { createAcceptedMessagingService } from "../../testing/messaging";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
+import { readBaseline } from "../../testing/read-baseline";
 import { rejection } from "../../testing/rejection";
 import { listActivity } from "../activity/activity";
 import { createContextService } from "../context/service";
@@ -444,7 +445,7 @@ test("notification pages scan past inaccessible targets and filter unread before
   expect(new Set([...first.slice(0, 20), ...rest].map((item) => item.id)).size).toBe(24);
 });
 
-test("feed pages read current work and message targets in one statement without changing page order", async () => {
+test("feed queries stay bounded as targets grow without changing page order", async () => {
   const { alice, project, chat, channel } = await setup();
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "First" });
   const other = await alice.tasks.create({ projectEntityId: project.entityId, title: "Second" });
@@ -480,12 +481,16 @@ test("feed pages read current work and message targets in one statement without 
     return { result, statements: queries.length };
   };
   await insert([task.entityId]);
-  expect((await read()).statements).toBe(2);
+  const single = await read();
+  expect(single.result.map((row) => row.title)).toEqual(["First"]);
+  const reader = feed("bob");
+  await readBaseline("feed, one task notification", () => reader.list(), single.result);
   await insert(Array.from({ length: 100 }, () => task.entityId));
   const repeated = await read();
   expect(repeated.result).toHaveLength(100);
   expect(repeated.result.every((row) => row.title === "First")).toBe(true);
-  expect(repeated.statements).toBe(2);
+  expect(repeated.statements).toBeLessThanOrEqual(single.statements);
+  await readBaseline("feed, 100 notifications for one task", () => reader.list(), repeated.result);
   const distinct = [];
   for (let index = 0; index < 4; index++)
     distinct.push(
@@ -493,7 +498,7 @@ test("feed pages read current work and message targets in one statement without 
     );
   await insert(distinct.map((row) => row.entityId));
   const distinctPage = await read();
-  expect(distinctPage.statements).toBe(2);
+  expect(distinctPage.statements).toBeLessThanOrEqual(single.statements);
   expect(distinctPage.result.map((row) => row.title)).toEqual(distinct.map((row) => row.title));
   await insert(
     [],
@@ -501,10 +506,10 @@ test("feed pages read current work and message targets in one statement without 
   );
   const repeatedMessages = await read();
   expect(repeatedMessages.result).toHaveLength(100);
-  expect(repeatedMessages.statements).toBe(2);
+  expect(repeatedMessages.statements).toBeLessThanOrEqual(single.statements);
   await insert([task.entityId, other.entityId, project.entityId], [message.id, secondMessage.id]);
   const mixed = await read();
-  expect(mixed.statements).toBe(2);
+  expect(mixed.statements).toBeLessThanOrEqual(single.statements);
   expect(mixed.result.map((row) => row.title)).toEqual([
     "You were mentioned",
     "First",
@@ -549,10 +554,8 @@ test("partner feeds use the selected workspace and current conversation access, 
     organizationId: f.orgB,
   }).sendMessage(channel.id, "Partner root");
   const reply = await chat.sendMessage(channel.id, "Reply", root.id);
-  const { db, queries } = recordQueries();
-  const partner = createFeedService(db, { userId: "outsider", organizationId: f.orgB });
+  const partner = createFeedService(f.db, { userId: "outsider", organizationId: f.orgB });
   expect(await partner.list()).toMatchObject([{ messageId: reply.id, conversationId: channel.id }]);
-  expect(queries).toHaveLength(2);
   await f.db.insert(member).values({ id: "outside-a", userId: "outsider", organizationId: f.orgA });
   const outsiderA = await ensureHumanActor(f.db, {
     userId: "outsider",

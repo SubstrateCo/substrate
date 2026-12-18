@@ -75,6 +75,10 @@ export const messagingConversations = pgTable(
       "gin",
       sql`${trigramKey(table.name)} gin_trgm_ops`,
     ),
+    // Deleting a channel entity cascades to its conversation through this composite foreign key.
+    index("messaging_conversations_channel_idx")
+      .on(table.organizationId, table.channelEntityId)
+      .where(sql`${table.channelEntityId} IS NOT NULL`),
   ],
 );
 

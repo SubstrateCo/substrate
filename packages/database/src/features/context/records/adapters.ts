@@ -1,3 +1,4 @@
+import { recordTypes } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { calendarRecordAdapters } from "../../calendar/record-adapters";
@@ -31,12 +32,11 @@ const recordAdapters = {
   ...messagingRecordAdapters,
 } as const satisfies RecordAdapters;
 
-/** Structural edges that any record type has, such as the table rows whose cells name it. */
-const sharedStructure: readonly StructureEdge[] = [referencingRowsEdge, attachedFilesEdge];
-
 export function recordAdapter(type: RecordAdapterType): RecordAdapter {
   const adapter: RecordAdapter = recordAdapters[type];
-  return { ...adapter, structure: [...adapter.structure, ...sharedStructure] };
+  const structure: StructureEdge[] = [...adapter.structure, referencingRowsEdge];
+  if (recordTypes[type].attach) structure.push(attachedFilesEdge);
+  return { ...adapter, structure };
 }
 
 /**

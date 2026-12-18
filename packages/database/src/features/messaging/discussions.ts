@@ -2,7 +2,7 @@ import { discussionTypes } from "@substrate/contracts/records";
 
 import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
-import { requireOpenRecord } from "../../core/entities/archive";
+import { requireOpenAccess } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -69,8 +69,8 @@ export async function requireDiscussionPost(
       archivedAt: conversation.archivedAt,
     });
   if (!conversation.subjectEntityId) return;
-  await ctx.requireAccess(conversation.subjectEntityId, "comment");
-  await requireOpenRecord(ctx, conversation.subjectEntityId);
+  const access = await ctx.requireAccess(conversation.subjectEntityId, "comment");
+  requireOpenAccess(access);
 }
 
 /** Reads the subject's discussion ID, if it has one. The caller authorizes. */
@@ -93,7 +93,8 @@ export async function discussionOf(ctx: RepositoryContext, subjectEntityId: stri
  */
 export function ensureDiscussion(context: RepositoryContext, subjectEntityId: string) {
   return context.transaction(async (ctx) => {
-    const { entity } = await ctx.requireAccess(subjectEntityId, "view", { type: discussionTypes });
+    const access = await ctx.requireAccess(subjectEntityId, "view", { type: discussionTypes });
+    const { entity } = access;
     const existing = await discussionOf(ctx, subjectEntityId);
     if (existing) return existing;
     const [task] = await ctx.db
@@ -109,7 +110,7 @@ export function ensureDiscussion(context: RepositoryContext, subjectEntityId: st
       throw new ValidationError(
         "This task uses its source channel thread. Open the task's main discussion instead of creating a separate conversation.",
       );
-    await requireOpenRecord(ctx, subjectEntityId);
+    requireOpenAccess(access);
     const [creator] = await ctx.db
       .select({ userId: sql<string>`coalesce(${actors.userId}, ${userAgents.userId})` })
       .from(actors)

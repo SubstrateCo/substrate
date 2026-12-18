@@ -1,5 +1,5 @@
 import type { SubscriptionScope, SubscriptionView } from "@substrate/contracts/agent-work";
-import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { Link } from "@tanstack/react-router";
@@ -36,8 +36,8 @@ const scopeLabels: Record<SubscriptionScope, string> = {
   conversation: "Conversation",
 };
 
-const linkable = (type: EntityType): type is ContextTargetType =>
-  contextTargetTypes.some((candidate) => candidate === type);
+const linkable = (type: EntityType): type is ContextEntityType =>
+  contextEntityTypes.some((candidate) => candidate === type);
 
 const hasKind = (type: EntityType): type is Extract<EntityType, keyof typeof entityKinds> =>
   type in entityKinds;

@@ -1,7 +1,7 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { OptionalAppId } from "@substrate/contracts/apps";
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { NotificationGroupFilters } from "@substrate/contracts/context/notification-groups";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
@@ -30,11 +30,12 @@ export type Notification = {
   actorImage: string | null;
   actorAvatar?: AgentAvatarCode | null;
   actorProvider?: ExternalProvider | null;
+  reactionEmoji?: string | null;
   source: { kind: "record" | ConversationKind; name: string; private?: boolean };
   excerpt: string | null;
   change?: NotificationGroup["change"];
   accessLevel?: PermissionLevel | null;
-  entityType: ContextTargetType | null;
+  entityType: ContextEntityType | null;
   link: RecordLink | null;
   read: boolean;
   createdAt: string;
@@ -72,7 +73,7 @@ export function focusItemId(item: FocusItem) {
 
 export type NotificationFilters = FilterValue<"status" | "type">;
 
-const standardKinds = ["assignment", "mention", "message", "reply", "update"] as const;
+const standardKinds = ["assignment", "mention", "message", "reply", "reaction", "update"] as const;
 
 export function notificationFilterInput(value: NotificationFilters): NotificationGroupFilters {
   const status = value.status?.values[0];
@@ -150,7 +151,10 @@ const messageActions = {
 } as const;
 
 export function updateSummary(
-  item: Pick<Notification, "kind" | "actorName" | "otherActorCount" | "source" | "change">,
+  item: Pick<
+    Notification,
+    "kind" | "actorName" | "otherActorCount" | "source" | "change" | "reactionEmoji"
+  >,
 ) {
   const actor = item.actorName ?? "Someone";
   const others = item.otherActorCount ?? 0;
@@ -165,6 +169,12 @@ export function updateSummary(
       suffix: item.kind === "access_granted" ? "with you" : undefined,
     };
   }
+  if (item.kind === "reaction")
+    return {
+      people,
+      action: `reacted${item.reactionEmoji ? ` ${item.reactionEmoji}` : ""} to your message`,
+      place: false,
+    };
   if (item.source.kind === "record") {
     const action =
       item.kind === "update" ? recordUpdateActions[item.change ?? "updated"] : "assigned you";

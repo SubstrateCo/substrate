@@ -14,7 +14,6 @@ import { test } from "node:test";
 const allowed = {
   "packages/database/src/features/calendar/completion/contact-name.ts":
     "Role mailbox names, not entity types.",
-  "packages/database/src/features/context/access.ts": "Task and project per-type context code.",
   "packages/database/src/features/crm/follow-ups.ts": "CRM follow-up sources; CRM per-type code.",
   "apps/web/src/components/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",

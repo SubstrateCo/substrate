@@ -13,11 +13,9 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../core/r
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError } from "../../errors";
-import { recordActivity } from "../activity/activity";
 import { companiesRepository } from "../contacts/companies";
 import { contactApplicationRepository } from "../contacts/repository";
-import { messageEntityReferences } from "../context/schema";
-import { recordSource } from "../context/source";
+import { recordAssociation, recordSource } from "../context/source";
 import { requireMessage } from "../messaging/access";
 import { referenceChangeHints } from "../realtime/routing";
 import { crmRepository } from "./repository";
@@ -44,7 +42,7 @@ export async function createCrmFromMessageInContext(
       throw new AccessDeniedError();
     if (conversation.subjectEntityId) await ctx.requireAccess(conversation.subjectEntityId, "view");
 
-    const { organizationId, actorEntityId } = ctx.scope;
+    const { organizationId } = ctx.scope;
     const fields =
       value.kind === "deal"
         ? { ...value.fields, contactEntityIds: [...value.fields.contactEntityIds].sort() }
@@ -75,21 +73,7 @@ export async function createCrmFromMessageInContext(
       const record = { entityId, entityType: value.kind, accessEntityId: entityId };
       const source = { conversationId: conversation.id, messageId: value.messageId };
       await recordSource(ctx, source, record, { conversation, message });
-      if (value.associate) {
-        await ctx.db.insert(messageEntityReferences).values({
-          organizationId,
-          ...source,
-          entityId,
-          entityType: value.kind,
-          purpose: "association",
-          createdByActorEntityId: actorEntityId,
-        });
-        await recordActivity(
-          ctx,
-          { entityId, action: "discussion_linked", message: source },
-          record,
-        );
-      }
+      if (value.associate) await recordAssociation(ctx, source, record);
       await recordRequest(ctx, "crm_from_message", value.requestId, entityId);
     }
     if (previous)

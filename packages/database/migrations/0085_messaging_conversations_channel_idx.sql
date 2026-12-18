@@ -1,0 +1,1 @@
+CREATE INDEX "messaging_conversations_channel_idx" ON "messaging_conversations" USING btree ("organization_id","channel_entity_id") WHERE "messaging_conversations"."channel_entity_id" IS NOT NULL;

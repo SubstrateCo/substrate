@@ -1,4 +1,4 @@
-import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { useQuery } from "@tanstack/react-query";
@@ -16,7 +16,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { resourceState } from "@/lib/resource-state";
 import { recordLabelsOptions } from "@/queries/context/links";
 
-export type SheetRecord = { kind: ContextTargetType; id: string; location?: string | null };
+export type SheetRecord = { kind: ContextEntityType; id: string; location?: string | null };
 
 function sheetRecord(contactId?: string, interactionId?: string): SheetRecord | null {
   if (interactionId) return { kind: "contact_interaction", id: interactionId };
@@ -40,7 +40,7 @@ export function WorkspaceRecordSheet({
   const query = useQuery(recordLabelsOptions(organizationId, recordId ? [recordId] : []));
   const state = resourceState(query);
   const label = state.data?.find((item) => item.id === recordId);
-  const kind = contextTargetTypes.find((type) => type === label?.type);
+  const kind = contextEntityTypes.find((type) => type === label?.type);
   let record: SheetRecord | null = sheetRecord(contactId, interactionId);
   if (recordId) record = kind && label ? { kind, id: recordId, location: label.location } : null;
   const open = !!(recordId || record);

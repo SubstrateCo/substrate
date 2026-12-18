@@ -30,6 +30,10 @@ export const notifications = pgTable(
     /** When Web Push should next try this row. Null when no push is pending. */
     pushDueAt: timestamp("push_due_at", { withTimezone: true }),
     pushAttempts: integer("push_attempts").default(0).notNull(),
+    /** The reactor can belong to a partner workspace sharing the message's conversation. */
+    reactionActorOrganizationId: text("reaction_actor_organization_id"),
+    reactionActorEntityId: uuid("reaction_actor_entity_id"),
+    reactionEmoji: text("reaction_emoji"),
   },
   (table) => [
     foreignKey({
@@ -40,6 +44,16 @@ export const notifications = pgTable(
       columns: [table.organizationId, table.entityId],
       foreignColumns: [entities.organizationId, entities.entityId],
     }).onDelete("cascade"),
+    foreignKey({
+      columns: [table.reactionActorOrganizationId, table.reactionActorEntityId],
+      foreignColumns: [actors.organizationId, actors.entityId],
+    }).onDelete("cascade"),
+    check(
+      "notification_reaction_actor_check",
+      sql`(${table.kind} = 'reaction') =
+        (${table.reactionActorOrganizationId} IS NOT NULL AND ${table.reactionActorEntityId} IS NOT NULL)
+        AND (${table.reactionActorOrganizationId} IS NULL) = (${table.reactionActorEntityId} IS NULL)`,
+    ),
     unique("notification_event_recipient_unique").on(table.recipientActorEntityId, table.eventKey),
     check(
       "notification_target_check",

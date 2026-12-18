@@ -5,6 +5,7 @@ import { createRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { explainAnalyze, planNodes } from "../../../testing/plans";
 import { pageStatement, recordQueries } from "../../../testing/queries";
+import { readBaseline } from "../../../testing/read-baseline";
 import { rejection } from "../../../testing/rejection";
 import { messageAttachments } from "../../files/schema";
 import { messagingMessages } from "../schema";
@@ -41,6 +42,12 @@ test("a thread preview hydrates its root and only four newest replies in one sta
   const preview = await repo.listThreadPreview(id, root.id);
   expect(preview).toEqual([current!, ...history.slice(-4)]);
   expect(history).toHaveLength(50);
+  const reader = createMessagingRepository(f.db, scope, resolved);
+  await readBaseline(
+    "thread preview, 60 replies",
+    () => reader.listThreadPreview(id, root.id),
+    preview,
+  );
   expect(recorded.queries).toHaveLength(1);
   const statement = pageStatement(recorded, "messaging_messages");
   const plan = await explainAnalyze(statement.query, statement.parameters);

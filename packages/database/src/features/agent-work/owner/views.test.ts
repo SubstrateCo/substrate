@@ -19,7 +19,7 @@ import { executeAgentTool } from "../../../testing/agent-work/tool-execution";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { ownerBatchWindowMs } from "../queue/items";
+import { ownerBatchWindowMs } from "../queue/batching";
 import { fireDueRoutines } from "../routines/scheduler";
 import { recordTurnSources } from "../turns/turn-sources";
 import { queueBlocker } from "./activity-context";

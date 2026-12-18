@@ -85,7 +85,7 @@ test("source creation is atomic, concurrent-idempotent, and preserves the exact 
   await createContextService(db, { userId: "alice", organizationId: f.orgA }).createTaskFromMessage(
     { ...input, requestId: crypto.randomUUID() },
   );
-  expect(queries).toHaveLength(11);
+  expect(queries.length).toBeLessThanOrEqual(10);
 });
 
 test("both endpoints are required, membership revocation hides context, and linking never shares", async () => {

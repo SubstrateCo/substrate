@@ -370,6 +370,9 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
                 const item = notificationPresentation(organizationId, raw);
                 const summary = updateSummary(item);
                 const text = [summary.action, item.title, summary.suffix].filter(Boolean).join(" ");
+                let preview = item.excerpt || item.title;
+                if (item.kind === "reaction") preview = summary.action;
+                else if (isAccessNotification(item.kind)) preview = text;
                 return (
                   <li key={item.id}>
                     <Item size="xs" alignment="start">
@@ -387,7 +390,7 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
                             onClick={onOpen}
                             className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
                           >
-                            {isAccessNotification(item.kind) ? text : item.excerpt || item.title}
+                            {preview}
                           </Link>
                         ) : (
                           <p className="text-sm leading-relaxed wrap-anywhere">{text}</p>

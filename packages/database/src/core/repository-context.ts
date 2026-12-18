@@ -58,8 +58,14 @@ declare const authorizedAt: unique symbol;
 export type Authorized<T, Minimum extends PermissionLevel> = T & {
   readonly [authorizedAt]: AtLeast[Minimum];
 };
+export interface EntityContainer {
+  entityId: string;
+  entityType: EntityType;
+  archivedAt: Date | null;
+}
 export interface EntityAccess {
   entity: typeof entities.$inferSelect;
+  container: EntityContainer;
   level: PermissionLevel;
 }
 export type AuthorizedAccess<Minimum extends PermissionLevel> = Authorized<EntityAccess, Minimum>;
@@ -183,6 +189,11 @@ export class RepositoryContext {
     const rows = await this.db
       .select({
         entity: entities,
+        container: {
+          entityId: container.entityId,
+          entityType: container.entityType,
+          archivedAt: container.archivedAt,
+        },
         level: inlineContainerAccessLevel(this.scope, container.entityType, grant.level),
         appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType)}`,
         accessVersion: container.accessVersion,
@@ -240,7 +251,9 @@ export class RepositoryContext {
   ): Promise<AuthorizedAccess<Minimum>[]> {
     const rows = await this.readAccess(entityIds, minimum, options);
     // SAFETY: readAccess granted at least `minimum`, which is what AuthorizedAccess records.
-    return rows.map(({ entity, level }) => ({ entity, level }) as AuthorizedAccess<Minimum>);
+    return rows.map(
+      ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
+    );
   }
 
   async requireStructuralAccess<Minimum extends PermissionLevel>(
@@ -263,7 +276,9 @@ export class RepositoryContext {
       new Map(rows.map((row) => [row.entity.accessEntityId, row.accessVersion])),
     );
     // SAFETY: readAccess granted at least `minimum`, which is what AuthorizedAccess records.
-    return rows.map(({ entity, level }) => ({ entity, level }) as AuthorizedAccess<Minimum>);
+    return rows.map(
+      ({ entity, container, level }) => ({ entity, container, level }) as AuthorizedAccess<Minimum>,
+    );
   }
 
   /**
@@ -445,7 +460,10 @@ export class RepositoryContext {
       .update(entities)
       .set({ updatedAt: new Date() })
       .where(
-        and(eq(entities.organizationId, this.scope.organizationId), inArray(entities.entityId, ids)),
+        and(
+          eq(entities.organizationId, this.scope.organizationId),
+          inArray(entities.entityId, ids),
+        ),
       )
       .returning({
         entityId: entities.entityId,

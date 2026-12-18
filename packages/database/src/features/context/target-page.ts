@@ -1,43 +1,28 @@
-import {
-  contextEntityTypes,
-  contextTargetTypes,
-  type ContextEntityType,
-  type ContextTargetType,
-} from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 
 import { displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
-type ContextTarget<T extends ContextTargetType> = {
-  entityType: T;
+type ContextTarget = {
+  entityType: ContextEntityType;
   title: string;
-  /** The container of a child record, such as a task's project or an interaction's contact. */
+  /** The container of a child record, such as a task's project or a row's table. */
   location: string | null;
 };
 
-/** Related records the reader can open, including meetings. Records they cannot open are left out. */
-export function readableTargetsOf(ctx: RepositoryContext, entityIds: string[]) {
-  return targetRows<ContextTargetType>(ctx, entityIds, contextTargetTypes);
-}
-
-/** Linkable records the reader can open. Records they cannot open are left out. */
-export function contextTargetsOf(ctx: RepositoryContext, entityIds: string[]) {
-  return targetRows<ContextEntityType>(ctx, entityIds, contextEntityTypes);
-}
-
-async function targetRows<T extends ContextTargetType>(
+/** Context records the reader can open. Records they cannot open are left out. */
+export async function contextTargetsOf(
   ctx: RepositoryContext,
   entityIds: string[],
-  types: readonly T[],
-): Promise<Map<string, ContextTarget<T>>> {
+): Promise<Map<string, ContextTarget>> {
   const ids = [...new Set(entityIds)];
-  if (!ids.length) return new Map<string, ContextTarget<T>>();
+  if (!ids.length) return new Map<string, ContextTarget>();
   const rows = await ctx.db
     .select({
       id: entities.entityId,
-      entityType: sql<T>`${entities.entityType}`,
+      entityType: sql<ContextEntityType>`${entities.entityType}`,
       title: displayTitle(),
       location: sql<
         string | null
@@ -48,7 +33,7 @@ async function targetRows<T extends ContextTargetType>(
       and(
         eq(entities.organizationId, ctx.scope.organizationId),
         inArray(entities.entityId, ids),
-        inArray(entities.entityType, types),
+        inArray(entities.entityType, contextEntityTypes),
         ctx.readable(entities.entityId),
       ),
     );

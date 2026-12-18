@@ -8,6 +8,7 @@ import { messagingMessages, messagingParticipants } from "../../messaging/schema
 import { attentionHold } from "../admission/activity";
 import { collaborationHeld } from "../admission/collaboration";
 import { hintPresence } from "../presence/presence";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
@@ -20,10 +21,7 @@ export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string
       destinationConversationId: agentSubscriptions.destinationConversationId,
     })
     .from(agentWorkItems)
-    .innerJoin(
-      agentSubscriptions,
-      sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
-    )
+    .innerJoin(agentSubscriptions, eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid))
     .where(
       and(
         eq(agentWorkItems.userAgentId, agentId),
@@ -70,11 +68,11 @@ export function heldReplies(
       agentSubscriptions,
       and(
         eq(agentSubscriptions.userAgentId, userAgents.id),
-        sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
+        eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
         conversationId ? eq(agentSubscriptions.scopeConversationId, conversationId) : undefined,
         isNotNull(agentSubscriptions.automaticSlot),
         eq(agentSubscriptions.status, "active"),
-        sql`${agentSubscriptions.revision} = (${agentWorkItems.sourceRef}->>'revision')::integer`,
+        eq(agentSubscriptions.revision, sourceRefSql.revision),
         sql`(${agentSubscriptions.expiresAt} is null or ${agentSubscriptions.expiresAt} > now())`,
       ),
     )
@@ -91,7 +89,7 @@ export function heldReplies(
       and(
         eq(messagingMessages.conversationId, conversation),
         eq(messagingMessages.threadId, agentSubscriptions.scopeThreadId),
-        sql`${messagingMessages.id} = (${agentWorkItems.sourceRef}->'messageIds'->>-1)::uuid`,
+        eq(messagingMessages.id, sourceRefSql.lastMessageIdUuid),
         isNull(messagingMessages.deletedAt),
       ),
     )

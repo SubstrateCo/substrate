@@ -3,6 +3,7 @@ import { ownedAgent } from "../../../testing/agent-work/agents";
 import { needsAttentionTurns, uncertainItems } from "../../../testing/agent-work/attention";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
+import { readBaseline } from "../../../testing/read-baseline";
 import { queryNeedsYou } from "./needs-you";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -42,6 +43,11 @@ test("Needs you does not transfer unused turn errors or uncertain item bodies", 
   );
   expect(large.result.items).toHaveLength(100);
   expect(large.result.items.every((item) => item.userAgentId === agent.agentId)).toBe(true);
+  await readBaseline(
+    "needs you, 100 turns and 100 large items",
+    () => queryNeedsYou(f.db, agent.identity),
+    large.result,
+  );
   console.log(
     JSON.stringify({
       needsYouRead: {
@@ -52,7 +58,7 @@ test("Needs you does not transfer unused turn errors or uncertain item bodies", 
     }),
   );
   // Work, requests and uncertain input, plus routines and held replies for the global dock.
-  expect(large.statements).toBe(5);
+  expect(large.statements).toBeLessThanOrEqual(small.statements);
   expect(large.bytes).toBeLessThan(100_000);
   expect(large.bytes).toBe(small.bytes);
 });

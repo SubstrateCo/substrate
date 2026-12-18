@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /** Bump only when a released client can no longer use the API safely. */
-export const apiProtocol = 2;
+export const apiProtocol = 3;
 export const apiProtocolHeader = "X-Substrate-API-Protocol";
 export const compatibilityPath = "/api/compatibility";
 export const incompatibleClientCode = "CLIENT_INCOMPATIBLE";

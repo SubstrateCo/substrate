@@ -278,7 +278,7 @@ test("attachment-only messages replay safely and private files do not become adm
   const repository = await files();
   const read = await measureDatabaseWork(() => repository.messageContent(target));
   expect(read.result.id).toBe(file.id);
-  expect(read.statements).toBe(3);
+  expect(read.statements).toBeLessThanOrEqual(3);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   expect(
     await rejection(

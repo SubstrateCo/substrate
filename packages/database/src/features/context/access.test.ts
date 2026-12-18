@@ -5,7 +5,7 @@ import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { requireContextTarget, requireWork } from "./access";
+import { requireContextTarget } from "./access";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -108,7 +108,7 @@ test("an agent actor is verified in one statement", async () => {
   expect(await rejection(workspaceContext(f.db, scope))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("task work uses two statements and reports the project's access", async () => {
+test("context targets check access and container archive state in one statement", async () => {
   await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
@@ -120,64 +120,30 @@ test("task work uses two statements and reports the project's access", async () 
   });
   const { db, queries } = recordQueries();
   const { context } = await workspaceContext(db, { userId: "bob", organizationId: f.orgA });
-  queries.length = 0;
-  expect(await requireWork(context, task.entityId)).toMatchObject({
-    entityType: "task",
-    title: "Ship",
-    projectEntityId: project.entityId,
-    statusName: "Not started",
-    level: "view",
-  });
-  expect(queries).toHaveLength(2);
-  queries.length = 0;
-  expect(await requireWork(context, project.entityId)).toMatchObject({
-    entityType: "project",
-    title: "Launch",
-    level: "view",
-  });
-  // A project's title is on its entity, which the access check reads.
-  expect(queries).toHaveLength(1);
-  expect(await rejection(requireWork(context, task.entityId, "edit"))).toBeInstanceOf(
+  for (const [entityId, expected] of [
+    [task.entityId, { entityType: "task", title: "Ship" }],
+    [project.entityId, { entityType: "project", title: "Launch" }],
+  ] as const) {
+    queries.length = 0;
+    expect(await requireContextTarget(context, entityId)).toMatchObject({
+      ...expected,
+      accessEntityId: project.entityId,
+      level: "view",
+    });
+    expect(queries).toHaveLength(1);
+  }
+  expect(await rejection(requireContextTarget(context, task.entityId, "edit"))).toBeInstanceOf(
     AccessDeniedError,
   );
   await f.db
     .delete(entityGrants)
     .where(and(eq(entityGrants.entityId, project.entityId), eq(entityGrants.actorEntityId, f.bob)));
-  expect(await rejection(requireWork(context, task.entityId))).toBeInstanceOf(AccessDeniedError);
-  const contact = await alice.contacts.create({ displayName: "Customer" });
+  expect(await rejection(requireContextTarget(context, task.entityId))).toBeInstanceOf(
+    AccessDeniedError,
+  );
   const { context: owner } = await workspaceContext(f.db, {
     userId: "alice",
     organizationId: f.orgA,
   });
-  expect(await rejection(requireWork(owner, contact.entityId))).toBeInstanceOf(AccessDeniedError);
-});
-
-test("work context targets check access once and keep the work fields", async () => {
-  await f.db.update(user).set({ emailVerified: true });
-  const alice = f.forActor(f.alice);
-  const project = await alice.projects.create({ name: "Launch" });
-  const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
-  await alice.permissions.grant({
-    entityId: project.entityId,
-    actorEntityId: f.bob,
-    level: "view",
-  });
-  const { db, queries } = recordQueries();
-  const { context } = await workspaceContext(db, { userId: "bob", organizationId: f.orgA });
-  for (const [entityId, expected, statements] of [
-    [task.entityId, { entityType: "task", title: "Ship", statusName: "Not started" }, 2],
-    [project.entityId, { entityType: "project", title: "Launch", statusName: null }, 1],
-  ] as const) {
-    queries.length = 0;
-    expect(await requireContextTarget(context, entityId)).toMatchObject({
-      ...expected,
-      projectEntityId: project.entityId,
-      accessEntityId: project.entityId,
-      level: "view",
-    });
-    expect(queries).toHaveLength(statements);
-  }
-  expect(await rejection(requireContextTarget(context, task.entityId, "edit"))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect(await rejection(requireContextTarget(owner, f.alice))).toBeInstanceOf(AccessDeniedError);
 });

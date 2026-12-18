@@ -1,4 +1,8 @@
-import { subscriptionLimits } from "@substrate/contracts/agent-work";
+import {
+  conversationFilterRefused,
+  conversationKindRefused,
+  subscriptionLimits,
+} from "@substrate/contracts/agent-work";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { agentSubscriptions, messagingConversations } from "../../../schema";
@@ -12,8 +16,6 @@ import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { endDeletedAgentWork } from "../turns/stop";
 import {
-  conversationFilterRefused,
-  conversationKindRefused,
   createSubscription,
   updateSubscription,
   type NewSubscription,
