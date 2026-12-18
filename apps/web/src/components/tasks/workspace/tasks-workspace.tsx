@@ -12,7 +12,7 @@ import type { Project, ProjectTab } from "../types";
 import { ProjectSidebar } from "./project-sidebar";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
-import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -102,92 +102,88 @@ export function TasksWorkspace({
           search={{ workspaceId: organizationId, projectId: relocatedProjectId, taskId }}
         />
       )}
-      <PageLayout id="tasks" aria-label="Tasks application" mobileNavigation>
-        <ProjectSidebar
-          projects={projectList}
-          selectedId={selectedProjectId}
-          loading={projects.isPending}
-          error={projects.error}
-          onCreate={openCreate}
-          createButtonRef={createProjectButton}
-          onSelect={() => setCreating(false)}
+      <ProjectSidebar
+        projects={projectList}
+        selectedId={selectedProjectId}
+        loading={projects.isPending}
+        error={projects.error}
+        onCreate={openCreate}
+        createButtonRef={createProjectButton}
+        onSelect={() => setCreating(false)}
+      />
+      {selectedProjectId && (
+        <ProjectPane
+          key={`${organizationId}:${selectedProjectId}`}
+          projectEntityId={selectedProjectId}
+          taskId={taskId}
+          tab={taskId ? "tasks" : tab}
         />
-        {selectedProjectId && (
-          <ProjectPane
-            key={`${organizationId}:${selectedProjectId}`}
-            projectEntityId={selectedProjectId}
-            taskId={taskId}
-            tab={taskId ? "tasks" : tab}
-          />
-        )}
-        {!selectedProjectId && (
-          <PageContent>
-            <PageBody>
-              {projectList.length > 0 && (
-                <section aria-label="Choose a project" className="flex flex-col gap-6 md:hidden">
-                  <ul>
-                    {projectList.map((project) => (
-                      <li key={project.entityId}>
-                        <Item asChild>
-                          <IntentLink
-                            {...workLink(organizationId, project.entityId)}
-                            intent={{
-                              organizationId,
-                              kind: "project",
-                              id: project.entityId,
-                              enabled: !!project.level,
-                            }}
-                          >
-                            <ItemMedia variant="icon">
-                              <ProjectIcon image={project.image} />
-                            </ItemMedia>
-                            <ItemContent>
-                              <ItemTitle>{project.name}</ItemTitle>
-                            </ItemContent>
-                            <ItemActions>
-                              <ArrowRight
-                                aria-hidden="true"
-                                className="size-4 text-muted-foreground"
-                              />
-                            </ItemActions>
-                          </IntentLink>
-                        </Item>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              <div
-                className={cn("flex flex-1 flex-col", projectList.length > 0 && "max-md:hidden")}
-              >
-                <NoProjectSelected
-                  phase={listPhase({
-                    items: projectList,
-                    loading: projects.isPending,
-                    error: projects.error,
-                  })}
-                  unavailable={resource.status === "unavailable"}
-                  onRetry={onRetry}
-                  onCreate={openCreate}
-                />
-              </div>
-            </PageBody>
-          </PageContent>
-        )}
-        {creating && (
-          <ProjectForm
-            onSaved={(id) => {
-              void navigate({
-                to: "/tasks",
-                search: { workspaceId: organizationId, projectId: id },
-              });
-              setCreating(false);
-            }}
-            onClose={() => setCreating(false)}
-            onRestoreFocus={focusReturn.restore}
-          />
-        )}
-      </PageLayout>
+      )}
+      {!selectedProjectId && (
+        <PageContent>
+          <PageBody>
+            {projectList.length > 0 && (
+              <section aria-label="Choose a project" className="flex flex-col gap-6 md:hidden">
+                <ul>
+                  {projectList.map((project) => (
+                    <li key={project.entityId}>
+                      <Item asChild>
+                        <IntentLink
+                          {...workLink(organizationId, project.entityId)}
+                          intent={{
+                            organizationId,
+                            kind: "project",
+                            id: project.entityId,
+                            enabled: !!project.level,
+                          }}
+                        >
+                          <ItemMedia variant="icon">
+                            <ProjectIcon image={project.image} />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle>{project.name}</ItemTitle>
+                          </ItemContent>
+                          <ItemActions>
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="size-4 text-muted-foreground"
+                            />
+                          </ItemActions>
+                        </IntentLink>
+                      </Item>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <div className={cn("flex flex-1 flex-col", projectList.length > 0 && "max-md:hidden")}>
+              <NoProjectSelected
+                phase={listPhase({
+                  items: projectList,
+                  loading: projects.isPending,
+                  error: projects.error,
+                })}
+                unavailable={resource.status === "unavailable"}
+                onRetry={onRetry}
+                onCreate={openCreate}
+              />
+            </div>
+          </PageBody>
+        </PageContent>
+      )}
+      {creating && (
+        <ProjectForm
+          onSaved={(id) => {
+            void navigate({
+              to: "/tasks",
+              search: { workspaceId: organizationId, projectId: id },
+            });
+            setCreating(false);
+          }}
+          onClose={() => setCreating(false)}
+          onRestoreFocus={focusReturn.restore}
+        />
+      )}
     </>
   );
 }

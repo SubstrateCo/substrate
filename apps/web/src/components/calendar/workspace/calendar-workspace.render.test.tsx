@@ -43,6 +43,7 @@ await mock.module("@/api/calendar/requests", () => ({
   listCalendarEvents: async () => events,
 }));
 const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { PageLayout } = await import("@/components/layout/page-layout");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { CalendarWorkspace } = await import("./calendar-workspace");
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -53,7 +54,9 @@ function mount(hidden: string[] = []) {
   const ui = render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
-        <CalendarWorkspace view="month" date="2026-12-10" hidden={hidden} />
+        <PageLayout id="calendar" aria-label="Calendar">
+          <CalendarWorkspace view="month" date="2026-12-10" hidden={hidden} />
+        </PageLayout>
       </TooltipProvider>
     </QueryClientProvider>,
   );

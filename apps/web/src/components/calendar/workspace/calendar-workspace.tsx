@@ -35,7 +35,6 @@ import {
 import {
   PageBody,
   PageContent,
-  PageLayout,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
@@ -197,7 +196,7 @@ function CalendarFrame({
   const showsCalendars = !!calendars && calendars.groups.length > 0;
   const filter = calendars && <CalendarFilter {...calendars} />;
   return (
-    <PageLayout id="calendar" aria-label="Calendar">
+    <>
       <PageSidebar
         aria-label="Calendar"
         mobileNavigation={
@@ -235,7 +234,7 @@ function CalendarFrame({
       </PageSidebar>
       <PageContent>{children}</PageContent>
       {aside}
-    </PageLayout>
+    </>
   );
 }
 
