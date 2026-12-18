@@ -11,10 +11,16 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
-import { fileIcon, fileLink, fileType } from "./file-presentation";
+import {
+  fileFilterFields,
+  fileFilterValue,
+  fileIcon,
+  fileKindFromFilterValue,
+  fileLink,
+  fileType,
+  fileViews,
+} from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
-import { fileViews } from "./file-views";
 import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
@@ -29,8 +35,8 @@ import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { PageToolbar, PageSection } from "@/components/layout/page-layout";
-import { PageHeader, BackLink } from "@/components/layout/page-layout/page-header";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -72,8 +78,7 @@ export function FilesWorkspace({
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const scopeKey = `${folderId ?? "root"}:${view}`;
-  const pages = useCursorPages<string>(scopeKey);
+  const pages = useCursorPages<string>(`${folderId ?? "root"}:${view}`);
   const navigateFiles = useNavigate({ from: "/files/" });
   const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
@@ -101,11 +106,11 @@ export function FilesWorkspace({
     placeholderData: () => cachedLibraryRecord(queryClient, organizationId, folderId),
   });
   const [creating, setCreating] = useState(false);
+  const [sizeError, setSizeError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
   const storage = useQuery(fileStorageOptions(organizationId));
   const limit = useUploadLimit(organizationId);
-  // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
   const canEdit =
     !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
@@ -121,14 +126,11 @@ export function FilesWorkspace({
         });
       }
     },
-    // Some files may have been stored before one failed.
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: fileStorageOptions(organizationId).queryKey }),
   });
-  const uploading = uploads.isPending;
-  const [sizeError, setSizeError] = useState<string | null>(null);
   const upload = (files: File[]) => {
-    if (!canEdit || uploading) return;
+    if (!canEdit || uploads.isPending) return;
     if (files.some((file) => !file.size || file.size > limit.bytes)) {
       setSizeError(`Choose files between 1 byte and ${limit.label} each.`);
       return;
@@ -136,7 +138,7 @@ export function FilesWorkspace({
     setSizeError(null);
     uploads.mutate(files);
   };
-  const items = [...(list.data?.items ?? [])].sort(
+  const items = (list.data?.items ?? []).toSorted(
     (a, b) =>
       Number(b.entityType === "file_folder") - Number(a.entityType === "file_folder") ||
       a.name.localeCompare(b.name),
@@ -155,8 +157,9 @@ export function FilesWorkspace({
       <Info aria-hidden="true" />
     </RowAction>
   );
-  let title: string = fileViews.find((item) => item.key === view)?.label ?? "All files";
-  if (folderId) title = folder.data?.name ?? "Folder";
+  const title = folderId
+    ? (folder.data?.name ?? "Folder")
+    : (fileViews.find((item) => item.key === view)?.label ?? "All files");
   return (
     <>
       {folderId && (
@@ -201,7 +204,7 @@ export function FilesWorkspace({
             </Button>
             <PendingButton
               size="sm"
-              pending={uploading}
+              pending={uploads.isPending}
               disabled={!canEdit}
               onClick={() => picker.current?.click()}
             >
@@ -222,15 +225,13 @@ export function FilesWorkspace({
           event.target.value = "";
         }}
       />
-      {/* Below `lg` the chip would push the header actions under the title, and phones have no
-            hover: the usage gets its own line with the amounts, instead of crowding the actions. */}
       {showStorage && (
         <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
       )}
       <FormMessage error={sizeError ?? uploads.error} />
       <FileDropZone
         label="Files"
-        disabled={!canEdit || uploading}
+        disabled={!canEdit || uploads.isPending}
         onFiles={upload}
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -275,10 +276,7 @@ export function FilesWorkspace({
               getRowId={(item) => item.entityId}
               {...listState}
               pagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
-              rowActions={{
-                label: (item) => `Details for ${item.name}`,
-                render: details,
-              }}
+              rowActions={{ label: (item) => `Details for ${item.name}`, render: details }}
               renderMobileRow={(item) => {
                 const Icon = fileIcon(item);
                 return (

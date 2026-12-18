@@ -6,7 +6,6 @@ import { Link } from "@tanstack/react-router";
 
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { InboxGroups } from "./inbox-groups";
 import {
   notificationActor,
   notificationPresentation,
@@ -14,9 +13,8 @@ import {
   updateSummary,
   type Notification,
 } from "./inbox-model";
-import { InboxSectionFrame } from "./inbox-section-frame";
+import { InboxGroups, InboxLoadMore, InboxSectionFrame } from "./inbox-shell";
 import { isAccessFailure } from "@/api/access-failure";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
@@ -52,6 +50,18 @@ const emptyCopy = {
   },
 } as const;
 
+type UpdatesProps = {
+  items: Notification[];
+  state: ResourceStatus;
+  filterMode: keyof typeof emptyCopy;
+  pending: boolean;
+  onOpen: (id: string) => void;
+  onRead: (id: string, read: boolean) => void;
+  onShowAll: () => void;
+  onRetry: () => void;
+  paging: { hasMore: boolean; loading: boolean; onMore: () => void };
+};
+
 export function InboxUpdates({
   items,
   state,
@@ -62,17 +72,7 @@ export function InboxUpdates({
   onShowAll,
   onRetry,
   paging,
-}: {
-  items: Notification[];
-  state: ResourceStatus;
-  filterMode: keyof typeof emptyCopy;
-  pending: boolean;
-  onOpen: (id: string) => void;
-  onRead: (id: string, read: boolean) => void;
-  onShowAll: () => void;
-  onRetry: () => void;
-  paging: { hasMore: boolean; loading: boolean; onMore: () => void };
-}) {
+}: UpdatesProps) {
   const unavailable = state === "unavailable";
   const empty = emptyCopy[filterMode];
   const days = Map.groupBy(items, (item) => formatDayLabel(item.createdAt));
@@ -101,20 +101,7 @@ export function InboxUpdates({
           }
         />
       }
-      footer={
-        paging.hasMore && (
-          <div className="flex justify-self-center">
-            <PendingButton
-              variant="ghost"
-              size="sm"
-              pending={paging.loading}
-              onClick={paging.onMore}
-            >
-              Show older
-            </PendingButton>
-          </div>
-        )
-      }
+      footer={<InboxLoadMore {...paging} label="Show older" />}
     >
       <InboxGroups
         label="Notification activity"
@@ -134,98 +121,6 @@ export function InboxUpdates({
   );
 }
 
-function NotificationPlace({ item }: { item: Notification }) {
-  const place = item.source.kind === "record" ? item.title : item.source.name;
-  const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
-  return (
-    <span className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-foreground">
-      {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
-      {!PlaceIcon && item.source.kind !== "record" && (
-        <ConversationKindIcon
-          kind={item.source.kind}
-          private={item.source.private}
-          className="size-3.5 shrink-0"
-        />
-      )}
-      <span className="truncate">{place}</span>
-    </span>
-  );
-}
-
-function NotificationAccessLevel({ level }: { level?: Notification["accessLevel"] }) {
-  if (!level) return null;
-  return <p className="text-xs text-muted-foreground">{permissionLabels[level]}</p>;
-}
-
-function NotificationSummary({
-  item,
-  pending,
-  onOpen,
-  onRead,
-}: {
-  item: Notification;
-  pending: boolean;
-  onOpen: () => void;
-  onRead: (read: boolean) => void;
-}) {
-  const summary = updateSummary(item);
-  const place = item.source.kind === "record" ? item.title : item.source.name;
-  const unread = item.unreadCount ?? (item.read ? 0 : 1);
-  const label = [summary.people, summary.action, summary.place && place, summary.suffix]
-    .filter(Boolean)
-    .join(" ");
-  const actorClassName = cn("text-left font-medium text-foreground", !item.read && "font-semibold");
-  return (
-    <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
-      {/* Stretch the link over the row, so expand and read controls stay separate buttons. */}
-      <Pressable
-        asChild={!!item.link}
-        focus="stretched"
-        data-inbox-row
-        aria-label={`${label}${item.read ? "" : ", unread"}`}
-        onClick={onOpen}
-        onKeyDown={(event) => {
-          const modified = event.metaKey || event.ctrlKey || event.altKey;
-          if (pending || modified) return;
-          if (event.key === "r" || event.key === "u") {
-            event.preventDefault();
-            onRead(event.key === "r");
-          }
-        }}
-      >
-        {item.link ? (
-          <Link {...item.link} className={actorClassName}>
-            {summary.people}
-          </Link>
-        ) : (
-          <span className={cn("block rounded-sm", actorClassName)}>{summary.people}</span>
-        )}
-      </Pressable>{" "}
-      {summary.action}
-      {summary.place && (
-        <>
-          {" "}
-          {/* One unit, so the icon never wraps away from the place name. */}
-          <NotificationPlace item={item} />
-        </>
-      )}
-      {unread > 1 && (
-        <>
-          {" "}
-          <CountBadge aria-label={`${unread} new updates`} className="align-text-bottom">
-            {unread}
-          </CountBadge>
-        </>
-      )}
-      {summary.suffix && <> {summary.suffix}</>}
-      <span className="text-xs sm:hidden">
-        {" · "}
-        <Timestamp value={item.createdAt} format="relative" />
-      </span>
-    </p>
-  );
-}
-
 export function InboxUpdateRow({
   item,
   onOpen,
@@ -239,13 +134,17 @@ export function InboxUpdateRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const count = item.count ?? 1;
+  const summary = updateSummary(item);
+  const place = item.source.kind === "record" ? item.title : item.source.name;
+  const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
+  const unread = item.unreadCount ?? (item.read ? 0 : 1);
+  const label = [summary.people, summary.action, summary.place && place, summary.suffix]
+    .filter(Boolean)
+    .join(" ");
+  const actorClass = cn("text-left font-medium text-foreground", !item.read && "font-semibold");
   return (
     <li className="min-w-0">
-      <SwipeUpdate
-        onRead={(read) => {
-          if (!pending && read !== item.read) onRead(read);
-        }}
-      >
+      <SwipeUpdate onRead={(read) => !pending && read !== item.read && onRead(read)}>
         <Item data-unread={!item.read || undefined} wrap="never" alignment="start">
           <ItemMedia>
             <span
@@ -255,9 +154,62 @@ export function InboxUpdateRow({
             <ActorAvatar actor={notificationActor(item)} size="md" />
           </ItemMedia>
           <ItemContent>
-            {/* Inline text, so narrow screens wrap the sentence instead of cutting the name. */}
-            <NotificationSummary item={item} pending={pending} onOpen={onOpen} onRead={onRead} />
-            <NotificationAccessLevel level={item.accessLevel} />
+            <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
+              <Pressable
+                asChild={!!item.link}
+                focus="stretched"
+                data-inbox-row
+                aria-label={`${label}${item.read ? "" : ", unread"}`}
+                onClick={onOpen}
+                onKeyDown={(event) => {
+                  const modified = event.metaKey || event.ctrlKey || event.altKey;
+                  if (pending || modified || (event.key !== "r" && event.key !== "u")) return;
+                  event.preventDefault();
+                  onRead(event.key === "r");
+                }}
+              >
+                {item.link ? (
+                  <Link {...item.link} className={actorClass}>
+                    {summary.people}
+                  </Link>
+                ) : (
+                  <span className={cn("block rounded-sm", actorClass)}>{summary.people}</span>
+                )}
+              </Pressable>{" "}
+              {summary.action}
+              {summary.place && (
+                <>
+                  {" "}
+                  <span className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-foreground">
+                    {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+                    {!PlaceIcon && item.source.kind !== "record" && (
+                      <ConversationKindIcon
+                        kind={item.source.kind}
+                        private={item.source.private}
+                        className="size-3.5 shrink-0"
+                      />
+                    )}
+                    <span className="truncate">{place}</span>
+                  </span>
+                </>
+              )}
+              {unread > 1 && (
+                <>
+                  {" "}
+                  <CountBadge aria-label={`${unread} new updates`} className="align-text-bottom">
+                    {unread}
+                  </CountBadge>
+                </>
+              )}
+              {summary.suffix && <> {summary.suffix}</>}
+              <span className="text-xs sm:hidden">
+                {" · "}
+                <Timestamp value={item.createdAt} format="relative" />
+              </span>
+            </p>
+            {item.accessLevel && (
+              <p className="text-xs text-muted-foreground">{permissionLabels[item.accessLevel]}</p>
+            )}
             {item.excerpt && (
               <p
                 className={cn(
@@ -321,44 +273,42 @@ function SwipeUpdate({
   const start = useRef<{ x: number; y: number; horizontal?: boolean } | null>(null);
   const suppressClick = useRef(false);
   const [offset, setOffset] = useState(0);
-  const position: CSSProperties & { "--swipe-offset": string } = {
-    "--swipe-offset": `${offset}px`,
+  const reset = () => {
+    start.current = null;
+    setOffset(0);
   };
+  const style: CSSProperties & { "--swipe-offset": string } = { "--swipe-offset": `${offset}px` };
   return (
     <div
       className="relative min-w-0 touch-pan-y overflow-hidden rounded-lg"
-      onPointerDown={(event) => {
-        if (event.pointerType !== "touch" || event.isPrimary === false) return;
-        start.current = { x: event.clientX, y: event.clientY };
+      onPointerDown={(e) => {
+        if (e.pointerType !== "touch" || e.isPrimary === false) return;
+        start.current = { x: e.clientX, y: e.clientY };
         suppressClick.current = false;
       }}
-      onPointerMove={(event) => {
+      onPointerMove={(e) => {
         const origin = start.current;
         if (!origin) return;
-        const x = event.clientX - origin.x;
-        const y = event.clientY - origin.y;
-        if (origin.horizontal === undefined && Math.max(Math.abs(x), Math.abs(y)) > 12) {
-          origin.horizontal = Math.abs(x) > Math.abs(y) * 1.5;
-          if (origin.horizontal) event.currentTarget.setPointerCapture(event.pointerId);
+        const dx = e.clientX - origin.x;
+        const dy = e.clientY - origin.y;
+        if (origin.horizontal === undefined && Math.max(Math.abs(dx), Math.abs(dy)) > 12) {
+          origin.horizontal = Math.abs(dx) > Math.abs(dy) * 1.5;
+          if (origin.horizontal) e.currentTarget.setPointerCapture(e.pointerId);
         }
-        if (origin.horizontal) setOffset(Math.max(-120, Math.min(120, x)));
+        if (origin.horizontal) setOffset(Math.max(-120, Math.min(120, dx)));
       }}
-      onPointerUp={(event) => {
+      onPointerUp={(e) => {
         const origin = start.current;
-        const delta = origin ? event.clientX - origin.x : 0;
+        const dx = origin ? e.clientX - origin.x : 0;
         suppressClick.current = origin?.horizontal === true;
-        if (origin?.horizontal && Math.abs(delta) >= 80) onRead(delta > 0);
-        start.current = null;
-        setOffset(0);
+        if (origin?.horizontal && Math.abs(dx) >= 80) onRead(dx > 0);
+        reset();
       }}
-      onPointerCancel={() => {
-        start.current = null;
-        setOffset(0);
-      }}
-      onClickCapture={(event) => {
+      onPointerCancel={reset}
+      onClickCapture={(e) => {
         if (!suppressClick.current) return;
-        event.preventDefault();
-        event.stopPropagation();
+        e.preventDefault();
+        e.stopPropagation();
         suppressClick.current = false;
       }}
     >
@@ -374,43 +324,10 @@ function SwipeUpdate({
           {offset > 0 ? "Read" : "Unread"}
         </div>
       )}
-      <div className="group/row relative translate-x-(--swipe-offset) bg-surface" style={position}>
+      <div className="group/row relative translate-x-(--swipe-offset) bg-surface" style={style}>
         {children}
       </div>
     </div>
-  );
-}
-
-function NotificationEventRow({ item, onOpen }: { item: Notification; onOpen: () => void }) {
-  const summary = updateSummary(item);
-  const summaryText = [summary.action, item.title, summary.suffix].filter(Boolean).join(" ");
-  const linkText = isAccessNotification(item.kind) ? summaryText : item.excerpt || item.title;
-  return (
-    <li>
-      <Item size="xs" alignment="start">
-        <ItemMedia>
-          <ActorAvatar actor={notificationActor(item)} size="xs" />
-        </ItemMedia>
-        <ItemContent>
-          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span>{item.actorName}</span>
-            <Timestamp value={item.createdAt} format="relative" />
-          </div>
-          {item.link ? (
-            <Link
-              {...item.link}
-              onClick={onOpen}
-              className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
-            >
-              {linkText}
-            </Link>
-          ) : (
-            <p className="text-sm leading-relaxed wrap-anywhere">{summaryText}</p>
-          )}
-          <NotificationAccessLevel level={item.accessLevel} />
-        </ItemContent>
-      </Item>
-    </li>
   );
 }
 
@@ -423,8 +340,6 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
   const items = (events.data?.pages ?? []).flatMap((page) =>
     page.items.filter((item) => showsNotification(item, apps.enabled)),
   );
-  const retry = () =>
-    void (events.isFetchNextPageError ? events.fetchNextPage() : events.refetch());
   return (
     <div className="flex flex-col gap-2">
       <ListBody
@@ -437,7 +352,13 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
               description="You may no longer have access to this activity."
             />
           ) : (
-            <ErrorState variant="compact" title="Couldn’t load events" onRetry={retry} />
+            <ErrorState
+              variant="compact"
+              title="Couldn’t load events"
+              onRetry={() =>
+                void (events.isFetchNextPageError ? events.fetchNextPage() : events.refetch())
+              }
+            />
           )
         }
         empty={<ContentNotice title="No events available" />}
@@ -445,28 +366,50 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
         {(rows) => (
           <>
             <ul aria-label="Group events" className="flex flex-col gap-px">
-              {rows.map((item) => (
-                <NotificationEventRow
-                  key={item.id}
-                  item={notificationPresentation(organizationId, item)}
-                  onOpen={onOpen}
-                />
-              ))}
+              {rows.map((raw) => {
+                const item = notificationPresentation(organizationId, raw);
+                const summary = updateSummary(item);
+                const text = [summary.action, item.title, summary.suffix].filter(Boolean).join(" ");
+                return (
+                  <li key={item.id}>
+                    <Item size="xs" alignment="start">
+                      <ItemMedia>
+                        <ActorAvatar actor={notificationActor(item)} size="xs" />
+                      </ItemMedia>
+                      <ItemContent>
+                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                          <span>{item.actorName}</span>
+                          <Timestamp value={item.createdAt} format="relative" />
+                        </div>
+                        {item.link ? (
+                          <Link
+                            {...item.link}
+                            onClick={onOpen}
+                            className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
+                          >
+                            {isAccessNotification(item.kind) ? text : item.excerpt || item.title}
+                          </Link>
+                        ) : (
+                          <p className="text-sm leading-relaxed wrap-anywhere">{text}</p>
+                        )}
+                        {item.accessLevel && (
+                          <p className="text-xs text-muted-foreground">
+                            {permissionLabels[item.accessLevel]}
+                          </p>
+                        )}
+                      </ItemContent>
+                    </Item>
+                  </li>
+                );
+              })}
             </ul>
-            {events.hasNextPage && (
-              <div className="flex shrink-0 self-start">
-                <PendingButton
-                  variant="ghost"
-                  size="sm"
-                  pending={events.isFetchingNextPage}
-                  onClick={() => {
-                    if (!events.isFetching) void events.fetchNextPage();
-                  }}
-                >
-                  Show older events
-                </PendingButton>
-              </div>
-            )}
+            <InboxLoadMore
+              hasMore={events.hasNextPage}
+              loading={events.isFetchingNextPage}
+              label="Show older events"
+              align="start"
+              onMore={() => !events.isFetching && void events.fetchNextPage()}
+            />
           </>
         )}
       </ListBody>

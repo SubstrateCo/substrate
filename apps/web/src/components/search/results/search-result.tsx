@@ -4,7 +4,6 @@ import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
 import { useRef, type ReactNode } from "react";
 
-import { searchRowClass, SearchRowFrame } from "./search-row";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { IntentLink } from "@/components/links/intent-link";
@@ -16,7 +15,7 @@ import { formatFullTimestamp, formatRelativeTime } from "@/lib/format/date";
 import { conversationLabel } from "@/lib/messaging/conversations";
 import type { RecordLink } from "@/lib/navigation/record-links";
 import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
-import { CornerDownLeft, LockKeyhole, type LucideIcon } from "lucide-react";
+import { CornerDownLeft, LockKeyhole } from "lucide-react";
 
 export type SearchResultItem = {
   id: string;
@@ -24,7 +23,6 @@ export type SearchResultItem = {
   title: string;
   link: RecordLink;
   intent?: NavigationIntent;
-  /** The title of a child record's container, such as a task's project. */
   locationTitle?: string;
   status?: TaskStatus;
   conversationKind?: ConversationKind;
@@ -37,24 +35,7 @@ export type SearchResultItem = {
   memberCount?: number;
 };
 
-function conversationNoun(item: SearchResultItem) {
-  if (item.conversationKind === "dm") return "Direct message";
-  if (item.conversationKind === "agent_dm") return "Agent DM";
-  if (item.conversationKind === "group") return "Group";
-  return item.private ? "Private channel" : "Channel";
-}
-
-function Place({ item }: { item: SearchResultItem }) {
-  const name = item.conversationName ?? "a conversation";
-  if (!item.conversationKind) return name;
-  const locked = item.conversationKind === "channel" && item.private;
-  return (
-    <>
-      {locked && <LockKeyhole aria-hidden="true" className="mr-1 inline size-3 -translate-y-px" />}
-      {conversationLabel({ kind: item.conversationKind, private: item.private, name })}
-    </>
-  );
-}
+const conversationNouns = { dm: "Direct message", agent_dm: "Agent DM", group: "Group" } as const;
 
 function Highlight({ text, query }: { text: string; query: string }) {
   const needle = query.trim().toLowerCase();
@@ -76,9 +57,6 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 function describe(item: SearchResultItem) {
-  const icon = (Icon: LucideIcon) => (
-    <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
-  );
   const recordKind = contextEntityTypes.find((kind) => kind === item.kind);
   if (recordKind) {
     const { icon: Icon, label } = entityKinds[recordKind];
@@ -86,20 +64,32 @@ function describe(item: SearchResultItem) {
       .filter(Boolean)
       .join(" · ");
     return {
-      icon: item.status ? <TaskStatusIcon status={item.status} /> : icon(Icon),
+      icon: item.status ? (
+        <TaskStatusIcon status={item.status} />
+      ) : (
+        <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+      ),
       title: item.title,
       kind: label,
       detail: detail || label,
     };
   }
-  if (item.kind === "message")
+  if (item.kind === "message") {
+    const MsgIcon = entityKinds.message.icon;
+    const name = item.conversationName ?? "a conversation";
+    const locked = item.conversationKind === "channel" && item.private;
     return {
-      icon: icon(entityKinds.message.icon),
+      icon: <MsgIcon className="size-4 text-muted-foreground" aria-hidden="true" />,
       title: item.excerpt ?? item.title,
       kind: entityKinds.message.label,
       detail: (
         <>
-          <Place item={item} />
+          {locked && (
+            <LockKeyhole aria-hidden="true" className="mr-1 inline size-3 -translate-y-px" />
+          )}
+          {item.conversationKind
+            ? conversationLabel({ kind: item.conversationKind, private: item.private, name })
+            : name}
           {item.authorName && ` · ${item.authorName}`}
           {item.createdAt && (
             <>
@@ -112,7 +102,13 @@ function describe(item: SearchResultItem) {
         </>
       ),
     };
+  }
   const channel = item.kind === "channel";
+  const channelLabel = item.private ? "Private channel" : "Channel";
+  const noun =
+    item.conversationKind && item.conversationKind !== "channel"
+      ? conversationNouns[item.conversationKind]
+      : channelLabel;
   return {
     icon: (
       <ConversationKindIcon
@@ -122,7 +118,7 @@ function describe(item: SearchResultItem) {
       />
     ),
     title: item.title,
-    kind: channel ? "Channel" : conversationNoun(item),
+    kind: channel ? "Channel" : noun,
     detail: channel && (item.memberCount === 1 ? "1 member" : `${item.memberCount ?? 0} members`),
   };
 }
@@ -144,7 +140,7 @@ export function SearchResult({
   const { icon, title, kind, detail } = describe(item);
   const channel = item.kind === "channel";
   return (
-    <SearchRowFrame>
+    <div className="px-1">
       <CommandItem value={item.id} onSelect={() => link.current?.click()}>
         <div
           className={
@@ -176,7 +172,7 @@ export function SearchResult({
           </SearchResultContent>
         </div>
       </CommandItem>
-    </SearchRowFrame>
+    </div>
   );
 }
 
@@ -191,7 +187,7 @@ function SearchResultContent({
   detail: ReactNode;
   action?: ReactNode;
 }) {
-  if (action)
+  if (action) {
     return (
       <>
         {icon}
@@ -202,6 +198,7 @@ function SearchResultContent({
         <span className="w-14 shrink-0">{action}</span>
       </>
     );
+  }
   return (
     <>
       <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">{icon}</span>
@@ -223,8 +220,10 @@ export function SearchResultLoading({ browsing }: { browsing: boolean }) {
       <span className="sr-only">Searching workspace</span>
       <div aria-hidden="true">
         {[0, 1, 2].map((i) => (
-          <SearchRowFrame key={i}>
-            <div className={`${searchRowClass} ${browsing ? "" : "items-start"}`}>
+          <div key={i} className="px-1">
+            <div
+              className={`flex min-w-0 items-center gap-2 px-2 py-1.5 text-sm max-sm:min-h-11 ${browsing ? "" : "items-start"}`}
+            >
               <SearchResultContent
                 icon={<SkeletonText width="1rem" className="h-4" />}
                 detail={<SkeletonText width={browsing ? "4rem" : "7rem"} />}
@@ -235,7 +234,7 @@ export function SearchResultLoading({ browsing }: { browsing: boolean }) {
                 </span>
               </SearchResultContent>
             </div>
-          </SearchRowFrame>
+          </div>
         ))}
       </div>
     </div>
@@ -251,20 +250,23 @@ function ChannelAction({
   joining: boolean;
   onJoin: () => void;
 }) {
-  return item.membership === "joined" ? (
-    <span className="grid w-14 shrink-0 place-items-center text-xs">
-      <span className="col-start-1 row-start-1 text-muted-foreground group-data-[selected=true]/command-item:opacity-0">
-        Joined
+  if (item.membership === "joined") {
+    return (
+      <span className="grid w-14 shrink-0 place-items-center text-xs">
+        <span className="col-start-1 row-start-1 text-muted-foreground group-data-[selected=true]/command-item:opacity-0">
+          Joined
+        </span>
+        <span
+          aria-hidden="true"
+          className="col-start-1 row-start-1 flex items-center gap-1 font-medium opacity-0 group-data-[selected=true]/command-item:opacity-100"
+        >
+          Open
+          <CornerDownLeft className="size-3 text-muted-foreground" />
+        </span>
       </span>
-      <span
-        aria-hidden="true"
-        className="col-start-1 row-start-1 flex items-center gap-1 font-medium opacity-0 group-data-[selected=true]/command-item:opacity-100"
-      >
-        Open
-        <CornerDownLeft className="size-3 text-muted-foreground" />
-      </span>
-    </span>
-  ) : (
+    );
+  }
+  return (
     <span className="grid w-14 max-w-full min-w-0 shrink-0 grid-cols-1">
       <PendingButton
         variant="outline"

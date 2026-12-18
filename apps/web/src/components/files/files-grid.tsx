@@ -22,7 +22,6 @@ import { cn } from "cn";
 const grid = "grid grid-cols-2 gap-3 @xl:grid-cols-3 @3xl:grid-cols-4 @6xl:grid-cols-5";
 const errorTitle = "Couldn’t load results";
 
-/** Files and folders as tiles. Image files show a preview of their content. */
 export function FilesGrid({
   organizationId,
   items,
@@ -45,7 +44,7 @@ export function FilesGrid({
   const initialLoading = loading && !items.length && !error;
   const showLoading = useDelayedLoading(initialLoading);
   let results: ReactNode;
-  if (initialLoading)
+  if (initialLoading) {
     results = showLoading && (
       <ul aria-hidden="true" className={grid}>
         {Array.from({ length: 8 }, (_, index) => (
@@ -60,25 +59,60 @@ export function FilesGrid({
         ))}
       </ul>
     );
-  else if (!items.length)
+  } else if (!items.length) {
     results = error ? (
       <ErrorState title={errorTitle} onRetry={onRetry} />
     ) : (
       <ContentNotice {...empty} />
     );
-  else
+  } else {
     results = (
       <ul aria-label="Files" aria-busy={loading} className={grid}>
-        {items.map((item) => (
-          <FileTile
-            key={item.entityId}
-            organizationId={organizationId}
-            item={item}
-            actions={actions(item)}
-          />
-        ))}
+        {items.map((item) => {
+          const icon = (className: string) =>
+            createElement(fileIcon(item), { "aria-hidden": true, className });
+          return (
+            <BoardCard key={item.entityId}>
+              <div className="flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-inset text-muted-foreground">
+                {hasThumbnail(item) ? (
+                  <Image
+                    src={fileImageUrl(organizationId, item.entityId, item.updatedAt)}
+                    alt=""
+                    layout="fill"
+                    fit="cover"
+                    fallback={icon("size-8")}
+                  />
+                ) : (
+                  <FileVideoLink organizationId={organizationId} item={item} tile>
+                    {icon("size-8")}
+                  </FileVideoLink>
+                )}
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                {icon("size-4 shrink-0 text-muted-foreground")}
+                <IntentLink
+                  {...fileLink(organizationId, item)}
+                  intent={recordIntent(organizationId, item)}
+                  className={cn(boardCardTarget, "truncate")}
+                >
+                  {item.name}
+                </IntentLink>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)} ·{" "}
+                <Timestamp value={item.updatedAt} />
+              </p>
+              <div className="absolute end-4 top-4 z-10">
+                <RowActions floating label={`Actions for ${item.name}`}>
+                  {actions(item)}
+                </RowActions>
+              </div>
+            </BoardCard>
+          );
+        })}
       </ul>
     );
+  }
   return (
     <div className="@container flex min-w-0 flex-1 flex-col gap-3">
       {loading && (
@@ -92,56 +126,5 @@ export function FilesGrid({
       {results}
       {pager && <Pager {...pager} />}
     </div>
-  );
-}
-
-function FileTile({
-  organizationId,
-  item,
-  actions,
-}: {
-  organizationId: string;
-  item: LibraryRecord;
-  actions: ReactNode;
-}) {
-  const icon = (className: string) =>
-    createElement(fileIcon(item), { "aria-hidden": true, className });
-  return (
-    <BoardCard>
-      <div className="flex aspect-4/3 items-center justify-center overflow-hidden rounded-md bg-inset text-muted-foreground">
-        {hasThumbnail(item) ? (
-          <Image
-            src={fileImageUrl(organizationId, item.entityId, item.updatedAt)}
-            alt=""
-            layout="fill"
-            fit="cover"
-            fallback={icon("size-8")}
-          />
-        ) : (
-          <FileVideoLink organizationId={organizationId} item={item} tile>
-            {icon("size-8")}
-          </FileVideoLink>
-        )}
-      </div>
-      <div className="flex min-w-0 items-center gap-2">
-        {icon("size-4 shrink-0 text-muted-foreground")}
-        <IntentLink
-          {...fileLink(organizationId, item)}
-          intent={recordIntent(organizationId, item)}
-          className={cn(boardCardTarget, "truncate")}
-        >
-          {item.name}
-        </IntentLink>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)} ·{" "}
-        <Timestamp value={item.updatedAt} />
-      </p>
-      <div className="absolute end-4 top-4 z-10">
-        <RowActions floating label={`Actions for ${item.name}`}>
-          {actions}
-        </RowActions>
-      </div>
-    </BoardCard>
   );
 }

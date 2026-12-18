@@ -1,11 +1,11 @@
-import type {
-  AccountNotificationPreferences,
-  NotificationFlashMode,
-  NotificationPreview,
-  NotificationSchedule,
-  WorkspaceNotificationPreferences,
+import {
+  notificationLevels,
+  type AccountNotificationPreferences,
+  type NotificationFlashMode,
+  type NotificationPreview,
+  type NotificationSchedule,
+  type WorkspaceNotificationPreferences,
 } from "@substrate/contracts/notifications/preferences";
-import { notificationLevels } from "@substrate/contracts/notifications/preferences";
 
 import { timeOptions, weekdayNames } from "@/components/agent-work/routines/schedule";
 import {
@@ -34,22 +34,8 @@ type AccountSettingsProps = {
   onChange: (change: Partial<AccountNotificationPreferences>) => void;
 };
 
-const pauseChoices = [
-  "off",
-  "30m",
-  "1h",
-  "8h",
-  "tomorrow",
-  "forever",
-] as const satisfies readonly MuteChoice[];
-const workspaceMuteChoices = [
-  "off",
-  "1h",
-  "8h",
-  "24h",
-  "forever",
-] as const satisfies readonly MuteChoice[];
-
+const pauseChoices: readonly MuteChoice[] = ["off", "30m", "1h", "8h", "tomorrow", "forever"];
+const workspaceMuteChoices: readonly MuteChoice[] = ["off", "1h", "8h", "24h", "forever"];
 const previewOptions = [
   { value: "hidden", label: "Hidden" },
   { value: "sender", label: "Sender only" },
@@ -60,17 +46,24 @@ const previewDescriptions: Record<NotificationPreview, string> = {
   sender: "Alerts show who sent the message, but not the text.",
   full: "Names, message text and record titles can appear on your lock screen and in notification history.",
 };
-
 const flashOptions = [
   { value: "idle", label: "When away" },
   { value: "always", label: "Always" },
   { value: "never", label: "Never" },
 ] as const satisfies readonly { value: NotificationFlashMode; label: string }[];
+const levelOptions = notificationLevels.map((value) => ({ value, label: levelLabels[value] }));
+const defaultSchedule = { days: [1, 2, 3, 4, 5], start: 9 * 60, end: 18 * 60 };
 
-const levelOptions = notificationLevels.map((level) => ({
-  value: level,
-  label: levelLabels[level],
-}));
+const clock = (total: number) =>
+  `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+const toMinutes = (time: string) => {
+  const [hour = 0, minute = 0] = time.split(":").map(Number);
+  return hour * 60 + minute;
+};
+const windowOptions = (current: number, other: number) => {
+  const excluded = clock(other);
+  return timeOptions(clock(current)).filter((option) => option.value !== excluded);
+};
 
 function pauseDescription(state: MuteState) {
   if (state.kind === "forever") return "Alerts are paused until you turn them back on.";
@@ -78,11 +71,15 @@ function pauseDescription(state: MuteState) {
   return "Stop all alerts on every workspace for a time.";
 }
 
-export function AlertSettings(props: AccountSettingsProps) {
-  const { preferences, pending, onChange } = props;
+export function AlertSettings({ preferences, pending, onChange }: AccountSettingsProps) {
   const mobile = !useMinWidth("md");
-  const off = !preferences.alertsEnabled;
   const pause = muteState(preferences.pausedUntil);
+  const { schedule } = preferences;
+  const scheduleDisabled = pending || !preferences.alertsEnabled;
+  const saveSchedule = (change: Partial<Omit<NotificationSchedule, "timeZone">>) =>
+    onChange({
+      schedule: { ...(schedule ?? defaultSchedule), ...change, timeZone: localTimeZone() },
+    });
   return (
     <SettingsSection
       title="Alerts"
@@ -107,10 +104,64 @@ export function AlertSettings(props: AccountSettingsProps) {
           description={pauseDescription(pause)}
           state={pause}
           choices={pauseChoices}
-          disabled={pending || off}
+          disabled={scheduleDisabled}
           onChange={(choice) => onChange({ pausedUntil: muteUntil(choice) })}
         />
-        <NotificationScheduleRows {...props} />
+        <SettingsToggle
+          label="Schedule"
+          id="notification-schedule"
+          description={
+            schedule
+              ? `You get alerts only on the chosen days and hours. Times use ${formatTimeZone(schedule.timeZone)}.`
+              : "Get alerts only on the days and hours you choose."
+          }
+          checked={schedule !== null}
+          disabled={scheduleDisabled}
+          onCheckedChange={(checked) => (checked ? saveSchedule({}) : onChange({ schedule: null }))}
+        />
+        {schedule && (
+          <>
+            <SettingsRow
+              label="Days"
+              control={
+                <ToggleGroup
+                  type="multiple"
+                  variant="segmented"
+                  aria-label="Days with alerts"
+                  value={schedule.days.map(String)}
+                  disabled={scheduleDisabled}
+                  onValueChange={(values) => {
+                    if (values.length)
+                      saveSchedule({ days: values.map(Number).sort((a, b) => a - b) });
+                  }}
+                >
+                  {weekdayNames.map((name, day) => (
+                    <ToggleGroupItem key={name} value={String(day)} aria-label={name}>
+                      {name.slice(0, 3)}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              }
+            />
+            <SettingsSelect
+              label="From"
+              id="notification-schedule-start"
+              value={clock(schedule.start)}
+              options={windowOptions(schedule.start, schedule.end)}
+              disabled={scheduleDisabled}
+              onChange={(value) => saveSchedule({ start: toMinutes(value) })}
+            />
+            <SettingsSelect
+              label="To"
+              id="notification-schedule-end"
+              description={schedule.end < schedule.start ? "Ends the next day." : undefined}
+              value={clock(schedule.end)}
+              options={windowOptions(schedule.end, schedule.start)}
+              disabled={scheduleDisabled}
+              onChange={(value) => saveSchedule({ end: toMinutes(value) })}
+            />
+          </>
+        )}
       </SettingsCard>
     </SettingsSection>
   );
@@ -208,89 +259,6 @@ export function WorkspaceAlertSettings({
   );
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
-const clock = (minutes: number) => `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-const minutes = (time: string) => {
-  const [hour = 0, minute = 0] = time.split(":").map(Number);
-  return hour * 60 + minute;
-};
-
-function windowOptions(current: number, other: number) {
-  const excluded = clock(other);
-  return timeOptions(clock(current)).filter((option) => option.value !== excluded);
-}
-
-const defaultSchedule = { days: [1, 2, 3, 4, 5], start: 9 * 60, end: 18 * 60 };
-
-function NotificationScheduleRows({ preferences, pending, onChange }: AccountSettingsProps) {
-  const { schedule } = preferences;
-  const disabled = pending || !preferences.alertsEnabled;
-  const save = (change: Partial<Omit<NotificationSchedule, "timeZone">>) =>
-    onChange({
-      schedule: { ...(schedule ?? defaultSchedule), ...change, timeZone: localTimeZone() },
-    });
-  return (
-    <>
-      <SettingsToggle
-        label="Schedule"
-        id="notification-schedule"
-        description={
-          schedule
-            ? `You get alerts only on the chosen days and hours. Times use ${formatTimeZone(schedule.timeZone)}.`
-            : "Get alerts only on the days and hours you choose."
-        }
-        checked={schedule !== null}
-        disabled={disabled}
-        onCheckedChange={(checked) => (checked ? save({}) : onChange({ schedule: null }))}
-      />
-      {schedule && (
-        <>
-          <SettingsRow
-            label="Days"
-            control={
-              <ToggleGroup
-                type="multiple"
-                variant="segmented"
-                aria-label="Days with alerts"
-                value={schedule.days.map(String)}
-                disabled={disabled}
-                onValueChange={(values) => {
-                  if (values.length) save({ days: values.map(Number).sort((a, b) => a - b) });
-                }}
-              >
-                {weekdayNames.map((name, day) => (
-                  <ToggleGroupItem key={name} value={String(day)} aria-label={name}>
-                    {name.slice(0, 3)}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            }
-          />
-          <SettingsSelect
-            label="From"
-            id="notification-schedule-start"
-            value={clock(schedule.start)}
-            options={windowOptions(schedule.start, schedule.end)}
-            disabled={disabled}
-            onChange={(value) => save({ start: minutes(value) })}
-          />
-          <SettingsSelect
-            label="To"
-            id="notification-schedule-end"
-            description={schedule.end < schedule.start ? "Ends the next day." : undefined}
-            value={clock(schedule.end)}
-            options={windowOptions(schedule.end, schedule.start)}
-            disabled={disabled}
-            onChange={(value) => save({ end: minutes(value) })}
-          />
-        </>
-      )}
-    </>
-  );
-}
-
-const timedMute = "until";
-
 function MuteSelect({
   state,
   choices,
@@ -305,18 +273,19 @@ function MuteSelect({
   choices: readonly MuteChoice[];
   onChange: (choice: MuteChoice) => void;
 }) {
-  const options: { value: MuteChoice | typeof timedMute; label: string }[] = choices.map(
-    (choice) => ({ value: choice, label: muteLabels[choice] }),
-  );
+  const options: { value: MuteChoice | "until"; label: string }[] = choices.map((choice) => ({
+    value: choice,
+    label: muteLabels[choice],
+  }));
   if (state.kind === "until")
-    options.splice(1, 0, { value: timedMute, label: `Until ${formatDateTime(state.until)}` });
+    options.splice(1, 0, { value: "until", label: `Until ${formatDateTime(state.until)}` });
   return (
     <SettingsSelect
       {...row}
       value={state.kind}
       options={options}
       onChange={(value) => {
-        if (value !== timedMute) onChange(value);
+        if (value !== "until") onChange(value);
       }}
     />
   );

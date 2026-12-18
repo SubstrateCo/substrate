@@ -12,7 +12,6 @@ import {
   type PersonSearchMatch,
 } from "./results/search-items";
 import { SearchResult, SearchResultLoading } from "./results/search-result";
-import { SearchRowFrame } from "./results/search-row";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -119,7 +118,6 @@ export function WorkspaceSearch({
   const hasMore = !launcher && !pending && results.hasNextPage;
   const panel = useRef<HTMLElement>(null);
   const [panelTop, setPanelTop] = useState(0);
-  const isMac = desktopPlatform() === "darwin";
   const [container, setContainer] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const reveal = () => {
@@ -148,107 +146,16 @@ export function WorkspaceSearch({
   const onRetry = () => {
     if (!pending) void (results.isFetchNextPageError ? results.fetchNextPage() : results.refetch());
   };
-  const peopleResults = kind === "all" && people.length > 0 && (
-    <CommandGroup heading="People">
-      {people.map((match) => (
-        <SearchRowFrame key={match.item.id}>
-          <CommandItem
-            value={`person-${match.item.id}`}
-            aria-label={`Message ${match.item.name}`}
-            aria-busy={pendingId === match.item.id || undefined}
-            disabled={!!pendingId}
-            onSelect={() => openDirectMessage(match)}
-          >
-            <ActorAvatar actor={match.item.actor} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate">{match.item.name}</span>
-              {match.item.detail && (
-                <span className="block truncate text-xs text-muted-foreground">
-                  {match.item.detail}
-                </span>
-              )}
-            </span>
-          </CommandItem>
-        </SearchRowFrame>
-      ))}
-    </CommandGroup>
-  );
   const browsing = kind === "channel" && !trimmed;
+  const showPeople = kind === "all" && people.length > 0;
   let heading = trimmed ? "Results" : "Jump to";
   if (browsing) heading = "Browse channels";
+  let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Type to search your workspace";
+  if (browsing) emptyTitle = "No channels yet";
   const errorState = (
     <ErrorState variant="compact" title="Couldn’t search workspace" onRetry={onRetry} />
   );
-  let emptyTitle = trimmed ? `No results for “${trimmed}”` : "Type to search your workspace";
-  if (browsing) emptyTitle = "No channels yet";
   const showGroup = items.length > 0 || (loading && !error);
-  const list = (
-    <>
-      {error && items.length > 0 && <div className="px-3">{errorState}</div>}
-      {peopleResults}
-      {showGroup ? (
-        <CommandGroup heading={heading}>
-          {!items.length && <SearchResultLoading browsing={browsing} />}
-          {items.map((item) => (
-            <SearchResult
-              key={item.id}
-              item={item}
-              selected={item.id === selectedId}
-              query={trimmed}
-              joining={join.isPending && join.variables === item.id}
-              onJoin={() =>
-                join.mutate(item.id, {
-                  onError: (error) =>
-                    toast.error(
-                      actionErrorMessage(error, "We couldn’t join the channel. Please try again."),
-                    ),
-                })
-              }
-            />
-          ))}
-        </CommandGroup>
-      ) : (
-        (!peopleResults || error) && (
-          <div className="flex h-36 flex-col justify-center px-3">
-            {error ? (
-              errorState
-            ) : (
-              <div className="space-y-1 text-center text-sm">
-                <p className="font-medium wrap-anywhere">{emptyTitle}</p>
-                {!browsing && trimmed && (
-                  <p className="text-muted-foreground">
-                    {kind === "all"
-                      ? "Check the spelling or try fewer words."
-                      : "Try All to search every type."}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )
-      )}
-      {items.length > 0 && hasMore && (
-        <div className="px-2 pb-2 text-center">
-          <PendingButton
-            variant="ghost"
-            size="sm"
-            pending={results.isFetchingNextPage}
-            onClick={() => {
-              if (!results.isFetching) void results.fetchNextPage();
-            }}
-          >
-            Show more
-          </PendingButton>
-        </div>
-      )}
-      {items.length > 0 && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none sticky bottom-0 -mt-4 h-4 bg-linear-to-t from-popover to-transparent"
-        />
-      )}
-    </>
-  );
   return (
     <section
       ref={panel}
@@ -288,24 +195,110 @@ export function WorkspaceSearch({
           </PageTabBar>
         </div>
         <TabsContent value={kind}>
-          <CommandList label="Search results">{list}</CommandList>
+          <CommandList label="Search results">
+            {error && items.length > 0 && <div className="px-3">{errorState}</div>}
+            {showPeople && (
+              <CommandGroup heading="People">
+                {people.map((match) => (
+                  <div key={match.item.id} className="px-1">
+                    <CommandItem
+                      value={`person-${match.item.id}`}
+                      aria-label={`Message ${match.item.name}`}
+                      aria-busy={pendingId === match.item.id || undefined}
+                      disabled={!!pendingId}
+                      onSelect={() => openDirectMessage(match)}
+                    >
+                      <ActorAvatar actor={match.item.actor} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{match.item.name}</span>
+                        {match.item.detail && (
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {match.item.detail}
+                          </span>
+                        )}
+                      </span>
+                    </CommandItem>
+                  </div>
+                ))}
+              </CommandGroup>
+            )}
+            {showGroup ? (
+              <CommandGroup heading={heading}>
+                {!items.length && <SearchResultLoading browsing={browsing} />}
+                {items.map((item) => (
+                  <SearchResult
+                    key={item.id}
+                    item={item}
+                    selected={item.id === selectedId}
+                    query={trimmed}
+                    joining={join.isPending && join.variables === item.id}
+                    onJoin={() =>
+                      join.mutate(item.id, {
+                        onError: (err) =>
+                          toast.error(
+                            actionErrorMessage(
+                              err,
+                              "We couldn’t join the channel. Please try again.",
+                            ),
+                          ),
+                      })
+                    }
+                  />
+                ))}
+              </CommandGroup>
+            ) : (
+              (!showPeople || error) && (
+                <div className="flex h-36 flex-col justify-center px-3">
+                  {error ? (
+                    errorState
+                  ) : (
+                    <div className="space-y-1 text-center text-sm">
+                      <p className="font-medium wrap-anywhere">{emptyTitle}</p>
+                      {!browsing && trimmed && (
+                        <p className="text-muted-foreground">
+                          {kind === "all"
+                            ? "Check the spelling or try fewer words."
+                            : "Try All to search every type."}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            )}
+            {items.length > 0 && hasMore && (
+              <div className="px-2 pb-2 text-center">
+                <PendingButton
+                  variant="ghost"
+                  size="sm"
+                  pending={results.isFetchingNextPage}
+                  onClick={() => {
+                    if (!results.isFetching) void results.fetchNextPage();
+                  }}
+                >
+                  Show more
+                </PendingButton>
+              </div>
+            )}
+            {items.length > 0 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none sticky bottom-0 -mt-4 h-4 bg-linear-to-t from-popover to-transparent"
+              />
+            )}
+          </CommandList>
         </TabsContent>
       </Tabs>
       <footer className="hidden shrink-0 items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground md:flex">
         <span className="min-w-0 flex-1 truncate tabular-nums">
-          {loading ? (
-            "Searching…"
-          ) : (
-            <>
-              {items.length}
-              {hasMore ? "+" : ""} {items.length === 1 && !hasMore ? "result" : "results"}
-            </>
-          )}
+          {loading
+            ? "Searching…"
+            : `${items.length}${hasMore ? "+" : ""} ${items.length === 1 && !hasMore ? "result" : "results"}`}
         </span>
         <span aria-hidden="true" className="hidden shrink-0 items-center gap-4 md:flex">
           <Hint keys={["↑", "↓"]} label="Navigate" />
           <Hint keys={["↵"]} label="Open" />
-          <Hint keys={[isMac ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
+          <Hint keys={[desktopPlatform() === "darwin" ? "⌃" : "Ctrl", "Tab"]} label="Switch type" />
           <Hint keys={["Esc"]} label="Close" />
         </span>
       </footer>
