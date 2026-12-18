@@ -26,9 +26,24 @@ export function promptResult(response: {
 }
 
 export function normalizePromptUsage(usage: Usage | undefined, harness: HarnessKind) {
-  if (harness !== "antigravity" || usage?.inputTokens === undefined) return usage;
-  // Antigravity 1.5+ excludes cache reads from input. Its output already includes thinking.
-  return { ...usage, inputTokens: usage.inputTokens + (usage.cachedInputTokens ?? 0) };
+  if (!usage) return;
+  // T3 Code's TurnTokenUsage: cache is part of input, reasoning is part of output.
+  // All four ACP peers split out reads. Only agy already includes writes in input.
+  const normalized = { ...usage };
+  if (usage.inputTokens !== undefined) {
+    const reads = usage.cachedInputTokens ?? 0;
+    const writes = harness === "antigravity" ? 0 : (usage.cachedWriteTokens ?? 0);
+    normalized.inputTokens = usage.inputTokens + reads + writes;
+    if (harness === "antigravity" && usage.cachedWriteTokens !== undefined)
+      normalized.cachedWriteTokens = Math.min(usage.cachedWriteTokens, usage.inputTokens);
+  }
+  // OpenCode 2.5.1 acp/translate.ts sends visible output and reasoning separately.
+  if (usage.outputTokens !== undefined && usage.reasoningTokens !== undefined) {
+    if (harness === "opencode")
+      normalized.outputTokens = usage.outputTokens + usage.reasoningTokens;
+    else normalized.reasoningTokens = Math.min(usage.reasoningTokens, usage.outputTokens);
+  }
+  return normalized;
 }
 
 const childId = (sessionId: string, kind: string, id: string) =>

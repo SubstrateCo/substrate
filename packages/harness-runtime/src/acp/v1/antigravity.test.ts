@@ -89,7 +89,7 @@ test("Antigravity confirms a steer and aggregates both prompt responses in one t
       promptUsage: {
         inputTokens: 10,
         outputTokens: 4,
-        totalTokens: 14,
+        totalTokens: 16,
         cachedReadTokens: 2,
         thoughtTokens: 1,
       },
@@ -114,7 +114,7 @@ test("Antigravity confirms a steer and aggregates both prompt responses in one t
       usage: {
         inputTokens: 24,
         outputTokens: 8,
-        totalTokens: 28,
+        totalTokens: 32,
         cachedInputTokens: 4,
         reasoningTokens: 2,
         contextUsed: 35,
