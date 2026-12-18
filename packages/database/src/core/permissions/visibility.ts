@@ -204,28 +204,25 @@ export function readableCondition(
 }
 
 export function entityReaders(organizationId: string | SQLWrapper, entityId: SQLWrapper | string) {
-  return sql`(
-    SELECT ra.entity_id FROM ${actors} ra
-    JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
-    WHERE ra.organization_id = ${organizationId} AND ra.type = 'human' AND ra.disabled_at IS NULL
-      AND EXISTS (
-        SELECT 1 FROM ${entities} re
-        JOIN ${entities} rc ON rc.organization_id = re.organization_id AND rc.entity_id = re.access_entity_id
-          AND rc.deleted_at IS NULL AND rc.entity_type IN (${memberEditedTypes})
-        WHERE re.organization_id = ${organizationId} AND re.entity_id = ${entityId}
-          AND re.deleted_at IS NULL AND ${entityAppsEnabled(organizationId, sql`re.entity_type`)}
-      )
-  ) UNION ALL (
-    SELECT ra.entity_id FROM ${entities} re
+  return sql`WITH target AS (
+    SELECT rc.entity_id, rc.entity_type IN (${memberEditedTypes}) AS is_member_edited
+    FROM ${entities} re
     JOIN ${entities} rc ON rc.organization_id = re.organization_id AND rc.entity_id = re.access_entity_id
-      AND rc.deleted_at IS NULL AND rc.entity_type NOT IN (${memberEditedTypes})
-    JOIN ${entityGrants} rg ON rg.organization_id = rc.organization_id AND rg.entity_id = rc.entity_id
-    JOIN ${actors} ra ON ra.organization_id = rg.organization_id AND ra.entity_id = rg.actor_entity_id
-      AND ra.type = 'human' AND ra.disabled_at IS NULL
-    JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
+      AND rc.deleted_at IS NULL
     WHERE re.organization_id = ${organizationId} AND re.entity_id = ${entityId}
       AND re.deleted_at IS NULL AND ${entityAppsEnabled(organizationId, sql`re.entity_type`)}
-  )`;
+  )
+  SELECT ra.entity_id FROM ${actors} ra
+  JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
+  WHERE ra.organization_id = ${organizationId} AND ra.type = 'human' AND ra.disabled_at IS NULL
+    AND EXISTS (SELECT 1 FROM target WHERE is_member_edited)
+  UNION ALL
+  SELECT ra.entity_id FROM target t
+  JOIN ${entityGrants} rg ON rg.organization_id = ${organizationId} AND rg.entity_id = t.entity_id
+  JOIN ${actors} ra ON ra.organization_id = rg.organization_id AND ra.entity_id = rg.actor_entity_id
+    AND ra.type = 'human' AND ra.disabled_at IS NULL
+  JOIN ${member} rm ON rm.organization_id = ra.organization_id AND rm.user_id = ra.user_id
+  WHERE NOT t.is_member_edited`;
 }
 
 export function entityAccessLevel(
