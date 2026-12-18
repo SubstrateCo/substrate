@@ -23,7 +23,7 @@ export function HarnessIcon({
         <Image src={opencodeLight} darkSrc={opencodeDark} layout="fill" fit="contain" />
       </span>
     ) : (
-      <span className={`block ${size} shrink-0 ${harness === "claude" ? "" : "dark:invert"}`}>
+      <span className={`block ${size} shrink-0 ${harness === "codex" ? "dark:invert" : ""}`}>
         <Image src={icons[harness]} layout="fill" fit="contain" />
       </span>
     );
