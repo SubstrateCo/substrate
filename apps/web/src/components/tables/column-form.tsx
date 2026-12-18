@@ -18,7 +18,7 @@ import { useState } from "react";
 
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
-import { OptionSelect } from "@/components/forms/option-select";
+import { SelectField } from "@/components/forms/select-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -90,17 +90,14 @@ export function ColumnForm({
         </form.Field>
         <form.Field name="type">
           {(field) => (
-            <div className="grid gap-2">
-              <Label htmlFor="column-type">Type</Label>
-              <OptionSelect
-                trigger={{ id: "column-type" }}
-                value={field.state.value}
-                disabled={!!column}
-                onChange={field.handleChange}
-                options={columnTypes.map((type) => ({ value: type, label: labels[type] }))}
-              />
-              <FieldError errors={field.state.meta.errors} />
-            </div>
+            <SelectField
+              label="Type"
+              value={field.state.value}
+              disabled={!!column}
+              onChange={field.handleChange}
+              errors={field.state.meta.errors}
+              options={columnTypes.map((type) => ({ value: type, label: labels[type] }))}
+            />
           )}
         </form.Field>
         <form.Subscribe selector={(state) => [state.values.type, state.values.format] as const}>
@@ -110,19 +107,16 @@ export function ColumnForm({
                 <>
                   <form.Field name="format">
                     {(field) => (
-                      <div className="grid gap-2">
-                        <Label htmlFor="number-format">Number format</Label>
-                        <OptionSelect
-                          trigger={{ id: "number-format" }}
-                          value={field.state.value}
-                          onChange={field.handleChange}
-                          options={[
-                            { value: "number", label: "Number" },
-                            { value: "currency", label: "Currency" },
-                            { value: "percent", label: "Percentage" },
-                          ]}
-                        />
-                      </div>
+                      <SelectField
+                        label="Number format"
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        options={[
+                          { value: "number", label: "Number" },
+                          { value: "currency", label: "Currency" },
+                          { value: "percent", label: "Percentage" },
+                        ]}
+                      />
                     )}
                   </form.Field>
                   {format === "currency" && (
