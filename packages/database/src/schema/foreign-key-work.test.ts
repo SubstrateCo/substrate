@@ -141,7 +141,7 @@ type Reads = { seqScans: number; seqRows: number; indexEntries: number };
  */
 async function deleteReads(
   tables: string[],
-  remove: (sql: postgres.TransactionSql) => postgres.PendingQuery<postgres.Row[]>,
+  remove: (sql: postgres.TransactionSql) => Promise<postgres.Row[]>,
 ) {
   const reads = new Map<string, Reads>();
   await f.db.$client
@@ -454,7 +454,19 @@ test("deleting a conversation checks settled messages, not every message per mem
       settled_by_actor_entity_id = ${f.bob} WHERE id = ${messages[0]!}`;
   await f.db.$client`ANALYZE messaging_messages, messaging_participants`;
 
-  const { reads, after } = await deleteConversation(
+  // Isolate the settled-by FK check from the message deletes' self-reference checks.
+  // Bob settled the root; removing Alice must not read every message in the conversation.
+  const settlementReads = await deleteReads(["messaging_messages"], async (tx) => {
+    const removed = await tx`DELETE FROM messaging_participants
+      WHERE conversation_id = ${conversation} AND actor_entity_id = ${f.alice}
+      RETURNING actor_entity_id`;
+    expect([...removed]).toEqual([{ actor_entity_id: f.alice }]);
+    return removed;
+  });
+  expect(settlementReads.get("messaging_messages")).toMatchObject({ seqScans: 0, seqRows: 0 });
+  expect(settlementReads.get("messaging_messages")!.indexEntries).toBeLessThanOrEqual(1);
+
+  const { after } = await deleteConversation(
     conversation,
     "messaging_messages",
     async (tx) =>
@@ -465,11 +477,6 @@ test("deleting a conversation checks settled messages, not every message per mem
   );
 
   expect(after).toEqual({ left: 0 });
-  // One key check per deleted message: 10,003 index entries. The planner may also find the
-  // conversation's messages through an index instead of a scan, which reads 10,001 more: 20,003.
-  // Before the index each of the 2 members read all 10,000 messages on top of that: 30,004 or
-  // 40,004.
-  expect(reads.indexEntries).toBeLessThan(20_100);
 });
 
 test("deleting an entity checks idempotent_requests through an index, not a scan", async () => {
