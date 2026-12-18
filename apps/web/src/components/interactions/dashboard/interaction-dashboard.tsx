@@ -46,7 +46,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Heading } from "@/components/ui/heading";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
-import { useChartInput } from "@/hooks/interaction/use-chart-input";
 import { formatDayLabel, formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import {
@@ -252,7 +251,6 @@ function InteractionChart({
   onSelectDay: (day: string) => void;
 }) {
   const [tooltipOffset, setTooltipOffset] = useState(12);
-  const chartInput = useChartInput();
   const selectedIndex = dates.indexOf(selectedDay);
   const selectedDate = parseDateOnly(selectedDay)!;
   const dateKey = dates.join(",");
@@ -262,7 +260,7 @@ function InteractionChart({
   );
   return (
     <div className="min-w-0 shrink-0">
-      <Card size="sm" {...chartInput}>
+      <Card size="sm">
         <CardHeader>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-1">

@@ -25,7 +25,6 @@ import {
 import { chartTooltipContent, valueText } from "./chart-tooltip";
 import type { CatalogProps } from "./components";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { useChartInput } from "@/hooks/interaction/use-chart-input";
 import { formatShortDate, parseDateOnly } from "@/lib/format/date";
 import { numberFormat } from "@/lib/format/number";
 import { cn } from "cn";
@@ -251,7 +250,6 @@ function buildChart(props: ChartProps) {
 
 export function ChartView({ element }: CatalogProps<"Chart">) {
   const props = useSettled(element.props);
-  const chartInput = useChartInput();
   const chart = useMemo(() => buildChart(props), [props]);
   if (chart.empty)
     return (
@@ -262,7 +260,7 @@ export function ChartView({ element }: CatalogProps<"Chart">) {
       />
     );
   return (
-    <div className="flex min-w-0 flex-col gap-2" {...chartInput}>
+    <div className="flex min-w-0 flex-col gap-2">
       {chart.chart}
       {chart.legend.length > 0 && <Legend items={chart.legend} />}
     </div>
