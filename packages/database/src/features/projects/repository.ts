@@ -532,6 +532,10 @@ export function projectRepository(context: RepositoryContext) {
      */
     async getTasks(projectEntityId: string, taskEntityIds: string[]) {
       const ids = [...new Set(taskEntityIds)];
+      if (!ids.length) {
+        await context.requireAccess(projectEntityId, "view", { type: "project" });
+        return { tasks: [], links: [] };
+      }
       const named = inArray(tasks.entityId, ids);
       const [row] = await selectWithLevel(projectEntityId, {
         tasks: scalar(projectTasks(projectEntityId, named)),
