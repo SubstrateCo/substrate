@@ -24,13 +24,14 @@ export function requireUnarchived(
  */
 export function requireOpenAccess(
   access: Pick<EntityAccess, "entity" | "container">,
-  message = archivedRecordMessage,
+  message?: string,
 ) {
-  requireUnarchived(access.entity, message);
+  if (message) requireUnarchived(access.entity, message);
   if (access.container.archivedAt)
     throw new ValidationError(
       `Restore the ${recordTypes[access.container.entityType].label.toLowerCase()} first.`,
     );
+  requireUnarchived(access.entity);
 }
 
 /** Rejects a change to an archived record that this transaction has not checked access on. */

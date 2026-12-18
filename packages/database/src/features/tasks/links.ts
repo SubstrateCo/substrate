@@ -70,33 +70,42 @@ const srcProjectCols = joinedCols("src_project");
 const tgtHeaderCols = joinedCols("tgt_header");
 const tgtProjectCols = joinedCols("tgt_project");
 
+function linkEnd(ctx: RepositoryContext, side: "src" | "tgt", entityIdCol: SQL) {
+  const headerCols = side === "src" ? srcHeaderCols : tgtHeaderCols;
+  const projectCols = side === "src" ? srcProjectCols : tgtProjectCols;
+  const taskAlias = sql.raw(`${side}_task`);
+  const headerAlias = sql.raw(`${side}_header`);
+  const projectAlias = sql.raw(`${side}_project`);
+  // LATERAL + LIMIT 1 resolves each candidate link's endpoint by PK instead of letting Postgres
+  // reorder entity_grants -> project -> tasks across unrelated projects.
+  return sql`JOIN LATERAL (
+    SELECT ${taskAlias}.entity_id, ${headerAlias}.title, ${taskAlias}.status,
+      ${taskAlias}.project_entity_id, ${projectAlias}.title AS project_name
+    FROM ${tasks} ${taskAlias}
+    JOIN ${entities} ${headerAlias} ON ${headerAlias}.organization_id = ${taskAlias}.organization_id
+      AND ${headerAlias}.entity_id = ${taskAlias}.entity_id
+      AND ${headerAlias}.deleted_at IS NULL
+    JOIN ${entities} ${projectAlias} ON ${projectAlias}.organization_id = ${taskAlias}.organization_id
+      AND ${projectAlias}.entity_id = ${taskAlias}.project_entity_id
+      AND ${projectAlias}.deleted_at IS NULL
+    WHERE ${taskAlias}.organization_id = link.organization_id
+      AND ${taskAlias}.entity_id = ${entityIdCol}
+      AND ${readableJoinedEntity(ctx.scope, headerCols, projectCols, "view", ["task"])}
+    LIMIT 1
+  ) ${sql.raw(side)} ON true`;
+}
+
 function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLinks} link`) {
   return sql`
     SELECT link.id, link.relation_type AS kind, link.created_at AS "createdAt",
-      src.entity_id AS "sourceId", src_header.title AS "sourceTitle", src.status AS "sourceStatus",
-      src.project_entity_id AS "sourceProjectId", src_project.title AS "sourceProjectName",
-      tgt.entity_id AS "targetId", tgt_header.title AS "targetTitle", tgt.status AS "targetStatus",
-      tgt.project_entity_id AS "targetProjectId", tgt_project.title AS "targetProjectName"
+      src.entity_id AS "sourceId", src.title AS "sourceTitle", src.status AS "sourceStatus",
+      src.project_entity_id AS "sourceProjectId", src.project_name AS "sourceProjectName",
+      tgt.entity_id AS "targetId", tgt.title AS "targetTitle", tgt.status AS "targetStatus",
+      tgt.project_entity_id AS "targetProjectId", tgt.project_name AS "targetProjectName"
     FROM ${from}
-    JOIN ${tasks} src ON src.organization_id = link.organization_id
-      AND src.entity_id = link.source_entity_id
-    JOIN ${tasks} tgt ON tgt.organization_id = link.organization_id
-      AND tgt.entity_id = link.target_entity_id
-    JOIN ${entities} src_header ON src_header.organization_id = src.organization_id
-      AND src_header.entity_id = src.entity_id
-      AND src_header.deleted_at IS NULL
-    JOIN ${entities} tgt_header ON tgt_header.organization_id = tgt.organization_id
-      AND tgt_header.entity_id = tgt.entity_id
-      AND tgt_header.deleted_at IS NULL
-    JOIN ${entities} src_project ON src_project.organization_id = src.organization_id
-      AND src_project.entity_id = src.project_entity_id
-      AND src_project.deleted_at IS NULL
-    JOIN ${entities} tgt_project ON tgt_project.organization_id = tgt.organization_id
-      AND tgt_project.entity_id = tgt.project_entity_id
-      AND tgt_project.deleted_at IS NULL
+    ${linkEnd(ctx, "src", sql`link.source_entity_id`)}
+    ${linkEnd(ctx, "tgt", sql`link.target_entity_id`)}
     WHERE link.organization_id = ${ctx.scope.organizationId} AND ${where}
-      AND ${readableJoinedEntity(ctx.scope, srcHeaderCols, srcProjectCols, "view", ["task"])}
-      AND ${readableJoinedEntity(ctx.scope, tgtHeaderCols, tgtProjectCols, "view", ["task"])}
       AND ${inArray(sql`link.relation_type`, taskLinkKinds)}
   `;
 }

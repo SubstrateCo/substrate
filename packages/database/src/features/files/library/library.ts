@@ -116,22 +116,11 @@ export function libraryRepository(ctx: RepositoryContext) {
     let viewFilter;
     if (input.view === "mine") viewFilter = eq(grant.level, "owner");
     else if (input.view === "shared") viewFilter = ne(grant.level, "owner");
-    const rows = await db
-      .select({
-        entityId: entities.entityId,
-        entityType: entities.entityType,
-        name: entities.title,
-        parentFolderId: parentId,
-        accessEntityId: entities.accessEntityId,
-        level: grant.level,
-        archived: sql<boolean>`${entities.archivedAt} IS NOT NULL`,
-        contentType: storedFiles.contentType,
-        size: storedFiles.size,
-        createdAt: entities.createdAt,
-        updatedAt: entities.updatedAt,
-      })
-      .from(entities)
-      .innerJoin(container, and(accessContainerOn(container), isNull(container.deletedAt)))
+    // LATERAL + LIMIT 1 keeps Postgres driving from entities_library_idx instead of flipping to
+    // entity_grants -> entities (which would scan non-library children of shared containers).
+    const access = db
+      .select({ level: grant.level })
+      .from(container)
       .innerJoin(
         grant,
         and(
@@ -140,6 +129,25 @@ export function libraryRepository(ctx: RepositoryContext) {
           eq(grant.actorEntityId, permissionActorEntityId(scope)),
         ),
       )
+      .where(and(accessContainerOn(container), isNull(container.deletedAt), viewFilter))
+      .limit(1)
+      .as("library_access");
+    const rows = await db
+      .select({
+        entityId: entities.entityId,
+        entityType: entities.entityType,
+        name: entities.title,
+        parentFolderId: parentId,
+        accessEntityId: entities.accessEntityId,
+        level: access.level,
+        archived: sql<boolean>`${entities.archivedAt} IS NOT NULL`,
+        contentType: storedFiles.contentType,
+        size: storedFiles.size,
+        createdAt: entities.createdAt,
+        updatedAt: entities.updatedAt,
+      })
+      .from(entities)
+      .innerJoinLateral(access, sql`true`)
       .leftJoin(
         fileFolders,
         and(eq(fileFolders.organizationId, org), eq(fileFolders.entityId, entities.entityId)),
@@ -155,7 +163,6 @@ export function libraryRepository(ctx: RepositoryContext) {
           inArray(entities.entityType, types),
           isNull(entities.deletedAt),
           activeScopeActorCondition(scope),
-          viewFilter,
           input.kind
             ? eq(entities.entityType, input.kind === "folder" ? "file_folder" : "file")
             : undefined,
