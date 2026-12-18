@@ -62,12 +62,13 @@ export async function desktopBlueprintCandidate(
   const authenticated =
     (connection.auth.type === "none" || view.signIn === "signed-in") &&
     secrets.every((name) => view.storedSecrets.includes(name));
-  const result = authenticated && provider(endpoint) ? await mcp.test(connection.id) : undefined;
+  const providerId = provider(endpoint);
+  const result = authenticated && providerId ? await mcp.test(connection.id) : undefined;
   return {
     id: connection.id,
     name: connection.name,
     tier: "desktop",
-    providerId: provider(endpoint),
+    providerId,
     endpoint,
     tools: result?.status === "connected" ? result.tools.map((tool) => tool.name) : [],
     ready: result?.status === "connected",

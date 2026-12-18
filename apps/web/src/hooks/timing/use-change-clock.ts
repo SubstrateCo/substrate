@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { startVisibleClock } from "./clock";
+
 const hour = 3_600_000;
 
 /**
@@ -25,31 +27,7 @@ const sameTimes = (a: readonly number[], b: readonly number[]) =>
 export function useChangeClock() {
   const [now, setNow] = useState(Date.now);
   const [times, setTimes] = useState<readonly number[]>([]);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    function schedule() {
-      clearTimeout(timer);
-      if (document.visibilityState === "hidden") return;
-      const at = Date.now();
-      timer = setTimeout(
-        () => {
-          setNow(Date.now());
-          schedule();
-        },
-        nextChange(at, times) - at,
-      );
-    }
-    const resync = () => {
-      if (document.visibilityState !== "hidden") setNow(Date.now());
-      schedule();
-    };
-    schedule();
-    document.addEventListener("visibilitychange", resync);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", resync);
-    };
-  }, [times]);
+  useEffect(() => startVisibleClock((at) => nextChange(at, times), setNow), [times]);
   const latest = useRef(times);
   // Equal times set no state. Even a state update that resolves to the same value can render the
   // caller again, and a caller that passes a new array from an effect would then loop.

@@ -1,22 +1,17 @@
 import { useEffect, useEffectEvent, useState } from "react";
 
+import { startVisibleClock } from "./clock";
+
 const clocks = new Map<number, ReturnType<typeof createClock>>();
 
 function createClock(interval: number) {
   const listeners = new Set<(now: number) => void>();
-  let timer: ReturnType<typeof setInterval> | undefined;
-  function tick() {
-    const now = Date.now();
-    for (const notify of listeners) notify(now);
-  }
-  function resync() {
-    clearInterval(timer);
-    if (document.visibilityState === "hidden") return;
-    tick();
-    timer = setInterval(tick, interval);
-  }
-  document.addEventListener("visibilitychange", resync);
-  resync();
+  const stop = startVisibleClock(
+    (now) => now + interval,
+    (now) => {
+      for (const notify of listeners) notify(now);
+    },
+  );
   return (notify: (now: number) => void, previous: number) => {
     listeners.add(notify);
     // Catch up a paused or slower clock without advancing a fresh subscriber.
@@ -25,8 +20,7 @@ function createClock(interval: number) {
     return () => {
       listeners.delete(notify);
       if (listeners.size) return;
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", resync);
+      stop();
       clocks.delete(interval);
     };
   };

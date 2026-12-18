@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const maxDelay = 2 ** 31 - 1;
+import { startVisibleClock } from "./clock";
 
 export function useExpiryTime(expiries: readonly (string | Date)[] = []) {
   const [now, setNow] = useState(Date.now);
@@ -12,18 +12,12 @@ export function useExpiryTime(expiries: readonly (string | Date)[] = []) {
   );
   useEffect(() => {
     if (!Number.isFinite(next)) return;
-    let timer: ReturnType<typeof setTimeout>;
-    // Waits again until the expiry has passed: browsers cap timer delays near 24.8 days, and a
-    // timer can fire early when the clock changes.
-    const wait = () => {
-      const delay = next - Date.now() + 1;
-      timer = setTimeout(
-        delay > 0 ? wait : () => setNow(Date.now()),
-        Math.min(Math.max(delay, 0), maxDelay),
-      );
-    };
-    wait();
-    return () => clearTimeout(timer);
+    return startVisibleClock(
+      (at) => (at <= next ? next + 1 : null),
+      (at) => {
+        if (at > next) setNow(at);
+      },
+    );
   }, [next]);
   return now;
 }

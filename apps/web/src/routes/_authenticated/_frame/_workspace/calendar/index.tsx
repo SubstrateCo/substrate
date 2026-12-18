@@ -7,6 +7,7 @@ import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-work
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { calendarViewModes } from "@/lib/calendar/events/days";
 import { preferences } from "@/lib/device-preferences";
+import { pick } from "@/routes/-helpers";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar/")({
@@ -41,17 +42,12 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
 });
 
 function CalendarRoute() {
-  const { section, view, date, eventId, hidden, link } = Route.useSearch();
+  const props = Route.useSearch({
+    select: (s) => pick(s, ["section", "view", "date", "eventId", "hidden", "link"]),
+  });
   return (
     <AppAvailability app="calendar">
-      <CalendarWorkspace
-        section={section}
-        link={link}
-        view={view}
-        date={date}
-        eventId={eventId}
-        hidden={hidden}
-      />
+      <CalendarWorkspace {...props} />
     </AppAvailability>
   );
 }

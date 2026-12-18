@@ -6,18 +6,30 @@ import type {
 import { activityThreadId } from "@substrate/contracts/agent-work";
 
 import { waits } from "../status";
-
-const newest = <T extends { createdAt: string }>(values: readonly T[]) =>
-  values.reduce<T | undefined>(
-    (best, value) =>
-      !best || Date.parse(value.createdAt) > Date.parse(best.createdAt) ? value : best,
-    undefined,
-  );
+import { newest } from "../time";
 
 function add<T>(map: Map<string, T[]>, id: string, value: T) {
   const list = map.get(id);
   if (list) list.push(value);
   else map.set(id, [value]);
+}
+
+function newestOwnerMessage(
+  turn: AgentWorkTurnView,
+  items: readonly AgentWorkItemView[],
+  conversationId: string,
+  messageIds?: ReadonlySet<string>,
+) {
+  const input = newest(
+    items.filter(
+      (item) =>
+        turn.itemIds.includes(item.id) &&
+        item.sourceRef?.source === "owner_message" &&
+        item.sourceRef.conversationId === conversationId &&
+        (!messageIds || messageIds.has(item.sourceRef.messageId)),
+    ),
+  );
+  return input?.sourceRef?.source === "owner_message" ? input.sourceRef : null;
 }
 
 function turnAnchor(
@@ -55,16 +67,7 @@ function turnAnchor(
     ),
   );
   if (source) return source.messageId;
-  const input = newest(
-    items.filter(
-      (item) =>
-        turn.itemIds.includes(item.id) &&
-        item.sourceRef?.source === "owner_message" &&
-        item.sourceRef.conversationId === conversationId &&
-        (!messageIds || messageIds.has(item.sourceRef.messageId)),
-    ),
-  );
-  return input?.sourceRef?.source === "owner_message" ? input.sourceRef.messageId : null;
+  return newestOwnerMessage(turn, items, conversationId, messageIds)?.messageId ?? null;
 }
 
 export function turnConversation(
@@ -99,18 +102,10 @@ export function turnWorkThread(
   const source = newest(
     turn.sourceMessages.filter((entry) => entry.conversationId === conversationId),
   );
-  const input = newest(
-    items.filter(
-      (item) =>
-        turn.itemIds.includes(item.id) &&
-        item.sourceRef?.source === "owner_message" &&
-        item.sourceRef.conversationId === conversationId,
-    ),
-  );
   return activityThreadId(
     place?.threadId ?? null,
     output?.kind === "message" ? output : null,
-    source ?? (input?.sourceRef?.source === "owner_message" ? input.sourceRef : null),
+    source ?? newestOwnerMessage(turn, items, conversationId),
   );
 }
 

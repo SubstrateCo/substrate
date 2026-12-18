@@ -12,6 +12,7 @@ import {
   interactionSections,
 } from "@/components/interactions/interaction-types";
 import { InteractionsWorkspace } from "@/components/interactions/interactions-workspace";
+import { pick } from "@/routes/-helpers";
 import { z } from "zod";
 
 const directory = interactionDirectory.shape;
@@ -42,25 +43,23 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/interact
 });
 
 function InteractionsRoute() {
-  const {
-    section,
-    days,
-    loggedBy,
-    sourceCalendarEntityIds,
-    excludedSourceCalendarEntityIds,
-    profileId,
-    recordId,
-    tab,
-  } = Route.useSearch();
+  const { sourceCalendarEntityIds, excludedSourceCalendarEntityIds, ...props } = Route.useSearch({
+    select: (s) =>
+      pick(s, [
+        "section",
+        "days",
+        "loggedBy",
+        "sourceCalendarEntityIds",
+        "excludedSourceCalendarEntityIds",
+        "profileId",
+        "recordId",
+        "tab",
+      ]),
+  });
   return (
     <InteractionsWorkspace
-      section={section}
-      days={days}
-      loggedBy={loggedBy}
+      {...props}
       sourceCalendars={{ sourceCalendarEntityIds, excludedSourceCalendarEntityIds }}
-      profileId={profileId}
-      recordId={recordId}
-      tab={tab}
     />
   );
 }

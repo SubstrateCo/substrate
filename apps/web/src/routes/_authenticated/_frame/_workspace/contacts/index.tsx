@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
 import { ContactsWorkspace } from "@/components/contacts/contacts-workspace";
 import { recordCollectionSearch } from "@/components/crm-records/collection/record-collection-search";
@@ -10,6 +10,7 @@ import {
 } from "@/components/layout/page-layout";
 import { contactsSections } from "@/lib/contacts/sections";
 import { preferences } from "@/lib/device-preferences";
+import { redirectToSection, sectionNavItems } from "@/routes/-helpers";
 import { Building2, Users } from "lucide-react";
 import { z } from "zod";
 
@@ -27,13 +28,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/contacts
     archived: recordCollectionSearch.shape.archived,
   }),
   beforeLoad: ({ search, preload }) => {
-    if (!search.section)
-      throw redirect({
-        to: "/contacts",
-        search: { ...search, section: preferences.contactsSection.read() },
-        replace: true,
-        resetScroll: false,
-      });
+    if (!search.section) redirectToSection(preferences.contactsSection.read());
     if (!preload) preferences.contactsSection.write(search.section);
   },
 });
@@ -45,13 +40,7 @@ function ContactsRoute() {
     <PageLayout id="contacts" aria-label="Contacts">
       <PageNavigationSidebar
         title="Contacts"
-        items={sections.map(({ value, label, icon }) => ({
-          key: value,
-          label,
-          icon,
-          link: { to: "/contacts", search: { workspaceId: organizationId, section: value } },
-          current: section === value,
-        }))}
+        items={sectionNavItems("/contacts", organizationId, section, sections)}
       />
       <PageContent key={section ?? "people"}>
         <PageBody>

@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
 import {
   isPipelineView,
@@ -13,6 +13,7 @@ import {
   PageNavigationSidebar,
 } from "@/components/layout/page-layout";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
+import { redirectToSection, sectionNavItems } from "@/routes/-helpers";
 import { Handshake, Settings } from "lucide-react";
 import { z } from "zod";
 
@@ -29,13 +30,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/crm/")({
     ...recordCollectionSearch.shape,
   }),
   beforeLoad: ({ search }) => {
-    if (!search.section)
-      throw redirect({
-        to: "/crm",
-        search: { ...search, section: "deals" },
-        replace: true,
-        resetScroll: false,
-      });
+    if (!search.section) redirectToSection("deals");
   },
 });
 
@@ -47,13 +42,7 @@ function CrmRoute() {
       <PageLayout id="crm" aria-label="CRM workspace">
         <PageNavigationSidebar
           title="CRM"
-          items={sections.map(({ value, label, icon }) => ({
-            key: value,
-            label,
-            icon,
-            link: { to: "/crm", search: { workspaceId: organizationId, section: value } },
-            current: section === value,
-          }))}
+          items={sectionNavItems("/crm", organizationId, section, sections)}
         />
         <PageContent key={section ?? "deals"}>
           <PageBody

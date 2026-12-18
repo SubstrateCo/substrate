@@ -4,6 +4,7 @@ import { taskViews } from "@/components/tasks/list/task-filters";
 import { TasksWorkspace } from "@/components/tasks/workspace/tasks-workspace";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { loadTasksRoute } from "@/queries/tasks/route";
+import { pick } from "@/routes/-helpers";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")({
@@ -32,16 +33,10 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
 });
 
 function TasksRoute() {
-  const { projectId, taskId, tab } = Route.useSearch({
-    select: (search) => ({
-      projectId: search.projectId,
-      taskId: search.taskId,
-      tab: search.tab,
-    }),
-  });
+  const props = Route.useSearch({ select: (s) => pick(s, ["projectId", "taskId", "tab"]) });
   return (
     <AppAvailability app="tasks">
-      <TasksWorkspace projectId={projectId} taskId={taskId} tab={tab} />
+      <TasksWorkspace {...props} />
     </AppAvailability>
   );
 }
