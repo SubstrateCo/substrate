@@ -6,11 +6,26 @@ import {
   formatShortDate,
   formatTimeZone,
   parseDateOnly,
+  toDate,
 } from "./date";
 import { expect, test } from "bun:test";
 
 const now = new Date(2026, 10, 8, 12, 0).getTime();
 const ago = (ms: number) => new Date(now - ms).toISOString();
+
+test("date normalization preserves supported timestamps, including zero", () => {
+  const timestamp = Date.UTC(2026, 10, 12, 10, 30);
+  expect(toDate(new Date(timestamp))?.getTime()).toBe(timestamp);
+  expect(toDate("2026-11-12T10:30:00Z")?.getTime()).toBe(timestamp);
+  expect(toDate(timestamp)?.getTime()).toBe(timestamp);
+  expect(toDate(0)?.getTime()).toBe(0);
+});
+
+test("empty and invalid dates stay missing instead of becoming epoch dates", () => {
+  for (const value of [null, undefined, "", "invalid", new Date(NaN), NaN, Infinity, 1e20]) {
+    expect(toDate(value)).toBeUndefined();
+  }
+});
 
 test("recent events use compact relative units", () => {
   expect(formatRelativeTime(ago(30_000), now)).toBe("now");

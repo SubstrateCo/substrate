@@ -9,8 +9,8 @@ import {
 } from "@substrate/contracts/tables/input";
 
 import type { TableActor } from "../types";
-import { numberFormat } from "@/components/data-table/columns/number-format";
 import { formatDateTime, formatDueDate } from "@/lib/format/date";
+import { numberFormat } from "@/lib/format/number";
 import { z } from "zod";
 
 const numericValue = z.number();

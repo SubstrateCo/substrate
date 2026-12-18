@@ -4,7 +4,7 @@ import { Link, Navigate } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 
 import { BillingLockedView } from "./billing-locked-view";
-import { paymentErrorMessage } from "./payment-error";
+import { paymentErrorMessage } from "./manage-billing";
 import { DeleteWorkspace } from "@/components/organizations/delete-workspace";
 import { billingQueryOptions } from "@/queries/billing/options";
 import { useBillingPayment } from "@/queries/billing/payment";

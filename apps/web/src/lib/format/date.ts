@@ -21,7 +21,8 @@ const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "full" });
 // ICU puts a narrow no-break space before AM and PM. Plain spaces match the rest of the copy.
 const plain = (text: string) => text.replace(/ /g, " ");
 
-export function toDate(value: DateInput): Date | undefined {
+export function toDate(value: DateInput | null | undefined): Date | undefined {
+  if (value == null || value === "") return undefined;
   const date = value instanceof Date ? value : new Date(value);
   return Number.isFinite(date.getTime()) ? date : undefined;
 }

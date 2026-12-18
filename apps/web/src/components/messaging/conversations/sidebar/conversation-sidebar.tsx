@@ -19,7 +19,6 @@ import { useConversationDrag } from "./use-conversation-drag";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { badgeCount } from "@/components/feedback/badges/badge-count";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
@@ -45,6 +44,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useMinWidth } from "@/hooks/media/use-min-width";
 import { agentStatus } from "@/lib/agent-work/status";
 import { preferences, usePreference } from "@/lib/device-preferences";
+import { badgeCount } from "@/lib/format/number";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { recentConversations } from "@/lib/messaging/recent-conversations";
 import type { ResourceStatus } from "@/lib/resource-state";

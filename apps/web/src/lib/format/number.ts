@@ -13,3 +13,5 @@ export function numberFormat(locale: string | undefined, options: Intl.NumberFor
   }
   return format;
 }
+
+export const badgeCount = (count: number) => (count > 99 ? "99+" : String(count));
