@@ -103,6 +103,8 @@ export type TaskRowsProps = {
   onCreate?: (status?: TaskStatus) => void;
   onStatusChange?: (taskId: string, status: TaskStatus) => void;
   statusPending: boolean;
+  /** When set, only this task row receives `statusPending = true` so siblings skip re-renders. */
+  pendingTaskId?: string | null;
 };
 
 export type TaskItemProps = TaskCues &

@@ -162,6 +162,7 @@ export function TaskList({
     onCreate,
     onStatusChange: canEdit ? changeStatus : undefined,
     statusPending: update.isPending,
+    pendingTaskId: update.isPending ? (update.variables?.taskEntityId ?? null) : null,
   };
   let body;
   if (filtered && !tasks.length) {
@@ -404,7 +405,7 @@ function TaskStatusGroup({
         )}
       </TaskGroupHeaderLayout>
       <ul id={id} hidden={!open}>
-        {children}
+        {open && children}
       </ul>
     </div>
   );

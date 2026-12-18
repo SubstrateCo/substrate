@@ -7,7 +7,7 @@ import type { TaskItemProps, TaskRowsProps } from "./task-list-item";
 
 export function taskStatusGroups(
   tasks: Task[],
-  { cues, selectedId, onSelect, onStatusChange, statusPending }: TaskRowsProps,
+  { cues, selectedId, onSelect, onStatusChange, statusPending, pendingTaskId }: TaskRowsProps,
   Item: ComponentType<TaskItemProps>,
 ) {
   const groups = Object.groupBy(tasks, (task) => task.status);
@@ -21,7 +21,7 @@ export function taskStatusGroups(
         selected={task.entityId === selectedId}
         onSelect={onSelect}
         onStatusChange={onStatusChange}
-        statusPending={statusPending}
+        statusPending={pendingTaskId !== undefined ? pendingTaskId === task.entityId : statusPending}
       />
     )),
   }));
