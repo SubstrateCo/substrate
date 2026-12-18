@@ -57,28 +57,26 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
           onRetry={() => void settings.refetch()}
         />
       ) : (
-        <SettingsCard>
-          <div className="min-w-0 divide-y">
-            <SettingsRow
-              label="Open at login"
-              htmlFor="desktop-launch-at-login"
-              description="Start hidden in the tray when you sign in to this computer, so agents keep running."
-              control={
-                settings.data ? (
-                  <Switch
-                    id="desktop-launch-at-login"
-                    checked={settings.data.launchAtLogin}
-                    disabled={update.isPending}
-                    onCheckedChange={(enabled) => update.mutate(enabled, { onError: settingError })}
-                  />
-                ) : (
-                  loading
-                )
-              }
-            />
-            <MeetingReminderRows bridge={bridge} reminders={settings.data?.meetingReminders} />
-            <DictationPreference />
-          </div>
+        <SettingsCard divided>
+          <SettingsRow
+            label="Open at login"
+            htmlFor="desktop-launch-at-login"
+            description="Start hidden in the tray when you sign in to this computer, so agents keep running."
+            control={
+              settings.data ? (
+                <Switch
+                  id="desktop-launch-at-login"
+                  checked={settings.data.launchAtLogin}
+                  disabled={update.isPending}
+                  onCheckedChange={(enabled) => update.mutate(enabled, { onError: settingError })}
+                />
+              ) : (
+                loading
+              )
+            }
+          />
+          <MeetingReminderRows bridge={bridge} reminders={settings.data?.meetingReminders} />
+          <DictationPreference />
         </SettingsCard>
       )}
     </SettingsSection>

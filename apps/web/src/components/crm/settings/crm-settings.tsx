@@ -14,14 +14,13 @@ import type { ReactNode } from "react";
 import type { getPipeline } from "@/api/crm/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
-import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import { SelectField, SelectFieldLoading } from "@/components/forms/select-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import {
   SettingsPanel,
   SettingsCard,
   SettingsDetail,
-  SettingsFooter,
+  SettingsFormCard,
   SettingsSection,
 } from "@/components/layout/settings";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
@@ -123,35 +122,28 @@ function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean 
       {(currency) => {
         const dirty = currency !== saved;
         return (
-          <>
-            <UnsavedChangesGuard
+          <SettingsSection
+            title="Deal defaults"
+            description="Applies to new deals only. Existing deals stay unchanged."
+          >
+            <SettingsFormCard
+              label="CRM defaults"
               dirty={dirty}
-              name="CRM defaults"
-              description="Your CRM defaults haven’t been saved."
-            />
-            <DealDefaultsSection
-              footer={
-                canEdit &&
-                (dirty || mutation.isPending || mutation.error) && (
-                  <SettingsFooter
-                    dirty={dirty}
-                    pending={mutation.isPending}
-                    error={
-                      mutation.error
-                        ? actionErrorMessage(
-                            mutation.error,
-                            "Couldn’t save CRM defaults. Try again.",
-                          )
-                        : undefined
-                    }
-                    onDiscard={() => {
-                      form.reset({ currency: saved });
-                      mutation.reset();
-                    }}
-                    onSave={() => void form.handleSubmit()}
-                  />
-                )
+              pending={mutation.isPending}
+              canEdit={canEdit}
+              divided={false}
+              error={
+                mutation.error
+                  ? actionErrorMessage(mutation.error, "Couldn’t save CRM defaults. Try again.")
+                  : undefined
               }
+              guardName="CRM defaults"
+              guardDescription="Your CRM defaults haven’t been saved."
+              onSubmit={() => void form.handleSubmit()}
+              onDiscard={() => {
+                form.reset({ currency: saved });
+                mutation.reset();
+              }}
             >
               <SettingsDetail title="Currency">
                 <div className="grid min-w-0 gap-4">
@@ -181,8 +173,8 @@ function DealDefaultsForm({ saved, canEdit }: { saved: string; canEdit: boolean 
                   )}
                 </div>
               </SettingsDetail>
-            </DealDefaultsSection>
-          </>
+            </SettingsFormCard>
+          </SettingsSection>
         );
       }}
     </form.Subscribe>
@@ -232,30 +224,26 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
             )
           : undefined;
         return (
-          <>
-            <UnsavedChangesGuard
+          <SettingsSection
+            title="Pipeline"
+            description="Renaming or reordering keeps deal history."
+          >
+            <SettingsFormCard
+              label="CRM pipeline"
               dirty={dirty}
-              name="CRM pipeline"
-              description="Your pipeline changes haven’t been saved."
-            />
-            <PipelineSection
-              footer={
-                canEdit &&
-                (dirty || mutation.isPending || mutation.error) && (
-                  <SettingsFooter
-                    dirty={dirty}
-                    pending={mutation.isPending}
-                    error={invalidName ? "Enter a name for each stage." : saveError}
-                    onDiscard={() => {
-                      form.reset({ stages: saved });
-                      mutation.reset();
-                    }}
-                    onSave={() => {
-                      if (!invalidName) void form.handleSubmit();
-                    }}
-                  />
-                )
-              }
+              pending={mutation.isPending}
+              canEdit={canEdit}
+              divided={false}
+              error={invalidName ? "Enter a name for each stage." : saveError}
+              guardName="CRM pipeline"
+              guardDescription="Your pipeline changes haven’t been saved."
+              onSubmit={() => {
+                if (!invalidName) void form.handleSubmit();
+              }}
+              onDiscard={() => {
+                form.reset({ stages: saved });
+                mutation.reset();
+              }}
             >
               <ol className="max-w-lg space-y-2">
                 {rows.map((stage, index) => (
@@ -302,6 +290,7 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
               {canEdit && (
                 <div className="flex justify-self-start">
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     disabled={rows.length >= 20 || mutation.isPending}
@@ -312,8 +301,8 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
                   </Button>
                 </div>
               )}
-            </PipelineSection>
-          </>
+            </SettingsFormCard>
+          </SettingsSection>
         );
       }}
     </form.Field>

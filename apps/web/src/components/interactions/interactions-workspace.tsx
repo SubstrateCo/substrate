@@ -35,18 +35,18 @@ import {
   PageBody,
   PageContent,
   PageLayout,
+  PageSection,
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
   PageSidebarNav,
+  PageToolbar,
 } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
@@ -99,7 +99,6 @@ export function InteractionsWorkspace({
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
-  const mobile = !useMinWidth("md");
   const activeDays = sectionDays(section, days);
   const showsProfile = !!profileId && (section === "person" || section === "company");
   const createInteraction = () => {
@@ -151,25 +150,27 @@ export function InteractionsWorkspace({
   if (section === "dashboard") {
     const current = { days: activeDays, loggedBy, sourceCalendars };
     content = (
-      <div className="flex flex-1 flex-col gap-4 md:min-h-0">
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <FilterBar
-            aria-label="Dashboard filters"
-            fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
-            value={interactionFilterValue(current)}
-            onValueChange={(value) => {
-              const next = interactionFiltersFrom(value, current);
-              if (next.days !== activeDays) push({ days: next.days });
-              else if (next.loggedBy && next.loggedBy !== loggedBy)
-                push({ loggedBy: next.loggedBy });
-              else if (
-                next.sourceCalendars &&
-                !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
-              )
-                push(next.sourceCalendars);
-            }}
-          />
-        </div>
+      <PageSection>
+        <PageToolbar
+          filters={
+            <FilterBar
+              aria-label="Dashboard filters"
+              fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
+              value={interactionFilterValue(current)}
+              onValueChange={(value) => {
+                const next = interactionFiltersFrom(value, current);
+                if (next.days !== activeDays) push({ days: next.days });
+                else if (next.loggedBy && next.loggedBy !== loggedBy)
+                  push({ loggedBy: next.loggedBy });
+                else if (
+                  next.sourceCalendars &&
+                  !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
+                )
+                  push(next.sourceCalendars);
+              }}
+            />
+          }
+        />
         <InteractionDashboard
           key={`${activeDays}:${loggedBy}:${JSON.stringify(sourceCalendars)}`}
           period={{ ...sourcePeriod, loggedBy: mine }}
@@ -177,7 +178,7 @@ export function InteractionsWorkspace({
           days={activeDays === "7" ? "7" : "30"}
           onShowEveryone={() => push({ loggedBy: "anyone" })}
         />
-      </div>
+      </PageSection>
     );
   } else if (section === "timeline")
     content = <InteractionTimeline period={{ ...filter, loggedBy: mine }} loggedBy={loggedBy} />;
@@ -208,7 +209,6 @@ export function InteractionsWorkspace({
         mobileNavigation={
           <MobileSectionNav
             label="Interactions views"
-            actions={!showsProfile ? createButton : undefined}
             current={items.find((item) => item.current)?.label ?? "Timeline"}
             items={[
               ...items.map(({ icon: Icon, ...item }) => ({
@@ -232,16 +232,9 @@ export function InteractionsWorkspace({
       </PageSidebar>
       <PageContent>
         <PageBody>
-          {!showsProfile &&
-            (mobile ? (
-              <div className="sr-only">
-                <Heading level={1} variant="page">
-                  {titles[section]}
-                </Heading>
-              </div>
-            ) : (
-              <PageHeader title={titles[section]} actions={createButton} />
-            ))}
+          {!showsProfile && (
+            <PageHeader title={titles[section]} actions={createButton} collapseToMobileNav />
+          )}
           {content}
         </PageBody>
       </PageContent>

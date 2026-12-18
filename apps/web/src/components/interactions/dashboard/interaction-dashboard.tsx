@@ -350,16 +350,7 @@ function InteractionDay({ period }: { period: InteractionPeriod }) {
         columns={columns}
         data={items}
         getRowId={(row) => row.entityId}
-        pagination={{
-          mode: "server",
-          pageIndex: pages.pageIndex,
-          pageSize: items.length,
-          hasNextPage: Boolean(nextCursor),
-          onPageChange: (pageIndex) => {
-            if (pageIndex < pages.pageIndex) pages.previous();
-            else if (nextCursor) pages.next(nextCursor);
-          },
-        }}
+        pagination={pages.tablePagination(nextCursor, { pageSize: items.length })}
         fetching={query.isPlaceholderData}
         empty={{
           title: "No interactions on this day",

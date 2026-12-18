@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 
-import { NativeField, NativeForm } from "../../forms/native-form";
+import { NativeForm } from "../../forms/native-form";
 import { AuthFrame } from "../auth-frame";
 import { AuthLink } from "../auth-link";
 import { formText } from "../form-values";
-import { checkPasswordsMatch } from "./check-passwords-match";
+import { PasswordConfirmFields } from "./password-confirm-fields";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
@@ -65,30 +65,7 @@ export function ResetPasswordForm({
         pending={reset.isPending}
         onSubmit={(form) => reset.mutate(formText(form, "password"))}
       >
-        <NativeField
-          id="password"
-          name="password"
-          label="New password"
-          description="Use at least 8 characters."
-          type="password"
-          autoComplete="new-password"
-          autoFocus
-          minLength={8}
-          missingMessage="Choose a new password."
-          required
-          onInput={(event) => checkPasswordsMatch(event.currentTarget.form, true)}
-        />
-        <NativeField
-          id="confirm"
-          name="confirm"
-          label="Confirm password"
-          type="password"
-          autoComplete="new-password"
-          minLength={8}
-          missingMessage="Enter the new password again."
-          required
-          onInput={(event) => checkPasswordsMatch(event.currentTarget.form)}
-        />
+        <PasswordConfirmFields autoFocus />
         <FormMessage
           error={reset.error}
           errorDescription="We couldn’t reset your password. Try again, or request a new reset link."

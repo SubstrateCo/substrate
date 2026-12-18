@@ -5,8 +5,6 @@ import type {
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
-
 import {
   loggedByField,
   originField,
@@ -99,16 +97,10 @@ function TimelinePage({
   pending: boolean;
   onShowEveryone?: () => void;
 }) {
-  const pages = useCursorPages<InteractionTimelineCursor>();
-  const [previousKey, setPreviousKey] = useState(filterKey);
-  if (previousKey !== filterKey) {
-    setPreviousKey(filterKey);
-    pages.reset();
-  }
-  const cursor = previousKey === filterKey ? pages.cursor : undefined;
+  const pages = useCursorPages<InteractionTimelineCursor>(filterKey);
   const apps = useOrganizationApps();
   const query = useQuery({
-    ...interactionTimelineOptions({ ...input, ...cursor }),
+    ...interactionTimelineOptions({ ...input, ...pages.cursor }),
     enabled: !pending,
     placeholderData: keepPreviousData,
   });
@@ -169,19 +161,10 @@ function TimelinePage({
           </div>
         </Card>
       </div>
-      {(pages.pageIndex > 0 || nextCursor) && (
-        <Pager
-          name="Interactions"
-          pageIndex={pages.pageIndex}
-          pageCount={-1}
-          canPrevious={pages.pageIndex > 0}
-          canNext={Boolean(nextCursor)}
-          onPageChange={(pageIndex) => {
-            if (pageIndex < pages.pageIndex) pages.previous();
-            else if (nextCursor) pages.next(nextCursor);
-          }}
-        />
-      )}
+      {(() => {
+        const pager = pages.pager("Interactions", nextCursor);
+        return pager && <Pager {...pager} />;
+      })()}
     </div>
   );
 }

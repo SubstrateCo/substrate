@@ -28,53 +28,51 @@ export function OrganizationGeneral({
       title="General"
       description="The name and logo everyone in this organization sees."
     >
-      <SettingsCard>
-        <div className="min-w-0 divide-y">
-          {organization.data ? (
-            <NameSettingsCard
-              id="organization-name"
-              title="Name"
-              description="Usually your company or team name."
-              label="Organization name"
-              missingMessage="Enter an organization name."
-              value={organization.data.name}
-              pending={rename.isPending}
-              error={rename.error}
-              errorDescription="We couldn’t rename the organization. Please try again."
-              onSave={(name, onSaved) => {
-                rename.reset();
-                rename.mutate(name, { onSuccess: onSaved });
-              }}
-            />
-          ) : (
-            <SettingsDetail title="Name" description="Usually your company or team name.">
-              {organization.isPending ? (
-                <div role="status" aria-label="Loading organization name" className="max-w-xl">
-                  <div className="h-8 w-full">
-                    <Skeleton />
-                  </div>
-                </div>
-              ) : (
-                <ErrorState
-                  variant="compact"
-                  title="Couldn’t load the organization name"
-                  onRetry={() => void organization.refetch()}
-                />
-              )}
-            </SettingsDetail>
-          )}
-          <PictureSettings
-            layout="row"
-            state={resource.status}
-            title="Logo"
-            description="Shown in the workspace switcher for everyone in it."
-            kind="organization-logo"
-            value={resource.data?.logo}
-            name={resource.data?.name}
-            onRetry={() => void organization.refetch()}
-            {...pictureMutationProps(pictureMutations)}
+      <SettingsCard divided>
+        {organization.data ? (
+          <NameSettingsCard
+            id="organization-name"
+            title="Name"
+            description="Usually your company or team name."
+            label="Organization name"
+            missingMessage="Enter an organization name."
+            value={organization.data.name}
+            pending={rename.isPending}
+            error={rename.error}
+            errorDescription="We couldn’t rename the organization. Please try again."
+            onSave={(name, onSaved) => {
+              rename.reset();
+              rename.mutate(name, { onSuccess: onSaved });
+            }}
           />
-        </div>
+        ) : (
+          <SettingsDetail title="Name" description="Usually your company or team name.">
+            {organization.isPending ? (
+              <div role="status" aria-label="Loading organization name" className="max-w-xl">
+                <div className="h-8 w-full">
+                  <Skeleton />
+                </div>
+              </div>
+            ) : (
+              <ErrorState
+                variant="compact"
+                title="Couldn’t load the organization name"
+                onRetry={() => void organization.refetch()}
+              />
+            )}
+          </SettingsDetail>
+        )}
+        <PictureSettings
+          layout="row"
+          state={resource.status}
+          title="Logo"
+          description="Shown in the workspace switcher for everyone in it."
+          kind="organization-logo"
+          value={resource.data?.logo}
+          name={resource.data?.name}
+          onRetry={() => void organization.refetch()}
+          {...pictureMutationProps(pictureMutations)}
+        />
       </SettingsCard>
       {isOwner && <OrganizationDangerZone organizationId={organizationId} />}
     </SettingsPanel>

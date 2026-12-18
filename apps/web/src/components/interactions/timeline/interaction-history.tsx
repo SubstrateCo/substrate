@@ -307,22 +307,16 @@ export function InteractionRollup({
           )
         }
       </RecordResourceBoundary>
-      {(expanded || pages.pageIndex > 0) && (pages.pageIndex > 0 || rows.length === pageSize) && (
-        <Pager
-          name="Customer interactions"
-          pageIndex={pages.pageIndex}
-          pageCount={-1}
-          canPrevious={pages.pageIndex > 0}
-          canNext={rows.length === pageSize}
-          disabled={query.isFetching}
-          onPageChange={(pageIndex) => {
-            const last = rows.at(-1);
-            if (pageIndex < pages.pageIndex) pages.previous();
-            else if (last)
-              pages.next({ beforeOccurredAt: last.occurredAt, beforeEntityId: last.entityId });
-          }}
-        />
-      )}
+      {(expanded || pages.pageIndex > 0) &&
+        (() => {
+          const last = rows.length === pageSize ? rows.at(-1) : undefined;
+          const pager = pages.pager(
+            "Customer interactions",
+            last && { beforeOccurredAt: last.occurredAt, beforeEntityId: last.entityId },
+            query.isFetching,
+          );
+          return pager && <Pager {...pager} />;
+        })()}
     </PanelSection>
   );
 }

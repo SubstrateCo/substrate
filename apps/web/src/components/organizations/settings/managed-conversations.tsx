@@ -8,6 +8,7 @@ import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { RowActions } from "@/components/layout/actions/row-actions";
 import { PageToolbar, PageSection } from "@/components/layout/page-layout";
 import { ConversationActionsMenu } from "@/components/messaging/conversations/actions/conversation-actions-menu";
@@ -85,70 +86,70 @@ export function ManagedConversations({ organizationId }: { organizationId: strin
         }
       />
       <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
-        {resource.status === "unavailable" && (
-          <ErrorState
-            title="Conversations unavailable"
-            description="Check that you still have access to this workspace."
-          />
-        )}
-        {resource.status === "error" && (
-          <ErrorState title="Couldn’t load conversations" onRetry={onRetry} />
-        )}
-        {resource.status === "loading" && (
-          <div role="status" aria-label="Loading conversations">
-            <ContentNotice
-              variant="compact"
-              icon={Hash}
-              title="Loading conversations"
-              description="Channels and group messages people create in this organization appear here."
+        <ResourceBoundary
+          state={resource}
+          name="conversations"
+          unavailableDescription="Check that you still have access to this workspace."
+          onRetry={onRetry}
+          loading={
+            <div role="status" aria-label="Loading conversations">
+              <ContentNotice
+                variant="compact"
+                icon={Hash}
+                title="Loading conversations"
+                description="Channels and group messages people create in this organization appear here."
+              />
+            </div>
+          }
+        >
+          {() => (
+            <AppTable
+              key={search}
+              name="Channels and group messages"
+              columns={columns}
+              data={rows ?? []}
+              pagination={{ mode: "client", pageSize: 10 }}
+              getRowId={(row) => row.id}
+              empty={{
+                variant: "compact",
+                icon: Hash,
+                title: search.trim()
+                  ? "No matching conversations"
+                  : "No channels or group messages",
+                description: search.trim()
+                  ? "Try another conversation or owner name."
+                  : "Channels and group messages people create in this organization appear here.",
+              }}
+              rowActions={{
+                alwaysVisible: true,
+                label: (row) => `${conversationName(row)} actions`,
+                width: "w-24",
+                render: actions,
+              }}
+              renderMobileRow={(row) => (
+                <>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <KindIcon row={row} />
+                    <p className="min-w-0 flex-1 font-medium wrap-anywhere">
+                      {conversationName(row)}
+                    </p>
+                    <RowActions label={`${conversationName(row)} actions`} alwaysVisible>
+                      {actions(row)}
+                    </RowActions>
+                  </div>
+                  <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
+                    <dt className="text-muted-foreground">Owner</dt>
+                    <dd className="col-span-2 wrap-anywhere">{row.ownerName}</dd>
+                    <dt className="text-muted-foreground">Members</dt>
+                    <dd className="col-span-2">
+                      <MemberSummary organizationId={organizationId} row={row} />
+                    </dd>
+                  </dl>
+                </>
+              )}
             />
-          </div>
-        )}
-        {resource.data && (
-          <AppTable
-            key={search}
-            name="Channels and group messages"
-            columns={columns}
-            data={rows ?? []}
-            pagination={{ mode: "client", pageSize: 10 }}
-            getRowId={(row) => row.id}
-            empty={{
-              variant: "compact",
-              icon: Hash,
-              title: search.trim() ? "No matching conversations" : "No channels or group messages",
-              description: search.trim()
-                ? "Try another conversation or owner name."
-                : "Channels and group messages people create in this organization appear here.",
-            }}
-            rowActions={{
-              alwaysVisible: true,
-              label: (row) => `${conversationName(row)} actions`,
-              width: "w-24",
-              render: actions,
-            }}
-            renderMobileRow={(row) => (
-              <>
-                <div className="flex min-w-0 items-center gap-2">
-                  <KindIcon row={row} />
-                  <p className="min-w-0 flex-1 font-medium wrap-anywhere">
-                    {conversationName(row)}
-                  </p>
-                  <RowActions label={`${conversationName(row)} actions`} alwaysVisible>
-                    {actions(row)}
-                  </RowActions>
-                </div>
-                <dl className="grid grid-cols-3 items-center gap-x-3 gap-y-2 text-sm">
-                  <dt className="text-muted-foreground">Owner</dt>
-                  <dd className="col-span-2 wrap-anywhere">{row.ownerName}</dd>
-                  <dt className="text-muted-foreground">Members</dt>
-                  <dd className="col-span-2">
-                    <MemberSummary organizationId={organizationId} row={row} />
-                  </dd>
-                </dl>
-              </>
-            )}
-          />
-        )}
+          )}
+        </ResourceBoundary>
       </div>
       {dialog && target && (
         <DeleteConversationDialog

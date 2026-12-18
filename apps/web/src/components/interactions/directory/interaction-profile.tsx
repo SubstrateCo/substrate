@@ -15,7 +15,7 @@ import { InteractionTimeline } from "../timeline/interaction-timeline";
 import { RelationshipMap } from "./relationship-map";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
-import { PageStack } from "@/components/layout/page-layout";
+import { PageStack, PageTabBar } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -118,7 +118,7 @@ export function InteractionProfile({
         onValueChange={(value) => push({ tab: value === "map" ? "map" : "activity" })}
         layout="fill"
       >
-        <div className="min-w-0 shrink-0 overflow-x-auto border-b">
+        <PageTabBar variant="inline">
           <TabsList aria-label="Profile sections">
             <TabsTrigger value="activity">
               <List aria-hidden />
@@ -129,7 +129,7 @@ export function InteractionProfile({
               Relationship map
             </TabsTrigger>
           </TabsList>
-        </div>
+        </PageTabBar>
         <TabsContent value="activity">
           <InteractionTimeline
             key={scope}

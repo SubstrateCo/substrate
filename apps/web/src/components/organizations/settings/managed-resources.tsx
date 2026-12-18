@@ -16,7 +16,7 @@ import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { PageToolbar, PageSection } from "@/components/layout/page-layout";
@@ -140,62 +140,60 @@ export function ManagedResources({ organizationId }: { organizationId: string })
         }
       />
       <div ref={fallback} tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
-        {resource.status === "unavailable" && (
-          <ErrorState
-            title="Resources unavailable"
-            description="Organization admin access is required."
-          />
-        )}
-        {resource.status === "error" && (
-          <ErrorState title="Resources unavailable" onRetry={onRetry} />
-        )}
-        {resource.status === "loading" && (
-          <div role="status" aria-label="Loading resources">
-            <ContentNotice
-              variant="compact"
-              icon={Blocks}
-              title="Loading resources"
-              description="Projects, CRM records, tables, interfaces and channels appear here."
+        <ResourceBoundary
+          state={resource}
+          name="resources"
+          unavailableDescription="Organization admin access is required."
+          onRetry={onRetry}
+          loading={
+            <div role="status" aria-label="Loading resources">
+              <ContentNotice
+                variant="compact"
+                icon={Blocks}
+                title="Loading resources"
+                description="Projects, CRM records, tables, interfaces and channels appear here."
+              />
+            </div>
+          }
+        >
+          {() => (
+            <AppTable
+              key={JSON.stringify([search, filters])}
+              name="Organization resources"
+              columns={columns}
+              data={rows ?? []}
+              pagination={{ mode: "client", pageSize: 10 }}
+              getRowId={(row) => row.entityId}
+              empty={{
+                title: filtered ? "No matching resources" : "No resources",
+                description: filtered
+                  ? "Try another search or clear your filters."
+                  : "Projects, CRM records, tables, interfaces and channels appear here.",
+                icon: Blocks,
+                variant: "compact",
+              }}
+              rowActions={{
+                label: (row) => `${row.name} actions`,
+                width: "w-24",
+                render: actions,
+                alwaysVisible: true,
+              }}
+              renderMobileRow={(row) => (
+                <>
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <span className="min-w-0 font-medium wrap-anywhere">{row.name}</span>
+                    <RowActions label={`${row.name} actions`} alwaysVisible>
+                      {actions(row)}
+                    </RowActions>
+                  </div>
+                  <span className="text-sm text-muted-foreground">
+                    {recordTypes[row.type].label} · {row.archived ? "Archived" : "Active"}
+                  </span>
+                </>
+              )}
             />
-          </div>
-        )}
-        {resource.data && (
-          <AppTable
-            key={JSON.stringify([search, filters])}
-            name="Organization resources"
-            columns={columns}
-            data={rows ?? []}
-            pagination={{ mode: "client", pageSize: 10 }}
-            getRowId={(row) => row.entityId}
-            empty={{
-              title: filtered ? "No matching resources" : "No resources",
-              description: filtered
-                ? "Try another search or clear your filters."
-                : "Projects, CRM records, tables, interfaces and channels appear here.",
-              icon: Blocks,
-              variant: "compact",
-            }}
-            rowActions={{
-              label: (row) => `${row.name} actions`,
-              width: "w-24",
-              render: actions,
-              alwaysVisible: true,
-            }}
-            renderMobileRow={(row) => (
-              <>
-                <div className="flex min-w-0 items-start justify-between gap-3">
-                  <span className="min-w-0 font-medium wrap-anywhere">{row.name}</span>
-                  <RowActions label={`${row.name} actions`} alwaysVisible>
-                    {actions(row)}
-                  </RowActions>
-                </div>
-                <span className="text-sm text-muted-foreground">
-                  {recordTypes[row.type].label} · {row.archived ? "Archived" : "Active"}
-                </span>
-              </>
-            )}
-          />
-        )}
+          )}
+        </ResourceBoundary>
       </div>
       {target && action && (
         <ConfirmDialog

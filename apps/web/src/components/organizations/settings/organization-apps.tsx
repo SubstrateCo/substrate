@@ -10,9 +10,8 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
-import { SettingsPanel, SettingsSection } from "@/components/layout/settings";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { SettingsCard, SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import {
   Item,
   ItemActions,
@@ -147,90 +146,80 @@ export function OrganizationApps({
     });
   };
   const state = resourceState(settings);
-  const { data } = state;
-  const onRetry = () => void settings.refetch();
   return (
     <SettingsPanel
       title="Apps"
       description="Owners and admins choose the apps everyone in this workspace uses."
     >
-      {state.status === "loading" && <LoadingState label="Loading apps" />}
-      {state.status !== "loading" && data === undefined && (
-        <ErrorState
-          title="Couldn’t load apps"
-          description="Try again to view this organization’s apps."
-          onRetry={onRetry}
-        />
-      )}
-      {data &&
-        catalogSections.map((section) => {
-          if (section.entries.length === 0) return null;
-          return (
-            <SettingsSection
-              key={section.title}
-              title={section.title}
-              description={section.description}
-            >
-              <section
-                aria-label={`${section.title} list`}
-                className="min-w-0 divide-y rounded-xl border bg-card px-4 sm:px-6"
+      <ResourceBoundary state={state} name="apps" onRetry={() => void settings.refetch()}>
+        {(data) =>
+          catalogSections.map((section) => {
+            if (section.entries.length === 0) return null;
+            return (
+              <SettingsSection
+                key={section.title}
+                title={section.title}
+                description={section.description}
               >
-                {section.entries.map(({ id, label, icon: Icon, description, skill }) => {
-                  const controlId = `organization-app-${id}`;
-                  const optional = isOptionalApp(id);
-                  const enabled = data.enabledApps.includes(id);
-                  return (
-                    <section key={id} aria-label={label} className="py-2">
-                      <Item>
-                        <ItemMedia>
-                          <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
-                            <Icon className="size-5" aria-hidden />
-                          </div>
-                        </ItemMedia>
-                        <div className="min-w-0 flex-1 basis-48">
-                          <ItemContent>
-                            <ItemTitle>
-                              {optional && canManage ? (
-                                <Label htmlFor={controlId}>{label}</Label>
-                              ) : (
-                                label
-                              )}
-                              {isExperimentalApp(id) && <Tag>Experimental</Tag>}
-                            </ItemTitle>
-                            <p className="text-sm text-muted-foreground">{description}</p>
-                          </ItemContent>
-                        </div>
-                        <div className="ml-auto">
-                          <ItemActions>
-                            {skill && <AppAgentSupportFooter app={label} skill={skill} />}
-                            <div className="flex w-20 justify-end">
-                              {!optional && <Tag>Required</Tag>}
-                              {optional && !canManage && (
-                                <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
-                              )}
-                              {optional && canManage && (
-                                <Switch
-                                  id={controlId}
-                                  checked={enabled}
-                                  disabled={pending}
-                                  onCheckedChange={(checked) => {
-                                    organizationMutation.reset();
-                                    if (checked) change(id, true);
-                                    else setDisabling({ id, label });
-                                  }}
-                                />
-                              )}
+                <SettingsCard label={`${section.title} list`} divided>
+                  {section.entries.map(({ id, label, icon: Icon, description, skill }) => {
+                    const controlId = `organization-app-${id}`;
+                    const optional = isOptionalApp(id);
+                    const enabled = data.enabledApps.includes(id);
+                    return (
+                      <section key={id} aria-label={label} className="py-2 first:pt-0 last:pb-0">
+                        <Item>
+                          <ItemMedia>
+                            <div className="flex size-9 items-center justify-center rounded-lg bg-muted">
+                              <Icon className="size-5" aria-hidden />
                             </div>
-                          </ItemActions>
-                        </div>
-                      </Item>
-                    </section>
-                  );
-                })}
-              </section>
-            </SettingsSection>
-          );
-        })}
+                          </ItemMedia>
+                          <div className="min-w-0 flex-1 basis-48">
+                            <ItemContent>
+                              <ItemTitle>
+                                {optional && canManage ? (
+                                  <Label htmlFor={controlId}>{label}</Label>
+                                ) : (
+                                  label
+                                )}
+                                {isExperimentalApp(id) && <Tag>Experimental</Tag>}
+                              </ItemTitle>
+                              <p className="text-sm text-muted-foreground">{description}</p>
+                            </ItemContent>
+                          </div>
+                          <div className="ml-auto">
+                            <ItemActions>
+                              {skill && <AppAgentSupportFooter app={label} skill={skill} />}
+                              <div className="flex w-20 justify-end">
+                                {!optional && <Tag>Required</Tag>}
+                                {optional && !canManage && (
+                                  <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
+                                )}
+                                {optional && canManage && (
+                                  <Switch
+                                    id={controlId}
+                                    checked={enabled}
+                                    disabled={pending}
+                                    onCheckedChange={(checked) => {
+                                      organizationMutation.reset();
+                                      if (checked) change(id, true);
+                                      else setDisabling({ id, label });
+                                    }}
+                                  />
+                                )}
+                              </div>
+                            </ItemActions>
+                          </div>
+                        </Item>
+                      </section>
+                    );
+                  })}
+                </SettingsCard>
+              </SettingsSection>
+            );
+          })
+        }
+      </ResourceBoundary>
       {disabling && (
         <ConfirmDialog
           title={`Disable ${disabling.label}?`}
