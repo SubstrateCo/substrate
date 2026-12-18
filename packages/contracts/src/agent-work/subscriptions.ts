@@ -292,7 +292,8 @@ export interface SubscriptionView {
   /** Present for automatic thread follows; null or absent for persistent subscriptions. */
   expiresAt?: string | null;
   instructions: string;
-  destination: TurnPlace;
+  /** Where its turns post. Null: an external agent's, whose events reach its inbox. */
+  destination: TurnPlace | null;
   /** Last 30 days, except the event counts, which are totals. */
   figures: SubscriptionFigures;
   lastEventAt: string | null;

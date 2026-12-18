@@ -1,4 +1,5 @@
 import type {
+  AgentRequestView,
   AgentWorkItemView,
   AgentWorkSessionView,
   AgentWorkTurnView,
@@ -12,6 +13,25 @@ function add<T>(map: Map<string, T[]>, id: string, value: T) {
   const list = map.get(id);
   if (list) list.push(value);
   else map.set(id, [value]);
+}
+
+/** External requests have no turn. Their message keeps the result after the owner answers. */
+export function assistantRequestPlacements(
+  requests: readonly AgentRequestView[],
+  conversationId: string,
+) {
+  const cards = new Map<string, AgentRequestView[]>();
+  for (const request of requests) {
+    const { place } = request;
+    if (
+      request.turnId !== null ||
+      place.access !== "visible" ||
+      place.conversationId !== conversationId
+    )
+      continue;
+    if (place.anchorMessageId) add(cards, place.anchorMessageId, request);
+  }
+  return cards;
 }
 
 function newestOwnerMessage(

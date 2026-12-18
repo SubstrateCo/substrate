@@ -5,7 +5,7 @@ import {
   proposalOutcome,
   type sourcesInput,
 } from "@substrate/contracts/agent-work";
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import type { HarnessCatalog } from "@substrate/contracts/agents";
 import {
   createCompatibilityFetch,
   type CompatibilityPolicy,
@@ -124,7 +124,7 @@ export function createServerRequest(options: ServerOptions) {
 export function createAgentWorkServer(options: {
   call: ServerCall;
   installationId: string;
-  catalog: () => Promise<AgentCatalog>;
+  catalog: () => Promise<HarnessCatalog>;
 }): AgentWorkServer {
   const { call } = options;
   const device = (organizationId: string) => ({

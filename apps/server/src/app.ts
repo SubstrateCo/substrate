@@ -1,9 +1,13 @@
 import { compatibilityPath, compatibilityPolicy } from "@substrate/contracts/compatibility";
 import { failure, publicFailure } from "@substrate/contracts/result";
+import { signalPath } from "@substrate/database/external-assistants";
 import { measureDatabaseWork } from "@substrate/database/trusted";
 
+import { authBasePath, createDiscoveryRoutes, createIssuerDiscoveryRoutes } from "./auth/discovery";
+import { createOAuthPageRoutes } from "./auth/oauth-pages";
 import type { Auth } from "./auth/server";
 import { createDesktopRoutes } from "./desktop/routes";
+import { createExternalMcpRoutes } from "./mcp/endpoint";
 import { createProductRoutes } from "./product-routes";
 import type { Services } from "./services";
 import { conditionalRead, requireCompatibleClient, respond } from "./shared/http";
@@ -13,6 +17,7 @@ import { authRequest, type IpSource } from "./shared/rate-limit/identity";
 import type { RateLimiter } from "./shared/rate-limit/types";
 import type { Scopes } from "./shared/scope/scope";
 import { ServiceError } from "./shared/service-result";
+import { createSignalRoutes } from "./signals/route";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
 import { partytracksErrors } from "./v1/meetings/partytracks-http";
 import { createOperatorRoutes } from "./v1/operator/routes";
@@ -58,7 +63,7 @@ export function createApp({
   app.use(
     "/api/*",
     except(
-      ["/api/v1/realtime"],
+      ["/api/v1/realtime", `${authBasePath}/.well-known/*`],
       cors({
         origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
         credentials: true,
@@ -68,6 +73,8 @@ export function createApp({
     ),
   );
   app.use("/api/*", ingressLimit(rateLimiter, clientIpSource));
+  app.use("/mcp/*", ingressLimit(rateLimiter, clientIpSource));
+  app.use(`${signalPath}/*`, ingressLimit(rateLimiter, clientIpSource));
   // Upgrade handlers must run before response-mutating middleware. Hono owns routing;
   // Bun only receives its websocket callbacks in main.ts.
   if (realtime) {
@@ -88,6 +95,18 @@ export function createApp({
     c.header("Cache-Control", "no-store");
     return c.json({ status: "ok" });
   });
+  // External assistants authenticate with an API key, never a cookie, so their MCP endpoint is
+  // outside /api and its CORS, cookie and trusted-origin middleware. The renderer never calls it,
+  // so it stays out of AppType.
+  app.route("/mcp", createExternalMcpRoutes(services.externalMcp, rateLimiter));
+  // OAuth discovery is public: registered before the /api middleware, so it gets `*` CORS without
+  // credentials and keeps its own short cache lifetime.
+  app.route("/.well-known", createDiscoveryRoutes(auth));
+  app.route(`${authBasePath}/.well-known`, createIssuerDiscoveryRoutes(auth));
+  // Where the OAuth provider sends the browser to sign in or consent; they forward to the web app.
+  app.route("/oauth", createOAuthPageRoutes());
+  // Signal URLs carry no credential and are checked by hooks, not browsers: also outside /api.
+  app.route(signalPath, createSignalRoutes(services.signals));
   return (
     wired
       .get(compatibilityPath, (c) => {

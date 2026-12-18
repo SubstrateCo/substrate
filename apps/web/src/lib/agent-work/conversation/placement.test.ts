@@ -1,5 +1,15 @@
-import { conversationId, item, output, source, turn } from "../test-support";
 import {
+  assistantPlace,
+  assistantRequest,
+  conversationId,
+  item,
+  output,
+  request,
+  source,
+  turn,
+} from "../test-support";
+import {
+  assistantRequestPlacements,
   itemPlacements,
   queuedReplyItems,
   turnConversation,
@@ -12,6 +22,27 @@ const ids = (placements: Map<string, { id: string }[]>) =>
   Object.fromEntries(
     [...placements].map(([messageId, list]) => [messageId, list.map((x) => x.id)]),
   );
+
+describe("assistant request placement", () => {
+  test("only assistant requests stay under the asking message, open or decided", () => {
+    const answered = assistantRequest({
+      id: "answered",
+      status: "resolved",
+      place: { ...assistantPlace, anchorMessageId: "earlier" },
+    });
+    const cards = assistantRequestPlacements(
+      [assistantRequest(), answered, request()],
+      conversationId,
+    );
+    expect(ids(cards)).toEqual({ reply: ["assistant-request"], earlier: ["answered"] });
+  });
+
+  test("requests without an anchor in this conversation stay out of the message list", () => {
+    const elsewhere = assistantRequest({ place: { ...assistantPlace, conversationId: "other" } });
+    const unplaced = assistantRequest({ id: "unplaced", place: { access: "none" } });
+    expect(assistantRequestPlacements([elsewhere, unplaced], conversationId).size).toBe(0);
+  });
+});
 
 describe("turn conversation", () => {
   test("is where the turn posted last, before its sources", () => {

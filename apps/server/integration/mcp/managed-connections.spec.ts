@@ -9,6 +9,25 @@ import {
 } from "./managed-support";
 import { expect } from "@playwright/test";
 
+test("an external assistant cannot be assigned a managed turn connection", async ({
+  actors,
+  workspace,
+}) => {
+  const [owner] = await workspace(actors.owner);
+  const connection = await createConnection(owner.request, { tier: "workspace" });
+  const response = await owner.request.post("/api/v1/agents/actors/external", {
+    headers,
+    data: { provider: "muse", name: "Muse" },
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const { data }: { data: { id: string } } = await response.json();
+  const assigned = await mutation(owner.request, connection.id, "assign", {
+    agentId: data.id,
+    enabled: true,
+  });
+  expect(assigned.status()).toBe(404);
+});
+
 test("only the owner can attach a workspace connection to a paused Marketplace agent", async ({
   actors,
   workspace,

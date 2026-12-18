@@ -1,7 +1,7 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
@@ -51,6 +51,7 @@ const submitReflectEffect = Effect.fn("AgentWork.submitReflect")(function* (
           eq(actors.organizationId, identity.organizationId),
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
+          harnessAgent,
         ),
       ),
   );

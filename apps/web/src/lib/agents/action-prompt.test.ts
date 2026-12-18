@@ -4,11 +4,18 @@ import { appendActionPrompt, defaultPromptAgent, recordPrompt } from "./action-p
 import { expect, test } from "bun:test";
 
 const agent = {
+  kind: "harness",
   id: "default",
   enabled: true,
   isDefault: true,
   disabledApps: [],
-} satisfies Pick<AgentConfiguration, "id" | "enabled" | "isDefault" | "disabledApps">;
+} satisfies Pick<AgentConfiguration, "kind" | "id" | "enabled" | "isDefault" | "disabledApps">;
+
+test("external assistants cannot receive default agent actions", () => {
+  const assistant = { ...agent, kind: "external" as const, id: "assistant" };
+  expect(defaultPromptAgent([assistant, agent], { body: "Create" }).id).toBe("default");
+  expect(() => defaultPromptAgent([assistant], { body: "Create" })).toThrow("Choose a default");
+});
 
 test("actions use the chosen default, not the first available agent", () => {
   expect(

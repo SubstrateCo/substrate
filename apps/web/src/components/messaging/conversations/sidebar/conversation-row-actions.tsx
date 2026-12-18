@@ -1,6 +1,8 @@
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 import { canHideConversation } from "@substrate/contracts/messaging/sidebar";
 
+import { useNavigate } from "@tanstack/react-router";
+
 import type { ReactElement, ReactNode } from "react";
 
 import type { SidebarOrganizer } from "./conversation-sidebar";
@@ -16,7 +18,8 @@ import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/component
 import { DropdownMenu, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { EyeOff, Folder, FolderInput, FolderMinus, FolderPlus } from "lucide-react";
+import { assistantLink } from "@/lib/navigation/record-links";
+import { EyeOff, Folder, FolderInput, FolderMinus, FolderPlus, Settings } from "lucide-react";
 
 /** Beyond this many sections, Move to folds into a submenu so the menu stays short. */
 const inlineSections = 8;
@@ -79,7 +82,8 @@ function RowMenuItems({
   /** Runs a choice once the menu has closed, for one that opens a dialog. */
   later: (action: () => void) => void;
 }) {
-  const { userId } = useWorkspaceScope();
+  const { userId, organizationId } = useWorkspaceScope();
+  const navigate = useNavigate();
   const { sections } = organizer;
   const onMove = (id: string | null) => organizer.onMove(conversation.id, id);
   const agent =
@@ -110,7 +114,17 @@ function RowMenuItems({
   );
   return (
     <>
-      {agent?.agentId && <SidebarWorkMenu agentId={agent.agentId} kit={kit} />}
+      {agent?.agentId &&
+        (agent.provider ? (
+          <>
+            <Item onSelect={() => void navigate(assistantLink(organizationId, agent.agentId!))}>
+              <Settings aria-hidden="true" /> Assistant settings
+            </Item>
+            <Separator />
+          </>
+        ) : (
+          <SidebarWorkMenu agentId={agent.agentId} kit={kit} />
+        ))}
       {sections.length > inlineSections ? (
         <Sub>
           <SubTrigger>

@@ -80,6 +80,7 @@ test("reactor access checks the message and conversation in one statement withou
       name: actorId === fixture.alice ? "Alice" : "Bob",
       image: null,
       avatar: null,
+      provider: null,
       type: "human",
       self: actorId === fixture.alice,
       emojis: [actorId === fixture.alice ? "👍" : "🎉"],

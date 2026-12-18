@@ -171,6 +171,7 @@ describe("actor provisioning", () => {
       email: null,
       image: null,
       avatar: "100000",
+      provider: null,
     });
     expect(
       await rejection(

@@ -7,7 +7,8 @@ import { eq, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 
 /** Channels use the shared title. Other conversations keep their optional group name. */
 export function conversationName(
-  conversation: typeof messagingConversations = messagingConversations,
+  conversation: Record<"kind" | "organizationId" | "channelEntityId" | "name", SQLWrapper> =
+    messagingConversations,
 ) {
   return sql<string | null>`CASE WHEN ${conversation.kind} = 'channel'
     THEN (SELECT channel.title FROM ${entities} channel

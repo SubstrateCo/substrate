@@ -6,7 +6,9 @@ const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
   variants: {
     variant: { page: "p-4 sm:p-6", pane: "bg-surface" },
     scroll: {
-      page: "overflow-y-auto",
+      // Positioned, so that a visually hidden label inside scrolls with the content. Otherwise it
+      // sizes against the page layout and makes that box scroll.
+      page: "relative overflow-y-auto",
       body: "overflow-hidden",
       content: "overflow-hidden",
     },
@@ -47,7 +49,10 @@ export function PageBody({
       <div className={columnVariants({ variant, width, scroll })}>
         {header && <div className="shrink-0">{header}</div>}
         {scroll === "body" ? (
-          <div data-slot="page-scroll-body" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div
+            data-slot="page-scroll-body"
+            className="relative min-h-0 min-w-0 flex-1 overflow-y-auto"
+          >
             <div className={columnVariants({ variant, width: "full", scroll: "page" })}>
               {children}
             </div>

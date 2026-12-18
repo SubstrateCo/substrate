@@ -118,7 +118,8 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await user.page.locator("[data-workspace-attention-dock]").click();
   const panel = user.page.getByRole("dialog", { name: "Needs you", exact: true });
   const rail = panel.getByRole("navigation", { name: "Agents needing you" });
-  await expect(panel.getByRole("heading", { name: "Delete 1 task", exact: true })).toBeVisible();
+  const deletion = panel.getByRole("button", { name: "Delete all", exact: true });
+  await expect(deletion).toBeEnabled();
   await panel.getByRole("button", { name: "Next decision", exact: true }).click();
   const answer = panel.getByRole("textbox", { name: "Your own answer", exact: true });
   await answer.fill("Launch accounts in Europe.");
@@ -127,7 +128,7 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await rail.getByRole("button", { name: "Atlas, 2 pending decisions", exact: true }).click();
   await expect(answer).toHaveValue("Launch accounts in Europe.");
   await panel.getByRole("button", { name: "Previous decision", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Delete all", exact: true })).toBeVisible();
+  await expect(deletion).toBeVisible();
   await panel.getByRole("button", { name: "Next decision", exact: true }).click();
   await expect(answer).toHaveValue("Launch accounts in Europe.");
 
@@ -139,9 +140,9 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   await remotePanel.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(panel.getByRole("textbox", { name: "Your own answer", exact: true })).toHaveCount(0);
   await expect(panel.getByText("Done", { exact: true })).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Delete all", exact: true })).toHaveCount(0);
+  await expect(deletion).toHaveCount(0);
   expect(await taskIds()).toContain(task.id);
   await panel.getByRole("button", { name: "Review next decision", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Delete all", exact: true })).toBeVisible();
+  await expect(deletion).toBeEnabled();
   expect(await taskIds()).toContain(task.id);
 });

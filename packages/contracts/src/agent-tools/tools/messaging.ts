@@ -438,7 +438,7 @@ export const messagingTools = {
           })
           .strict()
           .optional()
-          .describe("Interactive turns only. Post here instead of the turn's own place."),
+          .describe("Post here instead of the turn's own place."),
       })
       .strict(),
     output: replyResult,

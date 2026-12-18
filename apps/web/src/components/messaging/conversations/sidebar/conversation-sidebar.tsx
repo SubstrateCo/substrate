@@ -767,11 +767,12 @@ function AgentSidebarAvatar({
   agent: Conversation["members"][number];
   mobile?: boolean;
 }) {
-  const { agentId, avatar, name } = agent;
+  const { agentId, avatar, name, provider } = agent;
   const { userId, organizationId } = useWorkspaceScope();
   const realtimeLive = useRealtimeLive(organizationId);
   const { data: working } = useQuery({
     ...agentStatusOptions(userId, organizationId, realtimeLive),
+    enabled: !provider,
     select: (statuses) => {
       const status = statuses.find((entry) => entry.userAgentId === agentId);
       return !!status && agentStatus(status).tone === "working";
@@ -779,7 +780,7 @@ function AgentSidebarAvatar({
   });
   return (
     <span className="relative -mx-0.5 inline-flex shrink-0">
-      <ActorAvatar actor={{ kind: "agent", name, avatar }} size={mobile ? "lg" : "xs"} />
+      <ActorAvatar actor={{ kind: "agent", name, avatar, provider }} size={mobile ? "lg" : "xs"} />
       {working && <WorkIndicator tone="working" compact />}
     </span>
   );

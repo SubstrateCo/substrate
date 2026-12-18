@@ -17,7 +17,6 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { agentActivityOptions, agentWorkRefetch } from "@/queries/agent-work/server";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentConfigurationMutations } from "@/queries/agents/configuration-mutations";
@@ -25,7 +24,7 @@ import {
   localAgentConfiguration,
   localConfigurationOptions,
 } from "@/queries/agents/local-configuration";
-import { useAgentMutations, useAgentRunSettingsMutations } from "@/queries/agents/mutations";
+import { useAgentRunSettingsMutations, useUpdateAgent } from "@/queries/agents/mutations";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { toast } from "sonner";
 
@@ -50,7 +49,7 @@ export function AgentRunSettings({
       ? ` Across your workspaces: ${onDevice.running} turns running, ${onDevice.waiting} inputs waiting.`
       : "";
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
-  const { save } = useAgentMutations(userId);
+  const save = useUpdateAgent(userId);
   const pending = triggers.isPending ? triggers.variables : null;
   const proactiveEnabled =
     pending && "proactiveEnabled" in pending ? pending.proactiveEnabled : settings.proactiveEnabled;
@@ -68,11 +67,11 @@ export function AgentRunSettings({
             label="Enabled"
             description="Turning this off stops current work and prevents new starts."
             id="agent-enabled"
-            checked={save.isPending ? save.variables.enabled : agent.enabled}
+            checked={save.isPending ? (save.variables.enabled ?? agent.enabled) : agent.enabled}
             disabled={saving}
             onCheckedChange={(enabled) => {
               triggers.reset();
-              save.mutate(savedAgentInput(agent, { enabled }));
+              save.mutate({ id: agent.id, enabled });
             }}
           />
           <div className="grid min-w-0 gap-2 py-3">

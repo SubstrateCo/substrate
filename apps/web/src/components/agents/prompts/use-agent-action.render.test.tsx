@@ -22,7 +22,7 @@ await mock.module("@/api/compatibility/client", () => ({
 }));
 
 const requests: { path: string; body: unknown }[] = [];
-const first = { id: "first", isDefault: true, enabled: true, disabledApps: [] };
+const first = { kind: "harness", id: "first", isDefault: true, enabled: true, disabledApps: [] };
 const next = { ...first, id: "next" };
 const fetch = spyOn(globalThis, "fetch").mockImplementation(
   Object.assign(

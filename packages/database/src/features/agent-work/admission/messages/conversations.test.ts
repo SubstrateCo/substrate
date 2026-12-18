@@ -10,6 +10,12 @@ import {
 import { conversationSubscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
+import {
+  asAssistant,
+  externalAssistant,
+  inboxOf,
+  joinConversation,
+} from "../../../external-assistants/inbox/test-support";
 import { createMessagingService } from "../../../messaging/service";
 import { admitSubscriptionMatches } from "../../subscriptions/events/match";
 import { routeMessage } from "./router";
@@ -19,6 +25,30 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 const bob = { userId: "bob" };
+
+test("an external speaker does not block channel watches or receive inferred mentions", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const assistant = await externalAssistant(f);
+  await joinConversation(f, x.channel.id, assistant);
+  const mention = `@[agent:${assistant.actorId}]`;
+  const root = await x.post({ userId: "alice" }, `${mention} Check the launch date`);
+  await x.subscribeTo();
+  await asAssistant(f, assistant).reply({
+    to: { conversationId: x.channel.id, threadId: root.id },
+    body: "Friday",
+  });
+  const reply = await x.post(
+    { userId: "alice" },
+    `> ${mention} Check the launch date\nLaunch moves to Monday`,
+    root.id,
+  );
+  expect((await inboxOf(f, assistant.id)).map((item) => item.sourceRef.messageId)).toEqual([
+    root.id,
+  ]);
+  expect((await x.items()).map((item) => item.sourceRef)).toEqual([
+    expect.objectContaining({ messageIds: [reply.id] }),
+  ]);
+});
 
 test("a person's channel message, top-level or in a thread, reaches the agent subscribed to the channel", async () => {
   const x = await conversationSubscriptionFixture(f);

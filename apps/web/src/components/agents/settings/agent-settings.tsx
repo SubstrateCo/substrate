@@ -1,8 +1,6 @@
-import {
-  agentOptionalAppIds,
-  type AgentConfiguration as AgentConfigurationView,
-  type AgentOptionalAppId,
-  type AgentRunSettings as RunSettings,
+import type {
+  AgentConfiguration as AgentConfigurationView,
+  AgentRunSettings as RunSettings,
 } from "@substrate/contracts/agents";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -10,6 +8,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useId } from "react";
 
 import { AgentAppearance } from "./agent-appearance";
+import { AppToggles } from "./app-toggles";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
 import {
@@ -17,7 +16,6 @@ import {
   AgentWorkingFolder,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PageBody, PageSidebarNav } from "@/components/layout/page-layout";
 import {
   SettingsCard,
@@ -27,12 +25,10 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
-import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { agentSettingsPageLabels, type AgentSettingsPage } from "@/lib/agent-work/agent-sections";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 import { agentLink } from "@/lib/navigation/record-links";
-import { useAgentMutations } from "@/queries/agents/mutations";
+import { useAgentMutations, useUpdateAgent } from "@/queries/agents/mutations";
 import {
   ArrowRight,
   Blocks,
@@ -65,11 +61,6 @@ const pageDescriptions: Record<Exclude<AgentSettingsPage, "mcps">, string> = {
   skills: "Substrate apps and the skills it can load when a task needs them.",
 };
 
-const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
-  tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
-  crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
-};
-
 function AgentGeneralSettings(props: {
   agent: AgentConfigurationView;
   local: boolean;
@@ -77,10 +68,9 @@ function AgentGeneralSettings(props: {
 }) {
   const { agent } = props;
   const { userId } = useWorkspaceScope();
-  const { save, remove } = useAgentMutations(userId);
-  const { save: setDefault } = useAgentMutations(userId, {
-    save: "We couldn’t change your default agent. Try again.",
-  });
+  const { remove } = useAgentMutations(userId);
+  const save = useUpdateAgent(userId);
+  const setDefault = useUpdateAgent(userId, "We couldn’t change your default agent. Try again.");
   const defaultId = useId();
   const pending = save.isPending || setDefault.isPending || remove.isPending;
   const savingThis = save.variables?.id === agent.id;
@@ -107,9 +97,7 @@ function AgentGeneralSettings(props: {
                 : agent.isDefault
             }
             disabled={pending}
-            onCheckedChange={(isDefault) =>
-              setDefault.mutate(savedAgentInput(agent, { isDefault }))
-            }
+            onCheckedChange={(isDefault) => setDefault.mutate({ id: agent.id, isDefault })}
           />
         </SettingsCard>
       </SettingsSection>
@@ -141,45 +129,19 @@ function AgentGeneralSettings(props: {
 /** The optional Substrate apps the agent uses. It always keeps the core tools. */
 function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   const { userId } = useWorkspaceScope();
-  const apps = useOrganizationApps();
-  const { save } = useAgentMutations(userId);
-  const id = useId();
+  const save = useUpdateAgent(userId);
   const shown = save.isPending && save.variables.id === agent.id ? save.variables : agent;
-  const disabledApps = shown.disabledApps ?? [];
-  const available = agentOptionalAppIds.filter((app) => apps.enabled(app));
-  if (!available.length) return null;
   return (
-    <SettingsSection
-      title="Substrate apps"
+    <AppToggles
       description="Each app adds its skill and tools. It can always reply, message and search."
-    >
-      <SettingsCard divided>
-        {available.map((app) => (
-          <SettingsToggle
-            key={app}
-            label={appCopy[app].label}
-            description={appCopy[app].description}
-            id={`${id}-app-${app}`}
-            checked={!disabledApps.includes(app)}
-            disabled={save.isPending}
-            onCheckedChange={(enabled) => {
-              save.reset();
-              save.mutate(
-                savedAgentInput(agent, {
-                  disabledApps: enabled
-                    ? agent.disabledApps.filter((disabled) => disabled !== app)
-                    : [...agent.disabledApps, app],
-                }),
-              );
-            }}
-          />
-        ))}
-      </SettingsCard>
-      <FormMessage
-        error={save.variables?.id === agent.id ? save.error : null}
-        errorDescription="We couldn’t save that change. Try again."
-      />
-    </SettingsSection>
+      disabledApps={shown.disabledApps ?? agent.disabledApps}
+      pending={save.isPending}
+      error={save.variables?.id === agent.id ? save.error : null}
+      onChange={(disabledApps) => {
+        save.reset();
+        save.mutate({ id: agent.id, disabledApps });
+      }}
+    />
   );
 }
 

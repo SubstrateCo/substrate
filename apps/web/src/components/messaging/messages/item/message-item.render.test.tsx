@@ -69,6 +69,7 @@ const message: Message = {
   authorExternal: false,
   authorImage: null,
   authorAvatar: null,
+  authorProvider: null,
   createdAt: "2026-12-10T09:00:00Z",
   editedAt: null,
   deletedAt: null,

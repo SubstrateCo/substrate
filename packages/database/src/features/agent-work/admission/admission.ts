@@ -32,7 +32,8 @@ import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../workflow";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
 import { afterAdmitTriggerEffect, beforeEnqueueTriggerEffect } from "./hooks";
-import { wakeKind, wakeSessionKey } from "./wake-kind";
+import { decideOwnerWork, type OwnerWorkDenial } from "./owner-work";
+import { wakeSessionKey } from "./wake-kind";
 import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { createHash } from "node:crypto";
@@ -67,7 +68,7 @@ export type RequestTrigger = {
   source: RequestInboxSource;
   request: {
     id: string;
-    turnId?: string;
+    turnId?: string | null;
     organizationId: string;
     userAgentId: string;
     agentActorEntityId: string;
@@ -228,14 +229,9 @@ export type AdmissionInput = { locked?: boolean } & (
 );
 
 type AdmissionDenial =
-  | "own_message"
-  | "own_change"
-  | "agent_author"
-  | "not_owner"
-  | "not_triggered"
+  | OwnerWorkDenial
   | "invalid_session"
   | "not_homed"
-  | "not_active"
   | "hop_limit"
   | "billing_required";
 
@@ -253,14 +249,6 @@ export type AdmissionDecision =
       /** Matched events join the session's pending item; no turn starts before earliestStart. */
       batch?: SubscriptionBatch;
     };
-
-function messageKind(trigger: MessageTrigger, facts: MessageFacts) {
-  return wakeKind({
-    mentioned: facts.mentioned,
-    directMessage: isDirectConversation(trigger.conversationKind),
-    disabled: facts.disabled,
-  });
-}
 
 const passiveStatuses: readonly TurnStatus[] = ["assigned", "running", "waiting"];
 
@@ -301,8 +289,17 @@ function threadContext(
 
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
   const { author, message, conversationKind } = trigger;
-  if (author.kind === "agent" && author.actorEntityId === facts.agent.actorId)
-    return { type: "deny", reason: "own_message" };
+  const owner = decideOwnerWork(
+    {
+      type: "message",
+      author,
+      conversationKind,
+      mentioned: facts.mentioned,
+      disabled: facts.disabled,
+    },
+    { ...facts.agent, active: true },
+  );
+  if (owner.type === "deny" && owner.reason === "own_message") return owner;
   if (
     author.kind === "agent" &&
     facts.mentioned &&
@@ -331,13 +328,9 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       body: null,
     };
   }
-  const kind =
-    author.kind === "human" && author.userId === facts.agent.ownerUserId
-      ? messageKind(trigger, facts)
-      : undefined;
-  if (kind) {
+  if (owner.type === "allow") {
     const key = wakeSessionKey(conversationKind, message);
-    const reason = kind === "mention" ? "mention" : "direct_message";
+    const reason = owner.kind === "mention" ? "mention" : "direct_message";
     return {
       type: "admit",
       source: "owner_message",
@@ -361,13 +354,7 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
       body: null,
     };
   }
-  const passive = threadContext(trigger, facts);
-  if (passive) return passive;
-  if (author.kind === "agent") return { type: "deny", reason: "agent_author" };
-  return {
-    type: "deny",
-    reason: author.userId === facts.agent.ownerUserId ? "not_triggered" : "not_owner",
-  };
+  return threadContext(trigger, facts) ?? owner;
 }
 
 /**
@@ -379,19 +366,14 @@ function decideRecord(
   facts: Extract<AdmissionInput, { type: "record" }>["facts"],
 ): AdmissionDecision {
   const { changedBy, entity } = trigger;
-  if (changedBy.kind === "agent" && changedBy.actorEntityId === facts.agent.actorId)
-    return { type: "deny", reason: "own_change" };
+  // Work assigned while a harness agent is off waits until it can claim a turn.
+  const owner = decideOwnerWork({ type: "record", changedBy }, { ...facts.agent, active: true });
   const delegated =
-    changedBy.kind === "agent" &&
+    owner.type === "deny" &&
+    owner.reason === "agent_author" &&
     entity.type === "task" &&
     facts.delegation?.ownerUserId === facts.agent.ownerUserId;
-  if (changedBy.kind === "agent" && !delegated)
-    return {
-      type: "deny",
-      reason: "agent_author",
-    };
-  if (changedBy.kind === "human" && changedBy.userId !== facts.agent.ownerUserId)
-    return { type: "deny", reason: "not_owner" };
+  if (owner.type === "deny" && !delegated) return owner;
   if (!facts.place) return { type: "deny", reason: "invalid_session" };
   const record: RecordType = recordTypes[entity.type];
   const role = record.responsible?.label.toLowerCase() ?? "responsible actor";
@@ -734,7 +716,7 @@ function continuationThread(trigger: AdmissionTrigger) {
 
 function parentOf(trigger: AdmissionTrigger) {
   if (trigger.type === "record") return trigger.originTurnId;
-  if (trigger.type === "request") return trigger.request.turnId;
+  if (trigger.type === "request") return trigger.request.turnId ?? undefined;
   if (trigger.type === "subscription") return trigger.originTurnId;
   if (trigger.type === "host" && trigger.source === "recovery") return trigger.turn.id;
   if (trigger.type === "wake") return trigger.setInTurnId;

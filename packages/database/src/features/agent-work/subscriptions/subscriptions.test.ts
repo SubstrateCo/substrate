@@ -31,7 +31,7 @@ test("an existing record watch checks access and finds the watch in two reads", 
   const input = { scope: "record", recordId: x.task.entityId, instructions: "Watch." } as const;
   const watch = await x.subscribe(input);
   const { db, queries } = recordQueries();
-  expect(await createSubscription(db, x.agentRef, input, "owner")).toEqual({
+  expect(await createSubscription(db, { ...x.agentRef, kind: "harness" }, input, "owner")).toEqual({
     subscription: watch,
     created: false,
   });
@@ -237,7 +237,7 @@ test("concurrent subscriptions to the same target return the same saved subscrip
   const held = Promise.withResolvers<number>();
   const release = Promise.withResolvers<void>();
   const creating = f.db.transaction(async (tx) => {
-    const result = await createSubscription(tx, x.agentRef, input, "agent");
+    const result = await createSubscription(tx, { ...x.agentRef, kind: "harness" }, input, "agent");
     held.resolve(await backendOf(tx));
     await release.promise;
     return result.subscription;

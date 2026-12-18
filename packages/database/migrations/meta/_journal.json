@@ -617,6 +617,13 @@
       "when": 1797623569088,
       "tag": "0087_nappy_paper_doll",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1797632205943,
+      "tag": "0088_external_assistants",
+      "breakpoints": true
     }
   ]
 }

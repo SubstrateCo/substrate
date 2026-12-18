@@ -7,15 +7,8 @@ import { expect } from "@playwright/test";
 async function createDefaultAgent(account: Actor, name: string) {
   const agent = await createAgent(account, name);
   await result(
-    await account.request.post("/api/v1/agents/actors/save", {
-      data: {
-        id: agent.id,
-        name: agent.name,
-        instructions: "Help with work",
-        harness: "opencode",
-        enabled: true,
-        isDefault: true,
-      },
+    await account.request.post("/api/v1/agents/actors/update", {
+      data: { id: agent.id, isDefault: true },
     }),
   );
   return agent;

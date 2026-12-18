@@ -6,6 +6,7 @@ import type { Analytics } from "../integrations/posthog/analytics";
 export function createCommittedPublisher(dependencies: {
   publish: (hints: RealtimeHint[], stored?: Committed<unknown>["outbox"]) => Promise<void>;
   sharingMail: { trigger: () => void };
+  wakes?: { trigger: () => void };
   push: { trigger: () => void; queueAgentWork: (userIds: string[]) => void };
   routines: { wake: () => void };
   threadDecisions?: { wake: () => void };
@@ -15,6 +16,7 @@ export function createCommittedPublisher(dependencies: {
     if (committed.analytics) dependencies.analytics.track(committed.analytics);
     await dependencies.publish(committed.hints, committed.outbox);
     if (committed.mail?.includes("sharing")) dependencies.sharingMail.trigger();
+    if (committed.wakes) dependencies.wakes?.trigger();
     if (committed.push) dependencies.push.trigger();
     if (committed.routines) dependencies.routines.wake();
     if (committed.attentionDue) dependencies.threadDecisions?.wake();

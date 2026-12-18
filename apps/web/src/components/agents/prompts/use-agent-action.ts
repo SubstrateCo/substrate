@@ -48,6 +48,7 @@ export function useAgentAction() {
     opening.current = true;
     void (async () => {
       if (!drafts || !references || !focus) throw new Error("The message composer is unavailable.");
+      // A default changed on another device must apply before this draft is routed.
       const catalog = await client.query({ ...agentCatalogQueryOptions(userId), staleTime: 0 });
       if (!stillHere()) return;
       const agent = defaultPromptAgent(catalog.agents, prompt);

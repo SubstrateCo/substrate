@@ -40,7 +40,7 @@ describe("personSearchMatches", () => {
     ).toEqual([
       {
         kind: "agent",
-        actor: { kind: "agent", name: "Research", avatar: "100000" },
+        actor: { kind: "agent", name: "Research", avatar: "100000", provider: null },
         detail: undefined,
       },
     ]);

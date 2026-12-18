@@ -187,8 +187,18 @@ export function conversationOperations(
       ? Member
       : never,
   ) {
-    const { actorId, type, userId, agentId, ownerUserId, name, image, avatar, organizationId } =
-      member;
+    const {
+      actorId,
+      type,
+      userId,
+      agentId,
+      ownerUserId,
+      name,
+      image,
+      avatar,
+      provider,
+      organizationId,
+    } = member;
     return {
       actorId,
       type,
@@ -198,6 +208,7 @@ export function conversationOperations(
       name,
       image,
       avatar,
+      provider,
       organizationId,
       external: organizationId !== scope.organizationId,
     };
@@ -773,13 +784,14 @@ export function conversationOperations(
         if (!managed) throw new AccessDeniedError();
         const members = await activeMembers(tx, [conversationId], scope);
         return (members.get(conversationId) ?? []).map(
-          ({ actorId, type, userId, name, image, avatar }) => ({
+          ({ actorId, type, userId, name, image, avatar, provider }) => ({
             actorId,
             type,
             userId,
             name,
             image,
             avatar,
+            provider,
           }),
         );
       });

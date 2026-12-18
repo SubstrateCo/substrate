@@ -153,9 +153,10 @@ test("purging an organization removes every row that names it and keeps the othe
 
   const { result, statements } = await measureDatabaseWork(() => purgeOrganization(f.db, f.orgA));
   // The 53 statements that end three live calls, then one statement per batch: every batch here
-  // is short, so each bounded delete takes one statement.
+  // is short, so each bounded delete takes one statement. The external connection adds eleven:
+  // its transaction, one batch read, seven cleanup statements and its connection delete.
   // One additional batch clears direct reply targets before deleting messages.
-  expect(statements).toBeLessThanOrEqual(89);
+  expect(statements).toBeLessThanOrEqual(100);
   expect(result.committed.flatMap((committed) => committed.hints)).toContainEqual({
     audience: realtimeKeys.conversation(fixture.conversations.hostedByB.id),
     domain: "messaging",

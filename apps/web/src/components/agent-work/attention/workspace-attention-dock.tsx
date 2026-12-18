@@ -164,6 +164,11 @@ export function WorkspaceAttentionDock({
       name: catalog.data?.agents.find((agent) => agent.id === deck.agentId)?.name ?? "Agent",
       entries: [],
     });
+  const visited = entries.filter((entry) => deck.visited.includes(entry.id));
+  // Question forms own their drafts. Keep them mounted across closes until resolution.
+  const keepDrafts = visited.some(
+    (entry) => entry.kind === "request" && entry.group === "Questions",
+  );
   const style: CSSProperties & { "--attention-dock-bottom": string } = {
     "--attention-dock-bottom": `${bottom}px`,
   };
@@ -231,6 +236,7 @@ export function WorkspaceAttentionDock({
               </Button>
             </PopoverTrigger>
             <PopoverContent
+              forceMount={keepDrafts || undefined}
               ref={panel}
               side="top"
               align="end"
@@ -271,7 +277,7 @@ export function WorkspaceAttentionDock({
                 <AgentDecisionDeck
                   groups={rail}
                   state={deck}
-                  visited={entries.filter((entry) => deck.visited.includes(entry.id))}
+                  visited={visited}
                   turn={turn}
                   disabled={!!query.error}
                   notice={notice}

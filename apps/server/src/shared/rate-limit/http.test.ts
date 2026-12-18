@@ -31,7 +31,13 @@ test("ingress denial runs zero session, service or realtime work and sends a rea
   deps.services.attention.summary = service;
   deps.rateLimiter = { consume: async () => ({ allowed: false, retryAfterSeconds: 12 }) };
   const app = createClientApp(deps);
-  for (const path of ["/api/v1/attention", "/api/v1/realtime"]) {
+  for (const path of [
+    "/api/v1/attention",
+    "/api/v1/realtime",
+    "/mcp",
+    "/mcp/a/unknown",
+    "/agent-signals/unknown",
+  ]) {
     const response = await app.request(path, { headers: { origin: "http://localhost:3000" } });
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("12");

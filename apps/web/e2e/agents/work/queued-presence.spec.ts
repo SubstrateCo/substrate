@@ -25,7 +25,8 @@ test("pausing a watch clears its queued indicator for another member without exp
     .parse(await saved.json());
   const reader = await client(actors.member);
   await visit(reader, channel.id);
-  await post(actors.member, "messaging/messages", {
+  // Owner messages reach the watch without a colleague-address model decision.
+  await post(owner, "messaging/messages", {
     conversationId: channel.id,
     body: "The settings page crashes when I open it.",
   });

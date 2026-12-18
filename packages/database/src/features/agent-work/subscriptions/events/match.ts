@@ -3,6 +3,7 @@ import {
   policyForSubscription,
   subscriptionConditionError,
   subscriptionKindOf,
+  subscriptionLimits,
 } from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { ActorType, EntityType } from "@substrate/contracts/records";
@@ -14,6 +15,10 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import { pairKey, readablePairs, type ReadPair } from "../../../../core/permissions/readable-pairs";
 import { claimReceipts } from "../../../../core/requests/once";
 import { entityActivity } from "../../../activity/schema";
+import {
+  deliverSubscriptionEventsToInbox,
+  type InboxSubscriptionMatch,
+} from "../../../external-assistants/inbox/subscription-items";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import { admitEffect, type SubscriptionTrigger } from "../../admission/admission";
 import { hintQueuedConversation } from "../../presence/queued-presence";
@@ -383,7 +388,29 @@ function groupDeliveries(
   options: MatchOptions,
 ) {
   const triggers: SubscriptionTrigger[] = [];
-  for (const { subscription, events: claimed } of deliveries) {
+  const inbox = new Map<string, InboxSubscriptionMatch>();
+  const counted: SubscriptionMatch[] = [];
+  for (const delivery of deliveries) {
+    const { subscription, events: claimed } = delivery;
+    if (subscription.destinationConversationId === null) {
+      if (agentHops > subscriptionLimits.agentHops) {
+        counted.push(delivery);
+        continue;
+      }
+      // The inbox write counts its own events and needs one batch row per subscription.
+      const batch: InboxSubscriptionMatch = inbox.get(subscription.id) ?? {
+        subscription: { ...subscription, itemSequence: subscription.itemSequence ?? 0 },
+        activityIds: [],
+        messageIds: [],
+      };
+      for (const event of claimed) {
+        if (event.activityId) batch.activityIds.push(event.activityId);
+        if (event.messageId) batch.messageIds.push(event.messageId);
+      }
+      inbox.set(subscription.id, batch);
+      continue;
+    }
+    counted.push(delivery);
     const groups = Map.groupBy(claimed, (event) => {
       if (subscription.scope === "responsible" && event.entityType === "task")
         return event.entityId;
@@ -419,7 +446,7 @@ function groupDeliveries(
       triggers.push(trigger);
     }
   }
-  return triggers;
+  return { triggers, inbox: [...inbox.values()], counted };
 }
 
 const countMatches = Effect.fn("countMatches")(function* (
@@ -470,15 +497,17 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     const deliveries = yield* claimDeliveries(db, eligible, now);
     yield* step(() => renewThreadFollows(db, renew, now));
     if (!deliveries.length) return [];
-    const triggers = groupDeliveries(deliveries, origin, options);
+    const { triggers, inbox, counted } = groupDeliveries(deliveries, origin, options);
+    if (inbox.length) yield* step(() => deliverSubscriptionEventsToInbox(db, inbox));
+    if (!counted.length) return [];
     const { items, hints } = yield* admitEffect(db, triggers, now);
     const admitted = new Set(
       items.flatMap((item) =>
         item.sourceRef.source === "subscription_event" ? [item.sourceRef.subscriptionId] : [],
       ),
     );
-    yield* countMatches(db, deliveries, admitted, now);
-    for (const { subscription } of deliveries)
+    yield* countMatches(db, counted, admitted, now);
+    for (const { subscription } of counted)
       if (admitted.has(subscription.id) && subscription.scopeConversationId)
         hintQueuedConversation(db, subscription.scopeConversationId);
     return hints;

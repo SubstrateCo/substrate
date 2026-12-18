@@ -1,4 +1,8 @@
-import type { AgentConfiguration, SaveAgentInput } from "@substrate/contracts/agents";
+import type {
+  AgentConfiguration,
+  SaveAgentInput,
+  UpdateAgentInput,
+} from "@substrate/contracts/agents";
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
@@ -18,7 +22,6 @@ import { SettingsDetail, SettingsFormCard, SettingsToggle } from "@/components/l
 import { Input } from "@/components/ui/input";
 import { agentFields, limitsChanged } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
-import { savedAgentInput } from "@/lib/agents/saved-agent";
 
 const modelFields = [
   { key: "model", title: "Model", suffix: "model", description: undefined },
@@ -91,7 +94,7 @@ export function AgentForm(props: {
   local: boolean;
   agent: AgentConfiguration;
   pending: boolean;
-  onSave: (input: SaveAgentInput, options: { onSuccess: () => void }) => void;
+  onSave: (input: UpdateAgentInput, options: { onSuccess: () => void }) => void;
   error?: Error | null;
   onResetError?: () => void;
 }) {
@@ -101,8 +104,15 @@ export function AgentForm(props: {
     : undefined;
   const formId = useId();
   const defaultValues: SaveAgentInput = {
-    ...savedAgentInput(agent, {}),
+    name: agent.name,
+    instructions: agent.instructions,
+    harness: agent.harness,
+    model: agent.model,
     memoryModel: agent.memoryModel,
+    maxConcurrentTurns: agent.maxConcurrentTurns,
+    enabled: agent.enabled,
+    disabledApps: agent.disabledApps,
+    substrateGuide: agent.substrateGuide,
     executionLimits: agent.executionLimits,
   };
   const form = useForm({
@@ -111,8 +121,22 @@ export function AgentForm(props: {
     validators: { onDynamic: agentFields },
     onSubmit: ({ value }) => {
       if (props.pending) return;
-      const input = { ...value, enabled: agent.enabled, disabledApps: agent.disabledApps };
-      props.onSave(agentFields.parse(input), { onSuccess: () => form.reset(input) });
+      // Run settings and apps save on their own pages, so the form sends only its own fields.
+      const fields = agentFields.parse(value);
+      props.onSave(
+        {
+          id: agent.id,
+          name: fields.name,
+          instructions: fields.instructions,
+          harness: fields.harness,
+          model: fields.model ?? null,
+          memoryModel: fields.memoryModel ?? null,
+          maxConcurrentTurns: fields.maxConcurrentTurns,
+          executionLimits: fields.executionLimits,
+          substrateGuide: fields.substrateGuide,
+        },
+        { onSuccess: () => form.reset(value) },
+      );
     },
   });
 

@@ -1,5 +1,5 @@
 import { actors } from "../../../../core/actors/schema";
-import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { user } from "../../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { messageReferences } from "../../../../core/text/references";
@@ -147,7 +147,7 @@ function threadAgents(
     })
     .from(messagingParticipants)
     .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-    .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+    .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
     .innerJoin(user, eq(user.id, userAgents.userId))
     .innerJoin(
       messagingConversations,
@@ -266,6 +266,7 @@ interface ThreadAuthorRow {
   id: string;
   userId: string | null;
   owner: string | null;
+  kind: (typeof userAgents.$inferSelect)["kind"] | null;
   organizationId: string;
   pendingFragment: boolean;
   present: boolean;
@@ -372,6 +373,7 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
             id: actors.entityId,
             userId: actors.userId,
             owner: userAgents.userId,
+            kind: userAgents.kind,
             organizationId: actors.organizationId,
             pendingFragment: hasPendingFragmentWindowSql(actors.userId, userId, message),
             present: sql<boolean>`exists (
@@ -401,7 +403,7 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
   if (authors.some((row) => row.organizationId !== organizationId)) return;
   const shared = authors.some((row) => (row.userId ?? row.owner) !== userId);
   const presentAgentAuthorIds = authors.flatMap((row) =>
-    row.owner && row.present ? [row.id] : [],
+    row.kind === "harness" && row.present ? [row.id] : [],
   );
   if (collecting && authors[0]?.pendingFragment && fragmentPattern.test(message.body))
     return { kind: "decide", agents: [], shared };

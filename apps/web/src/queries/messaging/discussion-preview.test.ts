@@ -10,6 +10,7 @@ const stored: Message[] = Array.from({ length: 60 }, (_, index) => ({
   authorName: "Alice",
   authorImage: null,
   authorAvatar: null,
+  authorProvider: null,
   authorType: "human",
   authorExternal: false,
   originTurnId: null,

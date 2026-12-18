@@ -115,6 +115,8 @@ test("agent profiles show the owner to members and configuration only to the own
     harness: "claude",
     model: "sonnet",
     memoryModel: "haiku",
+    provider: null,
+    assistant: null,
   });
   expect(await chat("bob").getProfile(general.id, agent.entityId)).toMatchObject({
     type: "agent",

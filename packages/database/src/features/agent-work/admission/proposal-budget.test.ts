@@ -77,7 +77,7 @@ test("only executed approvals replenish proposal slots, up to eight per goal", a
     await f.db
       .update(agentTurns)
       .set({ goalTurnId: turn!.id })
-      .where(eq(agentTurns.id, row!.turnId));
+      .where(eq(agentTurns.id, row!.turnId!));
     expect((await owner.approveProposal(next)).result.outcome.status).toBe("executed");
   }
   for (let i = 0; i < 3; i++) await charge();

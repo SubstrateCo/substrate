@@ -1,5 +1,5 @@
 import "@/components/test-support";
-import type { SaveAgentInput, SetAgentAvatarInput } from "@substrate/contracts/agents";
+import type { SaveAgentInput, UpdateAgentInput } from "@substrate/contracts/agents";
 import {
   marketplaceTemplates,
   type MarketplaceTemplate,
@@ -14,7 +14,7 @@ import { afterEach, expect, mock, test } from "bun:test";
 const saveAgent = mock(async (_input: SaveAgentInput): Promise<{ id: string }> => {
   throw new Error("Agent creation was not configured.");
 });
-const setAgentAvatar = mock(async (_input: SetAgentAvatarInput) => {});
+const updateAgent = mock(async (_input: UpdateAgentInput) => {});
 const listManagedMcp = mock(
   async (): Promise<{ connections: ManagedConnection[]; canPublish: boolean }> => ({
     connections: [],
@@ -41,7 +41,9 @@ const unusedRequest = async () => {
 
 await mock.module("@/api/agents/requests", () => ({
   saveAgent,
-  setAgentAvatar,
+  updateAgent,
+  createExternalAgent: unusedRequest,
+  listAgentDevices: unusedRequest,
   listAgents: unusedRequest,
   deleteAgent: unusedRequest,
   saveAgentTriggers: unusedRequest,
@@ -72,13 +74,13 @@ for (const failure of ["avatar", "skill"] as const)
     let avatarFailed = false;
     let skillFailed = false;
     saveAgent.mockClear();
-    setAgentAvatar.mockClear();
+    updateAgent.mockClear();
     saveAgent.mockImplementation(async (input) => {
       const id = `agent-${agents.size + 1}`;
       agents.set(id, input);
       return { id };
     });
-    setAgentAvatar.mockImplementation(async () => {
+    updateAgent.mockImplementation(async () => {
       if (failure === "avatar" && !avatarFailed) {
         avatarFailed = true;
         throw new Error("Avatar save failed.");
@@ -174,8 +176,8 @@ for (const failure of ["avatar", "skill"] as const)
       expect(saveAgent).toHaveBeenCalledTimes(1);
       expect(agents.size).toBe(1);
       expect(installed).toHaveBeenCalledTimes(1);
-      expect(setAgentAvatar).toHaveBeenCalledTimes(1);
-      expect(setAgentAvatar).toHaveBeenCalledWith({ id: "agent-1", avatar: template.avatar });
+      expect(updateAgent).toHaveBeenCalledTimes(1);
+      expect(updateAgent).toHaveBeenCalledWith({ id: "agent-1", avatar: template.avatar });
       expect(bridge.resetDefaults).toHaveBeenCalledTimes(failure === "skill" ? 2 : 1);
       for (const [input] of bridge.resetDefaults.mock.calls)
         expect(input).toEqual({ harness: "codex", agentId: "agent-1" });
@@ -267,7 +269,7 @@ test("waits for connection loads, then suggests a compatible workspace connectio
       }),
   );
   saveAgent.mockImplementation(async () => ({ id: "agent-workspace" }));
-  setAgentAvatar.mockImplementation(async () => {});
+  updateAgent.mockImplementation(async () => {});
   const view = renderCapabilities(template);
   try {
     await waitFor(() => expect(finish).toBeDefined());
@@ -301,7 +303,7 @@ test("keeps an explicit skip on refresh and installs without attaching the sugge
     canPublish: true,
   }));
   saveAgent.mockImplementation(async () => ({ id: "agent-skipped" }));
-  setAgentAvatar.mockImplementation(async () => {});
+  updateAgent.mockImplementation(async () => {});
   const view = renderCapabilities(template);
   try {
     const picker = view.getByRole("combobox", { name: /Public web research with Exa/ });

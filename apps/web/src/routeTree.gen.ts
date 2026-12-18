@@ -28,6 +28,7 @@ import { Route as AuthenticatedStandaloneOnboardingRouteImport } from './routes/
 import { Route as AuthenticatedStandaloneOrganizationsRouteImport } from './routes/_authenticated/_standalone/organizations'
 import { Route as PublicGuestLoginRouteImport } from './routes/_public/_guest/login'
 import { Route as PublicGuestSignupRouteImport } from './routes/_public/_guest/signup'
+import { Route as PublicOauthConsentRouteImport } from './routes/_public/oauth/consent'
 import { Route as AuthenticatedFrameWorkspaceAgentsRouteImport } from './routes/_authenticated/_frame/_workspace/agents'
 import { Route as AuthenticatedFrameWorkspaceCalendarRouteRouteImport } from './routes/_authenticated/_frame/_workspace/calendar/route'
 import { Route as AuthenticatedFrameWorkspaceContactsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/route'
@@ -163,6 +164,11 @@ const PublicGuestSignupRoute = PublicGuestSignupRouteImport.update({
   id: '/signup',
   path: '/signup',
   getParentRoute: () => PublicGuestRouteRoute,
+} as any)
+const PublicOauthConsentRoute = PublicOauthConsentRouteImport.update({
+  id: '/oauth/consent',
+  path: '/oauth/consent',
+  getParentRoute: () => PublicRouteRoute,
 } as any)
 const AuthenticatedFrameWorkspaceAgentsRoute =
   AuthenticatedFrameWorkspaceAgentsRouteImport.update({
@@ -424,6 +430,7 @@ export interface FileRoutesByFullPath {
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
+  '/oauth/consent': typeof PublicOauthConsentRoute
   '/calendar': typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
   '/crm': typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
@@ -478,6 +485,7 @@ export interface FileRoutesByTo {
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
+  '/oauth/consent': typeof PublicOauthConsentRoute
   '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationReadingIndexRoute
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
@@ -528,6 +536,7 @@ export interface FileRoutesById {
   '/_authenticated/_standalone/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/_public/_guest/login': typeof PublicGuestLoginRoute
   '/_public/_guest/signup': typeof PublicGuestSignupRoute
+  '/_public/oauth/consent': typeof PublicOauthConsentRoute
   '/_authenticated/_frame/_workspace/calendar': typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/crm': typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
@@ -585,6 +594,7 @@ export interface FileRouteTypes {
     | '/organizations'
     | '/login'
     | '/signup'
+    | '/oauth/consent'
     | '/calendar'
     | '/contacts'
     | '/crm'
@@ -639,6 +649,7 @@ export interface FileRouteTypes {
     | '/organizations'
     | '/login'
     | '/signup'
+    | '/oauth/consent'
     | '/settings/organization'
     | '/agents'
     | '/messages'
@@ -688,6 +699,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_standalone/organizations'
     | '/_public/_guest/login'
     | '/_public/_guest/signup'
+    | '/_public/oauth/consent'
     | '/_authenticated/_frame/_workspace/calendar'
     | '/_authenticated/_frame/_workspace/contacts'
     | '/_authenticated/_frame/_workspace/crm'
@@ -869,6 +881,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/signup'
       preLoaderRoute: typeof PublicGuestSignupRouteImport
       parentRoute: typeof PublicGuestRouteRoute
+    }
+    '/_public/oauth/consent': {
+      id: '/_public/oauth/consent'
+      path: '/oauth/consent'
+      fullPath: '/oauth/consent'
+      preLoaderRoute: typeof PublicOauthConsentRouteImport
+      parentRoute: typeof PublicRouteRoute
     }
     '/_authenticated/_frame/_workspace/agents': {
       id: '/_authenticated/_frame/_workspace/agents'
@@ -1517,6 +1536,7 @@ interface PublicRouteRouteChildren {
   PublicShareRoute: typeof PublicShareRoute
   PublicVerifyEmailRoute: typeof PublicVerifyEmailRoute
   PublicIndexRoute: typeof PublicIndexRoute
+  PublicOauthConsentRoute: typeof PublicOauthConsentRoute
 }
 
 const PublicRouteRouteChildren: PublicRouteRouteChildren = {
@@ -1527,6 +1547,7 @@ const PublicRouteRouteChildren: PublicRouteRouteChildren = {
   PublicShareRoute: PublicShareRoute,
   PublicVerifyEmailRoute: PublicVerifyEmailRoute,
   PublicIndexRoute: PublicIndexRoute,
+  PublicOauthConsentRoute: PublicOauthConsentRoute,
 }
 
 const PublicRouteRouteWithChildren = PublicRouteRoute._addFileChildren(

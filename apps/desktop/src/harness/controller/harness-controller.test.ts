@@ -47,10 +47,14 @@ describe("desktop harness authority", () => {
     await f.controller.run("synchronize");
     const configured = f.calls.map((call) => harnessConfigurationSchema.parse(call.value));
     expect(
-      configured.map(({ organizationId, agents }) => [organizationId, agents.map((a) => a.id)]),
+      configured.map(({ organizationId, agents }) => [
+        organizationId,
+        agents.map((a) => [a.id, a.name, a.organizationName]),
+      ]),
     ).toEqual([
-      ["org-1", ["agent-1"]],
-      ["org-2", ["agent-2"]],
+      ["org-1", [["agent-1", catalogAgent.name, "Acme"]]],
+      // Not the active organization: its name comes from the same catalog read.
+      ["org-2", [["agent-2", catalogAgent.name, "Other workspace"]]],
     ]);
     expect(configured[0]?.agents[0]).toMatchObject({
       directoryName: "Acme--Agent",

@@ -761,9 +761,9 @@ export const agentWorkScenarios: Scenario[] = [
         ),
         check(
           "saves the original thread as the subscription's reply destination",
-          watch?.destination.conversationId === world.conversations.sales &&
+          watch?.destination?.conversationId === world.conversations.sales &&
             watch.destination.threadId === world.messages.panelInvestigation,
-          watch?.destination.threadId,
+          watch?.destination?.threadId,
         ),
         check("the diagnostic answer starts subscription work", !!answer),
         check(

@@ -20,10 +20,18 @@ export type ActionPrompt = {
   ownAgentId?: string;
 };
 
-export function defaultPromptAgent<
-  Agent extends Pick<AgentConfiguration, "id" | "isDefault" | "enabled" | "disabledApps">,
->(agents: readonly Agent[], prompt: ActionPrompt) {
-  const agent = agents.find((agent) => agent.isDefault);
+type PromptAgent = Pick<
+  AgentConfiguration,
+  "kind" | "id" | "isDefault" | "enabled" | "disabledApps"
+>;
+
+export function defaultPromptAgent(
+  agents: readonly (PromptAgent | { kind: "external" })[],
+  prompt: ActionPrompt,
+) {
+  const agent = agents.find(
+    (agent): agent is PromptAgent => agent.kind === "harness" && agent.isDefault,
+  );
   if (!agent) throw new ActionPromptError("Choose a default agent in Agents first.");
   if (!agent.enabled) throw new ActionPromptError("Turn on your default agent first.");
   if (prompt.app && agent.disabledApps.includes(prompt.app))

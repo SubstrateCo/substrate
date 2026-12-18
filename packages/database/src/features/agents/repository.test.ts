@@ -1,3 +1,4 @@
+import type { UpdateAgentValues } from "@substrate/contracts/agents";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { userAgentActor } from "../../core/actors/provisioning/provisioning";
@@ -32,22 +33,39 @@ const agent = {
 };
 const agents = (userId = "alice", organizationId: string | null = f.orgA) =>
   createAgentRepository(f.db, userId, undefined, organizationId);
+const harnessAgents = async (userId = "alice") =>
+  (await agents(userId).list()).agents.filter((item) => item.kind === "harness");
 
 test("selecting a default clears the previous default and omitted settings preserve it", async () => {
   const first = await agents().saveAgent({ ...agent, isDefault: true });
   const second = await agents().saveAgent({ ...agent, name: "Second" });
-  await agents().saveAgent({ ...agent, id: second.id, name: "Second", isDefault: true });
-  expect((await agents().list()).agents.map(({ id, isDefault }) => ({ id, isDefault }))).toEqual(
+  await agents().updateAgent({ id: second.id, isDefault: true });
+  expect((await harnessAgents()).map(({ id, isDefault }) => ({ id, isDefault }))).toEqual(
     expect.arrayContaining([
       { id: first.id, isDefault: false },
       { id: second.id, isDefault: true },
     ]),
   );
-  expect((await agents().saveAgent({ ...agent, id: second.id, name: "Second" })).isDefault).toBe(
-    true,
+  expect(await agents().updateAgent({ id: second.id, name: "Second" })).toMatchObject({
+    isDefault: true,
+  });
+  await agents().updateAgent({ id: second.id, isDefault: false });
+  expect((await harnessAgents()).every((item) => !item.isDefault)).toBe(true);
+});
+
+test("external assistants cannot replace the default or use harness run settings", async () => {
+  const first = await agents().saveAgent({ ...agent, isDefault: true });
+  const external = await agents().createExternal({ provider: "muse", name: "Muse" });
+  const id = external.id;
+  expect(await rejection(agents().updateAgent({ id, isDefault: true }))).toBeInstanceOf(
+    AccessDeniedError,
   );
-  await agents().saveAgent({ ...agent, id: second.id, name: "Second", isDefault: false });
-  expect((await agents().list()).agents.every((item) => !item.isDefault)).toBe(true);
+  expect(
+    await rejection(agents().saveTriggers({ agentId: id, proactiveEnabled: false })),
+  ).toBeInstanceOf(AccessDeniedError);
+  const catalog = await agents().list();
+  expect(catalog.agents).toContainEqual(expect.objectContaining({ id: first.id, isDefault: true }));
+  expect(catalog.runSettings.map((settings) => settings.agentId)).toEqual([first.id]);
 });
 
 test("failed or unauthorized saves do not clear a user's default", async () => {
@@ -55,18 +73,16 @@ test("failed or unauthorized saves do not clear a user's default", async () => {
   const second = await agents().saveAgent({ ...agent, name: "Second" });
   const bob = await agents("bob").saveAgent({ ...agent, name: "Bob", isDefault: true });
   expect(
-    await rejection(agents("bob").saveAgent({ ...agent, id: second.id, isDefault: true })),
+    await rejection(agents("bob").updateAgent({ id: second.id, isDefault: true })),
   ).toBeInstanceOf(AccessDeniedError);
   expect(
-    await rejection(agents().saveAgent({ ...agent, id: second.id, isDefault: true })),
+    await rejection(agents().updateAgent({ name: first.name, id: second.id, isDefault: true })),
   ).toBeInstanceOf(ConflictError);
   expect(await rejection(agents().saveAgent({ ...agent, isDefault: true }))).toBeInstanceOf(
     ConflictError,
   );
-  expect((await agents().list()).agents.find((item) => item.id === first.id)?.isDefault).toBe(true);
-  expect((await agents("bob").list()).agents.find((item) => item.id === bob.id)?.isDefault).toBe(
-    true,
-  );
+  expect((await harnessAgents()).find((item) => item.id === first.id)?.isDefault).toBe(true);
+  expect((await harnessAgents("bob")).find((item) => item.id === bob.id)?.isDefault).toBe(true);
 });
 
 test("direct writes cannot set a second default for the same user", async () => {
@@ -89,12 +105,8 @@ test("defaults belong to the user across workspaces and deletion clears the flag
   const first = await agents().saveAgent({ ...agent, isDefault: true });
   const bob = await agents("bob").saveAgent({ ...agent, name: "Bob", isDefault: true });
   const other = await agents("alice", f.orgB).saveAgent({ ...agent, isDefault: true });
-  expect((await agents().list()).agents.find((item) => item.id === first.id)?.isDefault).toBe(
-    false,
-  );
-  expect((await agents("bob").list()).agents.find((item) => item.id === bob.id)?.isDefault).toBe(
-    true,
-  );
+  expect((await harnessAgents()).find((item) => item.id === first.id)?.isDefault).toBe(false);
+  expect((await harnessAgents("bob")).find((item) => item.id === bob.id)?.isDefault).toBe(true);
   await agents().deleteAgent(other.id);
   const [deleted] = await f.db.select().from(userAgents).where(eq(userAgents.id, other.id));
   expect(deleted?.isDefault).toBe(false);
@@ -104,11 +116,11 @@ test("concurrent default selections cannot leave two defaults", async () => {
   const first = await agents().saveAgent(agent);
   const second = await agents().saveAgent({ ...agent, name: "Second" });
   const results = await Promise.allSettled([
-    agents().saveAgent({ ...agent, id: first.id, isDefault: true }),
-    agents().saveAgent({ ...agent, id: second.id, name: "Second", isDefault: true }),
+    agents().updateAgent({ id: first.id, isDefault: true }),
+    agents().updateAgent({ id: second.id, isDefault: true }),
   ]);
   expect(results.some((result) => result.status === "fulfilled")).toBe(true);
-  expect((await agents().list()).agents.filter((item) => item.isDefault)).toHaveLength(1);
+  expect((await harnessAgents()).filter((item) => item.isDefault)).toHaveLength(1);
 });
 
 test("agent analytics record creation, real enabled changes and deletion, without instructions", async () => {
@@ -128,25 +140,27 @@ test("agent analytics record creation, real enabled changes and deletion, withou
       properties: { agent_id: created.result.id, enabled: true },
     },
   ]);
-  expect((await owner.saveAgent({ ...agent, id: created.result.id })).analytics).toBeUndefined();
   expect(
-    (await owner.saveAgent({ ...agent, id: created.result.id, enabled: false })).analytics,
+    (await owner.updateAgent({ id: created.result.id, enabled: true })).analytics,
+  ).toBeUndefined();
+  expect(
+    (await owner.updateAgent({ id: created.result.id, enabled: false })).analytics,
   ).toMatchObject([{ event: "agent_disabled", properties: { agent_id: created.result.id } }]);
-  expect((await owner.saveAgent({ ...agent, id: created.result.id })).analytics).toMatchObject([
-    { event: "agent_enabled", properties: { agent_id: created.result.id } },
-  ]);
+  expect(
+    (await owner.updateAgent({ id: created.result.id, enabled: true })).analytics,
+  ).toMatchObject([{ event: "agent_enabled", properties: { agent_id: created.result.id } }]);
   expect((await owner.deleteAgent(created.result.id)).analytics).toMatchObject([
     { event: "agent_deleted", properties: { agent_id: created.result.id } },
   ]);
   expect(JSON.stringify(created.analytics)).not.toContain(agent.instructions);
 });
 
-test("saving an agent writes only its configuration fields", async () => {
+test("changing an agent writes only its configuration fields", async () => {
   const owner = agents();
   const saved = await owner.saveAgent(agent);
   const extra = { userId: "bob", deletedAt: new Date(), homeDeviceId: null };
   // SAFETY: the extra fields skip route parsing on purpose, to test the repository whitelist.
-  await owner.saveAgent({ ...agent, ...extra, id: saved.id, name: "Renamed" } as typeof agent);
+  await owner.updateAgent({ ...extra, id: saved.id, name: "Renamed" } as UpdateAgentValues);
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
   expect(row).toMatchObject({ name: "Renamed", userId: "alice", deletedAt: null });
 });
@@ -181,12 +195,10 @@ test("agent names are trimmed and unique across owners in a workspace", async ()
   }
   const other = await agents("bob").saveAgent({ ...agent, name: "Other" });
   expect(
-    await rejection(agents("bob").saveAgent({ ...agent, id: other.id, name: "JARVIS" })),
+    await rejection(agents("bob").updateAgent({ id: other.id, name: "JARVIS" })),
   ).toBeInstanceOf(ConflictError);
   expect((await agents("bob").list()).agents[0]?.name).toBe("Other");
-  expect((await agents().saveAgent({ ...agent, id: saved.id, name: "jarvis" })).name).toBe(
-    "jarvis",
-  );
+  expect((await agents().updateAgent({ id: saved.id, name: "jarvis" })).name).toBe("jarvis");
 });
 
 test("names can repeat across workspaces and are released only on deletion", async () => {
@@ -221,8 +233,8 @@ test("concurrent creates and renames cannot claim the same workspace name", asyn
   const first = await agents().saveAgent({ ...agent, name: "First" });
   const second = await agents("bob").saveAgent({ ...agent, name: "Second" });
   const renames = await Promise.allSettled([
-    agents().saveAgent({ ...agent, id: first.id, name: "Renamed" }),
-    agents("bob").saveAgent({ ...agent, id: second.id, name: "renamed" }),
+    agents().updateAgent({ id: first.id, name: "Renamed" }),
+    agents("bob").updateAgent({ id: second.id, name: "renamed" }),
   ]);
   expect(renames.filter((result) => result.status === "fulfilled")).toHaveLength(1);
   expect(renames.filter((result) => result.status === "rejected")).toEqual([
@@ -244,15 +256,15 @@ test("only the owner changes a live agent's avatar code", async () => {
   const owner = agents();
   const saved = await owner.saveAgent(agent);
   const chosen = saved.avatar === "131005" ? "141005" : "131005";
-  expect((await owner.setAvatar(saved.id, chosen)).avatar).toBe(chosen);
+  expect((await owner.updateAgent({ id: saved.id, avatar: chosen })).avatar).toBe(chosen);
   expect((await owner.list()).agents[0]?.avatar).toBe(chosen);
-  expect((await owner.saveAgent({ ...agent, id: saved.id })).avatar).toBe(chosen);
-  expect(await rejection(agents("bob").setAvatar(saved.id, saved.avatar))).toBeInstanceOf(
-    AccessDeniedError,
-  );
+  expect((await owner.updateAgent({ id: saved.id, name: "Helper" })).avatar).toBe(chosen);
+  expect(
+    await rejection(agents("bob").updateAgent({ id: saved.id, avatar: saved.avatar })),
+  ).toBeInstanceOf(AccessDeniedError);
   expect((await owner.list()).agents[0]?.avatar).toBe(chosen);
   await owner.deleteAgent(saved.id);
-  expect(await rejection(owner.setAvatar(saved.id, saved.avatar))).toBeInstanceOf(
+  expect(await rejection(owner.updateAgent({ id: saved.id, avatar: saved.avatar }))).toBeInstanceOf(
     AccessDeniedError,
   );
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
@@ -275,7 +287,7 @@ test("a new agent belongs to the active workspace, which its owner must be a mem
   expect(saved.organizationId).toBe(f.orgB);
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
   expect(row?.organizationId).toBe(f.orgB);
-  const moved = await agents("alice", f.orgA).saveAgent({ ...agent, id: saved.id });
+  const moved = await agents("alice", f.orgA).updateAgent({ id: saved.id, name: "Moved" });
   expect(moved.organizationId).toBe(f.orgB);
 });
 
@@ -316,13 +328,12 @@ test("owners cannot read or change each other's agents", async () => {
     executionLimits: { starts: 24, minutes: 60, tools: 128, proposals: 4, reviewedProposals: 8 },
   });
   const executionLimits = { ...saved.executionLimits, starts: 2, tools: null };
-  await rejection(other.saveAgent({ ...agent, id: saved.id, executionLimits }));
+  await rejection(other.updateAgent({ id: saved.id, executionLimits }));
   expect((await other.list()).agents).toEqual([]);
-  await rejection(other.saveAgent({ ...agent, id: saved.id, name: "Changed" }));
+  await rejection(other.updateAgent({ id: saved.id, name: "Changed" }));
   await rejection(other.deleteAgent(saved.id));
   expect((await owner.list()).agents[0]?.name).toBe("Helper");
-  const updated = await owner.saveAgent({
-    ...agent,
+  const updated = await owner.updateAgent({
     id: saved.id,
     name: "Updated",
     model: "test-model",
@@ -358,7 +369,7 @@ test("deletion retains identity and updates cannot restore it", async () => {
     model: "old-model",
     memoryModel: "old-memory-model",
   });
-  const cleared = await owner.saveAgent({ ...agent, id: saved.id, harness: "opencode" });
+  const cleared = await owner.updateAgent({ id: saved.id, model: null, memoryModel: null });
   expect(cleared).not.toHaveProperty("model");
   expect(cleared).not.toHaveProperty("memoryModel");
   await owner.deleteAgent(saved.id);
@@ -366,7 +377,7 @@ test("deletion retains identity and updates cannot restore it", async () => {
   const [retained] = await f.db.select().from(userAgents).where(eq(userAgents.id, saved.id));
   expect(retained?.deletedAt).toBeInstanceOf(Date);
   expect(retained?.enabled).toBe(false);
-  await rejection(owner.saveAgent({ ...agent, id: saved.id }));
+  await rejection(owner.updateAgent({ id: saved.id, enabled: true }));
 });
 
 test("deleting an agent removes its DMs but keeps shared conversations", async () => {
@@ -479,16 +490,18 @@ test("agent deletion and DM cleanup roll back together", async () => {
 test("a save refreshes names across the workspace only when the name or enabled state changes", async () => {
   const { agentId } = await ownedAgent(f);
   const [row] = await f.db.select().from(userAgents).where(eq(userAgents.id, agentId));
-  const base = { ...agent, id: agentId, name: row!.name, enabled: row!.enabled };
   const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
-  const save = async (changes: Partial<typeof agent>) =>
-    (await owner.agents.saveAgent({ ...base, ...changes })).hints;
+  const save = async (changes: Omit<UpdateAgentValues, "id">) =>
+    (await owner.agents.updateAgent({ id: agentId, ...changes })).hints;
   const ownerOnly: RealtimeHint[] = [{ audience: realtimeKeys.user("alice"), domain: "agents" }];
   const workspace: RealtimeHint = {
     audience: realtimeKeys.organization(f.orgA),
     domain: "profile",
   };
-  const hidden = [await save({}), await save({ instructions: "Help more", maxConcurrentTurns: 2 })];
+  const hidden = [
+    await save({ name: row!.name, enabled: row!.enabled }),
+    await save({ instructions: "Help more", maxConcurrentTurns: 2 }),
+  ];
   const renamed = await save({ name: "Renamed" });
   const disabled = await save({ name: "Renamed", enabled: false });
   const repeated = await save({ name: "Renamed", enabled: false });

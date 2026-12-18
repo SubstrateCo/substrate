@@ -3,27 +3,24 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
-import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
-import { PageBody } from "@/components/layout/page-layout";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { FirstAgentOnboarding } from "./first-agent-onboarding";
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { agentLink } from "@/lib/navigation/record-links";
+import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { needsFirstAgent } from "@/lib/onboarding/first-agent";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
-import { Bot } from "lucide-react";
 
 const starterMessage = "Hi! Tell me what you can do for me.";
 const emptyCatalog = { agents: [] } as const;
 const populatedCatalog = { agents: [true] } as const;
 
 /**
- * Shows the first agent onboarding instead of the workspace while the member has no agent in it.
- * Once it shows, it stays until the new agent's page opens, so the refreshed catalog does not
- * close it halfway through.
+ * Shows the first agent onboarding instead of the workspace while the member has no agent of
+ * either kind in it. Once it shows, it stays until the new agent's or assistant's page opens, so
+ * the refreshed list does not close it halfway through.
  */
 export function FirstAgentGate({ children }: { children: ReactNode }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -54,33 +51,17 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
           setOnboarding(false);
         }
       }}
+      onAssistantDone={async (assistant, conversationId) => {
+        try {
+          await navigate(
+            conversationId
+              ? messageLink(organizationId, conversationId)
+              : assistantLink(organizationId, assistant.id),
+          );
+        } finally {
+          setOnboarding(false);
+        }
+      }}
     />
-  );
-}
-
-function FirstAgentOnboarding({ onCreated }: { onCreated: (id: string) => void | Promise<void> }) {
-  const wizard = useNewAgentWizard(onCreated);
-  return (
-    <PageBody width="reading">
-      <form {...wizard.formProps} className="mx-auto grid w-full max-w-2xl gap-6">
-        <div className="grid justify-items-start gap-5">
-          <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
-            <Bot aria-hidden="true" className="size-5" />
-          </span>
-          <PageHeader
-            bordered={false}
-            title="Set up your first agent"
-            description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
-          />
-        </div>
-        {wizard.stepList}
-        <p className="text-sm text-muted-foreground">{wizard.description}</p>
-        <div className="grid min-w-0 gap-4">{wizard.fields}</div>
-        <div className="flex items-center justify-between gap-2">
-          <div>{wizard.back}</div>
-          {wizard.submit}
-        </div>
-      </form>
-    </PageBody>
   );
 }

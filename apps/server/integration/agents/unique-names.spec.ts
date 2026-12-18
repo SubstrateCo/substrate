@@ -9,7 +9,7 @@ test("workspace members cannot claim the same normalized agent name through the 
   const [owner, member] = await workspace(actors.owner, actors.member);
   const name = `Jarvis ${crypto.randomUUID()}`;
   const save = (request: APIRequestContext, name: string, id?: string) =>
-    request.post("/api/v1/agents/actors/save", {
+    request.post(id ? "/api/v1/agents/actors/update" : "/api/v1/agents/actors/save", {
       headers: { origin: appOrigin },
       data: { id, name, instructions: "Help", harness: "opencode", enabled: false },
     });

@@ -175,19 +175,23 @@ export async function recordActivities(
   for (const event of written)
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);
-  const woken = await admitResponsibleChanges(ctx, written);
+  const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
   const subscribed = await matchActivities(
     ctx.db,
     ctx.scope.organizationId,
     ctx.scope.actorEntityId,
     written,
-    new Set(
-      woken.flatMap((item) =>
+    new Set([
+      ...woken.flatMap((item) =>
         item.sourceRef.source === "record_event"
           ? [`${item.userAgentId}:${item.sourceRef.activityId}`]
           : [],
       ),
-    ),
+      // An external agent made responsible got the event as a record_responsible item.
+      ...delivered.map(
+        (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,
+      ),
+    ]),
     undefined,
     ctx.scope.turnId,
   );

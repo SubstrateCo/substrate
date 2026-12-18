@@ -10,6 +10,7 @@ import {
 } from "@substrate/database/trusted";
 
 import { createApp } from "./app";
+import { createExternalOAuthGateway } from "./auth/external-oauth";
 import { isFastE2eSeedEnabled } from "./auth/fast-test-password";
 import { createGoogleLinkTickets } from "./auth/google/link";
 import { createAuthPublisher } from "./auth/realtime/publisher";
@@ -32,6 +33,7 @@ import { BackgroundWorkError } from "./shared/background-work-error";
 import { createCommittedPublisher } from "./shared/committed";
 import { createRateLimiter } from "./shared/rate-limit/store";
 import { createScopes } from "./shared/scope/scope";
+import { serverSecretBox } from "./shared/secret-box";
 import { createWakeLoop } from "./shared/wake-loop";
 import { changesWorkspace } from "./shared/workspace-changes";
 import { createS3Storage } from "./storage/s3";
@@ -45,6 +47,10 @@ import { createStripeBillingWork } from "./v1/billing/stripe-billing";
 import { createStripeBillingLoop } from "./v1/billing/stripe-loop";
 import { createCalendarProviders } from "./v1/calendar/providers";
 import { createCalendarSync } from "./v1/calendar/sync";
+import { createExternalKeyIssuer } from "./v1/external-assistants/keys";
+import { createWakePoster } from "./v1/external-assistants/wake/challenge";
+import { createWakeDelivery } from "./v1/external-assistants/wake/delivery";
+import { createWakeSender } from "./v1/external-assistants/wake/sender";
 import { createSharpImageCodec } from "./v1/files/images/image";
 import { createMeetingIce } from "./v1/meetings/ice/turn";
 import { createCloudflareSfu } from "./v1/meetings/sfu/sfu";
@@ -137,6 +143,7 @@ const program = runServer(
           queueAgentWork: (userIds) => runSync(push.queueAgentWork(userIds)),
         },
         routines: { wake: () => runSync(routineScheduler.wake()) },
+        wakes: { trigger: () => runSync(wakes.wake()) },
         threadDecisions: { wake: () => runSync(threadDecisions.wake(Date.now() + 750)) },
       });
       const gateway = decisionModel(environment.decisionGateway);
@@ -173,6 +180,15 @@ const program = runServer(
         },
       });
       const storage = createS3Storage();
+      const secretBox = serverSecretBox(environment.authSecret);
+      const sendWake = createWakeSender();
+      const wakes = yield* createWakeDelivery({
+        db,
+        publish,
+        box: secretBox,
+        send: sendWake,
+        apiURL: environment.apiURL,
+      }).pipe(Effect.provideService(Scope.Scope, lifecycle.workers));
       const calendarProviders = createCalendarProviders(auth);
       const realtime = createRealtimeService({
         db,
@@ -194,6 +210,11 @@ const program = runServer(
         images: createSharpImageCodec(),
         publish,
         apiURL: environment.apiURL,
+        issueExternalKey: createExternalKeyIssuer(auth),
+        externalOAuth: createExternalOAuthGateway(auth, { apiURL: environment.apiURL }),
+        secretBox,
+        sendWake,
+        postWake: createWakePoster(),
         desktop: {
           desktopScheme: environment.desktopScheme,
           webURL: environment.webURL,

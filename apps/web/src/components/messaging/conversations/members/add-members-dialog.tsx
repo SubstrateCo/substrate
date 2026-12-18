@@ -17,7 +17,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { AddMembersError } from "@/lib/messaging/add-members";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { recipientKey, recipientSummary } from "@/lib/people/people-picker";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useOwnAgentTargets } from "@/queries/agents/own-agent-targets";
 import {
   useAddMembers,
   useConversationMembers,
@@ -38,13 +38,11 @@ export function AddMembersDialog({
   const { organizationId, userId } = useWorkspaceScope();
   const canAddPeople = conversation.canManage;
   const canAddAgents = canManageOwnAgents(conversation);
-  const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: canAddAgents });
+  const own = useOwnAgentTargets(userId, organizationId, canAddAgents);
   const memberAgents = new Set(
     conversation.members.flatMap((m) => (m.type === "agent" && m.agentId ? [m.agentId] : [])),
   );
-  const agents = (canAddAgents ? (catalog.data?.agents ?? []) : []).filter(
-    (a) => a.enabled && !memberAgents.has(a.id),
-  );
+  const agents = (canAddAgents ? own.targets : []).filter((agent) => !memberAgents.has(agent.id));
   const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
   const members = new Set(humanMembers(current).map((m) => m.userId));
   const workspacePeople = useQuery({
@@ -56,9 +54,7 @@ export function AddMembersDialog({
   );
   const add = useAddMembers(organizationId, conversation.id);
   const error =
-    add.error ??
-    (canAddPeople ? workspacePeople.error : null) ??
-    (canAddAgents ? catalog.error : null);
+    add.error ?? (canAddPeople ? workspacePeople.error : null) ?? (canAddAgents ? own.error : null);
   const name = conversationTextLabel(conversation);
   const channel = conversation.kind === "channel";
   const unfinishedRecipient = useUnfinishedRecipient("add-member-people");

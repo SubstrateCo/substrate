@@ -154,7 +154,7 @@ export function WorkspaceActivity({
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const statuses = useQuery({
     ...agentStatusOptions(userId, organizationId, live),
-    enabled: !!catalog.data?.agents.length,
+    enabled: catalog.data?.agents.some((agent) => agent.kind === "harness") ?? false,
   });
   const [transcript, setTranscript] = useState<{ agent: AgentStatusView; turnId: string }>();
   const visibleStatuses =

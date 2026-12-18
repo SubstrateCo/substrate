@@ -6,7 +6,7 @@ export function messageAuthorName(message: { authorName?: string | null }) {
 }
 
 export function messageAuthor(
-  message: Pick<Message, "authorType" | "authorImage" | "authorAvatar"> & {
+  message: Pick<Message, "authorType" | "authorImage" | "authorAvatar" | "authorProvider"> & {
     authorName?: string | null;
   },
 ) {
@@ -15,5 +15,6 @@ export function messageAuthor(
     name: messageAuthorName(message),
     image: message.authorImage,
     avatar: message.authorAvatar,
+    provider: message.authorProvider,
   });
 }

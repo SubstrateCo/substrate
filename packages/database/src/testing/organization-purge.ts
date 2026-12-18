@@ -32,6 +32,7 @@ import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
 import type { setupDatabase } from "./database/database";
 import { approveFixtureParticipants } from "./messaging";
+import { fillExternalConnections } from "./organization-purge-external";
 import { recordFixtures } from "./records";
 import { eq, inArray, sql } from "drizzle-orm";
 
@@ -566,6 +567,7 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   await fillBilling(f);
   await fillRecordDetails(f, { agent, hostedByA: hostedByA.id, rootInA: rootInA.id, fileA });
+  await fillExternalConnections(f);
   await fillPartnerState(f, {
     hostedByB: hostedByB.id,
     rootInB: rootInB.id,

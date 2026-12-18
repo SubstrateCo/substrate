@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
   isReferenceEntityKind,
   referenceToken,
@@ -16,7 +17,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
@@ -46,6 +47,7 @@ type ReferenceResult = {
   title: string;
   image?: string | null;
   avatar?: AgentAvatarCode | null;
+  provider?: ExternalProvider | null;
   conversationName?: string;
   locationTitle?: string;
   status?: TaskStatus;
@@ -65,19 +67,7 @@ function optionDescription(item: ReferenceResult) {
 }
 
 function optionIcon(item: ReferenceResult) {
-  const { kind, title, image, avatar, status } = item;
-  if (kind === "person" || kind === "agent")
-    return (
-      <ActorAvatar
-        actor={actorIdentity({
-          type: kind === "agent" ? "agent" : "human",
-          name: title,
-          image,
-          avatar,
-        })}
-        size="xs"
-      />
-    );
+  const { kind, status } = item;
   if (status) return <TaskStatusIcon status={status} />;
   const Icon = entityKinds[kind].icon;
   return <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
@@ -225,6 +215,16 @@ export function ReferencePickerView({
   const renderOption = (item: ReferenceResult) => {
     const key = optionKey(item);
     const description = optionDescription(item);
+    const actor =
+      item.kind === "person" || item.kind === "agent"
+        ? actorIdentity({
+            type: item.kind === "agent" ? "agent" : "human",
+            name: item.title,
+            image: item.image,
+            avatar: item.avatar,
+            provider: item.provider,
+          })
+        : undefined;
     return (
       <CommandItem
         key={key}
@@ -233,9 +233,12 @@ export function ReferencePickerView({
         onSelect={() => insert(item)}
         onFocus={() => setActiveKey(key)}
       >
-        {optionIcon(item)}
+        {actor ? <ActorAvatar actor={actor} size="xs" /> : optionIcon(item)}
         <span className="flex min-w-0 flex-col items-start text-left">
-          <span className="wrap-anywhere">{plainReferenceText(item.title)}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5 wrap-anywhere">
+            {plainReferenceText(item.title)}
+            {item.provider && <ActorKindTag actor={actor} size="sm" />}
+          </span>
           {description && (
             <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
               {description}

@@ -10,8 +10,9 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { entityActivity } from "../../activity/schema";
-import { runWorkflow } from "../workflow";
-import { admitEffect, type AdmissionAgent } from "./admission";
+import { deliverResponsibleToExternal } from "../../external-assistants/inbox/delivery";
+import { runWorkflow, step } from "../workflow";
+import { admitEffect, type RecordTrigger } from "./admission";
 import { getTableName, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export function responsibleColumns(activity: typeof entityActivity) {
   )})`;
   return {
     responsibleAgent: sql<unknown>`CASE WHEN ${when} THEN (
-      SELECT json_build_object('actorId', ra.entity_id, 'userAgentId', ua.id,
+      SELECT json_build_object('kind', ua.kind, 'actorId', ra.entity_id, 'userAgentId', ua.id,
         'ownerUserId', ua.user_id)
       FROM ${entities} re
       JOIN ${actors} ra ON ra.organization_id = re.organization_id
@@ -61,12 +62,13 @@ export function responsibleColumns(activity: typeof entityActivity) {
 
 /** The agent that `responsibleColumns` names, when the record now has one. */
 export const responsibleAgent = z.object({
+  kind: z.enum(["harness", "external"]),
   actorId: z.string(),
   userAgentId: z.string(),
   ownerUserId: z.string(),
 });
 
-type RecordedEvent = {
+export type RecordedEvent = {
   id: string;
   entityId: string;
   entityType: EntityType;
@@ -85,32 +87,35 @@ const admitResponsibleChangesEffect = Effect.fn("admitResponsibleChangesEffect")
   events: readonly RecordedEvent[],
 ) {
   const { organizationId, actorEntityId } = ctx.scope;
-  const triggers = events.flatMap((event) => {
+  const triggers: RecordTrigger[] = [];
+  const external: RecordTrigger[] = [];
+  for (const event of events) {
     const record: RecordType = recordTypes[event.entityType];
     const changed = record.responsible?.changed;
-    if (changed === undefined || (event.action !== "created" && event.action !== changed))
-      return [];
+    if (changed === undefined || (event.action !== "created" && event.action !== changed)) continue;
     const agent = responsibleAgent.safeParse(event.responsibleAgent);
-    if (!agent.success) return [];
-    const responsible: AdmissionAgent = { ...agent.data, organizationId };
-    return [
-      {
-        type: "record" as const,
-        organizationId,
-        entity: { id: event.entityId, type: event.entityType },
-        activityId: event.id,
-        originTurnId: ctx.scope.turnId,
-        changedBy: event.changedByUserId
-          ? { kind: "human" as const, userId: event.changedByUserId }
-          : { kind: "agent" as const, actorEntityId },
-        responsible,
-      },
-    ];
-  });
-  if (!triggers.length) return [];
+    if (!agent.success) continue;
+    const { kind, ...named } = agent.data;
+    const target = kind === "external" ? external : triggers;
+    target.push({
+      type: "record",
+      organizationId,
+      entity: { id: event.entityId, type: event.entityType },
+      activityId: event.id,
+      originTurnId: ctx.scope.turnId,
+      changedBy: event.changedByUserId
+        ? { kind: "human", userId: event.changedByUserId }
+        : { kind: "agent", actorEntityId },
+      responsible: { ...named, organizationId },
+    });
+  }
+  const delivered = external.length
+    ? yield* step(() => deliverResponsibleToExternal(ctx.db, external))
+    : [];
+  if (!triggers.length) return { items: [], delivered };
   const { items, hints } = yield* admitEffect(ctx.db, triggers);
   for (const hint of hints) ctx.effects.hint(hint);
-  return items;
+  return { items, delivered };
 });
 
 export function admitResponsibleChanges(...args: Parameters<typeof admitResponsibleChangesEffect>) {

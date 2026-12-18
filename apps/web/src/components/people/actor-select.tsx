@@ -5,7 +5,7 @@ import {
   SearchableSelectItem,
   type SearchableSelectTriggerProps,
 } from "@/components/forms/searchable-select";
-import { ActorAvatar } from "@/components/people/actor-avatar";
+import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import { CommandGroup } from "@/components/ui/command";
 import { actorIdentity, actorLabel, type TypedActor } from "@/lib/actors/identity";
 
@@ -100,7 +100,15 @@ function ActorOption({
     >
       <ActorAvatar actor={actor} size="xs" />
       <span className="grid min-w-0 flex-1">
-        <span className="truncate">{item.label}</span>
+        {/* The group heading says "Agents"; only an external assistant adds its provider tag. */}
+        {actor?.kind === "agent" && actor.provider ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">{item.label}</span>
+            <ActorKindTag actor={actor} size="sm" className="shrink-0" />
+          </span>
+        ) : (
+          <span className="truncate">{item.label}</span>
+        )}
         {item.actor?.email && (
           <span className="truncate text-xs text-muted-foreground">{item.actor.email}</span>
         )}

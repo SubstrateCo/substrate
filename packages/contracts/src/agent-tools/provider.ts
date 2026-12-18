@@ -1,10 +1,13 @@
 import { approvalPendingCode } from "../agent-work/requests/proposals.ts";
 import { MAX_FILE_BYTES } from "../files/input.ts";
 import { substrateMcpServerId } from "../harness-runtime/mcp/connections.ts";
+import { identityName } from "../harness-runtime/mcp/server-identity.ts";
 import {
   FileReadError,
   type ToolCallResult,
   type ToolProvider,
+  type ToolServerIdentity,
+  type ToolServerScope,
 } from "../harness-runtime/mcp/tools.ts";
 import {
   gatewayDescriptor,
@@ -28,6 +31,28 @@ const server = {
     "Call directly exposed tools as offered. For a known operation load search {name}; for an unknown operation preview with search {query} first. Reuse schemas. " +
     "Use execute {name, input} (JSON, not JavaScript). Operations are not native tool names. For records use execute {name: 'search', input}. See substrate-* skills for workflows.",
 };
+
+/**
+ * The server as one agent's sessions see it: its names tell the agent's other MCP servers apart.
+ * Without the workspace's name, the text names the agent and the organization ID.
+ */
+function serverFor({
+  agentName,
+  organizationId,
+  organizationName,
+}: ToolServerScope): ToolServerIdentity {
+  const agent = identityName(agentName);
+  const named = organizationName ? identityName(organizationName) : undefined;
+  const workspace = named
+    ? `the "${named}" workspace of Substrate`
+    : `Substrate workspace ${identityName(organizationId, 64)}`;
+  return {
+    ...server,
+    title: `Substrate · ${named ?? agent}`,
+    description: `"${agent}" in ${workspace}.`,
+    instructions: `This server is "${agent}", an agent in ${workspace}. ${server.instructions}`,
+  };
+}
 
 const fileHint =
   "Nothing was uploaded. Correct the file or its path as the message says, then call upload_file again.";
@@ -222,6 +247,7 @@ interface AgentToolHandlers {
 export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvider<ToolBinding> {
   return {
     server,
+    serverFor,
     discovery: {
       search: "search",
       execute: "execute",

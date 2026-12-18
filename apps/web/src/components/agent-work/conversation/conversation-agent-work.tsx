@@ -11,6 +11,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNo
 
 import { AgentHeaderStatus } from "../agent-header-status";
 import { QuotaLimit } from "../quota/quota-usage";
+import { RequestCard } from "../requests/request-card";
 import { TurnStatus } from "../turns/turn-work";
 import { WorkspaceActivityContext } from "../workspace-activity-context";
 import {
@@ -23,7 +24,10 @@ import { ExecutionLimit } from "./execution-limit";
 import type { HeaderAgentActivity } from "./header-activity";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
-import { turnPlacements } from "@/lib/agent-work/conversation/placement";
+import {
+  assistantRequestPlacements,
+  turnPlacements,
+} from "@/lib/agent-work/conversation/placement";
 import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
@@ -139,9 +143,10 @@ export function ConversationAgentWork({
   const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
   // Deleted agents retain conversation turns and requests, but have no live status.
+  const hasHarnessAgent = catalog?.agents.some((agent) => agent.kind === "harness") ?? false;
   const statusQuery = useQuery({
     ...agentStatusOptions(userId, organizationId, realtimeLive),
-    enabled: !!catalog?.agents.length,
+    enabled: hasHarnessAgent,
   });
   const statusData = statusQuery.data;
   // Values the renderer captures come after the last hook, so the compiler can memoise them.
@@ -151,7 +156,7 @@ export function ConversationAgentWork({
       ? [{ agentId: member.agentId, name: member.name }]
       : [],
   );
-  const statuses = catalog?.agents.length ? statusData : undefined;
+  const statuses = hasHarnessAgent ? statusData : undefined;
   const statusByAgent = new Map<string, AgentStatusView>();
   for (const status of statuses ?? [])
     if (!statusByAgent.has(status.userAgentId)) statusByAgent.set(status.userAgentId, status);
@@ -159,8 +164,9 @@ export function ConversationAgentWork({
   const items = work.data?.items ?? [];
   const limits = Map.groupBy(work.data?.executionLimits ?? [], (entry) => entry.anchorMessageId);
   const openRequests = new Map<string, AgentRequestView>();
+  const cards = assistantRequestPlacements(requests.data ?? [], conversation.id);
   for (const request of requests.data ?? [])
-    if (isOpenRequest(request) && !openRequests.has(request.turnId))
+    if (request.turnId && isOpenRequest(request) && !openRequests.has(request.turnId))
       openRequests.set(request.turnId, request);
   const openRequest = (turnId: string) => openRequests.get(turnId);
   const outputs = new Set(
@@ -173,6 +179,7 @@ export function ConversationAgentWork({
     const dmAgent = conversation.kind === "agent_dm" && threadId === null ? members[0] : undefined;
     if (!dmAgent) return null;
     const agent = catalog?.agents.find((entry) => entry.id === dmAgent.agentId);
+    if (agent?.kind === "external") return null;
     const dmHeader = agentHeaderStatus(
       statusByAgent.get(dmAgent.agentId),
       conversation.id,
@@ -199,6 +206,11 @@ export function ConversationAgentWork({
 
     return {
       work: (message) => [
+        ...(cards.get(message.id) ?? []).map((request) => (
+          <div key={request.id} className="min-w-0 px-4 py-1 sm:pl-16">
+            <RequestCard request={request} />
+          </div>
+        )),
         ...(limits.get(message.id) ?? []).map((warning, index) => (
           <ExecutionLimit
             key={warning.owner?.itemId ?? `${warning.name}:${index}`}
@@ -227,7 +239,7 @@ export function ConversationAgentWork({
               onTranscript={onTranscript}
             />
           )),
-      pendingKey: [...limits.keys()].sort().join("\n"),
+      pendingKey: [...limits.keys(), ...cards.keys()].sort().join("\n"),
       view: (messageId) => {
         const placed = placements.get(messageId) ?? [];
         const turn = replyTurn(messageId);
@@ -239,7 +251,12 @@ export function ConversationAgentWork({
             onTranscript,
             ...placed.flatMap((entry) => [entry, openRequest(entry.id)]),
           ],
-          work: [organizationId, ...(limits.get(messageId) ?? []), ...placed],
+          work: [
+            organizationId,
+            ...(cards.get(messageId) ?? []),
+            ...(limits.get(messageId) ?? []),
+            ...placed,
+          ],
         };
       },
     };
