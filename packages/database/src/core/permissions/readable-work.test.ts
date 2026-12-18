@@ -7,7 +7,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, rowsVisited } from "../../testing/plans";
 import { recordFixtures } from "../../testing/records";
 import { RepositoryContext } from "../repository-context";
-import { readableCondition } from "./visibility";
+import { entityReaders, readableCondition } from "./visibility";
 import { expect, test } from "bun:test";
 import { sql, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
@@ -128,4 +128,33 @@ test("an untyped readable check of one record does not read the actor's other re
   // start from her grants instead, which adds a row per grant, not per task.
   expect(visited.task[1]).toBeLessThan(visited.task[0]! + 5);
   expect(visited.contact[1]).toBeLessThan(visited.contact[0]! + 5);
+});
+
+test("entityReaders drives from grants for private records instead of scanning all org members", async () => {
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Private" });
+  // Add 500 other human members in orgA who do NOT have grants on this private project.
+  await f.db.$client`WITH people AS (
+      INSERT INTO "user" (id, name, email)
+      SELECT 'reader-' || g, 'Reader ' || g, 'reader-' || g || '@example.com'
+      FROM generate_series(1, 500) g RETURNING id),
+    memberships AS (
+      INSERT INTO member (id, organization_id, user_id, role)
+      SELECT 'm-' || id, ${f.orgA}, id, 'member' FROM people RETURNING user_id),
+    placed AS (
+      SELECT user_id, gen_random_uuid() AS entity_id FROM memberships),
+    entity AS (
+      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
+      SELECT entity_id, ${f.orgA}, 'actor', entity_id FROM placed)
+    INSERT INTO actors (entity_id, organization_id, type, user_id)
+    SELECT entity_id, ${f.orgA}, 'human', user_id FROM placed`;
+  await f.db.$client`ANALYZE actors, member, entity_grants, entities`;
+
+  const query = dialect.sqlToQuery(entityReaders(f.orgA, sql`${project.entityId}::uuid`));
+  // SAFETY: Drizzle supplied these SQL parameters; postgres-js accepts the same bound values.
+  const readers = await f.db.$client.unsafe(query.sql, query.params as never[]);
+  expect(readers.map((row) => row.entity_id)).toEqual([f.alice]);
+  const plan = await explainAnalyze(query.sql, query.params);
+  // Before branching on sharing model, entityReaders scanned all 500+ org human actors.
+  expect(rowsVisited(plan, (node) => node["Relation Name"] === "actors")).toBeLessThan(20);
 });

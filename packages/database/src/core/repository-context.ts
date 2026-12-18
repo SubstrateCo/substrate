@@ -18,6 +18,7 @@ import { entityGrants, permissionLevel } from "./permissions/schema";
 import {
   activeScopeActorCondition,
   entityAccessLevel,
+  inlineContainerAccessLevel,
   isMemberEdited,
   organizationAdminCondition,
   readableCondition,
@@ -178,20 +179,30 @@ export class RepositoryContext {
     const ids = [...new Set(entityIds)];
     if (!ids.length) return [];
     const container = alias(entities, "access_container");
+    const grant = alias(entityGrants, "access_grant");
     const rows = await this.db
       .select({
         entity: entities,
-        level: sql<PermissionLevel | null>`${entityAccessLevel(this.scope, entities.entityId, { apps: false })}`,
+        level: inlineContainerAccessLevel(this.scope, container.entityType, grant.level),
         appsEnabled: sql<boolean>`${entityAppsEnabled(this.scope.organizationId, entities.entityType)}`,
         accessVersion: container.accessVersion,
       })
       .from(entities)
       .innerJoin(container, accessContainerOn(container))
+      .leftJoin(
+        grant,
+        and(
+          eq(grant.organizationId, container.organizationId),
+          eq(grant.entityId, container.entityId),
+          eq(grant.actorEntityId, permissionActorEntityId(this.scope)),
+        ),
+      )
       .where(
         and(
           eq(entities.organizationId, this.scope.organizationId),
           ids.length === 1 ? eq(entities.entityId, ids[0]!) : inArray(entities.entityId, ids),
           isNull(entities.deletedAt),
+          isNull(container.deletedAt),
           activeScopeActorCondition(this.scope),
         ),
       );
@@ -423,6 +434,27 @@ export class RepositoryContext {
   /** Marks the entity as updated. `aspects` names what changed for the record's readers. */
   async touch(entityId: string, aspects?: RecordAspect[]) {
     await this.updateHeader(entityId, {}, aspects);
+  }
+
+  /** Marks several entities as updated in one statement. */
+  async touchAll(entityIds: string[], aspects: RecordAspect[] = ["detail"]) {
+    const ids = [...new Set(entityIds)];
+    if (!ids.length) return;
+    this.writeEffects();
+    const updated = await this.db
+      .update(entities)
+      .set({ updatedAt: new Date() })
+      .where(
+        and(eq(entities.organizationId, this.scope.organizationId), inArray(entities.entityId, ids)),
+      )
+      .returning({
+        entityId: entities.entityId,
+        entityType: entities.entityType,
+        accessEntityId: entities.accessEntityId,
+      });
+    if (aspects.length)
+      for (const record of updated)
+        this.effects.hint(recordHint(this.scope.organizationId, record, aspects));
   }
 
   /** Changes the header fields that are set and marks the entity as updated. */
