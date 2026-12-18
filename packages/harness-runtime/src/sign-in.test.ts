@@ -87,6 +87,13 @@ const terminalMethod: AcpAuthMethod = {
   type: "terminal",
   args: ["/login"],
 };
+const antigravityLaunch: AcpLaunch = { ...launch, harness: "antigravity", args: ["acp"] };
+const antigravityMethod: AcpAuthMethod = {
+  id: "terminal-login",
+  name: "Log in with Google",
+  type: "terminal",
+  args: ["--login"],
+};
 
 describe("native sign-in", () => {
   test("dispose closes a peer even when authentication ignores cancellation", async () => {
@@ -229,6 +236,57 @@ describe("native sign-in", () => {
       requireAgent: () => Effect.succeed(launch),
     });
     await rejects(runLifecycle(signIns.start({ harness: "claude", methodId: "made-up" })));
+  });
+
+  test.each([
+    { id: "oauth-personal", name: "Log in with Google", type: "agent" },
+    { ...antigravityMethod, args: undefined },
+    { ...antigravityMethod, args: ["--login", "--gemini-dir", "other-profile"] },
+  ] satisfies AcpAuthMethod[])(
+    "blocks an unsupported Antigravity method: $id $args",
+    async (method) => {
+      const peer = fakePeer([method]);
+      const signIns = createSignIns({
+        cwd: ".",
+        openPeer: peer.openPeer,
+        requireAgent: () => Effect.succeed(antigravityLaunch),
+        startTerminal: () => expect.unreachable("unsupported sign-in must not start a terminal"),
+      });
+      await rejects(
+        runLifecycle(signIns.start({ harness: "antigravity", methodId: method.id })),
+        /agy acp --login/,
+      );
+      expect(peer.calls).toEqual(["close"]);
+      await runLifecycle(signIns.dispose());
+    },
+  );
+
+  test("runs the advertised Antigravity terminal method and gives guidance if it fails", async () => {
+    const terminal = manualTerminal();
+    const peer = fakePeer([antigravityMethod]);
+    const complete = Promise.withResolvers<void>();
+    const signIns = createSignIns({
+      cwd: ".",
+      openPeer: peer.openPeer,
+      requireAgent: () => Effect.succeed(antigravityLaunch),
+      startTerminal: (agent, method, options) => {
+        expect(agent).toEqual(antigravityLaunch);
+        expect(method).toEqual(antigravityMethod);
+        expect(peer.calls).toEqual(["close"]);
+        return terminal.start!(agent, method, options);
+      },
+      onComplete: () => complete.resolve(),
+    });
+    const { loginId, type } = await runLifecycle(
+      signIns.start({ harness: "antigravity", methodId: antigravityMethod.id }),
+    );
+    expect(type).toBe("terminal");
+    terminal.exit.resolve(false);
+    await complete.promise;
+    const state = signIns.read({ loginId, cursor: 0 });
+    expect(state.status).toBe("failed");
+    expect(state.output).toContain("agy acp --login");
+    await runLifecycle(signIns.dispose());
   });
 
   test("terminal output reads from a cursor and input reaches the command", async () => {

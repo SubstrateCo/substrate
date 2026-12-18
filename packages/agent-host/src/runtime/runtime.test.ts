@@ -932,6 +932,88 @@ test("a blocking request that the server cannot open is denied at once", async (
   expect(f.status(turn.turnId)).toBe("running");
 });
 
+test("Antigravity blocks for workspace MCP approval and routes interaction choices as questions", async () => {
+  const f = await started({
+    agents: [
+      {
+        id: agentId,
+        organizationId,
+        name: "Scout",
+        harness: "antigravity",
+        enabled: true,
+        disabledApps: [],
+        home: true,
+      },
+    ],
+  });
+  await f.message();
+  const turn = f.turns()[0]!;
+  await f.emit(turn.turnId, { type: "turn.started" });
+  await f.emit(turn.turnId, {
+    type: "request.opened",
+    requestId: "mcp",
+    kind: "permission",
+    data: {
+      options: permissionRequest.options,
+      toolCall: {
+        toolCallId: "t1",
+        title: "MCP Tool list_projects",
+        rawInput: { Arguments: {}, ServerName: "workspace", ToolName: "list_projects" },
+      },
+    },
+  });
+  const lastOpened = () =>
+    f.requestPosts.filter((post) => post.method === "openRequest").at(-1)?.body;
+  expect(lastOpened()).toMatchObject({
+    kind: "permission",
+    mode: "blocking",
+    payload: {
+      type: "approval",
+      detail: "Server: workspace\nTool: list_projects\nArguments: {}",
+    },
+  });
+  expect(f.status(turn.turnId)).toBe("waiting");
+  expect(f.commands.filter((command) => command.type === "respond")).toHaveLength(0);
+  f.answer({
+    requestId: "server-1",
+    userAgentId: agentId,
+    turnId: turn.turnId,
+    nativeRequestId: "mcp",
+    response: { type: "approval", optionId: "allow" },
+  });
+  await f.hint();
+  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "mcp", response: "allow" });
+
+  await f.emit(turn.turnId, {
+    type: "request.opened",
+    requestId: "choice",
+    kind: "permission",
+    data: {
+      toolCall: { toolCallId: "interaction_123", title: "Which result label?" },
+      options: [{ optionId: "1", name: "Verified", kind: "allow_once" }],
+    },
+  });
+  expect(lastOpened()).toMatchObject({
+    kind: "question",
+    mode: "blocking",
+    payload: {
+      type: "questions",
+      questions: [{ id: "interaction_123", question: "Which result label?" }],
+    },
+  });
+  expect(f.status(turn.turnId)).toBe("waiting");
+  f.answer({
+    requestId: "server-2",
+    userAgentId: agentId,
+    turnId: turn.turnId,
+    nativeRequestId: "choice",
+    response: { type: "questions", answers: { interaction_123: ["Verified"] } },
+  });
+  await f.hint();
+  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "choice", response: "1" });
+  expect(f.closedRequests).toEqual(["delivered", "delivered"]);
+});
+
 test("local tools reject calls that do not come from the live attempt of the named turn", async () => {
   const f = await started();
   const sent = await f.message();

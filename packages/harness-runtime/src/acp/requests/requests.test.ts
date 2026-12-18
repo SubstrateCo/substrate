@@ -1,5 +1,6 @@
 import type { NativeRequestPayload } from "@substrate/contracts/harness-runtime";
 
+import { permissionRequest } from "./permission-request.ts";
 import {
   acpRequestData,
   acpRequestResponse,
@@ -95,6 +96,80 @@ test("permission details fall back to file locations, then the raw input", () =>
     title: "Allow this action?",
     detail: JSON.stringify({ url: "https://example.com" }, null, 2),
   });
+});
+
+test("Antigravity MCP permission shows the server, tool and arguments and returns the selected native ID", () => {
+  const request = {
+    sessionId: "s1",
+    toolCall: {
+      toolCallId: "tool-1",
+      title: "MCP Tool list_projects",
+      rawInput: { Arguments: {}, ServerName: "workspace", ToolName: "list_projects" },
+    },
+    options: fullOptions,
+  };
+  const data = acpRequestData.parse(request);
+  const payload = normalizeAcpRequest("permission", data, "antigravity");
+  expect(payload).toMatchObject({
+    type: "approval",
+    title: "MCP Tool list_projects",
+    detail: "Server: workspace\nTool: list_projects\nArguments: {}",
+    options: expect.arrayContaining([
+      { id: "once", label: "Allow", style: "approve" },
+      { id: "no", label: "Reject", style: "deny" },
+    ]),
+  });
+  const native = permissionRequest(request);
+  for (const optionId of ["once", "no"]) {
+    const response = acpRequestResponse(
+      "permission",
+      data,
+      { type: "approval", optionId },
+      "antigravity",
+    );
+    expect(native.parse(response)).toEqual({ outcome: { outcome: "selected", optionId } });
+  }
+});
+
+test("Antigravity asks interaction permission requests as questions and cancels without one valid choice", () => {
+  const id = "interaction_9960062f";
+  const request = {
+    sessionId: "s1",
+    toolCall: { toolCallId: id, title: "Which result label should we use?", rawInput: {} },
+    options: [
+      { optionId: "1", name: "Verified", kind: "allow_once" },
+      { optionId: "opaque:2", name: "Verified", kind: "allow_once" },
+    ],
+  };
+  const data = acpRequestData.parse(request);
+  expect(normalizeAcpRequest("permission", data, "claude")?.type).toBe("approval");
+  expect(normalizeAcpRequest("permission", data, "antigravity")).toMatchObject({
+    type: "questions",
+    questions: [
+      {
+        id,
+        question: "Which result label should we use?",
+        multiSelect: false,
+        allowCustom: false,
+        options: [{ label: "Verified" }, { label: "Verified (2)" }],
+      },
+    ],
+  });
+  const native = permissionRequest(request);
+  const answer = (answers: Record<string, string[]>) =>
+    native.parse(
+      acpRequestResponse("permission", data, { type: "questions", answers }, "antigravity"),
+    );
+  expect(answer({ [id]: ["Verified (2)"] })).toEqual({
+    outcome: { outcome: "selected", optionId: "opaque:2" },
+  });
+  for (const answers of [[], ["invalid"], ["Verified", "Verified (2)"]]) {
+    expect(answer({ [id]: answers })).toEqual({ outcome: { outcome: "cancelled" } });
+  }
+  expect(answer({})).toEqual({ outcome: { outcome: "cancelled" } });
+  expect(
+    acpRequestResponse("permission", data, { type: "approval", optionId: "1" }, "antigravity"),
+  ).toBeNull();
 });
 
 test("ACP v2 permissions use the prompt title and show the command or tool call subject", () => {
@@ -395,6 +470,59 @@ test("an AskUserQuestion 'Other' field becomes the custom answer of its question
       answers: { question_0: ["Postgres"], question_1: [] },
     }),
   ).toEqual({ action: "accept", content: { question_0: "Postgres" } });
+});
+
+test("Antigravity ask_question forms order qN numerically and send native values and Other text", () => {
+  const other = { type: "string", title: "Other" };
+  const data = acpRequestData.parse({
+    mode: "form",
+    message: "The agent has 3 questions.",
+    requestedSchema: {
+      properties: {
+        q1_other: other,
+        q1: {
+          type: "string",
+          title: "Which deployment?",
+          oneOf: [
+            { const: "1", title: "Staging" },
+            { const: "2", title: "Staging" },
+          ],
+        },
+        q10: { type: "string", title: "Release?", oneOf: [{ const: "1", title: "Yes" }] },
+        q2: {
+          type: "array",
+          title: "Which checks?",
+          items: { anyOf: [{ const: "1", title: "Unit tests" }] },
+        },
+        q2_other: other,
+      },
+      required: ["q1"],
+    },
+  });
+  const payload = normalizeAcpRequest("input", data, "antigravity");
+  expect(payload).toMatchObject({
+    type: "questions",
+    questions: [
+      {
+        id: "q1",
+        question: "Which deployment?",
+        allowCustom: true,
+        options: [{ label: "Staging" }, { label: "Staging (2)" }],
+      },
+      { id: "q2", question: "Which checks?", multiSelect: true, allowCustom: true },
+      { id: "q10", optional: true },
+    ],
+  });
+  const answer = (answers: Record<string, string[]>) =>
+    acpRequestResponse("input", data, { type: "questions", answers }, "antigravity");
+  expect(answer({ q1: ["Staging (2)"], q2: ["Unit tests", "Integration checks"] })).toEqual({
+    action: "accept",
+    content: { q1: "2", q2: ["1"], q2_other: "Integration checks" },
+  });
+  expect(answer({ q1: ["Canary"] })).toEqual({
+    action: "accept",
+    content: { q1_other: "Canary" },
+  });
 });
 
 // codex-acp's request_user_input form (dist/index.js buildUserInputSchema).
