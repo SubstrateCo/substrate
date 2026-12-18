@@ -197,7 +197,8 @@ export async function applyMessageEffects(
             and(
               eq(messagingConversations.id, message.conversationId),
               channel
-                ? sql`coalesce(${messagingParticipants.notificationLevel}, ${notificationWorkspacePreferences.channels}) = 'all'`
+                ? sql`(${!!scope.actorEntityId} OR
+                    coalesce(${messagingParticipants.notificationLevel}, ${notificationWorkspacePreferences.channels}) = 'all')`
                 : inArray(messagingConversations.kind, ["dm", "agent_dm", "group"]),
               eq(actors.type, "human"),
               liveApprovedParticipant(db),
