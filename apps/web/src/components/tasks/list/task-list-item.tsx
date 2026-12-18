@@ -9,14 +9,9 @@ import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
-import {
-  taskRowAssigneeClassName,
-  taskRowClassName,
-  taskRowContentClassName,
-  taskRowDueDateClassName,
-} from "./task-list-layout";
+import { TaskRowShell, taskRowContentClassName, taskRowDueDateClassName } from "./task-list-layout";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
-import { rowStateVariants, rowTitleVariants } from "@/components/layout/row-state";
+import { rowTitleVariants } from "@/components/layout/row-state";
 import { PersonIdentityCard } from "@/components/messaging/people/person-card";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PersonAvatar } from "@/components/people/person-avatar";
@@ -60,17 +55,22 @@ export function TaskListRowPreview({
   variant: "lifted" | "slot";
 }) {
   return (
-    <div
+    <TaskRowShell
+      as="div"
       aria-hidden="true"
       className={cn(
-        taskRowClassName,
         variant === "lifted" && "cursor-grabbing rounded-md bg-surface shadow-raised",
         variant === "slot" && "opacity-50",
       )}
+      leading={
+        <span className="flex size-6 shrink-0 items-center justify-center">
+          <TaskStatusIcon status={status} />
+        </span>
+      }
+      trailing={
+        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+      }
     >
-      <span className="flex size-6 shrink-0 items-center justify-center">
-        <TaskStatusIcon status={status} />
-      </span>
       <span className={taskRowContentClassName}>
         <span className="min-w-0 flex-1 truncate">{task.title}</span>
         <span className="flex size-5 shrink-0 items-center justify-center">
@@ -80,10 +80,7 @@ export function TaskListRowPreview({
           {task.dueDate && <DueDate value={task.dueDate} />}
         </span>
       </span>
-      <span className={taskRowAssigneeClassName}>
-        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
-      </span>
-    </div>
+    </TaskRowShell>
   );
 }
 
@@ -130,18 +127,16 @@ export const TaskListItem = memo(function TaskListItem({
     disabled: !onStatusChange || statusPending,
   });
   return (
-    <li
+    <TaskRowShell
       ref={setNodeRef}
-      data-selected={selected || undefined}
-      className={cn(
-        taskRowClassName,
-        rowStateVariants({ selected }),
-        !selected && "has-focus-visible:bg-row-hover",
-        isDragging && "opacity-40",
-      )}
+      selected={selected}
+      className={cn(isDragging && "opacity-40")}
+      leading={<TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />}
+      trailing={
+        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+      }
       {...listeners}
     >
-      <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
       <TaskOpenLink
         focus="inset"
         task={task}
@@ -171,10 +166,7 @@ export const TaskListItem = memo(function TaskListItem({
           )}
         </span>
       </TaskOpenLink>
-      <span className={taskRowAssigneeClassName}>
-        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
-      </span>
-    </li>
+    </TaskRowShell>
   );
 });
 

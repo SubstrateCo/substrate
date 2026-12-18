@@ -17,6 +17,7 @@ import {
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { ListBody } from "@/components/feedback/list-body";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { PageToolbar, PageSection } from "@/components/layout/page-layout";
@@ -37,7 +38,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDateTime } from "@/lib/format/date";
 import { interfaceLink } from "@/lib/navigation/record-links";
-import { resourceState } from "@/lib/resource-state";
+import { listPhase, resourceState } from "@/lib/resource-state";
 import {
   interfacePeopleQueryOptions,
   interfaceQueryOptions,
@@ -157,37 +158,44 @@ function InterfaceList({
             }),
         }}
       />
-      {matches.length ? (
-        <ul aria-label="Interfaces" className="grid gap-2">
-          {matches.map((item) => (
-            <li key={item.entityId}>
-              <Item asChild variant="outline">
-                <Link {...interfaceLink(organizationId, item.entityId)}>
-                  <ItemMedia variant="icon">
-                    <LayoutDashboard aria-hidden="true" />
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>{item.name}</ItemTitle>
-                    {item.description && <ItemDescription>{item.description}</ItemDescription>}
-                    <span className="text-xs text-muted-foreground">
-                      Updated <Timestamp value={item.updatedAt} />
-                    </span>
-                  </ItemContent>
-                  <ItemActions>
-                    <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
-                  </ItemActions>
-                </Link>
-              </Item>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <ContentNotice
-          icon={Search}
-          title="No matching interfaces"
-          description="Try a different name or keyword."
-        />
-      )}
+      <ListBody
+        phase={listPhase({ items: matches })}
+        loading={null}
+        error={null}
+        empty={
+          <ContentNotice
+            icon={Search}
+            title="No matching interfaces"
+            description="Try a different name or keyword."
+          />
+        }
+      >
+        {(rows) => (
+          <ul aria-label="Interfaces" className="grid gap-2">
+            {rows.map((item) => (
+              <li key={item.entityId}>
+                <Item asChild variant="outline">
+                  <Link {...interfaceLink(organizationId, item.entityId)}>
+                    <ItemMedia variant="icon">
+                      <LayoutDashboard aria-hidden="true" />
+                    </ItemMedia>
+                    <ItemContent>
+                      <ItemTitle>{item.name}</ItemTitle>
+                      {item.description && <ItemDescription>{item.description}</ItemDescription>}
+                      <span className="text-xs text-muted-foreground">
+                        Updated <Timestamp value={item.updatedAt} />
+                      </span>
+                    </ItemContent>
+                    <ItemActions>
+                      <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" />
+                    </ItemActions>
+                  </Link>
+                </Item>
+              </li>
+            ))}
+          </ul>
+        )}
+      </ListBody>
     </PageSection>
   );
 }

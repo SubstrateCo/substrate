@@ -1,7 +1,6 @@
 import {
   TaskGroupHeaderLayout,
-  taskRowAssigneeClassName,
-  taskRowClassName,
+  TaskRowShell,
   taskRowContentClassName,
   taskRowDueDateClassName,
 } from "../list/task-list-layout";
@@ -68,10 +67,19 @@ export function ProjectLoading() {
             </TaskGroupHeaderLayout>
             <ul>
               {rows.map((width) => (
-                <li key={width} className={taskRowClassName}>
-                  <div className="size-4 shrink-0">
-                    <Skeleton />
-                  </div>
+                <TaskRowShell
+                  key={width}
+                  leading={
+                    <div className="size-4 shrink-0">
+                      <Skeleton />
+                    </div>
+                  }
+                  trailing={
+                    <div className="size-6 overflow-hidden rounded-full">
+                      <Skeleton />
+                    </div>
+                  }
+                >
                   <div className={taskRowContentClassName}>
                     <span className="min-w-0 flex-1">
                       <SkeletonText width={`${width}%`} />
@@ -83,12 +91,7 @@ export function ProjectLoading() {
                       <SkeletonText width="3rem" />
                     </span>
                   </div>
-                  <div className={taskRowAssigneeClassName}>
-                    <div className="size-6 overflow-hidden rounded-full">
-                      <Skeleton />
-                    </div>
-                  </div>
-                </li>
+                </TaskRowShell>
               ))}
             </ul>
           </div>

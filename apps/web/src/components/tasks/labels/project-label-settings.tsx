@@ -4,12 +4,16 @@ import {
   type TaskLabelChanges,
 } from "@substrate/contracts/tasks/labels";
 
+import { revalidateLogic, useForm } from "@tanstack/react-form";
+
 import { useId, useState } from "react";
 
 import type { Project } from "../types";
 import { TaskLabel } from "./task-labels";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { FormTextField } from "@/components/forms/form-text-field";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { GroupTitle } from "@/components/layout/settings";
 import { useAfterClose } from "@/components/messaging/use-after-close";
 import { Button } from "@/components/ui/button";
@@ -20,9 +24,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { changeField } from "@/lib/forms/change-field";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 
@@ -166,10 +170,21 @@ function ProjectLabelForm({
   onSave: (value: Omit<ProjectLabel, "id">) => void;
 }) {
   const id = useId();
-  const [name, setName] = useState(label?.name ?? "");
-  const [color, setColor] = useState(label?.color ?? "#6366f1");
-  const [validation, setValidation] = useState<{ name?: string; color?: string }>({});
-  const previewColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#6366f1";
+  const schema = newProjectLabel.refine(
+    (value) =>
+      !labels.some(
+        (item) => item.id !== label?.id && item.name.toLowerCase() === value.name.toLowerCase(),
+      ),
+    { path: ["name"], message: "A label with this name already exists in this project." },
+  );
+  const form = useForm({
+    defaultValues: { name: label?.name ?? "", color: label?.color ?? "#6366f1" },
+    validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
+    validators: { onDynamic: schema },
+    onSubmit: ({ value }) => {
+      if (!pending) onSave(newProjectLabel.parse(value));
+    },
+  });
   return (
     <FormDialog
       title={label ? "Edit label" : "New label"}
@@ -179,78 +194,61 @@ function ProjectLabelForm({
       error={error}
       onClose={onClose}
       onSubmit={() => {
-        const parsed = newProjectLabel.safeParse({ name, color });
-        if (!parsed.success) {
-          setValidation(
-            Object.fromEntries(parsed.error.issues.map((issue) => [issue.path[0], issue.message])),
-          );
-          return;
-        }
-        if (
-          labels.some(
-            (item) =>
-              item.id !== label?.id && item.name.toLowerCase() === parsed.data.name.toLowerCase(),
-          )
-        ) {
-          setValidation({ name: "A label with this name already exists in this project." });
-          return;
-        }
-        onSave(parsed.data);
+        if (!pending) return form.handleSubmit();
       }}
     >
       <div className="grid min-w-0 gap-4">
-        <Field data-invalid={!!validation.name}>
-          <FieldLabel htmlFor={`${id}-name`}>Label name</FieldLabel>
-          <Input
-            id={`${id}-name`}
-            autoFocus
-            value={name}
-            maxLength={80}
-            placeholder="e.g. Customer feedback"
-            aria-invalid={!!validation.name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setValidation({});
-            }}
-          />
-          {validation.name ? (
-            <FieldError>{validation.name}</FieldError>
-          ) : (
-            <FieldDescription>Use a unique name within this project.</FieldDescription>
-          )}
-        </Field>
-        <Field data-invalid={!!validation.color}>
-          <FieldLabel htmlFor={`${id}-color`}>Color</FieldLabel>
-          <div className="flex items-center gap-2">
-            <div className="flex w-12 min-w-0 shrink-0">
-              <Input
-                type="color"
-                aria-label="Pick label color"
-                value={previewColor}
-                onChange={(event) => {
-                  setColor(event.target.value);
-                  setValidation({});
-                }}
-              />
-            </div>
-            <Input
-              id={`${id}-color`}
-              value={color}
-              maxLength={7}
-              spellCheck={false}
-              aria-invalid={!!validation.color}
-              onChange={(event) => {
-                setColor(event.target.value);
-                setValidation({});
-              }}
+        <form.Field name="name">
+          {(field) => (
+            <FormTextField
+              field={field}
+              id={`${id}-name`}
+              label="Label name"
+              description="Use a unique name within this project."
+              autoFocus
+              maxLength={80}
+              placeholder="e.g. Customer feedback"
             />
-          </div>
-          {validation.color ? (
-            <FieldError>{validation.color}</FieldError>
-          ) : (
-            <FieldDescription>Six-digit hex color, such as #6366f1.</FieldDescription>
           )}
-        </Field>
+        </form.Field>
+        <form.Field name="color">
+          {(field) => {
+            const previewColor = /^#[0-9a-fA-F]{6}$/.test(field.state.value)
+              ? field.state.value
+              : "#6366f1";
+            return (
+              <LabeledField
+                id={`${id}-color`}
+                label="Color"
+                description="Six-digit hex color, such as #6366f1."
+                invalid={!field.state.meta.isValid}
+                errors={field.state.meta.errors}
+                renderControl={({ id: controlId, invalid, describedBy }) => (
+                  <div className="flex items-center gap-2">
+                    <div className="flex w-12 min-w-0 shrink-0">
+                      <Input
+                        type="color"
+                        aria-label="Pick label color"
+                        value={previewColor}
+                        onChange={(event) => changeField(field, event.target.value)}
+                      />
+                    </div>
+                    <Input
+                      id={controlId}
+                      value={field.state.value}
+                      maxLength={7}
+                      spellCheck={false}
+                      aria-invalid={invalid}
+                      aria-describedby={describedBy}
+                      onBlur={field.handleBlur}
+                      onChange={(event) => changeField(field, event.target.value)}
+                    />
+                  </div>
+                )}
+              />
+            );
+          }}
+        </form.Field>
       </div>
     </FormDialog>
   );

@@ -7,14 +7,13 @@ import { useState } from "react";
 
 import { InboxGroups } from "./inbox-groups";
 import { dueGroups } from "./inbox-model";
+import { InboxSectionFrame } from "./inbox-section-frame";
 import { getOwnedDeals } from "@/api/crm/requests";
 import { getAssignedTasks } from "@/api/tasks/requests";
 import { dealAmount } from "@/components/crm-records/record-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
@@ -26,7 +25,6 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink, recordLink } from "@/lib/navigation/record-links";
 import { queryKeys } from "@/queries/keys";
-import { cn } from "cn";
 import { ArrowRight, CheckCheck } from "lucide-react";
 
 type AssignedTask = Awaited<ReturnType<typeof getAssignedTasks>>["items"][number];
@@ -70,26 +68,27 @@ export function AssignedWork({ today }: { today: string }) {
     if (tasksEnabled) void taskQuery.refetch();
     if (crmEnabled) void dealQuery.refetch();
   };
-  if (loading) return <LoadingState label="Loading your assigned work" variant="compact" />;
   const work: Work[] = [
     ...(tasks?.items ?? []).map((record) => ({ kind: "task" as const, record })),
     ...(deals?.items ?? []).map((record) => ({ kind: "deal" as const, record })),
   ];
-  if (!work.length && error)
-    return <ErrorState title="Couldn't load your work" onRetry={onRetry} />;
   const sorted = work.toSorted((a, b) => (due(a) ?? "9999").localeCompare(due(b) ?? "9999"));
   const shown = filter === "all" ? sorted : sorted.filter((item) => item.kind === filter);
   const groups = dueGroups(shown, due, today);
   return (
-    <div
-      className={cn(
-        "w-full min-w-0 gap-4",
-        groups.length ? "grid content-start" : "flex flex-1 flex-col",
-      )}
-    >
-      {error && <StaleNotice title="Some assigned work may be missing." onRetry={onRetry} />}
-      {tasks && deals && work.length > 0 && (
-        <div className="border-b">
+    <InboxSectionFrame
+      loading={loading}
+      loadingLabel="Loading your assigned work"
+      failed={!work.length && error}
+      errorTitle="Couldn't load your work"
+      stale={work.length > 0 && error ? "Some assigned work may be missing." : undefined}
+      onRetry={onRetry}
+      empty={!groups.length}
+      emptyState={<ContentNotice icon={CheckCheck} title="Nothing assigned to you" />}
+      header={
+        tasks &&
+        deals &&
+        work.length > 0 && (
           <Tabs
             variant="line"
             listLayout="fill"
@@ -98,42 +97,41 @@ export function AssignedWork({ today }: { today: string }) {
               if (value === "all" || value === "task" || value === "deal") setFilter(value);
             }}
           >
-            <div className="grid h-8 w-full md:w-fit">
+            <PageTabBar variant="inline">
               <TabsList aria-label="Assigned work type">
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="task">Tasks</TabsTrigger>
                 <TabsTrigger value="deal">Deals</TabsTrigger>
               </TabsList>
-            </div>
+            </PageTabBar>
           </Tabs>
-        </div>
-      )}
-      {groups.length ? (
-        <InboxGroups label="Assigned work" groups={groups} counted>
-          {(item) => (
-            <WorkRow key={item.record.entityId} item={item} organizationId={organizationId} />
+        )
+      }
+      footer={
+        <div className="flex flex-wrap gap-2 max-md:empty:hidden">
+          {tasks?.hasMore && filter !== "deal" && (
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/tasks" search={{ workspaceId: organizationId }}>
+                All tasks <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
           )}
-        </InboxGroups>
-      ) : (
-        <ContentNotice icon={CheckCheck} title="Nothing assigned to you" />
-      )}
-      <div className="flex flex-wrap gap-2 max-md:empty:hidden">
-        {tasks?.hasMore && filter !== "deal" && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/tasks" search={{ workspaceId: organizationId }}>
-              All tasks <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
+          {deals?.hasMore && filter !== "task" && (
+            <Button variant="ghost" size="sm" asChild>
+              <Link {...crmLink(organizationId, "deals")}>
+                All deals <ArrowRight aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <InboxGroups label="Assigned work" groups={groups} counted>
+        {(item) => (
+          <WorkRow key={item.record.entityId} item={item} organizationId={organizationId} />
         )}
-        {deals?.hasMore && filter !== "task" && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link {...crmLink(organizationId, "deals")}>
-              All deals <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
-        )}
-      </div>
-    </div>
+      </InboxGroups>
+    </InboxSectionFrame>
   );
 }
 

@@ -6,11 +6,10 @@ import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
-import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { discussionAgentsQueryOptions } from "@/queries/messaging/discussion-agents";
 import { useTasksMutation } from "@/queries/tasks/mutations";
@@ -26,13 +25,7 @@ const outcomes: Record<PermissionLevel, string> = {
 };
 
 /** The header button that opens who can access a project and which agents join its tasks. */
-export function ProjectSharing({
-  projectEntityId,
-  compact = false,
-}: {
-  projectEntityId: string;
-  compact?: boolean;
-}) {
+export function ProjectSharing({ projectEntityId }: { projectEntityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
   const share = useTasksMutation(organizationId);
@@ -79,16 +72,12 @@ export function ProjectSharing({
   };
   return (
     <>
-      {compact ? (
-        <IconAction label={label} ref={button} onClick={launch}>
-          <Icon aria-hidden="true" />
-        </IconAction>
-      ) : (
-        <Button ref={button} variant="outline" size="sm" onClick={launch}>
-          <Icon aria-hidden="true" />
-          {label}
-        </Button>
-      )}
+      <ResponsiveAction
+        ref={button}
+        label={label}
+        icon={<Icon aria-hidden="true" />}
+        onClick={launch}
+      />
       {open && (
         <ShareAccessSheet
           name={project}

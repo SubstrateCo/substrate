@@ -181,12 +181,14 @@ export function NotificationList() {
   const open = (id: string) => {
     if ((groups.get(id) ?? focusGroups.get(id))?.unreadCount) mark(id, true, true);
   };
+  let filterMode: "all" | "unread" | "filtered" = "all";
+  if (filter === "unread" && !kinds) filterMode = "unread";
+  else if (filter !== "all" || !!kinds) filterMode = "filtered";
   const updates = (
     <InboxUpdates
       items={items}
       state={feedState.status}
-      unreadOnly={filter === "unread" && !kinds}
-      filtered={filter !== "all" || !!kinds}
+      filterMode={filterMode}
       pending={change.isPending}
       onOpen={open}
       onRead={mark}
@@ -219,7 +221,6 @@ export function NotificationList() {
         onReadMessage={mark}
         loading={needsYou.isPending || focus.isPending}
         error={(needsYou.isError && !needsYou.data) || (focus.isError && !focus.data)}
-        organizationId={organizationId}
         onRetry={() => {
           void needsYou.refetch();
           void focus.refetch();
@@ -315,7 +316,6 @@ export function NotificationList() {
                 <FocusDetail
                   key={focusItemId(focused)}
                   item={focused}
-                  organizationId={organizationId}
                   completing={complete.isPending}
                   onComplete={(work) =>
                     complete.mutate(

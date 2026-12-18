@@ -10,6 +10,7 @@ import { SharePeopleForm } from "./share-people-form";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { AccessList, type AccessPerson } from "@/components/people/access-list";
 import { FieldDescription } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
@@ -189,17 +190,19 @@ export function ShareAccessSheet({
   else if (tabs.length)
     body = (
       <Tabs defaultValue="people" layout="fill" variant="line" contentLayout="column">
-        <div className="shrink-0 border-b px-5 max-sm:px-4">
-          <TabsList aria-label="Access sections">
-            <TabsTrigger value="people">
-              People <span className="text-muted-foreground tabular-nums">{members.length}</span>
-            </TabsTrigger>
-            {tabs.map((tab) => (
-              <TabsTrigger key={tab.value} value={tab.value}>
-                {tab.label}
+        <div className="shrink-0 px-5 max-sm:px-4">
+          <PageTabBar variant="inline">
+            <TabsList aria-label="Access sections">
+              <TabsTrigger value="people">
+                People <span className="text-muted-foreground tabular-nums">{members.length}</span>
               </TabsTrigger>
-            ))}
-          </TabsList>
+              {tabs.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </PageTabBar>
         </div>
         <TabsContent value="people">{peoplePanel}</TabsContent>
         {tabs.map((tab) => (

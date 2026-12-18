@@ -10,14 +10,12 @@ import { useId, useMemo } from "react";
 
 import { Sparkline } from "./chart";
 import { formatValue } from "./format";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { OptionSelect } from "@/components/forms/option-select";
 import { DomainLink } from "@/components/links/domain-link";
-import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { TablePane } from "@/components/tables/table-pane";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -31,6 +29,7 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
+import { resourceState } from "@/lib/resource-state";
 import { useTableDetail } from "@/queries/tables/detail";
 import { useBoundProp, type ComponentRenderProps } from "@json-render/react";
 import { cn } from "cn";
@@ -348,27 +347,27 @@ export function TableViewView({ element }: CatalogProps<"TableView">) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const detail = useTableDetail(organizationId, element.props.tableId);
-  if (detail.error)
-    return (
-      <ErrorState
-        title="Could not open table"
-        description={actionErrorMessage(detail.error, "You may not have access to this table.")}
-        onRetry={() => detail.refetch()}
-      />
-    );
-  if (!detail.data) return <LoadingState label="Loading table" />;
   return (
-    <div className="flex min-h-96 min-w-0 flex-col">
-      <TablePane
-        key={detail.data.table.entityId}
-        organizationId={organizationId}
-        detail={detail.data}
-        pageSize={embeddedPageSize}
-        onOpenRow={(row) => {
-          void navigate(tableLink(organizationId, row.tableEntityId, row.entityId));
-        }}
-      />
-    </div>
+    <ResourceBoundary
+      state={resourceState(detail)}
+      name="table"
+      unavailableDescription="You may not have access to this table."
+      onRetry={() => detail.refetch()}
+    >
+      {(data) => (
+        <div className="flex min-h-96 min-w-0 flex-col">
+          <TablePane
+            key={data.table.entityId}
+            organizationId={organizationId}
+            detail={data}
+            pageSize={embeddedPageSize}
+            onOpenRow={(row) => {
+              void navigate(tableLink(organizationId, row.tableEntityId, row.entityId));
+            }}
+          />
+        </div>
+      )}
+    </ResourceBoundary>
   );
 }
 

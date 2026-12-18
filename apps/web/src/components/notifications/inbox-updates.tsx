@@ -14,6 +14,7 @@ import {
   updateSummary,
   type Notification,
 } from "./inbox-model";
+import { InboxSectionFrame } from "./inbox-section-frame";
 import { isAccessFailure } from "@/api/access-failure";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
@@ -39,11 +40,22 @@ import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { cn } from "cn";
 import { Check, ChevronRight, Inbox, Mail } from "lucide-react";
 
+const emptyCopy = {
+  all: { title: "No updates yet", description: undefined },
+  unread: {
+    title: "You’re all caught up",
+    description: "Nothing new to read. Pending actions stay in Focus.",
+  },
+  filtered: {
+    title: "No matching updates",
+    description: "Try another filter to see more activity.",
+  },
+} as const;
+
 export function InboxUpdates({
   items,
   state,
-  unreadOnly,
-  filtered,
+  filterMode,
   pending,
   onOpen,
   onRead,
@@ -53,8 +65,7 @@ export function InboxUpdates({
 }: {
   items: Notification[];
   state: ResourceStatus;
-  unreadOnly: boolean;
-  filtered: boolean;
+  filterMode: keyof typeof emptyCopy;
   pending: boolean;
   onOpen: (id: string) => void;
   onRead: (id: string, read: boolean) => void;
@@ -62,68 +73,156 @@ export function InboxUpdates({
   onRetry: () => void;
   paging: { hasMore: boolean; loading: boolean; onMore: () => void };
 }) {
-  if (state === "loading") return <LoadingState label="Loading updates" variant="compact" />;
-  if (state === "unavailable")
-    return (
-      <ErrorState
-        title="Updates unavailable"
-        description="Check that you still have access to this workspace."
-      />
-    );
-  if (state === "error") return <ErrorState title="Couldn't load updates" onRetry={onRetry} />;
-  let emptyTitle = "No updates yet";
-  let emptyDescription: string | undefined;
-  if (filtered) {
-    emptyTitle = unreadOnly ? "You’re all caught up" : "No matching updates";
-    emptyDescription = unreadOnly
-      ? "Nothing new to read. Pending actions stay in Focus."
-      : "Try another filter to see more activity.";
-  }
+  const unavailable = state === "unavailable";
+  const empty = emptyCopy[filterMode];
   const days = Map.groupBy(items, (item) => formatDayLabel(item.createdAt));
   return (
-    <div
-      className={cn(
-        "w-full min-w-0 gap-4",
-        items.length ? "grid content-start" : "flex flex-1 flex-col",
-      )}
-    >
-      {!items.length ? (
+    <InboxSectionFrame
+      loading={state === "loading"}
+      loadingLabel="Loading updates"
+      failed={unavailable || state === "error"}
+      errorTitle={unavailable ? "Updates unavailable" : "Couldn't load updates"}
+      errorDescription={
+        unavailable ? "Check that you still have access to this workspace." : undefined
+      }
+      onRetry={unavailable ? undefined : onRetry}
+      empty={!items.length}
+      emptyState={
         <ContentNotice
           icon={Inbox}
-          title={emptyTitle}
-          description={emptyDescription}
+          title={empty.title}
+          description={empty.description}
           action={
-            filtered && (
+            filterMode !== "all" && (
               <Button variant="outline" size="sm" onClick={onShowAll}>
                 Show all updates
               </Button>
             )
           }
         />
-      ) : (
-        <InboxGroups
-          label="Notification activity"
-          groups={Array.from(days, ([label, rows]) => ({ label, items: rows }))}
-        >
-          {(item) => (
-            <InboxUpdateRow
-              key={item.id}
-              item={item}
-              pending={pending}
-              onOpen={() => onOpen(item.id)}
-              onRead={(read) => onRead(item.id, read)}
-            />
-          )}
-        </InboxGroups>
+      }
+      footer={
+        paging.hasMore && (
+          <div className="flex justify-self-center">
+            <PendingButton
+              variant="ghost"
+              size="sm"
+              pending={paging.loading}
+              onClick={paging.onMore}
+            >
+              Show older
+            </PendingButton>
+          </div>
+        )
+      }
+    >
+      <InboxGroups
+        label="Notification activity"
+        groups={Array.from(days, ([label, rows]) => ({ label, items: rows }))}
+      >
+        {(item) => (
+          <InboxUpdateRow
+            key={item.id}
+            item={item}
+            pending={pending}
+            onOpen={() => onOpen(item.id)}
+            onRead={(read) => onRead(item.id, read)}
+          />
+        )}
+      </InboxGroups>
+    </InboxSectionFrame>
+  );
+}
+
+function NotificationPlace({ item }: { item: Notification }) {
+  const place = item.source.kind === "record" ? item.title : item.source.name;
+  const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-foreground">
+      {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+      {!PlaceIcon && item.source.kind !== "record" && (
+        <ConversationKindIcon
+          kind={item.source.kind}
+          private={item.source.private}
+          className="size-3.5 shrink-0"
+        />
       )}
-      {paging.hasMore && (
-        <div className="flex justify-self-center">
-          <PendingButton variant="ghost" size="sm" pending={paging.loading} onClick={paging.onMore}>
-            Show older
-          </PendingButton>
-        </div>
+      <span className="truncate">{place}</span>
+    </span>
+  );
+}
+
+function NotificationAccessLevel({ level }: { level?: Notification["accessLevel"] }) {
+  if (!level) return null;
+  return <p className="text-xs text-muted-foreground">{permissionLabels[level]}</p>;
+}
+
+function NotificationSummary({
+  item,
+  pending,
+  onOpen,
+  onRead,
+}: {
+  item: Notification;
+  pending: boolean;
+  onOpen: () => void;
+  onRead: (read: boolean) => void;
+}) {
+  const summary = updateSummary(item);
+  const place = item.source.kind === "record" ? item.title : item.source.name;
+  const unread = item.unreadCount ?? (item.read ? 0 : 1);
+  const label = [summary.people, summary.action, summary.place && place, summary.suffix]
+    .filter(Boolean)
+    .join(" ");
+  const actorClassName = cn("text-left font-medium text-foreground", !item.read && "font-semibold");
+  return (
+    <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
+      {/* Stretch the link over the row, so expand and read controls stay separate buttons. */}
+      <Pressable
+        asChild={!!item.link}
+        focus="stretched"
+        data-inbox-row
+        aria-label={`${label}${item.read ? "" : ", unread"}`}
+        onClick={onOpen}
+        onKeyDown={(event) => {
+          const modified = event.metaKey || event.ctrlKey || event.altKey;
+          if (pending || modified) return;
+          if (event.key === "r" || event.key === "u") {
+            event.preventDefault();
+            onRead(event.key === "r");
+          }
+        }}
+      >
+        {item.link ? (
+          <Link {...item.link} className={actorClassName}>
+            {summary.people}
+          </Link>
+        ) : (
+          <span className={cn("block rounded-sm", actorClassName)}>{summary.people}</span>
+        )}
+      </Pressable>{" "}
+      {summary.action}
+      {summary.place && (
+        <>
+          {" "}
+          {/* One unit, so the icon never wraps away from the place name. */}
+          <NotificationPlace item={item} />
+        </>
       )}
-    </div>
+      {unread > 1 && (
+        <>
+          {" "}
+          <CountBadge aria-label={`${unread} new updates`} className="align-text-bottom">
+            {unread}
+          </CountBadge>
+        </>
+      )}
+      {summary.suffix && <> {summary.suffix}</>}
+      <span className="text-xs sm:hidden">
+        {" · "}
+        <Timestamp value={item.createdAt} format="relative" />
+      </span>
+    </p>
   );
 }
 
@@ -139,16 +238,7 @@ export function InboxUpdateRow({
   pending: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const actor = notificationActor(item);
-  const summary = updateSummary(item);
-  const source = item.source;
-  const place = source.kind === "record" ? item.title : source.name;
-  const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
-  const unread = item.unreadCount ?? (item.read ? 0 : 1);
   const count = item.count ?? 1;
-  const label = [summary.people, summary.action, summary.place && place, summary.suffix]
-    .filter(Boolean)
-    .join(" ");
   return (
     <li className="min-w-0">
       <SwipeUpdate
@@ -162,86 +252,12 @@ export function InboxUpdateRow({
               aria-hidden="true"
               className={cn("size-1.5 rounded-full bg-primary", item.read && "invisible")}
             />
-            <ActorAvatar actor={actor} size="md" />
+            <ActorAvatar actor={notificationActor(item)} size="md" />
           </ItemMedia>
           <ItemContent>
             {/* Inline text, so narrow screens wrap the sentence instead of cutting the name. */}
-            <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
-              {/* Stretch the link over the row, so expand and read controls stay separate buttons. */}
-              <Pressable
-                asChild={!!item.link}
-                focus="stretched"
-                data-inbox-row
-                aria-label={`${label}${item.read ? "" : ", unread"}`}
-                onClick={onOpen}
-                onKeyDown={(event) => {
-                  const modified = event.metaKey || event.ctrlKey || event.altKey;
-                  if (pending || modified) return;
-                  if (event.key === "r" || event.key === "u") {
-                    event.preventDefault();
-                    onRead(event.key === "r");
-                  }
-                }}
-              >
-                {item.link ? (
-                  <Link
-                    {...item.link}
-                    className={cn(
-                      "text-left font-medium text-foreground",
-                      !item.read && "font-semibold",
-                    )}
-                  >
-                    {summary.people}
-                  </Link>
-                ) : (
-                  <span
-                    className={cn(
-                      "block rounded-sm text-left font-medium text-foreground",
-                      !item.read && "font-semibold",
-                    )}
-                  >
-                    {summary.people}
-                  </span>
-                )}
-              </Pressable>{" "}
-              {summary.action}
-              {summary.place && (
-                <>
-                  {" "}
-                  {/* One unit, so the icon never wraps away from the place name. */}
-                  <span className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-foreground">
-                    {PlaceIcon ? (
-                      <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />
-                    ) : (
-                      source.kind !== "record" && (
-                        <ConversationKindIcon
-                          kind={source.kind}
-                          private={source.private}
-                          className="size-3.5 shrink-0"
-                        />
-                      )
-                    )}
-                    <span className="truncate">{place}</span>
-                  </span>
-                </>
-              )}
-              {unread > 1 && (
-                <>
-                  {" "}
-                  <CountBadge aria-label={`${unread} new updates`} className="align-text-bottom">
-                    {unread}
-                  </CountBadge>
-                </>
-              )}
-              {summary.suffix && <> {summary.suffix}</>}
-              <span className="text-xs sm:hidden">
-                {" · "}
-                <Timestamp value={item.createdAt} format="relative" />
-              </span>
-            </p>
-            {item.accessLevel && (
-              <p className="text-xs text-muted-foreground">{permissionLabels[item.accessLevel]}</p>
-            )}
+            <NotificationSummary item={item} pending={pending} onOpen={onOpen} onRead={onRead} />
+            <NotificationAccessLevel level={item.accessLevel} />
             {item.excerpt && (
               <p
                 className={cn(
@@ -365,6 +381,39 @@ function SwipeUpdate({
   );
 }
 
+function NotificationEventRow({ item, onOpen }: { item: Notification; onOpen: () => void }) {
+  const summary = updateSummary(item);
+  const summaryText = [summary.action, item.title, summary.suffix].filter(Boolean).join(" ");
+  const linkText = isAccessNotification(item.kind) ? summaryText : item.excerpt || item.title;
+  return (
+    <li>
+      <Item size="xs" alignment="start">
+        <ItemMedia>
+          <ActorAvatar actor={notificationActor(item)} size="xs" />
+        </ItemMedia>
+        <ItemContent>
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <span>{item.actorName}</span>
+            <Timestamp value={item.createdAt} format="relative" />
+          </div>
+          {item.link ? (
+            <Link
+              {...item.link}
+              onClick={onOpen}
+              className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
+            >
+              {linkText}
+            </Link>
+          ) : (
+            <p className="text-sm leading-relaxed wrap-anywhere">{summaryText}</p>
+          )}
+          <NotificationAccessLevel level={item.accessLevel} />
+        </ItemContent>
+      </Item>
+    </li>
+  );
+}
+
 function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpen: () => void }) {
   const { organizationId } = useWorkspaceScope();
   const options = notificationGroupEventsOptions(organizationId, groupKey);
@@ -396,44 +445,13 @@ function NotificationGroupEvents({ groupKey, onOpen }: { groupKey: string; onOpe
         {(rows) => (
           <>
             <ul aria-label="Group events" className="flex flex-col gap-px">
-              {rows.map((item) => {
-                const view = notificationPresentation(organizationId, item);
-                return (
-                  <li key={item.id}>
-                    <Item size="xs" alignment="start">
-                      <ItemMedia>
-                        <ActorAvatar actor={notificationActor(view)} size="xs" />
-                      </ItemMedia>
-                      <ItemContent>
-                        <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                          <span>{view.actorName}</span>
-                          <Timestamp value={view.createdAt} format="relative" />
-                        </div>
-                        {view.link ? (
-                          <Link
-                            {...view.link}
-                            onClick={onOpen}
-                            className="text-sm leading-relaxed wrap-anywhere underline-offset-4 hover:underline"
-                          >
-                            {isAccessNotification(view.kind)
-                              ? `${updateSummary(view).action} ${view.title} ${updateSummary(view).suffix ?? ""}`
-                              : view.excerpt || view.title}
-                          </Link>
-                        ) : (
-                          <p className="text-sm leading-relaxed wrap-anywhere">
-                            {updateSummary(view).action} {view.title} {updateSummary(view).suffix}
-                          </p>
-                        )}
-                        {view.accessLevel && (
-                          <p className="text-xs text-muted-foreground">
-                            {permissionLabels[view.accessLevel]}
-                          </p>
-                        )}
-                      </ItemContent>
-                    </Item>
-                  </li>
-                );
-              })}
+              {rows.map((item) => (
+                <NotificationEventRow
+                  key={item.id}
+                  item={notificationPresentation(organizationId, item)}
+                  onOpen={onOpen}
+                />
+              ))}
             </ul>
             {events.hasNextPage && (
               <div className="flex shrink-0 self-start">

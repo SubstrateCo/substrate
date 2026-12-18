@@ -16,6 +16,7 @@ import { SearchRowFrame } from "./results/search-row";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { useDirectMessageTargets } from "@/components/messaging/workspace/use-direct-message-targets";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
@@ -275,8 +276,8 @@ export function WorkspaceSearch({
         }}
         layout="fill"
       >
-        <div className="shrink-0 overflow-x-auto border-b p-2">
-          <div className="grid min-h-14 w-fit sm:h-8 sm:min-h-0">
+        <div className="shrink-0 px-2">
+          <PageTabBar variant="inline">
             <TabsList aria-label="Search type" aria-keyshortcuts="Control+Tab">
               {kinds.map((type) => (
                 <TabsTrigger key={type} value={type} data-search-kind={type}>
@@ -284,7 +285,7 @@ export function WorkspaceSearch({
                 </TabsTrigger>
               ))}
             </TabsList>
-          </div>
+          </PageTabBar>
         </div>
         <TabsContent value={kind}>
           <CommandList label="Search results">{list}</CommandList>

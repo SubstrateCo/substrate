@@ -14,15 +14,13 @@ import {
   type FocusWork,
   type Notification,
 } from "./inbox-model";
+import { InboxSectionFrame } from "./inbox-section-frame";
 import { InboxUpdateRow } from "./inbox-updates";
 import { AttentionEntryBody } from "@/components/agent-work/attention/attention-entry-body";
 import { Routines } from "@/components/agent-work/routines/routines";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordSection } from "@/components/layout/record-section";
@@ -33,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
@@ -103,7 +102,6 @@ export function InboxFocus({
   loading,
   error,
   onRetry,
-  organizationId,
 }: {
   entries: AttentionEntry[];
   routines: FocusRoutine[];
@@ -120,12 +118,10 @@ export function InboxFocus({
   loading: boolean;
   error: boolean;
   onRetry: () => void;
-  organizationId: string;
 }) {
-  if (loading) return <LoadingState label="Loading your next actions" variant="compact" />;
+  const { organizationId } = useWorkspaceScope();
   const decisions = entries.length + routines.length + accessRequests.length;
   const empty = !decisions && !messages.length && !work.length && !invitations.length;
-  if (empty && error) return <ErrorState title="Couldn't load your focus" onRetry={onRetry} />;
   function row(item: FocusItem, Icon: LucideIcon, subject: string, context: ReactNode) {
     const id = focusItemId(item);
     const selected = selectedId === id;
@@ -157,126 +153,113 @@ export function InboxFocus({
     );
   }
   return (
-    <div
-      className={cn(
-        "mx-auto w-full max-w-3xl gap-6",
-        empty ? "flex flex-1 flex-col" : "grid content-start",
-      )}
+    <InboxSectionFrame
+      width="reading"
+      loading={loading}
+      loadingLabel="Loading your next actions"
+      failed={empty && error}
+      errorTitle="Couldn't load your focus"
+      stale={error ? "Some actions may be missing or out of date." : undefined}
+      onRetry={onRetry}
+      empty={empty}
+      emptyState={<ContentNotice icon={CheckCheck} title="Nothing needs your action" />}
     >
-      {error && (
-        <StaleNotice title="Some actions may be missing or out of date." onRetry={onRetry} />
+      {decisions > 0 && (
+        <RecordSection title="Needs your decision" count={decisions}>
+          <ul aria-label="Pending decisions" className="grid gap-px" onKeyDown={navigateInboxRows}>
+            {entries.map((entry) =>
+              row(
+                { kind: "decision", entry },
+                icons[entry.group],
+                entry.subject,
+                `${attentionAgent(entry).name} · ${reasons[entry.group]}`,
+              ),
+            )}
+            {routines.map((routine) =>
+              row(
+                { kind: "routine", routine },
+                Repeat,
+                routine.name,
+                `${routine.agent.name} · Routine approval needed`,
+              ),
+            )}
+            {accessRequests.map((request) =>
+              row(
+                { kind: "access", request },
+                Hand,
+                request.title,
+                `${request.requesterName} · Access request · ${permissionLabels[request.level]}`,
+              ),
+            )}
+          </ul>
+        </RecordSection>
       )}
-      {empty ? (
-        <ContentNotice icon={CheckCheck} title="Nothing needs your action" />
-      ) : (
-        <>
-          {decisions > 0 && (
-            <RecordSection title="Needs your decision" count={decisions}>
-              <ul
-                aria-label="Pending decisions"
-                className="grid gap-px"
-                onKeyDown={navigateInboxRows}
-              >
-                {entries.map((entry) =>
-                  row(
-                    { kind: "decision", entry },
-                    icons[entry.group],
-                    entry.subject,
-                    `${attentionAgent(entry).name} · ${reasons[entry.group]}`,
-                  ),
-                )}
-                {routines.map((routine) =>
-                  row(
-                    { kind: "routine", routine },
-                    Repeat,
-                    routine.name,
-                    `${routine.agent.name} · Routine approval needed`,
-                  ),
-                )}
-                {accessRequests.map((request) =>
-                  row(
-                    { kind: "access", request },
-                    Hand,
-                    request.title,
-                    `${request.requesterName} · Access request · ${permissionLabels[request.level]}`,
-                  ),
-                )}
-              </ul>
-            </RecordSection>
-          )}
-          {messages.length > 0 && (
-            <RecordSection title="Messages for you" count={messages.length}>
-              <ul
-                aria-label="Messages for you"
-                className="grid gap-px"
-                onKeyDown={navigateInboxRows}
-              >
-                {messages.map((message) => (
-                  <InboxUpdateRow
-                    key={message.id}
-                    item={message}
-                    pending={messagePending}
-                    onOpen={() => onOpenMessage(message.id)}
-                    onRead={(read) => onReadMessage(message.id, read)}
-                  />
-                ))}
-              </ul>
-            </RecordSection>
-          )}
-          {work.length > 0 && (
-            <RecordSection
-              title="Due & overdue"
-              count={work.length}
-              actions={
-                <Button variant="ghost" size="xs" asChild>
-                  <Link to="/tasks" search={{ workspaceId: organizationId }}>
-                    All tasks
-                  </Link>
-                </Button>
-              }
-            >
-              <ul
-                aria-label="Work needing attention"
-                className="grid gap-px"
-                onKeyDown={navigateInboxRows}
-              >
-                {work.map((record) =>
-                  row(
-                    { kind: "work", work: record },
-                    record.entityType === "task" ? ListTodo : DealIcon,
-                    record.title,
-                    <>
-                      {record.context ?? "Deal"} · {dueLabel(record, today)}
-                    </>,
-                  ),
-                )}
-              </ul>
-            </RecordSection>
-          )}
-          {invitations.length > 0 && (
-            <RecordSection title="Invitations" count={invitations.length}>
-              <ul aria-label="Invitations" className="grid gap-px" onKeyDown={navigateInboxRows}>
-                {invitations.map((invitation) => {
-                  const label = invitationLabels[invitation.kind];
-                  return row(
-                    { kind: "invitation", invitation },
-                    Mail,
-                    `${label.subject} ${invitation.organizationName}`,
-                    label.context,
-                  );
-                })}
-              </ul>
-            </RecordSection>
-          )}
-        </>
+      {messages.length > 0 && (
+        <RecordSection title="Messages for you" count={messages.length}>
+          <ul aria-label="Messages for you" className="grid gap-px" onKeyDown={navigateInboxRows}>
+            {messages.map((message) => (
+              <InboxUpdateRow
+                key={message.id}
+                item={message}
+                pending={messagePending}
+                onOpen={() => onOpenMessage(message.id)}
+                onRead={(read) => onReadMessage(message.id, read)}
+              />
+            ))}
+          </ul>
+        </RecordSection>
       )}
-    </div>
+      {work.length > 0 && (
+        <RecordSection
+          title="Due & overdue"
+          count={work.length}
+          actions={
+            <Button variant="ghost" size="xs" asChild>
+              <Link to="/tasks" search={{ workspaceId: organizationId }}>
+                All tasks
+              </Link>
+            </Button>
+          }
+        >
+          <ul
+            aria-label="Work needing attention"
+            className="grid gap-px"
+            onKeyDown={navigateInboxRows}
+          >
+            {work.map((record) =>
+              row(
+                { kind: "work", work: record },
+                record.entityType === "task" ? ListTodo : DealIcon,
+                record.title,
+                <>
+                  {record.context ?? "Deal"} · {dueLabel(record, today)}
+                </>,
+              ),
+            )}
+          </ul>
+        </RecordSection>
+      )}
+      {invitations.length > 0 && (
+        <RecordSection title="Invitations" count={invitations.length}>
+          <ul aria-label="Invitations" className="grid gap-px" onKeyDown={navigateInboxRows}>
+            {invitations.map((invitation) => {
+              const label = invitationLabels[invitation.kind];
+              return row(
+                { kind: "invitation", invitation },
+                Mail,
+                `${label.subject} ${invitation.organizationName}`,
+                label.context,
+              );
+            })}
+          </ul>
+        </RecordSection>
+      )}
+    </InboxSectionFrame>
   );
 }
 
 export function FocusDetail({
   item,
-  organizationId,
   completing,
   onComplete,
   onBack,
@@ -284,13 +267,13 @@ export function FocusDetail({
   onAccessDecision,
 }: {
   item: FocusItem;
-  organizationId: string;
   completing: boolean;
   onComplete: (work: FocusWork) => void;
   onBack: () => void;
   decidingAccess?: boolean;
   onAccessDecision?: (id: string, decision: AccessDecision) => void;
 }) {
+  const { organizationId } = useWorkspaceScope();
   if (item.kind === "access") {
     const request = item.request;
     return (
