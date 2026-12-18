@@ -3,11 +3,11 @@ import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../../core/executor";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
+import { matchConversationMessagesEffect } from "../../subscriptions/events/message-match";
 import { runWorkflow, step } from "../../workflow";
 import { admitEffect, lockedWorkspaces, type MessageTrigger } from "../admission";
 import { addressedText, mentionedAgents, namesAgent, threadAddressEffect } from "./addressing";
 import { bareAgentMention, fragment } from "./focus";
-import { admitConversationMessages } from "./router";
 import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
@@ -327,7 +327,7 @@ const completeReply = Effect.fn("completeReply")(function* (
         kind: trigger.author.kind,
       };
       hints.push(
-        ...(yield* admitConversationMessages(
+        ...(yield* matchConversationMessagesEffect(
           tx,
           messages,
           writer,
