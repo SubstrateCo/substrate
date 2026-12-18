@@ -23,6 +23,7 @@ import { storedFiles } from "../../../core/storage/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { recordSource } from "../../context/source";
+import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { resolveAgentAttachments } from "../agent-attachments";
 import { publishFiles } from "../publication";
 import { folderHasChildren, folderSubtreeIds, requireFolder } from "./folder-tree";
@@ -92,8 +93,21 @@ export function libraryRepository(ctx: RepositoryContext) {
       string | null
     >`coalesce(${fileFolders.parentFolderEntityId}, ${libraryFiles.parentFolderEntityId})`;
     let location;
-    if (input.parentFolderId === null) location = isNull(parentId);
-    else if (input.parentFolderId !== undefined) location = eq(parentId, input.parentFolderId);
+    if (input.parentFolderId === null)
+      location = and(
+        isNull(fileFolders.parentFolderEntityId),
+        isNull(libraryFiles.parentFolderEntityId),
+      );
+    else if (input.parentFolderId !== undefined)
+      location = sql`${entities.entityId} IN (
+        SELECT ${fileFolders.entityId} FROM ${fileFolders}
+        WHERE ${fileFolders.organizationId} = ${org}
+          AND ${fileFolders.parentFolderEntityId} = ${input.parentFolderId}
+        UNION ALL
+        SELECT ${libraryFiles.entityId} FROM ${libraryFiles}
+        WHERE ${libraryFiles.organizationId} = ${org}
+          AND ${libraryFiles.parentFolderEntityId} = ${input.parentFolderId}
+      )`;
     // A level is null exactly when the record is not readable, so one probe per record both
     // checks access and picks the view. The selected level is computed only for the page rows.
     const level = ctx.accessLevel(entities.entityId);
@@ -325,9 +339,28 @@ export function libraryRepository(ctx: RepositoryContext) {
       const before = await repo.get(input.recordId);
       const moving =
         input.parentFolderId !== undefined && input.parentFolderId !== before.parentFolderId;
-      const access = await tx.requireStructuralAccess(input.recordId, moving ? "owner" : "edit", {
-        type: types,
-      });
+      let access;
+      let destination = null;
+      if (moving && input.parentFolderId) {
+        if (input.parentFolderId === input.recordId)
+          throw new ValidationError(
+            "A folder cannot be moved into itself or one of its descendants.",
+          );
+        // Claim both source and destination containers in sorted order to avoid cross-container AB-BA deadlocks.
+        const [sourceAccess, destinationAccess] = await tx.requireStructuralAccessAll(
+          [input.recordId, input.parentFolderId],
+          "edit",
+          { type: types },
+        );
+        if (sourceAccess!.level !== "owner") throw new AccessDeniedError();
+        if (destinationAccess!.entity.entityType !== "file_folder") throw new AccessDeniedError();
+        access = sourceAccess!;
+        destination = destinationAccess!;
+      } else {
+        access = await tx.requireStructuralAccess(input.recordId, moving ? "owner" : "edit", {
+          type: types,
+        });
+      }
       if (input.parentFolderId !== undefined) {
         const current = await repo.get(input.recordId);
         if (
@@ -337,7 +370,6 @@ export function libraryRepository(ctx: RepositoryContext) {
           throw new ConflictError("This item moved. Reload it before moving again.");
       }
       if (moving) {
-        const destination = await requireFolder(tx, input.parentFolderId!);
         const ids = await folderSubtreeIds(tx, input.recordId);
         if (input.parentFolderId && ids.includes(input.parentFolderId))
           throw new ValidationError(
@@ -419,6 +451,7 @@ export function libraryRepository(ctx: RepositoryContext) {
         )
         .returning({ entityId: entities.entityId });
       if (!deleted) throw new ConflictError("This item has already changed. Reload Files.");
+      await releaseDeletedRecords(tx, [recordId]);
       tx.effects.hint({
         audience: realtimeKeys.entity(org, access.entity.accessEntityId),
         domain: "access",

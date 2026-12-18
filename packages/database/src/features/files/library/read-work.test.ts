@@ -88,3 +88,40 @@ test("file content names the record with one access check and one read", async (
   });
   expect(measured.statements).toBe(2);
 });
+
+test("listing a folder uses parent indexes instead of scanning unrelated folders", async () => {
+  const alice = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const target = await libraryRepository(alice).createFolder(
+    createFolder.parse({ requestId: crypto.randomUUID(), name: "Target" }),
+  );
+  const child = await libraryRepository(alice).createFolder(
+    createFolder.parse({
+      requestId: crypto.randomUUID(),
+      name: "Inside",
+      parentFolderId: target.entityId,
+    }),
+  );
+  const other = await libraryRepository(alice).createFolder(
+    createFolder.parse({ requestId: crypto.randomUUID(), name: "Noise" }),
+  );
+  await f.db.execute(sql`WITH ids AS (SELECT gen_random_uuid() AS id FROM generate_series(1, 500)),
+    e AS (
+      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
+      SELECT id, ${f.orgA}, 'file_folder', ${other.entityId}::uuid, 'Noise folder'
+      FROM ids RETURNING entity_id)
+    INSERT INTO file_folders (organization_id, entity_id, parent_folder_entity_id)
+    SELECT ${f.orgA}, entity_id, ${other.entityId}::uuid FROM e`);
+  await f.db.execute(sql`ANALYZE entities, file_folders, library_files`);
+
+  const recorded = recordQueries();
+  const ctx = new RepositoryContext(recorded.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const page = await libraryRepository(ctx).list(
+    listLibrary.parse({ parentFolderId: target.entityId, limit: 20 }),
+  );
+  expect(page.items.map((item) => item.entityId)).toEqual([child.entityId]);
+  const statement = pageStatement(recorded, "entities");
+  const plan = await explainAnalyze(statement.query, statement.parameters);
+  // Before replacing coalesce(file_folders.parent, library_files.parent) = $1 with indexed UNION ALL,
+  // listing one folder scanned all 500+ file_folder entities in the org.
+  expect(rowsVisited(plan, (node) => node["Relation Name"] === "entities")).toBeLessThan(25);
+});
