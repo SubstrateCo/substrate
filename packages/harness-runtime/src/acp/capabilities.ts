@@ -1,6 +1,7 @@
 import type { AdapterCapabilities } from "@substrate/contracts/harness-runtime";
 
 import type { AcpPeerCapabilities } from "./api.ts";
+import { compareVersions, parseVersion } from "./detect/detect.ts";
 import type { InitializeResponse as InitializeResponseV2 } from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import type { InitializeResponse } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
@@ -33,6 +34,14 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
   const agent = initialized.agentCapabilities ?? {};
   const session = agent.sessionCapabilities ?? {};
   const steeringSupported = steeringMeta.safeParse(initialized._meta).success;
+  const version = parseVersion(initialized.agentInfo?.version ?? "");
+  // agy changelog 1.5.0 documents steering via a second session/prompt.
+  // t3code apps/server/src/provider/acp/AntigravityAcpSupport.ts:89-98 corroborates the gate.
+  const promptSteering =
+    initialized.agentInfo?.name === "Antigravity ACP Server" &&
+    version !== undefined &&
+    compareVersions(version, "1.5.0") >= 0;
+  const nativeSteering = promptSteering ? "native" : "none";
   return {
     loadSession: agent.loadSession === true,
     resume: session.resume != null,
@@ -56,7 +65,7 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
       stdio: true,
       acp: agent.mcpCapabilities?.acp === true,
     },
-    steering: steeringSupported ? "extension" : "none",
+    steering: steeringSupported ? "extension" : nativeSteering,
     logout: agent.auth?.logout != null,
     authStatus: agent.auth?.status != null,
     // SDK schema/v1/schema.unstable.json:2760: quota enables status and status_update.
@@ -126,6 +135,8 @@ export function peerCapabilitiesV2(initialized: InitializeResponseV2): AcpPeerCa
  * - steer, steerEvidence: the `_session/steering` extension (see peerCapabilitiesV1). Its
  *   "injected" outcome is the agent's receipt that the text joined the running turn. On only
  *   when the agent advertises the extension.
+ * - agy uses a second v1 session/prompt. A correlated successful prompt response
+ *   (dist/v1/unstable/schema/types.gen.d.ts, PromptResponse) confirms that prompt ran.
  * - interruptReceipt: session/cancel is a notification with no result. Injected steering is
  *   never queued, so nothing can still be queued at an interrupt. Off.
  *

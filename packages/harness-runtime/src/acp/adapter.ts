@@ -49,6 +49,7 @@ interface LiveTurn {
   mode: TurnOptions["mode"];
   consumed: string[];
   interrupted: boolean;
+  promptSteers?: { scope: Scope.Scope; pending: Set<Deferred.Deferred<void>> };
 }
 
 type EarlyStop = NonNullable<TurnResult["stopReason"]>;
@@ -124,7 +125,10 @@ class AcpAdapter {
   private readonly retired = Deferred.makeUnsafe<void>();
   private tools: { server: AcpToolServer; registration?: AcpMcpRegistration } | undefined;
 
-  constructor(private readonly context: AdapterContext) {
+  constructor(
+    private readonly context: AdapterContext,
+    private readonly harness: AcpConnectOptions["launch"]["harness"],
+  ) {
     this.transcript = new AcpTranscript(context, () => this.scope());
   }
 
@@ -157,6 +161,8 @@ class AcpAdapter {
   private update(update: AcpOutput) {
     if (this.closed) return;
     if (update.type === "usage") {
+      // Agy sends usage at each reply boundary, including replies inside a steered turn.
+      if (this.turnState?.promptSteers) this.flush();
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
       const model = this.client.currentModel;
       if (model) this.contextUsage.model = model;
@@ -179,7 +185,7 @@ class AcpAdapter {
     let requestId: string | undefined;
     try {
       const data = acpRequestData.parse(request.data);
-      const payload = normalizeAcpRequest(request.kind, data) ?? {
+      const payload = normalizeAcpRequest(request.kind, data, this.harness) ?? {
         type: "unsupported" as const,
         reason:
           request.kind === "input" && asksForSecret(data)
@@ -199,7 +205,7 @@ class AcpAdapter {
             return request.parse(request.kind === "permission" ? null : { action: "decline" });
           if (response.type !== payload.type)
             throw new HarnessError("invalid-response", "Answer does not match the request.");
-          return request.parse(acpRequestResponse(request.kind, data, response));
+          return request.parse(acpRequestResponse(request.kind, data, response, this.harness));
         },
         signal,
       );
@@ -371,6 +377,11 @@ class AcpAdapter {
         consumed: [...input.inputIds],
         interrupted: false,
       };
+      if (
+        this.connection.protocolVersion === 1 &&
+        this.connection.capabilities.steering === "native"
+      )
+        turn.promptSteers = { scope: yield* Effect.scope, pending: new Set() };
       this.turnState = turn;
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -379,13 +390,15 @@ class AcpAdapter {
         }),
       );
       const outcome = yield* Effect.result(
-        this.connection.prompt(
-          this.client.sessionId,
-          input.text,
-          input.submissionId,
-          input.awaitFollowUp,
-        ),
+        this.client.prompt(input.text, input.submissionId, input.awaitFollowUp),
       );
+      // The last steer's reply can also end the native turn. Record its receipt
+      // before returning the terminal event, which clears the turn's event scope.
+      if (turn.promptSteers?.pending.size)
+        yield* Effect.forEach(turn.promptSteers.pending, Deferred.await, {
+          concurrency: "unbounded",
+          discard: true,
+        });
       this.flush();
       if (Result.isFailure(outcome)) {
         const error = outcome.failure.cause;
@@ -405,11 +418,13 @@ class AcpAdapter {
           (error instanceof HarnessError && error.code === "request-cancelled")
         )
           return { status: "interrupted", consumedInputIds: turn.consumed };
-        const quota = quotaFailure(error);
+        const quota = this.client.turnQuotaFailure(error);
+        const confirmedSteers = turn.promptSteers ? turn.consumed.slice(input.inputIds.length) : [];
         return {
           status: "failed",
           error: error instanceof Error ? error.message : "ACP turn failed.",
           ...(quota !== undefined && { quotaFailure: quota }),
+          ...(confirmedSteers.length && { consumedInputIds: confirmedSteers }),
         };
       }
       const response = outcome.success;
@@ -438,8 +453,40 @@ class AcpAdapter {
     { self: this },
     function* (input: { inputId: string; text: string; submissionId?: string }) {
       const turn = this.turnState;
-      if (!turn)
+      if (!turn || turn.interrupted)
         return yield* Effect.fail(new HarnessError("turn-not-live", "No turn is running."));
+      const steers = turn.promptSteers;
+      if (!steers) return yield* this.confirmSteer(turn, input);
+      const done = Deferred.makeUnsafe<void>();
+      steers.pending.add(done);
+      yield* this.confirmSteer(turn, input).pipe(
+        Effect.catch(() =>
+          Effect.sync(() => {
+            if (this.closed || this.turnState !== turn || turn.interrupted) return;
+            this.context.emit(
+              {
+                type: "error",
+                code: "native-request",
+                message: "The agent did not confirm the steered input.",
+              },
+              "turn",
+            );
+          }),
+        ),
+        Effect.ensuring(
+          Effect.sync(() => {
+            steers.pending.delete(done);
+            Deferred.doneUnsafe(done, Effect.void);
+          }),
+        ),
+        Effect.forkIn(steers.scope, { startImmediately: true }),
+      );
+    },
+  );
+
+  private readonly confirmSteer = Effect.fnUntraced(
+    { self: this },
+    function* (turn: LiveTurn, input: { inputId: string; text: string; submissionId?: string }) {
       const outcome = yield* this.connection.steer(
         this.client.sessionId,
         input.text,
@@ -449,6 +496,10 @@ class AcpAdapter {
       if (outcome === "promptRequired")
         return yield* Effect.fail(
           new HarnessError("turn-not-live", "The turn ended before the input arrived."),
+        );
+      if (outcome === "unconfirmed")
+        return yield* Effect.fail(
+          new HarnessError("native-request", "The agent did not confirm the steer prompt."),
         );
       if (outcome !== "injected")
         return yield* Effect.fail(
@@ -462,6 +513,7 @@ class AcpAdapter {
           ),
         );
       if (turn.consumed.includes(input.inputId)) return;
+      if (turn.promptSteers) this.flush();
       turn.consumed.push(input.inputId);
       this.context.emit({ type: "input.consumed", inputId: input.inputId }, "turn");
     },
@@ -564,7 +616,7 @@ export function createAcpAdapter(
   options: AcpConnectOptions,
   deps: AcpAdapterDeps = {},
 ): Lifecycle<SessionAdapter> {
-  const session = new AcpAdapter(options.context);
+  const session = new AcpAdapter(options.context, options.launch.harness);
   const setupSignal = AbortSignal.timeout(deps.setupTimeoutMs ?? setupTimeoutMs);
   return openAcpResource((disconnect) =>
     Effect.gen(function* () {

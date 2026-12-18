@@ -1,10 +1,42 @@
 import { runLifecycle } from "../../native.ts";
 import { startFakeAgent } from "../../testing/fake-agent.ts";
 import type { AcpAuthStatus, AcpProtocolVersion, AcpUrlRequest } from "../api.ts";
+import { openAcpPeerWith } from "../connection/peer.ts";
 import { connectAcp } from "../test-support.ts";
 import { v1Driver } from "../v1/driver.ts";
 import { v2Driver } from "../v2/driver.ts";
 import { expect, test } from "bun:test";
+import { rejects } from "node:assert/strict";
+
+test("Antigravity ACP exposes only the advertised terminal login", async () => {
+  const agent = startFakeAgent({
+    protocolVersions: [1],
+    authMethods: [
+      { id: "oauth-personal", name: "Log in with Google" },
+      { id: "gemini-api-key", name: "Gemini API key" },
+      { id: "terminal-login", name: "Log in with Google", type: "terminal", args: ["--login"] },
+    ],
+  });
+  const signal = AbortSignal.timeout(5000);
+  const peer = await runLifecycle(
+    openAcpPeerWith(
+      { harness: "antigravity", command: "fake", args: ["acp"], version: "1.6.0" },
+      { cwd: "C:/agent", signal },
+      { spawn: () => agent, drivers: [v1Driver], cache: new Map<string, AcpProtocolVersion>() },
+    ),
+  );
+  try {
+    expect(peer.authMethods).toEqual([
+      { id: "terminal-login", name: "Log in with Google", type: "terminal", args: ["--login"] },
+    ]);
+    await rejects(runLifecycle(peer.authenticate("oauth-personal", signal)), {
+      code: "invalid-command",
+    });
+    expect(agent.record.calls.map(({ method }) => method)).toEqual(["initialize"]);
+  } finally {
+    await runLifecycle(peer.close());
+  }
+});
 
 for (const version of [1, 2] as const) {
   test(`v${version} login relays URL verification, completion, and account change notifications`, async () => {

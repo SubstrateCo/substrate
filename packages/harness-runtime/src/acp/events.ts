@@ -1,3 +1,5 @@
+import type { HarnessKind, Usage } from "@substrate/contracts/harness-runtime";
+
 import { toolCallLabel } from "../adapters/tool-label.ts";
 import type { AcpPromptResult, AcpUpdate } from "./driver.ts";
 import { progressSummary } from "./progress.ts";
@@ -21,6 +23,12 @@ export function promptResult(response: {
     if (usage.thoughtTokens != null) result.usage.reasoningTokens = usage.thoughtTokens;
   }
   return result;
+}
+
+export function normalizePromptUsage(usage: Usage | undefined, harness: HarnessKind) {
+  if (harness !== "antigravity" || usage?.inputTokens === undefined) return usage;
+  // Antigravity 1.5+ excludes cache reads from input. Its output already includes thinking.
+  return { ...usage, inputTokens: usage.inputTokens + (usage.cachedInputTokens ?? 0) };
 }
 
 const childId = (sessionId: string, kind: string, id: string) =>

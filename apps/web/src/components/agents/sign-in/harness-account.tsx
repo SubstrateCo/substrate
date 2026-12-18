@@ -200,7 +200,11 @@ export function HarnessAccount({
                 onSignIn={(method) => begin(harness, method)}
               />
             ) : (
-              <p>Sign in with the {label} CLI, then refresh.</p>
+              harness === "antigravity" ? (
+                <p>Run <code>agy acp --login</code> in a terminal on this desktop, then refresh.</p>
+              ) : (
+                <p>Sign in with the {label} CLI, then refresh.</p>
+              )
             )}
           </div>
         </SettingsNote>

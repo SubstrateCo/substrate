@@ -16,7 +16,8 @@ import { promptResult } from "../events.ts";
 import { quotaSnapshot } from "../quota.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { native, requestError, unsupportedVersion } from "../requests/request-errors.ts";
-import { childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
+import { antigravityChildSessionId } from "./antigravity-children.ts";
+import { antigravityForwardedChildV1, childUpdateV1, configOptionsV1, updateV1 } from "./events.ts";
 import {
   openCodeChildCapability,
   openCodeChildMethod,
@@ -103,6 +104,7 @@ function setupV1(setup: AcpSessionSetup, antigravityAppend: boolean): NewSession
 }
 
 class Sessions extends DriverSessions<SessionUpdate> {
+  antigravity = false;
   private readonly entries = new Map<string, SessionTurnsV1>();
   private readonly children = new Map<string, Set<string>>();
 
@@ -153,7 +155,10 @@ class Sessions extends DriverSessions<SessionUpdate> {
       return;
     }
     this.entries.get(sessionId)?.onUpdate(update);
-    const reduced = updateV1(update);
+    const child = this.antigravity && antigravityForwardedChildV1(sessionId, update);
+    const reduced = child
+      ? this.progress.update(child.sessionId, child.progress)
+      : updateV1(update);
     if (reduced) this.handlers.update(sessionId, reduced);
   }
 
@@ -196,6 +201,17 @@ function connectionV1(
   sessions: Sessions,
 ): AcpDriverConnection {
   const agent = connection.agent;
+  const capabilities = peerCapabilitiesV1(initialized);
+  const steersWithPrompt = capabilities.steering === "native";
+  sessions.antigravity = initialized.agentInfo?.name === "Antigravity ACP Server";
+  const sendPrompt = async (sessionId: string, text: string, signal: AbortSignal) =>
+    promptResult(
+      await agent.request(
+        "session/prompt",
+        { sessionId, prompt: [{ type: "text", text }] },
+        bounded(signal),
+      ),
+    );
   const antigravityAppend = antigravityPromptAppend(initialized);
   const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
     nativeCall((signal) => native(() => run(signal), connection.signal));
@@ -204,7 +220,7 @@ function connectionV1(
   );
   const driverConnection: AcpDriverConnection = {
     protocolVersion: 1,
-    capabilities: peerCapabilitiesV1(initialized),
+    capabilities,
     authMethods: authMethodsV1(initialized.authMethods),
     closed: connection.closed,
     newSession: (setup, signal) =>
@@ -279,14 +295,10 @@ function connectionV1(
             sessions.cancellation.start(sessionId);
             return sessions
               .get(sessionId)
-              .runPrompt(async (signal) =>
-                promptResult(
-                  await agent.request(
-                    "session/prompt",
-                    { sessionId, prompt: [{ type: "text", text }] },
-                    bounded(signal),
-                  ),
-                ),
+              .runPrompt(
+                (signal) => sendPrompt(sessionId, text, signal),
+                steersWithPrompt,
+                sessions.antigravity ? sessionId : undefined,
               );
           }),
         ),
@@ -318,23 +330,30 @@ function connectionV1(
     // claude-agent-acp 0.117.1 dist/v1/acp-agent.js:1970-1973: with
     // idleBehavior "promptRequired" an idle session returns promptRequired instead of
     // starting a detached turn.
-    steer: (sessionId, text) =>
-      call(async (signal) => {
-        const response = steerResponse.safeParse(
-          await agent.request(
-            steerMethod,
-            {
-              sessionId,
-              prompt: [{ type: "text", text }],
-              _meta: { steering: { idleBehavior: "promptRequired" } },
-            },
-            bounded(signal),
-          ),
-        );
-        if (!response.success)
-          throw new HarnessError("invalid-protocol", "Steering returned no outcome.");
-        return response.data.outcome;
-      }),
+    steer: (sessionId, text, submissionId) =>
+      steersWithPrompt
+        ? sessions
+            .get(sessionId)
+            .steer(
+              (signal) => native(() => sendPrompt(sessionId, text, signal), connection.signal),
+              submissionId,
+            )
+        : call(async (signal) => {
+            const response = steerResponse.safeParse(
+              await agent.request(
+                steerMethod,
+                {
+                  sessionId,
+                  prompt: [{ type: "text", text }],
+                  _meta: { steering: { idleBehavior: "promptRequired" } },
+                },
+                bounded(signal),
+              ),
+            );
+            if (!response.success)
+              throw new HarnessError("invalid-protocol", "Steering returned no outcome.");
+            return response.data.outcome;
+          }),
     authenticate: (methodId, signal) =>
       call(async () => {
         await agent.request("authenticate", { methodId }, bounded(signal));
@@ -394,9 +413,19 @@ async function initialize(
     .onNotification("session/update", ({ params }) => {
       sessions.update(params.sessionId, params.update);
     })
-    .onRequest("session/request_permission", ({ params, signal: request }) =>
-      sessions.associations.request(permissionRequest(params), request, handlers),
-    )
+    .onRequest("session/request_permission", ({ params, signal: request }) => {
+      const permission = permissionRequest(params);
+      if (sessions.antigravity) {
+        // A forwarded tool ID identifies progress, but cannot grant a child access.
+        const child = antigravityChildSessionId(params.sessionId, params.toolCall.toolCallId);
+        if (
+          child &&
+          sessions.associations.root(child) !== sessions.associations.root(params.sessionId)
+        )
+          return permission.deny();
+      }
+      return sessions.associations.request(permission, request, handlers);
+    })
     .onRequest("elicitation/create", ({ params, signal: request }) =>
       params.mode === "form"
         ? sessions.associations.request(elicitationRequestV1(params), request, handlers)
