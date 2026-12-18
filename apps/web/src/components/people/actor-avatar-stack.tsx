@@ -14,19 +14,25 @@ const surfaces = {
   rail: "bg-rail ring-rail",
 } as const;
 
-/** The avatar fill is translucent, so each slot gets an opaque backing over the one below. */
+/** Overlapping slots need an opaque backing because the avatar fill is translucent. */
 function Slot({
   agent = false,
   surface,
+  overlapping,
   children,
 }: {
   agent?: boolean;
   surface: keyof typeof surfaces;
+  overlapping: boolean;
   children: ReactNode;
 }) {
   return (
     <span
-      className={cn("inline-flex ring-2", surfaces[surface], agent ? "rounded-md" : "rounded-full")}
+      className={cn(
+        "inline-flex",
+        overlapping && ["ring-2", surfaces[surface]],
+        agent ? "rounded-md" : "rounded-full",
+      )}
     >
       {children}
     </span>
@@ -52,15 +58,16 @@ export function ActorAvatarStack({
 }) {
   const shown = actors.slice(0, limit ?? (total > 4 ? 3 : 4));
   const rest = total - shown.length;
+  const overlapping = shown.length + (rest > 0 ? 1 : 0) > 1;
   return (
     <span aria-hidden="true" className={cn("flex shrink-0", sizes[size].stack)}>
       {shown.map(({ key, actor }) => (
-        <Slot key={key} agent={actor.kind === "agent"} surface={surface}>
+        <Slot key={key} agent={actor.kind === "agent"} surface={surface} overlapping={overlapping}>
           <ActorAvatar actor={actor} size={size} />
         </Slot>
       ))}
       {rest > 0 && (
-        <Slot surface={surface}>
+        <Slot surface={surface} overlapping={overlapping}>
           <span
             className={cn(
               "inline-flex items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground tabular-nums",
