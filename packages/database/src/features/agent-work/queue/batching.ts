@@ -9,6 +9,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { trackWorkAdmitted } from "../analytics";
 import { step, type WorkFailure } from "../workflow";
 import type { ItemRow, NewWorkItem } from "./items";
+import { sourceRefSql } from "./source-ref-sql";
 import { agentWorkItems } from "./work-items.schema";
 import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
@@ -124,12 +125,14 @@ export const mergeSubscriptionEventsEffect = Effect.fn("mergeSubscriptionEvents"
             eq(agentWorkItems.source, "subscription_event"),
             eq(agentWorkItems.status, "pending"),
             isNull(agentWorkItems.turnId),
-            sql`${agentWorkItems.sourceRef}->>'subscriptionId' = ${ref.subscriptionId}`,
-            sql`(${agentWorkItems.sourceRef}->>'revision')::integer = ${ref.revision}`,
+            eq(sourceRefSql.subscriptionIdText, ref.subscriptionId),
+            eq(sourceRefSql.revision, ref.revision),
             ref.thread
-              ? sql`${agentWorkItems.sourceRef}->'thread'->>'id' = ${ref.thread.id}
-              AND ${agentWorkItems.sourceRef}->'thread'->>'sealed' IS NULL`
-              : sql`${agentWorkItems.sourceRef}->'thread' IS NULL`,
+              ? and(
+                  eq(sourceRefSql.threadIdText, ref.thread.id),
+                  isNull(sourceRefSql.threadSealedText),
+                )
+              : isNull(sourceRefSql.threadPresent),
           ),
         )
         .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id))

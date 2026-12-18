@@ -14,6 +14,7 @@ import { neverStarted, requeueTurnEffect } from "../host/lifecycle/recovery";
 import { inStates } from "../machine-sql";
 import { hintTurnPresence, isPresent } from "../presence/presence";
 import { claimableStatuses, setItemStatusEffect } from "../queue/items";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentRoutines } from "../routines/routines.schema";
 import { deleteAgentSubscriptions } from "../subscriptions/subscriptions";
@@ -52,7 +53,7 @@ export const dropContinuationsEffect = Effect.fn("dropContinuations")(function* 
               ),
             ),
             inArray(
-              sql`coalesce(${agentWorkItems.sourceRef}->>'setInTurnId', ${agentWorkItems.sourceRef}->>'turnId')`,
+              sourceRefSql.continuationParentTurnIdText,
               turns.map((turn) => turn.id),
             ),
           ),

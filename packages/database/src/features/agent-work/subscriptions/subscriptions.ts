@@ -35,6 +35,7 @@ import { inStates } from "../machine-sql";
 import { requirePlace } from "../place";
 import type { AgentOwner, AgentRef } from "../queue/sessions";
 import { agentSessions } from "../queue/sessions.schema";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
@@ -414,7 +415,7 @@ async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: st
         or(
           and(
             eq(agentWorkItems.source, "subscription_event"),
-            sql`${agentWorkItems.sourceRef}->>'subscriptionId'=${row.id}`,
+            eq(sourceRefSql.subscriptionIdText, row.id),
           ),
           and(
             eq(agentSessions.key, sessionKeys.subscription(row.id)),

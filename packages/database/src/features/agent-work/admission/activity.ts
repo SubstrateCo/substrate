@@ -7,6 +7,7 @@ import type { DatabaseExecutor } from "../../../core/executor";
 import { messagingMessages, messagingParticipants } from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
+import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
@@ -52,7 +53,7 @@ const discardObservationsEffect = Effect.fn("discardObservationsEffect")(functio
       agentSubscriptions,
       and(
         eq(agentSubscriptions.userAgentId, userAgents.id),
-        sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
+        eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
       ),
     )
     .where(and(where, eq(agentWorkItems.source, "subscription_event"), optionalWatchPredicate()));
@@ -182,7 +183,7 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
   const sameWatch = and(
     eq(agentSubscriptions.userAgentId, agentWorkItems.userAgentId),
     eq(agentSubscriptions.organizationId, agentWorkItems.organizationId),
-    sql`${agentSubscriptions.id} = (${agentWorkItems.sourceRef}->>'subscriptionId')::uuid`,
+    eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
   );
   return and(
     notExists(
@@ -195,7 +196,7 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
             or(
               eq(agentSubscriptions.status, "paused"),
               peerFollowRevokedPredicate(),
-              sql`${agentSubscriptions.revision} <> (${agentWorkItems.sourceRef}->>'revision')::integer`,
+              ne(agentSubscriptions.revision, sourceRefSql.revision),
             ),
           ),
         ),
@@ -219,8 +220,7 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
 
 /** Checks whether a `self_wake`, `recovery`, or `epoch` item's parent session and lineage remain live. */
 function continuationLineageHeldPredicate() {
-  const parentTurn = sql`coalesce(${agentWorkItems.sourceRef}->>'setInTurnId',
-    ${agentWorkItems.sourceRef}->>'turnId', ${agentWorkItems.goalTurnId}::text)`;
+  const parentTurn = sourceRefSql.lineageParentTurnIdText;
   return sql`${agentWorkItems.source} in ('self_wake','recovery','epoch') and (
     not (${liveParent(agentWorkItems.sessionId)}) or
     ((${agentWorkItems.source}<>'epoch' or ${parentTurn} is not null)
