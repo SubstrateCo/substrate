@@ -67,6 +67,7 @@ describe("workspace response cache", () => {
       for (let i = 0; i < 100; i++) await store.put(`k${i}`, "org", "messaging", value);
       const queries = observe.mock.calls.map(([sql]) => sql);
       const windows = queries.filter((query) => /\bOVER\s*\(/i.test(query)).length;
+      const sumScans = queries.filter((query) => /\bSUM\s*\(/i.test(query)).length;
       const expiryWrites = queries.filter((query) =>
         /DELETE FROM workspace_responses WHERE expires_at/i.test(query),
       ).length;
@@ -76,10 +77,11 @@ describe("workspace response cache", () => {
         expect(await store.get("missing")).toBeUndefined();
       }
       const writes = observe.mock.calls.filter(([sql]) =>
-        /^\s*(UPDATE|DELETE|INSERT)\b/i.test(sql),
+        /^\s*(UPDATE|DELETE|INSERT|BEGIN|COMMIT)\b/i.test(sql),
       );
-      expect({ windows, expiryWrites, writes }).toEqual({
+      expect({ windows, sumScans, expiryWrites, writes }).toEqual({
         windows: 0,
+        sumScans: 1,
         expiryWrites: 0,
         writes: [],
       });

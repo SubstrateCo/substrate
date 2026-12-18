@@ -12,13 +12,22 @@ const defaultMigrationsDirectory = fileURLToPath(new URL("../migrations/", impor
 /** Sees each statement the store runs, including BEGIN and COMMIT. Tests count work with it. */
 export type StatementObserver = (query: string) => void;
 
+const maxPreparedStatements = 256;
+
 function nodeConnection(path: string, observe?: StatementObserver) {
   const db = new DatabaseSync(path);
   const statements = new Map<string, StatementSync>();
   const execute: RemoteCallback = async (query, params, method) => {
     observe?.(query);
     let statement = statements.get(query);
-    if (!statement) {
+    if (statement) {
+      statements.delete(query);
+      statements.set(query, statement);
+    } else {
+      if (statements.size >= maxPreparedStatements) {
+        const oldest = statements.keys().next().value;
+        if (oldest !== undefined) statements.delete(oldest);
+      }
       statement = db.prepare(query);
       statement.setReturnArrays(true);
       statements.set(query, statement);
