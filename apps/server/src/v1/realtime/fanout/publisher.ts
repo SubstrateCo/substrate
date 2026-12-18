@@ -120,23 +120,74 @@ export function createRefreshPublisher(
   };
 }
 
-function createRedisTransport() {
-  let client: RedisClient | undefined;
-  let closed = false;
-  async function send(message: string) {
-    if (closed) throw new Error("The realtime publisher is closed.");
-    client ??= new RedisClient(environment.valkeyURL, {
+const redisPublishTimeoutMs = 1_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
+export function createRedisTransport(
+  createClient: () => Pick<RedisClient, "connected" | "connect" | "publish" | "close"> = () =>
+    new RedisClient(environment.valkeyURL, {
       enableOfflineQueue: false,
       autoReconnect: false,
-      connectionTimeout: 1_000,
-    });
-    if (!client.connected) await client.connect();
-    await client.publish(environment.realtimeChannel, message);
+      connectionTimeout: redisPublishTimeoutMs,
+    }),
+  timeoutMs = redisPublishTimeoutMs,
+) {
+  let current:
+    | {
+        client: Pick<RedisClient, "connected" | "connect" | "publish" | "close">;
+        ready: Promise<void>;
+        closed: boolean;
+      }
+    | undefined;
+  let closed = false;
+  function drop(target = current) {
+    if (target === current) current = undefined;
+    if (target && !target.closed) {
+      target.closed = true;
+      target.client.close();
+    }
+  }
+  async function send(message: string) {
+    if (closed) throw new Error("The realtime publisher is closed.");
+    if (!current || current.closed) {
+      const client = createClient();
+      const ready = client.connected ? Promise.resolve() : client.connect();
+      current = { client, ready, closed: false };
+    }
+    const active = current;
+    try {
+      await withTimeout(
+        (async () => {
+          await active.ready;
+          if (active.closed) throw new Error("The realtime publisher connection closed.");
+          await active.client.publish(environment.realtimeChannel, message);
+        })(),
+        timeoutMs,
+        "Realtime publish deadline exceeded.",
+      );
+    } catch (error) {
+      drop(active);
+      throw error;
+    }
   }
   function close() {
     closed = true;
-    client?.close();
-    client = undefined;
+    drop();
   }
   return { send, close };
 }

@@ -1,6 +1,6 @@
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { createOutboxFinisher, createRefreshPublisher } from "./publisher";
+import { createOutboxFinisher, createRedisTransport, createRefreshPublisher } from "./publisher";
 import { expect, test } from "bun:test";
 import { Effect } from "effect";
 
@@ -120,6 +120,47 @@ test("a failed outbox delete leaves the rows for the relay without failing later
     }).pipe(Effect.scoped),
   );
   expect(deletes).toEqual([["next"]]);
+});
+
+test("Redis transport coalesces concurrent connects and recovers after a publish timeout", async () => {
+  let connects = 0;
+  let closes = 0;
+  let published: string[] = [];
+  let attempt = 0;
+  const transport = createRedisTransport(() => {
+    attempt++;
+    const currentAttempt = attempt;
+    let readyResolve!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      readyResolve = resolve;
+    });
+    return {
+      connected: false,
+      connect: () => {
+        connects++;
+        setTimeout(() => readyResolve(), 5);
+        return ready;
+      },
+      publish: async (_channel: string, message: string) => {
+        if (currentAttempt === 1) return new Promise<number>(() => {});
+        published.push(message);
+        return 1;
+      },
+      close: () => {
+        closes++;
+      },
+    };
+  }, 30);
+  const results = await Promise.allSettled([transport.send("a"), transport.send("b")]);
+  expect(results.every((r) => r.status === "rejected")).toBe(true);
+  // Both concurrent sends shared a single connect() call, then timed out and closed the stuck client.
+  expect(connects).toBe(1);
+  expect(closes).toBe(1);
+  // Next send opens a fresh client and succeeds.
+  await transport.send("c");
+  expect(connects).toBe(2);
+  expect(published).toEqual(["c"]);
+  transport.close();
 });
 
 test("a batch from outside a transaction is stored for the relay when publishing fails", async () => {
