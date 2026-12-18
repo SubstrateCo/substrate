@@ -369,7 +369,7 @@ function meetingRingRepository(
           )
         )
           throw new ConflictError("This participant cannot be rung in this meeting.");
-        await reconcileMeetingRings(tx, call.id, { call, endpoints });
+        await reconcileMeetingRings(tx, call.id, { call, endpoints, members });
         const [inserted] = await tx
           .insert(meetingRings)
           .values({

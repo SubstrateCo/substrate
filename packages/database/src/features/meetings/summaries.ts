@@ -6,7 +6,7 @@ import { visibleConversations } from "../messaging/access";
 import { messagingConversations } from "../messaging/schema";
 import { meetingMembers } from "./access";
 import { meetingCalls, meetingEndpoints } from "./schema";
-import { and, asc, eq, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lte, sql } from "drizzle-orm";
 
 /** One read, no media state, and at most three identity rows per accessible conversation. */
 export async function conversationCallSummaries(
@@ -37,6 +37,7 @@ export async function conversationCallSummaries(
         and(
           isNull(meetingCalls.endedAt),
           isNull(meetingEndpoints.endedAt),
+          gt(meetingEndpoints.heartbeatAt, sql`now() - interval '20 seconds'`),
           visibleConversations(db, identity),
         ),
       ),
