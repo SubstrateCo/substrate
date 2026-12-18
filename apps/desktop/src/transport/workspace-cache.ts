@@ -19,7 +19,10 @@ function digest(value: string) {
 }
 
 function valid(value: { etag: string; body: string }) {
-  return value.body.length <= maximumBodyBytes && value.etag === `"${digest(value.body)}"`;
+  return (
+    Buffer.byteLength(value.body, "utf8") <= maximumBodyBytes &&
+    value.etag === `"${digest(value.body)}"`
+  );
 }
 
 async function readBody(response: Response, etag: string) {
