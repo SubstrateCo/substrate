@@ -63,6 +63,7 @@ async function reportRows(
   const lost = closed
     .filter((row) => row.outcome === "lost")
     .reduce((sum, row) => sum + row.count, 0);
+  // All four exception cohorts apply only to open deals; skip closed deals completely.
   const metricRows = db
     .select({
       outcome: crmDeals.outcome,
@@ -74,7 +75,7 @@ async function reportRows(
     })
     .from(crmDeals)
     .innerJoin(dealHeader, dealHeaderOn)
-    .where(common);
+    .where(and(common, eq(crmDeals.outcome, "open")));
   const metrics = db.$with("report_metrics").as(metricRows);
   const exceptionQuery = db
     .select({
@@ -185,6 +186,7 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
         return page(rows.slice(0, value.limit), total!.count, rows.length > value.limit);
       }
       const projected = reportQuery(ctx, { ...value, asOf: query.asOf }, true);
+      const needsStale = value.cohort === "stale";
       const metricRows = tx
         .select({
           entityId: crmDeals.entityId,
@@ -197,13 +199,14 @@ export async function reportDeals(context: RepositoryContext, input: DrilldownIn
           closedAt: crmDeals.closedAt,
           createdAt: dealHeader.createdAt,
           nextActionDueDate: query.nextActionDueDate.as("next_action_due_date"),
-          lastMeaningfulInteractionAt: query.lastMeaningfulInteractionAt.as(
-            "last_meaningful_interaction_at",
-          ),
+          lastMeaningfulInteractionAt: (needsStale
+            ? query.lastMeaningfulInteractionAt
+            : sql<string | null>`NULL::text`
+          ).as("last_meaningful_interaction_at"),
         })
         .from(crmDeals)
         .innerJoin(dealHeader, dealHeaderOn)
-        .where(query.common);
+        .where(and(query.common, eq(crmDeals.outcome, "open")));
       const metrics = tx.$with("report_metrics").as(metricRows);
       const cohort = projected.cohorts[value.cohort];
       const candidateRows = tx.select().from(metrics).where(cohort);

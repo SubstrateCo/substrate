@@ -2,6 +2,7 @@ import { crmReportFilters } from "@substrate/contracts/crm/report-input";
 
 import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
@@ -24,25 +25,44 @@ export function reportQuery(
   const org = context.scope.organizationId;
   const nextActionDueDate = projected
     ? sql<string | null>`"report_metrics"."next_action_due_date"`
-    : sql<string | null>`(select min(${tasks.dueDate})::text from ${tasks}
-    where ${tasks.organizationId} = ${org} and ${tasks.status} not in ('completed','canceled')
-      and ${context.readable(tasks.entityId)} and exists (
-        select 1 from ${entityLinks} where ${entityLinks.organizationId} = ${org}
-          -- A follow-up task is created_from the deal; other tasks are related to it.
-          and ${entityLinks.relationType} in ('related_to', 'created_from') and (
-            (${entityLinks.sourceEntityId} = ${crmDeals.entityId} and ${entityLinks.targetEntityId} = ${tasks.entityId}) or
-            (${entityLinks.targetEntityId} = ${crmDeals.entityId} and ${entityLinks.sourceEntityId} = ${tasks.entityId}))))`;
+    : sql<string | null>`(select min(${tasks.dueDate})::text from (
+        select ${entityLinks.targetEntityId} as task_id from ${entityLinks}
+        where ${entityLinks.organizationId} = ${org}
+          and ${entityLinks.relationType} in ('related_to', 'created_from')
+          and ${entityLinks.sourceEntityId} = ${crmDeals.entityId}
+        union all
+        select ${entityLinks.sourceEntityId} as task_id from ${entityLinks}
+        where ${entityLinks.organizationId} = ${org}
+          and ${entityLinks.relationType} in ('related_to', 'created_from')
+          and ${entityLinks.targetEntityId} = ${crmDeals.entityId}
+      ) linked
+      join ${tasks} on ${tasks.organizationId} = ${org} and ${tasks.entityId} = linked.task_id
+      join ${entities} task_header on task_header.organization_id = ${org}
+        and task_header.entity_id = ${tasks.entityId}
+        and task_header.deleted_at is null and task_header.archived_at is null
+      join ${entities} project_header on project_header.organization_id = ${org}
+        and project_header.entity_id = task_header.access_entity_id
+        and project_header.deleted_at is null and project_header.archived_at is null
+      where ${tasks.status} not in ('completed','canceled')
+        and ${context.readable(tasks.entityId, "view", "task")})`;
   const lastMeaningfulInteraction = projected
     ? sql`"report_metrics"."last_meaningful_interaction_at"`
-    : sql`(select max(${contactInteractions.occurredAt}) from ${contactInteractions}
-    where ${contactInteractions.organizationId} = ${org}
-      and ${contactInteractions.kind} in ('email','meeting','call','message')
-      and ${contactInteractions.occurredAt} <= ${asOf}::timestamptz
-      and ${context.readable(contactInteractions.entityId, "view", "contact_interaction")}
-      and exists (select 1 from ${entityLinks} where ${entityLinks.organizationId} = ${org}
-        and ${entityLinks.relationType} = 'related_to' and (
-          (${entityLinks.sourceEntityId} = ${crmDeals.entityId} and ${entityLinks.targetEntityId} = ${contactInteractions.entityId}) or
-          (${entityLinks.targetEntityId} = ${crmDeals.entityId} and ${entityLinks.sourceEntityId} = ${contactInteractions.entityId}))))`;
+    : sql`(select max(${contactInteractions.occurredAt}) from (
+        select ${entityLinks.targetEntityId} as interaction_id from ${entityLinks}
+        where ${entityLinks.organizationId} = ${org}
+          and ${entityLinks.relationType} = 'related_to'
+          and ${entityLinks.sourceEntityId} = ${crmDeals.entityId}
+        union all
+        select ${entityLinks.sourceEntityId} as interaction_id from ${entityLinks}
+        where ${entityLinks.organizationId} = ${org}
+          and ${entityLinks.relationType} = 'related_to'
+          and ${entityLinks.targetEntityId} = ${crmDeals.entityId}
+      ) linked
+      join ${contactInteractions} on ${contactInteractions.organizationId} = ${org}
+        and ${contactInteractions.entityId} = linked.interaction_id
+      where ${contactInteractions.kind} in ('email','meeting','call','message')
+        and ${contactInteractions.occurredAt} <= ${asOf}::timestamptz
+        and ${context.readable(contactInteractions.entityId, "view", "contact_interaction")})`;
   const freshness = sql`coalesce(${lastMeaningfulInteraction}::timestamptz, ${projected ? sql`"report_metrics"."created_at"` : dealHeader.createdAt})`;
   const open = projected ? sql`"report_metrics"."outcome" = 'open'` : eq(crmDeals.outcome, "open");
   let currencyFilter;

@@ -143,6 +143,8 @@ test("report plan work on fifty deals and one hundred linked tasks and interacti
   expect(after[0]!.rows).toBeLessThan(before[0]!.rows);
   expect(after[1]!.buffers).toBeLessThan(before[1]!.buffers + before[2]!.buffers);
   expect(after[1]!.rows).toBeLessThan(before[1]!.rows + before[2]!.rows);
-  for (const plan of after) expect(plan.metricLoops).toEqual([50, 50]);
+  expect(after[0]!.metricLoops).toEqual([50, 50]);
+  // due_today drilldown skips lastMeaningfulInteractionAt completely (1 metric loop, not 2).
+  expect(after[1]!.metricLoops).toEqual([50]);
   console.log("REPORT_PLAN", JSON.stringify({ before, after }));
 });
