@@ -123,10 +123,10 @@ export function linkRepository(context: RepositoryContext) {
     },
 
     async remove(input: RelatedInput) {
-      await context.transaction(async (ctx) => {
+      return context.transaction(async (ctx) => {
         const ends = await linkEnds(ctx, input);
         const pair = relatedPair(input.entityId, input.otherEntityId);
-        await ctx.db
+        const deleted = await ctx.db
           .delete(entityLinks)
           .where(
             and(
@@ -135,9 +135,12 @@ export function linkRepository(context: RepositoryContext) {
               eq(entityLinks.targetEntityId, pair.targetEntityId),
               eq(entityLinks.relationType, "related_to"),
             ),
-          );
+          )
+          .returning({ sourceEntityId: entityLinks.sourceEntityId });
+        if (!deleted.length) return false;
         for (const { entity } of ends)
           ctx.effects.hint(recordHint(scope.organizationId, entity, ["related"]));
+        return true;
       });
     },
   };
