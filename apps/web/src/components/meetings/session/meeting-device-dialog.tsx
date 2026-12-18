@@ -1,5 +1,6 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { MediaDeviceSelect } from "@/components/media-settings/media-device-select";
 import { MeetingRingSoundNotice } from "@/components/meetings/ringing/meeting-ring-inbox";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
@@ -27,6 +28,43 @@ import {
   useMeetingRingPreferences,
 } from "@/lib/device-preferences/meeting-ring";
 
+const preventDismiss = (event: Event) => event.preventDefault();
+
+function MeetingDialog({
+  title,
+  description,
+  onClose,
+  footer,
+  children,
+}: {
+  title: string;
+  description: ReactNode;
+  onClose?: () => void;
+  footer: ReactNode;
+  children?: ReactNode;
+}) {
+  const modal = onClose ? modalDialogProps({ onClose }) : null;
+  const contentProps = modal
+    ? modal.content
+    : {
+        showCloseButton: false,
+        onEscapeKeyDown: preventDismiss,
+        onInteractOutside: preventDismiss,
+      };
+  return (
+    <Dialog {...(modal ? modal.root : { open: true })}>
+      <DialogContent {...contentProps}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        {children && <DialogBody>{children}</DialogBody>}
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function MeetingIdleDialog({
   deadline,
   onStay,
@@ -39,27 +77,18 @@ export function MeetingIdleDialog({
   const now = useNow(true);
   const seconds = Math.max(0, Math.ceil((deadline - now) / 1_000));
   return (
-    <Dialog open>
-      <DialogContent
-        showCloseButton={false}
-        onEscapeKeyDown={(event) => event.preventDefault()}
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>Are you still there?</DialogTitle>
-          <DialogDescription>
-            Nobody has spoken for a while. You will leave the meeting in {seconds} seconds unless
-            you choose to stay.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
+    <MeetingDialog
+      title="Are you still there?"
+      description={`Nobody has spoken for a while. You will leave the meeting in ${seconds} seconds unless you choose to stay.`}
+      footer={
+        <>
           <Button variant="outline" onClick={onLeave}>
             Leave
           </Button>
           <Button onClick={onStay}>Stay in meeting</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    />
   );
 }
 
@@ -95,75 +124,62 @@ export function MeetingDeviceDialog({
     onChange: (deviceId: string) => setMediaDevicePreference(userId, choice.preference, deviceId),
   }));
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <MeetingDialog
+      title="Device settings"
+      description="Changes apply now and are saved as your defaults on this device."
+      onClose={onClose}
+      footer={<Button onClick={onClose}>Done</Button>}
     >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Device settings</DialogTitle>
-          <DialogDescription>
-            Changes apply now and are saved as your defaults on this device.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <div className="flex flex-col gap-4">
-            {[...fields, ringSpeaker].map((choice) => {
-              const fieldId = `${id}-${choice.label.replaceAll(" ", "-")}`;
-              return (
-                <Field key={choice.label}>
-                  <FieldLabel htmlFor={fieldId}>{choice.label}</FieldLabel>
-                  <MediaDeviceSelect
-                    choice={choice}
-                    meetingFieldId={fieldId}
-                    onChange={choice.onChange}
-                  />
-                  {choice.disabled ? (
-                    <FieldDescription>
-                      Speaker selection is not available here. Use your system sound settings.
-                    </FieldDescription>
-                  ) : (
-                    choice.missing && (
-                      <FieldDescription>
-                        Your saved device is unavailable. Using the system default until it returns.
-                      </FieldDescription>
-                    )
-                  )}
-                </Field>
-              );
-            })}
-            <Field>
-              <FieldLabel htmlFor={`${id}-ring-volume`}>Ring volume · {ring.volume}%</FieldLabel>
-              <Slider
-                id={`${id}-ring-volume`}
-                aria-label="Ring volume"
-                value={[ring.volume]}
-                onValueChange={([volume]) => setRing({ volume })}
-                min={0}
-                max={100}
-                step={5}
+      <div className="flex flex-col gap-4">
+        {[...fields, ringSpeaker].map((choice) => {
+          const fieldId = `${id}-${choice.label.replaceAll(" ", "-")}`;
+          return (
+            <Field key={choice.label}>
+              <FieldLabel htmlFor={fieldId}>{choice.label}</FieldLabel>
+              <MediaDeviceSelect
+                choice={choice}
+                meetingFieldId={fieldId}
+                onChange={choice.onChange}
               />
-              <FieldDescription>
-                Call alerts use the ring speaker. Voices use the speaker above.
-              </FieldDescription>
+              {choice.disabled ? (
+                <FieldDescription>
+                  Speaker selection is not available here. Use your system sound settings.
+                </FieldDescription>
+              ) : (
+                choice.missing && (
+                  <FieldDescription>
+                    Your saved device is unavailable. Using the system default until it returns.
+                  </FieldDescription>
+                )
+              )}
             </Field>
-            <Button
-              variant="outline"
-              onClick={() => {
-                void sounds.testRing();
-              }}
-            >
-              Test ring
-            </Button>
-            <MeetingRingSoundNotice sounds={sounds} />
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button onClick={onClose}>Done</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          );
+        })}
+        <Field>
+          <FieldLabel htmlFor={`${id}-ring-volume`}>Ring volume · {ring.volume}%</FieldLabel>
+          <Slider
+            id={`${id}-ring-volume`}
+            aria-label="Ring volume"
+            value={[ring.volume]}
+            onValueChange={([volume]) => setRing({ volume })}
+            min={0}
+            max={100}
+            step={5}
+          />
+          <FieldDescription>
+            Call alerts use the ring speaker. Voices use the speaker above.
+          </FieldDescription>
+        </Field>
+        <Button
+          variant="outline"
+          onClick={() => {
+            void sounds.testRing();
+          }}
+        >
+          Test ring
+        </Button>
+        <MeetingRingSoundNotice sounds={sounds} />
+      </div>
+    </MeetingDialog>
   );
 }

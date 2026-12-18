@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import type { MeetingMediaController } from "./controller";
+import { intervalAudioRms } from "./stats";
 import type { SpeakingAudioReading } from "./types";
 import { useDisposeOnUnmount } from "@/hooks/lifecycle/use-dispose-on-unmount";
 
@@ -16,15 +17,12 @@ export const SPEAKING_SAMPLE_INTERVAL_MS = 150;
 /** Enter speaking above ~-28 dBFS; stay speaking above ~-36 dBFS to avoid mid-word flicker. */
 export const SPEAKING_ENTER_THRESHOLD = 0.04;
 export const SPEAKING_EXIT_THRESHOLD = 0.015;
-/** Each 150 ms energy window already filters brief clicks; onsetMs allows stricter gating when needed. */
-export const SPEAKING_ONSET_MS = 0;
 /** Short hold bridges pauses between syllables/words and clears promptly once speech stops. */
 export const SPEAKING_HANGOVER_MS = 450;
 
 export interface SpeakingTrackerOptions {
   enterThreshold?: number;
   exitThreshold?: number;
-  onsetMs?: number;
   hangoverMs?: number;
 }
 
@@ -48,62 +46,49 @@ export interface MeetingSpeakingStore {
   dispose(): void;
 }
 
-interface TrackActivityState {
-  speaking: boolean;
-  onsetSince: number | null;
-  silentSince: number | null;
-}
-
 /**
- * Hysteresis + onset + hangover state machine for a single audio source.
+ * Hysteresis + hangover state machine for a single audio source.
  * Keeps speaking rings responsive when speech begins, steady across brief pauses,
  * and quick to clear once someone stops talking.
  */
 export class SpeakingActivityTracker {
   private readonly enterThreshold: number;
   private readonly exitThreshold: number;
-  private readonly onsetMs: number;
   private readonly hangoverMs: number;
-  private state: TrackActivityState = { speaking: false, onsetSince: null, silentSince: null };
+  private isSpeaking = false;
+  private silentSince: number | null = null;
 
   constructor(options: SpeakingTrackerOptions = {}) {
     this.enterThreshold = options.enterThreshold ?? SPEAKING_ENTER_THRESHOLD;
     this.exitThreshold = options.exitThreshold ?? SPEAKING_EXIT_THRESHOLD;
-    this.onsetMs = options.onsetMs ?? SPEAKING_ONSET_MS;
     this.hangoverMs = options.hangoverMs ?? SPEAKING_HANGOVER_MS;
   }
 
   get speaking() {
-    return this.state.speaking;
+    return this.isSpeaking;
   }
 
   sample(level: number, now: number): boolean {
     const amplitude = Number.isFinite(level) && level > 0 ? level : 0;
-    if (!this.state.speaking) {
+    if (!this.isSpeaking) {
       if (amplitude >= this.enterThreshold) {
-        if (this.state.onsetSince === null) this.state.onsetSince = now;
-        if (now - this.state.onsetSince >= this.onsetMs) {
-          this.state = { speaking: true, onsetSince: null, silentSince: null };
-        }
-      } else {
-        this.state.onsetSince = null;
+        this.isSpeaking = true;
+        this.silentSince = null;
       }
-      return this.state.speaking;
+      return this.isSpeaking;
     }
-
     if (amplitude >= this.exitThreshold) {
-      this.state.silentSince = null;
+      this.silentSince = null;
     } else {
-      if (this.state.silentSince === null) this.state.silentSince = now;
-      if (now - this.state.silentSince >= this.hangoverMs) {
-        this.state = { speaking: false, onsetSince: null, silentSince: null };
-      }
+      this.silentSince ??= now;
+      if (now - this.silentSince >= this.hangoverMs) this.reset();
     }
-    return this.state.speaking;
+    return this.isSpeaking;
   }
 
   reset() {
-    this.state = { speaking: false, onsetSince: null, silentSince: null };
+    this.isSpeaking = false;
+    this.silentSince = null;
   }
 }
 
@@ -113,12 +98,6 @@ interface ParticipantEntry {
   duration?: number;
   tracker: SpeakingActivityTracker;
   value: boolean | undefined;
-}
-
-function intervalRms(energyDelta: number, durationDelta: number): number {
-  if (durationDelta <= 0 || energyDelta <= 0) return 0;
-  const rms = Math.sqrt(energyDelta / durationDelta);
-  return Number.isFinite(rms) ? rms : 0;
 }
 
 /**
@@ -147,9 +126,7 @@ export function createSpeakingStore(
   let timer: ReturnType<typeof setInterval> | undefined;
 
   function notifyParticipant(participantId: string) {
-    const set = participantListeners.get(participantId);
-    if (!set) return;
-    for (const listener of set) listener();
+    for (const listener of participantListeners.get(participantId) ?? []) listener();
   }
 
   function notifyAny() {
@@ -157,38 +134,48 @@ export function createSpeakingStore(
     for (const listener of anyListeners) listener();
   }
 
-  function clearEntries() {
-    if (!entries.size) return;
-    let anyChanged = false;
-    for (const [participantId, entry] of entries) {
-      entries.delete(participantId);
+  function pruneEntries(keep?: ReadonlySet<string>) {
+    let changed = false;
+    for (const [id, entry] of entries) {
+      if (keep?.has(id)) continue;
+      entries.delete(id);
       if (entry.value !== undefined) {
-        notifyParticipant(participantId);
-        anyChanged = true;
+        notifyParticipant(id);
+        changed = true;
       }
     }
-    if (anyChanged) notifyAny();
+    return changed;
   }
 
   function stopPolling() {
-    if (timer !== undefined) {
-      clearInterval(timer);
-      timer = undefined;
-    }
+    if (timer === undefined) return;
+    clearInterval(timer);
+    timer = undefined;
   }
 
-  async function tick() {
-    const canSample = !disposed && active && enabledIds.size > 0;
-    if (!canSample || busy) return;
-    busy = true;
-    const runEpoch = epoch;
-    try {
-      const readings: SpeakingAudioReading[] = await source.sampleSpeakingSources();
-      if (runEpoch !== epoch) return;
-      applyReadings(readings, now());
-    } finally {
-      busy = false;
+  function nextEntryValue(
+    entry: ParticipantEntry,
+    reading: SpeakingAudioReading,
+    timestamp: number,
+  ): boolean | undefined {
+    const hasCounters = reading.energy !== undefined && reading.duration !== undefined;
+    if (!hasCounters) {
+      entry.energy = undefined;
+      entry.duration = undefined;
+      entry.tracker.reset();
+      return undefined;
     }
+    const rms =
+      entry.energy !== undefined && entry.duration !== undefined
+        ? intervalAudioRms(entry.energy, entry.duration, reading.energy!, reading.duration!)
+        : null;
+    entry.energy = reading.energy;
+    entry.duration = reading.duration;
+    if (rms === null) {
+      entry.tracker.reset();
+      return false;
+    }
+    return entry.tracker.sample(rms, timestamp);
   }
 
   function applyReadings(readings: readonly SpeakingAudioReading[], timestamp: number) {
@@ -201,11 +188,9 @@ export function createSpeakingStore(
       if (!participantId || !enabledIds.has(participantId)) continue;
       seen.add(participantId);
 
-      const hasCounters = reading.energy !== undefined && reading.duration !== undefined;
       const existing = entries.get(participantId);
-
       if (!existing || existing.trackId !== reading.trackId) {
-        const previousValue = existing?.value;
+        const hasCounters = reading.energy !== undefined && reading.duration !== undefined;
         const nextValue = hasCounters ? false : undefined;
         entries.set(participantId, {
           trackId: reading.trackId,
@@ -214,38 +199,14 @@ export function createSpeakingStore(
           tracker: new SpeakingActivityTracker(options),
           value: nextValue,
         });
-        if (previousValue !== nextValue) {
+        if (existing?.value !== nextValue) {
           notifyParticipant(participantId);
           anyChanged = true;
         }
         continue;
       }
 
-      let nextValue: boolean | undefined;
-      if (!hasCounters) {
-        existing.energy = undefined;
-        existing.duration = undefined;
-        existing.tracker.reset();
-        nextValue = undefined;
-      } else {
-        const hasBaseline = existing.energy !== undefined && existing.duration !== undefined;
-        const rolledBack =
-          hasBaseline &&
-          (reading.energy! < existing.energy! || reading.duration! < existing.duration!);
-        if (!hasBaseline || rolledBack) {
-          existing.energy = reading.energy;
-          existing.duration = reading.duration;
-          existing.tracker.reset();
-          nextValue = false;
-        } else {
-          const energyDelta = reading.energy! - existing.energy!;
-          const durationDelta = reading.duration! - existing.duration!;
-          existing.energy = reading.energy;
-          existing.duration = reading.duration;
-          nextValue = existing.tracker.sample(intervalRms(energyDelta, durationDelta), timestamp);
-        }
-      }
-
+      const nextValue = nextEntryValue(existing, reading, timestamp);
       if (existing.value !== nextValue) {
         existing.value = nextValue;
         notifyParticipant(participantId);
@@ -253,16 +214,20 @@ export function createSpeakingStore(
       }
     }
 
-    for (const [participantId, entry] of entries) {
-      if (seen.has(participantId)) continue;
-      entries.delete(participantId);
-      if (entry.value !== undefined) {
-        notifyParticipant(participantId);
-        anyChanged = true;
-      }
-    }
+    if (pruneEntries(seen) || anyChanged) notifyAny();
+  }
 
-    if (anyChanged) notifyAny();
+  async function tick() {
+    const canSample = !disposed && active && enabledIds.size > 0;
+    if (!canSample || busy) return;
+    busy = true;
+    const runEpoch = epoch;
+    try {
+      const readings = await source.sampleSpeakingSources();
+      if (runEpoch === epoch) applyReadings(readings, now());
+    } finally {
+      busy = false;
+    }
   }
 
   function sync(config: SpeakingSyncConfig) {
@@ -271,31 +236,19 @@ export function createSpeakingStore(
     enabledIds.clear();
     for (const id of config.unmutedParticipantIds) enabledIds.add(id);
 
-    let anyChanged = false;
-    for (const [participantId, entry] of entries) {
-      if (enabledIds.has(participantId)) continue;
-      entries.delete(participantId);
-      if (entry.value !== undefined) {
-        notifyParticipant(participantId);
-        anyChanged = true;
-      }
-    }
-    if (anyChanged) notifyAny();
+    if (pruneEntries(enabledIds)) notifyAny();
 
-    const shouldRun = config.active && enabledIds.size > 0;
-    if (!shouldRun) {
+    if (!config.active || enabledIds.size === 0) {
       if (active) ++epoch;
       active = false;
       stopPolling();
-      clearEntries();
+      if (pruneEntries()) notifyAny();
       return;
     }
 
     const starting = !active;
     active = true;
-    if (timer === undefined) {
-      timer = setInterval(() => void tick(), intervalMs);
-    }
+    timer ??= setInterval(() => void tick(), intervalMs);
     if (starting) void tick();
   }
 
@@ -311,6 +264,14 @@ export function createSpeakingStore(
     anyListeners.clear();
   }
 
+  function subscribe(set: Set<() => void>, listener: () => void, onEmpty?: () => void) {
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+      if (!set.size) onEmpty?.();
+    };
+  }
+
   return {
     sync,
     get: (participantId) => entries.get(participantId)?.value,
@@ -320,18 +281,9 @@ export function createSpeakingStore(
         set = new Set();
         participantListeners.set(participantId, set);
       }
-      set.add(listener);
-      return () => {
-        set.delete(listener);
-        if (!set.size) participantListeners.delete(participantId);
-      };
+      return subscribe(set, listener, () => participantListeners.delete(participantId));
     },
-    subscribeAny(listener) {
-      anyListeners.add(listener);
-      return () => {
-        anyListeners.delete(listener);
-      };
-    },
+    subscribeAny: (listener) => subscribe(anyListeners, listener),
     getVersion: () => version,
     dispose,
   };

@@ -44,6 +44,7 @@ import {
   MeetingThreadChat,
 } from "@/components/meetings/session/meeting-panels";
 import { MeetingEnded, MeetingPrejoin } from "@/components/meetings/session/meeting-prejoin";
+import { MeetingSessionProvider } from "@/components/meetings/session/meeting-session-context";
 import { MeetingAudio, MeetingVideo } from "@/components/meetings/session/meeting-track";
 import { participantConnection } from "@/components/meetings/session/participant-connection";
 import { useMeetingLifecycle } from "@/components/meetings/session/use-meeting-lifecycle";
@@ -464,10 +465,36 @@ export function MeetingSession({
       />
     );
   else if (joined) {
-    const room = (outgoingState?: Parameters<typeof MeetingCallStatus>[0]["state"]) => (
+    const roomError =
+      error ||
+      (actions.extend.error &&
+        actionErrorMessage(actions.extend.error, "Couldn’t add time to this meeting.")) ||
+      media.error ||
+      controlWarning ||
+      (media.metrics?.quality === "bad" || media.metrics?.quality === "unhealthy"
+        ? "Your connection is losing media packets. Call quality may be affected."
+        : null);
+    const sessionValue = {
+      title,
+      accessibility,
+      connection,
+      error: roomError,
+      retryMedia: Boolean(media.receptionErrors?.length),
+      onRetry: () => {
+        setError(null);
+        attempt(controller.reconnect());
+        void snapshot.refetch();
+      },
+      controls,
+      participants,
+      screenShares,
+      onVisibleParticipantsChange: setCameraQualities,
+      onVisibleSharesChange: setVisibleScreenParticipantIds,
+      onStageVisibleChange: setStageVisible,
+      sounds,
+    };
+    const room = (
       <MeetingRoomView
-        accessibility={accessibility}
-        title={title}
         timer={
           call && (
             <MeetingTimer
@@ -481,34 +508,7 @@ export function MeetingSession({
             />
           )
         }
-        participants={participants}
-        onVisibleParticipantsChange={setCameraQualities}
-        onStageVisibleChange={setStageVisible}
-        screenShares={screenShares}
-        onVisibleSharesChange={setVisibleScreenParticipantIds}
-        notice={
-          outgoing &&
-          outgoingState && (
-            <MeetingCallStatus
-              sounds={sounds}
-              state={outgoingState}
-              presentActorIds={outgoing.presentActorIds}
-            />
-          )
-        }
-        connection={connection}
-        retryMedia={Boolean(media.receptionErrors?.length)}
-        error={
-          error ||
-          (actions.extend.error &&
-            actionErrorMessage(actions.extend.error, "Couldn’t add time to this meeting.")) ||
-          media.error ||
-          controlWarning ||
-          (media.metrics?.quality === "bad" || media.metrics?.quality === "unhealthy"
-            ? "Your connection is losing media packets. Call quality may be affected."
-            : null)
-        }
-        controls={controls}
+        notice={outgoing && <MeetingCallStatus />}
         endAction={
           canModerate && (
             <MeetingEndAction
@@ -551,22 +551,19 @@ export function MeetingSession({
               moderationError &&
               actionErrorMessage(moderationError, "Couldn’t update this meeting.")
             }
-            absent={outgoingState && <MeetingAbsentMembers sounds={sounds} state={outgoingState} />}
+            absent={outgoing && <MeetingAbsentMembers />}
             onRemove={(id) => {
               if (callId) actions.remove.mutate({ callId, participantId: id });
             }}
           />
         }
-        onRetry={() => {
-          setError(null);
-          attempt(controller.reconnect());
-          void snapshot.refetch();
-        }}
       />
     );
     surface = (
       <MeetingSpeakingProvider value={speakingStore}>
-        {outgoing ? <MeetingOutgoingCalls {...outgoing}>{room}</MeetingOutgoingCalls> : room()}
+        <MeetingSessionProvider value={sessionValue}>
+          {outgoing ? <MeetingOutgoingCalls {...outgoing}>{room}</MeetingOutgoingCalls> : room}
+        </MeetingSessionProvider>
       </MeetingSpeakingProvider>
     );
   }

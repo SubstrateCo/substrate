@@ -1,6 +1,6 @@
 import type { MeetingDirection } from "@substrate/contracts/meetings";
 
-import type { MediaSource } from "./types";
+import type { AudioEnergySample, MediaSource } from "./types";
 
 type ConnectionQuality = "healthy" | "tolerable" | "unhealthy" | "bad";
 export interface MediaStatsBinding {
@@ -79,6 +79,52 @@ function total(tracks: MediaTrackMetrics[], direction: MediaTrackMetrics["direct
     .filter((track) => track.direction === direction)
     .flatMap((track) => (track.bitrate === undefined ? [] : [track.bitrate]));
   return rates.length ? rates.reduce((sum, rate) => sum + rate, 0) : undefined;
+}
+
+interface AudioEnergyStat {
+  id: string;
+  type?: string;
+  kind?: string;
+  trackIdentifier?: string;
+  totalAudioEnergy?: number;
+  totalSamplesDuration?: number;
+}
+
+/** Extracts finite audio energy counters for matching send (`media-source`) or receive (`inbound-rtp`) stats. */
+export function collectAudioEnergy(
+  report: RTCStatsReport,
+  direction: "send" | "receive",
+  matchTrack: (trackId: string | undefined) => boolean,
+): AudioEnergySample[] {
+  const expectedType = direction === "send" ? "media-source" : "inbound-rtp";
+  const entries: AudioEnergySample[] = [];
+  report.forEach((stat: AudioEnergyStat) => {
+    if (stat.type !== expectedType) return;
+    if (stat.kind && stat.kind !== "audio") return;
+    if (!matchTrack(stat.trackIdentifier)) return;
+    const energy = finite(stat.totalAudioEnergy);
+    const duration = finite(stat.totalSamplesDuration);
+    if (energy === undefined || duration === undefined) return;
+    entries.push({ id: `${direction}:${stat.id}`, energy, duration });
+  });
+  return entries;
+}
+
+/**
+ * Computes interval RMS amplitude from two cumulative WebRTC audio energy samples.
+ * Returns `null` on counter rollback so callers can reset their baseline.
+ */
+export function intervalAudioRms(
+  prevEnergy: number,
+  prevDuration: number,
+  nextEnergy: number,
+  nextDuration: number,
+): number | null {
+  const energyDelta = delta(nextEnergy, prevEnergy);
+  const durationDelta = delta(nextDuration, prevDuration);
+  if (energyDelta === undefined || durationDelta === undefined) return null;
+  if (durationDelta === 0 || energyDelta === 0) return 0;
+  return finite(Math.sqrt(energyDelta / durationDelta)) ?? 0;
 }
 
 /** Keeps only the previous counters of live tracks, never raw reports, SDP or candidate addresses. */

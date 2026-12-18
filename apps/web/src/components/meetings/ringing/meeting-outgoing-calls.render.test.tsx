@@ -56,12 +56,8 @@ test("one outgoing call observer serves both views and expires their shared stat
         participantId="participant"
         presentActorIds={["caller"]}
       >
-        {(state) => (
-          <>
-            <MeetingCallStatus sounds={sounds} state={state} presentActorIds={["caller"]} />
-            <MeetingAbsentMembers sounds={sounds} state={state} />
-          </>
-        )}
+        <MeetingCallStatus sounds={sounds} />
+        <MeetingAbsentMembers sounds={sounds} />
       </MeetingOutgoingCalls>
     </QueryClientProvider>,
   );

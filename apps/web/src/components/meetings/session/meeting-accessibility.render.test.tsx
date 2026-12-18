@@ -5,6 +5,7 @@ import { afterEach, expect, test } from "bun:test";
 
 const { MeetingParticipants } = await import("./meeting-panels");
 const { MeetingPrejoin, MeetingEnded } = await import("./meeting-prejoin");
+const { MeetingSessionProvider } = await import("./meeting-session-context");
 const { MeetingRoomView } = await import("../room/meeting-room-view");
 const wrapper = await appProviders();
 afterEach(cleanup);
@@ -27,17 +28,20 @@ const accessibility = {
 };
 
 test("meeting accessibility attaches to the existing room section without a layout wrapper", () => {
-  const props = {
+  const session = {
     title: "Product",
     connection: "connected" as const,
     participants: [],
     controls,
-    chat: null,
-    people: null,
     onRetry: () => {},
     accessibility,
   };
-  const view = render(<MeetingRoomView {...props} />, { wrapper });
+  const view = render(
+    <MeetingSessionProvider value={session}>
+      <MeetingRoomView chat={null} people={null} />
+    </MeetingSessionProvider>,
+    { wrapper },
+  );
   const root = view.getByRole("region", { name: "Meeting in Product" });
   expect(root.tagName).toBe("SECTION");
 
@@ -46,7 +50,11 @@ test("meeting accessibility attaches to the existing room section without a layo
     "aria-description": "Joined this meeting. Reconnecting media.",
   };
   view.rerender(
-    <MeetingRoomView {...props} connection="reconnecting" accessibility={reconnecting} />,
+    <MeetingSessionProvider
+      value={{ ...session, connection: "reconnecting", accessibility: reconnecting }}
+    >
+      <MeetingRoomView chat={null} people={null} />
+    </MeetingSessionProvider>,
   );
   expect(view.getByRole("region", { name: "Meeting in Product" })).toBe(root);
   expect(view.container.firstElementChild).toBe(root);

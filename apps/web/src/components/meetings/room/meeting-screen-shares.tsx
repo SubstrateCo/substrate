@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
+import { StageTile } from "./stage-tile";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -58,27 +59,13 @@ export function MeetingScreenShares({
         style={style}
       >
         {visible.map((share) => (
-          <div
+          <StageTile
             key={share.id}
-            role="group"
             aria-label={`${share.name}'s shared screen`}
-            className="group/tile relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border"
-          >
-            <div className="min-h-0 flex-1 overflow-hidden bg-inset [&_video]:h-full [&_video]:w-full [&_video]:object-contain">
-              {share.content ?? (
-                <div
-                  role="status"
-                  className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground"
-                >
-                  <Spinner aria-hidden="true" /> Connecting to shared screen…
-                </div>
-              )}
-            </div>
-            <div className="absolute inset-x-2 bottom-2 flex items-end justify-between gap-2">
-              <p className="pointer-events-none truncate rounded-md bg-surface/85 px-2 py-0.5 text-xs font-medium text-foreground backdrop-blur-sm">
-                {share.local ? "You are sharing" : `${share.name} is sharing`}
-              </p>
-              {!focused && shares.length > 1 && (
+            label={share.local ? "You are sharing" : `${share.name} is sharing`}
+            action={
+              !focused &&
+              shares.length > 1 && (
                 <IconAction
                   label={`Focus ${share.name}'s screen`}
                   size="icon-xs"
@@ -86,9 +73,15 @@ export function MeetingScreenShares({
                 >
                   <Maximize2 />
                 </IconAction>
-              )}
-            </div>
-          </div>
+              )
+            }
+          >
+            {share.content ?? (
+              <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Spinner aria-hidden="true" /> Connecting to shared screen…
+              </div>
+            )}
+          </StageTile>
         ))}
       </div>
     </div>

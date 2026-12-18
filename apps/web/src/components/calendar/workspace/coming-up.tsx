@@ -1,10 +1,10 @@
 import { CalendarColorDot } from "../calendar-color";
+import { CalendarEventMeta } from "./calendar-event-chip";
 import type { CalendarGridProps } from "./calendar-week";
 import { PageSidebarGroupTitle } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { Item, ItemContent, ItemTitle } from "@/components/ui/item";
 import { addDays, eventSpan, eventTitle, eventWhenLabel } from "@/lib/calendar/events/days";
-import { MapPin, Users, Video } from "lucide-react";
 
 export function ComingUp({ days, events, now, eventLink, selectedEventId }: CalendarGridProps) {
   const until = addDays(days.at(-1)!, 1);
@@ -37,27 +37,7 @@ export function ComingUp({ days, events, now, eventLink, selectedEventId }: Cale
               <span className="text-xs text-muted-foreground tabular-nums">
                 {eventWhenLabel(event, now)}
               </span>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                {event.conferenceUrl && (
-                  <>
-                    <Video aria-hidden className="size-3.5" />
-                    Video call
-                  </>
-                )}
-                {!event.conferenceUrl && event.location && (
-                  <>
-                    <MapPin aria-hidden className="size-3.5 shrink-0" />
-                    <span className="truncate">{event.location}</span>
-                  </>
-                )}
-                {event.attendeeCount > 1 && (
-                  <span className="ml-auto inline-flex items-center gap-1">
-                    <Users aria-hidden className="size-3.5" />
-                    {event.attendeeCount}
-                    <span className="sr-only"> people</span>
-                  </span>
-                )}
-              </span>
+              <CalendarEventMeta event={event} compact />
             </ItemContent>
           </IntentLink>
         </Item>

@@ -1,7 +1,8 @@
-import { CalendarAgenda, EventRow } from "./calendar-agenda";
+import { CalendarAgenda } from "./calendar-agenda";
+import { CalendarEventChip } from "./calendar-event-chip";
 import type { CalendarGridProps } from "./calendar-week";
 import { Button } from "@/components/ui/button";
-import { eventsByDay } from "@/lib/calendar/events/days";
+import { agendaTimeLabel, eventsByDay, eventTitle } from "@/lib/calendar/events/days";
 import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 
@@ -64,9 +65,29 @@ export function CalendarMonth({ mobile, anchor, pick, ...grid }: MonthProps & { 
                   </time>
                 </Button>
                 <ul aria-label={label} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-                  {buckets[index - offset]!.map((event) => (
-                    <EventRow key={event.entityId} compact event={event} day={day} {...row} />
-                  ))}
+                  {buckets[index - offset]!.map((event) => {
+                    const time = agendaTimeLabel(event, day);
+                    return (
+                      <li key={event.entityId}>
+                        <CalendarEventChip
+                          event={event}
+                          now={now}
+                          selected={event.entityId === row.selectedEventId}
+                          link={row.eventLink(event)}
+                          timeLabel={time}
+                          insetRing
+                          className="flex items-center gap-1"
+                        >
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {eventTitle(event.title)}
+                          </span>
+                          <span className="hidden shrink-0 text-muted-foreground tabular-nums @min-[72rem]:block">
+                            {time}
+                          </span>
+                        </CalendarEventChip>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             );

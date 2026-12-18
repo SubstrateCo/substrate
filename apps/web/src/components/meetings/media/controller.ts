@@ -5,7 +5,7 @@ import { createMeetingFallback, type MeetingFallback } from "./fallback";
 import { MediaScope } from "./media-scope";
 import { normalizeOfferExtensions } from "./offer";
 import { connectionBackoff, demandBackoff } from "./recovery";
-import { MeetingMediaStats, type MediaStatsBinding } from "./stats";
+import { collectAudioEnergy, MeetingMediaStats, type MediaStatsBinding } from "./stats";
 import type {
   AudioEnergySample,
   MediaRecoveryEvent,
@@ -1335,36 +1335,17 @@ export class MeetingMediaController {
         } catch {
           return null;
         }
-        let energy: number | undefined;
-        let duration: number | undefined;
-        report.forEach(
-          (stat: {
-            type?: string;
-            kind?: string;
-            trackIdentifier?: string;
-            totalAudioEnergy?: number;
-            totalSamplesDuration?: number;
-          }) => {
-            const expectedType = target.direction === "send" ? "media-source" : "inbound-rtp";
-            if (stat.type !== expectedType) return;
-            if (stat.kind && stat.kind !== "audio") return;
-            if (stat.trackIdentifier && stat.trackIdentifier !== target.trackId) return;
-            const validEnergy =
-              stat.totalAudioEnergy !== undefined && Number.isFinite(stat.totalAudioEnergy);
-            const validDuration =
-              stat.totalSamplesDuration !== undefined && Number.isFinite(stat.totalSamplesDuration);
-            if (validEnergy && validDuration) {
-              energy = stat.totalAudioEnergy;
-              duration = stat.totalSamplesDuration;
-            }
-          },
-        );
+        const sample = collectAudioEnergy(
+          report,
+          target.direction,
+          (trackId) => !trackId || trackId === target.trackId,
+        ).at(-1);
         return {
           direction: target.direction,
           participantId: target.participantId,
           trackId: target.trackId,
-          energy,
-          duration,
+          energy: sample?.energy,
+          duration: sample?.duration,
         };
       }),
     );
@@ -1419,54 +1400,21 @@ export class MeetingMediaController {
       const entry = [...this.receiving].find(([, slot]) => slot.track?.id === binding.trackId);
       if (entry) this.receptionStalled(connection, ...entry);
     }
-    return (["send", "receive"] as const).flatMap((direction) => {
-      const entries: AudioEnergySample[] = [];
-      report.forEach(
-        (stat: {
-          id: string;
-          type: string;
-          kind?: string;
-          trackIdentifier?: string;
-          totalAudioEnergy?: number;
-          totalSamplesDuration?: number;
-        }) => {
-          if (
-            stat.type !== (direction === "receive" ? "inbound-rtp" : "media-source") ||
-            stat.kind !== "audio"
-          )
-            return;
-          if (
-            direction === "send" &&
-            (!this.sourceState().microphone ||
-              this.state.local.microphone.track?.id !== stat.trackIdentifier)
-          )
-            return;
-          if (
-            direction === "receive" &&
-            !this.state.remote.some(
-              (entry) =>
-                entry.publication.source === "microphone" &&
-                entry.publication.enabled !== false &&
-                entry.track.id === stat.trackIdentifier,
-            )
-          )
-            return;
-          if (stat.totalAudioEnergy === undefined || stat.totalSamplesDuration === undefined)
-            return;
-          if (
-            !Number.isFinite(stat.totalAudioEnergy) ||
-            !Number.isFinite(stat.totalSamplesDuration)
-          )
-            return;
-          entries.push({
-            id: `${direction}:${stat.id}`,
-            energy: stat.totalAudioEnergy,
-            duration: stat.totalSamplesDuration,
-          });
-        },
-      );
-      return entries;
-    });
+    const localMicId = this.sourceState().microphone
+      ? this.state.local.microphone.track?.id
+      : undefined;
+    const remoteMicIds = new Set(
+      this.state.remote
+        .filter(
+          (entry) =>
+            entry.publication.source === "microphone" && entry.publication.enabled !== false,
+        )
+        .map((entry) => entry.track.id),
+    );
+    return [
+      ...collectAudioEnergy(report, "send", (id) => Boolean(localMicId && id === localMicId)),
+      ...collectAudioEnergy(report, "receive", (id) => Boolean(id && remoteMicIds.has(id))),
+    ];
   }
   async leave() {
     if (this.left) return;

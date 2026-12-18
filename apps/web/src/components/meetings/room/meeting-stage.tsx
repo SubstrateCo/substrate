@@ -6,12 +6,12 @@ import type { CameraQuality } from "../media/types";
 import { meetingParticipantAccessibility } from "./meeting-accessibility";
 import { MeetingScreenShares, type MeetingScreenShareView } from "./meeting-screen-shares";
 import { stageLimit, updateStageRoster, type StageRoster } from "./stage-roster";
+import { StageTile } from "./stage-tile";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Spinner } from "@/components/ui/spinner";
 import { initials } from "@/lib/people/initials";
-import { cn } from "cn";
 import { Grid2X2, Maximize2, MicOff, Users } from "lucide-react";
 
 export type MeetingParticipantConnection = "connecting" | "reconnecting";
@@ -45,53 +45,6 @@ function videoWidth(height: number) {
   return (height * 16) / 9;
 }
 
-/** A small rounded label that stays readable over any video frame. */
-const tilePill =
-  "pointer-events-none max-w-full truncate rounded-md bg-surface/85 px-2 py-0.5 text-xs font-medium text-foreground backdrop-blur-sm";
-
-/** Shows its content over the video while the pointer or keyboard focus is in the `group/tile`. */
-const tileHoverAction =
-  "opacity-0 transition-opacity duration-150 group-focus-within/tile:opacity-100 group-hover/tile:opacity-100 motion-reduce:transition-none any-pointer-coarse:opacity-100";
-
-/** The participant's name, always shown over the bottom of their video, with an action on hover or focus. */
-function MeetingParticipantLabel({
-  participant,
-  children,
-}: {
-  participant: MeetingParticipantView;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex items-end gap-2">
-      <span className={cn(tilePill, "min-w-0")}>
-        {participant.name}
-        {participant.local && " (you)"}
-        {participant.host && " · Host"}
-      </span>
-      {children && (
-        <span
-          className={cn(
-            "pointer-events-auto ml-auto rounded-md bg-surface/85 text-foreground backdrop-blur-sm",
-            tileHoverAction,
-          )}
-        >
-          {children}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** Keeps a muted microphone visible while the name strip is hidden. */
-function MeetingParticipantMuted({ participant }: { participant: MeetingParticipantView }) {
-  if (participant.microphoneEnabled !== false) return null;
-  return (
-    <span className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-surface/85 text-muted-foreground">
-      <MicOff aria-label="Microphone muted" className="size-3.5" />
-    </span>
-  );
-}
-
 /** Media that arrives within this time never shows a connection overlay. */
 const overlayDelayMs = 1_500;
 
@@ -112,18 +65,20 @@ function useLastingConnection(connection: MeetingParticipantConnection | undefin
 function MeetingParticipantMedia({ participant }: { participant: MeetingParticipantView }) {
   const connection = useLastingConnection(participant.connection);
   return (
-    <div className="@container relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-inset">
+    <>
       {participant.video ? (
-        <div className="absolute inset-0 [&_video]:h-full [&_video]:w-full [&_video]:object-contain">
-          {participant.video}
-        </div>
+        <div className="absolute inset-0">{participant.video}</div>
       ) : (
         <Avatar aria-hidden="true" size="stage">
           {participant.image && <AvatarImage src={participant.image} alt="" />}
           <AvatarFallback>{initials(participant.name)}</AvatarFallback>
         </Avatar>
       )}
-      <MeetingParticipantMuted participant={participant} />
+      {participant.microphoneEnabled === false && (
+        <span className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-full bg-surface/85 text-muted-foreground">
+          <MicOff aria-label="Microphone muted" className="size-3.5" />
+        </span>
+      )}
       {connection && (
         <div
           role="status"
@@ -133,50 +88,20 @@ function MeetingParticipantMedia({ participant }: { participant: MeetingParticip
           {connection === "reconnecting" ? "Reconnecting…" : "Connecting…"}
         </div>
       )}
-    </div>
+    </>
   );
 }
 
 function MeetingParticipantTile({
   participant,
+  focused = false,
   onFocus,
-}: {
-  participant: MeetingParticipantView;
-  onFocus?: () => void;
-}) {
-  const speaking = useParticipantSpeaking(
-    participant.id,
-    participant.microphoneEnabled,
-    participant.speaking,
-  );
-  const view = speaking === participant.speaking ? participant : { ...participant, speaking };
-  return (
-    <div
-      role="group"
-      {...meetingParticipantAccessibility(view, "tile")}
-      className={cn(
-        "group/tile relative flex h-full w-full min-w-0 flex-col overflow-hidden rounded-lg border",
-        view.microphoneEnabled !== false && view.speaking && "border-primary ring-1 ring-primary",
-      )}
-    >
-      <MeetingParticipantMedia participant={view} />
-      <MeetingParticipantLabel participant={view}>
-        {onFocus && (
-          <IconAction label={`Focus ${view.name}`} size="icon-xs" onClick={onFocus}>
-            <Maximize2 />
-          </IconAction>
-        )}
-      </MeetingParticipantLabel>
-    </div>
-  );
-}
-
-function MeetingFocusedTile({
-  participant,
   onUnfocus,
 }: {
   participant: MeetingParticipantView;
-  onUnfocus: () => void;
+  focused?: boolean;
+  onFocus?: () => void;
+  onUnfocus?: () => void;
 }) {
   const speaking = useParticipantSpeaking(
     participant.id,
@@ -184,23 +109,38 @@ function MeetingFocusedTile({
     participant.speaking,
   );
   const view = speaking === participant.speaking ? participant : { ...participant, speaking };
+  let action: ReactNode;
+  if (focused && onUnfocus) {
+    action = (
+      <IconAction label="Show everyone" size="icon-xs" onClick={onUnfocus}>
+        <Grid2X2 />
+      </IconAction>
+    );
+  } else if (onFocus) {
+    action = (
+      <IconAction label={`Focus ${view.name}`} size="icon-xs" onClick={onFocus}>
+        <Maximize2 />
+      </IconAction>
+    );
+  }
   return (
-    <div
-      data-meeting-participant={view.id}
-      role="group"
+    <StageTile
+      data-meeting-participant={focused ? view.id : undefined}
       {...meetingParticipantAccessibility(view, "tile")}
-      className={cn(
-        "group/tile relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border",
-        view.microphoneEnabled !== false && view.speaking && "border-primary ring-1 ring-primary",
-      )}
+      fill={focused}
+      highlighted={view.microphoneEnabled !== false && Boolean(view.speaking)}
+      hoverAction
+      label={
+        <>
+          {view.name}
+          {view.local && " (you)"}
+          {view.host && " · Host"}
+        </>
+      }
+      action={action}
     >
-      <MeetingParticipantLabel participant={view}>
-        <IconAction label="Show everyone" size="icon-xs" onClick={onUnfocus}>
-          <Grid2X2 />
-        </IconAction>
-      </MeetingParticipantLabel>
       <MeetingParticipantMedia participant={view} />
-    </div>
+    </StageTile>
   );
 }
 
@@ -346,7 +286,11 @@ export function MeetingStage({
               </div>
             ) : (
               focused && (
-                <MeetingFocusedTile participant={focused} onUnfocus={() => setFocusedId(null)} />
+                <MeetingParticipantTile
+                  participant={focused}
+                  focused
+                  onUnfocus={() => setFocusedId(null)}
+                />
               )
             )}
             {filmstrip.length > 0 && (

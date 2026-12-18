@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { useId, type ReactNode } from "react";
+import { createContext, useContext, useId, type ReactNode } from "react";
 
 import { cancelMeetingRing, createMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
+import { useOptionalMeetingSession } from "@/components/meetings/session/meeting-session-context";
 import type { MeetingSoundController } from "@/components/meetings/sounds";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
@@ -97,17 +98,24 @@ function useMeetingOutgoingCalls({
   });
   const nameOf = (actorId: string) =>
     members.find((member) => member.actorId === actorId)?.name ?? "Someone";
-  return { pending, outcomes, absent, call, cancel, nameOf };
+  return { pending, outcomes, absent, call, cancel, nameOf, presentActorIds };
 }
 
 type MeetingOutgoingCallsState = ReturnType<typeof useMeetingOutgoingCalls>;
 
+const MeetingOutgoingCallsContext = createContext<MeetingOutgoingCallsState | null>(null);
+
+/** Shares one outgoing ring observer across the room status bar and absent-member list. */
 export function MeetingOutgoingCalls({
   children,
   ...props
-}: MeetingOutgoingCallsProps & { children: (state: MeetingOutgoingCallsState) => ReactNode }) {
+}: MeetingOutgoingCallsProps & { children: ReactNode }) {
   const state = useMeetingOutgoingCalls(props);
-  return children(state);
+  return (
+    <MeetingOutgoingCallsContext.Provider value={state}>
+      {children}
+    </MeetingOutgoingCallsContext.Provider>
+  );
 }
 
 function callingText(names: string[]) {
@@ -129,19 +137,14 @@ function unansweredText(outcomes: Map<string, MeetingCallOutcome>, nameOf: (id: 
  * who is being called, and plays the ringback. It shows nothing once the call is connected and
  * nobody is still being called.
  */
-export function MeetingCallStatus({
-  sounds,
-  state,
-  presentActorIds,
-}: {
-  sounds: MeetingSoundController;
-  state: MeetingOutgoingCallsState;
-  presentActorIds: string[];
-}) {
+export function MeetingCallStatus({ sounds: soundsProp }: { sounds?: MeetingSoundController }) {
+  const state = useContext(MeetingOutgoingCallsContext);
+  const session = useOptionalMeetingSession();
+  const sounds = soundsProp ?? session?.sounds;
+  const alone = state ? state.presentActorIds.length <= 1 : false;
+  useRingSound(sounds, state && alone ? state.pending[0] : undefined, "outgoing");
+  if (!state || (!alone && !state.pending.length)) return null;
   const { pending, outcomes, absent, call, cancel, nameOf } = state;
-  const alone = presentActorIds.length <= 1;
-  useRingSound(sounds, alone ? pending[0] : undefined, "outgoing");
-  if (!alone && !pending.length) return null;
   const names = pending.map((ring) => nameOf(ring.targetActorId));
   let detail: string | undefined;
   if (alone)
@@ -176,7 +179,7 @@ export function MeetingCallStatus({
             size="sm"
             disabled={call.isPending}
             onClick={() => {
-              void sounds.activate();
+              void sounds?.activate();
               call.mutate(absent.map((member) => member.actorId));
             }}
           >
@@ -197,16 +200,13 @@ const outcomeLabels: Record<MeetingCallOutcome, string> = {
 };
 
 /** Members who are not in the call, with how your last call to each went. */
-export function MeetingAbsentMembers({
-  sounds,
-  state,
-}: {
-  sounds: MeetingSoundController;
-  state: MeetingOutgoingCallsState;
-}) {
-  const { outcomes, absent, call } = state;
+export function MeetingAbsentMembers({ sounds: soundsProp }: { sounds?: MeetingSoundController }) {
+  const state = useContext(MeetingOutgoingCallsContext);
+  const session = useOptionalMeetingSession();
+  const sounds = soundsProp ?? session?.sounds;
   const headingId = useId();
-  if (!absent.length) return null;
+  if (!state?.absent.length) return null;
+  const { outcomes, absent, call } = state;
   return (
     <section aria-labelledby={headingId} className="border-t pt-3">
       <div className="px-2 pb-1">
@@ -235,7 +235,7 @@ export function MeetingAbsentMembers({
                       aria-label={`${outcome ? "Call again" : "Call"} ${member.name}`}
                       disabled={call.isPending}
                       onClick={() => {
-                        void sounds.activate();
+                        void sounds?.activate();
                         call.mutate([member.actorId]);
                       }}
                     >

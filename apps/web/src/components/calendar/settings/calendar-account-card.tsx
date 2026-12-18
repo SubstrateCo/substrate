@@ -10,19 +10,18 @@ import { useId } from "react";
 import { CalendarColorDot } from "../calendar-color";
 import { ProviderIcon } from "../provider-icon";
 import { ReconnectBrowserNotice } from "./reconnect-browser-notice";
-import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
+import { SettingsCard } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
@@ -45,7 +44,6 @@ import {
   CircleAlert,
   CirclePause,
   Clock,
-  Ellipsis,
   Pause,
   Play,
   Plus,
@@ -135,11 +133,8 @@ export function CalendarAccountCard({
   const syncable = account.calendars.filter(canSyncNow);
   const count = `${account.calendars.length} ${account.calendars.length === 1 ? "calendar" : "calendars"}`;
   return (
-    <section
-      aria-labelledby={`${id}-title`}
-      className="min-w-0 overflow-hidden rounded-xl border bg-card"
-    >
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+    <SettingsCard label={name}>
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
           <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted">
             <ProviderIcon provider={account.provider} />
@@ -175,7 +170,7 @@ export function CalendarAccountCard({
             </Button>
           )}
           <DropdownMenu>
-            <MoreActionsTrigger aria-label={`More actions for ${name}`} />
+            <MoreActionsTrigger label={`More actions for ${name}`} />
             <DropdownMenuContent align="end">
               <DropdownMenuItem
                 variant="destructive"
@@ -188,60 +183,59 @@ export function CalendarAccountCard({
           </DropdownMenu>
         </div>
       </header>
-      {needsAccess && (
-        <div className="px-5 pb-4">
-          {reconnect === "browser" ? (
-            <ReconnectBrowserNotice
-              provider={provider}
-              pending={reconnecting}
-              onRetry={actions.onReconnectAccess}
-              onCancel={actions.onCancelReconnect}
-            />
-          ) : (
-            <InlineNotice
-              icon={TriangleAlert}
-              tone="warning"
-              action={
-                <PendingButton size="sm" pending={reconnecting} onClick={actions.onReconnectAccess}>
-                  <RotateCcw aria-hidden />
-                  {`Reconnect ${provider}`}
-                </PendingButton>
-              }
+      {needsAccess &&
+        (reconnect === "browser" ? (
+          <ReconnectBrowserNotice
+            provider={provider}
+            pending={reconnecting}
+            onRetry={actions.onReconnectAccess}
+            onCancel={actions.onCancelReconnect}
+          />
+        ) : (
+          <InlineNotice
+            icon={TriangleAlert}
+            tone="warning"
+            action={
+              <PendingButton size="sm" pending={reconnecting} onClick={actions.onReconnectAccess}>
+                <RotateCcw aria-hidden />
+                {`Reconnect ${provider}`}
+              </PendingButton>
+            }
+          >
+            {accessMessage(access, provider, reconnect)}
+          </InlineNotice>
+        ))}
+      <div className="-mx-4 -mb-4 sm:-mx-5 sm:-mb-5">
+        {account.calendars.length > 0 ? (
+          <>
+            {/* Column titles above the calendar rows, shown when the rows sit side by side. */}
+            <div
+              aria-hidden="true"
+              className="hidden grid-cols-12 gap-x-4 border-t bg-inset px-5 py-2 text-xs font-medium text-muted-foreground @2xl:grid"
             >
-              {accessMessage(access, provider, reconnect)}
-            </InlineNotice>
-          )}
-        </div>
-      )}
-      {account.calendars.length > 0 && (
-        /* Column titles above the calendar rows, shown when the rows sit side by side. */
-        <div
-          aria-hidden="true"
-          className="hidden grid-cols-12 gap-x-4 border-t bg-inset px-5 py-2 text-xs font-medium text-muted-foreground @2xl:grid"
-        >
-          <span className={columns.name}>Calendar</span>
-          <span className={columns.sync}>Sync</span>
-          <span className={columns.interactions}>Contacts and interactions</span>
-        </div>
-      )}
-      {account.calendars.length > 0 ? (
-        <ul aria-label={`Calendars from ${name}`} className="divide-y border-t">
-          {account.calendars.map((calendar) => (
-            <CalendarRow
-              key={calendar.entityId}
-              calendar={calendar}
-              now={now}
-              pending={pendingCalendarId === calendar.entityId}
-              actions={actions}
-            />
-          ))}
-        </ul>
-      ) : (
-        <div className="border-t px-5 py-4">
-          <ContentNotice variant="inline" title="No calendars connected from this account yet" />
-        </div>
-      )}
-    </section>
+              <span className={columns.name}>Calendar</span>
+              <span className={columns.sync}>Sync</span>
+              <span className={columns.interactions}>Contacts and interactions</span>
+            </div>
+            <ul aria-label={`Calendars from ${name}`} className="divide-y border-t">
+              {account.calendars.map((calendar) => (
+                <CalendarRow
+                  key={calendar.entityId}
+                  calendar={calendar}
+                  now={now}
+                  pending={pendingCalendarId === calendar.entityId}
+                  actions={actions}
+                />
+              ))}
+            </ul>
+          </>
+        ) : (
+          <div className="border-t px-5 py-4">
+            <ContentNotice variant="inline" title="No calendars connected from this account yet" />
+          </div>
+        )}
+      </div>
+    </SettingsCard>
   );
 }
 
@@ -340,18 +334,7 @@ export function CalendarRow({
       {actions && allowed.disconnect && (
         <div className={columns.menu}>
           <DropdownMenu>
-            <ActionTooltip label={`Actions for ${calendar.name}`}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={pending}
-                  aria-label={`Actions for ${calendar.name}`}
-                >
-                  <Ellipsis />
-                </Button>
-              </DropdownMenuTrigger>
-            </ActionTooltip>
+            <MoreActionsTrigger label={`Actions for ${calendar.name}`} disabled={pending} />
             <DropdownMenuContent align="end">
               {allowed.sync && (
                 <DropdownMenuItem

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { MeetingMediaController } from "../media/controller";
+import { intervalAudioRms } from "../media/stats";
 import type { AudioEnergySample } from "../media/types";
 
 const IDLE_CALL_THRESHOLD_MS = 10 * 60_000;
@@ -15,10 +16,8 @@ export function hasAudibleAudio(
   return next.some((sample) => {
     const before = byId.get(sample.id);
     if (!before) return false;
-    const duration = sample.duration - before.duration;
-    const energy = sample.energy - before.energy;
-    if (duration <= 0 || energy < 0) return false;
-    return Math.sqrt(energy / duration) >= AUDIBLE_RMS_THRESHOLD;
+    const rms = intervalAudioRms(before.energy, before.duration, sample.energy, sample.duration);
+    return rms !== null && rms >= AUDIBLE_RMS_THRESHOLD;
   });
 }
 

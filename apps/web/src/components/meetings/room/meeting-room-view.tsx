@@ -1,11 +1,10 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PageLayout, PageContent, PageBody, PageAside } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
-import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
-import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
+import { useMeetingSession } from "@/components/meetings/session/meeting-session-context";
 import { Button } from "@/components/ui/button";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import {
@@ -134,36 +133,32 @@ function MeetingStatusRow({
 }
 
 export function MeetingRoomView({
-  title,
   timer,
-  connection,
-  error,
-  controls,
   chat,
   people,
   endAction,
-  onRetry,
   notice,
-  onStageVisibleChange,
-  retryMedia = false,
-  accessibility,
-  ...stage
-}: ComponentProps<typeof MeetingStage> & {
-  title: string;
+}: {
   timer?: ReactNode;
-  connection: MeetingActiveConnectionState;
-  error?: string | null;
-  controls: MeetingControlsProps;
   chat: ReactNode;
   people: ReactNode;
   endAction?: ReactNode;
-  onRetry: () => void;
   notice?: ReactNode;
-  onStageVisibleChange?: (visible: boolean) => void;
-  retryMedia?: boolean;
-  accessibility: MeetingSessionAccessibility;
 }) {
-  const { participants } = stage;
+  const {
+    title,
+    accessibility,
+    connection,
+    error,
+    retryMedia = false,
+    onRetry,
+    controls,
+    participants,
+    screenShares,
+    onVisibleParticipantsChange,
+    onVisibleSharesChange,
+    onStageVisibleChange,
+  } = useMeetingSession();
   const desktop = useMinWidth("lg");
   const [panel, setPanel] = useState<"chat" | "people" | null>(() => (desktop ? "chat" : null));
   useEffect(() => {
@@ -218,7 +213,12 @@ export function MeetingRoomView({
       <PageLayout id="meeting" aria-label="Meeting">
         <PageContent>
           <PageBody variant="pane">
-            <MeetingStage {...stage} />
+            <MeetingStage
+              participants={participants}
+              screenShares={screenShares}
+              onVisibleParticipantsChange={onVisibleParticipantsChange}
+              onVisibleSharesChange={onVisibleSharesChange}
+            />
           </PageBody>
         </PageContent>
         {panel && (
