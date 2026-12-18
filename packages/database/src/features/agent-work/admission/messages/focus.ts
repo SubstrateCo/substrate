@@ -5,14 +5,10 @@ import { agentWorkItems } from "../../queue/work-items.schema";
 import type { MessageTrigger } from "../admission";
 import { sql } from "drizzle-orm";
 
-// Shared by the SQL lease, withdrawal and evidence collection. Time alone
-// cannot tell whether two consecutive messages are the same request.
-export const fragment =
-  /^(also|and|only|including|include|group|except|plus|with|without|specifically|especially|focus on|but|using)([ ,:]|$)/i;
-export const bareAgentMention = "^(@\\[agent:[^]]+\\]\\s*)+$";
-
-/** An accepted owner input, optionally followed by replies from that same agent.
- * Another speaker breaks the exchange. Never infer authority from speaking last. */
+/**
+ * An accepted owner input, optionally followed by replies from that same agent.
+ * Another speaker breaks the exchange. Never infer authority from speaking last.
+ */
 export async function recentAssignment(
   db: DatabaseExecutor,
   { message, organizationId }: MessageTrigger,
@@ -49,6 +45,12 @@ export async function recentAssignment(
   return rows;
 }
 
+export function isWithdrawalMessage(body: string) {
+  return /^(?:actually,? )?(?:don['’]t|never ?mind|cancel that|ignore that)[.! ]*$/i.test(
+    body.trim(),
+  );
+}
+
 export function acknowledgment(text: string) {
   return /^(?:thanks(?: a lot)?|thank you|got it|noted|👍|🙏)[.! ]*$/iu.test(text);
 }
@@ -75,29 +77,4 @@ export function shortAddress(text: string) {
     /^(?:hey\s+)?([\p{L}\p{N}]{3,}),\s+/iu.exec(text)?.[1]?.toLowerCase() ??
     /,\s*([\p{L}\p{N}]{3,})[?!.]*$/u.exec(text)?.[1]?.toLowerCase()
   );
-}
-
-/** Withdraw only an immediately preceding, still undecided request by this person.
- * Never cancel a running turn, or reach past another speaker. */
-export async function withdrawPending(
-  db: DatabaseExecutor,
-  message: typeof messagingMessages.$inferSelect,
-) {
-  const rows = await db.execute(sql`
-    with recent as (
-      select id,author_actor_entity_id,attention_due_at,created_at,body from ${messagingMessages}
-      where conversation_id=${message.conversationId} and deleted_at is null
-        and (thread_id=${message.threadId} or id=${message.threadId})
-        and (created_at,id)<(select created_at,id from ${messagingMessages} where id=${message.id})
-      order by created_at desc,id desc limit 9
-    ), latest as (select * from recent order by created_at desc,id desc limit 1)
-    update ${messagingMessages} m set attention_due_at=null
-    from latest l where m.id in (select id from recent)
-      and m.attention_due_at is not null and m.author_actor_entity_id=${message.authorActorEntityId}
-      and m.created_at>=l.created_at-interval '2 seconds'
-      and not exists (select 1 from recent r where (r.created_at,r.id)>(m.created_at,m.id)
-        and (r.author_actor_entity_id<>m.author_actor_entity_id or r.attention_due_at is null
-          or r.body !~* ${fragment.source}))
-    returning m.id`);
-  return rows.length > 0;
 }

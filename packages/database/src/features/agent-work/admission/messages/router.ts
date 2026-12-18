@@ -2,7 +2,6 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../../core/actors/schema";
-import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
 import { messagingMessages } from "../../../messaging/schema";
@@ -10,30 +9,26 @@ import { respondToRequestInTransaction } from "../../requests/decisions";
 import { answerableBy, ownedRequests } from "../../requests/request-views";
 import { agentRequests } from "../../requests/requests.schema";
 import type { EventWriter } from "../../subscriptions/events/match";
-import {
-  matchConversationMessagesEffect,
-  matchDiscussionCommentEffect,
-  matchSourceThreadCommentEffect,
-} from "../../subscriptions/events/message-match";
+import type { ConversationRoute, RoutedMessageRow } from "../../subscriptions/events/message-match";
 import { runWorkflow, step } from "../../workflow";
-import { admitEffect } from "../admission";
 import {
   addressedText,
   mentionedAgents,
   mentionsPerson,
   threadAddressEffect,
   type RoutedMessage,
+  type ThreadAddressResult,
 } from "./addressing";
-import { withdrawPending } from "./focus";
+import { isWithdrawalMessage } from "./focus";
+import { withdrawPendingFragments } from "./fragments";
+import { executeMessageRoutePlanEffect, type MessageRoutePlan } from "./route-plan";
 import { and, eq, isNull } from "drizzle-orm";
-import { Clock, Effect } from "effect";
-
-type Message = typeof messagingMessages.$inferSelect;
+import { Effect } from "effect";
 
 const replyTarget = Effect.fn("replyTarget")(function* (
   db: DatabaseExecutor,
   scope: SessionIdentity,
-  message: Message,
+  message: RoutedMessageRow,
 ) {
   const id = message.replyToMessageId;
   if (
@@ -96,6 +91,108 @@ const replyTarget = Effect.fn("replyTarget")(function* (
   return { actorId: target.actorId };
 });
 
+/** Pure planner converting addressing & reply resolution into a single executable route plan. */
+export function buildMessageRoutePlan(input: {
+  scope: SessionIdentity;
+  message: RoutedMessageRow;
+  conversationKind: ConversationKind;
+  subscribed: boolean;
+  threadDiscussionOrganizationId?: string;
+  trigger: RoutedMessage;
+  reply?: { actorId: string; answered?: string };
+  address?: ThreadAddressResult;
+}): MessageRoutePlan {
+  const {
+    scope,
+    message,
+    conversationKind,
+    subscribed,
+    threadDiscussionOrganizationId,
+    trigger,
+    reply,
+    address,
+  } = input;
+  const writer: EventWriter = {
+    actorEntityId: message.authorActorEntityId,
+    kind: trigger.author.kind,
+  };
+  const preAddressed = reply?.answered ? [reply.answered] : [];
+
+  if (address?.kind === "blocked") return { kind: "noop" };
+
+  if (address?.kind === "decide") {
+    if (reply?.answered) return { kind: "noop" };
+    const mentions = mentionedAgents(message.body);
+    const immediateTriggers: RoutedMessage[] =
+      mentions.size && !address.origin?.approvedOnly
+        ? [
+            {
+              ...trigger,
+              ownerMentionOnly: true,
+              resolvedPeer: address.origin,
+            },
+          ]
+        : [];
+    return {
+      kind: "defer",
+      organizationId: scope.organizationId,
+      message,
+      writer,
+      immediateTriggers,
+      verifyLiveAgent: address.agents.length === 0,
+      sourceThreadOrganizationId: address.shared ? threadDiscussionOrganizationId : undefined,
+      preAddressed: [...preAddressed, ...address.agents.map((agent) => agent.userAgentId)],
+    };
+  }
+
+  const mentions = mentionedAgents(message.body);
+  const ambient =
+    address?.kind === "ambient" ||
+    (!!message.replyToMessageId &&
+      !reply &&
+      !mentions.size &&
+      (conversationKind === "channel" || conversationKind === "group"));
+
+  const resolvedTrigger: RoutedMessage =
+    address?.kind === "direct"
+      ? {
+          ...trigger,
+          implicitActorId: address.agents[0]!.actorId,
+          inferred: address.inferred,
+          continuation: address.continuation,
+        }
+      : trigger;
+
+  const directTriggers =
+    ambient || reply?.answered || address?.kind === "human-only" ? [] : [resolvedTrigger];
+
+  const directActors = new Set(mentions);
+  if (resolvedTrigger.implicitActorId) directActors.add(resolvedTrigger.implicitActorId);
+  let conversation: ConversationRoute | undefined;
+  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
+    conversation = directActors.size
+      ? { kind: "direct", actors: directActors }
+      : { kind: ambient ? "ambient" : "observe" };
+  }
+
+  return {
+    kind: "dispatch",
+    organizationId: scope.organizationId,
+    conversationKind,
+    messages: [message],
+    writer,
+    senderOwner: scope.userId,
+    directTriggers,
+    preAddressed,
+    subscriptions: {
+      discussionComments: conversationKind === "discussion",
+      sourceThreadOrganizationId:
+        conversationKind === "channel" ? threadDiscussionOrganizationId : undefined,
+      conversation,
+    },
+  };
+}
+
 /**
  * `subscribed` is whether an active subscription hears the conversation, read with the
  * conversation by `conversationSubscribed`. False: no subscription is looked for.
@@ -109,7 +206,7 @@ export function routeMessage(
 const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
   db: DatabaseExecutor,
   scope: SessionIdentity,
-  message: Message,
+  message: RoutedMessageRow,
   conversationKind: ConversationKind,
   subscribed: boolean,
   threadDiscussionOrganizationId?: string,
@@ -119,14 +216,10 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     ? ({ kind: "agent", actorEntityId: scope.actorEntityId } as const)
     : ({ kind: "human", userId: scope.userId } as const);
   const ordinaryReply = author.kind === "human" && message.threadId && !message.replyToMessageId;
-  if (
-    ordinaryReply &&
-    /^(?:actually,? )?(?:don['’]t|never ?mind|cancel that|ignore that)[.! ]*$/i.test(
-      message.body.trim(),
-    )
-  ) {
-    if (yield* step(() => withdrawPending(db, message))) return [];
+  if (ordinaryReply && isWithdrawalMessage(message.body)) {
+    if (yield* step(() => withdrawPendingFragments(db, message))) return [];
   }
+
   const reply = yield* replyTarget(db, scope, message);
   const trigger: RoutedMessage = {
     type: "message",
@@ -137,88 +230,15 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     conversationKind,
   };
   const address = checkAddress ? yield* threadAddressEffect(db, trigger, true) : undefined;
-  const ambient =
-    address?.kind === "ambient" ||
-    (address?.kind !== "decide" &&
-      !!message.replyToMessageId &&
-      !reply &&
-      !mentionedAgents(message.body).size &&
-      (conversationKind === "channel" || conversationKind === "group"));
-  if (address?.kind === "direct") {
-    trigger.implicitActorId = address.agents[0]!.actorId;
-    trigger.inferred = address.inferred;
-    trigger.continuation = address.continuation;
-  } else if (address?.kind !== "human-only" && address?.kind !== "ambient") {
-    trigger.addressing = address?.kind;
-    if (address?.kind === "decide") trigger.resolvedPeer = address.origin;
-  }
-  const {
-    hints,
-    suppressFollows: addressed,
-    pendingAddress,
-  } = yield* admitEffect(
-    db,
-    ambient || reply?.answered || address?.kind === "human-only" ? [] : [trigger],
-  );
-  if (reply?.answered) addressed.add(reply.answered);
-  if (pendingAddress) {
-    if (threadDiscussionOrganizationId && address?.kind === "decide" && address.shared)
-      hints.push(
-        ...(yield* matchSourceThreadCommentEffect(
-          db,
-          threadDiscussionOrganizationId,
-          message,
-          { actorEntityId: message.authorActorEntityId, kind: author.kind },
-          addressed,
-        )),
-      );
-    const due = yield* Clock.currentTimeMillis;
-    yield* step(() =>
-      db
-        .update(messagingMessages)
-        .set({ attentionDueAt: new Date(due) })
-        .where(and(eq(messagingMessages.id, message.id), isNull(messagingMessages.attentionDueAt))),
-    );
-    effectsFor(db).threadDecisionDue();
-    return hints;
-  }
-  if (trigger.addressing) return hints;
-  const writer: EventWriter = { actorEntityId: message.authorActorEntityId, kind: author.kind };
-  if (conversationKind === "discussion")
-    hints.push(
-      ...(yield* matchDiscussionCommentEffect(
-        db,
-        scope.organizationId,
-        message,
-        writer,
-        addressed,
-      )),
-    );
-  if (conversationKind === "channel" && threadDiscussionOrganizationId)
-    hints.push(
-      ...(yield* matchSourceThreadCommentEffect(
-        db,
-        threadDiscussionOrganizationId,
-        message,
-        writer,
-        addressed,
-      )),
-    );
-  if (subscribed && (conversationKind === "channel" || conversationKind === "group")) {
-    const directActors = mentionedAgents(message.body);
-    if (trigger.implicitActorId) directActors.add(trigger.implicitActorId);
-    hints.push(
-      ...(yield* matchConversationMessagesEffect(
-        db,
-        [message],
-        writer,
-        addressed,
-        directActors.size
-          ? { kind: "direct", actors: directActors }
-          : { kind: ambient ? "ambient" : "observe" },
-        scope.userId,
-      )),
-    );
-  }
-  return hints;
+  const plan = buildMessageRoutePlan({
+    scope,
+    message,
+    conversationKind,
+    subscribed,
+    threadDiscussionOrganizationId,
+    trigger,
+    reply,
+    address,
+  });
+  return yield* executeMessageRoutePlanEffect(db, plan);
 });

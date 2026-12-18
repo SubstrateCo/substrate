@@ -199,7 +199,6 @@ export type ThreadTurnFacts = {
 
 export type MessageFacts = {
   delegation?: { ownerUserId: string; rootId: string; senderTurnId: string } | null;
-  addressing?: "blocked" | "decide";
   agent: AdmissionAgent;
   mentioned: boolean;
   disabled: readonly AgentTriggerKind[];
@@ -236,8 +235,6 @@ export type AdmissionInput = { locked?: boolean } & (
 );
 
 type AdmissionDenial =
-  | "pending_address"
-  | "blocked_address"
   | "own_message"
   | "own_change"
   | "agent_author"
@@ -310,11 +307,6 @@ function threadContext(
 }
 
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
-  if (facts.addressing)
-    return {
-      type: "deny",
-      reason: facts.addressing === "decide" ? "pending_address" : "blocked_address",
-    };
   const { author, message, conversationKind } = trigger;
   if (author.kind === "agent" && author.actorEntityId === facts.agent.actorId)
     return { type: "deny", reason: "own_message" };
@@ -733,7 +725,7 @@ const supersedeWeeklyReviews = Effect.fn("supersedeWeeklyReviews")(function* (
 });
 
 /** Whether a workspace is locked, read once per workspace and admission. */
-function workspaceLocks(db: DatabaseExecutor, now: Date) {
+export function workspaceLocks(db: DatabaseExecutor, now: Date) {
   const known = new Map<string, Effect.Effect<boolean, WorkFailure>>();
   return Effect.fn("workspaceLocked")(function* (organizationId: string) {
     let locked = known.get(organizationId);
@@ -787,7 +779,6 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   now = new Date(),
 ) {
   const suppressFollows = new Set<string>();
-  let pendingAddress = false;
   const items: ItemRow[] = [];
   const locked = workspaceLocks(db, now);
   for (const trigger of triggers)
@@ -796,12 +787,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         ...input,
         locked: yield* locked(agent.organizationId),
       });
-      if (decision.type !== "admit") {
-        if (decision.reason === "pending_address") pendingAddress = true;
-        if (decision.reason === "pending_address" || decision.reason === "blocked_address")
-          suppressFollows.add(agent.userAgentId);
-        continue;
-      }
+      if (decision.type !== "admit") continue;
       // A replay still owns its route even when the queue inserts nothing.
       if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
@@ -849,7 +835,6 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
   return {
     items,
     suppressFollows,
-    pendingAddress,
     hints: items.map<RealtimeHint>((item) => ({
       audience: realtimeKeys.user(item.ownerUserId),
       domain: "agent-work",
