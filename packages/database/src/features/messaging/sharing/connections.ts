@@ -1,5 +1,5 @@
 import { actors } from "../../../core/actors/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError } from "../../../errors";
 import { revokeMeetingParticipation } from "../../meetings/repository";
@@ -15,7 +15,7 @@ import { and, eq, inArray, ne, asc } from "drizzle-orm";
 export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentity) {
   return {
     async disconnect(conversationId: string, partnerOrganizationId: string) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const conversation = await claimConversation(tx, conversationId);
         const viewer = await requireSharingManager(tx, scope, conversation);
         if (!partnerTargetAllowed(conversation, viewer, partnerOrganizationId))
@@ -56,7 +56,7 @@ export function connectionOperations(db: DatabaseExecutor, scope: SessionIdentit
       });
     },
     async remove(conversationId: string, actorId: string) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const conversation = await claimConversation(tx, conversationId);
         const viewer = await requireSharingManager(tx, scope, conversation);
         const [participant] = await tx

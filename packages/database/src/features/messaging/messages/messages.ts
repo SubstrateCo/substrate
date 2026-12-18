@@ -10,7 +10,7 @@ import {
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../core/effects";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import { member } from "../../../core/organizations/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -750,7 +750,7 @@ export function messageOperations(
       attachmentFileIds?: string[],
       replyToMessageId?: string,
     ) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context, ...author } = await authenticate(tx);
         return sendMessageAs(context, scope, author, {
           conversationId,
@@ -803,7 +803,7 @@ export function messageOperations(
     },
     async toggleReaction(messageId: string, emoji: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, context } = await authenticate(tx);
         validateEmoji(emoji);
         const { message, conversation } = await requireMessage(tx, scope, messageId);

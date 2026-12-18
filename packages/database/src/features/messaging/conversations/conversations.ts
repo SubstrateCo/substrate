@@ -9,7 +9,7 @@ import { user } from "../../../core/authentication/schema";
 import { effectsFor } from "../../../core/effects";
 import { unarchivedCondition } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
-import type { DatabaseExecutor } from "../../../core/executor";
+import { inTransaction, type DatabaseExecutor } from "../../../core/executor";
 import { humanAdminActors } from "../../../core/organizations/roles";
 import { member, organization } from "../../../core/organizations/schema";
 import { RepositoryContext } from "../../../core/repository-context";
@@ -362,7 +362,7 @@ export function conversationOperations(
       origin?: { actorEntityId: string; turnId?: string },
     ) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, context } = await authenticate(tx);
         if (
           input.kind === "agent_dm" &&
@@ -447,7 +447,7 @@ export function conversationOperations(
     },
 
     async setChannelArchived(conversationId: string, archived: boolean) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context, viewer } = await authenticate(tx);
         const conversation = await managedConversation(tx, viewer, conversationId);
         if (conversation.kind !== "channel") throw new ValidationError("Choose a channel.");
@@ -463,7 +463,7 @@ export function conversationOperations(
      */
     async addMembers(conversationId: string, emails: string[]) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         const selected = await recipients(
@@ -499,7 +499,7 @@ export function conversationOperations(
 
     async removeMember(conversationId: string, actorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         if (isDirectConversation(conversation.kind) || actorId === actor.entityId)
@@ -547,7 +547,7 @@ export function conversationOperations(
 
     async addAgent(conversationId: string, agentId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
         if (conversation.kind === "agent_dm") throw new AccessDeniedError();
@@ -563,7 +563,7 @@ export function conversationOperations(
 
     async removeAgent(conversationId: string, agentActorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { context } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
         if (isDirectConversation(conversation.kind)) throw new AccessDeniedError();
@@ -593,7 +593,7 @@ export function conversationOperations(
 
     async joinConversation(conversationId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor } = await authenticate(tx);
         const conversation = await loadConversation(tx, scope, conversationId);
         if (conversation.kind === "discussion" || conversation.kind === "agent_dm")
@@ -618,7 +618,7 @@ export function conversationOperations(
 
     async leaveConversation(conversationId: string, newOwnerUserId?: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { actor, viewer } = await authenticate(tx);
         const conversation = await claimConversationChange(
           tx,
@@ -646,7 +646,7 @@ export function conversationOperations(
     },
 
     async transferOwnership(conversationId: string, userId: string) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
         await setOwner(tx, conversation, userId);
@@ -673,7 +673,7 @@ export function conversationOperations(
     },
 
     async deleteConversation(conversationId: string) {
-      return db.transaction(async (tx) => {
+      return inTransaction(db, async (tx) => {
         const { viewer, context } = await authenticate(tx);
         let conversation = await managedConversation(tx, viewer, conversationId, true);
         if (conversation.kind === "channel") {
