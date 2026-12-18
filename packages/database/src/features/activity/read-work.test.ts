@@ -4,7 +4,9 @@ import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze, planNodes, rowsVisited } from "../../testing/plans";
 import { pageStatement, recordQueries } from "../../testing/queries";
 import { contactApplicationRepository } from "../contacts/repository";
-import { listActivity } from "./activity";
+import { projectRepository } from "../projects/repository";
+import { taskRepository } from "../tasks/repository";
+import { listActivity, recordActivities } from "./activity";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
 
@@ -72,4 +74,26 @@ test("an activity page reads its page from the index and leaves stored values ou
   // History tools still read the stored values. The newest event is the contact's creation.
   const history = await listActivity(ctx, target.entityId, { limit: 2, changes: true });
   expect(history.items.map((item) => item.changes)).toEqual([null, stored]);
+});
+
+test("recordActivities reuses returned accessEntityId instead of running workChangeHints", async () => {
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const project = await projectRepository(ctx).create({ name: "Launch" });
+  const task = await taskRepository(ctx).create({
+    projectEntityId: project.entityId,
+    title: "Ship",
+  });
+  const recorded = recordQueries();
+  const writer = new RepositoryContext(recorded.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+  });
+  await recordActivities(
+    writer,
+    [{ entityId: task.entityId, action: "updated", changedFields: ["title"] }],
+    [{ entityId: task.entityId, entityType: "task" }],
+  );
+  // Before reusing written[].accessEntityId, omitting checked.accessEntityId ran a second SELECT
+  // in workChangeHints to resolve the task's project container.
+  expect(recorded.queries).toHaveLength(1);
 });
