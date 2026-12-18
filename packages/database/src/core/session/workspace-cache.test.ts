@@ -4,6 +4,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { member } from "../organizations/schema";
+import { createWorkspaceCache } from "./workspace-cache";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -120,4 +121,21 @@ test("an expired cached workspace denies a removed member", async () => {
   await f.db.delete(member).where(eq(member.id, "alice-a"));
   now = 5000;
   expect(await rejection(repositories.forSession(alice()))).toBeInstanceOf(AccessDeniedError);
+});
+
+test("workspace cache evicts oldest live entries when reaching its cap", async () => {
+  await f.verifyEmails();
+  const { db, queries } = recordQueries();
+  const cache = createWorkspaceCache(db, 60_000, () => 0, 2);
+  await cache.resolve(alice());
+  await cache.resolve({ userId: "bob", organizationId: f.orgA });
+  // Third live entry must evict the oldest (alice) to stay within maxEntries=2.
+  await cache.resolve({ userId: "outsider", organizationId: f.orgB });
+  queries.length = 0;
+  // Bob and outsider are still cached; alice was evicted and requires 1 reload.
+  await cache.resolve({ userId: "bob", organizationId: f.orgA });
+  await cache.resolve({ userId: "outsider", organizationId: f.orgB });
+  expect(queries).toHaveLength(0);
+  await cache.resolve(alice());
+  expect(queries).toHaveLength(1);
 });
