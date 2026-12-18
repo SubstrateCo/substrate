@@ -1,7 +1,10 @@
 import { setArchived } from "../../../core/entities/archive";
 import { RepositoryContext } from "../../../core/repository-context";
 import { setupDatabase } from "../../../testing/database/database";
+import { explainAnalyze, planNodes } from "../../../testing/plans";
+import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { createContextRepository } from "../service";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -113,4 +116,48 @@ test("work records can create and remove directory links through the same write 
   const activity = (await a.activity.list(project.entityId)).items;
   expect(activity.filter((item) => item.action === "context_linked")).toHaveLength(1);
   expect(activity.filter((item) => item.action === "context_unlinked")).toHaveLength(1);
+});
+
+test("changeRecordLink checks both ends once and related() avoids re-joining entities per row", async () => {
+  await f.verifyEmails();
+  const a = f.forActor(f.alice);
+  const project = await a.projects.create({ name: "Hub" });
+  const task = await a.tasks.create({ projectEntityId: project.entityId, title: "Child" });
+  const contact = await a.contacts.createContact({ displayName: "Partner" });
+  const recorded = recordQueries();
+  const scope = { userId: "alice", organizationId: f.orgA };
+  const repo = createContextRepository(
+    new RepositoryContext(recorded.db, { ...scope, actorEntityId: f.alice }),
+    scope,
+  );
+
+  // Before consolidating requireLinkEnds + EntityAccess.container, changeRecordLink ran 7–8
+  // statements (3 redundant access checks + container archive lookups).
+  await repo.changeRecordLink(task.entityId, contact.entityId, false);
+  expect(recorded.queries.length).toBeLessThanOrEqual(4);
+
+  recorded.queries.length = 0;
+  recorded.parameters.length = 0;
+  const rel = await repo.related(task.entityId, { group: "links" });
+  expect(rel.links!.items).toMatchObject([{ entityId: contact.entityId }]);
+  const linkQueryIndex = recorded.queries.findIndex((q) => q.includes('FROM "entity_links"'));
+  expect(linkQueryIndex).toBeGreaterThanOrEqual(0);
+  const plan = await explainAnalyze(
+    recorded.queries[linkQueryIndex]!,
+    recorded.parameters[linkQueryIndex]!,
+  );
+  // Inline visibility uses the already-joined rel + rel_container rows instead of re-joining
+  // entities twice per candidate link inside readableCondition (8 aliases before: rel,
+  // rel_container, scope_actor_entity, e, ge, gc, re, rc -> 4 after).
+  const entityAliases = new Set(
+    planNodes(plan)
+      .filter((node) => node["Relation Name"] === "entities")
+      .map((node) => node.Alias),
+  );
+  expect([...entityAliases].toSorted()).toEqual([
+    "e",
+    "rel",
+    "rel_container",
+    "scope_actor_entity",
+  ]);
 });

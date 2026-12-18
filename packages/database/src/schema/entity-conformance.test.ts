@@ -59,6 +59,8 @@ const otherOrganizationColumns = {
 const headerColumnExceptions = {
   "calendars.owner_actor_entity_id":
     "The credential owner who syncs the calendar is structure, not a responsibility.",
+  "contact_interactions.created_by_actor_entity_id":
+    "Backs the per-member unique index (organization_id, created_by_actor_entity_id, source_key).",
 } satisfies Record<string, string>;
 
 const headerColumns = [
@@ -66,9 +68,99 @@ const headerColumns = [
   "name",
   "display_name",
   "archived_at",
+  "created_by_actor_entity_id",
   "owner_actor_entity_id",
   "assignee_actor_entity_id",
 ];
+
+/**
+ * Organization-owned tables that are intentionally not entities. Every new domain record should be
+ * an entity with `entityIdentity(...)` instead; only add a table here when it is a join/child
+ * attribute table, messaging primitive, runtime queue/transport state, or org setting.
+ */
+type NonEntityCategory =
+  | "shared_primitive"
+  | "join_or_child_attribute"
+  | "messaging_primitive"
+  | "agent_runtime"
+  | "meeting_webrtc"
+  | "auth_billing_ops"
+  | "integration_or_setting";
+
+const nonEntityOrgTables = {
+  // Shared platform primitives
+  entity_activity: "shared_primitive",
+  entity_attachments: "shared_primitive",
+  entity_grants: "shared_primitive",
+  entity_links: "shared_primitive",
+  idempotent_requests: "shared_primitive",
+  message_entity_references: "shared_primitive",
+  notifications: "shared_primitive",
+  access_requests: "shared_primitive",
+  stored_files: "shared_primitive",
+  file_uploads: "shared_primitive",
+  // Structural join & child attribute tables
+  calendar_event_attendees: "join_or_child_attribute",
+  contact_addresses: "join_or_child_attribute",
+  contact_affiliations: "join_or_child_attribute",
+  contact_identifiers: "join_or_child_attribute",
+  contact_urls: "join_or_child_attribute",
+  crm_deal_contacts: "join_or_child_attribute",
+  discussion_agent_defaults: "join_or_child_attribute",
+  interaction_participants: "join_or_child_attribute",
+  interface_versions: "join_or_child_attribute",
+  table_columns: "join_or_child_attribute",
+  table_row_actors: "join_or_child_attribute",
+  table_row_references: "join_or_child_attribute",
+  // Messaging primitives (high volume / cross-org boundary)
+  messaging_connections: "messaging_primitive",
+  messaging_conversations: "messaging_primitive",
+  messaging_participants: "messaging_primitive",
+  messaging_read_positions: "messaging_primitive",
+  messaging_sharing_events: "messaging_primitive",
+  messaging_sidebar_sections: "messaging_primitive",
+  messaging_thread_followers: "messaging_primitive",
+  messaging_thread_read_positions: "messaging_primitive",
+  // Agent runtime & owner-private agent config
+  agent_pushes: "agent_runtime",
+  agent_requests: "agent_runtime",
+  agent_routines: "agent_runtime",
+  agent_sessions: "agent_runtime",
+  agent_subscriptions: "agent_runtime",
+  agent_turn_source_messages: "agent_runtime",
+  agent_turns: "agent_runtime",
+  agent_work_items: "agent_runtime",
+  user_agents: "agent_runtime",
+  // Ephemeral WebRTC meeting & usage state
+  meeting_calls: "meeting_webrtc",
+  meeting_connections: "meeting_webrtc",
+  meeting_demands: "meeting_webrtc",
+  meeting_endpoints: "meeting_webrtc",
+  meeting_rings: "meeting_webrtc",
+  meeting_tracks: "meeting_webrtc",
+  meeting_usage_sessions: "meeting_webrtc",
+  // Auth, membership, billing, audit, and storage accounting
+  connection_invitations: "auth_billing_ops",
+  invitation: "auth_billing_ops",
+  member: "auth_billing_ops",
+  operator_billing_audit: "auth_billing_ops",
+  operator_flag_audit: "auth_billing_ops",
+  organization_billing: "auth_billing_ops",
+  organization_connections: "auth_billing_ops",
+  organization_storage: "auth_billing_ops",
+  // Feature settings, flags, preferences, and MCP integration config
+  crm_settings: "integration_or_setting",
+  crm_stages: "integration_or_setting",
+  managed_mcp_assignments: "integration_or_setting",
+  managed_mcp_connections: "integration_or_setting",
+  managed_mcp_grants: "integration_or_setting",
+  managed_mcp_oauth_states: "integration_or_setting",
+  member_feature_flags: "integration_or_setting",
+  notification_workspace_preferences: "integration_or_setting",
+  organization_apps: "integration_or_setting",
+  organization_feature_flags: "integration_or_setting",
+  presence_preferences: "integration_or_setting",
+} as const satisfies Record<string, NonEntityCategory>;
 
 test("entity-backed tables bind their entity and can be referenced by organization", () => {
   const problems = entityTables.flatMap((table) => {
@@ -135,4 +227,67 @@ test("every entity type has a record type and, except actors, a domain table", (
   expect(
     [...stored].filter((type) => !type || !entityTypes.some((value) => value === type)),
   ).toEqual([]);
+});
+
+test("every organization-owned table is either an entity or explicitly classified as a non-entity", () => {
+  const entityNames = new Set(entityTables.map((table) => table.name));
+  const actual = tables
+    .filter(
+      (table) =>
+        table.name !== "entities" &&
+        !entityNames.has(table.name) &&
+        table.columns.some((column) => column.name === "organization_id"),
+    )
+    .map((table) => table.name);
+  const unlisted = actual.filter((name) => !Object.hasOwn(nonEntityOrgTables, name));
+  const stale = Object.keys(nonEntityOrgTables).filter((name) => !actual.includes(name));
+  expect(unlisted).toEqual([]);
+  expect(stale).toEqual([]);
+});
+
+test("cascading foreign keys to non-actor entities have a leading index on the referencing side", () => {
+  const entityNames = new Set(entityTables.map((table) => table.name));
+  const targets = new Set(["entities", ...[...entityNames].filter((name) => name !== "actors")]);
+  const unindexed: string[] = [];
+  for (const table of tables) {
+    const indexes: string[][] = [];
+    const primary = table.columns.filter((column) => column.primary).map((column) => column.name);
+    if (primary.length) indexes.push(primary);
+    for (const key of table.primaryKeys) indexes.push(key.columns.map((column) => column.name));
+    for (const unique of table.uniqueConstraints)
+      indexes.push(unique.columns.map((column) => column.name));
+    for (const index of table.indexes) {
+      if (index.config.method && index.config.method !== "btree") continue;
+      indexes.push(
+        index.config.columns.map((column) => ("name" in column ? column.name : "__expr__")),
+      );
+    }
+    for (const key of table.foreignKeys) {
+      if (key.onDelete !== "cascade" && key.onDelete !== "set null") continue;
+      const reference = key.reference();
+      const targetName = getTableConfig(reference.foreignTable).name;
+      if (!targets.has(targetName)) continue;
+      const columns = reference.columns.map((column) => column.name);
+      if (entityNames.has(table.name) && targetName === "entities" && columns.includes("entity_id"))
+        continue;
+      const nonConst = columns.filter(
+        (column) => !column.endsWith("_type") && column !== "access_entity_id",
+      );
+      const entityCols = nonConst.filter(
+        (column) => column.endsWith("entity_id") && column !== "organization_id",
+      );
+      const covered = indexes.some((index) => {
+        if (!index.length) return false;
+        if (index.length >= nonConst.length) {
+          const prefix = new Set(index.slice(0, nonConst.length));
+          if (nonConst.every((column) => prefix.has(column))) return true;
+        }
+        return entityCols.some(
+          (col) => index[0] === col || (index[0] === "organization_id" && index[1] === col),
+        );
+      });
+      if (!covered) unindexed.push(`${table.name}(${columns.join(", ")}) -> ${targetName}`);
+    }
+  }
+  expect(unindexed).toEqual([]);
 });

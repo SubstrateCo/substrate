@@ -504,3 +504,33 @@ test("deleting an entity checks idempotent_requests through an index, not a scan
   // Before idempotent_request_entity_idx the FK check scanned all 5,000 ledger rows.
   expect(reads.get("idempotent_requests")).toMatchObject({ seqScans: 0, seqRows: 0 });
 });
+
+test("deleting a channel cascades to messaging_conversations through an index, not a scan", async () => {
+  const sql = f.db.$client;
+  await sql`WITH ch AS (
+      SELECT gen_random_uuid() AS id, g FROM generate_series(1, 2000) g),
+    e AS (
+      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
+      SELECT id, ${f.orgA}, 'channel', id, 'Chan ' || g FROM ch),
+    mc AS (
+      INSERT INTO messaging_channels (entity_id, organization_id)
+      SELECT id, ${f.orgA} FROM ch)
+    INSERT INTO messaging_conversations (id, organization_id, kind, channel_entity_id, private, created_by)
+    SELECT id, ${f.orgA}, 'channel', id, false, 'alice' FROM ch`;
+  const target = crypto.randomUUID();
+  await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id, title)
+    VALUES (${target}, ${f.orgA}, 'channel', ${target}, 'Target')`;
+  await sql`INSERT INTO messaging_channels (entity_id, organization_id)
+    VALUES (${target}, ${f.orgA})`;
+  await sql`INSERT INTO messaging_conversations (id, organization_id, kind, channel_entity_id, private, created_by)
+    VALUES (${target}, ${f.orgA}, 'channel', ${target}, false, 'alice')`;
+  await sql`ANALYZE messaging_conversations, messaging_channels, entities`;
+
+  const reads = await deleteReads(
+    ["messaging_conversations"],
+    (tx) => tx`DELETE FROM entities WHERE entity_id = ${target}`,
+  );
+
+  // Before messaging_conversations_channel_idx the cascade scanned all 2,001 conversations.
+  expect(reads.get("messaging_conversations")).toMatchObject({ seqScans: 0, seqRows: 0 });
+});

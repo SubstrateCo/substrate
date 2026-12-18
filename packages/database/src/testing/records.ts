@@ -27,6 +27,8 @@ import { eq } from "drizzle-orm";
 export interface MadeRecord {
   entityId: string;
   title: string;
+  /** A word or substring in non-title content columns, for types with `contentSearch`. */
+  contentQuery?: string;
 }
 
 /** Entity types that people create. Actors are provisioned with accounts, not created here. */
@@ -48,18 +50,28 @@ async function enable(ctx: RepositoryContext, appId: OptionalAppId) {
 }
 
 async function project(ctx: RepositoryContext) {
-  const row = await projectRepository(ctx).create({ name: "Launch" });
-  return { entityId: row.entityId, title: "Launch" };
+  const row = await projectRepository(ctx).create({
+    name: "Launch",
+    description: "Quarterly roadmap milestone.",
+  });
+  return { entityId: row.entityId, title: "Launch", contentQuery: "roadmap" };
 }
 
 async function contact(ctx: RepositoryContext) {
-  const row = await contactApplicationRepository(ctx).createContact({ displayName: "Ada Park" });
-  return { entityId: row.entityId, title: "Ada Park" };
+  const row = await contactApplicationRepository(ctx).createContact({
+    displayName: "Ada Park",
+    notes: "Prefers morning briefings.",
+  });
+  return { entityId: row.entityId, title: "Ada Park", contentQuery: "briefings" };
 }
 
 async function company(ctx: RepositoryContext) {
-  const row = await companiesRepository(ctx).createCompany({ name: "Northwind" });
-  return { entityId: row.entityId, title: "Northwind" };
+  const row = await companiesRepository(ctx).createCompany({
+    name: "Northwind",
+    domain: "northwind.example",
+    summary: "Enterprise logistics provider.",
+  });
+  return { entityId: row.entityId, title: "Northwind", contentQuery: "logistics" };
 }
 
 async function table(ctx: RepositoryContext) {
@@ -133,8 +145,12 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
     project,
     task: async (ctx) => {
       const { entityId } = await project(ctx);
-      const row = await taskRepository(ctx).create({ projectEntityId: entityId, title: "Ship" });
-      return { entityId: row.entityId, title: "Ship" };
+      const row = await taskRepository(ctx).create({
+        projectEntityId: entityId,
+        title: "Ship",
+        description: "Verify release telemetry.",
+      });
+      return { entityId: row.entityId, title: "Ship", contentQuery: "telemetry" };
     },
     contact,
     // A root record with several participants: one call with two contacts.
@@ -146,7 +162,7 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
         occurredAt: new Date("2026-11-12T10:00:00Z"),
         summary: "Intro call\nWe talked about pricing.",
       });
-      return { entityId: row.entityId, title: "Intro call" };
+      return { entityId: row.entityId, title: "Intro call", contentQuery: "pricing" };
     },
     company,
     deal: async (ctx) => {
@@ -156,8 +172,9 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
         title: "Renewal",
         companyEntityId: entityId,
         stageId: (await crm.ensurePipeline())[0]!.id,
+        summary: "Annual enterprise expansion.",
       });
-      return { entityId: row.entityId, title: "Renewal" };
+      return { entityId: row.entityId, title: "Renewal", contentQuery: "expansion" };
     },
     table,
     table_row: async (ctx) => {
@@ -182,13 +199,18 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
     calendar_event: async (ctx) => {
       const { entityId } = await calendar(ctx);
       await syncCalendarEvents(ctx.db, entityId, [
-        providerEvent({ providerEventId: "standup", title: "Standup" }),
+        providerEvent({
+          providerEventId: "standup",
+          title: "Standup",
+          description: "Review sprint blockers.",
+          location: "Atrium",
+        }),
       ]);
       const [row] = await ctx.db
         .select({ entityId: calendarEvents.entityId })
         .from(calendarEvents)
         .where(eq(calendarEvents.calendarEntityId, entityId));
-      return { entityId: row!.entityId, title: "Standup" };
+      return { entityId: row!.entityId, title: "Standup", contentQuery: "blockers" };
     },
     interface: async (ctx) => {
       await enable(ctx, "interfaces");
@@ -196,6 +218,7 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
         createInterface.parse({
           requestId: crypto.randomUUID(),
           name: "Pipeline board",
+          description: "Executive forecast overview.",
           definition: {
             spec: {
               root: "heading",
@@ -204,7 +227,7 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
           },
         }),
       );
-      return { entityId: row.entityId, title: "Pipeline board" };
+      return { entityId: row.entityId, title: "Pipeline board", contentQuery: "forecast" };
     },
   };
 
