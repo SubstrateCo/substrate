@@ -4,7 +4,7 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 
 export type MessageRow = typeof messagingMessages.$inferSelect;
 
-export const fragmentWindowMs = 2_000;
+const fragmentWindowMs = 2_000;
 
 /**
  * Shared by the SQL lease, withdrawal, and evidence collection. Time alone cannot tell whether

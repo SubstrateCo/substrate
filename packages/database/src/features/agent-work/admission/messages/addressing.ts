@@ -273,7 +273,7 @@ interface ThreadAuthorRow {
 }
 
 /** Pure rule chain selecting the routing outcome for an unmentioned human message in a thread. */
-export function selectHumanThreadAddress(input: {
+function selectHumanThreadAddress(input: {
   authorUserId: string;
   text: string;
   addressedBody: string;

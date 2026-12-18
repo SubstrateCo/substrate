@@ -13,7 +13,7 @@ import { agentWorkItems } from "./work-items.schema";
 import { and, asc, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
-export const ownerMessageDebounceMs = 500;
+const ownerMessageDebounceMs = 500;
 export const ownerBatchWindowMs = 2000;
 
 /** How subscription events batch: no turn starts before earliestStart, which the rate limit sets. */
@@ -57,7 +57,7 @@ export function subscriptionEventIds(
  * A batch starts one debounce after its last event and at the latest one batch window after its
  * first. The subscription's rate limit can delay it further, but never drops events.
  */
-export function subscriptionTimes(
+function subscriptionTimes(
   now: Date,
   firstEventAt: Date,
   batch: SubscriptionBatch | undefined,

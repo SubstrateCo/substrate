@@ -191,7 +191,7 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
 });
 
 /** Pure planner converting a revalidated classifier decision into the shared route plan. */
-export function buildClassifierRoutePlan(
+function buildClassifierRoutePlan(
   current: EvidenceSnapshot,
   selected: Selection,
   overhead: { tokens: number; elapsedMs: number } | undefined,

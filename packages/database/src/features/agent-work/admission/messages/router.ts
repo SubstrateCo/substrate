@@ -92,7 +92,7 @@ const replyTarget = Effect.fn("replyTarget")(function* (
 });
 
 /** Pure planner converting addressing & reply resolution into a single executable route plan. */
-export function buildMessageRoutePlan(input: {
+function buildMessageRoutePlan(input: {
   scope: SessionIdentity;
   message: RoutedMessageRow;
   conversationKind: ConversationKind;

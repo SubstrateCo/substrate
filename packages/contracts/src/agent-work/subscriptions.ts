@@ -326,16 +326,21 @@ export interface SubscriptionTargetInput {
   standing?: boolean;
 }
 
-export interface SubscriptionValidationIssue {
-  path: string;
-  message: string;
-}
+export type SubscriptionValidationPath =
+  | "events"
+  | "changedFields"
+  | "taskStatus"
+  | "recordId"
+  | "recordTypes"
+  | "conversationId"
+  | "threadId"
+  | "stopOnCompletion";
 
 /** Shared target and condition validation used by both Zod input schemas and server writes. */
 export function subscriptionTargetIssues(
   value: SubscriptionTargetInput,
-): SubscriptionValidationIssue[] {
-  const issues: SubscriptionValidationIssue[] = [];
+): { path: SubscriptionValidationPath; message: string }[] {
+  const issues: { path: SubscriptionValidationPath; message: string }[] = [];
   const condition = subscriptionConditionError({
     scope: value.scope,
     groups: value.groups,
