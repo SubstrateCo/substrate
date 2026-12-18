@@ -13,12 +13,10 @@ import { useState } from "react";
 
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
-import { useLocalTranscript } from "../../transcript/use-local-transcript";
 import { InboxReceipt } from "../../turns/turn-work";
-import { useStopTurn } from "../../turns/use-stop-turn";
+import { toastError, useLocalTranscript, useStopTurn } from "../../work-hooks";
 import { WorkStatusTag } from "../../work-ui";
 import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { RecordSection } from "@/components/layout/record-section";
@@ -39,7 +37,9 @@ import {
 import { agentLink, messageLink, taskLink } from "@/lib/navigation/record-links";
 import { useAttentionAction, useCancelWake } from "@/queries/agent-work/mutations";
 import { ArrowRight, ArrowUpRight, FileText, Square, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+
+const arrowLinkClass =
+  "flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11";
 
 export function StopWorkButton({ turn }: { turn: AgentWorkTurnView }) {
   const { userId, organizationId } = useWorkspaceScope();
@@ -93,8 +93,6 @@ export function RemoveQueuedWork({
           error={remove.error}
           onClose={() => setConfirming(false)}
           onConfirm={() =>
-            // The refetched activity drops the batch and unmounts these details first, so
-            // mutate's own callbacks would not run.
             void remove
               .mutateAsync({ kind: "discard", ids: items.map((item) => item.id) })
               .then(() => {
@@ -109,7 +107,6 @@ export function RemoveQueuedWork({
   );
 }
 
-/** A wake the agent set for itself, which the owner can cancel before it runs. */
 function ScheduledWake({ item }: { item: AgentWorkItemView }) {
   const { userId, organizationId } = useWorkspaceScope();
   const cancel = useCancelWake(userId, organizationId);
@@ -125,16 +122,25 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
         touchTarget="coarse"
         disabled={cancel.isPending}
         onClick={() =>
-          cancel.mutate(item.id, {
-            onError: (error) =>
-              toast.error(actionErrorMessage(error, "We couldn’t cancel the wake. Try again.")),
-          })
+          cancel.mutate(item.id, { onError: toastError("We couldn’t cancel the wake. Try again.") })
         }
       >
         {cancel.isPending ? "Cancelling…" : "Cancel wake"}
       </Button>
     </div>
   );
+}
+
+function waitNote(
+  reason: Extract<WorkEntry, { kind: "queue" }>["queue"]["waitReason"],
+  deviceName?: string,
+) {
+  if (reason === "desktop_offline")
+    return `Open Substrate on ${deviceName ?? "the home desktop"} and select this workspace to pick up the work.`;
+  if (reason === "pickup")
+    return "A recent desktop heartbeat does not confirm that its work loop is responding. No pickup has been confirmed yet.";
+  if (reason === "session_closed") return "Open the source conversation and send a new message.";
+  return undefined;
 }
 
 function WorkSources({
@@ -155,15 +161,15 @@ function WorkSources({
   if (session?.placeVisible === false)
     return <p className="text-sm text-muted-foreground">{hiddenConversation}</p>;
   const key = turn?.sessionKey ?? session?.key;
-  const source = key && parseSessionKey(key);
+  const parsed = key && parseSessionKey(key);
   const agentId = turn?.userAgentId ?? session?.userAgentId;
   let controls;
-  if (source && agentId) {
-    if (source.kind === "task")
+  if (parsed && agentId) {
+    if (parsed.kind === "task")
       controls = (
         <>
           <Link
-            {...taskLink(organizationId, source.id)}
+            {...taskLink(organizationId, parsed.id)}
             className="text-sm text-primary hover:underline"
           >
             View task
@@ -173,9 +179,9 @@ function WorkSources({
           ))}
         </>
       );
-    if (source.kind === "routine" || source.kind === "subscription")
-      controls = <SourceControls agentId={agentId} kind={source.kind} id={source.id} />;
-    if (source.kind === "memory")
+    else if (parsed.kind === "routine" || parsed.kind === "subscription")
+      controls = <SourceControls agentId={agentId} kind={parsed.kind} id={parsed.id} />;
+    else if (parsed.kind === "memory")
       controls = (
         <Link
           {...agentLink(organizationId, agentId, { view: "profile" })}
@@ -222,9 +228,11 @@ function WorkSources({
         Open conversation
       </Link>
     );
-  let label = "No accessible source message";
-  if (session?.kind === "routine") label = "Scheduled routine";
-  return <p className="text-sm text-muted-foreground">{label}</p>;
+  return (
+    <p className="text-sm text-muted-foreground">
+      {session?.kind === "routine" ? "Scheduled routine" : "No accessible source message"}
+    </p>
+  );
 }
 
 export function WorkDetail({
@@ -252,8 +260,8 @@ export function WorkDetail({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const turn = entry.kind === "turn" ? entry.turn : undefined;
-  const local = useLocalTranscript(userId, organizationId, turn);
   const queue = entry.kind === "queue" ? entry.queue : undefined;
+  const local = useLocalTranscript(userId, organizationId, turn);
   const open = requests.filter(
     (request) => turn?.placeVisible && request.turnId === turn.id && isOpenRequest(request),
   );
@@ -262,10 +270,11 @@ export function WorkDetail({
     : queueStatus(queue!);
   const sources =
     turn?.sourceMessages ??
-    queue?.items.flatMap((item) => {
-      const ref = item.sourceRef;
-      return ref?.source === "owner_message" ? [{ ...ref, createdAt: item.createdAt }] : [];
-    }) ??
+    queue?.items.flatMap((item) =>
+      item.sourceRef?.source === "owner_message"
+        ? [{ ...item.sourceRef, createdAt: item.createdAt }]
+        : [],
+    ) ??
     [];
   const anchors =
     turn?.requestAnchors.flatMap((anchor) =>
@@ -275,12 +284,9 @@ export function WorkDetail({
     ) ?? [];
   const matched = turn?.matchedMessages ?? queue?.matchedMessages ?? [];
   const links = [
-    ...new Map(
-      [...sources, ...anchors, ...matched].map((source) => [source.messageId, source]),
-    ).values(),
+    ...new Map([...sources, ...anchors, ...matched].map((src) => [src.messageId, src])).values(),
   ];
   const outputs = turn?.outputs.filter((output) => output.kind !== "request") ?? [];
-  const blocked = queue?.blockingTurnId;
   const subscriptionIds = turn?.subscriptionIds ?? [
     ...new Set(
       queue?.items.flatMap((item) =>
@@ -296,37 +302,11 @@ export function WorkDetail({
         ) ?? [],
       ),
     ];
-  const settings =
-    queue && ["no_desktop", "agent_off", "background_paused"].includes(queue.waitReason);
-  let resultNote = "No published results yet";
-  if (turn?.finishedAt) resultNote = "No published results";
+  let resultNote = turn?.finishedAt ? "No published results" : "No published results yet";
   if (turn?.outcome === "silent") resultNote = "Checked · nothing to report";
-  const results = turn && (
-    <RecordSection title="Results" count={outputs.length || undefined}>
-      {outputs.length ? (
-        outputs.map((output) => {
-          const link = outputLink(organizationId, output);
-          const label = output.kind === "message" ? "Published reply" : outputLabel(output);
-          return link ? (
-            <Link
-              key={output.id}
-              {...link}
-              className="flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
-            >
-              {label}
-              <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
-            </Link>
-          ) : (
-            <p key={output.id} className="text-sm">
-              {label}
-            </p>
-          );
-        })
-      ) : (
-        <p className="text-sm text-muted-foreground">{resultNote}</p>
-      )}
-    </RecordSection>
-  );
+  const note = queue ? waitNote(queue.waitReason, status?.device?.name) : undefined;
+  const needsSettings =
+    queue && ["no_desktop", "agent_off", "background_paused"].includes(queue.waitReason);
   return (
     <section aria-label="Work details" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageSheetHeader
@@ -381,33 +361,38 @@ export function WorkDetail({
               <p className="text-sm">{turn.activity}</p>
             </RecordSection>
           )}
-          {turn?.placeVisible && (turn.finishedAt || outputs.length > 0) ? results : null}
+          {turn?.placeVisible && (turn.finishedAt || outputs.length > 0) && (
+            <RecordSection title="Results" count={outputs.length || undefined}>
+              {outputs.length ? (
+                outputs.map((output) => {
+                  const link = outputLink(organizationId, output);
+                  const label = output.kind === "message" ? "Published reply" : outputLabel(output);
+                  return link ? (
+                    <Link key={output.id} {...link} className={arrowLinkClass}>
+                      {label}
+                      <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
+                    </Link>
+                  ) : (
+                    <p key={output.id} className="text-sm">
+                      {label}
+                    </p>
+                  );
+                })
+              ) : (
+                <p className="text-sm text-muted-foreground">{resultNote}</p>
+              )}
+            </RecordSection>
+          )}
           {queue && (
             <RecordSection
               title={queue.waitReason === "uncertain" ? "Needs your decision" : "Why it’s waiting"}
             >
               <p className="text-sm">{queueReasons[queue.waitReason]}</p>
-              {queue.waitReason === "desktop_offline" && (
-                <p className="text-sm text-muted-foreground">
-                  Open Substrate on {status?.device?.name ?? "the home desktop"} and select this
-                  workspace to pick up the work.
-                </p>
-              )}
-              {queue.waitReason === "pickup" && (
-                <p className="text-sm text-muted-foreground">
-                  A recent desktop heartbeat does not confirm that its work loop is responding. No
-                  pickup has been confirmed yet.
-                </p>
-              )}
-              {queue.waitReason === "session_closed" && (
-                <p className="text-sm text-muted-foreground">
-                  Open the source conversation and send a new message.
-                </p>
-              )}
+              {note && <p className="text-sm text-muted-foreground">{note}</p>}
               {queue.waitReason === "background_paused" && status?.device && session && (
                 <ResumeDevice agentId={session.userAgentId} device={status.device} />
               )}
-              {settings && (
+              {needsSettings && (
                 <div className="grid w-fit shrink-0">
                   <Button asChild variant="outline" size="sm">
                     <Link
@@ -424,13 +409,13 @@ export function WorkDetail({
                   </Button>
                 </div>
               )}
-              {blocked && (
+              {queue.blockingTurnId && (
                 <div className="grid w-fit shrink-0">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => onSelectTurn(blocked)}
+                    onClick={() => onSelectTurn(queue.blockingTurnId!)}
                   >
                     Open earlier work
                     <ArrowRight aria-hidden="true" />
@@ -456,14 +441,12 @@ export function WorkDetail({
           {reasons.length > 0 && (
             <RecordSection title={queue ? "Why this work is queued" : "Why this work started"}>
               <p className="text-sm">{reasons.join(" · ")}</p>
-              {turn?.deviceName ? (
-                <p className="text-sm text-muted-foreground">Desktop: {turn.deviceName}</p>
-              ) : (
-                status?.device && (
-                  <p className="text-sm text-muted-foreground">
-                    Home desktop: {status.device.name}
-                  </p>
-                )
+              {(turn?.deviceName || status?.device) && (
+                <p className="text-sm text-muted-foreground">
+                  {turn?.deviceName
+                    ? `Desktop: ${turn.deviceName}`
+                    : `Home desktop: ${status!.device!.name}`}
+                </p>
               )}
             </RecordSection>
           )}

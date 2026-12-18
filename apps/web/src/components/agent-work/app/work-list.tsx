@@ -38,61 +38,6 @@ export type WorkListGroup = {
   rows: WorkListRow[];
 };
 
-function WorkRow({
-  row,
-  icon: Icon,
-  onSelect,
-}: {
-  row: WorkListRow;
-  icon: LucideIcon;
-  onSelect: (id: string) => void;
-}) {
-  return (
-    <Item asChild alignment="start">
-      <div className={`relative min-w-0 ${rowStateVariants({ selected: row.selected })}`}>
-        <ItemMedia>
-          {row.media ?? <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
-        </ItemMedia>
-        <ItemContent>
-          <Pressable
-            focus="stretched"
-            aria-current={row.selected ? "true" : undefined}
-            onClick={() => onSelect(row.id)}
-          >
-            <span className="block text-left font-medium wrap-anywhere">{row.subject}</span>
-          </Pressable>
-          {row.summary && (
-            <span className="line-clamp-2 text-sm text-muted-foreground">{row.summary}</span>
-          )}
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            {row.context && <span className="truncate">{row.context}</span>}
-            <Timestamp value={row.createdAt} className="shrink-0" />
-            {row.result && (
-              <Link
-                {...row.result.link}
-                className="relative z-10 flex items-center gap-1 text-primary hover:underline"
-              >
-                {row.result.label}
-                <ArrowUpRight aria-hidden className="size-3.5" />
-              </Link>
-            )}
-          </div>
-        </ItemContent>
-        <div className="shrink-0 max-sm:ml-6 max-sm:shrink max-sm:basis-full">
-          <ItemActions>
-            <div className="flex flex-col items-end gap-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
-              <WorkStatusTag status={row.status} />
-              {row.actions && (
-                <div className="relative z-10 flex items-center gap-2">{row.actions}</div>
-              )}
-            </div>
-          </ItemActions>
-        </div>
-      </div>
-    </Item>
-  );
-}
-
 export function WorkList({
   groups,
   loading,
@@ -126,7 +71,7 @@ export function WorkList({
     >
       {(visible) => (
         <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-          {visible.map(({ label, listLabel, rows, icon }) => (
+          {visible.map(({ label, listLabel, rows, icon: Icon }) => (
             <section key={label} aria-label={label} className="grid min-w-0 grid-cols-1 gap-2">
               <div className="px-3">
                 <Heading level={2} variant="label">
@@ -139,7 +84,58 @@ export function WorkList({
               <ul aria-label={listLabel} className="grid min-w-0 grid-cols-1 gap-1">
                 {rows.map((row) => (
                   <li key={row.id} className="grid min-w-0">
-                    <WorkRow row={row} icon={icon} onSelect={onSelect} />
+                    <Item asChild alignment="start">
+                      <div
+                        className={`relative min-w-0 ${rowStateVariants({ selected: row.selected })}`}
+                      >
+                        <ItemMedia>
+                          {row.media ?? (
+                            <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+                          )}
+                        </ItemMedia>
+                        <ItemContent>
+                          <Pressable
+                            focus="stretched"
+                            aria-current={row.selected ? "true" : undefined}
+                            onClick={() => onSelect(row.id)}
+                          >
+                            <span className="block text-left font-medium wrap-anywhere">
+                              {row.subject}
+                            </span>
+                          </Pressable>
+                          {row.summary && (
+                            <span className="line-clamp-2 text-sm text-muted-foreground">
+                              {row.summary}
+                            </span>
+                          )}
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                            {row.context && <span className="truncate">{row.context}</span>}
+                            <Timestamp value={row.createdAt} className="shrink-0" />
+                            {row.result && (
+                              <Link
+                                {...row.result.link}
+                                className="relative z-10 flex items-center gap-1 text-primary hover:underline"
+                              >
+                                {row.result.label}
+                                <ArrowUpRight aria-hidden className="size-3.5" />
+                              </Link>
+                            )}
+                          </div>
+                        </ItemContent>
+                        <div className="shrink-0 max-sm:ml-6 max-sm:shrink max-sm:basis-full">
+                          <ItemActions>
+                            <div className="flex flex-col items-end gap-2 max-sm:flex-row max-sm:flex-wrap max-sm:items-center">
+                              <WorkStatusTag status={row.status} />
+                              {row.actions && (
+                                <div className="relative z-10 flex items-center gap-2">
+                                  {row.actions}
+                                </div>
+                              )}
+                            </div>
+                          </ItemActions>
+                        </div>
+                      </div>
+                    </Item>
                   </li>
                 ))}
               </ul>

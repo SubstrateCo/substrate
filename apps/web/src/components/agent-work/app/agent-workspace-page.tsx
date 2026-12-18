@@ -1,6 +1,6 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration, AgentRunSettings } from "@substrate/contracts/agents";
-import type { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
+import { marketplaceRoutineDraft } from "@substrate/contracts/agents/marketplace";
 import { agentDirectMessage } from "@substrate/contracts/messaging/conversations";
 
 import { useQuery } from "@tanstack/react-query";
@@ -8,11 +8,11 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
+import { Routines } from "../routines/routines";
+import { Subscriptions } from "../subscriptions/subscriptions";
 import { WorkIndicator } from "../work-ui";
 import { AgentActivity } from "./activity/agent-activity";
 import { AgentConversationLinks, AgentMessages } from "./agent-page/agent-messages";
-import { Routines } from "@/components/agent-work/routines/routines";
-import { Subscriptions } from "@/components/agent-work/subscriptions/subscriptions";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
 import { AgentSettings } from "@/components/agents/settings/agent-settings";
 import { AgentMemory } from "@/components/agents/settings/memory/agent-memory";
@@ -20,6 +20,7 @@ import { PageBody, PageTabBar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentSettingsPage, AgentView } from "@/lib/agent-work/agent-sections";
 import { agentHeaderStatus } from "@/lib/agent-work/status";
@@ -37,6 +38,18 @@ export type AgentWorkspaceTarget = {
   routineDraft?: string;
 };
 
+export type AgentWorkspaceRoute = {
+  routineId?: string;
+  subscriptionId?: string;
+  routineRevision?: number;
+  routineDraft?: string;
+  turnId?: string;
+  itemId?: string;
+  messageId?: string;
+  view: AgentView;
+  settings?: AgentSettingsPage;
+};
+
 const viewOptions = [
   { value: "messages", label: "Messages" },
   { value: "work", label: "Work" },
@@ -48,18 +61,9 @@ const viewOptions = [
 
 export function AgentWorkspacePage({
   agent,
-  organizationId,
   runSettings,
   status,
-  view,
-  settings,
-  messageId,
-  turnId,
-  itemId,
-  routineId,
-  routineRevision,
-  draft,
-  subscriptionId,
+  route,
   onNavigate,
   onViewChange,
   onSettingsChange,
@@ -67,24 +71,19 @@ export function AgentWorkspacePage({
   onDeleted,
 }: {
   agent: AgentConfiguration;
-  organizationId: string;
   runSettings?: AgentRunSettings;
   status?: AgentStatusView;
-  view: AgentView;
-  settings?: AgentSettingsPage;
-  messageId?: string;
-  turnId?: string;
-  itemId?: string;
-  routineId?: string;
-  routineRevision?: number;
-  draft?: ReturnType<typeof marketplaceRoutineDraft>;
-  subscriptionId?: string;
+  route: AgentWorkspaceRoute;
   onNavigate: (target: AgentWorkspaceTarget) => void;
   onViewChange: (view: AgentView) => void;
   onSettingsChange: (page?: AgentSettingsPage) => void;
   onTranscript: (turnId: string) => void;
   onDeleted: () => void;
 }) {
+  const { organizationId } = useWorkspaceScope();
+  const { view, settings, messageId, turnId, itemId, routineId, routineRevision, subscriptionId } =
+    route;
+  const draft = route.routineDraft ? marketplaceRoutineDraft(route.routineDraft) : undefined;
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
   const header = agentHeaderStatus(
     status,
@@ -93,34 +92,21 @@ export function AgentWorkspacePage({
   );
   const desktop = useMinWidth("md");
   const homeDevice = runSettings?.homeDevice ?? null;
-  const current = settings ? "settings" : view;
-
-  const changeView = (next: string) => {
-    const option = viewOptions.find((candidate) => candidate.value === next);
-    if (option?.value === "settings") onSettingsChange("overview");
-    else if (option) onViewChange(option.value);
-  };
 
   let body: ReactNode;
-  if (settings) {
+  if (settings)
     body = (
       <AgentSettings
         agent={agent}
         runSettings={runSettings}
         page={settings}
         pageLink={(page) =>
-          agentLink(organizationId, agent.id, {
-            view,
-            messageId,
-            turnId,
-            itemId,
-            settings: page,
-          })
+          agentLink(organizationId, agent.id, { view, messageId, turnId, itemId, settings: page })
         }
         onDeleted={onDeleted}
       />
     );
-  } else if (view === "messages") {
+  else if (view === "messages")
     body = (
       <AgentMessages
         agentId={agent.id}
@@ -132,7 +118,7 @@ export function AgentWorkspacePage({
         onSettings={() => onSettingsChange("running")}
       />
     );
-  } else if (view === "work") {
+  else if (view === "work")
     body = (
       <AgentActivity
         agentId={agent.id}
@@ -142,15 +128,15 @@ export function AgentWorkspacePage({
         selectedItemId={itemId}
         onSelectQueue={(id) => onNavigate({ agentId: agent.id, view: "work", itemId: id })}
         onSelectTurn={(id) => onNavigate({ agentId: agent.id, view: "work", turnId: id })}
-        onClearSelection={() => {
-          if (turnId || itemId) onNavigate({ agentId: agent.id, view: "work" });
-        }}
+        onClearSelection={() =>
+          (turnId || itemId) && onNavigate({ agentId: agent.id, view: "work" })
+        }
         onTranscript={onTranscript}
         onMessage={() => onViewChange("messages")}
         notes={<AgentMemory agentId={agent.id} homeDevice={homeDevice} scope={{ kind: "notes" }} />}
       />
     );
-  } else if (view === "routines") {
+  else if (view === "routines")
     body = (
       <PageBody width={routineId ? "reading" : "full"}>
         <Routines
@@ -164,7 +150,7 @@ export function AgentWorkspacePage({
         />
       </PageBody>
     );
-  } else if (view === "subscriptions") {
+  else if (view === "subscriptions")
     body = (
       <PageBody width="reading">
         <Subscriptions
@@ -175,13 +161,12 @@ export function AgentWorkspacePage({
         />
       </PageBody>
     );
-  } else {
+  else
     body = (
       <PageBody width="reading">
         <AgentMemory agentId={agent.id} homeDevice={homeDevice} scope={{ kind: "profile" }} />
       </PageBody>
     );
-  }
 
   return (
     <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
@@ -227,7 +212,16 @@ export function AgentWorkspacePage({
             )
           }
         />
-        <Tabs value={current} onValueChange={changeView} variant="line" listLayout="fill">
+        <Tabs
+          value={settings ? "settings" : view}
+          onValueChange={(next) => {
+            const option = viewOptions.find((candidate) => candidate.value === next);
+            if (option?.value === "settings") onSettingsChange("overview");
+            else if (option) onViewChange(option.value);
+          }}
+          variant="line"
+          listLayout="fill"
+        >
           <PageTabBar>
             <TabsList aria-label="Agent view">
               {viewOptions.map((option) => (

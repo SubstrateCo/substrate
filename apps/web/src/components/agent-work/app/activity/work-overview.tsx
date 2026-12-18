@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 
+import { optionField } from "../../work-hooks";
 import { WorkList, type WorkListGroup, type WorkListRow } from "../work-list";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -53,6 +54,7 @@ export function WorkOverview({
         `${row.subject} ${row.context} ${row.summary ?? ""}`.toLowerCase().includes(needle)),
   );
   const count = current.reduce((total, group) => total + group.rows.length, 0);
+  const hideCounts = loading || !!error;
   const clear = () => {
     setQuery("");
     setOutcome(undefined);
@@ -67,7 +69,7 @@ export function WorkOverview({
               {current.map((group) => (
                 <span key={group.label}>
                   <span className="font-medium text-foreground tabular-nums">
-                    {loading || error ? "—" : group.rows.length}
+                    {hideCounts ? "—" : group.rows.length}
                   </span>{" "}
                   {group.label.toLowerCase()}
                 </span>
@@ -98,7 +100,7 @@ export function WorkOverview({
               Recent activity
             </Heading>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {loading || error ? "—" : visible.length} on this page
+              {hideCounts ? "—" : visible.length} on this page
             </span>
           </div>
           <PageToolbar
@@ -113,16 +115,7 @@ export function WorkOverview({
                 <FilterBar
                   aria-label="Work history filters"
                   value={outcome ? { outcome: { operator: "is", values: [outcome] } } : {}}
-                  fields={[
-                    {
-                      id: "outcome",
-                      label: "Outcome",
-                      icon: Check,
-                      kind: "option",
-                      operators: ["is"],
-                      options: outcomes,
-                    },
-                  ]}
+                  fields={[optionField("outcome", "Outcome", Check, outcomes)]}
                   onValueChange={(value) => setOutcome(value.outcome?.values[0])}
                   onClear={clear}
                 />
@@ -144,7 +137,7 @@ export function WorkOverview({
               Current work
             </Heading>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {loading || error ? "—" : count} {count === 1 ? "item" : "items"}
+              {hideCounts ? "—" : count} {count === 1 ? "item" : "items"}
             </span>
           </header>
           <section

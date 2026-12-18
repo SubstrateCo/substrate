@@ -8,9 +8,12 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 import { useState } from "react";
 
 import { DecisionActions } from "../attention/decision-actions";
-import { useLocalTranscript } from "../transcript/use-local-transcript";
-import { useStopTurn } from "./use-stop-turn";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import {
+  toastError,
+  useLocalTranscript,
+  useStopTurn,
+  useUncertainItemActions,
+} from "../work-hooks";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -26,10 +29,9 @@ import {
   type ItemContext,
   type WorkTone,
 } from "@/lib/agent-work/status";
-import { useDiscardItem, useResendItem, useSendNow } from "@/queries/agent-work/mutations";
+import { useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, CircleAlert, Clock, FileText, Square, X } from "lucide-react";
-import { toast } from "sonner";
+import { Check, CircleAlert, Clock, FileText, Square, X, type LucideIcon } from "lucide-react";
 
 type TurnProps = {
   turn: AgentWorkTurnView;
@@ -37,15 +39,11 @@ type TurnProps = {
   onTranscript: (turnId: string) => void;
 };
 
-function ToneIcon({ tone }: { tone: WorkTone }) {
-  if (tone === "done")
-    return <Check aria-hidden="true" className="size-3.5 shrink-0 text-success" />;
-  if (tone === "failed")
-    return <X aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />;
-  if (tone === "attention")
-    return <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />;
-  return null;
-}
+const toneIcons: Partial<Record<WorkTone, { icon: LucideIcon; color: string }>> = {
+  done: { icon: Check, color: "text-success" },
+  failed: { icon: X, color: "text-destructive" },
+  attention: { icon: CircleAlert, color: "text-warning" },
+};
 
 export function TurnStatus({ turn, openRequest, onTranscript }: TurnProps) {
   const scope = useWorkspaceScope();
@@ -53,11 +51,14 @@ export function TurnStatus({ turn, openRequest, onTranscript }: TurnProps) {
   const tone = turnTone(turn, openRequest);
   const label = turnLabel(turn, now, openRequest);
   const prefix = "Worked for ";
+  const toneIcon = toneIcons[tone];
   return (
     <span data-turn-status={turn.id} className="flex min-w-0 flex-1">
       <span className="flex max-w-full min-w-0 flex-1 items-center gap-1 max-md:pointer-coarse:justify-end max-md:pointer-coarse:gap-0">
         <span className="flex min-w-0 items-center gap-1.5 px-1 text-xs text-muted-foreground max-md:pointer-coarse:gap-1 max-md:pointer-coarse:px-0">
-          <ToneIcon tone={tone} />
+          {toneIcon && (
+            <toneIcon.icon aria-hidden="true" className={cn("size-3.5 shrink-0", toneIcon.color)} />
+          )}
           <span className={cn("truncate tabular-nums", toneText[tone])}>
             {label.startsWith(prefix) ? (
               <>
@@ -200,37 +201,20 @@ export function InboxReceiptView({
 export function InboxReceipt({ item, context }: { item: AgentWorkItemView; context: ItemContext }) {
   const { userId, organizationId } = useWorkspaceScope();
   const sendNow = useSendNow(userId, organizationId);
-  const resend = useResendItem(userId, organizationId);
-  const discard = useDiscardItem(userId, organizationId);
+  const { resolving, uncertain } = useUncertainItemActions(item.id);
   const status = itemStatus(item, context);
   return (
     <InboxReceiptView
       label={status.label}
       tone={status.tone}
       sending={sendNow.isPending}
-      resolving={resend.isPending || discard.isPending}
-      uncertain={
-        status.uncertain
-          ? {
-              onResend: () =>
-                resend.mutate(item.id, {
-                  onError: (error) =>
-                    toast.error(actionErrorMessage(error, "We couldn’t resend the message.")),
-                }),
-              onDiscard: () =>
-                discard.mutate(item.id, {
-                  onError: (error) =>
-                    toast.error(actionErrorMessage(error, "We couldn’t discard the message.")),
-                }),
-            }
-          : undefined
-      }
+      resolving={resolving}
+      uncertain={status.uncertain ? uncertain : undefined}
       onSendNow={
         status.sendNow
           ? () =>
               sendNow.mutate(item.id, {
-                onError: (error) =>
-                  toast.error(actionErrorMessage(error, "We couldn’t send this now. Try again.")),
+                onError: toastError("We couldn’t send this now. Try again."),
               })
           : undefined
       }

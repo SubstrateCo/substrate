@@ -4,7 +4,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 
 import { HeaderActivity, type HeaderAgentActivity } from "./conversation/header-activity";
@@ -27,9 +27,16 @@ import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { Hash, ListTodo, LockKeyhole, MessageCircle, MessagesSquare } from "lucide-react";
 
+const locationIcons = {
+  channel: Hash,
+  thread: MessagesSquare,
+  conversation: MessageCircle,
+  hidden: LockKeyhole,
+  work: ListTodo,
+};
+
 function WorkspaceTurnTimer({ turn }: { turn: AgentWorkTurnView }) {
-  const now = useNow(true);
-  const elapsed = formatDuration(now - Date.parse(turn.startedAt ?? turn.createdAt));
+  const elapsed = formatDuration(useNow(true) - Date.parse(turn.startedAt ?? turn.createdAt));
   return <span className="text-xs text-muted-foreground tabular-nums">{elapsed}</span>;
 }
 
@@ -52,86 +59,74 @@ function ActiveAgentRow({
   );
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const page = activity.data?.pages[0];
-  const turns = page?.currentTurns.filter((turn) => isWorkingTurn(turn)) ?? [];
-  let detail: ReactNode = (
-    <span className="text-xs text-muted-foreground">{agentStatus(status).label}</span>
-  );
-  if (activity.error) {
-    detail = (
-      <Button variant="link" size="xs" onClick={() => void activity.refetch()}>
-        Try again
-      </Button>
-    );
-  }
+  const turns = activity.error ? [] : (page?.currentTurns.filter(isWorkingTurn) ?? []);
   return (
     <WorkspaceAgentActivity
       name={status.agent.name}
       avatar={avatar}
-      fallback={detail}
-      runs={
-        activity.error
-          ? []
-          : turns.map((turn) => {
-              const session = page?.sessions.find((entry) => entry.id === turn.sessionId);
-              const location = workspaceTurnLocation(
-                organizationId,
-                turn,
-                session,
-                isAccessFailure(conversations.error) ? [] : (conversations.data ?? []),
-                page?.subjects ?? {},
-              );
-              const Icon = {
-                channel: Hash,
-                thread: MessagesSquare,
-                conversation: MessageCircle,
-                hidden: LockKeyhole,
-                work: ListTodo,
-              }[location.icon];
-              const content = (
-                <>
-                  <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{location.shortLabel ?? location.label}</span>
-                </>
-              );
-              return {
-                id: turn.id,
-                label: location.label,
-                location: location.link ? (
-                  <Link
-                    {...location.link}
-                    title={location.label}
-                    aria-label={`Open ${location.label}`}
-                    className="flex min-w-0 items-center gap-1 text-sm font-medium hover:underline"
-                  >
-                    {content}
-                  </Link>
-                ) : (
-                  <span
-                    title={location.label}
-                    className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
-                  >
-                    {content}
-                  </span>
-                ),
-                timer: <WorkspaceTurnTimer turn={turn} />,
-                actions: (
-                  <div
-                    role="group"
-                    aria-label="Run actions"
-                    className="flex shrink-0 items-center gap-0.5"
-                  >
-                    <TurnActions
-                      userId={userId}
-                      organizationId={organizationId}
-                      turn={turn}
-                      onTranscript={onTranscript}
-                      size="icon-sm"
-                    />
-                  </div>
-                ),
-              };
-            })
+      fallback={
+        activity.error ? (
+          <Button variant="link" size="xs" onClick={() => void activity.refetch()}>
+            Try again
+          </Button>
+        ) : (
+          <span className="text-xs text-muted-foreground">{agentStatus(status).label}</span>
+        )
       }
+      runs={turns.map((turn) => {
+        const session = page?.sessions.find((entry) => entry.id === turn.sessionId);
+        const location = workspaceTurnLocation(
+          organizationId,
+          turn,
+          session,
+          isAccessFailure(conversations.error) ? [] : (conversations.data ?? []),
+          page?.subjects ?? {},
+        );
+        const Icon = locationIcons[location.icon];
+        const content = (
+          <>
+            <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="truncate">{location.shortLabel ?? location.label}</span>
+          </>
+        );
+        return {
+          id: turn.id,
+          label: location.label,
+          location: location.link ? (
+            <Link
+              {...location.link}
+              title={location.label}
+              aria-label={`Open ${location.label}`}
+              className="flex min-w-0 items-center gap-1 text-sm font-medium hover:underline"
+            >
+              {content}
+            </Link>
+          ) : (
+            <span
+              title={location.label}
+              className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground"
+            >
+              {content}
+            </span>
+          ),
+          timer: <WorkspaceTurnTimer turn={turn} />,
+          actions: (
+            <div
+              role="group"
+              aria-label="Run actions"
+              className="flex shrink-0 items-center gap-0.5"
+            >
+              <TurnActions
+                userId={userId}
+                organizationId={organizationId}
+                turn={turn}
+                onTranscript={onTranscript}
+                size="icon-sm"
+              />
+            </div>
+          ),
+        };
+      })}
     />
   );
 }
@@ -211,9 +206,7 @@ export function WorkspaceActivity({
           open
           transient
           label="Agent transcript"
-          onOpenChange={(open) => {
-            if (!open) setTranscript(undefined);
-          }}
+          onOpenChange={(open) => !open && setTranscript(undefined)}
         >
           <ActivityTurnTranscript
             standalone

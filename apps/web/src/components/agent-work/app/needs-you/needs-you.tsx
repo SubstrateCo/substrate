@@ -8,8 +8,8 @@ import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
 import { AttentionEntryBody } from "../../attention/attention-entry-body";
+import { optionField, useAgentsSearch } from "../../work-hooks";
 import { AttentionAgentAvatar, WorkStatusTag } from "../../work-ui";
-import { useAgentsSearch } from "../use-agents-search";
 import { WorkList, type WorkListGroup } from "../work-list";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
@@ -28,6 +28,7 @@ import {
   type AttentionEntry,
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
+import type { Conversation } from "@/lib/messaging/conversations";
 import { agentLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
@@ -45,14 +46,49 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-const placeLinkClass =
-  "flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11";
-
-const detailLabels: Record<AttentionGroup, string> = {
-  Questions: "Needs your answer",
-  Approvals: "Needs your approval",
-  Recovery: "Needs a decision",
+const groupMeta: Record<
+  AttentionGroup,
+  { icon: WorkListGroup["icon"]; status: string; detail: string }
+> = {
+  Questions: { icon: MessageCircle, status: "Answer needed", detail: "Needs your answer" },
+  Approvals: { icon: Hand, status: "Approval needed", detail: "Needs your approval" },
+  Recovery: { icon: RotateCcw, status: "Decision needed", detail: "Needs a decision" },
 };
+
+function entrySource(
+  entry: AttentionEntry,
+  organizationId: string,
+  conversations?: readonly Conversation[],
+) {
+  if (entry.kind === "agent") return { label: "Open this agent’s work", link: undefined };
+  if (entry.kind === "request") {
+    const { place } = entry.request;
+    if (place.access === "hidden") return { label: hiddenConversation, link: undefined };
+    if (place.access === "none") return { label: "Not from a message", link: undefined };
+    return {
+      label: place.conversationName,
+      link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
+    };
+  }
+  let place: AgentWorkPlace;
+  if (entry.kind === "collaboration") place = entry.collaboration.place;
+  else if (entry.kind === "turn") place = entry.turn.place;
+  else place = entry.item.place;
+  const conversation = conversations?.find((conv) => conv.id === place?.conversationId);
+  if (!place || !conversation) return { label: hiddenConversation, link: undefined };
+  return {
+    label: conversationName(conversation),
+    link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
+  };
+}
+
+function entryTurnId(entry: AttentionEntry) {
+  if (entry.kind === "request") return entry.request.turnId;
+  if (entry.kind === "turn") return entry.turn.id;
+  if (entry.kind === "item") return entry.item.turnId ?? undefined;
+  if (entry.kind === "collaboration") return entry.collaboration.id;
+  return undefined;
+}
 
 export function NeedsYou({
   selectedId,
@@ -70,13 +106,13 @@ export function NeedsYou({
   const needsYou = useQuery(needsYouOptions(userId, organizationId, realtimeLive));
   const conversations = useQuery(conversationsQueryOptions(organizationId));
   const [search, setSearch] = useAgentsSearch();
-  const agentId = search.agentFilter ?? "all";
   const listed = resourceState(needsYou).data;
   const needingAgents = useNeedsYouAgents(
     listed,
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
   const entries = attentionEntries(listed, needingAgents);
+  const avatars = new Map(agentAvatars.map((entry) => [entry.id, entry.avatar]));
   const agents = [
     ...new Map(
       entries.map((entry) => {
@@ -85,74 +121,42 @@ export function NeedsYou({
       }),
     ).values(),
   ].sort((a, b) => a.name.localeCompare(b.name));
-  const filter = agents.some((agent) => agent.id === agentId) ? agentId : "all";
+  const filter = agents.some((agent) => agent.id === search.agentFilter)
+    ? search.agentFilter!
+    : "all";
   const filtered = entries.filter(
     (entry) => filter === "all" || attentionAgent(entry).id === filter,
   );
   const selected = entries.find((entry) => entry.id === selectedId);
-  const source = (entry: AttentionEntry) => {
-    if (entry.kind === "agent") return { label: "Open this agent’s work", link: undefined };
-    if (entry.kind === "request") {
-      const place = entry.request.place;
-      if (place.access === "hidden") return { label: hiddenConversation, link: undefined };
-      if (place.access === "none") return { label: "Not from a message", link: undefined };
-      return {
-        label: place.conversationName,
-        link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
-      };
-    }
-    let place: AgentWorkPlace;
-    if (entry.kind === "collaboration") place = entry.collaboration.place;
-    else if (entry.kind === "turn") place = entry.turn.place;
-    else place = entry.item.place;
-    const conversation = resourceState(conversations).data?.find(
-      (conversation) => conversation.id === place?.conversationId,
-    );
-    if (!place || !conversation) return { label: hiddenConversation, link: undefined };
-    return {
-      label: conversationName(conversation),
-      link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
-    };
-  };
-  const groups: WorkListGroup[] = [
-    { label: "Questions", listLabel: "Questions", icon: MessageCircle, rows: [] },
-    { label: "Approvals", listLabel: "Approvals", icon: Hand, rows: [] },
-    { label: "Recovery", listLabel: "Recovery", icon: RotateCcw, rows: [] },
-  ];
-  const statusLabels = {
-    Questions: "Answer needed",
-    Approvals: "Approval needed",
-    Recovery: "Decision needed",
-  };
-  for (const entry of filtered) {
-    const agent = attentionAgent(entry);
-    const place = source(entry).label;
-    groups
-      .find((group) => group.label === entry.group)!
-      .rows.push({
-        id: entry.id,
-        subject: entry.subject,
-        context: place === agent.name ? "" : place,
-        media: (
-          <AttentionAgentAvatar
-            avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-            name={agent.name}
-          />
-        ),
-        createdAt: entry.createdAt,
-        selected: selected?.id === entry.id,
-        status: { tone: "attention", label: statusLabels[entry.group] },
-      });
-  }
+  const convData = resourceState(conversations).data;
+  const groups: WorkListGroup[] = (["Questions", "Approvals", "Recovery"] as const).map(
+    (label) => ({
+      label,
+      listLabel: label,
+      icon: groupMeta[label].icon,
+      rows: filtered
+        .filter((entry) => entry.group === label)
+        .map((entry) => {
+          const agent = attentionAgent(entry);
+          const place = entrySource(entry, organizationId, convData).label;
+          return {
+            id: entry.id,
+            subject: entry.subject,
+            context: place === agent.name ? "" : place,
+            media: (
+              <AttentionAgentAvatar avatar={avatars.get(agent.id) ?? null} name={agent.name} />
+            ),
+            createdAt: entry.createdAt,
+            selected: selected?.id === entry.id,
+            status: { tone: "attention", label: groupMeta[label].status },
+          };
+        }),
+    }),
+  );
   let detail: ReactNode;
   if (selected) {
     const agent = attentionAgent(selected);
-    const place = source(selected);
-    let turnId: string | undefined;
-    if (selected.kind === "request") turnId = selected.request.turnId;
-    if (selected.kind === "turn") turnId = selected.turn.id;
-    if (selected.kind === "item") turnId = selected.item.turnId ?? undefined;
-    if (selected.kind === "collaboration") turnId = selected.collaboration.id;
+    const place = entrySource(selected, organizationId, convData);
     detail = (
       <section
         key={selected.id}
@@ -165,7 +169,12 @@ export function NeedsYou({
             Back to inbox
           </Button>
           <Button asChild variant="ghost" size="sm" touchTarget="coarse">
-            <Link {...agentLink(organizationId, agent.id, { view: "work", turnId })}>
+            <Link
+              {...agentLink(organizationId, agent.id, {
+                view: "work",
+                turnId: entryTurnId(selected),
+              })}
+            >
               Open agent
               <ArrowRight aria-hidden="true" />
             </Link>
@@ -177,11 +186,10 @@ export function NeedsYou({
               {selected.subject}
             </Heading>
             <div className="flex flex-wrap items-center gap-2">
-              <WorkStatusTag status={{ tone: "attention", label: detailLabels[selected.group] }} />
-              <AttentionAgentAvatar
-                avatar={agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null}
-                name={agent.name}
+              <WorkStatusTag
+                status={{ tone: "attention", label: groupMeta[selected.group].detail }}
               />
+              <AttentionAgentAvatar avatar={avatars.get(agent.id) ?? null} name={agent.name} />
               <span className="text-sm">{agent.name}</span>
               <span className="text-xs text-muted-foreground">
                 Waiting <Timestamp value={selected.createdAt} />
@@ -190,7 +198,10 @@ export function NeedsYou({
           </header>
           <RecordSection title="From">
             {place.link ? (
-              <Link {...place.link} className={placeLinkClass}>
+              <Link
+                {...place.link}
+                className="flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
+              >
                 In {place.label}
                 <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </Link>
@@ -245,22 +256,19 @@ export function NeedsYou({
                   aria-label="Needs you filters"
                   value={filter === "all" ? {} : { agent: { operator: "is", values: [filter] } }}
                   fields={[
-                    {
-                      id: "agent",
-                      label: "Agent",
-                      icon: Bot,
-                      kind: "option",
-                      operators: ["is"],
-                      options: actorFilterOptions(
+                    optionField(
+                      "agent",
+                      "Agent",
+                      Bot,
+                      actorFilterOptions(
                         agents.map((agent) => ({
                           type: "agent",
                           entityId: agent.id,
                           name: agent.name,
-                          avatar:
-                            agentAvatars.find((entry) => entry.id === agent.id)?.avatar ?? null,
+                          avatar: avatars.get(agent.id) ?? null,
                         })),
                       ),
-                    },
+                    ),
                   ]}
                   onValueChange={(value) =>
                     setSearch({

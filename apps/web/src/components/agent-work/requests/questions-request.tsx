@@ -3,7 +3,7 @@ import type { AgentRequestPayload, AgentRequestResponse } from "@substrate/contr
 import { useContext, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { DecisionActions } from "../attention/decision-actions";
-import { DecisionActionTarget } from "../attention/decision-actions-context";
+import { DecisionActionTarget } from "../attention/dock-deck";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { Button } from "@/components/ui/button";
@@ -25,24 +25,16 @@ import {
 type Questions = Extract<AgentRequestPayload, { type: "questions" }>;
 type Question = Questions["questions"][number];
 
-function typingTarget(target: EventTarget | null) {
-  return (
+function shortcutOption(event: KeyboardEvent<HTMLDivElement>, question: Question) {
+  if ([event.altKey, event.ctrlKey, event.metaKey, event.shiftKey].some(Boolean)) return undefined;
+  const { target } = event;
+  if (
     target instanceof HTMLElement &&
     (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-  );
-}
-
-function shortcutOption(event: KeyboardEvent<HTMLDivElement>, question: Question) {
-  const modified = [event.altKey, event.ctrlKey, event.metaKey, event.shiftKey].some(Boolean);
-  if (modified) return undefined;
-  if (typingTarget(event.target)) return undefined;
+  )
+    return undefined;
   const index = Number(event.key) - 1;
   return Number.isInteger(index) && index >= 0 ? question.options[index] : undefined;
-}
-
-function nextButtonLabel(last: boolean, skipping: boolean) {
-  if (skipping) return last ? "Skip and submit" : "Skip";
-  return last ? "Submit" : "Next";
 }
 
 export function QuestionsRequest({
@@ -57,37 +49,27 @@ export function QuestionsRequest({
   const [step, setStep] = useState(0);
   const [drafts, setDrafts] = useState<Partial<Record<string, QuestionDraft>>>({});
   const id = useId();
-  const promptRef = useRef<HTMLElement>(null);
+  const promptRef = useRef<HTMLDivElement>(null);
   const actionTarget = useContext(DecisionActionTarget);
   const focusAfterRender = useFocusAfterRender();
   const question = payload.questions[step]!;
   const last = step === payload.questions.length - 1;
   const draft = drafts[question.id];
-  const answered = questionAnswer(draft).length > 0;
   const ready = questionReady(question, draft);
-  const skipping = !answered && question.optional === true;
+  const skipping = !questionAnswer(draft).length && question.optional === true;
   const goTo = (next: number) => {
     setStep(next);
     focusAfterRender(() => promptRef.current);
   };
-  const update = (draft: QuestionDraft) =>
-    setDrafts((previous) => ({ ...previous, [question.id]: draft }));
+  const update = (next: QuestionDraft) =>
+    setDrafts((previous) => ({ ...previous, [question.id]: next }));
   const next = () => {
     if (!ready || pending) return;
     if (last) onSubmit(questionsResponse(payload.questions, drafts));
     else goTo(step + 1);
   };
-  const choose = (label: string) => {
-    if (pending) return;
-    update(toggleQuestionOption(draft, label, question.multiSelect));
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const option = shortcutOption(event, question);
-    if (!option) return;
-    event.preventDefault();
-    choose(option.label);
-  };
-  const count = payload.questions.length;
+  const choose = (label: string) =>
+    !pending && update(toggleQuestionOption(draft, label, question.multiSelect));
   const shortcuts = Math.min(question.options.length, 9);
   const selected = new Set(draft?.selected);
   const options = question.options.map((option, index) => {
@@ -125,17 +107,18 @@ export function QuestionsRequest({
       </FieldLabel>
     );
   });
-  const promptProps = {
-    ref: (element: HTMLElement | null) => {
-      promptRef.current = element;
-    },
-    id: `${id}-question`,
-    tabIndex: -1,
-    className:
-      "rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-  };
+  let submitLabel = last ? "Submit" : "Next";
+  if (skipping) submitLabel = last ? "Skip and submit" : "Skip";
   return (
-    <div className="group/question grid min-w-0 grid-cols-1 gap-3" onKeyDown={onKeyDown}>
+    <div
+      className="group/question grid min-w-0 grid-cols-1 gap-3"
+      onKeyDown={(event) => {
+        const option = shortcutOption(event, question);
+        if (!option) return;
+        event.preventDefault();
+        choose(option.label);
+      }}
+    >
       <div className="grid min-w-0 grid-cols-1 gap-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           {(question.header || question.optional) && (
@@ -145,13 +128,18 @@ export function QuestionsRequest({
               {question.optional && "Optional"}
             </span>
           )}
-          {count > 1 && (
+          {payload.questions.length > 1 && (
             <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-              Question {step + 1} of {count}
+              Question {step + 1} of {payload.questions.length}
             </span>
           )}
         </div>
-        <div {...promptProps}>
+        <div
+          ref={promptRef}
+          id={`${id}-question`}
+          tabIndex={-1}
+          className="rounded-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
           {actionTarget ? (
             <Heading level={3} variant="record">
               {question.question}
@@ -221,7 +209,7 @@ export function QuestionsRequest({
             pending={pending}
             onClick={next}
           >
-            {nextButtonLabel(last, skipping)}
+            {submitLabel}
           </PendingButton>
           {shortcuts > 1 && (
             <span

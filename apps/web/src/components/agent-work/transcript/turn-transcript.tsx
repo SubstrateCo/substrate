@@ -6,10 +6,9 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useRef, type ReactNode, type RefObject } from "react";
 
 import { RequestCard } from "../requests/request-card";
+import { useLocalTranscript, useStopTurn } from "../work-hooks";
 import { TurnTimeline, TurnTimelineLoading } from "./turn-timeline";
-import { useLocalTranscript } from "./use-local-transcript";
 import { isAccessFailure } from "@/api/access-failure";
-import { useStopTurn } from "@/components/agent-work/turns/use-stop-turn";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneText } from "@/components/feedback/badges/tag-styles";
@@ -73,28 +72,17 @@ function TranscriptBody({
   onRetry: () => void;
   timeline: ReactNode;
 }) {
-  switch (body.kind) {
-    case "unavailable":
-      return <PaneState label={body.reason} />;
-    case "loading":
-      return (
-        <div
-          role="status"
-          aria-label="Loading transcript"
-          className="min-h-0 flex-1 overflow-y-auto"
-        >
-          <div aria-hidden="true">
-            <TurnTimelineLoading />
-          </div>
+  if (body.kind === "unavailable") return <PaneState label={body.reason} />;
+  if (body.kind === "loading")
+    return (
+      <div role="status" aria-label="Loading transcript" className="min-h-0 flex-1 overflow-y-auto">
+        <div aria-hidden="true">
+          <TurnTimelineLoading />
         </div>
-      );
-    case "error":
-      return <PaneState label="Transcript unavailable" error={body.error} onRetry={onRetry} />;
-    case "timeline":
-    case "removed":
-    case "elsewhere":
-      break;
-  }
+      </div>
+    );
+  if (body.kind === "error")
+    return <PaneState label="Transcript unavailable" error={body.error} onRetry={onRetry} />;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {body.kind === "timeline" ? (
@@ -119,6 +107,11 @@ function TranscriptBody({
       )}
     </div>
   );
+}
+
+function TranscriptFocus({ target }: { target: RefObject<HTMLElement | null> }) {
+  useFocusWhenCovered(target);
+  return null;
 }
 
 function TurnTranscript({
@@ -155,8 +148,6 @@ function TurnTranscript({
   const { onStop, stopping } = useStopTurn(userId, organizationId, turn);
   const close = useRef<HTMLButtonElement>(null);
   usePageAsideDismiss(onClose, !standalone, "Agent transcript");
-  const canOpenConversation = (conversationId: string) =>
-    conversations.data?.some((conversation) => conversation.id === conversationId) ?? false;
   const openRequest = requests.find((entry) => entry.turnId === turn?.id && isOpenRequest(entry));
   const Frame = standalone ? "section" : PageAside;
   return (
@@ -211,7 +202,8 @@ function TurnTranscript({
             <TurnTimeline
               entries={transcriptEntries(events.data, live)}
               outputLink={({ output }) =>
-                output.kind !== "message" || canOpenConversation(output.conversationId)
+                output.kind !== "message" ||
+                conversations.data?.some((conv) => conv.id === output.conversationId)
                   ? outputLink(organizationId, output)
                   : undefined
               }
@@ -225,11 +217,6 @@ function TurnTranscript({
       />
     </Frame>
   );
-}
-
-function TranscriptFocus({ target }: { target: RefObject<HTMLElement | null> }) {
-  useFocusWhenCovered(target);
-  return null;
 }
 
 export function ActivityTurnTranscript({
@@ -277,11 +264,10 @@ export function ConversationTurnTranscript({
   const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
   const realtimeLive = useRealtimeLive(organizationId);
   const statuses = useQuery(agentStatusOptions(userId, organizationId, realtimeLive));
-  const turn = work.data;
   const agent = conversation.members.find(
-    (member) => member.type === "agent" && member.agentId === turn?.userAgentId,
+    (member) => member.type === "agent" && member.agentId === work.data?.userAgentId,
   );
-  const status = statuses.data?.find((entry) => entry.userAgentId === turn?.userAgentId);
+  const status = statuses.data?.find((entry) => entry.userAgentId === work.data?.userAgentId);
   return (
     <TurnTranscript
       work={work}

@@ -42,6 +42,7 @@ import {
   Terminal,
   Wrench,
   X,
+  type LucideIcon,
 } from "lucide-react";
 
 type Step = Extract<TranscriptEntry, { type: "step" }>;
@@ -62,66 +63,34 @@ const traceStatuses: Partial<Record<Step["state"], "running" | "error" | "pendin
   pending: "pending",
 };
 
-const toolIcons = new Map<string, ReactNode>([
-  ["read", <FileSearch key="read" />],
-  ["edit", <Pencil key="edit" />],
-  ["delete", <Pencil key="delete" />],
-  ["search", <Search key="search" />],
-  ["execute", <Terminal key="execute" />],
-  ["shell", <Terminal key="shell" />],
+const toolIcons = new Map<string, LucideIcon>([
+  ["read", FileSearch],
+  ["edit", Pencil],
+  ["delete", Pencil],
+  ["search", Search],
+  ["execute", Terminal],
+  ["shell", Terminal],
 ]);
 
-const planStatusLabels = {
-  in_progress: "In progress",
-  pending: "Pending",
-  completed: "Done",
-};
+const planStatusLabels = { in_progress: "In progress", pending: "Pending", completed: "Done" };
 
-function ToolStep({ step }: { step: Step }) {
-  const title = `${labels[step.state]}: ${step.text}`;
-  return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceLine status={traceStatuses[step.state]}>
-          <TraceIcon>{toolIcons.get(step.toolKind ?? "") ?? <Wrench />}</TraceIcon>
-          <TraceTitle>{title}</TraceTitle>
-          {step.durationMs !== undefined && (
-            <TraceDescription>
-              {step.durationMs < 1000 ? "<1s" : formatDuration(step.durationMs)}
-            </TraceDescription>
-          )}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <div className="space-y-1 text-xs">
-          {step.summary && <p className="wrap-anywhere">{step.summary}</p>}
-          {step.startedAt && (
-            <p>
-              Started <Timestamp value={step.startedAt} format="datetime" />
-            </p>
-          )}
-        </div>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  );
-}
+const summaryOrder: Step["state"][] = [
+  "current",
+  "pending",
+  "paused",
+  "cancelled",
+  "error",
+  "interrupted",
+];
 
 function ToolGroup({ group }: { group: Extract<TranscriptGroup, { type: "tools" }> }) {
   const [open, setOpen] = useState<boolean>();
   const byState = Object.groupBy(group.steps, (step) => step.state);
-  const order: Step["state"][] = [
-    "current",
-    "pending",
-    "paused",
-    "cancelled",
-    "error",
-    "interrupted",
-  ];
   let status: "running" | "error" | undefined;
   if (byState.error) status = "error";
   else if (byState.current) status = "running";
   const summary =
-    order
+    summaryOrder
       .flatMap((state) => {
         const count = byState[state]?.length;
         return count ? [`${count} ${labels[state].toLowerCase()}`] : [];
@@ -131,7 +100,7 @@ function ToolGroup({ group }: { group: Extract<TranscriptGroup, { type: "tools" 
     <li className="min-w-0">
       <Trace>
         <TraceCollapsible
-          open={open ?? order.some((state) => state !== "cancelled" && byState[state])}
+          open={open ?? summaryOrder.some((state) => state !== "cancelled" && byState[state])}
           onOpenChange={setOpen}
         >
           <TraceCollapsibleTrigger>
@@ -146,9 +115,36 @@ function ToolGroup({ group }: { group: Extract<TranscriptGroup, { type: "tools" 
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent>
             <Trace>
-              {group.steps.map((step) => (
-                <ToolStep key={step.key} step={step} />
-              ))}
+              {group.steps.map((step) => {
+                const Icon = toolIcons.get(step.toolKind ?? "") ?? Wrench;
+                return (
+                  <TraceCollapsible key={step.key}>
+                    <TraceCollapsibleTrigger>
+                      <TraceLine status={traceStatuses[step.state]}>
+                        <TraceIcon>
+                          <Icon />
+                        </TraceIcon>
+                        <TraceTitle>{`${labels[step.state]}: ${step.text}`}</TraceTitle>
+                        {step.durationMs !== undefined && (
+                          <TraceDescription>
+                            {step.durationMs < 1000 ? "<1s" : formatDuration(step.durationMs)}
+                          </TraceDescription>
+                        )}
+                      </TraceLine>
+                    </TraceCollapsibleTrigger>
+                    <TraceCollapsibleContent>
+                      <div className="space-y-1 text-xs">
+                        {step.summary && <p className="wrap-anywhere">{step.summary}</p>}
+                        {step.startedAt && (
+                          <p>
+                            Started <Timestamp value={step.startedAt} format="datetime" />
+                          </p>
+                        )}
+                      </div>
+                    </TraceCollapsibleContent>
+                  </TraceCollapsible>
+                );
+              })}
             </Trace>
           </TraceCollapsibleContent>
         </TraceCollapsible>
@@ -198,31 +194,20 @@ function PlanProgress({ plan }: { plan: HarnessPlan }) {
   );
 }
 
-function TimelineText({ icon, children }: { icon: ReactNode; children: ReactNode }) {
-  return (
-    <li className="flex min-w-0 gap-2.5">
-      {icon}
-      <div className="min-w-0 flex-1 text-sm">{children}</div>
-    </li>
-  );
-}
-
 export function TurnTimelineLoading() {
   return (
     <ol aria-hidden="true" className="grid gap-3 px-5 py-4">
       {[0, 1].map((i) => (
-        <TimelineText
-          key={i}
-          icon={
-            <div className="mt-0.5 size-5 shrink-0">
-              <Skeleton />
-            </div>
-          }
-        >
-          <SkeletonText width="90%" />
-          <br />
-          <SkeletonText width="60%" />
-        </TimelineText>
+        <li key={i} className="flex min-w-0 gap-2.5">
+          <div className="mt-0.5 size-5 shrink-0">
+            <Skeleton />
+          </div>
+          <div className="min-w-0 flex-1 text-sm">
+            <SkeletonText width="90%" />
+            <br />
+            <SkeletonText width="60%" />
+          </div>
+        </li>
       ))}
     </ol>
   );
@@ -249,17 +234,15 @@ export function TurnTimeline({
         switch (entry.type) {
           case "text":
             return (
-              <TimelineText
-                key={entry.key}
-                icon={
-                  <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground">
-                    <Bot aria-hidden="true" className="size-3" />
-                  </span>
-                }
-              >
-                <div className="mb-1 text-xs font-medium text-muted-foreground">Agent</div>
-                <MessageMarkdown body={entry.text} linkPreviews={false} />
-              </TimelineText>
+              <li key={entry.key} className="flex min-w-0 gap-2.5">
+                <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-md bg-accent text-accent-foreground">
+                  <Bot aria-hidden="true" className="size-3" />
+                </span>
+                <div className="min-w-0 flex-1 text-sm">
+                  <div className="mb-1 text-xs font-medium text-muted-foreground">Agent</div>
+                  <MessageMarkdown body={entry.text} linkPreviews={false} />
+                </div>
+              </li>
             );
           case "tools":
             return <ToolGroup key={entry.key} group={entry} />;

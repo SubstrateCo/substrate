@@ -24,7 +24,7 @@ export function UpcomingRoutines({
   onManage: (agentId: string) => void;
 }) {
   const scheduleRow = (routine: AgentRoutineView) => {
-    const agent = agents.find((agent) => agent.id === routine.userAgentId);
+    const agent = agents.find((entry) => entry.id === routine.userAgentId);
     const name = agent?.name ?? "Agent";
     const approval = needsApproval(routine);
     const { nextFireAt, timezone } = routine;

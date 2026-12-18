@@ -1,6 +1,6 @@
 import type { AgentRoutineView } from "@substrate/contracts/agent-work";
 
-import { SourceWarning } from "../source-warning";
+import { EditDeleteActions, PropertyRows, SourceWarning } from "../work-ui";
 import type { RoutineRowActions } from "./routines";
 import { describeSchedule } from "./schedule";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -9,8 +9,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { InlineNotice } from "@/components/feedback/inline-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { RowAction } from "@/components/layout/actions/row-actions";
-import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
+import { RecordSection } from "@/components/layout/record-section";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Switch } from "@/components/ui/switch";
@@ -22,10 +21,9 @@ import {
   CalendarClock,
   Check,
   Hand,
-  Pencil,
-  Trash2,
   TriangleAlert,
   Unlink,
+  type LucideIcon,
 } from "lucide-react";
 
 function nextRunLabel(routine: AgentRoutineView, pending: boolean) {
@@ -35,6 +33,12 @@ function nextRunLabel(routine: AgentRoutineView, pending: boolean) {
     ? formatZonedDateTime(routine.nextFireAt, routine.timezone)
     : "Not scheduled";
 }
+
+const approvalBadges = {
+  ended: { label: "Ended", tone: "default", Icon: CalendarClock },
+  pending: { label: "Needs your approval", tone: "warning", Icon: Hand },
+  approved: { label: "Approved", tone: "success", Icon: Check },
+} satisfies Record<string, { label: string; tone: TagTone; Icon: LucideIcon }>;
 
 export function RoutineApprovalView({
   routine,
@@ -60,7 +64,6 @@ export function RoutineApprovalView({
     </Button>
   );
   if (loading) return <PaneState label="Loading routine approval" />;
-  // A failed refresh over a loaded routine is the query's toast.
   if (error && !routine)
     return (
       <ErrorState variant="compact" title="Couldn’t load routine approval" onRetry={onRetry} />
@@ -77,25 +80,16 @@ export function RoutineApprovalView({
     );
   const ended = routineEnded(routine, now);
   const pending = !ended && needsApproval(routine);
-  let statusLabel = "Approved";
-  let statusTone: TagTone = "success";
-  let StatusIcon = Check;
-  if (pending) {
-    statusLabel = "Needs your approval";
-    statusTone = "warning";
-    StatusIcon = Hand;
-  }
-  if (ended) {
-    statusLabel = "Ended";
-    statusTone = "default";
-    StatusIcon = CalendarClock;
-  }
+  let badgeKey: keyof typeof approvalBadges = "approved";
+  if (ended) badgeKey = "ended";
+  else if (pending) badgeKey = "pending";
+  const { label, tone, Icon } = approvalBadges[badgeKey];
   return (
     <section aria-label="Routine approval" className="grid min-w-0 gap-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
-          <Tag tone={statusTone} icon={<StatusIcon aria-hidden="true" className="size-3" />}>
-            {statusLabel}
+          <Tag tone={tone} icon={<Icon aria-hidden="true" className="size-3" />}>
+            {label}
           </Tag>
           <Heading level={2} variant="record">
             {routine.name}
@@ -106,22 +100,12 @@ export function RoutineApprovalView({
               : "Manage the instructions and schedule for this routine."}
           </p>
         </div>
-        <div
-          role="group"
-          aria-label={`Actions for ${routine.name}`}
-          className="flex shrink-0 gap-0.5"
-        >
-          <RowAction label={`Edit ${routine.name}`} onClick={() => actions.onEdit(routine.id)}>
-            <Pencil aria-hidden="true" />
-          </RowAction>
-          <RowAction
-            label={`Delete ${routine.name}`}
-            destructive
-            onClick={() => actions.onDelete(routine)}
-          >
-            <Trash2 aria-hidden="true" />
-          </RowAction>
-        </div>
+        <EditDeleteActions
+          inline
+          name={routine.name}
+          onEdit={() => actions.onEdit(routine.id)}
+          onDelete={() => actions.onDelete(routine)}
+        />
       </div>
       {revision !== undefined && revision !== routine.revision && (
         <InlineNotice icon={TriangleAlert} tone="warning">
@@ -136,32 +120,37 @@ export function RoutineApprovalView({
         <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{routine.prompt}</p>
       </RecordSection>
       <RecordSection title="Schedule">
-        <PropertyList>
-          <Property label="Frequency">{describeSchedule(routine.cron)}</Property>
-          <Property label="Time zone">{routine.timezone}</Property>
-          <Property label="Next run">{ended ? "Ended" : nextRunLabel(routine, pending)}</Property>
-          <Property label="Ends">
-            {routine.expiresAt
-              ? formatZonedDateTime(routine.expiresAt, routine.timezone)
-              : "No deadline"}
-          </Property>
-          <Property label="Runs">
-            {routine.maxRuns !== null
-              ? `${routine.runsStarted} of ${routine.maxRuns} started`
-              : `${routine.runsStarted} started · No run limit`}
-          </Property>
-          <Property label="Version">Revision {routine.revision}</Property>
-          {!pending && !ended && (
-            <Property label="Run on schedule">
-              <Switch
-                aria-label={`Run ${routine.name} on schedule`}
-                checked={routine.enabled}
-                disabled={actions.togglingId === routine.id}
-                onCheckedChange={(enabled) => actions.onEnabledChange(routine, enabled)}
-              />
-            </Property>
-          )}
-        </PropertyList>
+        <PropertyRows
+          rows={[
+            ["Frequency", describeSchedule(routine.cron)],
+            ["Time zone", routine.timezone],
+            ["Next run", ended ? "Ended" : nextRunLabel(routine, pending)],
+            [
+              "Ends",
+              routine.expiresAt
+                ? formatZonedDateTime(routine.expiresAt, routine.timezone)
+                : "No deadline",
+            ],
+            [
+              "Runs",
+              routine.maxRuns !== null
+                ? `${routine.runsStarted} of ${routine.maxRuns} started`
+                : `${routine.runsStarted} started · No run limit`,
+            ],
+            ["Version", `Revision ${routine.revision}`],
+            !pending &&
+              !ended && [
+                "Run on schedule",
+                <Switch
+                  key="enabled"
+                  aria-label={`Run ${routine.name} on schedule`}
+                  checked={routine.enabled}
+                  disabled={actions.togglingId === routine.id}
+                  onCheckedChange={(enabled) => actions.onEnabledChange(routine, enabled)}
+                />,
+              ],
+          ]}
+        />
       </RecordSection>
       <div className="space-y-4">
         {!ended && <SourceWarning source="schedule" />}

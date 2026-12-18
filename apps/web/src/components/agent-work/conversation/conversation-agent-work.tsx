@@ -1,12 +1,18 @@
-import type { AgentRequestView, AgentStatusView } from "@substrate/contracts/agent-work";
+import type {
+  AgentPresenceView,
+  AgentRequestView,
+  AgentStatusView,
+} from "@substrate/contracts/agent-work";
 
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 import { AgentHeaderStatus } from "../agent-header-status";
-import { QuotaLimit } from "../quota/quota-limit";
+import { QuotaLimit } from "../quota/quota-usage";
 import { TurnStatus } from "../turns/turn-work";
+import { WorkspaceActivityContext } from "../workspace-activity-context";
 import {
   AgentWorkContext,
   AgentWorkHeaderContext,
@@ -14,12 +20,15 @@ import {
 } from "./agent-work-context";
 import { createAgentWorkStore } from "./agent-work-store";
 import { ExecutionLimit } from "./execution-limit";
-import { WorkspacePresence } from "./workspace-presence";
+import type { HeaderAgentActivity } from "./header-activity";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useNow } from "@/hooks/timing/use-now";
 import { turnPlacements } from "@/lib/agent-work/conversation/placement";
+import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { agentHeaderStatus, turnMood, turnTone } from "@/lib/agent-work/status";
+import { workspacePresenceLocation } from "@/lib/agent-work/workspace-location";
 import type { Conversation } from "@/lib/messaging/conversations";
 import {
   agentStatusOptions,
@@ -29,6 +38,7 @@ import {
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
+import { Hash, MessageCircle, MessagesSquare } from "lucide-react";
 
 type MessageRenderer = Omit<AgentWorkRenderer, "forMessages">;
 
@@ -46,6 +56,71 @@ function narrowable(
     ...build(messageIds, threadId),
     forMessages: (ids, thread) => narrowable(build, ids, thread),
   };
+}
+
+const presenceIcons = { thread: MessagesSquare, channel: Hash, conversation: MessageCircle };
+
+/** Publishes only the read-only presence that the current conversation permits. */
+function WorkspacePresence({
+  presence,
+  conversation,
+}: {
+  presence: readonly AgentPresenceView[] | undefined;
+  conversation: Conversation;
+}) {
+  const publish = useContext(WorkspaceActivityContext);
+  const { organizationId } = useWorkspaceScope();
+  const now = useNow((presence ?? []).some((entry) => entry.status === "queued"));
+  const agents = useMemo(
+    () =>
+      (presence ?? [])
+        .filter((entry) => entry.status === "running" || entry.status === "queued")
+        .map((entry): HeaderAgentActivity => {
+          const status = presenceStatus(entry, now);
+          const location = workspacePresenceLocation(organizationId, conversation, entry);
+          const Icon = presenceIcons[location.icon];
+          const member = conversation.members.find((m) => m.actorId === entry.agent.actorId);
+          const owner = conversation.members.find(
+            (m) => m.type === "human" && m.userId === member?.ownerUserId,
+          );
+          const queued = entry.status === "queued";
+          return {
+            id: entry.agent.actorId,
+            name: entry.agent.name,
+            avatar: entry.agent.avatar,
+            owner: owner?.userId
+              ? { userId: owner.userId, name: owner.name, image: owner.image }
+              : undefined,
+            mood: status.mood,
+            queued,
+            queueLabel: queued ? status.label : undefined,
+            status: (
+              <div className="flex min-w-0 flex-col gap-1">
+                {!queued && <span className="text-xs text-primary">{status.label}</span>}
+                <Link
+                  {...location.link}
+                  title={location.label}
+                  aria-label={`Open ${location.label}`}
+                  className={
+                    queued
+                      ? "flex min-w-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                      : "flex min-w-0 items-center gap-1 text-sm font-medium hover:underline"
+                  }
+                >
+                  <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+                  <span className="truncate">{location.label.replace(/^#/, "")}</span>
+                </Link>
+              </div>
+            ),
+          };
+        }),
+    [presence, conversation, organizationId, now],
+  );
+  useEffect(() => {
+    publish?.(agents);
+    return () => publish?.([]);
+  }, [publish, agents]);
+  return null;
 }
 
 export function ConversationAgentWork({
@@ -153,8 +228,6 @@ export function ConversationAgentWork({
             />
           )),
       pendingKey: [...limits.keys()].sort().join("\n"),
-      // Every value that `work`, `status`, `badge` and `mood` read for the message, so a message
-      // whose values did not change keeps its slots as they are.
       view: (messageId) => {
         const placed = placements.get(messageId) ?? [];
         const turn = replyTurn(messageId);

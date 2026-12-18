@@ -4,10 +4,10 @@ import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 
 import type { ComponentProps, ReactNode } from "react";
 
+import { optionField, useAgentsSearch } from "../work-hooks";
 import { AttentionAgentAvatar } from "../work-ui";
 import { workEntryRow } from "./activity/work-entry-row";
 import { UpcomingRoutines } from "./upcoming-routines";
-import { useAgentsSearch } from "./use-agents-search";
 import { WorkList, type WorkListGroup } from "./work-list";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -42,6 +42,50 @@ import {
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { Bot, CalendarDays, Check, ChevronDown, Clock, Hand, ListTodo, Repeat } from "lucide-react";
 
+const groupDefs: { group: WorkGroup; label: string; icon: WorkListGroup["icon"] }[] = [
+  { group: "Needs you", label: "Needs you", icon: Hand },
+  { group: "Running", label: "Running", icon: ListTodo },
+  { group: "Waiting", label: "Waiting", icon: Clock },
+  { group: "History", label: "Past runs", icon: Check },
+];
+
+type OverviewAgents = ComponentProps<typeof UpcomingRoutines>["agents"];
+
+function ManageRoutinesControl({
+  agents,
+  onManage,
+}: {
+  agents: OverviewAgents;
+  onManage: (agentId: string) => void;
+}) {
+  if (!agents.length) return null;
+  if (agents.length === 1)
+    return (
+      <Button variant="outline" size="sm" onClick={() => onManage(agents[0]!.id)}>
+        Manage routines
+      </Button>
+    );
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="sm">
+          Manage routines <ChevronDown aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {agents.map((agent) => (
+          <DropdownMenuItem key={agent.id} onSelect={() => onManage(agent.id)}>
+            <span aria-hidden>
+              <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
+            </span>
+            {agent.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function RoutinesOverview({
   agents,
   catalog,
@@ -49,7 +93,7 @@ export function RoutinesOverview({
   onSelect,
   onManage,
 }: {
-  agents: ComponentProps<typeof UpcomingRoutines>["agents"];
+  agents: OverviewAgents;
   catalog: ResourceState<unknown>;
   onRetryCatalog: () => void;
   onSelect: (agentId: string, target: { turnId?: string; itemId?: string }) => void;
@@ -62,15 +106,18 @@ export function RoutinesOverview({
   const dateRange: RoutineDateRange = filters.dateRange ?? "all";
   // The date range and routine ends need minutes; only a running turn's label counts seconds.
   const minute = useNow(true, 60_000);
-  const since = routineHistorySince(dateRange, minute);
   const realtimeLive = useRealtimeLive(organizationId);
-  const selectedAgents = agents.filter((agent) => agentId === "all" || agent.id === agentId);
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+  const selectedIds = agents
+    .filter((agent) => agentId === "all" || agent.id === agentId)
+    .map((agent) => agent.id)
+    .sort();
   const activity = useInfiniteQuery(
     routineOverviewOptions(
       userId,
       organizationId,
-      selectedAgents.map((agent) => agent.id).sort(),
-      since,
+      selectedIds,
+      routineHistorySince(dateRange, minute),
       realtimeLive,
     ),
   );
@@ -83,7 +130,6 @@ export function RoutinesOverview({
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
   const requests = needsYou.data?.requests ?? [];
   const pages = activity.data?.pages ?? [];
-  // History pages load by cursor, so a page index past the loaded pages starts over.
   const pageIndex = Math.min(filters.page ?? 0, Math.max(pages.length - 1, 0));
   const page = pages.at(pageIndex);
   const current = routineActivity(pages[0] ? [pages[0]] : [], requests).filter(
@@ -101,28 +147,20 @@ export function RoutinesOverview({
   const now = Math.max(minute, second);
   const needle = search.trim().toLowerCase();
   const visible = entries.filter(({ agentId: id, entry }) => {
-    const agent = agents.find((agent) => agent.id === id);
+    const agent = agentsById.get(id);
     return (
       (agentId === "all" || id === agentId) &&
       (!needle || `${entry.subject} ${agent?.name ?? ""}`.toLowerCase().includes(needle))
     );
   });
-  const labels: { label: WorkGroup; icon: WorkListGroup["icon"] }[] = [
-    { label: "Needs you", icon: Hand },
-    { label: "Running", icon: ListTodo },
-    { label: "Waiting", icon: Clock },
-    { label: "History", icon: Check },
-  ];
-  const groups: WorkListGroup[] = labels.map(({ label, icon }) => ({
-    label: label === "History" ? "Past runs" : label,
+  const groups: WorkListGroup[] = groupDefs.map(({ group, label, icon }) => ({
+    label,
     icon,
-    listLabel: `${label} routine runs`,
+    listLabel: `${group} routine runs`,
     rows: visible.flatMap(({ agentId: id, entry }) => {
-      if (entry.group !== label) return [];
-      const agent = agents.find((agent) => agent.id === id);
-      const request = requests.find(
-        (request) => request.turnId === entry.id && isOpenRequest(request),
-      );
+      if (entry.group !== group) return [];
+      const agent = agentsById.get(id);
+      const request = requests.find((item) => item.turnId === entry.id && isOpenRequest(item));
       return [
         {
           ...workEntryRow(entry, organizationId, now, request),
@@ -145,17 +183,15 @@ export function RoutinesOverview({
     catalog.status === "loading" ||
     (agents.length > 0 &&
       (activity.isPending || needsYou.isPending || schedules.some((query) => query.isPending)));
-  const upcoming = groupRoutines(routines, { now, filter: "active" }).flatMap(
-    (group) => group.routines,
-  );
+  const upcoming = groupRoutines(routines, { now, filter: "active" }).flatMap((g) => g.routines);
   const pending = routines.filter(
     (routine) => !routineEnded(routine, now) && needsApproval(routine),
   );
-  const stats = {
-    active: upcoming.length,
-    running: current.filter(({ entry }) => entry.group === "Running").length,
-    waiting: current.filter(({ entry }) => entry.group === "Waiting").length,
-  };
+  const stats = [
+    ["active", upcoming.length],
+    ["running", current.filter(({ entry }) => entry.group === "Running").length],
+    ["waiting", current.filter(({ entry }) => entry.group === "Waiting").length],
+  ] as const;
   const canNext = !!page?.some(({ activity }) => !!activity.nextCursor);
   const pagination: PagerProps | undefined =
     pageIndex > 0 || canNext
@@ -180,61 +216,24 @@ export function RoutinesOverview({
         }
       : undefined;
   const clearFilters = () =>
-    setFilters({
-      query: undefined,
-      agentFilter: undefined,
-      dateRange: undefined,
-      page: undefined,
-    });
+    setFilters({ query: undefined, agentFilter: undefined, dateRange: undefined, page: undefined });
   const filterValue: FilterValue<"agent" | "date"> = {};
   if (agentId !== "all") filterValue.agent = { operator: "is", values: [agentId] };
   if (dateRange !== "all") filterValue.date = { operator: "is", values: [dateRange] };
-  let manage: ReactNode;
-  if (agents.length === 1)
-    manage = (
-      <Button variant="outline" size="sm" onClick={() => onManage(agents[0]!.id)}>
-        Manage routines
-      </Button>
-    );
-  else if (agents.length > 1)
-    manage = (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm">
-            Manage routines <ChevronDown aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {agents.map((agent) => (
-            <DropdownMenuItem key={agent.id} onSelect={() => onManage(agent.id)}>
-              <span aria-hidden>
-                <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
-              </span>
-              {agent.name}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  let emptyTitle = "No routines yet";
+  const filtered = !!needle || agentId !== "all" || dateRange !== "all";
+  const nothingYet =
+    !loading && !error && !filtered && routines.length === 0 && entries.length === 0;
+  let emptyTitle = routines.length > 0 ? "No routine runs yet" : "No routines yet";
   let emptyDescription =
-    "Give an agent a schedule for recurring work. Its progress and results will appear here.";
-  let emptyAction: ReactNode;
-  if (routines.length > 0) {
-    emptyTitle = "No routine runs yet";
-    emptyDescription =
-      "Your schedules are set up. Runs and results will appear here when scheduled work starts.";
-  }
-  if (agents.length === 1)
-    emptyAction = (
+    routines.length > 0
+      ? "Your schedules are set up. Runs and results will appear here when scheduled work starts."
+      : "Give an agent a schedule for recurring work. Its progress and results will appear here.";
+  let emptyAction: ReactNode =
+    agents.length === 1 ? (
       <Button size="sm" onClick={() => onManage(agents[0]!.id)}>
         Manage routines
       </Button>
-    );
-  const filtered = !!needle || agentId !== "all" || dateRange !== "all";
-  // With no routines and no runs, the summary and filters have nothing to act on.
-  const nothingYet =
-    !loading && !error && !filtered && routines.length === 0 && entries.length === 0;
+    ) : undefined;
   if (filtered) {
     emptyTitle = "No matching routine runs";
     emptyDescription =
@@ -256,7 +255,7 @@ export function RoutinesOverview({
           description={
             !nothingYet && (
               <span aria-label="Routine summary" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                {Object.entries(stats).map(([label, value]) => (
+                {stats.map(([label, value]) => (
                   <span key={label} className="flex items-center gap-1">
                     <span className="font-medium text-foreground tabular-nums">
                       {loading || error ? "-" : value}
@@ -267,7 +266,11 @@ export function RoutinesOverview({
               </span>
             )
           }
-          actions={nothingYet && emptyAction ? undefined : manage}
+          actions={
+            nothingYet && emptyAction ? undefined : (
+              <ManageRoutinesControl agents={agents} onManage={onManage} />
+            )
+          }
         />
       }
       toolbar={
@@ -298,13 +301,11 @@ export function RoutinesOverview({
                     }}
                     onClear={clearFilters}
                     fields={[
-                      {
-                        id: "agent",
-                        label: "Agent",
-                        icon: Bot,
-                        kind: "option",
-                        operators: ["is"],
-                        options: agents.map((agent) => ({
+                      optionField(
+                        "agent",
+                        "Agent",
+                        Bot,
+                        agents.map((agent) => ({
                           value: agent.id,
                           label: agent.name,
                           icon: (
@@ -313,18 +314,16 @@ export function RoutinesOverview({
                             </span>
                           ),
                         })),
-                      },
-                      {
-                        id: "date",
-                        label: "Date",
-                        icon: CalendarDays,
-                        kind: "option",
-                        operators: ["is"],
-                        options: routineDateRanges.filter((range) => range.value !== "all"),
-                      },
+                      ),
+                      optionField(
+                        "date",
+                        "Date",
+                        CalendarDays,
+                        routineDateRanges.filter((range) => range.value !== "all"),
+                      ),
                     ]}
                   />
-                  {search.trim() && agentId === "all" && dateRange === "all" && (
+                  {needle && agentId === "all" && dateRange === "all" && (
                     <Button variant="ghost" size="sm" onClick={clearFilters}>
                       Clear filters
                     </Button>

@@ -1,10 +1,16 @@
+import type { AgentRoutineView } from "@substrate/contracts/agent-work";
+import { conversationName } from "@substrate/contracts/messaging/conversations";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { ExecutionLimit } from "../conversation/execution-limit";
+import { describeSchedule } from "../routines/schedule";
+import { PropertyRows, SourceWarning } from "../work-ui";
 import { AgentDecisionDeck } from "./agent-decision-deck";
 import { AttentionEntryBody } from "./attention-entry-body";
+import { DecisionActions } from "./decision-actions";
 import {
   dockDeckGroups,
   emptyDockDeck,
@@ -14,9 +20,10 @@ import {
   type DeckTurn,
 } from "./dock-deck";
 import { dockEntries, type DockEntry } from "./dock-entries";
-import { RoutineDecision } from "./routine-decision";
 import { isAccessFailure } from "@/api/access-failure";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
@@ -24,13 +31,73 @@ import { useWorkspaceDockBottom } from "@/components/layout/workspace/workspace-
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
+import {
+  useWorkspaceScope,
+  WorkspaceScopeContext,
+} from "@/components/workspace/workspace-scope-context";
+import { formatZonedDateTime } from "@/lib/format/date";
 import { resourceState } from "@/lib/resource-state";
+import { useRoutineActions } from "@/queries/agent-work/mutations";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { Hand, X } from "lucide-react";
+
+function RoutineDecision({ routine }: { routine: AgentRoutineView }) {
+  const { userId, organizationId } = useWorkspaceScope();
+  const { approve } = useRoutineActions(userId, organizationId);
+  const destination = useQuery(
+    conversationsQueryOptions(organizationId, routine.destination.conversationId),
+  );
+  const conversation = resourceState(destination).data?.find(
+    (row) => row.id === routine.destination.conversationId,
+  );
+  let destinationLabel = "A conversation you can’t open";
+  if (destination.isPending) destinationLabel = "Loading destination…";
+  if (conversation) destinationLabel = conversationName(conversation);
+  return (
+    <section aria-label="Routine approval" className="grid min-w-0 gap-5">
+      <p className="text-sm/relaxed wrap-anywhere whitespace-pre-wrap">{routine.prompt}</p>
+      <PropertyRows
+        rows={[
+          ["Schedule", describeSchedule(routine.cron)],
+          ["Time zone", routine.timezone],
+          ["Destination", destinationLabel],
+          routine.expiresAt && ["Ends", formatZonedDateTime(routine.expiresAt, routine.timezone)],
+          routine.maxRuns !== null && [
+            "Runs",
+            `${routine.runsStarted} of ${routine.maxRuns} started`,
+          ],
+        ]}
+      />
+      <SourceWarning source="schedule" />
+      {!routine.enabled && <p className="text-xs text-muted-foreground">Stays paused.</p>}
+      <DecisionActions>
+        {approve.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {actionErrorMessage(
+              approve.error,
+              "Couldn’t approve this routine. Review the current version and try again.",
+            )}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <PendingButton
+            size="sm"
+            touchTarget="coarse"
+            pending={approve.isPending}
+            disabled={!conversation}
+            onClick={() => approve.mutate({ routineId: routine.id, revision: routine.revision })}
+          >
+            Approve routine
+          </PendingButton>
+        </div>
+      </DecisionActions>
+    </section>
+  );
+}
 
 function DecisionBody({ entry }: { entry: DockEntry }) {
   if (entry.kind === "routine") return <RoutineDecision routine={entry.approval.routine} />;
@@ -66,7 +133,6 @@ export function WorkspaceAttentionDock({
     if (reconciled !== deck) setDeck(reconciled);
     if (!count && open) setOpen(false);
   }
-  // A resolved decision leaves a receipt. Focus the panel, never the next action.
   const receipt = open && !!deck.agentId && !selectedId;
   useEffect(() => {
     if (receipt) panel.current?.focus({ preventScroll: true });
@@ -96,7 +162,6 @@ export function WorkspaceAttentionDock({
       name: catalog.data?.agents.find((agent) => agent.id === deck.agentId)?.name ?? "Agent",
       entries: [],
     });
-  const visited = entries.filter((entry) => deck.visited.includes(entry.id));
   const style: CSSProperties & { "--attention-dock-bottom": string } = {
     "--attention-dock-bottom": `${bottom}px`,
   };
@@ -105,6 +170,23 @@ export function WorkspaceAttentionDock({
     announcement = `${count} agent ${count === 1 ? "decision needs" : "decisions need"} you`;
   if (query.error) announcement = "Couldn’t refresh Needs you";
   if (state.status === "unavailable" || isAccessFailure(catalog.error)) return null;
+  let notice = null;
+  if (state.status === "error")
+    notice = (
+      <div className="p-4">
+        <ErrorState
+          variant="compact"
+          title="Couldn’t load decisions"
+          onRetry={() => void query.refetch()}
+        />
+      </div>
+    );
+  else if (query.error)
+    notice = (
+      <div className="p-4">
+        <StaleNotice title="Decisions may be out of date." onRetry={() => void query.refetch()} />
+      </div>
+    );
   return (
     <WorkspaceScopeContext value={{ userId, organizationId }}>
       <span role="status" className="sr-only">
@@ -187,29 +269,10 @@ export function WorkspaceAttentionDock({
                 <AgentDecisionDeck
                   groups={rail}
                   state={deck}
-                  visited={visited}
+                  visited={entries.filter((entry) => deck.visited.includes(entry.id))}
                   turn={turn}
                   disabled={!!query.error}
-                  notice={
-                    state.status === "error" ? (
-                      <div className="p-4">
-                        <ErrorState
-                          variant="compact"
-                          title="Couldn’t load decisions"
-                          onRetry={() => void query.refetch()}
-                        />
-                      </div>
-                    ) : (
-                      query.error && (
-                        <div className="p-4">
-                          <StaleNotice
-                            title="Decisions may be out of date."
-                            onRetry={() => void query.refetch()}
-                          />
-                        </div>
-                      )
-                    )
-                  }
+                  notice={notice}
                   avatarFor={(id) =>
                     catalog.data?.agents.find((agent) => agent.id === id)?.avatar ?? null
                   }

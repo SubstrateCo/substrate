@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { SourceWarning, SourceWarnings } from "../../source-warning";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { toastError } from "../../work-hooks";
+import { SourceWarning, SourceWarnings } from "../../work-ui";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
@@ -41,8 +41,8 @@ export function SourceControls({
   const schedule = useRoutineActions(userId, organizationId);
   const watch = useSubscriptionActions(userId, organizationId);
   const row = routine
-    ? routines.data?.find((row) => row.id === id)
-    : watches.data?.find((row) => row.id === id);
+    ? routines.data?.find((item) => item.id === id)
+    : watches.data?.find((item) => item.id === id);
   if (
     !row ||
     (routine ? routines.error : watches.error) ||
@@ -55,8 +55,7 @@ export function SourceControls({
       ? !needsApproval(row) && !routineEnded(row, now)
       : !row.expiresAt || Date.parse(row.expiresAt) > now;
   const feedback = {
-    onError: (error: Error) =>
-      toast.error(actionErrorMessage(error, "Could not change this source.")),
+    onError: toastError("Could not change this source."),
     onSuccess: () => toast.success(active ? "Source paused." : "Source resumed."),
   };
   return (
@@ -83,11 +82,11 @@ export function SourceControls({
           variant="outline"
           size="sm"
           disabled={schedule.update.isPending || watch.update.isPending}
-          onClick={() => {
-            if (routine)
-              schedule.update.mutate({ routineId: id, changes: { enabled: !active } }, feedback);
-            else watch.update.mutate({ subscriptionId: id, changes: { paused: active } }, feedback);
-          }}
+          onClick={() =>
+            routine
+              ? schedule.update.mutate({ routineId: id, changes: { enabled: !active } }, feedback)
+              : watch.update.mutate({ subscriptionId: id, changes: { paused: active } }, feedback)
+          }
         >
           {active ? "Pause source" : "Resume source"}
         </Button>
@@ -96,41 +95,18 @@ export function SourceControls({
   );
 }
 
-export function DisableProactiveAssistance({ agentId }: { agentId: string }) {
-  const { userId } = useWorkspaceScope();
-  const catalog = useQuery(agentCatalogQueryOptions(userId));
-  const { triggers } = useAgentRunSettingsMutations(userId, agentId);
-  if (!catalog.data?.runSettings.find((row) => row.agentId === agentId)?.proactiveEnabled)
-    return null;
-  return (
-    <div className="grid w-fit shrink-0">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={triggers.isPending}
-        onClick={() =>
-          triggers.mutate(
-            { agentId, proactiveEnabled: false },
-            {
-              onSuccess: () => toast.success("Proactive assistance disabled."),
-              onError: (error) =>
-                toast.error(actionErrorMessage(error, "Could not disable proactive assistance.")),
-            },
-          )
-        }
-      >
-        Disable proactive assistance
-      </Button>
-    </div>
-  );
-}
-
-export function ResumeDevice({
+function RunSettingButton({
   agentId,
-  device,
+  payload,
+  label,
+  success,
+  failure,
 }: {
   agentId: string;
-  device: { id: string; name: string };
+  payload: Parameters<ReturnType<typeof useAgentRunSettingsMutations>["triggers"]["mutate"]>[0];
+  label: string;
+  success: string;
+  failure: string;
 }) {
   const { userId } = useWorkspaceScope();
   const { triggers } = useAgentRunSettingsMutations(userId, agentId);
@@ -141,18 +117,48 @@ export function ResumeDevice({
         size="sm"
         disabled={triggers.isPending}
         onClick={() =>
-          triggers.mutate(
-            { agentId, deviceId: device.id, backgroundPaused: false },
-            {
-              onError: (error) =>
-                toast.error(actionErrorMessage(error, "Could not resume background activity.")),
-              onSuccess: () => toast.success("Background activity resumed."),
-            },
-          )
+          triggers.mutate(payload, {
+            onSuccess: () => toast.success(success),
+            onError: toastError(failure),
+          })
         }
       >
-        Resume all agents on {device.name}
+        {label}
       </Button>
     </div>
+  );
+}
+
+export function DisableProactiveAssistance({ agentId }: { agentId: string }) {
+  const { userId } = useWorkspaceScope();
+  const catalog = useQuery(agentCatalogQueryOptions(userId));
+  if (!catalog.data?.runSettings.find((row) => row.agentId === agentId)?.proactiveEnabled)
+    return null;
+  return (
+    <RunSettingButton
+      agentId={agentId}
+      payload={{ agentId, proactiveEnabled: false }}
+      label="Disable proactive assistance"
+      success="Proactive assistance disabled."
+      failure="Could not disable proactive assistance."
+    />
+  );
+}
+
+export function ResumeDevice({
+  agentId,
+  device,
+}: {
+  agentId: string;
+  device: { id: string; name: string };
+}) {
+  return (
+    <RunSettingButton
+      agentId={agentId}
+      payload={{ agentId, deviceId: device.id, backgroundPaused: false }}
+      label={`Resume all agents on ${device.name}`}
+      success="Background activity resumed."
+      failure="Could not resume background activity."
+    />
   );
 }
