@@ -24,23 +24,16 @@ import { organizationBilling } from "../../../core/billing/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { organization } from "../../../core/organizations/schema";
 import { homeDeviceOf } from "../device/home";
-import {
-  enqueueEffect,
-  openStatuses,
-  setItemStatusEffect,
-  subscriptionEventIds,
-  type ItemRow,
-  type SubscriptionBatch,
-} from "../queue/items";
+import { subscriptionEventIds, type SubscriptionBatch } from "../queue/batching";
+import { enqueueEffect, openStatuses, type ItemRow } from "../queue/items";
 import { ensureSessionEffect, type AgentRef, type EnsureSessionInput } from "../queue/sessions";
 import { agentWorkItems } from "../queue/work-items.schema";
-import { ensureThreadFollowEffect } from "../subscriptions/automatic";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../workflow";
-import { openCollaboration } from "./collaboration";
 import { messageInputsEffect, recordInputsEffect, requestPlace } from "./facts";
+import { afterAdmitTriggerEffect, beforeEnqueueTriggerEffect } from "./hooks";
 import { wakeKind, wakeSessionKey } from "./wake-kind";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { createHash } from "node:crypto";
 
@@ -698,32 +691,6 @@ const inputsFor = Effect.fn("inputsFor")(function* (
   }
 });
 
-const supersedeWeeklyReviews = Effect.fn("supersedeWeeklyReviews")(function* (
-  db: DatabaseExecutor,
-  item: ItemRow,
-) {
-  if (item.sourceRef.source !== "subscription_review" || item.sourceRef.reason !== "weekly") return;
-  const older = yield* step(() =>
-    db
-      .select({ id: agentWorkItems.id })
-      .from(agentWorkItems)
-      .where(
-        and(
-          eq(agentWorkItems.sessionId, item.sessionId),
-          eq(agentWorkItems.source, item.source),
-          sql`${agentWorkItems.sourceRef}->>'reason' = 'weekly'`,
-          eq(agentWorkItems.status, "pending"),
-          ne(agentWorkItems.id, item.id),
-        ),
-      ),
-  );
-  yield* setItemStatusEffect(
-    db,
-    older.map((row) => row.id),
-    "supersede",
-  );
-});
-
 /** Whether a workspace is locked, read once per workspace and admission. */
 export function workspaceLocks(db: DatabaseExecutor, now: Date) {
   const known = new Map<string, Effect.Effect<boolean, WorkFailure>>();
@@ -791,10 +758,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
       // A replay still owns its route even when the queue inserts nothing.
       if (trigger.type === "message") suppressFollows.add(agent.userAgentId);
       const session = yield* ensureSessionEffect(db, agent, decision.session, now);
-      if (input.type === "message" && decision.source === "agent_message" && input.facts.delegation)
-        yield* step(() => openCollaboration(db, input.facts.delegation!));
-      if (input.type === "record" && input.facts.delegation)
-        yield* step(() => openCollaboration(db, input.facts.delegation!));
+      yield* beforeEnqueueTriggerEffect(db, input, decision);
       const item = yield* enqueueEffect(
         db,
         {
@@ -814,22 +778,7 @@ export const admitEffect = Effect.fn("admitEffect")(function* (
         now,
       );
       if (!item) continue;
-      const channelMessage =
-        trigger.type === "message" &&
-        (trigger.conversationKind === "channel" || trigger.conversationKind === "group");
-      if (
-        channelMessage &&
-        decision.sourceRef.source === "owner_message" &&
-        decision.sourceRef.reason === "mention"
-      )
-        yield* ensureThreadFollowEffect(
-          db,
-          agent,
-          trigger.message.conversationId,
-          trigger.message.threadId ?? trigger.message.id,
-          now,
-        );
-      yield* supersedeWeeklyReviews(db, item);
+      yield* afterAdmitTriggerEffect(db, trigger, agent, decision, item, now);
       items.push(item);
     }
   return {

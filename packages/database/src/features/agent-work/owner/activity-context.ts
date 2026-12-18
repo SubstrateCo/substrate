@@ -15,7 +15,8 @@ import { entityActivity } from "../../activity/schema";
 import { messagingMessages } from "../../messaging/schema";
 import { backgroundSlot, requestedInput } from "../host/claims/claim";
 import type { TurnRow } from "../host/held-turn";
-import { ownerBatchWindowMs, type ItemRow } from "../queue/items";
+import { ownerBatchWindowMs } from "../queue/batching";
+import type { ItemRow } from "../queue/items";
 import type { SessionRow } from "../queue/sessions";
 import { agentRoutines } from "../routines/routines.schema";
 import { visibleAmong } from "../status/status";
@@ -115,7 +116,10 @@ export async function sourceFacts(
           .select({ id: messagingMessages.id, conversation: messagingMessages.conversationId })
           .from(messagingMessages)
           .where(
-            and(inArray(messagingMessages.id, [...messageIds]), isNull(messagingMessages.deletedAt)),
+            and(
+              inArray(messagingMessages.id, [...messageIds]),
+              isNull(messagingMessages.deletedAt),
+            ),
           )
       : Promise.resolve([]),
   ]);
@@ -344,7 +348,8 @@ export async function activitySubjects(
   for (const message of messages)
     if (readable.has(message.conversationId)) readableMessagesById.set(message.id, message);
   for (const routine of routines)
-    if (readable.has(routine.destinationConversationId)) readableRoutinesById.set(routine.id, routine);
+    if (readable.has(routine.destinationConversationId))
+      readableRoutinesById.set(routine.id, routine);
   const subjects: Record<string, string> = {};
   for (const session of sessions.values()) {
     if (!visible(session)) continue;
