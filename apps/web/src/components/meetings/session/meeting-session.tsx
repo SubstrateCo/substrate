@@ -18,6 +18,7 @@ import type {
 import {
   MeetingAbsentMembers,
   MeetingCallStatus,
+  MeetingOutgoingCalls,
 } from "@/components/meetings/ringing/meeting-outgoing-calls";
 import {
   meetingSessionDescription,
@@ -450,8 +451,8 @@ export function MeetingSession({
         onClose={onClose}
       />
     );
-  else if (joined)
-    surface = (
+  else if (joined) {
+    const room = (outgoingState?: Parameters<typeof MeetingCallStatus>[0]["state"]) => (
       <MeetingRoomView
         accessibility={accessibility}
         title={title}
@@ -473,7 +474,16 @@ export function MeetingSession({
         onStageVisibleChange={setStageVisible}
         screenShares={screenShares}
         onVisibleSharesChange={setVisibleScreenParticipantIds}
-        notice={outgoing && <MeetingCallStatus sounds={sounds} {...outgoing} />}
+        notice={
+          outgoing &&
+          outgoingState && (
+            <MeetingCallStatus
+              sounds={sounds}
+              state={outgoingState}
+              presentActorIds={outgoing.presentActorIds}
+            />
+          )
+        }
         connection={connection}
         retryMedia={Boolean(media.receptionErrors?.length)}
         error={
@@ -529,7 +539,7 @@ export function MeetingSession({
               moderationError &&
               actionErrorMessage(moderationError, "Couldn’t update this meeting.")
             }
-            absent={outgoing && <MeetingAbsentMembers sounds={sounds} {...outgoing} />}
+            absent={outgoingState && <MeetingAbsentMembers sounds={sounds} state={outgoingState} />}
             onRemove={(id) => {
               if (callId) actions.remove.mutate({ callId, participantId: id });
             }}
@@ -542,6 +552,8 @@ export function MeetingSession({
         }}
       />
     );
+    surface = outgoing ? <MeetingOutgoingCalls {...outgoing}>{room}</MeetingOutgoingCalls> : room();
+  }
   return (
     <>
       <MeetingAudio

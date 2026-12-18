@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 
 import { cancelMeetingRing, createMeetingRing } from "@/api/meetings/rings";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -100,6 +100,16 @@ function useMeetingOutgoingCalls({
   return { pending, outcomes, absent, call, cancel, nameOf };
 }
 
+type MeetingOutgoingCallsState = ReturnType<typeof useMeetingOutgoingCalls>;
+
+export function MeetingOutgoingCalls({
+  children,
+  ...props
+}: MeetingOutgoingCallsProps & { children: (state: MeetingOutgoingCallsState) => ReactNode }) {
+  const state = useMeetingOutgoingCalls(props);
+  return children(state);
+}
+
 function callingText(names: string[]) {
   if (names.length === 1) return `Calling ${names[0]}…`;
   return `Calling ${names.length} people…`;
@@ -121,10 +131,15 @@ function unansweredText(outcomes: Map<string, MeetingCallOutcome>, nameOf: (id: 
  */
 export function MeetingCallStatus({
   sounds,
-  ...props
-}: MeetingOutgoingCallsProps & { sounds: MeetingSoundController }) {
-  const { pending, outcomes, absent, call, cancel, nameOf } = useMeetingOutgoingCalls(props);
-  const alone = props.presentActorIds.length <= 1;
+  state,
+  presentActorIds,
+}: {
+  sounds: MeetingSoundController;
+  state: MeetingOutgoingCallsState;
+  presentActorIds: string[];
+}) {
+  const { pending, outcomes, absent, call, cancel, nameOf } = state;
+  const alone = presentActorIds.length <= 1;
   useRingSound(sounds, alone ? pending[0] : undefined, "outgoing");
   if (!alone && !pending.length) return null;
   const names = pending.map((ring) => nameOf(ring.targetActorId));
@@ -184,9 +199,12 @@ const outcomeLabels: Record<MeetingCallOutcome, string> = {
 /** Members who are not in the call, with how your last call to each went. */
 export function MeetingAbsentMembers({
   sounds,
-  ...props
-}: MeetingOutgoingCallsProps & { sounds: MeetingSoundController }) {
-  const { outcomes, absent, call } = useMeetingOutgoingCalls(props);
+  state,
+}: {
+  sounds: MeetingSoundController;
+  state: MeetingOutgoingCallsState;
+}) {
+  const { outcomes, absent, call } = state;
   const headingId = useId();
   if (!absent.length) return null;
   return (
