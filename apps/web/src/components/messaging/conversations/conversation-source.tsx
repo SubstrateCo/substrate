@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { discussionConversationName } from "@/components/discussions/conversation-name";
-import { entityKinds } from "@/components/records/entity-kinds";
+import type { ReactNode } from "react";
+
 import { CrmRecordSheet } from "@/components/crm/deals/deal-detail";
+import { discussionConversationName } from "@/components/discussions/conversation-name";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -12,10 +14,33 @@ import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink, recordLink, type MessageSource } from "@/lib/navigation/record-links";
 import { recordLabelsOptions, relatedContextOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
-import { MessagesSquare } from "lucide-react";
+import { MessagesSquare, type LucideIcon } from "lucide-react";
 
 const linkClassName =
   "underline decoration-muted-foreground underline-offset-4 hover:text-muted-foreground";
+
+function ConversationContextBar({
+  ariaLabel,
+  icon: Icon,
+  prefix,
+  children,
+}: {
+  ariaLabel: string;
+  icon: LucideIcon;
+  prefix: string;
+  children: ReactNode;
+}) {
+  return (
+    <nav
+      aria-label={ariaLabel}
+      className="flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
+    >
+      <Icon aria-hidden="true" />
+      <span className="shrink-0">{prefix}</span>
+      <span className="min-w-0 truncate text-foreground">{children}</span>
+    </nav>
+  );
+}
 
 function RecordSheetLink({ children }: { children: string }) {
   return (
@@ -35,18 +60,15 @@ export function ConversationSource({ source }: { source: MessageSource }) {
   const shown = source.type !== "deal" || crm;
   const name = useSourceName(source, shown);
   if (!shown || !name) return null;
-  const { icon: Icon, label } = entityKinds[source.type];
+  const { icon, label } = entityKinds[source.type];
   return (
-    <nav
-      aria-label="Opened from"
-      className="flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
+    <ConversationContextBar
+      ariaLabel="Opened from"
+      icon={icon}
+      prefix={`From ${label.toLowerCase()}`}
     >
-      <Icon aria-hidden="true" />
-      <span className="shrink-0">{`From ${label.toLowerCase()}`}</span>
-      <span className="min-w-0 truncate text-foreground">
-        <SourceLink source={source} name={name} />
-      </span>
-    </nav>
+      <SourceLink source={source} name={name} />
+    </ConversationContextBar>
   );
 }
 
@@ -122,21 +144,14 @@ export function DiscussionOrigin({ subject }: { subject: Subject }) {
   if (!origin) return null;
   const conversation = conversations.data?.find((entry) => entry.id === origin.conversationId);
   return (
-    <nav
-      aria-label="Created from"
-      className="flex h-9 shrink-0 items-center gap-1.5 border-b px-4 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0"
-    >
-      <MessagesSquare aria-hidden="true" />
-      <span className="shrink-0">Created from</span>
-      <span className="min-w-0 truncate text-foreground">
-        <Link
-          {...messageLink(organizationId, origin.conversationId, origin.messageId)}
-          className={linkClassName}
-        >
-          {discussionConversationName({ ...origin, conversationKind: conversation?.kind })}
-        </Link>
-      </span>
-    </nav>
+    <ConversationContextBar ariaLabel="Created from" icon={MessagesSquare} prefix="Created from">
+      <Link
+        {...messageLink(organizationId, origin.conversationId, origin.messageId)}
+        className={linkClassName}
+      >
+        {discussionConversationName({ ...origin, conversationKind: conversation?.kind })}
+      </Link>
+    </ConversationContextBar>
   );
 }
 

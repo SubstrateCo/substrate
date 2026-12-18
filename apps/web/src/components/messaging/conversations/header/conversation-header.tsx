@@ -14,6 +14,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageMobileBackButton } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet, PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
+import { useAfterClose } from "@/components/messaging/use-after-close";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PeopleFilter } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
@@ -74,7 +75,7 @@ export function MembersButton(props: MemberListProps) {
   const count = props.channel?.count ?? members.length;
   const list = useRef<HTMLUListElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const inviting = useRef(false);
+  const { later, onCloseAutoFocus } = useAfterClose();
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -97,11 +98,7 @@ export function MembersButton(props: MemberListProps) {
         align="end"
         width="wide"
         aria-label="Members"
-        onCloseAutoFocus={(event) => {
-          if (!inviting.current) return;
-          inviting.current = false;
-          event.preventDefault();
-        }}
+        onCloseAutoFocus={onCloseAutoFocus}
         onOpenAutoFocus={(event) => {
           if (count > peopleFilterThreshold || !list.current) return;
           event.preventDefault();
@@ -114,7 +111,7 @@ export function MembersButton(props: MemberListProps) {
           onInvite={
             props.onInvite &&
             (() => {
-              inviting.current = true;
+              later(() => {});
               setOpen(false);
               props.onInvite?.(trigger.current);
             })

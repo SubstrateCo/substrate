@@ -3,23 +3,19 @@ import {
   sidebarSectionLimits,
 } from "@substrate/contracts/messaging/sidebar";
 
-import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { NativeField } from "@/components/forms/native-form";
-
-type DialogState = {
-  pending: boolean;
-  error: Error | null;
-  onClose: () => void;
-  onRestoreFocus: () => void;
-};
 
 export function SidebarSectionNameDialog({
   name,
   conversationName,
   onSave,
   ...state
-}: DialogState & {
+}: {
+  pending: boolean;
+  error: Error | null;
+  onClose: () => void;
+  onRestoreFocus: () => void;
   /** The current name of a section being renamed. */
   name?: string;
   /** The conversation that moves into the new section. */
@@ -27,10 +23,10 @@ export function SidebarSectionNameDialog({
   onSave: (name: string) => void;
 }) {
   const renaming = name !== undefined;
-  let description = "Only you see your sections.";
-  if (renaming) description = "Only you see your sections.";
-  else if (conversationName)
-    description = `${conversationName} moves into the new section. Only you see your sections.`;
+  const description =
+    !renaming && conversationName
+      ? `${conversationName} moves into the new section. Only you see your sections.`
+      : "Only you see your sections.";
   return (
     <FormDialog
       title={renaming ? "Rename section" : "Create a section"}
@@ -57,22 +53,5 @@ export function SidebarSectionNameDialog({
         autoFocus
       />
     </FormDialog>
-  );
-}
-
-export function DeleteSidebarSectionDialog({
-  name,
-  onConfirm,
-  ...state
-}: DialogState & { name: string; onConfirm: () => void }) {
-  return (
-    <ConfirmDialog
-      title={`Delete “${name}”?`}
-      description="Its conversations move back to Channels, Partner channels and Direct messages. You stay in every conversation."
-      confirmLabel="Delete section"
-      destructive
-      {...state}
-      onConfirm={onConfirm}
-    />
   );
 }

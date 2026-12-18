@@ -1,11 +1,11 @@
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useEffect, useRef, useState } from "react";
 
-import { PaneState } from "../../feedback/states/pane-state";
 import { Composer } from "../composer/composer";
 import { MessageItem } from "../messages/item/message-item";
 import { MessageList } from "../messages/list/message-list";
+import { useMessageContexts } from "../messages/use-message-contexts";
 import { useMessageHistory } from "../messages/use-message-history";
 import { ReplyTarget } from "./reply-target";
 import { ThreadFollowAction } from "./thread-follow-action";
@@ -19,22 +19,19 @@ import { MobileActivityTarget } from "@/components/agent-work/mobile-activity-ta
 import { ConversationTurnTranscript } from "@/components/agent-work/transcript/turn-transcript";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageAside, PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePageAsideDismiss } from "@/components/layout/page-layout/use-page-aside-dismiss";
 import { QuickReactionProvider } from "@/components/messaging/composer/emoji/quick-reaction-provider";
 import { JumpToLatest } from "@/components/messaging/messages/message-history";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
-import {
-  pageMessageContext,
-  type MessageContextState,
-} from "@/components/references/use-message-references";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useFocusWhenCovered } from "@/hooks/interaction/use-focus-when-covered";
 import { conversationTextLabel, type Conversation } from "@/lib/messaging/conversations";
 import { resourceState } from "@/lib/resource-state";
-import { messageContextIds, messagePageOptions } from "@/queries/context/links";
+import { messageContextIds } from "@/queries/context/links";
 import { useConversationRead } from "@/queries/messaging/unread/read-state";
 import { MessagesSquare, X } from "lucide-react";
 
@@ -79,7 +76,13 @@ export function ThreadPane({
       : undefined,
     threadId,
   );
-  const rootContext = useRootContext(organizationId, conversationId, contextMessageIds, root);
+  const rootIds = root && !root.deletedAt ? [root.id] : [];
+  const reuseContext = rootIds.length > 0 && contextMessageIds.includes(rootIds[0]!);
+  const rootContext = useMessageContexts({
+    conversationId,
+    messageIds: reuseContext ? contextMessageIds : rootIds,
+    refetchOnMount: !reuseContext,
+  }).forMessage(root?.id);
   const rootMessage = root && (
     <>
       <div className="border-b pb-2">
@@ -174,25 +177,6 @@ export function ThreadPane({
       </AgentWorkMessages>
     </ReplyTarget>
   );
-}
-
-function useRootContext(
-  organizationId: string,
-  conversationId: string,
-  contextMessageIds: string[],
-  root?: Message,
-): MessageContextState {
-  const reuseContext = !!root && !root.deletedAt && contextMessageIds.includes(root.id);
-  const rootMessageIds = root && !root.deletedAt ? [root.id] : [];
-  const rootContext = useQuery({
-    ...messagePageOptions(
-      organizationId,
-      conversationId,
-      reuseContext ? contextMessageIds : rootMessageIds,
-    ),
-    refetchOnMount: !reuseContext,
-  });
-  return pageMessageContext(rootContext, root?.id);
 }
 
 /** The conversation's aside: an agent turn's transcript, or the open thread. */

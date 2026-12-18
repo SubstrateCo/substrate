@@ -11,6 +11,7 @@ import {
 import { ConnectionTable } from "@/components/connections/connection-table";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { SettingsPanel } from "@/components/layout/settings";
 import { CollaborationInvitationTable } from "@/components/messaging/sharing/collaboration-invitation-table";
 import { SharedConversationTable } from "@/components/messaging/sharing/shared-conversation-table";
@@ -69,7 +70,7 @@ export function SharingSettings({
           if (isCollaborationTab(value)) onTabChange(value);
         }}
       >
-        <div className="min-w-0 overflow-x-auto border-b pb-1">
+        <PageTabBar variant="inline">
           <TabsList aria-label="External collaboration sections">
             <TabsTrigger value="connections">Connections</TabsTrigger>
             <TabsTrigger value="conversations">Shared channels</TabsTrigger>
@@ -80,7 +81,7 @@ export function SharingSettings({
               )}
             </TabsTrigger>
           </TabsList>
-        </div>
+        </PageTabBar>
         <TabsContent value="connections">
           <TabPanel description="To share a channel with a connected organization, open the channel’s menu.">
             <ConnectionTable

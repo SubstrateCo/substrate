@@ -25,7 +25,7 @@ import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { usePhone } from "@/hooks/media/use-media-query";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import { ArrowUpRight, ChevronLeft, ChevronRight, RotateCw, ZoomIn, ZoomOut } from "lucide-react";
@@ -276,9 +276,7 @@ function ImageViewer({
   const [stored, setStored] = useState(() => initialView(attachment.id));
   const view = stored.id === attachment.id ? stored : initialView(attachment.id);
   const { idle, status, rotation, zoom, natural } = view;
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   const swipe = useImageSwipe({ zoom, count, onPrevious, onNext, onClose });
   const updateView = (patch: (current: ImageView) => Partial<ImageView>) =>
     setStored((previous) => {

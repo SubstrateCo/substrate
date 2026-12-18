@@ -180,6 +180,68 @@ export function ConversationSidebar({
     if (builtIn === "channel" || builtIn === "dm") return renderSectionActions(builtIn);
     return null;
   };
+  const grouped = !archived && filter === "All";
+  const flatItems = archived ? conversations : results;
+  const emptyFlat = !grouped && !loading && !flatItems.length;
+  let emptyTitle = "No unread conversations";
+  if (archived) emptyTitle = "No archived channels";
+  else if (filter === "Recent") emptyTitle = "No recent conversations";
+  const flatContent = !grouped && (
+    <>
+      {archived && loading && <ConversationSidebarLoadingRow />}
+      {flatItems.map((conversation) => (
+        <ConversationSidebarItem
+          key={conversation.id}
+          conversation={conversation}
+          filed={
+            !archived &&
+            links.organizer.sections.some((section) => section.id === conversation.sidebarSectionId)
+          }
+          sectionLabel={archived ? "Archived channels" : filter}
+          {...rowLinks(rowContext, conversation)}
+        />
+      ))}
+      {emptyFlat && (
+        <ContentNotice
+          variant="compact"
+          title={emptyTitle}
+          description={archived ? "Channels you archive will appear here." : undefined}
+        />
+      )}
+    </>
+  );
+  let contentBody: ReactNode = flatContent;
+  if (archived) {
+    contentBody = (
+      <section aria-label="Archived channels">
+        <div className="mt-1 flex flex-col gap-0.5">{flatContent}</div>
+      </section>
+    );
+  } else if (grouped) {
+    contentBody = (
+      <>
+        {invitations}
+        {groups.map((group) => (
+          <ConversationSection
+            key={group.key}
+            group={group}
+            loading={loading && conversations.length === 0}
+            actions={groupActions(group)}
+            {...rowContext}
+          />
+        ))}
+      </>
+    );
+  }
+  const sidebarContent = (
+    <PageSidebarContent
+      ref={archived ? undefined : ref}
+      onKeyDown={moveBetweenConversations}
+      variant={emptyFlat ? "empty" : "list"}
+    >
+      {contentBody}
+    </PageSidebarContent>
+  );
   return (
     <SidebarCalls>
       <PageSidebar
@@ -217,34 +279,6 @@ export function ConversationSidebar({
             }
           />
         </ControlTarget>
-        {showList && archived && (
-          <PageSidebarContent
-            onKeyDown={moveBetweenConversations}
-            variant={!loading && !conversations.length ? "empty" : "list"}
-          >
-            <section aria-label="Archived channels">
-              <div className="mt-1 flex flex-col gap-0.5">
-                {loading && <ConversationSidebarLoadingRow />}
-                {conversations.map((conversation) => (
-                  <ConversationSidebarItem
-                    key={conversation.id}
-                    conversation={conversation}
-                    filed={false}
-                    sectionLabel="Archived channels"
-                    {...rowLinks(rowContext, conversation)}
-                  />
-                ))}
-                {!loading && !conversations.length && (
-                  <ContentNotice
-                    variant="compact"
-                    title="No archived channels"
-                    description="Channels you archive will appear here."
-                  />
-                )}
-              </div>
-            </section>
-          </PageSidebarContent>
-        )}
         {mobile && showList && !archived && (
           <div role="group" aria-label="Chat views" className="grid grid-cols-3 gap-1 px-3 py-1">
             {(["All", "Unread", "Recent"] as const).map((name) => (
@@ -260,73 +294,42 @@ export function ConversationSidebar({
             ))}
           </div>
         )}
-        {showList && filter !== "All" && (
-          <PageSidebarContent
-            ref={ref}
-            onKeyDown={moveBetweenConversations}
-            variant={!loading && !results.length ? "empty" : "list"}
-          >
-            {results.map((conversation) => (
-              <ConversationSidebarItem
-                key={conversation.id}
-                conversation={conversation}
-                filed={links.organizer.sections.some((s) => s.id === conversation.sidebarSectionId)}
-                sectionLabel={filter}
-                {...rowLinks(rowContext, conversation)}
-              />
-            ))}
-            {!results.length && !loading && (
-              <ContentNotice
-                variant="compact"
-                title={filter === "Recent" ? "No recent conversations" : "No unread conversations"}
-              />
-            )}
-          </PageSidebarContent>
-        )}
-        {showList && !archived && filter === "All" && (
-          <SidebarDrag
-            onDrop={(conversationId, target) => {
-              const conversation = conversations.find((item) => item.id === conversationId);
-              if (!conversation) return;
-              if (target.row) {
-                const after = dropAfter(groups, conversationId, target);
-                if (after !== undefined)
-                  links.organizer.onPlace(conversationId, target.sectionId, after);
-              } else if ((conversation.sidebarSectionId ?? null) !== target.sectionId)
-                links.organizer.onMove(conversationId, target.sectionId);
-            }}
-            renderOverlay={(conversationId) => {
-              const conversation = conversations.find((item) => item.id === conversationId);
-              return conversation ? (
-                <div
-                  className={cn(
-                    buttonVariants({ variant: "sidebar" }),
-                    "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
-                  )}
-                >
-                  <ConversationItemContent
-                    conversation={conversation}
-                    viewerId={links.viewerId}
-                    mobile={mobile}
-                  />
-                </div>
-              ) : null;
-            }}
-          >
-            <PageSidebarContent ref={ref} onKeyDown={moveBetweenConversations}>
-              {invitations}
-              {groups.map((group) => (
-                <ConversationSection
-                  key={group.key}
-                  group={group}
-                  loading={loading && conversations.length === 0}
-                  actions={groupActions(group)}
-                  {...rowContext}
-                />
-              ))}
-            </PageSidebarContent>
-          </SidebarDrag>
-        )}
+        {showList &&
+          (grouped ? (
+            <SidebarDrag
+              onDrop={(conversationId, target) => {
+                const conversation = conversations.find((item) => item.id === conversationId);
+                if (!conversation) return;
+                if (target.row) {
+                  const after = dropAfter(groups, conversationId, target);
+                  if (after !== undefined)
+                    links.organizer.onPlace(conversationId, target.sectionId, after);
+                } else if ((conversation.sidebarSectionId ?? null) !== target.sectionId)
+                  links.organizer.onMove(conversationId, target.sectionId);
+              }}
+              renderOverlay={(conversationId) => {
+                const conversation = conversations.find((item) => item.id === conversationId);
+                return conversation ? (
+                  <div
+                    className={cn(
+                      buttonVariants({ variant: "sidebar" }),
+                      "w-56 cursor-grabbing justify-start bg-popover shadow-floating ring-1 ring-foreground/10",
+                    )}
+                  >
+                    <ConversationItemContent
+                      conversation={conversation}
+                      viewerId={links.viewerId}
+                      mobile={mobile}
+                    />
+                  </div>
+                ) : null;
+              }}
+            >
+              {sidebarContent}
+            </SidebarDrag>
+          ) : (
+            sidebarContent
+          ))}
       </PageSidebar>
     </SidebarCalls>
   );

@@ -1,5 +1,3 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-
 import {
   Fragment,
   useEffectEvent,
@@ -22,11 +20,11 @@ import {
   HistoryEdgeContent,
   type HistoryEdge,
 } from "@/components/messaging/messages/message-history";
+import { useMessageContexts } from "@/components/messaging/messages/use-message-contexts";
 import { Button } from "@/components/ui/button";
-import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { formatDayLabel, isSameDay } from "@/lib/format/date";
 import type { ConversationOpeningPosition } from "@/lib/messaging/conversations";
-import { messageContextIds, messagePageOptions } from "@/queries/context/links";
+import { messageContextIds } from "@/queries/context/links";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
 export function MessageList({
@@ -78,13 +76,11 @@ export function MessageList({
   openingPosition?: ConversationOpeningPosition;
   onLatestVisibleChange?: (visible: boolean) => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
-  const context = useQuery({
-    ...messagePageOptions(organizationId, conversationId, messageContextIds(messages)),
-    placeholderData: keepPreviousData,
-    select: samePage,
+  const context = useMessageContexts({
+    conversationId,
+    messageIds: messageContextIds(messages),
+    keepPrevious: true,
   });
-  const contextById = new Map(context.data?.map((row) => [row.messageId, row]));
   const pendingAgentReply = usePendingAgentReply();
   const lastId = messages.at(-1)?.id;
   const container = useRef<HTMLDivElement>(null);
@@ -256,9 +252,9 @@ export function MessageList({
       canPost={canPost}
       readOnly={readOnly}
       canMoveThread={canMoveThreads}
-      context={contextById.get(message.id)}
+      context={context.byId.get(message.id)}
       contextLoading={
-        context.isPending || (context.isPlaceholderData && !contextById.has(message.id))
+        context.isPending || (context.isPlaceholderData && !context.byId.has(message.id))
       }
       contextError={context.error}
       onContextRetry={context.refetch}
@@ -285,32 +281,9 @@ export function MessageList({
               formatDayLabel(first.createdAt);
             return (
               <Fragment key={entry.kind === "message" ? entry.message.id : `run:${entry.id}`}>
-                {dayLabel && (
-                  <div
-                    role="separator"
-                    aria-label={dayLabel}
-                    className="flex items-center gap-3 px-4 pt-3 pb-1"
-                  >
-                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                    <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
-                      {dayLabel}
-                    </span>
-                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                  </div>
-                )}
+                {dayLabel && <MessageDivider label={dayLabel} ariaLabel={dayLabel} />}
                 {first.id === firstUnreadMessageId && (
-                  <div
-                    role="separator"
-                    aria-label="New messages"
-                    data-unread-divider=""
-                    className="flex items-center gap-3 px-4 pt-3 pb-1"
-                  >
-                    <span aria-hidden="true" className="h-px flex-1 bg-primary" />
-                    <span aria-hidden="true" className="text-xs font-medium text-primary">
-                      New
-                    </span>
-                    <span aria-hidden="true" className="h-px flex-1 bg-primary" />
-                  </div>
+                  <MessageDivider label="New" ariaLabel="New messages" accent unread />
                 )}
                 {entry.kind === "message" ? (
                   item(entry)
@@ -360,11 +333,38 @@ export function MessageList({
   return <QuickReactionProvider>{list}</QuickReactionProvider>;
 }
 
-/**
- * The page as it is. A `select` result is structurally shared with the query observer's previous
- * result, also across a key change, while the page's own data is not.
- */
-const samePage = <Page,>(page: Page) => page;
+function MessageDivider({
+  label,
+  ariaLabel,
+  accent = false,
+  unread = false,
+}: {
+  label: string;
+  ariaLabel: string;
+  accent?: boolean;
+  unread?: boolean;
+}) {
+  const line = accent ? "h-px flex-1 bg-primary" : "h-px flex-1 bg-border";
+  return (
+    <div
+      role="separator"
+      aria-label={ariaLabel}
+      data-unread-divider={unread ? "" : undefined}
+      className="flex items-center gap-3 px-4 pt-3 pb-1"
+    >
+      <span aria-hidden="true" className={line} />
+      <span
+        aria-hidden="true"
+        className={
+          accent ? "text-xs font-medium text-primary" : "text-xs font-medium text-muted-foreground"
+        }
+      >
+        {label}
+      </span>
+      <span aria-hidden="true" className={line} />
+    </div>
+  );
+}
 
 /** How near an edge, in viewport heights, the next page starts to load. */
 const loadReach = 1.5;

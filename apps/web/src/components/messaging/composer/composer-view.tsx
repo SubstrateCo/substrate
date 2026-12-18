@@ -35,7 +35,7 @@ import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { useCoarsePointer, usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 
@@ -116,9 +116,8 @@ export function Composer({
     editor.current?.focusAt(focusRequest.caret);
     appliedFocus.current = focusRequest;
   }, [focusRequest, pending]);
-  const narrow = !useMinWidth("md");
   const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&

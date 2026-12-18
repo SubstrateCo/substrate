@@ -3,16 +3,13 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import { recordTypes, type ActorType, type EntityType } from "@substrate/contracts/records";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useId, useMemo, useState, type ReactNode } from "react";
 
-import { ReferencedMessageBody } from "../references/referenced-message-body";
-import { pageMessageContext, type MessageContextState } from "../references/use-message-references";
 import { discussionConversationName } from "./conversation-name";
 import { outsideDiscussion } from "./outside-discussion";
-import type { MessagePageContext } from "@/api/context/links";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -20,8 +17,11 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { recordRows } from "@/components/layout/record-section";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
+import { useGroupedMessageContexts } from "@/components/messaging/messages/use-message-contexts";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PanelSection } from "@/components/records/panel/panel-section";
+import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
+import type { MessageContextState } from "@/components/references/use-message-references";
 import { Timestamp } from "@/components/time/timestamp";
 import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -29,11 +29,7 @@ import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
 import { actorIdentity } from "@/lib/actors/identity";
 import { messageLink, type MessageSource, type RecordLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";
-import {
-  messagePageOptions,
-  recordDiscussionOptions,
-  relatedContextOptions,
-} from "@/queries/context/links";
+import { recordDiscussionOptions, relatedContextOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { cn } from "cn";
 import { MessageCircle, MessageSquareReply, MessagesSquare } from "lucide-react";
@@ -126,26 +122,7 @@ export function WorkDiscussions({
     return true;
   });
   // References resolve in their message's context, as in the conversation itself.
-  const messageIds = new Map<string, Set<string>>();
-  for (const item of uniqueRows) {
-    if (item.deletedAt) continue;
-    const ids = messageIds.get(item.conversationId) ?? new Set<string>();
-    ids.add(item.messageId);
-    messageIds.set(item.conversationId, ids);
-  }
-  const conversationsWithMessages = [...messageIds];
-  const pages = useQueries({
-    queries: conversationsWithMessages.map(([conversationId, ids]) => ({
-      ...messagePageOptions(organizationId, conversationId, [...ids]),
-      select: indexContexts,
-      enabled: visible,
-    })),
-  });
-  const byConversation = new Map(conversationsWithMessages.map(([id], i) => [id, pages[i]]));
-  const contextOf = (item: Discussion) => {
-    const page = byConversation.get(item.conversationId);
-    return page && pageMessageContext(page, item.messageId);
-  };
+  const contextOf = useGroupedMessageContexts(uniqueRows, visible);
   const phase = listPhase({
     items: uniqueRows,
     loading: related.isPending || (omitOwnDiscussion && ownDiscussion.isPending),
@@ -205,10 +182,6 @@ export function WorkDiscussions({
       {body}
     </PanelSection>
   );
-}
-
-function indexContexts(rows: MessagePageContext[]) {
-  return new Map(rows.map((row) => [row.messageId, row]));
 }
 
 type ListVariant = "inspector" | "page";

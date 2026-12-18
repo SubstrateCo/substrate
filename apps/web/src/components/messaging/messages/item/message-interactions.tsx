@@ -1,4 +1,4 @@
-import { Fragment, useContext, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useContext, type ReactNode, type RefObject } from "react";
 
 import { ReplyTarget } from "../../threads/reply-target";
 import { messageAuthor, messageAuthorName } from "../message-author";
@@ -188,7 +188,7 @@ export function MessageActionSheet({
   onOpenChange: (open: boolean) => void;
   actions: MessageAction[][];
 }) {
-  const ran = useRef<{ after?: () => void } | null>(null);
+  const { later, onCloseAutoFocus } = useAfterClose();
   const [opened] = useOpenedOnce(open);
   if (!opened) return null;
   const canReact = onReact && !message.deletedAt;
@@ -197,7 +197,8 @@ export function MessageActionSheet({
     .map((group) => group.filter((action) => !action.shortcut))
     .filter((group) => group.length);
   const choose = (action: MessageAction) => {
-    ran.current = action.afterClose ? { after: action.onSelect } : {};
+    // The chosen action owns focus now: a dialog it opened, or what runs next.
+    later(action.afterClose ? action.onSelect : () => {});
     if (!action.afterClose) action.onSelect();
     onOpenChange(false);
   };
@@ -214,14 +215,7 @@ export function MessageActionSheet({
           event.preventDefault();
           if (event.target instanceof HTMLElement) event.target.focus();
         }}
-        onCloseAutoFocus={(event) => {
-          const chosen = ran.current;
-          ran.current = null;
-          if (!chosen) return;
-          // The chosen action owns focus now: a dialog it opened, or what runs next.
-          event.preventDefault();
-          chosen.after?.();
-        }}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <div className="sr-only">
           <SheetTitle>Message actions</SheetTitle>
