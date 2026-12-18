@@ -46,9 +46,10 @@ flowchart BT
 
 ## Persistence and access
 
-- Entity-backed tables use `entity_id`; organization-owned records require `organization_id`.
-- Enforce organization and entity-type alignment with composite foreign keys.
-- Every entity has an access container in `entities.access_entity_id`: a root is its own container, and a child uses its parent's. Set grants on containers only. Create children with `createChildEntity`. Moving a child must update its container and structural references together; do not expose raw `access_entity_id` edits.
+- Entity-backed tables use `entity_id`; organization-owned records require `organization_id`. Every organization-owned table must be either an entity-backed table or explicitly classified in `nonEntityOrgTables` in `src/schema/entity-conformance.test.ts`.
+- Enforce organization and entity-type alignment with composite foreign keys. Every `ON DELETE CASCADE` or `ON DELETE SET NULL` foreign key to `entities` or a non-actor entity table must have a matching leading index on the referencing side.
+- Every entity has an access container in `entities.access_entity_id`: a root is its own container, and a child uses its parent's. Set grants on containers only. Create roots and children through `ctx.createEntity` / `ctx.createChildEntity` (`architecture/owned-inserts` blocks raw inserts into `entities`, `entity_grants`, `entity_links`, `message_entity_references`, and `entity_activity`). Moving a child must update its container and structural references together; do not expose raw `access_entity_id` edits.
+- `requireAccess` returns `{ entity, container, level }`. Reject edits to archived records or archived containers synchronously with `requireOpenAccess(access)` instead of issuing a second query. When a query already joins the entity and its container, filter visibility with `readableJoinedEntity(...)` instead of calling `ctx.readable(...)`.
 - Repositories take `RepositoryContext`, whitelist writable fields, check actor access, and participate in caller transactions.
 - Design writes without explicit locks: no `FOR UPDATE`/`FOR SHARE` or advisory locks. Use guarded writes, compare-and-set on a version, and unique constraints; `SKIP LOCKED` is allowed only to claim queued work.
 - Derive actor scope from authenticated server context, not request-supplied identity fields.
