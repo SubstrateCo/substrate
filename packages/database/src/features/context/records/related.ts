@@ -15,7 +15,9 @@ import {
 } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
 import { displayTitle } from "../../../core/entities/header";
+import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
+import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import { pageSize, type RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -25,7 +27,7 @@ import { messagingConversations, messagingMessages } from "../../messaging/schem
 import { messageEntityReferences } from "../schema";
 import { recordAdapter } from "./adapters";
 import { and, desc, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
-import type { PgSelectQueryBuilder } from "drizzle-orm/pg-core";
+import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
 type MessagePurpose = MessageReferencePurpose | "discussion";
 
@@ -79,13 +81,26 @@ const recordColumns = sql`rel.entity_id AS "entityId", rel.entity_type AS "entit
   (rel.archived_at IS NOT NULL OR rel_container.archived_at IS NOT NULL) AS archived,
   CASE WHEN rel.access_entity_id <> rel.entity_id THEN rel.access_entity_id END AS location`;
 
+const relColumns = {
+  organizationId: sql`rel.organization_id`,
+  entityId: sql`rel.entity_id`,
+  entityType: sql`rel.entity_type`,
+  deletedAt: sql`rel.deleted_at`,
+};
+const relContainerColumns = {
+  organizationId: sql`rel_container.organization_id`,
+  entityId: sql`rel_container.entity_id`,
+  entityType: sql`rel_container.entity_type`,
+  deletedAt: sql`rel_container.deleted_at`,
+};
+
 function relatedEntity(ctx: RepositoryContext, id: SQL) {
   return sql`JOIN entities rel ON rel.organization_id = ${ctx.scope.organizationId} AND rel.entity_id = ${id}
     JOIN entities rel_container ON rel_container.organization_id = rel.organization_id AND rel_container.entity_id = rel.access_entity_id
     WHERE rel.entity_type IN (${sql.join(
       contextTargetTypes.map((type) => sql`${type}`),
       sql`, `,
-    )}) AND ${ctx.readable(sql`rel.entity_id`)}`;
+    )}) AND ${readableJoinedEntity(ctx.scope, relColumns, relContainerColumns, "view", contextTargetTypes)}`;
 }
 
 /** The anchor of a context read: a record of a context type that the reader can open. */
@@ -224,17 +239,19 @@ async function messagePage(
       AND (${rank(sql`preferred.purpose`)} > ${rank(sql`${messageEntityReferences.purpose}`)}
         OR (${rank(sql`preferred.purpose`)} = ${rank(sql`${messageEntityReferences.purpose}`)}
           AND preferred.entity_id < ${messageEntityReferences.entityId})))`;
+  const discussionSubject = alias(entities, "discussion_subject");
+  const discussionSubjectOn = and(
+    eq(discussionSubject.organizationId, messagingConversations.organizationId),
+    eq(discussionSubject.entityId, messagingConversations.subjectEntityId),
+  );
   const message = {
     messageId: messagingMessages.id,
     conversationId: messagingConversations.id,
-    conversationName: sql<string | null>`coalesce(${conversationName()},
-      (SELECT discussion_subject.title FROM entities discussion_subject
-        WHERE discussion_subject.organization_id = ${messagingConversations.organizationId}
-          AND discussion_subject.entity_id = ${messagingConversations.subjectEntityId}))`,
+    conversationName: sql<
+      string | null
+    >`coalesce(${conversationName()}, ${discussionSubject.title})`,
     /** The type of the record whose discussion holds the message, if any. */
-    discussionType: sql<EntityType | null>`(SELECT discussion_record.entity_type FROM entities discussion_record
-      WHERE discussion_record.organization_id = ${messagingConversations.organizationId}
-        AND discussion_record.entity_id = ${messagingConversations.subjectEntityId})`,
+    discussionType: sql<EntityType | null>`${discussionSubject.entityType}`,
     body: sql<string>`case when ${messagingMessages.deletedAt} is null then ${messagingMessages.body} else '' end`,
     deletedAt: messagingMessages.deletedAt,
     threadId: messagingMessages.threadId,
@@ -253,7 +270,7 @@ async function messagePage(
         .select({ ...message, purpose })
         .from(messageEntityReferences)
         .$dynamic(),
-    ),
+    ).leftJoin(discussionSubject, discussionSubjectOn),
     ctx.scope.organizationId,
   )
     .where(
@@ -282,6 +299,7 @@ async function messagePage(
         messagingConversations,
         eq(messagingConversations.id, messagingMessages.conversationId),
       )
+      .leftJoin(discussionSubject, discussionSubjectOn)
       .innerJoin(actors, eq(actors.entityId, messagingMessages.authorActorEntityId))
       .$dynamic(),
     ctx.scope.organizationId,

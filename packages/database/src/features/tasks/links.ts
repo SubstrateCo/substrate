@@ -12,6 +12,7 @@ import { entities } from "../../core/entities/schema";
 import { relatedPair } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
 import { organization } from "../../core/organizations/schema";
+import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { Authorized, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
@@ -60,6 +61,17 @@ export type TaskLinkRow = {
   targetReadable: boolean;
 };
 
+const joinedCols = (prefix: string) => ({
+  organizationId: sql.raw(`${prefix}.organization_id`),
+  entityId: sql.raw(`${prefix}.entity_id`),
+  entityType: sql.raw(`${prefix}.entity_type`),
+  deletedAt: sql.raw(`${prefix}.deleted_at`),
+});
+const srcHeaderCols = joinedCols("src_header");
+const srcProjectCols = joinedCols("src_project");
+const tgtHeaderCols = joinedCols("tgt_header");
+const tgtProjectCols = joinedCols("tgt_project");
+
 function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLinks} link`) {
   return sql`
     SELECT link.id, link.relation_type AS kind, link.created_at AS "createdAt",
@@ -87,8 +99,8 @@ function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLi
       AND tgt_project.entity_id = tgt.project_entity_id
       AND tgt_project.deleted_at IS NULL
     WHERE link.organization_id = ${ctx.scope.organizationId} AND ${where}
-      AND ${ctx.readable(sql`src.entity_id`, "view", "task")}
-      AND ${ctx.readable(sql`tgt.entity_id`, "view", "task")}
+      AND ${readableJoinedEntity(ctx.scope, srcHeaderCols, srcProjectCols, "view", ["task"])}
+      AND ${readableJoinedEntity(ctx.scope, tgtHeaderCols, tgtProjectCols, "view", ["task"])}
       AND ${inArray(sql`link.relation_type`, taskLinkKinds)}
   `;
 }

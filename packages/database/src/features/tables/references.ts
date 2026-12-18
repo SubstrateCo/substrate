@@ -11,6 +11,7 @@ import { requireOpenAccess } from "../../core/entities/archive";
 import { accessContainerOn, displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { entityAppsEnabled } from "../../core/permissions/app-visibility";
+import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { tableRowReferences } from "./schema";
@@ -54,7 +55,7 @@ export async function readReferences(
       entityId: tableRowReferences.referencedEntityId,
       entityType: entities.entityType,
       title: displayTitle(),
-      readable: sql<boolean>`${ctx.readable(tableRowReferences.referencedEntityId)}`,
+      readable: sql<boolean>`${readableJoinedEntity(ctx.scope, entities, container, "view")}`,
     })
     .from(tableRowReferences)
     .innerJoin(entities, live.record)

@@ -1,12 +1,19 @@
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
-import { activeActorCondition } from "../../../core/actors/access";
+import { activeActorCondition, permissionActorEntityId } from "../../../core/actors/access";
 import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { user } from "../../../core/authentication/schema";
+import { unarchivedCondition } from "../../../core/entities/archive";
 import { displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
+import { entityGrants } from "../../../core/permissions/schema";
+import {
+  activeScopeActorCondition,
+  inlineContainerAccessLevel,
+} from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
@@ -19,14 +26,15 @@ import {
 } from "../../messaging/schema";
 import { recordStatus } from "../records/adapters";
 import { messageEntityReferences } from "../schema";
-import { referenceArchived } from "./reference-archive";
 import { and, asc, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 export async function messageWorkLinks(ctx: RepositoryContext, messageIds: string[]) {
   const work = alias(entities, "work_entity");
   const container = alias(entities, "work_container");
+  const grant = alias(entityGrants, "work_grant");
   const child = sql`${work.accessEntityId} <> ${work.entityId}`;
+  const workLevel = inlineContainerAccessLevel(ctx.scope, container.entityType, grant.level);
   const rows = await ctx.db
     .select({
       messageId: messageEntityReferences.messageId,
@@ -38,11 +46,13 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       status: recordStatus(work),
       purpose: messageEntityReferences.purpose,
       canRemove: sql<boolean>`(${messagingConversations.subjectEntityId} IS NULL OR
-        ${ctx.readable(messagingConversations.subjectEntityId, "comment")})
-        AND NOT ${referenceArchived(messageEntityReferences.organizationId, messageEntityReferences.entityId, messagingConversations.subjectEntityId)}
+        (${ctx.readable(messagingConversations.subjectEntityId, "comment")}
+          AND ${unarchivedCondition(messageEntityReferences.organizationId, messagingConversations.subjectEntityId)}))
+        AND ${work.archivedAt} IS NULL
+        AND ${container.archivedAt} IS NULL
         AND ${messageEntityReferences.purpose} = 'association' AND (
         ${messageEntityReferences.createdByActorEntityId} = ${ctx.scope.actorEntityId} OR
-        work_access.level = 'owner'
+        ${workLevel} = 'owner'
       )`,
     })
     .from(messageEntityReferences)
@@ -51,6 +61,7 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       and(
         eq(work.organizationId, messageEntityReferences.organizationId),
         eq(work.entityId, messageEntityReferences.entityId),
+        isNull(work.deletedAt),
       ),
     )
     .innerJoin(
@@ -58,6 +69,15 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       and(
         eq(container.organizationId, work.organizationId),
         eq(container.entityId, work.accessEntityId),
+        isNull(container.deletedAt),
+      ),
+    )
+    .leftJoin(
+      grant,
+      and(
+        eq(grant.organizationId, container.organizationId),
+        eq(grant.entityId, container.entityId),
+        eq(grant.actorEntityId, permissionActorEntityId(ctx.scope)),
       ),
     )
     .innerJoin(
@@ -71,15 +91,14 @@ export async function messageWorkLinks(ctx: RepositoryContext, messageIds: strin
       messagingConversations,
       eq(messagingConversations.id, messageEntityReferences.conversationId),
     )
-    .innerJoin(
-      sql`LATERAL (SELECT ${ctx.accessLevel(messageEntityReferences.entityId)} AS level) work_access`,
-      sql`work_access.level IS NOT NULL`,
-    )
     .where(
       and(
         inArray(messageEntityReferences.messageId, messageIds),
         eq(messageEntityReferences.organizationId, ctx.scope.organizationId),
         eq(messagingConversations.organizationId, ctx.scope.organizationId),
+        activeScopeActorCondition(ctx.scope),
+        entityAppsEnabled(ctx.scope.organizationId, work.entityType),
+        sql`${workLevel} IS NOT NULL`,
       ),
     )
     .orderBy(asc(messageEntityReferences.createdAt));
