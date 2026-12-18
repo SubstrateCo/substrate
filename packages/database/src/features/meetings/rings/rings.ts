@@ -174,7 +174,24 @@ export async function reconcileMeetingRings(
         excluded ? notInArray(meetingRings.callId, excluded) : undefined,
       ),
     );
-  const byCall = context ? undefined : new Map<string, PreloadedRingContext | undefined>();
+  const byCall = context?.members
+    ? undefined
+    : new Map<string, PreloadedRingContext | undefined>();
+  if (context && !context.members && rings.length) {
+    const active = rings.some((ring) => ring.expiresAt.getTime() > Date.now());
+    const members =
+      active && context.call.conversationId
+        ? await meetingMembers(db, context.call.conversationId, {
+            actorIds: [
+              ...new Set(rings.flatMap((r) => [r.callerActorEntityId, r.targetActorEntityId])),
+            ],
+            callId: context.call.id,
+          })
+        : undefined;
+    const loaded: PreloadedRingContext = members ? { ...context, members } : context;
+    for (const ring of rings) await reconcileRing(db, ring, loaded);
+    return;
+  }
   for (const ring of rings) {
     let loaded = context;
     if (!loaded && byCall && ring.expiresAt.getTime() > Date.now()) {
@@ -369,7 +386,7 @@ function meetingRingRepository(
           )
         )
           throw new ConflictError("This participant cannot be rung in this meeting.");
-        await reconcileMeetingRings(tx, call.id, { call, endpoints, members });
+        await reconcileMeetingRings(tx, call.id, { call, endpoints });
         const [inserted] = await tx
           .insert(meetingRings)
           .values({

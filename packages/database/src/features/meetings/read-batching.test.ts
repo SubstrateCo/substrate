@@ -342,10 +342,10 @@ for (const count of [1, 4]) {
     const listed = await rings.list(input);
     expect(listed.rings).toHaveLength(count + 1);
     expect(listed.rings.every((ring) => ring.state === "pending")).toBe(true);
-    expect(recorded.queries).toHaveLength(11 + count);
+    expect(recorded.queries).toHaveLength(12);
     expect(
       recorded.queries.filter((query) => query.includes('from "messaging_conversations"')),
-    ).toHaveLength(2 + count);
+    ).toHaveLength(3);
   });
 }
 
