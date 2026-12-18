@@ -4,14 +4,14 @@ import type {
   AgentWorkTurnView,
   TurnOutputView,
 } from "@substrate/contracts/agent-work";
-import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
 import { newest } from "./time";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
 
-const opensAsRecord = (type: EntityType): type is ContextTargetType =>
-  contextTargetTypes.some((target) => target === type);
+const opensAsRecord = (type: EntityType): type is ContextEntityType =>
+  contextEntityTypes.some((target) => target === type);
 
 /** Opens a record of any type that an agent created or changed. */
 function agentRecordLink(organizationId: string, entityType: EntityType, entityId: string) {

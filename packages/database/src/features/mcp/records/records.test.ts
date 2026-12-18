@@ -181,7 +181,7 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
   );
 });
 
-for (const type of recordTypesWith("context", "link", "target")) {
+for (const type of recordTypesWith("context", true)) {
   test(`get_record resolves ${type} and preserves its typed detail`, async () => {
     const fixture = await mcpFixture(f);
     const made = await recordFixtures[type](ownerContext());

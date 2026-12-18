@@ -1,7 +1,7 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { OptionalAppId } from "@substrate/contracts/apps";
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { NotificationGroupFilters } from "@substrate/contracts/context/notification-groups";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import {
@@ -32,7 +32,7 @@ export type Notification = {
   excerpt: string | null;
   change?: NotificationGroup["change"];
   accessLevel?: PermissionLevel | null;
-  entityType: ContextTargetType | null;
+  entityType: ContextEntityType | null;
   link: RecordLink | null;
   read: boolean;
   createdAt: string;

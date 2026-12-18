@@ -52,13 +52,11 @@ export type TaskLinkRow = {
   sourceStatus: TaskStatus;
   sourceProjectId: string;
   sourceProjectName: string;
-  sourceReadable: boolean;
   targetId: string;
   targetTitle: string;
   targetStatus: TaskStatus;
   targetProjectId: string;
   targetProjectName: string;
-  targetReadable: boolean;
 };
 
 const joinedCols = (prefix: string) => ({
@@ -77,10 +75,8 @@ function linkRows(ctx: RepositoryContext, where: SQL, from: SQL = sql`${entityLi
     SELECT link.id, link.relation_type AS kind, link.created_at AS "createdAt",
       src.entity_id AS "sourceId", src_header.title AS "sourceTitle", src.status AS "sourceStatus",
       src.project_entity_id AS "sourceProjectId", src_project.title AS "sourceProjectName",
-      true AS "sourceReadable",
       tgt.entity_id AS "targetId", tgt_header.title AS "targetTitle", tgt.status AS "targetStatus",
-      tgt.project_entity_id AS "targetProjectId", tgt_project.title AS "targetProjectName",
-      true AS "targetReadable"
+      tgt.project_entity_id AS "targetProjectId", tgt_project.title AS "targetProjectName"
     FROM ${from}
     JOIN ${tasks} src ON src.organization_id = link.organization_id
       AND src.entity_id = link.source_entity_id
@@ -109,24 +105,20 @@ export function toLinkView(row: TaskLinkRow): TaskLinkView {
   return {
     id: row.id,
     kind: row.kind,
-    source: row.sourceReadable
-      ? {
-          entityId: row.sourceId,
-          title: row.sourceTitle,
-          status: row.sourceStatus,
-          projectEntityId: row.sourceProjectId,
-          projectName: row.sourceProjectName,
-        }
-      : null,
-    target: row.targetReadable
-      ? {
-          entityId: row.targetId,
-          title: row.targetTitle,
-          status: row.targetStatus,
-          projectEntityId: row.targetProjectId,
-          projectName: row.targetProjectName,
-        }
-      : null,
+    source: {
+      entityId: row.sourceId,
+      title: row.sourceTitle,
+      status: row.sourceStatus,
+      projectEntityId: row.sourceProjectId,
+      projectName: row.sourceProjectName,
+    },
+    target: {
+      entityId: row.targetId,
+      title: row.targetTitle,
+      status: row.targetStatus,
+      projectEntityId: row.targetProjectId,
+      projectName: row.targetProjectName,
+    },
     blocking:
       row.kind === "blocks" && row.sourceStatus !== "completed" && row.sourceStatus !== "canceled",
   };

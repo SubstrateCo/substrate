@@ -1,4 +1,4 @@
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { InteractionProfileType } from "@substrate/contracts/context/interactions";
 
 import { requireInteraction } from "../../../core/contacts/access";
@@ -16,7 +16,7 @@ import { and, eq, isNull } from "drizzle-orm";
 /** The records linked to an interaction or a profile, read with `related()`. */
 async function connections(
   context: RepositoryContext,
-  anchor: { entityId: string; entityType: ContextTargetType },
+  anchor: { entityId: string; entityType: ContextEntityType },
   { structure }: { structure: boolean },
 ): Promise<RelatedRecord[]> {
   const pages = await relatedRecords(context, anchor, 100, { structure });

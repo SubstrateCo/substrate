@@ -1,5 +1,5 @@
 import { activityActions, activityFields } from "../../activity/activity.ts";
-import { contextTargetTypes } from "../../context/input.ts";
+import { contextEntityTypes } from "../../context/input.ts";
 import { storedConversationKind } from "../../messaging/input.ts";
 import { entityTypes, recordTypesWith } from "../../records/registry.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
@@ -147,7 +147,7 @@ export const contextTools = {
         messageId: id.nullable(),
         threadId: id.nullable().describe("Root message of a thread reply."),
         entityId: id.nullable().describe("The record of a notification."),
-        entityType: z.enum(contextTargetTypes).nullable(),
+        entityType: z.enum(contextEntityTypes).nullable(),
         location: id.nullable().describe("The container of a child record."),
         agentCanOpen: z
           .boolean()

@@ -1,5 +1,5 @@
 import type { AgentAlert } from "../attention.ts";
-import type { ContextTargetType } from "../context/input.ts";
+import type { ContextEntityType } from "../context/input.ts";
 import { isDirectConversation, type ConversationKind } from "../messaging/input.ts";
 import { recordTypes } from "../records/registry.ts";
 import type { NotificationKind } from "./alerts.ts";
@@ -11,7 +11,7 @@ export interface NoticeRow {
   messageId: string | null;
   conversationId: string | null;
   entityId: string | null;
-  entityType: ContextTargetType | null;
+  entityType: ContextEntityType | null;
   location: string | null;
   title: string;
   actorName: string | null;
@@ -25,7 +25,7 @@ export type NoticeTarget =
   | {
       kind: "record";
       organizationId: string;
-      entityType: ContextTargetType;
+      entityType: ContextEntityType;
       entityId: string;
       location: string | null;
     }
@@ -73,7 +73,7 @@ export function noticeURL(target: NoticeTarget, rendererURL: string) {
       interface: ["/interfaces", "interfaceId"],
       file: ["/files", "record"],
       file_folder: ["/files", "folderId"],
-    } satisfies Record<ContextTargetType, [string, string]>;
+    } satisfies Record<ContextEntityType, [string, string]>;
     const [path, key] = routes[target.entityType];
     destination.pathname = path;
     if (target.entityType === "task" && target.location)

@@ -21,7 +21,7 @@ export const calendarRecordTypes = {
     plural: "Events",
     apps: ["calendar"],
     parent: "calendar",
-    context: "link",
+    context: true,
     search: true,
     managed: false,
     interfaceLink: true,

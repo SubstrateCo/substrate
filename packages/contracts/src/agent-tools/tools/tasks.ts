@@ -1,4 +1,4 @@
-import { contextTargetTypes, discussionTarget } from "../../context/input.ts";
+import { contextEntityTypes, discussionTarget } from "../../context/input.ts";
 import {
   newProjectLabel,
   projectLabel,
@@ -260,7 +260,7 @@ export const taskTools = {
       { field: "parentTaskId", access: "edit", type: "task", replay: false },
       { field: "sourceMessageId", access: "message" },
       // The follow-up handler accepts only customer records and names them when it refuses one.
-      { field: "sourceRecordId", access: "edit", type: contextTargetTypes, replay: false },
+      { field: "sourceRecordId", access: "edit", type: contextEntityTypes, replay: false },
     ],
     creates: { field: "id", type: "task" },
     // A replay names the project the task was created in; the agent must still be able to open it.

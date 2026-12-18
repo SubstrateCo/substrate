@@ -1,4 +1,4 @@
-import { contextTargetTypes } from "@substrate/contracts/context/input";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { accessNotificationKinds } from "@substrate/contracts/notifications/alerts";
 
 import { entities } from "../../core/entities/schema";
@@ -18,7 +18,7 @@ function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper) {
           and(
             eq(entities.organizationId, ctx.scope.organizationId),
             eq(entities.entityId, entityId),
-            inArray(entities.entityType, contextTargetTypes),
+            inArray(entities.entityType, contextEntityTypes),
           ),
         ),
     ),

@@ -1,4 +1,4 @@
-import { contextTargetTypes } from "../../context/input.ts";
+import { contextEntityTypes } from "../../context/input.ts";
 import {
   createFolder,
   libraryRecord,
@@ -39,7 +39,7 @@ export const fileLibraryTools = {
     destructive: true,
     targets: [
       destination,
-      { field: "file.recordId", access: "view", type: contextTargetTypes },
+      { field: "file.recordId", access: "view", type: contextEntityTypes },
       { field: "file.messageId", access: "message" },
     ],
     creates: { field: "entityId", type: "file" },

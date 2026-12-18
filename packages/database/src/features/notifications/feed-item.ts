@@ -1,7 +1,7 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { ActivityAction } from "@substrate/contracts/activity";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
@@ -17,7 +17,7 @@ export interface FeedRow {
   entityId: string | null;
   messageId: string | null;
   /** Set when the record is readable now. */
-  work: { title: string; entityType: ContextTargetType; location: string | null } | null;
+  work: { title: string; entityType: ContextEntityType; location: string | null } | null;
   /** Set when the message's conversation is visible now. */
   conversationId: string | null;
   /** The visible conversation, as the recipient sees it, and the message excerpt. */

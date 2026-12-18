@@ -149,15 +149,6 @@ export function readableSearchEntity(
   );
 }
 
-function visibleEntitiesQuery(scope: ScopeExpression) {
-  return sql`SELECT e.entity_id, g.level FROM ${entityGrants} g
-    JOIN ${entities} c ON c.organization_id = g.organization_id AND c.entity_id = g.entity_id
-      AND c.deleted_at IS NULL AND c.entity_type NOT IN (${memberEditedTypes})
-    JOIN ${entities} e ON e.organization_id = c.organization_id AND e.access_entity_id = c.entity_id
-      AND e.deleted_at IS NULL AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}
-    WHERE g.organization_id = ${scope.organizationId} AND g.actor_entity_id = ${permissionActorEntityId(scope)}`;
-}
-
 /**
  * The record is in a grant-shared container, one that can hold its type when the type is given,
  * and the actor has a grant on it. It probes the one record, so its work does not grow with the
@@ -185,14 +176,6 @@ function grantReachesCondition(
   )`;
 }
 
-function visibilityCte(scope: ActorScope) {
-  return sql`WITH visible_entities(entity_id, level) AS (${visibleEntitiesQuery(scope)})`;
-}
-
-export function withVisibility(scope: ActorScope, query: SQL) {
-  return sql`${visibilityCte(scope)} ${query}`;
-}
-
 function memberReachesCondition(
   scope: ScopeExpression,
   entityId: SQLWrapper,
@@ -212,17 +195,6 @@ function memberReachesCondition(
 
 function readableFrom(scope: ScopeExpression, branches: SQL[]) {
   return sql`(${activeScopeActorCondition(scope)} AND (${sql.join(branches, sql` OR `)}))`;
-}
-
-export function readableFromCte(
-  scope: ActorScope,
-  entityId: SQLWrapper,
-  minimum: PermissionLevel = "view",
-) {
-  return readableFrom(scope, [
-    sql`${entityId} IN (SELECT entity_id FROM visible_entities WHERE level >= ${minimum}::permission_level)`,
-    memberReachesCondition(scope, entityId, minimum),
-  ]);
 }
 
 export function readableCondition(

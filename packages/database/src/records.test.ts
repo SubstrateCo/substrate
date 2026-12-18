@@ -1,4 +1,4 @@
-import { contextEntityTypes, contextTargetTypes } from "@substrate/contracts/context/input";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import {
   attachmentTypes,
@@ -63,7 +63,7 @@ for (const type of createdTypes) {
       createdByActorEntityId: f.alice,
       originTurnId: synced.has(type) ? null : turnId,
     });
-    if (!contextTargetTypes.some((target) => target === type)) return;
+    if (!contextEntityTypes.some((target) => target === type)) return;
     const labels = await recordLabels(context(), { userId: "alice", organizationId: f.orgA }, [
       made.entityId,
     ]);

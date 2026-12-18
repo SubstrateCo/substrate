@@ -1,5 +1,5 @@
 import { permissionLevels } from "@substrate/contracts/access/levels";
-import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
+import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
 import { shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
@@ -52,8 +52,8 @@ import { notifications } from "./schema";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
-function isRecordType(type: string | null): type is ContextTargetType {
-  return contextTargetTypes.some((target) => target === type);
+function isRecordType(type: string | null): type is ContextEntityType {
+  return contextEntityTypes.some((target) => target === type);
 }
 
 export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdentity) {

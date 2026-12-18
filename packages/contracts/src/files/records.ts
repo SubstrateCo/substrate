@@ -4,7 +4,7 @@ const common = {
   apps: [],
   sharing: "grants",
   parent: "file_folder",
-  context: "link",
+  context: true,
   search: true,
   managed: false,
   interfaceLink: true,

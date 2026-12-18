@@ -1,4 +1,4 @@
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 import type { CrmExport, CrmRecordKind } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
@@ -16,7 +16,7 @@ export function workLink(organizationId: string, projectEntityId: string, taskEn
  * row's table, when the caller knows it. `date` is a calendar event's day.
  */
 export type RecordTarget = {
-  entityType: ContextTargetType;
+  entityType: ContextEntityType;
   entityId: string;
   location?: string | null;
   date?: string;
@@ -36,7 +36,7 @@ const recordLinks = {
   interface: (organizationId, { entityId }) => interfaceLink(organizationId, entityId),
   file: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   file_folder: (organizationId, { entityId }) => filesLink(organizationId, entityId),
-} satisfies Record<ContextTargetType, (organizationId: string, record: RecordTarget) => RecordLink>;
+} satisfies Record<ContextEntityType, (organizationId: string, record: RecordTarget) => RecordLink>;
 
 /** The page that opens a record of any context type. */
 export function recordLink(organizationId: string, record: RecordTarget): RecordLink {

@@ -1,4 +1,3 @@
-import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { ReferenceEntityKind } from "@substrate/contracts/messaging/references";
 
 import { actors } from "../../../core/actors/schema";
@@ -22,11 +21,10 @@ import { threadFollowed } from "../../messaging/threads/following";
 import { notify } from "../../notifications/effects";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { messageEntityReferences } from "../schema";
+import type { CreatedRecord } from "../source";
 import { contextTargetsOf } from "../target-page";
 import { checkMessagingReferences, type MessagingReference } from "./messaging-references";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-
-type ReferencedRecord = { entityId: string; entityType: ContextTargetType; accessEntityId: string };
 
 export async function applyMessageEffects(
   ctx: RepositoryContext,
@@ -39,13 +37,13 @@ export async function applyMessageEffects(
   options: { delivery?: boolean; seenBy?: string[] } = {},
 ): Promise<{
   referenced: boolean;
-  work: ReferencedRecord[];
+  work: CreatedRecord[];
   notified: { organizationId: string; actorId: string }[];
   referencedAgentIds: string[];
 }> {
   const { db } = ctx;
   const { organizationId: conversationOrganizationId } = conversation;
-  const work: ReferencedRecord[] = [];
+  const work: CreatedRecord[] = [];
   if (message.deletedAt) return { referenced: false, work, notified: [], referencedAgentIds: [] };
   const recipients = new Map<string, "mention" | "reply" | "message">();
   const personIds: string[] = [];

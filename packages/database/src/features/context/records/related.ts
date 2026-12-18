@@ -1,6 +1,6 @@
 import {
-  contextTargetTypes,
-  type ContextTargetType,
+  contextEntityTypes,
+  type ContextEntityType,
   type RelatedGroup,
 } from "@substrate/contracts/context/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
@@ -33,7 +33,7 @@ type MessagePurpose = MessageReferencePurpose | "discussion";
 
 /** A record related to another one, as its reader may see it. */
 export interface RelatedRecord {
-  entityType: ContextTargetType;
+  entityType: ContextEntityType;
   entityId: string;
   title: string;
   /** The record or its container, such as a task's project, is archived. */
@@ -98,21 +98,21 @@ function relatedEntity(ctx: RepositoryContext, id: SQL) {
   return sql`JOIN entities rel ON rel.organization_id = ${ctx.scope.organizationId} AND rel.entity_id = ${id}
     JOIN entities rel_container ON rel_container.organization_id = rel.organization_id AND rel_container.entity_id = rel.access_entity_id
     WHERE rel.entity_type IN (${sql.join(
-      contextTargetTypes.map((type) => sql`${type}`),
+      contextEntityTypes.map((type) => sql`${type}`),
       sql`, `,
-    )}) AND ${readableJoinedEntity(ctx.scope, relColumns, relContainerColumns, "view", contextTargetTypes)}`;
+    )}) AND ${readableJoinedEntity(ctx.scope, relColumns, relContainerColumns, "view", contextEntityTypes)}`;
 }
 
 /** The anchor of a context read: a record of a context type that the reader can open. */
 export async function requireRelatedAnchor(ctx: RepositoryContext, entityId: string) {
   const { entity } = await ctx.requireAccess(entityId, "view");
-  const type = contextTargetTypes.find((target) => target === entity.entityType);
+  const type = contextEntityTypes.find((target) => target === entity.entityType);
   if (!type) throw new AccessDeniedError();
   return { ...entity, entityType: type };
 }
 
 /** A query of the IDs that a record's structure edges reach, in a column named `id`. */
-function structureIds(organizationId: string, type: ContextTargetType, entityId: string) {
+function structureIds(organizationId: string, type: ContextEntityType, entityId: string) {
   const edges = recordAdapter(type).structure;
   if (!edges.length) return undefined;
   return sql.join(
@@ -132,7 +132,7 @@ const linkedId = (entityId: string) => sql`CASE WHEN ${entityLinks.sourceEntityI
  * A query of every record ID one hop from the record: its structure edges and its links in both
  * directions. Access is not checked here.
  */
-export function relatedIds(organizationId: string, type: ContextTargetType, entityId: string) {
+export function relatedIds(organizationId: string, type: ContextEntityType, entityId: string) {
   const structure = structureIds(organizationId, type, entityId);
   const links = sql`SELECT ${linkedId(entityId)} FROM ${entityLinks}
     WHERE ${entityLinks.organizationId} = ${organizationId}
@@ -144,7 +144,7 @@ type RecordRow = Omit<RelatedRecord, "direction"> & { direction?: RelationDirect
 
 async function structurePage(
   ctx: RepositoryContext,
-  type: ContextTargetType,
+  type: ContextEntityType,
   entityId: string,
   cursor: string | undefined,
   limit: number,
@@ -205,7 +205,7 @@ export function joinReferenceMessages<T extends PgSelectQueryBuilder>(query: T) 
 async function messagePage(
   ctx: RepositoryContext,
   identity: SessionIdentity,
-  type: ContextTargetType,
+  type: ContextEntityType,
   entityId: string,
   cursor: string | undefined,
   limit: number,
@@ -341,7 +341,7 @@ async function messagePage(
  */
 export async function relatedRecords(
   ctx: RepositoryContext,
-  anchor: { entityId: string; entityType: ContextTargetType },
+  anchor: { entityId: string; entityType: ContextEntityType },
   limit = 50,
   options: { structure?: boolean } = {},
 ) {

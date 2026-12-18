@@ -1,4 +1,4 @@
-import type { ContextTargetType } from "@substrate/contracts/context/input";
+import type { ContextEntityType } from "@substrate/contracts/context/input";
 
 import {
   calendarLink,
@@ -14,7 +14,7 @@ import {
 import { expect, test } from "bun:test";
 
 test("temporary records open the exact record over the current app and preserve its state", () => {
-  const kinds: ContextTargetType[] = [
+  const kinds: ContextEntityType[] = [
     "task",
     "company",
     "contact",
