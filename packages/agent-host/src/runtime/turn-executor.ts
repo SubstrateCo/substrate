@@ -787,9 +787,9 @@ export function createTurnExecutor(
       events: deps.work.serial(),
       ended: Deferred.makeUnsafe<void>(),
     };
+    if (!state.reflection?.committed && !context.transportAvailable()) return;
     live.set(turn.id, state);
     if (state.reflection?.committed) return yield* finish(state, { status: "completed" });
-    if (!context.transportAvailable()) return;
     const submitted = yield* Effect.result(
       runtimeCall(() =>
         context.harness.execute({
@@ -823,6 +823,7 @@ export function createTurnExecutor(
         return yield* lostNative(state, { close: true });
       return yield* needsAttention(ref, "failed", "The agent's turn could not start.");
     }
+    if (live.get(turn.id) !== state) return;
     backoff.delete(session.id);
     if (main && !isolated)
       yield* runtimeCall(() =>
@@ -1306,7 +1307,10 @@ export function createTurnExecutor(
       if (starting.has(turnId)) stopRequests.set(turnId, interruption);
       return;
     }
-    if (state.stopping) return;
+    if (state.stopping) {
+      if (state.stopping === "owner" && interruption === "stop") state.stopping = interruption;
+      return;
+    }
     state.stopping = interruption;
     const cancel = scheduleDeadline(state, stopTimeoutMs, () => {
       if (context.transportAvailable())
@@ -1384,6 +1388,11 @@ export function createTurnExecutor(
             "Could not end an agent turn.",
           );
       }
+      const activeSessions = new Set(turns.map((entry) => entry.session.id));
+      for (const turnId of waitUntil.keys()) if (!byId.has(turnId)) waitUntil.delete(turnId);
+      for (const [sessionId, entry] of backoff)
+        if (!activeSessions.has(sessionId) && now - entry.since >= unknownFailureWindowMs)
+          backoff.delete(sessionId);
       for (const hostTurn of turns) {
         const { turn } = hostTurn;
         if (live.has(turn.id) || ending.has(turn.id) || unreported.has(turn.id)) continue;

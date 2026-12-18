@@ -33,6 +33,7 @@ interface OpenRequest {
   payload: AgentRequestPayload;
   live: LiveTurn;
   timer: () => void;
+  settled: boolean;
   /** When the request expires into its fallback answer. */
   expiresAt: number;
 }
@@ -83,6 +84,7 @@ export function createRequestBridge(
     response: AgentRequestResponse,
     status: "delivered" | "expired",
   ) {
+    request.settled = true;
     open.delete(key(request.turnId, request.nativeRequestId));
     request.timer();
     const delivered = yield* Effect.isSuccess(respond(request, response));
@@ -148,6 +150,7 @@ export function createRequestBridge(
         payload,
         live,
         timer: () => {},
+        settled: false,
         expiresAt: context.now() + blockingRequestTimeoutMs,
       };
       const entry = key(live.turnId, event.requestId);
@@ -191,7 +194,7 @@ export function createRequestBridge(
           open.delete(entry);
           request.timer();
         }
-        yield* closeBestEffort(opened.id, "cancelled");
+        if (!request.settled) yield* closeBestEffort(opened.id, "cancelled");
         return;
       }
       request.serverId = opened.id;
@@ -213,8 +216,10 @@ export function createRequestBridge(
       );
       for (const answer of answers) {
         const request = open.get(key(answer.turnId, answer.nativeRequestId));
-        if (request) yield* settle(request, answer.response, "delivered");
-        else yield* close(answer.requestId, "orphaned").pipe(Effect.ignore);
+        if (request) {
+          request.serverId ??= answer.requestId;
+          yield* settle(request, answer.response, "delivered");
+        } else yield* close(answer.requestId, "orphaned").pipe(Effect.ignore);
       }
     }),
     withdrawn: Effect.fnUntraced(function* (live: LiveTurn, nativeRequestId: string) {
