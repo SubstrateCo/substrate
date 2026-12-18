@@ -20,17 +20,13 @@ export function HarnessAuthUpdates({
     const auth = bridge.onAuthChange((change) => {
       if (change.organizationId !== organizationId) return;
       void invalidateTargets(client, [
-        {
-          queryKey: queryKeys.harnessModels(userId, organizationId, change.harness).slice(0, -1),
-        },
+        { queryKey: queryKeys.harnessModels(userId, organizationId, change.harness).slice(0, -1) },
       ]);
     });
     const status = bridge.onStatusChange((change) => {
       if (change.organizationId !== organizationId) return;
       void invalidateTargets(client, [
-        {
-          queryKey: queryKeys.harnessStatus(userId, organizationId),
-        },
+        { queryKey: queryKeys.harnessStatus(userId, organizationId) },
       ]);
     });
     return () => {

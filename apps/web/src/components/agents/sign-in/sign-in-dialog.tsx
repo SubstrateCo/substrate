@@ -2,24 +2,14 @@ import type { HarnessRunStatus, HarnessSignInState } from "@substrate/contracts/
 
 import { useState } from "react";
 
-import { CommandFooter, CommandStatus, OutputLog } from "../command-output";
+import { CommandDialog, OutputLog } from "../command-output";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
   InputOTP,
   InputOTPGroup,
-  InputOTPSlot,
   InputOTPSeparator,
+  InputOTPSlot,
 } from "@/components/ui/input-otp";
 import { TextLink } from "@/components/ui/text-link";
 
@@ -27,11 +17,7 @@ type SignInDialogState = Pick<HarnessSignInState, "type" | "output" | "verificat
   status: HarnessRunStatus | "starting";
 };
 
-function InputLine({
-  disabled,
-  pending,
-  onSend,
-}: {
+function InputLine(props: {
   disabled: boolean;
   pending: boolean;
   onSend: (text: string) => Promise<void>;
@@ -44,8 +30,9 @@ function InputLine({
         event.preventDefault();
         // React events cross portals; the agent form around the launcher must not submit.
         event.stopPropagation();
-        if (disabled || pending || !text.trim()) return;
-        void onSend(text.trim())
+        if (props.disabled || props.pending || !text.trim()) return;
+        void props
+          .onSend(text.trim())
           .then(() => setText(""))
           .catch(() => {});
       }}
@@ -56,15 +43,15 @@ function InputLine({
         autoComplete="off"
         spellCheck={false}
         maxLength={4096}
-        disabled={disabled}
+        disabled={props.disabled}
         value={text}
         onChange={(event) => setText(event.target.value.replace(/[\r\n]/g, ""))}
       />
       <PendingButton
         type="submit"
         variant="outline"
-        pending={pending}
-        disabled={disabled || !text.trim()}
+        pending={props.pending}
+        disabled={props.disabled || !text.trim()}
       >
         Send
       </PendingButton>
@@ -72,18 +59,14 @@ function InputLine({
   );
 }
 
-function DeviceVerification({
-  verification,
-  onOpen,
-}: {
+function DeviceVerification(props: {
   verification: NonNullable<SignInDialogState["verification"]>;
   onOpen: () => Promise<void>;
 }) {
-  // ACP supplies free text, not a structured code. Unrecognized messages stay intact.
-  const code = verification.message.match(/\b([A-Z0-9]{4})-([A-Z0-9]{4})\b/);
+  const code = props.verification.message.match(/\b([A-Z0-9]{4})-([A-Z0-9]{4})\b/);
   return (
     <div className="grid gap-3">
-      <p className="text-sm">{verification.message}</p>
+      <p className="text-sm">{props.verification.message}</p>
       {code && (
         <InputOTP
           readOnly
@@ -93,40 +76,26 @@ function DeviceVerification({
           inputMode="text"
         >
           <InputOTPGroup>
-            {Array.from({ length: 4 }, (_, index) => (
+            {[0, 1, 2, 3].map((index) => (
               <InputOTPSlot key={index} index={index} />
             ))}
           </InputOTPGroup>
           <InputOTPSeparator />
           <InputOTPGroup>
-            {Array.from({ length: 4 }, (_, index) => (
-              <InputOTPSlot key={index} index={index + 4} />
+            {[4, 5, 6, 7].map((index) => (
+              <InputOTPSlot key={index} index={index} />
             ))}
           </InputOTPGroup>
         </InputOTP>
       )}
-      <TextLink
-        href={verification.url}
-        onClick={() => {
-          void onOpen().catch(() => {});
-        }}
-      >
+      <TextLink href={props.verification.url} onClick={() => void props.onOpen().catch(() => {})}>
         Open verification page
       </TextLink>
     </div>
   );
 }
 
-export function SignInDialog({
-  label,
-  state,
-  error,
-  sending,
-  onSend,
-  onCancel,
-  onRetry,
-  onClose,
-}: {
+export function SignInDialog(props: {
   label: string;
   state: SignInDialogState;
   error?: Error | null;
@@ -136,49 +105,45 @@ export function SignInDialog({
   onRetry: () => void;
   onClose: () => void;
 }) {
-  const running = state.status === "starting" || state.status === "running";
-  const close = running ? onCancel : onClose;
-  const terminal = state.type === "terminal";
+  const terminal = props.state.type === "terminal";
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent size="lg">
-        <DialogHeader>
-          <DialogTitle>Connect {label}</DialogTitle>
-          <DialogDescription>
-            {terminal
-              ? "Open the link below, then paste the code you get."
-              : `Your credentials stay with ${label} on this desktop.`}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <CommandStatus
-            status={state.status}
-            starting={`Starting ${label}`}
-            running={terminal ? `Waiting for ${label}` : "Finish in your browser"}
-            succeeded={`${label} account connected`}
-            failed="Couldn't connect. Check the output and try again."
+    <CommandDialog
+      title={`Connect ${props.label}`}
+      description={
+        terminal
+          ? "Open the link below, then paste the code you get."
+          : `Your credentials stay with ${props.label} on this desktop.`
+      }
+      status={props.state.status}
+      messages={{
+        starting: `Starting ${props.label}`,
+        running: terminal ? `Waiting for ${props.label}` : "Finish in your browser",
+        succeeded: `${props.label} account connected`,
+        failed: "Couldn't connect. Check the output and try again.",
+      }}
+      error={props.error}
+      errorDescription={`We couldn't reach ${props.label}. Try again.`}
+      onCancel={props.onCancel}
+      onRetry={props.onRetry}
+      onClose={props.onClose}
+    >
+      {terminal ? (
+        <div className="grid min-w-0 gap-3">
+          <OutputLog output={props.state.output} label={`${props.label} sign-in output`} />
+          <InputLine
+            disabled={props.state.status !== "running"}
+            pending={props.sending}
+            onSend={props.onSend}
           />
-          {terminal ? (
-            <div className="grid min-w-0 gap-3">
-              <OutputLog output={state.output} label={`${label} sign-in output`} />
-              <InputLine disabled={state.status !== "running"} pending={sending} onSend={onSend} />
-            </div>
-          ) : (
-            state.verification && (
-              <DeviceVerification verification={state.verification} onOpen={() => onSend("")} />
-            )
-          )}
-          <FormMessage error={error} errorDescription={`We couldn't reach ${label}. Try again.`} />
-        </DialogBody>
-        <DialogFooter>
-          <CommandFooter
-            status={state.status}
-            onCancel={onCancel}
-            onRetry={onRetry}
-            onClose={onClose}
+        </div>
+      ) : (
+        props.state.verification && (
+          <DeviceVerification
+            verification={props.state.verification}
+            onOpen={() => props.onSend("")}
           />
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        )
+      )}
+    </CommandDialog>
   );
 }

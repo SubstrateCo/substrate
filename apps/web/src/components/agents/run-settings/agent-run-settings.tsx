@@ -1,11 +1,11 @@
-import {
-  type AgentConfiguration,
-  type AgentRunSettings as AgentRunSettingsData,
+import type {
+  AgentConfiguration,
+  AgentRunSettings as AgentRunSettingsData,
 } from "@substrate/contracts/agents";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -28,36 +28,6 @@ import {
 import { useAgentMutations, useAgentRunSettingsMutations } from "@/queries/agents/mutations";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { toast } from "sonner";
-
-/** A titled group of setting rows split by dividers. */
-function RunSettingsGroup({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <SettingsSection title={title} description={description}>
-      <SettingsCard>
-        <div className="min-w-0 divide-y">{children}</div>
-      </SettingsCard>
-    </SettingsSection>
-  );
-}
-
-function TriggersGroup({ children }: { children: ReactNode }) {
-  return (
-    <RunSettingsGroup
-      title="Agent behavior"
-      description="Memory reviews, assignments, saved routines and subscriptions work with either setting."
-    >
-      {children}
-    </RunSettingsGroup>
-  );
-}
 
 export function AgentRunSettings({
   agent,
@@ -89,92 +59,100 @@ export function AgentRunSettings({
   const devices = useQuery(agentDevicesOptions(userId));
   const [selected, setSelected] = useState<string>();
   const target = devices.data?.find((device) => device.id === selected);
+
   return (
     <div className="grid min-w-0 gap-6">
-      <RunSettingsGroup title="Agent">
-        <SettingsToggle
-          label="Enabled"
-          description="Turning this off stops current work and prevents new starts."
-          id="agent-enabled"
-          checked={save.isPending ? save.variables.enabled : agent.enabled}
-          disabled={saving}
-          onCheckedChange={(enabled) => {
-            triggers.reset();
-            save.mutate(savedAgentInput(agent, { enabled }));
-          }}
-        />
-        <div className="grid min-w-0 gap-2 py-3">
-          <DesktopPicker
-            devices={devices}
-            value={selected ?? homeDevice?.id}
-            disabled={saving || home.isPending}
-            onChange={(id) => {
-              home.reset();
-              setSelected(id);
+      <SettingsSection title="Agent">
+        <SettingsCard divided>
+          <SettingsToggle
+            label="Enabled"
+            description="Turning this off stops current work and prevents new starts."
+            id="agent-enabled"
+            checked={save.isPending ? save.variables.enabled : agent.enabled}
+            disabled={saving}
+            onCheckedChange={(enabled) => {
+              triggers.reset();
+              save.mutate(savedAgentInput(agent, { enabled }));
             }}
           />
-          {target && target.id !== homeDevice?.id && devices.isSuccess && (
-            <>
-              {homeDevice && (
-                <p className="text-sm text-muted-foreground">
-                  Moving stops active work on {homeDevice.name}. Local files, memory and transcripts
-                  stay there. Check the runtime and account on {target.name}.
-                </p>
-              )}
-              <div className="flex w-fit shrink-0">
-                <PendingButton
-                  size="selection"
-                  variant="outline"
-                  pending={home.isPending}
-                  disabled={saving}
-                  onClick={() =>
-                    home.mutate(target.id, {
-                      onSuccess: () => {
-                        setSelected(undefined);
-                        toast.success(`${agent.name} assigned to ${target.name}.`);
-                      },
-                    })
-                  }
-                >
-                  {homeDevice ? "Move agent" : "Assign desktop"}
-                </PendingButton>
-              </div>
-            </>
+          <div className="grid min-w-0 gap-2 py-3">
+            <DesktopPicker
+              devices={devices}
+              value={selected ?? homeDevice?.id}
+              disabled={saving || home.isPending}
+              onChange={(id) => {
+                home.reset();
+                setSelected(id);
+              }}
+            />
+            {target && target.id !== homeDevice?.id && devices.isSuccess && (
+              <>
+                {homeDevice && (
+                  <p className="text-sm text-muted-foreground">
+                    Moving stops active work on {homeDevice.name}. Local files, memory and
+                    transcripts stay there. Check the runtime and account on {target.name}.
+                  </p>
+                )}
+                <div className="flex w-fit shrink-0">
+                  <PendingButton
+                    size="selection"
+                    variant="outline"
+                    pending={home.isPending}
+                    disabled={saving}
+                    onClick={() =>
+                      home.mutate(target.id, {
+                        onSuccess: () => {
+                          setSelected(undefined);
+                          toast.success(`${agent.name} assigned to ${target.name}.`);
+                        },
+                      })
+                    }
+                  >
+                    {homeDevice ? "Move agent" : "Assign desktop"}
+                  </PendingButton>
+                </div>
+              </>
+            )}
+          </div>
+          {homeDevice && (
+            <SettingsToggle
+              id="device-background-pause"
+              label={`Pause background activity on ${homeDevice.name}`}
+              description={`Pauses new automatic work and reviews for all your agents here. Current turns and direct requests can continue.${counts}`}
+              checked={
+                pending && "backgroundPaused" in pending
+                  ? pending.backgroundPaused
+                  : homeDevice.backgroundPaused
+              }
+              disabled={saving || home.isPending}
+              onCheckedChange={(backgroundPaused) =>
+                triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, backgroundPaused })
+              }
+            />
           )}
-        </div>
-        {homeDevice && (
-          <SettingsToggle
-            id="device-background-pause"
-            label={`Pause background activity on ${homeDevice.name}`}
-            description={`Pauses new automatic work and reviews for all your agents here. Current turns and direct requests can continue.${counts}`}
-            checked={
-              pending && "backgroundPaused" in pending
-                ? pending.backgroundPaused
-                : homeDevice.backgroundPaused
-            }
-            disabled={saving || home.isPending}
-            onCheckedChange={(backgroundPaused) =>
-              triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, backgroundPaused })
-            }
-          />
-        )}
-      </RunSettingsGroup>
+        </SettingsCard>
+      </SettingsSection>
       <FormMessage
         error={home.error}
         errorDescription="We couldn’t assign this desktop. Check your selection and try again."
       />
-      <TriggersGroup>
-        <SettingsToggle
-          id="agent-proactive"
-          label="Proactive assistance"
-          description="Let Jev choose this agent for ambiguous thread replies and let the agent start work on its own. You can always message or mention it directly."
-          checked={proactiveEnabled}
-          disabled={saving}
-          onCheckedChange={(proactiveEnabled) =>
-            triggers.mutate({ agentId: agent.id, proactiveEnabled })
-          }
-        />
-      </TriggersGroup>
+      <SettingsSection
+        title="Agent behavior"
+        description="Memory reviews, assignments, saved routines and subscriptions work with either setting."
+      >
+        <SettingsCard divided>
+          <SettingsToggle
+            id="agent-proactive"
+            label="Proactive assistance"
+            description="Let Jev choose this agent for ambiguous thread replies and let the agent start work on its own. You can always message or mention it directly."
+            checked={proactiveEnabled}
+            disabled={saving}
+            onCheckedChange={(proactiveEnabled) =>
+              triggers.mutate({ agentId: agent.id, proactiveEnabled })
+            }
+          />
+        </SettingsCard>
+      </SettingsSection>
       <FormMessage
         error={triggers.error ?? save.error}
         errorDescription="We couldn’t save that change. Try again."
@@ -203,12 +181,14 @@ export function AgentWorkingFolder({
   const path = configuration.data?.workspace ?? null;
   const reading = !configuration.data;
   const busy = chooseWorkspace.isPending || clearWorkspace.isPending;
+
   let detail = path ?? "Its own folder in Substrate.";
   if (!local)
     detail = homeDevice?.name
       ? `Open settings on ${homeDevice.name} to change it.`
       : "Open settings on the desktop it runs on to change it.";
   else if (reading) detail = "Reading this agent’s folder";
+
   return (
     <SettingsSection
       title="Working folder"

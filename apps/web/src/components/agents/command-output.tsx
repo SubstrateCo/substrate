@@ -1,9 +1,19 @@
 import type { HarnessRunStatus } from "@substrate/contracts/harness-runtime";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { TextLink } from "@/components/ui/text-link";
 import { outputSegments } from "@/lib/agents/harness/sign-in-output";
@@ -32,15 +42,6 @@ export function CommandStatus({
   );
 }
 
-function positionedSegments(output: string) {
-  let start = 0;
-  return outputSegments(output).map((segment) => {
-    const positioned = { ...segment, start };
-    start += segment.text.length;
-    return positioned;
-  });
-}
-
 /** A native command's output. It follows new output unless the user scrolled up. */
 export function OutputLog({ output, label }: { output: string; label: string }) {
   const log = useRef<HTMLPreElement>(null);
@@ -50,6 +51,7 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
     if (!output) following.current = true;
     if (element && following.current) element.scrollTop = element.scrollHeight;
   }, [output]);
+  const segments = output ? outputSegments(output) : [];
   return (
     <CodeBlock size="sm" wrap viewport="log">
       <CodeBlockContent
@@ -61,14 +63,14 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
           following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 16;
         }}
       >
-        {output ? (
-          positionedSegments(output).map((segment) =>
+        {segments.length ? (
+          segments.map((segment, index) =>
             segment.href ? (
-              <TextLink key={segment.start} href={segment.href}>
+              <TextLink key={index} href={segment.href}>
                 {segment.text}
               </TextLink>
             ) : (
-              <span key={segment.start}>{segment.text}</span>
+              <span key={index}>{segment.text}</span>
             ),
           )
         ) : (
@@ -79,35 +81,52 @@ export function OutputLog({ output, label }: { output: string; label: string }) 
   );
 }
 
-/** Cancel while the command runs; then close, and try again unless it succeeded. */
-export function CommandFooter({
-  status,
-  onCancel,
-  onRetry,
-  onClose,
-}: {
-  /** Installs report the same statuses as sign-ins. */
+/** Shared modal shell for native CLI command progress (sign-in, update). */
+export function CommandDialog(props: {
+  title: string;
+  description: string;
   status: CommandState;
+  displayStatus?: CommandState;
+  messages: Record<Exclude<CommandState, "cancelled">, string>;
+  error?: Error | null;
+  errorDescription: string;
   onCancel: () => void;
   onRetry: () => void;
   onClose: () => void;
+  children?: ReactNode;
 }) {
-  if (status === "starting" || status === "running")
-    return (
-      <Button type="button" variant="outline" onClick={onCancel}>
-        Cancel
-      </Button>
-    );
+  const running = props.status === "starting" || props.status === "running";
   return (
-    <div className="flex flex-col-reverse gap-2 sm:flex-row">
-      <Button type="button" variant="outline" onClick={onClose}>
-        Close
-      </Button>
-      {status !== "succeeded" && (
-        <Button type="button" onClick={onRetry}>
-          Try again
-        </Button>
-      )}
-    </div>
+    <Dialog open onOpenChange={(open) => !open && (running ? props.onCancel() : props.onClose())}>
+      <DialogContent size="lg">
+        <DialogHeader>
+          <DialogTitle>{props.title}</DialogTitle>
+          <DialogDescription>{props.description}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <CommandStatus status={props.displayStatus ?? props.status} {...props.messages} />
+          {props.children}
+          <FormMessage error={props.error} errorDescription={props.errorDescription} />
+        </DialogBody>
+        <DialogFooter>
+          {running ? (
+            <Button type="button" variant="outline" onClick={props.onCancel}>
+              Cancel
+            </Button>
+          ) : (
+            <div className="flex flex-col-reverse gap-2 sm:flex-row">
+              <Button type="button" variant="outline" onClick={props.onClose}>
+                Close
+              </Button>
+              {props.status !== "succeeded" && (
+                <Button type="button" onClick={props.onRetry}>
+                  Try again
+                </Button>
+              )}
+            </div>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

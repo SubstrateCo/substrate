@@ -1,14 +1,13 @@
 import type { AgentConfiguration } from "@substrate/contracts/agents";
 import {
-  marketplaceTemplates,
   marketplaceSkill,
+  marketplaceTemplates,
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
 
 import { Link, useSearch } from "@tanstack/react-router";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
 
 import { MarketplaceInstallDialog } from "./install-dialog";
 import { MarketplaceTile } from "./marketplace-tile";
@@ -43,6 +42,31 @@ const categoryFields: FilterField<"category">[] = [
   },
 ];
 
+function TemplateSkillList({
+  skills,
+  label,
+  humanize = false,
+}: {
+  skills: readonly string[];
+  label: string;
+  humanize?: boolean;
+}) {
+  return (
+    <SettingsList label={label}>
+      {skills.map((reference) => {
+        const skill = marketplaceSkill(reference);
+        return (
+          <CatalogRow
+            key={reference}
+            name={humanize ? skill.name.replaceAll("-", " ") : skill.name}
+            detail={skill.source}
+          />
+        );
+      })}
+    </SettingsList>
+  );
+}
+
 export function AgentMarketplace({
   agents,
   onOpenAgent,
@@ -50,7 +74,6 @@ export function AgentMarketplace({
 }: {
   agents: AgentConfiguration[];
   onOpenAgent: (id: string) => void;
-  /** Opens the agent's routines with this draft ready to review. */
   onUseRoutineDraft: (agentId: string, draft: string) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -62,6 +85,7 @@ export function AgentMarketplace({
   const selected = marketplaceTemplates.find((entry) => entry.id === templateId);
   const listPosition = useRef<number | undefined>(undefined);
   const returnTemplate = useRef<string | undefined>(undefined);
+
   useLayoutEffect(() => {
     const scroller = region.current?.closest<HTMLElement>('[data-slot="page-body"]');
     if (!scroller) return;
@@ -84,80 +108,15 @@ export function AgentMarketplace({
     scroller.addEventListener("scroll", rememberPosition);
     return () => scroller.removeEventListener("scroll", rememberPosition);
   }, [selected]);
+
+  const needle = query.trim().toLowerCase();
   const shown = marketplaceTemplates.filter(
     (entry) =>
       (!category || entry.category === category) &&
-      [entry.name, entry.summary, ...entry.skills]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+      [entry.name, entry.summary, ...entry.skills].join(" ").toLowerCase().includes(needle),
   );
-  let content: ReactNode;
-  if (selected)
-    content = (
-      <MarketplaceDetail
-        key={selected.id}
-        template={selected}
-        agents={agents}
-        onUseRoutineDraft={onUseRoutineDraft}
-      />
-    );
-  else
-    content = (
-      <PageSection>
-        <PageToolbar
-          search={{
-            label: "Search marketplace",
-            placeholder: "Search agents or skills",
-            value: query,
-            onChange: setQuery,
-          }}
-          filters={
-            <FilterBar
-              aria-label="Agent category"
-              fields={categoryFields}
-              value={filters}
-              onValueChange={setFilters}
-            />
-          }
-          actions={
-            <span className="text-xs text-muted-foreground">
-              {shown.length} {shown.length === 1 ? "agent" : "agents"}
-            </span>
-          }
-        />
-        {shown.length ? (
-          <div className="grid min-w-0 gap-4 @2xl/marketplace:grid-cols-2 @5xl/marketplace:grid-cols-3">
-            {shown.map((entry) => (
-              <MarketplaceTile
-                key={entry.id}
-                template={entry}
-                onSelect={() => {
-                  listPosition.current =
-                    region.current?.closest('[data-slot="page-body"]')?.scrollTop;
-                }}
-              />
-            ))}
-          </div>
-        ) : (
-          <ContentNotice
-            icon={Search}
-            title="No agents match"
-            action={
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setQuery("");
-                  setFilters({});
-                }}
-              >
-                Clear filters
-              </Button>
-            }
-          />
-        )}
-      </PageSection>
-    );
+  const desktop = !!harnessBridge();
+
   return (
     <PageBody width="full">
       <div
@@ -189,19 +148,80 @@ export function AgentMarketplace({
           icon={selected && <AgentAvatarView avatar={selected.avatar} size="xl" animated={false} />}
           actions={
             selected &&
-            harnessBridge() && (
+            desktop && (
               <Button variant="outline" size="sm" onClick={() => dialog.open(selected)}>
                 Add agent
               </Button>
             )
           }
         />
-        {selected && !harnessBridge() && (
+        {selected && !desktop && (
           <p className="text-sm text-muted-foreground">
             To add {selected.name}, open Agents → Marketplace in the Substrate desktop app.
           </p>
         )}
-        {content}
+        {selected ? (
+          <MarketplaceDetail
+            key={selected.id}
+            template={selected}
+            agents={agents}
+            onUseRoutineDraft={onUseRoutineDraft}
+          />
+        ) : (
+          <PageSection>
+            <PageToolbar
+              search={{
+                label: "Search marketplace",
+                placeholder: "Search agents or skills",
+                value: query,
+                onChange: setQuery,
+              }}
+              filters={
+                <FilterBar
+                  aria-label="Agent category"
+                  fields={categoryFields}
+                  value={filters}
+                  onValueChange={setFilters}
+                />
+              }
+              actions={
+                <span className="text-xs text-muted-foreground">
+                  {shown.length} {shown.length === 1 ? "agent" : "agents"}
+                </span>
+              }
+            />
+            {shown.length ? (
+              <div className="grid min-w-0 gap-4 @2xl/marketplace:grid-cols-2 @5xl/marketplace:grid-cols-3">
+                {shown.map((entry) => (
+                  <MarketplaceTile
+                    key={entry.id}
+                    template={entry}
+                    onSelect={() => {
+                      listPosition.current =
+                        region.current?.closest('[data-slot="page-body"]')?.scrollTop;
+                    }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <ContentNotice
+                icon={Search}
+                title="No agents match"
+                action={
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      setFilters({});
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                }
+              />
+            )}
+          </PageSection>
+        )}
         {dialog.value && (
           <MarketplaceInstallDialog
             template={dialog.value}
@@ -224,14 +244,14 @@ function MarketplaceDetail({
   agents: AgentConfiguration[];
   onUseRoutineDraft: (agentId: string, draft: string) => void;
 }) {
+  const skillCount = template.skills.length;
+  const routineCount = template.routines.length;
   return (
     <div className="grid min-w-0 gap-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">
-          {template.publisher} · {template.version} · {template.skills.length} skills ·{" "}
-          {template.routines.length} routine drafts
-        </span>
-      </div>
+      <span className="text-xs text-muted-foreground">
+        {template.publisher} · {template.version} · {skillCount} skills · {routineCount} routine
+        drafts
+      </span>
       <Tabs defaultValue="overview" variant="line" listLayout="fill">
         <PageTabBar variant="inline">
           <TabsList aria-label="Agent details">
@@ -243,18 +263,7 @@ function MarketplaceDetail({
         <TabsContent value="overview">
           <div className="grid gap-6 pt-6 @3xl/marketplace:grid-cols-2">
             <SettingsSection title="What this agent can do">
-              <SettingsList label="Agent skills">
-                {template.skills.map((reference) => {
-                  const skill = marketplaceSkill(reference);
-                  return (
-                    <CatalogRow
-                      key={reference}
-                      name={skill.name.replaceAll("-", " ")}
-                      detail={skill.source}
-                    />
-                  );
-                })}
-              </SettingsList>
+              <TemplateSkillList skills={template.skills} label="Agent skills" humanize />
             </SettingsSection>
             <div className="grid content-start gap-6">
               <SettingsSection
@@ -275,17 +284,12 @@ function MarketplaceDetail({
         <TabsContent value="included">
           <div className="grid gap-6 pt-6">
             <SettingsSection
-              title={`${template.skills.length} included ${template.skills.length === 1 ? "skill" : "skills"}`}
+              title={`${skillCount} included ${skillCount === 1 ? "skill" : "skills"}`}
             >
-              <SettingsList label="Included skills">
-                {template.skills.map((reference) => {
-                  const skill = marketplaceSkill(reference);
-                  return <CatalogRow key={reference} name={skill.name} detail={skill.source} />;
-                })}
-              </SettingsList>
+              <TemplateSkillList skills={template.skills} label="Included skills" />
             </SettingsSection>
             <SettingsSection
-              title={`${template.routines.length} routine ${template.routines.length === 1 ? "draft" : "drafts"} · Off`}
+              title={`${routineCount} routine ${routineCount === 1 ? "draft" : "drafts"} · Off`}
               description="Adding or enabling an agent never schedules these. Use a draft with one of your agents, then review its sources, private destination and timezone before you save it."
             >
               <SettingsList label="Included routine drafts">
@@ -351,12 +355,7 @@ function MarketplaceDetail({
               title="Skill sources"
               description="Skills are installed from these repositories. Review installed instructions in the agent's skill settings."
             >
-              <SettingsList label="Skill sources">
-                {template.skills.map((reference) => {
-                  const skill = marketplaceSkill(reference);
-                  return <CatalogRow key={reference} name={skill.name} detail={skill.source} />;
-                })}
-              </SettingsList>
+              <TemplateSkillList skills={template.skills} label="Skill sources" />
             </SettingsSection>
           </div>
         </TabsContent>

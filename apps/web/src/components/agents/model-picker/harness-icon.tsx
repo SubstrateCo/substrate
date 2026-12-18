@@ -26,8 +26,9 @@ export function HarnessIcon({
         <Image src={icons[harness]} layout="fill" fit="contain" />
       </span>
     );
-  if (compact) return mark;
-  return (
+  return compact ? (
+    mark
+  ) : (
     <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center">
       {mark}
     </span>

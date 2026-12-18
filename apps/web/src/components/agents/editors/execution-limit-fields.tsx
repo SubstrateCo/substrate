@@ -51,11 +51,12 @@ export function ExecutionLimitFields({
 }) {
   const id = useId();
   const errors = executionLimits.safeParse(limits).error?.issues;
-  function change(key: keyof ExecutionLimits, value: number | null) {
+  const change = (key: keyof ExecutionLimits, value: number | null) => {
     const next = { ...limits, [key]: value };
     if (key === "proposals" && value === null) next.reviewedProposals = null;
     onChange(next);
-  }
+  };
+
   return (
     <section aria-label="Execution limits" className="min-w-0 space-y-3 py-5 last:pb-0">
       <GroupTitle

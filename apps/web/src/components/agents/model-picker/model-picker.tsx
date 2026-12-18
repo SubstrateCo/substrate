@@ -16,16 +16,7 @@ import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { ChevronDown } from "lucide-react";
 
 /** Picks a model of the agent's harness. The harness itself is chosen on its own. */
-export function ModelPicker({
-  local,
-  id,
-  agentId,
-  harness,
-  model,
-  disabled,
-  onChange,
-  memory = false,
-}: {
+export function ModelPicker(props: {
   local: boolean;
   id?: string;
   agentId?: string;
@@ -37,27 +28,26 @@ export function ModelPicker({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const [open, setOpen] = useState(false);
-  // The closed picker needs only the saved model's label.
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId),
-    enabled: local && !!harnessBridge(),
+    ...harnessModelsQueryOptions(userId, organizationId, props.harness, props.agentId),
+    enabled: props.local && !!harnessBridge(),
   });
-  const { saved } = withSavedModel((local && catalog.data?.models) || [], model);
-  const modelName = saved?.name ?? (memory ? sameModelLabel : defaultModelLabel);
-  const label = harnessLabel(harness);
+  const { saved } = withSavedModel((props.local && catalog.data?.models) || [], props.model);
+  const modelName = saved?.name ?? (props.memory ? sameModelLabel : defaultModelLabel);
+  const label = harnessLabel(props.harness);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <div className="grid min-w-0 grid-cols-1">
         <PopoverTrigger asChild>
           <Button
-            id={id}
+            id={props.id}
             type="button"
             variant="outline"
             size="selection"
-            disabled={disabled}
-            aria-label={`${memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
+            disabled={props.disabled}
+            aria-label={`${props.memory ? "Memory model" : "Model"}: ${modelName}, ${label}`}
           >
-            <HarnessIcon harness={harness} />
+            <HarnessIcon harness={props.harness} />
             <span className="grid min-w-0 flex-1 gap-0.5 text-left">
               <span className="truncate">{modelName}</span>
               <span className="truncate text-xs font-normal text-muted-foreground">{label}</span>
@@ -76,13 +66,13 @@ export function ModelPicker({
       >
         <div className="flex max-h-(--radix-popover-content-available-height) min-h-0 w-88 max-w-full min-w-0 flex-col sm:w-(--radix-popover-trigger-width) sm:min-w-88">
           <ModelList
-            local={local}
-            agentId={agentId}
-            harness={harness}
-            model={model}
-            memory={memory}
+            local={props.local}
+            agentId={props.agentId}
+            harness={props.harness}
+            model={props.model}
+            memory={props.memory}
             onSelect={(next) => {
-              onChange(next);
+              props.onChange(next);
               setOpen(false);
             }}
           />

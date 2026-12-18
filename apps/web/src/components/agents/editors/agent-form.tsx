@@ -8,14 +8,13 @@ import { useId, useState } from "react";
 import { ExecutionLimitFields } from "./execution-limit-fields";
 import { InstructionsField } from "./instructions-field";
 import { ModelPicker } from "@/components/agents/model-picker/model-picker";
-import { HarnessSetup } from "@/components/agents/runtime/harness-setup";
-import { RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
+import { HarnessSetup, RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
 import { useHarnessReadiness } from "@/components/agents/runtime/use-harness-readiness";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { SettingsDetail, SettingsFormCard, SettingsToggle } from "@/components/layout/settings";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { agentFields, limitsChanged } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
@@ -31,53 +30,53 @@ const modelFields = [
   },
 ] as const;
 
+const scalarKeys = [
+  "name",
+  "harness",
+  "model",
+  "memoryModel",
+  "instructions",
+  "maxConcurrentTurns",
+] as const;
+
 function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   return (
-    values.name !== saved.name ||
-    values.harness !== saved.harness ||
-    (values.model ?? undefined) !== (saved.model ?? undefined) ||
-    (values.memoryModel ?? undefined) !== (saved.memoryModel ?? undefined) ||
-    values.instructions !== saved.instructions ||
-    values.maxConcurrentTurns !== saved.maxConcurrentTurns ||
-    limitsChanged(values.executionLimits, saved.executionLimits) ||
-    (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
+    scalarKeys.some((key) => (values[key] ?? undefined) !== (saved[key] ?? undefined)) ||
+    (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true) ||
+    limitsChanged(values.executionLimits, saved.executionLimits)
   );
 }
 
 /** The agent's harness, with a confirmation before a switch, since its setup stays behind. */
-function RuntimeField({
-  local,
-  agentId,
-  harness,
-  disabled,
-  onChange,
-}: {
+function RuntimeField(props: {
   local: boolean;
   agentId: string;
   harness: HarnessKind;
   disabled: boolean;
   onChange: (harness: HarnessKind) => void;
 }) {
-  const { readiness } = useHarnessReadiness(agentId, local);
+  const { readiness } = useHarnessReadiness(props.agentId, props.local);
   const [switching, setSwitching] = useState<HarnessKind>();
-  const current = harnessLabel(harness);
+  const current = harnessLabel(props.harness);
   const next = switching && harnessLabel(switching);
   return (
     <div className="grid min-w-0 gap-3">
       <RuntimeChoice
-        value={harness}
+        value={props.harness}
         readiness={readiness}
-        disabled={disabled}
-        onValueChange={(value) => value !== harness && setSwitching(value)}
+        disabled={props.disabled}
+        onValueChange={(value) => value !== props.harness && setSwitching(value)}
       />
-      {local && <HarnessSetup key={harness} harness={harness} agentId={agentId} />}
+      {props.local && (
+        <HarnessSetup key={props.harness} harness={props.harness} agentId={props.agentId} />
+      )}
       {switching && (
         <ConfirmDialog
           title={`Switch to ${next}?`}
           description={`Skills and MCP servers are set up for each runtime, so the ones it has on ${current} don’t move to ${next}. Its model and memory model go back to ${next}’s defaults. Nothing changes until you save.`}
           confirmLabel={`Switch to ${next}`}
           onConfirm={() => {
-            onChange(switching);
+            props.onChange(switching);
             setSwitching(undefined);
           }}
           onClose={() => setSwitching(undefined)}
@@ -88,14 +87,7 @@ function RuntimeField({
 }
 
 /** The agent's saved definition on its settings page. New agents use the new agent dialog. */
-export function AgentForm({
-  local,
-  agent,
-  pending,
-  onSave,
-  error: saveError,
-  onResetError,
-}: {
+export function AgentForm(props: {
   local: boolean;
   agent: AgentConfiguration;
   pending: boolean;
@@ -103,8 +95,9 @@ export function AgentForm({
   error?: Error | null;
   onResetError?: () => void;
 }) {
-  const error = saveError
-    ? actionErrorMessage(saveError, "We couldn’t save this agent. Try again.")
+  const { agent } = props;
+  const error = props.error
+    ? actionErrorMessage(props.error, "We couldn’t save this agent. Try again.")
     : undefined;
   const formId = useId();
   const defaultValues: SaveAgentInput = {
@@ -117,12 +110,12 @@ export function AgentForm({
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: agentFields },
     onSubmit: ({ value }) => {
-      if (pending) return;
-      // Run settings and apps save on their own pages, so the form keeps their saved values.
+      if (props.pending) return;
       const input = { ...value, enabled: agent.enabled, disabledApps: agent.disabledApps };
-      onSave(agentFields.parse(input), { onSuccess: () => form.reset(input) });
+      props.onSave(agentFields.parse(input), { onSuccess: () => form.reset(input) });
     },
   });
+
   return (
     <form.Subscribe
       selector={(state) =>
@@ -130,7 +123,7 @@ export function AgentForm({
       }
     >
       {([isSubmitting, dirty]) => {
-        const busy = pending || isSubmitting;
+        const busy = props.pending || isSubmitting;
         return (
           <SettingsFormCard
             label="Agent details"
@@ -147,7 +140,7 @@ export function AgentForm({
             onSubmit={() => void form.handleSubmit()}
             onDiscard={() => {
               form.reset();
-              onResetError?.();
+              props.onResetError?.();
             }}
           >
             <SettingsDetail title="Name">
@@ -175,7 +168,7 @@ export function AgentForm({
               <form.Subscribe selector={(state) => state.values.harness}>
                 {(harness) => (
                   <RuntimeField
-                    local={local}
+                    local={props.local}
                     agentId={agent.id}
                     harness={harness}
                     disabled={busy}
@@ -190,25 +183,29 @@ export function AgentForm({
             </SettingsDetail>
             {modelFields.map(({ key, title, description, suffix }) => (
               <SettingsDetail key={key} title={title} description={description}>
-                <Field>
-                  <div className="sr-only">
-                    <FieldLabel htmlFor={`${formId}-${suffix}`}>{title}</FieldLabel>
-                  </div>
-                  <form.Subscribe selector={({ values }) => [values.harness, values[key]] as const}>
-                    {([harness, model]) => (
-                      <ModelPicker
-                        local={local}
-                        id={`${formId}-${suffix}`}
-                        agentId={agent.id}
-                        harness={harness}
-                        model={model}
-                        memory={key === "memoryModel"}
-                        disabled={busy}
-                        onChange={(value) => form.setFieldValue(key, value)}
-                      />
-                    )}
-                  </form.Subscribe>
-                </Field>
+                <LabeledField
+                  id={`${formId}-${suffix}`}
+                  label={title}
+                  hideLabel
+                  renderControl={({ id }) => (
+                    <form.Subscribe
+                      selector={({ values }) => [values.harness, values[key]] as const}
+                    >
+                      {([harness, model]) => (
+                        <ModelPicker
+                          local={props.local}
+                          id={id}
+                          agentId={agent.id}
+                          harness={harness}
+                          model={model}
+                          memory={key === "memoryModel"}
+                          disabled={busy}
+                          onChange={(value) => form.setFieldValue(key, value)}
+                        />
+                      )}
+                    </form.Subscribe>
+                  )}
+                />
               </SettingsDetail>
             ))}
             <SettingsDetail title="Capacity">
@@ -226,28 +223,27 @@ export function AgentForm({
                       }
                     />
                     {field.state.value !== null && (
-                      <Field>
-                        <FieldLabel htmlFor={`${formId}-concurrency`}>
-                          Max concurrent turns
-                        </FieldLabel>
-                        <Input
-                          id={`${formId}-concurrency`}
-                          type="number"
-                          min={1}
-                          step={1}
-                          disabled={busy}
-                          value={Number.isNaN(field.state.value) ? "" : field.state.value}
-                          onBlur={field.handleBlur}
-                          onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-                          aria-invalid={!field.state.meta.isValid}
-                          aria-describedby={`${formId}-concurrency-description`}
-                        />
-                        <FieldDescription id={`${formId}-concurrency-description`}>
-                          Limits of 3 or more reserve one slot for direct requests. Lowering the
-                          limit lets current turns finish.
-                        </FieldDescription>
-                        <FieldError errors={field.state.meta.errors} />
-                      </Field>
+                      <LabeledField
+                        id={`${formId}-concurrency`}
+                        label="Max concurrent turns"
+                        description="Limits of 3 or more reserve one slot for direct requests. Lowering the limit lets current turns finish."
+                        invalid={!field.state.meta.isValid}
+                        errors={field.state.meta.errors}
+                        renderControl={({ id, invalid, describedBy }) => (
+                          <Input
+                            id={id}
+                            type="number"
+                            min={1}
+                            step={1}
+                            disabled={busy}
+                            value={Number.isNaN(field.state.value) ? "" : field.state.value}
+                            onBlur={field.handleBlur}
+                            onChange={(event) => field.handleChange(event.target.valueAsNumber)}
+                            aria-invalid={invalid}
+                            aria-describedby={describedBy}
+                          />
+                        )}
+                      />
                     )}
                   </>
                 )}

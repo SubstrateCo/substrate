@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ManagedConnectionEditor } from "./managed-connection-editor";
 import { ManagedToolsDialog } from "./managed-tools-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -27,14 +27,7 @@ import {
   useManagedMcpMutations,
 } from "@/queries/agents/managed-mcp";
 
-export function ManagedMcpSetupDialog({
-  tier,
-  preset,
-  connectionId: initialConnectionId,
-  signInOnly = false,
-  onClose,
-  onComplete,
-}: {
+export function ManagedMcpSetupDialog(props: {
   tier: "workspace" | "personal";
   preset?: ManagedMcpPreset;
   connectionId?: string;
@@ -43,20 +36,16 @@ export function ManagedMcpSetupDialog({
   onComplete?: (connectionId: string) => void;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const [connectionId, setConnectionId] = useState(initialConnectionId);
+  const [connectionId, setConnectionId] = useState(props.connectionId);
   const [openedAt, setOpenedAt] = useState<number>();
   const mutations = useManagedMcpMutations(userId, organizationId);
   const list = useQuery({
     ...managedMcpOptions(userId, organizationId),
     enabled: !!connectionId,
     refetchInterval: (query) => {
-      const connection = query.state.data?.connections.find((item) => item.id === connectionId);
-      return openedAt &&
-        Date.now() - openedAt < 10 * 60_000 &&
-        connection?.auth === "oauth" &&
-        !connection.connected
-        ? 2000
-        : false;
+      const item = query.state.data?.connections.find((entry) => entry.id === connectionId);
+      const active = !!openedAt && Date.now() - openedAt < 10 * 60_000;
+      return active && item?.auth === "oauth" && !item.connected ? 2000 : false;
     },
   });
   const connection = list.data?.connections.find((item) => item.id === connectionId);
@@ -64,7 +53,7 @@ export function ManagedMcpSetupDialog({
   const requestLink = connect.mutate;
   const signInId =
     connection?.auth === "oauth" && !connection.connected ? connection.id : undefined;
-  const needsTools = !signInId && !signInOnly && !!connection?.canManage;
+  const needsTools = !signInId && !props.signInOnly && !!connection?.canManage;
   const discovery = useQuery({
     ...managedMcpProbeOptions(userId, organizationId, connectionId ?? ""),
     enabled: needsTools,
@@ -76,23 +65,25 @@ export function ManagedMcpSetupDialog({
     requestLink(signInId);
   }, [requestLink, signInId]);
 
-  if (!connectionId)
+  if (!connectionId) {
     return (
       <ManagedConnectionEditor
-        tier={tier}
-        preset={preset}
+        tier={props.tier}
+        preset={props.preset}
         pending={mutations.create.isPending}
         error={mutations.create.error}
-        onClose={onClose}
+        onClose={props.onClose}
         onSave={(input) =>
           mutations.create.mutate(input, { onSuccess: (result) => setConnectionId(result.id) })
         }
       />
     );
+  }
 
   if (signInId && connection) {
-    const modal = modalDialogProps({ onClose });
+    const modal = modalDialogProps({ onClose: props.onClose });
     const linkLabel = connect.error ? "Try again" : "Preparing sign-in…";
+    const retryLabel = openedAt ? "Get a new link" : linkLabel;
     return (
       <Dialog {...modal.root}>
         <DialogContent {...modal.content}>
@@ -110,7 +101,7 @@ export function ManagedMcpSetupDialog({
             </DialogBody>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={props.onClose}>
               Cancel
             </Button>
             {connect.data && !openedAt ? (
@@ -125,7 +116,7 @@ export function ManagedMcpSetupDialog({
                   requestLink(signInId);
                 }}
               >
-                {openedAt ? "Get a new link" : linkLabel}
+                {retryLabel}
               </Button>
             )}
           </DialogFooter>
@@ -135,12 +126,12 @@ export function ManagedMcpSetupDialog({
   }
 
   const finish = () => {
-    if (connection) onComplete?.(connection.id);
-    onClose();
+    if (connection) props.onComplete?.(connection.id);
+    props.onClose();
   };
 
   const discovered = needsTools && !discovery.isFetching ? discovery.data : undefined;
-  if (connection && discovered)
+  if (connection && discovered) {
     return (
       <ManagedToolsDialog
         key={discovery.dataUpdatedAt}
@@ -151,7 +142,7 @@ export function ManagedMcpSetupDialog({
         hasAssignedAgents={discovered.hasAssignedAgents}
         pending={mutations.tools.isPending}
         error={mutations.tools.error}
-        onClose={onClose}
+        onClose={props.onClose}
         onDiscover={() => {
           mutations.tools.reset();
           void discovery.refetch();
@@ -161,38 +152,35 @@ export function ManagedMcpSetupDialog({
         }
       />
     );
+  }
 
-  if (connection && !needsTools)
+  if (connection && !needsTools) {
     return (
-      <FormDialog
+      <ConfirmDialog
         title={connection.name}
-        saveLabel="Done"
-        pending={false}
-        onClose={onClose}
-        onSubmit={finish}
-      >
-        <p className="text-sm text-muted-foreground">Your account is connected.</p>
-      </FormDialog>
+        description="Your account is connected."
+        confirmLabel="Done"
+        onConfirm={finish}
+        onClose={props.onClose}
+      />
     );
+  }
 
   const loading = connection ? discovery.isFetching : list.isPending || list.isFetching;
   const discoveryError = discovery.error
     ? actionErrorMessage(discovery.error, "Check the connection and try again.")
     : "Check the connection and try again.";
+  const loadingText = connection ? "Discovering read tools…" : "Loading connection…";
   return (
-    <FormDialog
+    <ConfirmDialog
       title={connection ? `Read tools on ${connection.name}` : "Connection setup"}
-      saveLabel={connection ? "Save" : "Continue"}
-      pending={false}
-      disabled
-      onClose={onClose}
-      onSubmit={() => {}}
+      description={loading ? loadingText : ""}
+      confirmLabel={connection ? "Save" : "Continue"}
+      confirmDisabled
+      onConfirm={() => {}}
+      onClose={props.onClose}
     >
-      {loading ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {connection ? "Discovering read tools…" : "Loading connection…"}
-        </p>
-      ) : (
+      {!loading && (
         <ErrorState
           variant="compact"
           title={connection ? "Couldn't discover tools" : "Couldn't load this connection"}
@@ -200,6 +188,6 @@ export function ManagedMcpSetupDialog({
           onRetry={() => void (connection ? discovery.refetch() : list.refetch())}
         />
       )}
-    </FormDialog>
+    </ConfirmDialog>
   );
 }

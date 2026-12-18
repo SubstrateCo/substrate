@@ -15,7 +15,7 @@ import { GroupTitle, SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { TextLink } from "@/components/ui/text-link";
-import { Check, Search, ArrowLeft, ArrowRight, Link2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Link2, Search } from "lucide-react";
 
 const communitySkillNotice = (
   <p className="text-xs text-muted-foreground">
@@ -24,22 +24,7 @@ const communitySkillNotice = (
   </p>
 );
 
-export function SkillCatalogBrowser({
-  query,
-  onQuery,
-  results,
-  searching,
-  searchError,
-  selected,
-  onSelect,
-  preview,
-  previewPending,
-  previewError,
-  onInstall,
-  installing,
-  installed,
-  available,
-}: {
+export function SkillCatalogBrowser(props: {
   query: string;
   onQuery: (value: string) => void;
   results: CatalogSkill[];
@@ -59,59 +44,64 @@ export function SkillCatalogBrowser({
     defaultValues: { repository: "" },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: skillRepositoryFormSchema },
-    onSubmit: ({ value }) => onSelect({ source: skillRepositorySchema.parse(value.repository) }),
+    onSubmit: ({ value }) =>
+      props.onSelect({ source: skillRepositorySchema.parse(value.repository) }),
   });
-  if (selected) {
-    const skills = preview?.skills.filter(
-      (skill) => !selected.name || skill.name === selected.name,
+
+  const installButton = (source: string, name: string, namedAria = false) => {
+    const added = props.installed.includes(name);
+    const label = added ? `${name} added` : `Add ${name}`;
+    return (
+      <PendingButton
+        size="sm"
+        aria-label={namedAria ? label : undefined}
+        pending={props.installing === name}
+        disabled={!!props.installing || added || !props.available}
+        onClick={() => props.onInstall(source, name)}
+      >
+        {added ? <Check /> : undefined}
+        {added ? "Added" : "Add skill"}
+      </PendingButton>
+    );
+  };
+
+  if (props.selected) {
+    const { source, name: filterName } = props.selected;
+    const skills = props.preview?.skills.filter(
+      (skill) => !filterName || skill.name === filterName,
     );
     return (
       <div className="grid min-w-0 gap-6">
         <div className="grid gap-3">
           <div className="flex justify-self-start">
-            <Button variant="ghost" size="sm" onClick={() => onSelect(null)}>
+            <Button variant="ghost" size="sm" onClick={() => props.onSelect(null)}>
               <ArrowLeft /> Back to search
             </Button>
           </div>
           <GroupTitle
-            title={selected.name ?? "Repository skills"}
-            description={
-              <TextLink href={`https://github.com/${selected.source}`}>{selected.source}</TextLink>
-            }
+            title={filterName ?? "Repository skills"}
+            description={<TextLink href={`https://github.com/${source}`}>{source}</TextLink>}
           />
         </div>
         <DesktopResourceBoundary
-          available={available}
+          available={props.available}
           variant="inline"
           unavailableTitle="Open this agent on its home desktop to preview and add skills."
-          loading={previewPending}
+          loading={props.previewPending}
           loadingLabel="Reading skills from GitHub…"
-          error={!!previewError}
-          errorTitle={previewError ?? ""}
+          error={!!props.previewError}
+          errorTitle={props.previewError ?? ""}
         >
           {skills && (
             <SettingsList label="Skills from this repository">
-              {skills.map((skill) => {
-                const added = installed.includes(skill.name);
-                return (
-                  <CatalogRow
-                    key={skill.name}
-                    name={skill.name}
-                    detail={skill.description}
-                    actions={
-                      <PendingButton
-                        size="sm"
-                        pending={installing === skill.name}
-                        disabled={!!installing || added || !available}
-                        onClick={() => onInstall(selected.source, skill.name)}
-                      >
-                        {added ? <Check /> : undefined}
-                        {added ? "Added" : "Add skill"}
-                      </PendingButton>
-                    }
-                  />
-                );
-              })}
+              {skills.map((skill) => (
+                <CatalogRow
+                  key={skill.name}
+                  name={skill.name}
+                  detail={skill.description}
+                  actions={installButton(source, skill.name)}
+                />
+              ))}
               {!skills.length && (
                 <li className="px-3 py-4 text-center text-sm text-muted-foreground">
                   No matching skills in this repository.
@@ -124,6 +114,24 @@ export function SkillCatalogBrowser({
       </div>
     );
   }
+
+  const notice = (() => {
+    if (props.searchError)
+      return { title: "Search is unavailable", description: props.searchError };
+    if (props.searching) return { title: "Searching skills…", inline: true };
+    if (props.query.trim().length < 2)
+      return {
+        title: "What would you like your agent to do?",
+        description: "Enter at least two characters to find community skills.",
+      };
+    if (props.results.length === 0)
+      return {
+        title: "No skills found",
+        description: "Try a different search, or import a repository below.",
+      };
+    return null;
+  })();
+
   return (
     <div className="grid min-w-0 gap-6">
       <div className="grid gap-3">
@@ -132,82 +140,52 @@ export function SkillCatalogBrowser({
           type="search"
           aria-label="Search skill catalog"
           placeholder="Try design, testing, or writing…"
-          value={query}
+          value={props.query}
           maxLength={120}
-          onChange={(event) => onQuery(event.target.value)}
+          onChange={(event) => props.onQuery(event.target.value)}
         />
         <p className="text-xs text-muted-foreground">
           Search terms are sent to skills.sh. Telemetry is off.
         </p>
       </div>
-      {searchError && (
+      {notice ? (
         <ContentNotice
-          variant="compact"
-          icon={Search}
-          title="Search is unavailable"
-          description={searchError}
+          variant={notice.inline ? "inline" : "compact"}
+          icon={notice.inline ? undefined : Search}
+          title={notice.title}
+          description={notice.description}
         />
-      )}
-      {!searchError && searching && <ContentNotice variant="inline" title="Searching skills…" />}
-      {!searchError && !searching && query.trim().length < 2 && (
-        <ContentNotice
-          variant="compact"
-          icon={Search}
-          title="What would you like your agent to do?"
-          description="Enter at least two characters to find community skills."
-        />
-      )}
-      {!searchError && !searching && query.trim().length >= 2 && results.length === 0 && (
-        <ContentNotice
-          variant="compact"
-          icon={Search}
-          title="No skills found"
-          description="Try a different search, or import a repository below."
-        />
-      )}
-      {!searchError && !searching && results.length > 0 && (
+      ) : (
         <>
-          {!available && (
+          {!props.available && (
             <ContentNotice
               variant="inline"
               title="Open this agent on its home desktop to add skills."
             />
           )}
           <SettingsList label="Skill search results">
-            {results.map((skill) => {
-              const added = installed.includes(skill.name);
-              return (
-                <CatalogRow
-                  key={`${skill.source}/${skill.name}`}
-                  name={skill.name}
-                  detail={
-                    <>
-                      <span className="block">{skill.source}</span>
-                      <span className="block text-xs">
-                        {skill.installs.toLocaleString()} installs
-                      </span>
-                    </>
-                  }
-                  actions={
-                    <>
-                      <Button variant="outline" size="sm" onClick={() => onSelect(skill)}>
-                        View <ArrowRight />
-                      </Button>
-                      <PendingButton
-                        size="sm"
-                        aria-label={added ? `${skill.name} added` : `Add ${skill.name}`}
-                        pending={installing === skill.name}
-                        disabled={!!installing || added || !available}
-                        onClick={() => onInstall(skill.source, skill.name)}
-                      >
-                        {added ? <Check /> : undefined}
-                        {added ? "Added" : "Add skill"}
-                      </PendingButton>
-                    </>
-                  }
-                />
-              );
-            })}
+            {props.results.map((skill) => (
+              <CatalogRow
+                key={`${skill.source}/${skill.name}`}
+                name={skill.name}
+                detail={
+                  <>
+                    <span className="block">{skill.source}</span>
+                    <span className="block text-xs">
+                      {skill.installs.toLocaleString()} installs
+                    </span>
+                  </>
+                }
+                actions={
+                  <>
+                    <Button variant="outline" size="sm" onClick={() => props.onSelect(skill)}>
+                      View <ArrowRight />
+                    </Button>
+                    {installButton(skill.source, skill.name, true)}
+                  </>
+                }
+              />
+            ))}
           </SettingsList>
           {communitySkillNotice}
         </>

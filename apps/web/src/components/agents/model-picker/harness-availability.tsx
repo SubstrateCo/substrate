@@ -19,15 +19,20 @@ type Described = {
   tone: string;
   text: string;
   update?: { label: string; disabled?: boolean };
-  /** install: the vendor's guide for a missing CLI. docs: help for a CLI that cannot run. */
   link?: { kind: "install" | "docs"; href: string };
 };
 
-/** A link to the vendor's install guide, styled as a small button. */
-function InstallGuideLink({ label, href }: { label: string; href: string }) {
+function SetupLink({ label, link }: { label: string; link: NonNullable<Described["link"]> }) {
+  if (link.kind === "docs") {
+    return (
+      <div className="grid w-fit">
+        <TextLink href={link.href}>{label} setup guide</TextLink>
+      </div>
+    );
+  }
   return (
     <div className="grid w-fit">
-      <Button externalHref={href} size="xs" variant="outline">
+      <Button externalHref={link.href} size="xs" variant="outline">
         Install {label}
         <ArrowUpRight aria-hidden="true" data-icon="inline-end" />
       </Button>
@@ -35,7 +40,11 @@ function InstallGuideLink({ label, href }: { label: string; href: string }) {
   );
 }
 
-function describe(label: string, inspection: HarnessInspection): Described {
+function describeSetup(
+  label: string,
+  inspection: HarnessInspection,
+  actionVerb: string,
+): Described {
   const setup = harnessSetupState(inspection);
   switch (setup.kind) {
     case "available": {
@@ -52,7 +61,7 @@ function describe(label: string, inspection: HarnessInspection): Described {
     case "install":
       return {
         tone: "bg-destructive",
-        text: `${label} isn’t installed on this desktop. Install it, then check again.`,
+        text: `${label} isn’t installed on this desktop. Install it, then ${actionVerb}.`,
         link: { kind: "install", href: setup.docsUrl },
       };
     case "update-required":
@@ -90,6 +99,7 @@ export function HarnessAvailability({
   const label = harnessLabel(harness);
   const checking = desktop && !entry && !status.isError && !recheck.isError;
   const refreshing = checking || status.isFetching || recheck.isPending;
+
   let described: Described;
   if (!desktop)
     described = {
@@ -99,29 +109,28 @@ export function HarnessAvailability({
   else if (checking) described = { tone: "bg-muted-foreground", text: `Checking ${label}` };
   else if (status.isError || recheck.isError || !entry)
     described = { tone: "bg-destructive", text: "Couldn’t check availability." };
-  else described = describe(label, entry);
-  const { tone, text, update, link } = described;
+  else described = describeSetup(label, entry, "check again");
+
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
       {checking ? (
         <Spinner aria-hidden="true" />
       ) : (
-        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${tone}`} />
+        <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${described.tone}`} />
       )}
       <span role="status" className="min-w-0 flex-1 wrap-anywhere">
-        {text}
+        {described.text}
       </span>
-      {link?.kind === "install" && <InstallGuideLink label={label} href={link.href} />}
-      {link?.kind === "docs" && <TextLink href={link.href}>{label} setup guide</TextLink>}
-      {update && onUpdate && (
+      {described.link && <SetupLink label={label} link={described.link} />}
+      {described.update && onUpdate && (
         <Button
           type="button"
           size="xs"
           variant="outline"
-          disabled={update.disabled}
+          disabled={described.update.disabled}
           onClick={() => onUpdate(harness)}
         >
-          {update.label}
+          {described.update.label}
         </Button>
       )}
       {desktop && (
@@ -160,43 +169,6 @@ function PickerNote({
   );
 }
 
-function UnavailableNote({ label, inspection }: { label: string; inspection?: HarnessInspection }) {
-  const setup = inspection && harnessSetupState(inspection);
-  if (setup?.kind === "install")
-    return (
-      <PickerNote
-        icon={<Laptop aria-hidden="true" />}
-        action={<InstallGuideLink label={label} href={setup.docsUrl} />}
-      >
-        {label} isn’t installed on this desktop. Install it, then refresh.
-      </PickerNote>
-    );
-  if (setup?.kind === "update-required")
-    return (
-      <PickerNote icon={<Laptop aria-hidden="true" />}>
-        This {label} version is too old for Substrate.
-      </PickerNote>
-    );
-  if (setup?.kind === "missing")
-    return (
-      <PickerNote
-        icon={<Laptop aria-hidden="true" />}
-        action={
-          <div className="grid w-fit">
-            <TextLink href={setup.docsUrl}>{label} setup guide</TextLink>
-          </div>
-        }
-      >
-        {setup.message}
-      </PickerNote>
-    );
-  return (
-    <PickerNote icon={<Laptop aria-hidden="true" />}>
-      {label} isn’t installed on this desktop. Install it, then refresh.
-    </PickerNote>
-  );
-}
-
 /** The model picker's note about its catalog: loading, an error, or how to set up the harness. */
 export function ModelCatalogStatus({
   state,
@@ -224,8 +196,7 @@ export function ModelCatalogStatus({
           action={
             <div className="flex w-fit shrink-0">
               <Button type="button" size="xs" variant="outline" onClick={onRetry}>
-                <RefreshCw aria-hidden="true" />
-                Try again
+                <RefreshCw aria-hidden="true" /> Try again
               </Button>
             </div>
           }
@@ -233,8 +204,19 @@ export function ModelCatalogStatus({
           <span role="alert">We couldn’t load {label}’s models.</span>
         </PickerNote>
       );
-    case "unavailable":
-      return <UnavailableNote label={label} inspection={inspection} />;
+    case "unavailable": {
+      const described = inspection
+        ? describeSetup(label, inspection, "refresh")
+        : { text: `${label} isn’t installed on this desktop. Install it, then refresh.` };
+      return (
+        <PickerNote
+          icon={<Laptop aria-hidden="true" />}
+          action={described.link && <SetupLink label={label} link={described.link} />}
+        >
+          {described.text}
+        </PickerNote>
+      );
+    }
     case "loading":
       return <PickerNote icon={<Spinner aria-hidden="true" />}>Loading {label} models</PickerNote>;
     case "sign-in":

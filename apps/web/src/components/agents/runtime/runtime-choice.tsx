@@ -2,14 +2,19 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useId } from "react";
 
+import { HarnessUpdater } from "@/components/agents/install/harness-updater";
+import { HarnessAvailability } from "@/components/agents/model-picker/harness-availability";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
+import { ModelList } from "@/components/agents/model-picker/model-list";
+import { HarnessAccount } from "@/components/agents/sign-in/harness-account";
 import { Tag, type TagTone } from "@/components/feedback/badges/tag";
+import { SettingsNote } from "@/components/layout/settings";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
-import { harnessOptions } from "@/lib/agents/harness/harness-meta";
+import { harnessLabel, harnessOptions } from "@/lib/agents/harness/harness-meta";
 import type { HarnessReadiness } from "@/lib/agents/harness/harness-readiness";
-import { Check } from "lucide-react";
+import { Check, Laptop } from "lucide-react";
 
 const readinessTags: Record<
   Exclude<HarnessReadiness, "desktop-required">,
@@ -24,16 +29,12 @@ const readinessTags: Record<
   error: { tone: "destructive", label: "Couldn’t check" },
 };
 
-function readinessIcon(readiness: HarnessReadiness) {
-  if (readiness === "checking") return <Spinner aria-hidden="true" />;
-  if (readiness === "ready") return <Check aria-hidden="true" className="size-3" />;
-  return undefined;
-}
-
 function ReadinessTag({ readiness }: { readiness: HarnessReadiness }) {
   if (readiness === "desktop-required") return null;
   const { tone, label } = readinessTags[readiness];
-  const icon = readinessIcon(readiness);
+  let icon;
+  if (readiness === "checking") icon = <Spinner aria-hidden="true" />;
+  else if (readiness === "ready") icon = <Check aria-hidden="true" className="size-3" />;
   return (
     <Tag tone={tone} icon={icon} className="shrink-0">
       {label}
@@ -42,12 +43,7 @@ function ReadinessTag({ readiness }: { readiness: HarnessReadiness }) {
 }
 
 /** One card per harness, with what it is and whether it can run on this desktop. */
-export function RuntimeChoice({
-  value,
-  readiness,
-  disabled,
-  onValueChange,
-}: {
+export function RuntimeChoice(props: {
   value: HarnessKind | undefined;
   readiness: Record<HarnessKind, HarnessReadiness>;
   disabled?: boolean;
@@ -57,11 +53,11 @@ export function RuntimeChoice({
   return (
     <RadioGroup
       aria-label="Runtime"
-      value={value ?? ""}
-      disabled={disabled}
+      value={props.value ?? ""}
+      disabled={props.disabled}
       onValueChange={(next) => {
         const option = harnessOptions.find((candidate) => candidate.value === next);
-        if (option) onValueChange(option.value);
+        if (option) props.onValueChange(option.value);
       }}
     >
       {harnessOptions.map((option) => (
@@ -71,7 +67,7 @@ export function RuntimeChoice({
             <FieldContent>
               <span className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{option.label}</span>
-                <ReadinessTag readiness={readiness[option.value]} />
+                <ReadinessTag readiness={props.readiness[option.value]} />
               </span>
               <FieldDescription>{option.description}</FieldDescription>
             </FieldContent>
@@ -80,5 +76,60 @@ export function RuntimeChoice({
         </FieldLabel>
       ))}
     </RadioGroup>
+  );
+}
+
+/** The chosen harness on this desktop: its version, update controls, and connected account. */
+export function HarnessSetup({ harness, agentId }: { harness: HarnessKind; agentId?: string }) {
+  return (
+    <HarnessUpdater>
+      {(update) => (
+        <div className="grid min-w-0 gap-3">
+          <HarnessAccount agentId={agentId} harness={harness}>
+            {() => <HarnessAvailability harness={harness} onUpdate={update} />}
+          </HarnessAccount>
+        </div>
+      )}
+    </HarnessUpdater>
+  );
+}
+
+/** Runtime picker paired with local harness setup (or remote reminder) and optional model list. */
+export function RuntimeModelFields(props: {
+  harness: HarnessKind | undefined;
+  readiness: Record<HarnessKind, HarnessReadiness>;
+  model?: string;
+  local?: boolean;
+  deviceName?: string;
+  onHarnessChange: (harness: HarnessKind) => void;
+  onModelChange?: (model: string | undefined) => void;
+}) {
+  const local = props.local ?? true;
+  return (
+    <>
+      <RuntimeChoice
+        value={props.harness}
+        readiness={props.readiness}
+        onValueChange={props.onHarnessChange}
+      />
+      {props.harness &&
+        (local ? (
+          <HarnessSetup key={props.harness} harness={props.harness} />
+        ) : (
+          <SettingsNote icon={<Laptop />}>
+            Make sure {harnessLabel(props.harness)} is installed and signed in on{" "}
+            {props.deviceName ?? "your home desktop"}. This device can’t check its setup.
+          </SettingsNote>
+        ))}
+      {props.harness && props.onModelChange && (
+        <ModelList
+          inline
+          local={local}
+          harness={props.harness}
+          model={props.model}
+          onSelect={props.onModelChange}
+        />
+      )}
+    </>
   );
 }

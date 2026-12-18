@@ -1,6 +1,6 @@
 import { startupSkillIds, startupSkills } from "@substrate/contracts/agent-tools";
 import { saveSkillInput, type SaveSkillInput } from "@substrate/contracts/agents";
-import { type HarnessKind, type HarnessSkill } from "@substrate/contracts/harness-runtime";
+import type { HarnessKind, HarnessSkill } from "@substrate/contracts/harness-runtime";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
@@ -39,16 +39,16 @@ import { toast } from "sonner";
 import { z } from "zod";
 
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const contentLimit = 100_000;
 
-function toSkillName(value: string) {
-  return value
+const toSkillName = (value: string) =>
+  value
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 64)
     .replace(/-+$/, "");
-}
 
 function openingName(skill?: HarnessSkill) {
   if (!skill) return "";
@@ -68,22 +68,14 @@ const skillFields = saveSkillInput.omit({ id: true }).extend({
     ),
 });
 
-const contentLimit = 100_000;
-
 function contentHint(length: number) {
   const format = "Markdown: steps, examples, and links the agent should follow.";
-  if (length < contentLimit * 0.8) return format;
-  return `${format} ${length.toLocaleString("en-US")} of ${contentLimit.toLocaleString("en-US")} characters.`;
+  return length < contentLimit * 0.8
+    ? format
+    : `${format} ${length.toLocaleString("en-US")} of ${contentLimit.toLocaleString("en-US")} characters.`;
 }
 
-function SkillEditor({
-  skill,
-  pending,
-  error,
-  onClose,
-  onSave,
-  onRestoreFocus,
-}: {
+function SkillEditor(props: {
   skill?: HarnessSkill;
   pending: boolean;
   error?: Error | null;
@@ -91,6 +83,7 @@ function SkillEditor({
   onSave: (input: SaveSkillInput) => void;
   onRestoreFocus?: () => void;
 }) {
+  const { skill } = props;
   const form = useForm({
     defaultValues: {
       name: openingName(skill),
@@ -100,93 +93,80 @@ function SkillEditor({
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: skillFields },
     onSubmit: ({ value }) => {
-      if (pending) return;
+      if (props.pending) return;
       const parsed = skillFields.parse(value);
-      onSave(skill?.id ? { ...parsed, id: skill.id } : parsed);
+      props.onSave(skill?.id ? { ...parsed, id: skill.id } : parsed);
     },
   });
   return (
-    <form.Subscribe selector={(state) => state.isSubmitting}>
-      {(isSubmitting) => (
-        <FormDialog
-          title={skill ? `Edit ${openingName(skill)}` : "New skill"}
-          saveLabel={skill ? "Save" : "Create skill"}
-          size="lg"
-          description="A skill is a short guide the agent opens when a task matches its description. It’s saved as a file in this agent’s folder on this desktop."
-          pending={pending || isSubmitting}
-          onClose={onClose}
-          onSubmit={() => form.handleSubmit()}
-          error={error}
-          errorDescription="We couldn't save this skill. Try again."
-          onRestoreFocus={onRestoreFocus}
-        >
-          <form.Field name="name">
-            {(field) => (
-              <FormTextField
-                field={{
-                  state: field.state,
-                  handleChange: field.handleChange,
-                  validate: field.validate,
-                  handleBlur: () => {
-                    const name = toSkillName(field.state.value);
-                    if (name && name !== field.state.value) field.handleChange(name);
-                    field.handleBlur();
-                  },
-                }}
-                id="skill-name"
-                label="Skill name"
-                description="Words joined by hyphens, like release-notes. Other words are joined for you."
-                placeholder="For example: release-notes"
-                required
-                maxLength={64}
-              />
-            )}
-          </form.Field>
-          <form.Field name="description">
-            {(field) => (
-              <FormTextField
-                field={field}
-                id="skill-description"
-                label="When to use it"
-                description="The agent reads this to decide when the skill applies. Name the task and the trigger."
-                placeholder="For example: Draft release notes from merged work when asked for a changelog."
-                multiline
-                rows={2}
-                maxLength={2000}
-              />
-            )}
-          </form.Field>
-          <form.Field name="content">
-            {(field) => (
-              <div className="grid max-h-96 grid-rows-1">
-                <FormTextField
-                  field={field}
-                  id="skill-content"
-                  label="Instructions"
-                  description={contentHint(field.state.value.length)}
-                  placeholder={
-                    "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
-                  }
-                  multiline
-                  rows={12}
-                  maxLength={contentLimit}
-                />
-              </div>
-            )}
-          </form.Field>
-        </FormDialog>
-      )}
-    </form.Subscribe>
+    <FormDialog
+      title={skill ? `Edit ${openingName(skill)}` : "New skill"}
+      saveLabel={skill ? "Save" : "Create skill"}
+      size="lg"
+      description="A skill is a short guide the agent opens when a task matches its description. It’s saved as a file in this agent’s folder on this desktop."
+      pending={props.pending}
+      onClose={props.onClose}
+      onSubmit={() => form.handleSubmit()}
+      error={props.error}
+      errorDescription="We couldn't save this skill. Try again."
+      onRestoreFocus={props.onRestoreFocus}
+    >
+      <form.Field name="name">
+        {(field) => (
+          <FormTextField
+            field={{
+              state: field.state,
+              handleChange: field.handleChange,
+              validate: field.validate,
+              handleBlur: () => {
+                const normalized = toSkillName(field.state.value);
+                if (normalized && normalized !== field.state.value) field.handleChange(normalized);
+                field.handleBlur();
+              },
+            }}
+            id="skill-name"
+            label="Skill name"
+            description="Words joined by hyphens, like release-notes. Other words are joined for you."
+            placeholder="For example: release-notes"
+            required
+            maxLength={64}
+          />
+        )}
+      </form.Field>
+      <form.Field name="description">
+        {(field) => (
+          <FormTextField
+            field={field}
+            id="skill-description"
+            label="When to use it"
+            description="The agent reads this to decide when the skill applies. Name the task and the trigger."
+            placeholder="For example: Draft release notes from merged work when asked for a changelog."
+            multiline
+            rows={2}
+            maxLength={2000}
+          />
+        )}
+      </form.Field>
+      <form.Field name="content">
+        {(field) => (
+          <div className="grid max-h-96 grid-rows-1">
+            <FormTextField
+              field={field}
+              id="skill-content"
+              label="Instructions"
+              description={contentHint(field.state.value.length)}
+              placeholder={
+                "# Release notes\n\n1. Collect merged work since the last release.\n2. Group changes by area."
+              }
+              multiline
+              rows={12}
+              maxLength={contentLimit}
+            />
+          </div>
+        )}
+      </form.Field>
+    </FormDialog>
   );
-}
-
-function skillLists(scannedSkills: HarnessSkill[] | undefined, showDefaults: boolean) {
-  if (!scannedSkills) return { skills: [], managedSkills: showDefaults ? startupSkills : [] };
-  const isStartupSkill = (skill: HarnessSkill) => startupSkillIds.includes(skill.id);
-  return {
-    skills: scannedSkills.filter((skill) => !isStartupSkill(skill)),
-    managedSkills: scannedSkills.filter(isStartupSkill),
-  };
 }
 
 type ConfigurationDialog =
@@ -235,7 +215,11 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
   const { save, remove, reset } = useAgentConfigurationMutations(local);
   const [view, setView] = useState<SkillCatalogView>("installed");
   const [query, setQuery] = useState("");
-  const { skills: allSkills, managedSkills } = skillLists(configuration.data?.skills, !available);
+  const scanned = configuration.data?.skills;
+  const isStartup = (skill: HarnessSkill) => startupSkillIds.includes(skill.id);
+  const allSkills = scanned ? scanned.filter((skill) => !isStartup(skill)) : [];
+  const fallbackManaged = available ? [] : startupSkills;
+  const managedSkills = scanned ? scanned.filter(isStartup) : fallbackManaged;
   const skills = allSkills.filter(
     (skill) => !packages.data?.skills.some((item) => item.name === skill.id),
   );
@@ -243,60 +227,22 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
     matchesSearch(query, openingName(skill), skill.description),
   );
   const fetching = configuration.isFetching;
-  function dialogs() {
-    if (!dialog) return null;
-    const dialogProps = (mutation: typeof save | typeof reset | typeof remove) => ({
-      pending: mutation.isPending,
-      error: mutation.error,
-      onRestoreFocus: restoreFocus,
-      onClose: () => {
-        close();
-        mutation.reset();
-      },
-    });
-    const done = (message: string) => {
-      toast.success(message);
+  const searching = Boolean(query.trim());
+
+  const dialogProps = (mutation: typeof save | typeof reset | typeof remove) => ({
+    pending: mutation.isPending,
+    error: mutation.error,
+    onRestoreFocus: restoreFocus,
+    onClose: () => {
       close();
-    };
-    switch (dialog.kind) {
-      case "editSkill":
-        return (
-          <SkillEditor
-            skill={allSkills.find((item) => item.id === dialog.id)}
-            {...dialogProps(save)}
-            onSave={(input) => save.mutate(input, { onSuccess: () => done("Skill saved.") })}
-          />
-        );
-      case "reset":
-        return (
-          <ConfirmDialog
-            title="Reset Substrate defaults?"
-            description="This replaces the Substrate part of the agent’s instructions file and its Substrate skills on this device with the saved agent settings. Local edits to Substrate skills are lost. The rest of the instructions file, your other skills and MCP connections are not changed."
-            confirmLabel="Reset defaults"
-            errorDescription="We couldn’t reset the defaults. Try again."
-            destructive
-            {...dialogProps(reset)}
-            onConfirm={() =>
-              reset.mutate(undefined, { onSuccess: () => done("Substrate defaults reset.") })
-            }
-          />
-        );
-      case "deleteSkill":
-        return (
-          <ConfirmDialog
-            title={`Delete ${dialog.skill.name}?`}
-            description="This deletes the skill’s file from this agent’s folder on this desktop. New sessions won’t use it. You can’t undo this."
-            confirmLabel="Delete skill"
-            errorDescription="We couldn’t delete this skill. Try again."
-            destructive
-            {...dialogProps(remove)}
-            onConfirm={() =>
-              remove.mutate(dialog.skill.id, { onSuccess: () => done("Skill deleted.") })
-            }
-          />
-        );
-    }
-  }
+      mutation.reset();
+    },
+  });
+  const done = (message: string) => {
+    toast.success(message);
+    close();
+  };
+
   return (
     <div ref={container} tabIndex={-1}>
       <Tabs
@@ -333,138 +279,173 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
               view={view}
               onBrowse={() => setView("discover")}
             />
-            {view === "installed" && !!configuration.data && (
-              <SettingsSection
-                title="Custom skills"
-                description="Written by you, for this agent."
-                actions={
-                  <>
-                    <IconAction
-                      label="Read the agent’s files again"
-                      type="button"
-                      disabled={!available || fetching}
-                      onClick={() => void configuration.refetch()}
-                    >
-                      <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
-                    </IconAction>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!available || fetching}
-                      onClick={() => open({ kind: "editSkill" })}
-                    >
-                      <Plus /> New skill
-                    </Button>
-                  </>
-                }
-              >
-                {(skills.length > 5 || !!query.trim()) && (
-                  <PageToolbar
-                    search={{
-                      label: "Search custom skills",
-                      placeholder: `Search ${skills.length} custom skills`,
-                      value: query,
-                      onChange: setQuery,
-                      maxLength: 2147483647,
-                    }}
-                  />
+            {view === "installed" && (
+              <>
+                {configuration.data && (
+                  <SettingsSection
+                    title="Custom skills"
+                    description="Written by you, for this agent."
+                    actions={
+                      <>
+                        <IconAction
+                          label="Read the agent’s files again"
+                          type="button"
+                          disabled={!available || fetching}
+                          onClick={() => void configuration.refetch()}
+                        >
+                          <RefreshCw className={fetching ? "motion-safe:animate-spin" : ""} />
+                        </IconAction>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={!available || fetching}
+                          onClick={() => open({ kind: "editSkill" })}
+                        >
+                          <Plus /> New skill
+                        </Button>
+                      </>
+                    }
+                  >
+                    {(skills.length > 5 || !!query.trim()) && (
+                      <PageToolbar
+                        search={{
+                          label: "Search custom skills",
+                          placeholder: `Search ${skills.length} custom skills`,
+                          value: query,
+                          onChange: setQuery,
+                          maxLength: 2147483647,
+                        }}
+                      />
+                    )}
+                    <SettingsList label="Custom skills">
+                      {shown.length ? (
+                        shown.map((item) => {
+                          const name = openingName(item);
+                          return (
+                            <CatalogRow
+                              key={item.id}
+                              name={name}
+                              mono
+                              detail={item.description}
+                              actions={
+                                <RowActions label={`Actions for ${name}`}>
+                                  <RowAction
+                                    label={`Edit ${name}`}
+                                    disabled={remove.isPending}
+                                    onClick={() => open({ kind: "editSkill", id: item.id })}
+                                  >
+                                    <Pencil />
+                                  </RowAction>
+                                  <RowAction
+                                    label={`Delete ${name}`}
+                                    destructive
+                                    disabled={remove.isPending}
+                                    onClick={() =>
+                                      open({ kind: "deleteSkill", skill: { id: item.id, name } })
+                                    }
+                                  >
+                                    <Trash2 />
+                                  </RowAction>
+                                </RowActions>
+                              }
+                            />
+                          );
+                        })
+                      ) : (
+                        <li>
+                          <ContentNotice
+                            variant="compact"
+                            icon={searching ? Search : Sparkles}
+                            title={searching ? "No matching skills" : "No custom skills yet"}
+                            description={
+                              searching
+                                ? "Try another name or clear your search."
+                                : "Create a skill to give this agent a guide for a specific task."
+                            }
+                            action={
+                              searching ? (
+                                <Button variant="ghost" size="sm" onClick={() => setQuery("")}>
+                                  Clear search
+                                </Button>
+                              ) : undefined
+                            }
+                          />
+                        </li>
+                      )}
+                    </SettingsList>
+                  </SettingsSection>
                 )}
-                <SettingsList label="Custom skills">
-                  {shown.length ? (
-                    shown.map((item) => {
-                      const name = openingName(item);
-                      return (
-                        <CatalogRow
-                          key={item.id}
-                          name={name}
-                          mono
-                          detail={item.description}
-                          actions={
-                            <RowActions label={`Actions for ${name}`}>
-                              <RowAction
-                                label={`Edit ${name}`}
-                                disabled={remove.isPending}
-                                onClick={() => open({ kind: "editSkill", id: item.id })}
-                              >
-                                <Pencil />
-                              </RowAction>
-                              <RowAction
-                                label={`Delete ${name}`}
-                                destructive
-                                disabled={remove.isPending}
-                                onClick={() =>
-                                  open({ kind: "deleteSkill", skill: { id: item.id, name } })
-                                }
-                              >
-                                <Trash2 />
-                              </RowAction>
-                            </RowActions>
-                          }
-                        />
-                      );
-                    })
-                  ) : (
-                    <li>
-                      <ContentNotice
-                        variant="compact"
-                        icon={query.trim() ? Search : Sparkles}
-                        title={query.trim() ? "No matching skills" : "No custom skills yet"}
-                        description={
-                          query.trim()
-                            ? "Try another name or clear your search."
-                            : "Create a skill to give this agent a guide for a specific task."
-                        }
-                        action={
-                          query.trim() ? (
-                            <Button variant="ghost" size="sm" onClick={() => setQuery("")}>
-                              Clear search
-                            </Button>
-                          ) : undefined
-                        }
-                      />
-                    </li>
-                  )}
-                </SettingsList>
-              </SettingsSection>
-            )}
-            {view === "installed" && (managedSkills.length > 0 || available) && (
-              <BuiltInGroup
-                title="Substrate skills"
-                description="Included with Substrate. Updated with the app."
-                count={managedSkills.length}
-                noun="skill"
-              >
-                <div className="grid gap-4">
-                  <SettingsList label="Substrate skills">
-                    {managedSkills.map((skill) => (
-                      <CatalogRow
-                        key={skill.id}
-                        name={skill.name}
-                        detail={skill.description}
-                        mono
-                      />
-                    ))}
-                  </SettingsList>
-                  <div className="flex justify-end">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={!available || reset.isPending}
-                      onClick={() => open({ kind: "reset" })}
-                    >
-                      <RotateCcw />
-                      Reset defaults
-                    </Button>
-                  </div>
-                </div>
-              </BuiltInGroup>
+                {(managedSkills.length > 0 || available) && (
+                  <BuiltInGroup
+                    title="Substrate skills"
+                    description="Included with Substrate. Updated with the app."
+                    count={managedSkills.length}
+                    noun="skill"
+                  >
+                    <div className="grid gap-4">
+                      <SettingsList label="Substrate skills">
+                        {managedSkills.map((skill) => (
+                          <CatalogRow
+                            key={skill.id}
+                            name={skill.name}
+                            detail={skill.description}
+                            mono
+                          />
+                        ))}
+                      </SettingsList>
+                      <div className="flex justify-end">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={!available || reset.isPending}
+                          onClick={() => open({ kind: "reset" })}
+                        >
+                          <RotateCcw /> Reset defaults
+                        </Button>
+                      </div>
+                    </div>
+                  </BuiltInGroup>
+                )}
+              </>
             )}
           </div>
         </TabsContent>
       </Tabs>
-      {dialogs()}
+      {dialog?.kind === "editSkill" && (
+        <SkillEditor
+          skill={allSkills.find((item) => item.id === dialog.id)}
+          {...dialogProps(save)}
+          onSave={(input) => save.mutate(input, { onSuccess: () => done("Skill saved.") })}
+        />
+      )}
+      {dialog && dialog.kind !== "editSkill" && (
+        <ConfirmDialog
+          destructive
+          {...(dialog.kind === "reset"
+            ? {
+                title: "Reset Substrate defaults?",
+                description:
+                  "This replaces the Substrate part of the agent’s instructions file and its Substrate skills on this device with the saved agent settings. Local edits to Substrate skills are lost. The rest of the instructions file, your other skills and MCP connections are not changed.",
+                confirmLabel: "Reset defaults",
+                errorDescription: "We couldn’t reset the defaults. Try again.",
+                ...dialogProps(reset),
+                onConfirm: () =>
+                  reset.mutate(undefined, { onSuccess: () => done("Substrate defaults reset.") }),
+              }
+            : {
+                title: `Delete ${dialog.skill.name}?`,
+                description:
+                  "This deletes the skill’s file from this agent’s folder on this desktop. New sessions won’t use it. You can’t undo this.",
+                confirmLabel: "Delete skill",
+                errorDescription: "We couldn’t delete this skill. Try again.",
+                ...dialogProps(remove),
+                onConfirm: () =>
+                  remove.mutate(dialog.skill.id, { onSuccess: () => done("Skill deleted.") }),
+              })}
+        />
+      )}
     </div>
   );
 }

@@ -27,8 +27,11 @@ export function NewAgentDialog({
     toast.success("Agent created.");
     onCreated(id);
   });
-  const { pending } = wizard;
-  const modal = modalDialogProps({ pending, onClose, onRestoreFocus: createFocus.restore });
+  const modal = modalDialogProps({
+    pending: wizard.pending,
+    onClose,
+    onRestoreFocus: createFocus.restore,
+  });
   return (
     <Dialog {...modal.root}>
       <DialogContent size="lg" layout="prompt" {...modal.content}>
@@ -49,9 +52,8 @@ export function NewAgentDialog({
                 size="sm"
                 onPointerDown={keepFocusOnPointerDown}
                 onClick={() => {
-                  if (document.activeElement instanceof HTMLTextAreaElement) {
+                  if (document.activeElement instanceof HTMLTextAreaElement)
                     document.activeElement.blur();
-                  }
                 }}
               >
                 Done
@@ -81,7 +83,7 @@ export function NewAgentDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={pending}
+                    disabled={wizard.pending}
                     onPointerDown={keepFocusOnPointerDown}
                     onClick={onClose}
                   >

@@ -1,18 +1,17 @@
 import {
   agentOptionalAppIds,
-  type AgentRunSettings as RunSettings,
   type AgentConfiguration as AgentConfigurationView,
   type AgentOptionalAppId,
+  type AgentRunSettings as RunSettings,
 } from "@substrate/contracts/agents";
 
-import type { LinkProps } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { useId } from "react";
 
 import { AgentAppearance } from "./agent-appearance";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
-import { ManageConnectionsLink } from "@/components/agents/mcp/manage-connections-link";
 import {
   AgentRunSettings,
   AgentWorkingFolder,
@@ -20,24 +19,29 @@ import {
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { PageBody, PageSidebarNav } from "@/components/layout/page-layout";
-import type { PageSidebarNavItem } from "@/components/layout/page-layout/page-sidebar-nav";
 import {
-  SettingsPanel,
   SettingsCard,
+  SettingsPanel,
   SettingsSection,
-  SettingsToggle,
   SettingsSectionMenu,
+  SettingsToggle,
 } from "@/components/layout/settings";
+import { Button } from "@/components/ui/button";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  agentSettingsPageLabels,
-  agentSettingsPages,
-  type AgentSettingsPage,
-} from "@/lib/agent-work/agent-sections";
+import { agentSettingsPageLabels, type AgentSettingsPage } from "@/lib/agent-work/agent-sections";
 import { savedAgentInput } from "@/lib/agents/saved-agent";
+import { agentLink } from "@/lib/navigation/record-links";
 import { useAgentMutations } from "@/queries/agents/mutations";
-import { Blocks, Palette, Power, Sparkles, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Blocks,
+  Palette,
+  Power,
+  SlidersHorizontal,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
@@ -47,6 +51,11 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   skills: Sparkles,
   mcps: Blocks,
 };
+
+const pageGroups: readonly { label: string; pages: readonly AgentSettingsPage[] }[] = [
+  { label: "Agent", pages: ["overview", "appearance", "running"] },
+  { label: "Tools", pages: ["skills", "mcps"] },
+];
 
 const pageDescriptions: Record<Exclude<AgentSettingsPage, "mcps">, string> = {
   overview: "Its name, model and instructions.",
@@ -61,27 +70,25 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
   crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
 };
 
-function AgentGeneralSettings({
-  agent,
-  local,
-  onDeleted,
-}: {
+function AgentGeneralSettings(props: {
   agent: AgentConfigurationView;
   local: boolean;
   onDeleted: () => void;
 }) {
+  const { agent } = props;
   const { userId } = useWorkspaceScope();
   const { save, remove } = useAgentMutations(userId);
   const defaultId = useId();
   const pending = save.isPending || remove.isPending;
+  const savingThis = save.variables?.id === agent.id;
   return (
     <>
       <AgentForm
-        local={local}
+        local={props.local}
         key={agent.id}
         agent={agent}
         pending={pending}
-        error={save.variables?.id === agent.id ? save.error : null}
+        error={savingThis ? save.error : null}
         onResetError={() => save.reset()}
         onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
       />
@@ -92,7 +99,7 @@ function AgentGeneralSettings({
             label="Default agent"
             description="Make this your default agent across workspaces. This replaces your current default."
             checked={
-              save.isPending && save.variables.id === agent.id
+              save.isPending && savingThis
                 ? (save.variables.isDefault ?? agent.isDefault)
                 : agent.isDefault
             }
@@ -116,14 +123,12 @@ function AgentGeneralSettings({
         errorDescription="We couldn’t delete this agent. Try again."
         onReset={() => remove.reset()}
         onConfirm={(onDone) =>
-          // The refetched catalog drops the agent and unmounts this view first, so
-          // mutate's own callbacks would not run.
           void remove
             .mutateAsync(agent.id)
             .then(() => {
               toast.success("Agent deleted.");
               onDone();
-              onDeleted();
+              props.onDeleted();
             })
             .catch(() => {})
         }
@@ -177,88 +182,73 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   );
 }
 
-/**
- * Agent settings fill the agent's pane: sections on the left, the chosen one on the right.
- * Narrower panes use the same section menu as workspace settings.
- */
-export function AgentSettings({
-  agent,
-  runSettings,
-  page,
-  pageLink,
-  onDeleted,
-}: {
+export function AgentSettings(props: {
   agent: AgentConfigurationView;
   runSettings?: RunSettings;
   page: AgentSettingsPage;
-  /** Where each settings page is. Links keep the rest of the location, such as an open thread. */
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
 }) {
-  const nav: PageSidebarNavItem[] = agentSettingsPages.map((item) => ({
-    key: item,
-    label: agentSettingsPageLabels[item],
-    icon: pageIcons[item],
-    link: pageLink(item),
-    current: item === page,
+  const { agent, page } = props;
+  const { organizationId } = useWorkspaceScope();
+  const groups = pageGroups.map((group) => ({
+    label: group.label,
+    items: group.pages.map((item) => ({
+      key: item,
+      label: agentSettingsPageLabels[item],
+      icon: pageIcons[item],
+      link: props.pageLink(item),
+      current: item === page,
+    })),
   }));
-  const groups = [
-    {
-      label: "Agent",
-      items: nav.filter((item) => ["overview", "appearance", "running"].includes(item.key)),
-    },
-    {
-      label: "Tools",
-      items: nav.filter((item) => ["skills", "mcps"].includes(item.key)),
-    },
-  ];
-  function pageBody() {
-    const homeDevice = runSettings?.homeDevice ?? null;
-    switch (page) {
-      case "overview":
-        return (
-          <AgentGeneralSettings agent={agent} local={!!homeDevice?.current} onDeleted={onDeleted} />
-        );
-      case "appearance":
-        return <AgentAppearance agent={agent} />;
-      case "running":
-        return (
-          <>
-            {runSettings && (
-              <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />
-            )}
-            <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
-          </>
-        );
-      case "skills":
-      case "mcps": {
-        const configuration = (
-          <AgentConfiguration
-            key={`${agent.harness}/${page}`}
-            agentId={agent.id}
-            harness={agent.harness}
-            section={page}
-            homeDevice={homeDevice}
-          />
-        );
-        return page === "mcps" ? (
-          configuration
-        ) : (
-          <>
-            <AgentApps agent={agent} />
-            {configuration}
-          </>
-        );
-      }
-    }
+  const homeDevice = props.runSettings?.homeDevice ?? null;
+
+  let body;
+  if (page === "overview")
+    body = (
+      <AgentGeneralSettings
+        agent={agent}
+        local={!!homeDevice?.current}
+        onDeleted={props.onDeleted}
+      />
+    );
+  else if (page === "appearance") body = <AgentAppearance agent={agent} />;
+  else if (page === "running")
+    body = (
+      <>
+        {props.runSettings && (
+          <AgentRunSettings key={agent.id} agent={agent} settings={props.runSettings} />
+        )}
+        <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
+      </>
+    );
+  else {
+    const configuration = (
+      <AgentConfiguration
+        key={`${agent.harness}/${page}`}
+        agentId={agent.id}
+        harness={agent.harness}
+        section={page}
+        homeDevice={homeDevice}
+      />
+    );
+    body =
+      page === "mcps" ? (
+        configuration
+      ) : (
+        <>
+          <AgentApps agent={agent} />
+          {configuration}
+        </>
+      );
   }
+
   return (
     <section
       aria-label="Agent settings"
       className="@container/settings flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col @3xl/settings:flex-row">
-        {/* Padding lines the first section up with the page title, and the menu with the page. */}
         <div className="shrink-0 border-b bg-sidebar px-3 py-3 text-sidebar-foreground @3xl/settings:w-56 @3xl/settings:overflow-y-auto @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:py-6">
           <div className="@3xl/settings:hidden">
             <SettingsSectionMenu groups={groups} />
@@ -275,9 +265,17 @@ export function AgentSettings({
                 ? `Choose which connections ${agent.name} can use.`
                 : pageDescriptions[page]
             }
-            actions={page === "mcps" ? <ManageConnectionsLink /> : undefined}
+            actions={
+              page === "mcps" ? (
+                <Button asChild variant="link" size="selection">
+                  <Link {...agentLink(organizationId, undefined, { section: "connections" })}>
+                    Manage connections <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
+              ) : undefined
+            }
           >
-            {pageBody()}
+            {body}
           </SettingsPanel>
         </PageBody>
       </div>

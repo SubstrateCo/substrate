@@ -15,10 +15,7 @@ import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
 import { harnessStatusQueryOptions, useHarnessRecheck } from "@/queries/agents/harness/status";
 
-/**
- * Whether each harness can run here. Only installed harnesses read their catalog, which starts
- * the CLI, to learn whether the account is signed in.
- */
+/** Whether each harness can run here. Only installed harnesses probe their catalog for sign-in. */
 export function useHarnessReadiness(agentId?: string, local = true) {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = local && !!harnessBridge();
@@ -35,20 +32,17 @@ export function useHarnessReadiness(agentId?: string, local = true) {
       enabled: desktop && !!inspection(option.value)?.available,
     })),
   });
-  // SAFETY: the entries come from harnessOptions, which lists every harness once.
+  // SAFETY: harnessOptions lists every harness once.
   const readiness = Object.fromEntries(
-    harnessOptions.map((option, index) => {
-      const catalog = catalogs[index];
-      return [
-        option.value,
-        harnessReadiness({
-          desktop,
-          inspection: inspection(option.value),
-          catalog: catalog.data,
-          error: status.isError || catalog.isError,
-        }),
-      ];
-    }),
+    harnessOptions.map((option, index) => [
+      option.value,
+      harnessReadiness({
+        desktop,
+        inspection: inspection(option.value),
+        catalog: catalogs[index]?.data,
+        error: status.isError || Boolean(catalogs[index]?.isError),
+      }),
+    ]),
   ) as Record<HarnessKind, HarnessReadiness>;
   return {
     readiness,
@@ -78,11 +72,16 @@ export function useRuntimeSelection({
     ...harnessModelsQueryOptions(userId, organizationId, harness ?? "opencode"),
     enabled: desktop && !!harness,
   });
-  const models = (desktop && catalog.data?.models) || [];
   const selectHarness = (next: HarnessKind) => {
-    // A model belongs to its harness.
     if (next !== harness) setModel(undefined);
     setPicked(next);
   };
-  return { readiness, harness, model, models, setModel, selectHarness };
+  return {
+    readiness,
+    harness,
+    model,
+    models: (desktop && catalog.data?.models) || [],
+    setModel,
+    selectHarness,
+  };
 }

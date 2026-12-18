@@ -4,49 +4,103 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { ManagedCatalogDialog } from "./managed-catalog-dialog";
-import { ManagedConnectionRow } from "./managed-connection-row";
+import { CatalogRow } from "../catalog/catalog-row";
+import { ConnectionBadge } from "./connection-badge";
+import { managedConnectionStatus, useCatalogLogos } from "./connection-labels";
 import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
-import { desktopMcpConnections } from "@/lib/desktop/agents/mcp-connections";
+import {
+  managedCatalogEntries,
+  managedCatalogPreset,
+  type ManagedMcpPreset,
+} from "@/lib/agents/mcp/managed-presets";
 import { resourceState } from "@/lib/resource-state";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
-import { mcpCatalogLogosOptions } from "@/queries/agents/mcp-connections";
-import { Globe, Plus } from "lucide-react";
+import { ChevronRight, Globe, KeyRound, LogOut, Plus, Trash2 } from "lucide-react";
 import { z } from "zod";
 
 const rotateSecretSchema = z.object({ name: z.string().min(1, "Enter a secret.") });
 
-type Dialog =
+type ManagedDialog =
   | { kind: "catalog" }
   | { kind: "setup"; preset?: ManagedMcpPreset; connectionId?: string }
   | { kind: "remove" | "disconnect" | "rotate"; connection: ManagedConnection };
 
+function ManagedCatalogDialog({
+  tier,
+  logos,
+  onSelect,
+  onClose,
+}: {
+  tier: "workspace" | "personal";
+  logos?: Readonly<Record<string, string>>;
+  onSelect: (preset: ManagedMcpPreset) => void;
+  onClose: () => void;
+}) {
+  const modal = modalDialogProps({ onClose });
+  return (
+    <Dialog {...modal.root}>
+      <DialogContent {...modal.content}>
+        <DialogHeader>
+          <DialogTitle>Add a {tier} connection</DialogTitle>
+          <DialogDescription>
+            {tier === "workspace"
+              ? "Members can choose this connection for their agents."
+              : "Only your agents in this workspace can use this connection."}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <ul aria-label="Supported connections" className="divide-y">
+            {managedCatalogEntries.map((entry) => (
+              <li key={entry.id} className="grid py-1">
+                <Pressable variant="segment" onClick={() => onSelect(managedCatalogPreset(entry))}>
+                  <span className="flex items-center gap-3 p-2 text-left">
+                    <ConnectionBadge entry={entry} transport="http" icon={logos?.[entry.id]} />
+                    <span className="grid min-w-0 flex-1 gap-1">
+                      <span className="text-sm font-medium">{entry.name}</span>
+                      <span className="text-xs text-muted-foreground">{entry.description}</span>
+                    </span>
+                    <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                  </span>
+                </Pressable>
+              </li>
+            ))}
+          </ul>
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal" }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const logos = useQuery(
-    mcpCatalogLogosOptions(userId, desktopMcpConnections(organizationId)),
-  ).data;
+  const logos = useCatalogLogos();
   const list = useQuery(managedMcpOptions(userId, organizationId));
   const mutations = useManagedMcpMutations(userId, organizationId);
-  const [dialog, setDialog] = useState<Dialog>();
+  const [dialog, setDialog] = useState<ManagedDialog>();
   const canCreate = !!list.data && (tier === "personal" || list.data.canPublish);
   const busy = Object.values(mutations).some((mutation) => mutation.isPending);
   const close = () => {
     setDialog(undefined);
-    mutations.create.reset();
-    mutations.remove.reset();
-    mutations.disconnect.reset();
-    mutations.rotate.reset();
-    mutations.tools.reset();
+    for (const mutation of Object.values(mutations)) mutation.reset();
   };
   const accessError = mutations.remove.error ?? mutations.disconnect.error;
 
@@ -83,19 +137,91 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
             const connections = data.connections.filter((connection) => connection.tier === tier);
             return connections.length > 0 ? (
               <SettingsList label="Configured connections">
-                {connections.map((connection) => (
-                  <ManagedConnectionRow
-                    key={connection.id}
-                    connection={connection}
-                    logos={logos}
-                    busy={busy}
-                    onConnect={() => setDialog({ kind: "setup", connectionId: connection.id })}
-                    onProbe={() => setDialog({ kind: "setup", connectionId: connection.id })}
-                    onRemove={() => setDialog({ kind: "remove", connection })}
-                    onDisconnect={() => setDialog({ kind: "disconnect", connection })}
-                    onRotate={() => setDialog({ kind: "rotate", connection })}
-                  />
-                ))}
+                {connections.map((connection) => {
+                  const entry = managedCatalogEntries.find(
+                    (item) => item.url === connection.endpoint,
+                  );
+                  const canDisconnect = connection.auth === "oauth" && connection.connected;
+                  const openSetup = () => setDialog({ kind: "setup", connectionId: connection.id });
+                  return (
+                    <CatalogRow
+                      key={connection.id}
+                      picture={
+                        <ConnectionBadge
+                          entry={entry}
+                          transport="http"
+                          icon={entry && logos?.[entry.id]}
+                        />
+                      }
+                      name={connection.name}
+                      detail={
+                        <>
+                          {!entry && <>{connection.endpoint} · </>}
+                          <span title={connection.tools.join("\n")}>
+                            {managedConnectionStatus(connection)}
+                          </span>
+                        </>
+                      }
+                      actions={
+                        <>
+                          {connection.auth === "oauth" && !connection.connected && (
+                            <Button
+                              size="sm"
+                              disabled={busy}
+                              aria-label={`Sign in to ${connection.name}`}
+                              onClick={openSetup}
+                            >
+                              Sign in
+                            </Button>
+                          )}
+                          {connection.canManage && connection.connected && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={busy}
+                              aria-label={`Tools for ${connection.name}`}
+                              onClick={openSetup}
+                            >
+                              {connection.tools.length ? "Tools" : "Choose tools"}
+                            </Button>
+                          )}
+                          {(connection.canManage || canDisconnect) && (
+                            <RowActions label={`Actions for ${connection.name}`}>
+                              {canDisconnect && (
+                                <RowAction
+                                  label={`Disconnect my account from ${connection.name}`}
+                                  disabled={busy}
+                                  onClick={() => setDialog({ kind: "disconnect", connection })}
+                                >
+                                  <LogOut />
+                                </RowAction>
+                              )}
+                              {connection.canManage && connection.auth !== "none" && (
+                                <RowAction
+                                  label={`Rotate credential for ${connection.name}`}
+                                  disabled={busy}
+                                  onClick={() => setDialog({ kind: "rotate", connection })}
+                                >
+                                  <KeyRound />
+                                </RowAction>
+                              )}
+                              {connection.canManage && (
+                                <RowAction
+                                  destructive
+                                  label={`Delete ${connection.name}`}
+                                  disabled={busy}
+                                  onClick={() => setDialog({ kind: "remove", connection })}
+                                >
+                                  <Trash2 />
+                                </RowAction>
+                              )}
+                            </RowActions>
+                          )}
+                        </>
+                      }
+                    />
+                  );
+                })}
               </SettingsList>
             ) : (
               <ContentNotice variant="compact" icon={Globe} title="No configured connections" />
@@ -114,6 +240,7 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
       {dialog?.kind === "catalog" && canCreate && (
         <ManagedCatalogDialog
           tier={tier}
+          logos={logos}
           onClose={close}
           onSelect={(preset) => setDialog({ kind: "setup", preset })}
         />

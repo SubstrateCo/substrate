@@ -15,6 +15,9 @@ import { managedMcpOptions } from "@/queries/agents/managed-mcp";
 import { marketplaceConnectionsOptions } from "@/queries/agents/marketplace";
 import { mcpConnectionsOptions } from "@/queries/agents/mcp-connections";
 
+export const connectionOptionValue = (candidate: { tier: string; id: string }) =>
+  `${candidate.tier === "desktop" ? "desktop" : "managed"}:${candidate.id}`;
+
 export function useCapabilityConnections(
   userId: string,
   organizationId: string,
@@ -42,6 +45,7 @@ export function useCapabilityConnections(
   });
   const [overrides, setOverrides] = useState<Partial<Record<string, string>>>({});
   const views = candidates.data ?? [];
+
   const choices = Object.fromEntries(
     requirements.map((requirement) => {
       const override = overrides[requirement.id];
@@ -49,26 +53,23 @@ export function useCapabilityConnections(
       if (!candidates.data) return [requirement.id, ""];
       const suggested = recommendMarketplaceConnection(requirement, candidates.data);
       // oxlint-disable-next-line typescript/no-unnecessary-condition -- The helper's indexed result is undefined when no compatible connection exists.
-      if (suggested)
-        return [
-          requirement.id,
-          `${suggested.tier === "desktop" ? "desktop" : "managed"}:${suggested.id}`,
-        ];
+      if (suggested) return [requirement.id, connectionOptionValue(suggested)];
       return [requirement.id, requirement.optional ? "skip" : ""];
     }),
   );
-  const select = (requirementId: string, value: string) =>
-    setOverrides((current) => ({ ...current, [requirementId]: value }));
+
   const selections = Object.fromEntries(
     requirements.flatMap((requirement): [string, BlueprintRequirementSelection][] => {
       const value = choices[requirement.id];
       if (value === "skip" || value === "local") return [[requirement.id, { kind: value }]];
       if (!value) return [];
       const [kind, ...id] = value.split(":");
-      if (kind !== "desktop" && kind !== "managed") return [];
-      return [[requirement.id, { kind, connectionId: id.join(":") }]];
+      return kind === "desktop" || kind === "managed"
+        ? [[requirement.id, { kind, connectionId: id.join(":") }]]
+        : [];
     }),
   );
+
   const ready =
     !enabled ||
     (sourcesReady &&
@@ -79,13 +80,15 @@ export function useCapabilityConnections(
         if (value === "local") return !!requirement.localOption;
         return views.some(
           (candidate) =>
-            `${candidate.tier === "desktop" ? "desktop" : "managed"}:${candidate.id}` === value &&
+            connectionOptionValue(candidate) === value &&
             marketplaceConnectionMatches(requirement, candidate),
         );
       }));
+
   return {
     choices,
-    select,
+    select: (requirementId: string, value: string) =>
+      setOverrides((current) => ({ ...current, [requirementId]: value })),
     selections,
     views,
     ready,

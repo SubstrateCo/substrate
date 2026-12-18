@@ -12,9 +12,7 @@ import { Bot } from "lucide-react";
 const agentAvatarSizes = { xs: 20, sm: 24, md: 32, lg: 36, xl: 40, "2xl": 96 } as const;
 export type AgentAvatarSize = keyof typeof agentAvatarSizes;
 
-const DRAWING_SCALE = 1.4;
-
-const boxVariants = cva("", {
+const boxVariants = cva("relative inline-block shrink-0", {
   variants: {
     size: {
       xs: "size-5",
@@ -48,7 +46,7 @@ export function AgentAvatarView({
   className?: string;
 }) {
   const look = useMemo(() => (avatar ? decodeAvatarCode(avatar) : null), [avatar]);
-  if (!look)
+  if (!look) {
     return (
       <span className={cn("relative inline-flex shrink-0", className)}>
         <Avatar
@@ -64,17 +62,14 @@ export function AgentAvatarView({
         </Avatar>
       </span>
     );
+  }
   return (
-    <span
-      data-slot="agent-avatar"
-      className={cn("relative inline-block shrink-0", boxVariants({ size }), className)}
-    >
+    <span data-slot="agent-avatar" className={cn(boxVariants({ size }), className)}>
       <AgentAvatar
         {...look}
         eyes={BODY_EYES[look.body]}
         mood={mood}
-        size={Math.round(agentAvatarSizes[size] * DRAWING_SCALE)}
-        // A conditional default parameter stops the React Compiler, so the default is set here.
+        size={Math.round(agentAvatarSizes[size] * 1.4)}
         ambient={ambient ?? (size === "xs" ? "off" : "subtle")}
         animated={animated}
         interactive={interactive}

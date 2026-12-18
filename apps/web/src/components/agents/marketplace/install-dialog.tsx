@@ -9,15 +9,17 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { useId, useState } from "react";
 
-import { CapabilityPicker } from "./capability-picker";
-import { useCapabilityConnections } from "./use-capability-connections";
+import { connectionOptionValue, useCapabilityConnections } from "./use-capability-connections";
 import { saveAgent, setAgentAvatar } from "@/api/agents/requests";
 import { ManagedMcpSetupDialog } from "@/components/agents/mcp/managed-mcp-setup-dialog";
-import { RuntimeModelFields } from "@/components/agents/runtime/runtime-model-fields";
+import { RuntimeModelFields } from "@/components/agents/runtime/runtime-choice";
 import { useRuntimeSelection } from "@/components/agents/runtime/use-harness-readiness";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { NativeField } from "@/components/forms/native-form";
+import { OptionSelect } from "@/components/forms/option-select";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { setUpBlueprint } from "@/lib/agents/install-blueprint";
 import {
@@ -54,7 +56,6 @@ export function MarketplaceInstallDialog({
   const [name, setName] = useState(template.name);
   const [adding, setAdding] = useState<{ requirementId: string; preset: ManagedMcpPreset }>();
   const connections = useCapabilityConnections(userId, organizationId, template.requirements);
-  /** Created identity, retained for this dialog's lifetime. */
   const [created, setCreated] = useState<{ id: string; harness: HarnessKind }>();
   const { readiness, harness, model, models, setModel, selectHarness } = useRuntimeSelection({
     lockedHarness: created?.harness,
@@ -89,8 +90,10 @@ export function MarketplaceInstallDialog({
     onSuccess: (agentId) => onInstalled(agentId),
     onSettled: () => invalidateAgents(client, userId),
   });
-  const ready = !!harness && readiness[harness] === "ready" && !!selectedModel && connections.ready;
+  const runtimeReady = !!harness && readiness[harness] === "ready" && !!selectedModel;
+  const ready = runtimeReady && connections.ready;
   const failed = !!created && install.isError;
+
   return (
     <>
       <FormDialog
@@ -137,45 +140,62 @@ export function MarketplaceInstallDialog({
           const provider = managedCatalogEntries.find((entry) =>
             marketplaceEndpointMatches(requirement, entry.url),
           );
+          const options = [
+            ...connections.views
+              .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
+              .map((candidate) => ({
+                value: connectionOptionValue(candidate),
+                label: `${candidate.name} · ${connectionTierLabels[candidate.tier]}`,
+              })),
+            ...(requirement.localOption
+              ? [
+                  {
+                    value: "local",
+                    label: `${requirement.localOption.name} · Keyless · This desktop`,
+                  },
+                ]
+              : []),
+            ...(requirement.optional ? [{ value: "skip", label: "Skip for now" }] : []),
+          ];
           return (
-            <CapabilityPicker
+            <LabeledField
               key={requirement.id}
               id={`${id}-${requirement.id}`}
-              name={requirement.name}
+              label={`${requirement.name} · ${requirement.optional ? "Optional" : "Required"}`}
               description={requirement.capabilities
                 .map((capability) => capability.id.replaceAll("-", " "))
                 .join(" · ")}
-              required={!requirement.optional}
-              value={connections.choices[requirement.id] ?? ""}
-              options={[
-                ...connections.views
-                  .filter((candidate) => marketplaceConnectionMatches(requirement, candidate))
-                  .map((candidate) => ({
-                    value: `${candidate.tier === "desktop" ? "desktop" : "managed"}:${candidate.id}`,
-                    label: `${candidate.name} · ${connectionTierLabels[candidate.tier]}`,
-                  })),
-                ...(requirement.localOption
-                  ? [
-                      {
-                        value: "local",
-                        label: `${requirement.localOption.name} · Keyless · This desktop`,
-                      },
-                    ]
-                  : []),
-                ...(requirement.optional ? [{ value: "skip", label: "Skip for now" }] : []),
-              ]}
-              loading={connections.loading}
-              disabled={install.isPending}
-              onChange={(value) => connections.select(requirement.id, value)}
-              onAdd={
-                provider
-                  ? () =>
-                      setAdding({
-                        requirementId: requirement.id,
-                        preset: managedCatalogPreset(provider),
-                      })
-                  : undefined
-              }
+              renderControl={({ id: controlId }) => (
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <OptionSelect
+                      value={connections.choices[requirement.id] ?? ""}
+                      disabled={install.isPending || connections.loading}
+                      trigger={{ id: controlId }}
+                      placeholder={
+                        connections.loading ? "Loading connections…" : "Choose connection"
+                      }
+                      options={options}
+                      onChange={(value) => connections.select(requirement.id, value)}
+                    />
+                  </div>
+                  {provider && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={install.isPending}
+                      onClick={() =>
+                        setAdding({
+                          requirementId: requirement.id,
+                          preset: managedCatalogPreset(provider),
+                        })
+                      }
+                    >
+                      Add personal connection
+                    </Button>
+                  )}
+                </div>
+              )}
             />
           );
         })}
