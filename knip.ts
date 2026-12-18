@@ -117,8 +117,5 @@ export default {
     "packages/realtime-client": {
       project: productionSources("src/**/*.ts"),
     },
-    "packages/design-tokens": {
-      project: productionSources("src/**/*.ts"),
-    },
   },
 } satisfies KnipConfig;

@@ -22,14 +22,7 @@
       },
       {
         "groupName": "react-packages",
-        "elementNamePattern": [
-          "react",
-          "react-dom",
-          "react-native",
-          "react/**",
-          "react-dom/**",
-          "react-native/**"
-        ]
+        "elementNamePattern": ["react", "react-dom", "react/**", "react-dom/**"]
       }
     ],
     "groups": [
