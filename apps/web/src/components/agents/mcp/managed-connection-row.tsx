@@ -1,6 +1,6 @@
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
-import { CatalogRow } from "../device/configuration-page";
+import { CatalogRow } from "../catalog/catalog-row";
 import { ConnectionBadge } from "./connection-badge";
 import { managedConnectionStatus } from "./connection-labels";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";

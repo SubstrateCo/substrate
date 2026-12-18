@@ -9,7 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useState } from "react";
 
-import { CatalogRow, ConfigurationStatus } from "../device/configuration-page";
+import { CatalogRow } from "../catalog/catalog-row";
+import { ConfigurationStatus } from "../device/configuration-page";
 import { ConnectionBadge } from "./connection-badge";
 import { McpSignIn } from "./connection-dialogs";
 import {

@@ -13,7 +13,7 @@ import type { ReactNode } from "react";
 import { MarketplaceInstallDialog } from "./install-dialog";
 import { MarketplaceTile } from "./marketplace-tile";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
-import { CatalogRow } from "@/components/agents/device/configuration-page";
+import { CatalogRow } from "@/components/agents/catalog/catalog-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";

@@ -7,14 +7,10 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
+import { CatalogRow } from "../catalog/catalog-row";
 import { McpConnectionCatalogs } from "../mcp/connection-catalogs";
 import { CatalogSkills, type SkillCatalogView } from "./catalog-skills";
-import {
-  BuiltInGroup,
-  CatalogRow,
-  ConfigurationSearch,
-  ConfigurationStatus,
-} from "./configuration-page";
+import { BuiltInGroup, ConfigurationStatus } from "./configuration-page";
 import { matchesSearch, type AgentSection } from "./configuration-sections";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -23,6 +19,7 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -365,11 +362,14 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                 }
               >
                 {(skills.length > 5 || !!query.trim()) && (
-                  <ConfigurationSearch
-                    label="custom skills"
-                    count={skills.length}
-                    value={query}
-                    onChange={setQuery}
+                  <PageToolbar
+                    search={{
+                      label: "Search custom skills",
+                      placeholder: `Search ${skills.length} custom skills`,
+                      value: query,
+                      onChange: setQuery,
+                      maxLength: 2147483647,
+                    }}
                   />
                 )}
                 <SettingsList label="Custom skills">

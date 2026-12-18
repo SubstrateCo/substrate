@@ -8,7 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useRef, useState } from "react";
 
-import { ConfigurationSearch } from "../device/configuration-page";
 import { matchesSearch } from "../device/configuration-sections";
 import { AddConnection } from "./add-connection-dialog";
 import { ConnectionBadge } from "./connection-badge";
@@ -29,6 +28,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { PageToolbar } from "@/components/layout/page-layout";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -233,11 +233,14 @@ export function McpConnections() {
           }
         >
           {all.length > 0 && (
-            <ConfigurationSearch
-              label="connections"
-              count={all.length}
-              value={query}
-              onChange={setQuery}
+            <PageToolbar
+              search={{
+                label: "Search connections",
+                placeholder: `Search ${all.length} connections`,
+                value: query,
+                onChange: setQuery,
+                maxLength: 2147483647,
+              }}
             />
           )}
           {!available && (
