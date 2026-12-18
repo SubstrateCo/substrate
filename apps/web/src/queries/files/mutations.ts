@@ -72,6 +72,7 @@ export function pictureMutationOptions(
       onSettled,
     }),
     remove: mutationOptions({
+      meta: { errorMessage: "We couldn’t remove this picture. Please try again." },
       mutationFn: async () =>
         target.kind === "project"
           ? setProjectPicture(target.organizationId, target.projectEntityId, null)

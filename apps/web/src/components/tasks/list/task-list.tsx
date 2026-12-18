@@ -42,7 +42,6 @@ import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Archive, ChevronRight, Columns3, ListTodo, Plus, Rows3, SearchX } from "lucide-react";
-import { toast } from "sonner";
 
 const viewOptions = [
   { value: "list", label: "List", icon: ListTodo },
@@ -109,7 +108,9 @@ export function TaskList({
   const { organizationId } = useWorkspaceScope();
   const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
   const swimlane = usePreference(preferences.taskSwimlane);
-  const update = useTaskUpdate(organizationId, detail.project.entityId);
+  const update = useTaskUpdate(organizationId, detail.project.entityId, {
+    errorMessage: "Couldn't change the status. It was set back.",
+  });
   const mobile = !useMinWidth("md");
   const viewControl = (
     <>
@@ -151,10 +152,7 @@ export function TaskList({
   });
   const changeStatus = useLatestCallback((taskEntityId: string, status: TaskStatus) => {
     if (!canEdit || !taskIds.has(taskEntityId)) return;
-    update.mutate(
-      { taskEntityId, status },
-      { onError: () => toast.error("Couldn't change the status. It was set back.") },
-    );
+    update.mutate({ taskEntityId, status });
   });
   const rows: TaskRowsProps = {
     tasks,

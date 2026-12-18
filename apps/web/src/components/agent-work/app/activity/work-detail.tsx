@@ -14,7 +14,7 @@ import { useState } from "react";
 import { NeedsAttention } from "../../attention/needs-attention";
 import { RequestCard } from "../../requests/request-card";
 import { InboxReceipt } from "../../turns/turn-work";
-import { toastError, useLocalTranscript, useStopTurn } from "../../work-hooks";
+import { useLocalTranscript, useStopTurn } from "../../work-hooks";
 import { WorkStatusTag } from "../../work-ui";
 import { DisableProactiveAssistance, ResumeDevice, SourceControls } from "./source-controls";
 import { IconAction } from "@/components/feedback/actions/icon-action";
@@ -121,9 +121,7 @@ function ScheduledWake({ item }: { item: AgentWorkItemView }) {
         size="sm"
         touchTarget="coarse"
         disabled={cancel.isPending}
-        onClick={() =>
-          cancel.mutate(item.id, { onError: toastError("We couldn’t cancel the wake. Try again.") })
-        }
+        onClick={() => cancel.mutate(item.id)}
       >
         {cancel.isPending ? "Cancelling…" : "Cancel wake"}
       </Button>

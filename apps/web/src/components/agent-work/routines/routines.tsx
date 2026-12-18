@@ -6,7 +6,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { optionField, toastError, useAutomationCrud } from "../work-hooks";
+import { optionField, useAutomationCrud } from "../work-hooks";
 import { AutomationShell, EditDeleteActions, GroupedSettingsList, SourceWarning } from "../work-ui";
 import { routineWriteDraft, type RoutineDraft } from "./editor/routine-draft";
 import { RoutineEditor } from "./editor/routine-editor";
@@ -237,8 +237,12 @@ export function Routines({
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const routines = useQuery(routinesOptions(userId, organizationId, agentId));
-  const actions = useRoutineActions(userId, organizationId);
-  const toggles = useRoutineActions(userId, organizationId);
+  const actions = useRoutineActions(userId, organizationId, {
+    approve: "We couldn't approve this routine. It may have changed; check it and try again.",
+  });
+  const toggles = useRoutineActions(userId, organizationId, {
+    update: "We couldn’t change this routine. Try again.",
+  });
   const askAgent = useAgentAction();
   const now = useNow(true, 60_000);
   const [scopeError, setScopeError] = useState<string>();
@@ -270,21 +274,13 @@ export function Routines({
     onApprove: (routine) =>
       actions.approve.mutate(
         { routineId: routine.id, revision: routine.revision },
-        {
-          onSuccess: () => toast.success(`${routine.name} approved.`),
-          onError: toastError(
-            "We couldn't approve this routine. It may have changed; check it and try again.",
-          ),
-        },
+        { onSuccess: () => toast.success(`${routine.name} approved.`) },
       ),
     togglingId: toggles.update.isPending ? toggles.update.variables.routineId : undefined,
     onEnabledChange: (routine, enabled) =>
       toggles.update.mutate(
         { routineId: routine.id, changes: { enabled } },
-        {
-          onSuccess: () => toast.success(`${routine.name} ${enabled ? "turned on" : "paused"}.`),
-          onError: toastError("We couldn’t change this routine. Try again."),
-        },
+        { onSuccess: () => toast.success(`${routine.name} ${enabled ? "turned on" : "paused"}.`) },
       ),
   };
   const addButton = (

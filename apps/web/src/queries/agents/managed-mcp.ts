@@ -43,6 +43,7 @@ export function useManagedMcpMutations(userId: string, organizationId: string) {
       (input: { connectionId: string; agentId: string; enabled: boolean }) =>
         managedMcpConnection(input.connectionId).assign(input.agentId, input.enabled),
       targets,
+      { errorMessage: "Couldn't change this connection. Try again." },
     ),
     remove: useSettlingMutation((id: string) => managedMcpConnection(id).remove(), targets),
     disconnect: useSettlingMutation((id: string) => managedMcpConnection(id).disconnect(), targets),

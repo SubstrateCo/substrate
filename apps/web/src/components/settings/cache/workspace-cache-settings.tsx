@@ -219,11 +219,12 @@ function DownloadedMediaSettings() {
   const [confirming, setConfirming] = useState(false);
   const available = workspaceCacheAvailable();
   const recovery = useMutation({
+    meta: {
+      errorMessage: "Couldn’t start recovery. Use Clear Device Cache and Reload in the View menu.",
+    },
     mutationFn: recoverDeviceCache,
     networkMode: "always",
     retry: false,
-    onError: () =>
-      toast.error("Couldn’t start recovery. Use Clear Device Cache and Reload in the View menu."),
   });
   const clear = useMutation({
     mutationFn: clearDownloadedMedia,

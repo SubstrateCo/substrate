@@ -15,9 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { desktopSettingsBridge } from "@/lib/desktop/bridges";
 import { useDesktopSettingsUpdate, useMeetingRemindersUpdate } from "@/queries/desktop/mutations";
 import { desktopSettingsQueryOptions } from "@/queries/desktop/settings";
-import { toast } from "sonner";
 
-const settingError = () => toast.error("We couldn’t change this setting. Try again.");
 const leadLabels: Record<(typeof reminderLeadMinutes)[number], string> = {
   0: "At start",
   1: "1 minute before",
@@ -44,8 +42,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
   const updateLogin = useDesktopSettingsUpdate(bridge);
   const updateReminders = useMeetingRemindersUpdate(bridge);
   const reminders = settings.data?.meetingReminders;
-  const saveReminders = (next: MeetingReminderSettings) =>
-    updateReminders.mutate(next, { onError: settingError });
+  const saveReminders = (next: MeetingReminderSettings) => updateReminders.mutate(next);
   return (
     <SettingsSection
       title="Desktop"
@@ -69,9 +66,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
                   id="desktop-launch-at-login"
                   checked={settings.data.launchAtLogin}
                   disabled={updateLogin.isPending}
-                  onCheckedChange={(enabled) =>
-                    updateLogin.mutate(enabled, { onError: settingError })
-                  }
+                  onCheckedChange={(enabled) => updateLogin.mutate(enabled)}
                 />
               ) : (
                 switchLoading

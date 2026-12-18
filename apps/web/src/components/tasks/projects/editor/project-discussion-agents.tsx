@@ -2,7 +2,6 @@ import { atLeast } from "@substrate/contracts/access/levels";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { ActorSelect } from "@/components/people/actor-select";
 import { PeopleList } from "@/components/people/people-list";
@@ -44,8 +43,6 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
     (agent) => agent.enabled && agent.organizationId === organizationId && !added.has(agent.id),
   );
   const pending = add.isPending || remove.isPending;
-  const onError = (fallback: string) => (error: Error) =>
-    toast.error(actionErrorMessage(error, fallback));
   return (
     <section className="grid min-w-0 gap-2" aria-label="Agents">
       <div className="flex items-start justify-between gap-4">
@@ -75,7 +72,6 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
               if (!agent) return;
               add.mutate(agent.id, {
                 onSuccess: () => toast.success(`${agent.name} joins this project’s tasks.`),
-                onError: onError("Couldn’t add the agent. Try again."),
               });
             }}
             trigger={<Button type="button" variant="outline" size="sm" />}
@@ -107,7 +103,6 @@ export function ProjectDiscussionAgents({ projectEntityId }: { projectEntityId: 
                             toast.success(
                               `${agent.name} no longer joins new tasks. It stays in discussions it joined.`,
                             ),
-                          onError: onError("Couldn’t remove the agent. Try again."),
                         }),
                     }
                   : undefined

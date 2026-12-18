@@ -11,7 +11,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ConversationPane } from "../conversations/conversation-pane";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
 import { focusConversationSidebar } from "../conversations/sidebar/sidebar-groups";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -42,7 +41,6 @@ import { useDirectMessage } from "@/queries/messaging/conversations/conversation
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { Globe, MessageCircle, Plus, Unlink } from "lucide-react";
-import { toast } from "sonner";
 
 export function MessagingWorkspace({
   conversationId,
@@ -93,14 +91,12 @@ export function MessagingWorkspace({
     void navigate({ to: "/messages", search: { workspaceId: organizationId, conversationId: id } });
     if (!isMobile) setSidebarOpen(false);
   };
-  const directMessage = useDirectMessage(organizationId);
+  const directMessage = useDirectMessage(organizationId, {
+    errorMessage: "We couldn’t open this conversation. Try again.",
+  });
   const startDm = (input: { emails: string[] } | { agentIds: string[] }) => {
     if (directMessage.isPending) return;
-    directMessage.mutate(input, {
-      onSuccess: ({ id }) => open(id),
-      onError: (error) =>
-        toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
-    });
+    directMessage.mutate(input, { onSuccess: ({ id }) => open(id) });
   };
 
   const resource = resourceState(conversations);

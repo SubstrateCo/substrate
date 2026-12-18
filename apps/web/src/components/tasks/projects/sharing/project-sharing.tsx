@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
@@ -29,6 +28,9 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
   const share = useTasksMutation(organizationId);
+  const undo = useTasksMutation(organizationId, {
+    errorMessage: "Couldn’t change access. Try again.",
+  });
   const button = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(button);
   const [open, setOpen] = useState(false);
@@ -57,13 +59,9 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
         email: "",
       });
   const level = (actorEntityId: string, next: PermissionLevel, name: string) =>
-    share.mutate(
+    undo.mutate(
       { action: "share", ...scope, actorEntityId, level: next },
-      {
-        onSuccess: () => toast.success(`${name} ${outcomes[next]}.`),
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "Couldn’t change access. Try again.")),
-      },
+      { onSuccess: () => toast.success(`${name} ${outcomes[next]}.`) },
     );
   const launch = () => {
     share.reset();
@@ -92,7 +90,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
           }
           people={people}
           members={detail.members}
-          pending={share.isPending}
+          pending={share.isPending || undo.isPending}
           onSave={async (actorEntityId, next) => {
             const member = detail.members.find((item) => item.actorEntityId === actorEntityId);
             if (next === null) {

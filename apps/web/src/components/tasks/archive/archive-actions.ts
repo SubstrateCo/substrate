@@ -65,18 +65,14 @@ export function useTaskArchive(organizationId: string) {
 }
 
 export function useProjectRestore(organizationId: string) {
-  const mutation = useTasksMutation(organizationId);
+  const mutation = useTasksMutation(organizationId, {
+    errorMessage: "Couldn’t restore this project. Try again.",
+  });
   const vars = mutation.variables;
   return {
     pendingId:
       mutation.isPending && vars && "projectEntityId" in vars ? vars.projectEntityId : undefined,
     restore: (projectEntityId: string) =>
-      mutation.mutate(
-        { action: "restoreProject", organizationId, projectEntityId },
-        {
-          onError: (error) =>
-            toast.error(actionErrorMessage(error, "Couldn’t restore this project. Try again.")),
-        },
-      ),
+      mutation.mutate({ action: "restoreProject", organizationId, projectEntityId }),
   };
 }

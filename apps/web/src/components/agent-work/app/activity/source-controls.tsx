@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { toastError } from "../../work-hooks";
 import { SourceWarning, SourceWarnings } from "../../work-ui";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -38,8 +37,12 @@ export function SourceControls({
     ...subscriptionsOptions(userId, organizationId, agentId),
     enabled: !routine,
   });
-  const schedule = useRoutineActions(userId, organizationId);
-  const watch = useSubscriptionActions(userId, organizationId);
+  const schedule = useRoutineActions(userId, organizationId, {
+    update: "Could not change this source.",
+  });
+  const watch = useSubscriptionActions(userId, organizationId, {
+    update: "Could not change this source.",
+  });
   const row = routine
     ? routines.data?.find((item) => item.id === id)
     : watches.data?.find((item) => item.id === id);
@@ -55,7 +58,6 @@ export function SourceControls({
       ? !needsApproval(row) && !routineEnded(row, now)
       : !row.expiresAt || Date.parse(row.expiresAt) > now;
   const feedback = {
-    onError: toastError("Could not change this source."),
     onSuccess: () => toast.success(active ? "Source paused." : "Source resumed."),
   };
   return (
@@ -109,19 +111,14 @@ function RunSettingButton({
   failure: string;
 }) {
   const { userId } = useWorkspaceScope();
-  const { triggers } = useAgentRunSettingsMutations(userId, agentId);
+  const { triggers } = useAgentRunSettingsMutations(userId, agentId, { triggers: failure });
   return (
     <div className="grid w-fit shrink-0">
       <Button
         variant="outline"
         size="sm"
         disabled={triggers.isPending}
-        onClick={() =>
-          triggers.mutate(payload, {
-            onSuccess: () => toast.success(success),
-            onError: toastError(failure),
-          })
-        }
+        onClick={() => triggers.mutate(payload, { onSuccess: () => toast.success(success) })}
       >
         {label}
       </Button>

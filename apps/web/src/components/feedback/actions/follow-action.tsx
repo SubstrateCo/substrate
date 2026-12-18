@@ -1,9 +1,7 @@
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { Bell, BellOff } from "lucide-react";
-import { toast } from "sonner";
 
-/** Toggles follow state for a record or thread with a consistent bell icon and error toast. */
+/** Toggles follow state for a record or thread with a consistent bell icon. */
 export function FollowAction({
   following,
   pending,
@@ -14,7 +12,7 @@ export function FollowAction({
 }: {
   following: boolean;
   pending: boolean;
-  onToggle: (next: boolean, options: { onError: (error: Error) => void }) => void;
+  onToggle: (next: boolean) => void;
   followLabel?: string;
   unfollowLabel?: string;
   labelled?: boolean;
@@ -27,12 +25,7 @@ export function FollowAction({
       size={labelled ? "sm" : "icon-sm"}
       aria-pressed={following}
       disabled={pending}
-      onClick={() =>
-        onToggle(!following, {
-          onError: (error) =>
-            toast.error(actionErrorMessage(error, "Couldn’t change following. Try again.")),
-        })
-      }
+      onClick={() => onToggle(!following)}
     >
       {labelled ? (
         // oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap.

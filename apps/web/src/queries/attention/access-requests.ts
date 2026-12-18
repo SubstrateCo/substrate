@@ -12,5 +12,6 @@ export function useAccessRequestDecision(userId: string, organizationId: string)
       { queryKey: queryKeys.attention(userId) },
       { queryKey: queryKeys.notifications(organizationId) },
     ],
+    { errorMessage: "Couldn’t decide this access request." },
   );
 }

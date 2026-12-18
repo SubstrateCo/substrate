@@ -3,7 +3,7 @@ import type { SubscriptionView } from "@substrate/contracts/agent-work";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { toastError, useAutomationCrud } from "../work-hooks";
+import { useAutomationCrud } from "../work-hooks";
 import { AutomationShell, GroupedSettingsList } from "../work-ui";
 import { SubscriptionEditor } from "./subscription-editor";
 import { SubscriptionRow } from "./subscription-row";
@@ -51,7 +51,9 @@ export function Subscriptions({
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
   const actions = useSubscriptionActions(userId, organizationId);
-  const toggles = useSubscriptionActions(userId, organizationId);
+  const toggles = useSubscriptionActions(userId, organizationId, {
+    update: "We couldn’t change this subscription. Try again.",
+  });
   const askAgent = useAgentAction();
   const crud = useAutomationCrud<SubscriptionView>(actions, "Subscription");
   const items = (subscriptions.data ?? []).filter((row) => !selectedId || row.id === selectedId);
@@ -164,7 +166,6 @@ export function Subscriptions({
                   {
                     onSuccess: () =>
                       toast.success(`${nameOf(row)} ${paused ? "paused" : "turned on"}.`),
-                    onError: toastError("We couldn’t change this subscription. Try again."),
                   },
                 )
               }

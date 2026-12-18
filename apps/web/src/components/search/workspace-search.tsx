@@ -12,7 +12,6 @@ import {
   type PersonSearchMatch,
 } from "./results/search-items";
 import { SearchResult, SearchResultLoading } from "./results/search-result";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { PageTabBar } from "@/components/layout/page-layout";
@@ -29,7 +28,6 @@ import { resourceState } from "@/lib/resource-state";
 import { useSearchLauncher } from "@/queries/context/launcher";
 import { searchPagesOptions, useJoinSearchConversation } from "@/queries/context/search";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
-import { toast } from "sonner";
 
 const kindLabels = {
   all: "All",
@@ -77,7 +75,9 @@ export function WorkspaceSearch({
   const kind = kinds.includes(selectedKind) ? selectedKind : "all";
   const trimmed = query.trim();
   const targets = useDirectMessageTargets(organizationId, userId, kind === "all" && !!trimmed);
-  const directMessage = useDirectMessage(organizationId);
+  const directMessage = useDirectMessage(organizationId, {
+    errorMessage: "We couldn’t open this conversation. Try again.",
+  });
   const navigate = useNavigate();
   const people = personSearchMatches(query, targets.people, targets.agents);
   const openDirectMessage = (match: PersonSearchMatch) => {
@@ -89,8 +89,6 @@ export function WorkspaceSearch({
           onClose();
           void navigate(messageLink(organizationId, id));
         },
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
       },
     );
   };
@@ -232,17 +230,7 @@ export function WorkspaceSearch({
                     selected={item.id === selectedId}
                     query={trimmed}
                     joining={join.isPending && join.variables === item.id}
-                    onJoin={() =>
-                      join.mutate(item.id, {
-                        onError: (err) =>
-                          toast.error(
-                            actionErrorMessage(
-                              err,
-                              "We couldn’t join the channel. Please try again.",
-                            ),
-                          ),
-                      })
-                    }
+                    onJoin={() => join.mutate(item.id)}
                   />
                 ))}
               </CommandGroup>

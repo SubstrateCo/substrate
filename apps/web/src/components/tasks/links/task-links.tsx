@@ -10,7 +10,6 @@ import { useState } from "react";
 import { TaskBlockedCue } from "../list/task-list-item";
 import type { ProjectDetail, Task } from "../types";
 import { blockedTaskIds, taskRelations, type TaskRelation } from "./task-relations";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -24,7 +23,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { Link2, Unlink } from "lucide-react";
-import { toast } from "sonner";
 
 const directRelations = taskLinkRelations.filter((value) => value !== "related_to");
 
@@ -41,7 +39,10 @@ export function TaskLinks({
     archived: isArchivedTask(task),
     projectArchived: !!detail.project.archivedAt,
   });
-  const write = useTasksMutation(organizationId);
+  const add = useTasksMutation(organizationId);
+  const unlink = useTasksMutation(organizationId, {
+    errorMessage: "Couldn’t change the links. Try again.",
+  });
   const [open, setOpen] = useState(false);
   const [relation, setRelation] = useState<TaskLinkRelation>("blocked_by");
   const [otherTaskEntityId, setOtherTaskEntityId] = useState("");
@@ -51,7 +52,7 @@ export function TaskLinks({
     projectEntityId: detail.project.entityId,
     taskEntityId: task.entityId,
   };
-  const pending = write.isPending;
+  const pending = add.isPending || unlink.isPending;
   const visible = taskRelations(detail.links, task.entityId).filter(
     (row) => row.other && row.relation !== "related_to",
   );
@@ -64,7 +65,7 @@ export function TaskLinks({
           label: "Link a task",
           icon: Link2,
           onClick: () => {
-            write.reset();
+            add.reset();
             setOtherTaskEntityId("");
             setOpen(true);
           },
@@ -83,11 +84,11 @@ export function TaskLinks({
               description="Choose a dependency or duplicate. Use Linked records for general context."
               pending={pending}
               disabled={!otherTaskEntityId}
-              error={write.error}
+              error={add.error}
               onClose={() => setOpen(false)}
               onSubmit={() => {
                 if (!otherTaskEntityId) return;
-                write.mutate(
+                add.mutate(
                   { ...target, action: "addTaskLink", relation, otherTaskEntityId },
                   { onSuccess: () => setOpen(false) },
                 );
@@ -122,15 +123,7 @@ export function TaskLinks({
               pending={pending}
               onClose={() => setRemoving(null)}
               onConfirm={() => {
-                write.mutate(
-                  { ...target, action: "removeTaskLink", linkId: removing.id },
-                  {
-                    onError: (error) =>
-                      toast.error(
-                        actionErrorMessage(error, "Couldn’t change the links. Try again."),
-                      ),
-                  },
-                );
+                unlink.mutate({ ...target, action: "removeTaskLink", linkId: removing.id });
                 setRemoving(null);
               }}
             />

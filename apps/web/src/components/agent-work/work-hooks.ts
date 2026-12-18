@@ -19,10 +19,6 @@ import { useDiscardItem, useResendItem, useStop } from "@/queries/agent-work/mut
 import type { LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 
-export const toastError = (fallback: string) => (error: Error) => {
-  toast.error(actionErrorMessage(error, fallback));
-};
-
 export const optionField = <Id extends string>(
   id: Id,
   label: string,
@@ -41,10 +37,7 @@ export function useStopTurn(userId: string, organizationId: string, turn?: Agent
   const stop = useStop(userId, organizationId);
   const live = !!turn && liveTurnStatuses.includes(turn.status);
   return {
-    onStop:
-      live && turn.status !== "stopping"
-        ? () => stop.mutate(turn.id, { onError: toastError("We couldn’t stop this work.") })
-        : undefined,
+    onStop: live && turn.status !== "stopping" ? () => stop.mutate(turn.id) : undefined,
     stopping: stop.isPending || turn?.status === "stopping",
   };
 }
@@ -71,14 +64,14 @@ export function useLocalTranscript(
 export function useUncertainItemActions(itemId: string) {
   const { userId, organizationId } = useWorkspaceScope();
   const resend = useResendItem(userId, organizationId);
-  const discard = useDiscardItem(userId, organizationId);
+  const discard = useDiscardItem(userId, organizationId, {
+    errorMessage: "We couldn’t discard the message.",
+  });
   return {
     resolving: resend.isPending || discard.isPending,
     uncertain: {
-      onResend: () =>
-        resend.mutate(itemId, { onError: toastError("We couldn’t resend the message.") }),
-      onDiscard: () =>
-        discard.mutate(itemId, { onError: toastError("We couldn’t discard the message.") }),
+      onResend: () => resend.mutate(itemId),
+      onDiscard: () => discard.mutate(itemId),
     },
   };
 }

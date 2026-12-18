@@ -20,10 +20,15 @@ export const organizationAppsOptions = (
     meta: { refreshError: "Couldn’t refresh apps" },
   });
 
-export function useUpdateOrganizationApps(organizationId: string, userId: string) {
+export function useUpdateOrganizationApps(
+  organizationId: string,
+  userId: string,
+  options?: { errorMessage?: string },
+) {
   return useQueryDataMutation(
     queryKeys.organizationApps(organizationId, userId),
     (enabledApps: Parameters<typeof updateOrganizationApps>[0]["data"]["enabledApps"]) =>
       updateOrganizationApps({ data: { organizationId, enabledApps } }),
+    options,
   );
 }

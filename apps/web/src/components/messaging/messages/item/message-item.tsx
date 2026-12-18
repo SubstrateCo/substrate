@@ -155,19 +155,7 @@ export function MessageItem({
     onMove: canMoveThread ? () => open({ kind: "move" }, launcher()) : undefined,
   });
 
-  const onReact =
-    canPost && interactive
-      ? (emoji: string) =>
-          reaction.mutate(emoji, {
-            onError: (error) =>
-              toast.error(
-                actionErrorMessage(
-                  error,
-                  "Your reaction couldn’t be saved. Try selecting it again.",
-                ),
-              ),
-          })
-      : undefined;
+  const onReact = canPost && interactive ? (emoji: string) => reaction.mutate(emoji) : undefined;
 
   const author = messageAuthor(message);
   const inEditor = interactive && canPost && editing;

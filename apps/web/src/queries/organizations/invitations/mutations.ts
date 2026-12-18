@@ -35,9 +35,13 @@ export function useInvitationMutations(organizationId: string) {
       },
       invalidate,
     ),
-    cancel: useSettlingMutation(async (invitationId: string) => {
-      const result = await authClient.organization.cancelInvitation({ invitationId });
-      if (result.error) throw authError(result.error);
-    }, invalidate),
+    cancel: useSettlingMutation(
+      async (invitationId: string) => {
+        const result = await authClient.organization.cancelInvitation({ invitationId });
+        if (result.error) throw authError(result.error);
+      },
+      invalidate,
+      { errorMessage: "We couldn’t cancel this invitation. Please try again." },
+    ),
   };
 }

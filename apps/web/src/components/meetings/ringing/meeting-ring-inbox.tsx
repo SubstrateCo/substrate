@@ -7,7 +7,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
 import { respondMeetingRing } from "@/api/meetings/rings";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
@@ -23,7 +22,6 @@ import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { cn } from "cn";
 import { PhoneIncoming } from "lucide-react";
-import { toast } from "sonner";
 
 const outputIssues: Partial<Record<MeetingOutputStatus, string>> = {
   unavailable: "Call sound output is unavailable. Check your system sound settings.",
@@ -95,13 +93,13 @@ function PendingMeetingRing({
     workspace.openMeeting(organizationId, channel, ring.threadId, ring.callId, undefined, ring.id);
   }, [channel, organizationId, ring.callId, ring.id, ring.threadId, workspace]);
   const respond = useMutation({
+    meta: { errorMessage: "Couldn’t answer this call." },
     mutationFn: () =>
       respondMeetingRing({ data: { organizationId, ringId: ring.id, response: "declined" } }),
     onSuccess: () => {
       workspace?.sounds.setRing(null);
       onResponded();
     },
-    onError: (error) => toast.error(actionErrorMessage(error, "Couldn’t answer this call.")),
   });
   const answer = () => {
     if (!workspace || !channel) return;

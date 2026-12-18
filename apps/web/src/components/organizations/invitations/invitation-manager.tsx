@@ -305,13 +305,6 @@ export function InvitationManager({
               invite.reset();
               cancel.mutate(confirming.id, {
                 onSuccess: () => toast.success("Invitation canceled."),
-                onError: (err) =>
-                  toast.error(
-                    actionErrorMessage(
-                      err,
-                      "We couldn’t cancel this invitation. Please try again.",
-                    ),
-                  ),
               });
               setConfirming(undefined);
             }}

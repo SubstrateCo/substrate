@@ -3,7 +3,6 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useId, type ReactNode } from "react";
 
 import { cancelMeetingRing, createMeetingRing } from "@/api/meetings/rings";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { MeetingCallBanner } from "@/components/meetings/ringing/meeting-call-banner";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
 import { useOptionalMeetingSession } from "@/components/meetings/session/meeting-session-context";
@@ -30,7 +29,6 @@ import {
 import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { PhoneOutgoing } from "lucide-react";
-import { toast } from "sonner";
 
 export type MeetingOutgoingCallsProps = {
   organizationId: string;
@@ -54,6 +52,7 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
     : [];
   const refetch = () => void rings.refetch();
   const call = useMutation({
+    meta: { errorMessage: "Couldn’t call them." },
     mutationFn: async (actorIds: string[]) => {
       const results = await Promise.allSettled(
         actorIds.map((targetActorId) =>
@@ -72,15 +71,14 @@ function useMeetingOutgoingCalls(props: MeetingOutgoingCallsProps) {
       if (results.length && results.every((r) => r.status === "rejected"))
         throw new Error("No one could be called.");
     },
-    onError: (e) => toast.error(actionErrorMessage(e, "Couldn’t call them.")),
     onSettled: refetch,
   });
   const cancel = useMutation({
+    meta: { errorMessage: "Couldn’t stop calling." },
     mutationFn: () =>
       Promise.all(
         pending.map((r) => cancelMeetingRing({ data: { organizationId, ringId: r.id } })),
       ),
-    onError: (e) => toast.error(actionErrorMessage(e, "Couldn’t stop calling.")),
     onSettled: refetch,
   });
   const nameOf = (id: string) => members.find((m) => m.actorId === id)?.name ?? "Someone";

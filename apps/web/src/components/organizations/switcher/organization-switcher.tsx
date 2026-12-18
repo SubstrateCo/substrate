@@ -6,7 +6,6 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { WorkspaceTile } from "../workspace-tile";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -34,7 +33,6 @@ import {
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 import { cn } from "cn";
 import { Check, ChevronDown, LockKeyhole, Settings } from "lucide-react";
-import { toast } from "sonner";
 
 export function OrganizationSwitcher({
   organizationId,
@@ -50,7 +48,9 @@ export function OrganizationSwitcher({
   const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
   const orgState = resourceState(organizationsQuery);
   const organizations = orgState.data ?? [];
-  const switchOrganization = useActivateOrganization();
+  const switchOrganization = useActivateOrganization(undefined, {
+    errorMessage: "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
+  });
   const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
   const pending = switchOrganization.isPending;
   const mobile = !useMinWidth("md");
@@ -158,17 +158,7 @@ export function OrganizationSwitcher({
                 aria-describedby={meetingOpen ? "workspace-meeting-restriction" : undefined}
                 aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}
                 variant="workspace"
-                onSelect={() =>
-                  switchOrganization.mutate(organization.id, {
-                    onError: (error) =>
-                      toast.error(
-                        actionErrorMessage(
-                          error,
-                          "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
-                        ),
-                      ),
-                  })
-                }
+                onSelect={() => switchOrganization.mutate(organization.id)}
               >
                 <SwitcherItemContent
                   organization={organization}

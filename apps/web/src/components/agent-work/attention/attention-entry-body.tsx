@@ -7,7 +7,7 @@ import {
 
 import { RequestCard } from "../requests/request-card";
 import { InboxReceiptView } from "../turns/turn-work";
-import { toastError, useUncertainItemActions } from "../work-hooks";
+import { useUncertainItemActions } from "../work-hooks";
 import { DecisionActions } from "./decision-actions";
 import { NeedsAttention } from "./needs-attention";
 import { Button } from "@/components/ui/button";
@@ -20,10 +20,7 @@ function CollaborationCheckpoint({ chain }: { chain: AgentCollaborationCheckpoin
   const { userId, organizationId } = useWorkspaceScope();
   const decision = useCollaborationDecision(userId, organizationId);
   const decide = (action: CollaborationDecision) =>
-    decision.mutate(
-      { rootId: chain.id, revision: chain.revision, action },
-      { onError: toastError("Couldn’t update this collaboration.") },
-    );
+    decision.mutate({ rootId: chain.id, revision: chain.revision, action });
   return (
     <div className="grid gap-3">
       <p className="text-sm">

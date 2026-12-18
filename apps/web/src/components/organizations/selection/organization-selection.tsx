@@ -11,7 +11,6 @@ import { WorkspaceTile } from "../workspace-tile";
 import { workspaceSlug } from "./workspace-slug";
 import { AuthFrame } from "@/components/auth/auth-frame";
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
@@ -33,12 +32,13 @@ import {
   useCreateOrganization,
 } from "@/queries/organizations/selection-mutations";
 import { ChevronRight, Plus } from "lucide-react";
-import { toast } from "sonner";
 
 export function OrganizationSelection({ destination = "/messages" }: { destination?: string }) {
   const organizations = useQuery(organizationsQueryOptions());
   const { invitations, pending, decline } = useUserInvitations();
-  const select = useActivateOrganization(destination);
+  const select = useActivateOrganization(destination, {
+    errorMessage: "We couldn't open this workspace. Try selecting it again.",
+  });
   const meetingOrganizationId = useMeetingWorkspace()?.selection?.organizationId;
   const workspaces = resourceState(organizations);
   const loading = workspaces.status === "loading" || invitations.isPending;
@@ -215,18 +215,7 @@ export function OrganizationSelection({ destination = "/messages" }: { destinati
                       }
                       aria-label={workspaces.status === "loading" ? "Loading workspace" : undefined}
                       aria-busy={opening}
-                      onClick={() =>
-                        organization &&
-                        select.mutate(organization.id, {
-                          onError: (err) =>
-                            toast.error(
-                              actionErrorMessage(
-                                err,
-                                "We couldn't open this workspace. Try selecting it again.",
-                              ),
-                            ),
-                        })
-                      }
+                      onClick={() => organization && select.mutate(organization.id)}
                     >
                       <span className="flex w-full items-center gap-2 font-medium">
                         <WorkspaceTile

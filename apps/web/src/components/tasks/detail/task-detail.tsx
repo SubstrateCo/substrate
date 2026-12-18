@@ -26,7 +26,6 @@ import {
 } from "@/api/files/attachments";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -56,7 +55,6 @@ import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
 import { ChevronRight, Pencil, Share2 } from "lucide-react";
-import { toast } from "sonner";
 
 const TaskInspectorActive = createContext(true);
 
@@ -145,7 +143,9 @@ export function TaskDetailContent({
   });
   useReadRecordNotifications(organizationId, taskId, visible);
   const taskRead = useQuery({ ...taskQueryOptions(organizationId, taskId), enabled: visible });
-  const update = useTaskUpdate(organizationId, projectEntityId);
+  const update = useTaskUpdate(organizationId, projectEntityId, {
+    errorMessage: "Couldn’t update this task. Your change was undone.",
+  });
   const mobile = !useMinWidth("sm");
   const [editDirty, setEditDirty] = useState(false);
   const dirty = useContext(TaskInspectorActive) && editDirty;
@@ -168,15 +168,7 @@ export function TaskDetailContent({
   });
   const archivePending = archive.pendingId === task.entityId;
   const updateTask = (patch: Partial<TaskDraft>) =>
-    update.mutate(
-      { taskEntityId: task.entityId, ...patch },
-      {
-        onError: (error) =>
-          toast.error(
-            actionErrorMessage(error, "Couldn’t update this task. Your change was undone."),
-          ),
-      },
-    );
+    update.mutate({ taskEntityId: task.entityId, ...patch });
   const stopEditing = () => {
     setEditDirty(false);
     setEditing(false);

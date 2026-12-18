@@ -29,6 +29,7 @@ export function useDictationStatus(bridge: DictationAPI) {
 export function useDictationPreference(bridge: DictationAPI) {
   const client = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Couldn’t save your dictation preference." },
     mutationFn: (enabled: boolean) => bridge.setEnabled(enabled),
     onSuccess: (status) => client.setQueryData(queryKeys.desktopDictation, status),
   });

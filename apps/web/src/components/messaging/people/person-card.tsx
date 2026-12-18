@@ -4,7 +4,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { PersonCardContext, type PersonCardRenderer } from "./person-card-context";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
@@ -19,7 +18,6 @@ import { roleLabel } from "@/lib/organizations/member-policy";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { LockKeyhole, MessageCircle } from "lucide-react";
-import { toast } from "sonner";
 
 export function PersonCardProvider({
   render,
@@ -142,7 +140,9 @@ function PersonHoverCardBody({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const profile = useQuery(messagingProfileOptions(organizationId, conversationId, actorId));
-  const directMessage = useDirectMessage(organizationId);
+  const directMessage = useDirectMessage(organizationId, {
+    errorMessage: "We couldn’t open this conversation. Try again.",
+  });
   const data = profile.data;
 
   if (profile.isPending)
@@ -216,13 +216,6 @@ function PersonHoverCardBody({
                           search: { workspaceId: organizationId, conversationId: id },
                         });
                       },
-                      onError: (error) =>
-                        toast.error(
-                          actionErrorMessage(
-                            error,
-                            "We couldn’t open this conversation. Try again.",
-                          ),
-                        ),
                     },
                   );
                 }}

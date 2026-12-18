@@ -39,9 +39,10 @@ export function useConversationMembers(
   return channel ? members.data : conversation.members;
 }
 
-export function useDirectMessage(organizationId: string) {
+export function useDirectMessage(organizationId: string, options?: { errorMessage?: string }) {
   const client = useQueryClient();
   return useMutation({
+    meta: options?.errorMessage ? { errorMessage: options.errorMessage } : undefined,
     mutationFn: async ({ id, ...input }: ConversationInput & { id?: string | null }) => {
       if (id) return { id };
       if (input.agentIds?.length === 1 && !input.emails?.length) {

@@ -13,7 +13,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { initials } from "@/lib/people/initials";
 import { ImageIcon, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 
 export interface PictureUploadProps {
   value?: string | null;
@@ -26,7 +25,7 @@ export interface PictureUploadProps {
     options: { onSuccess: () => void },
   ) => void;
   removing: boolean;
-  onRemove: (options: { onError: () => void }) => void;
+  onRemove: () => void;
   disabled?: boolean;
   name?: string;
   framed?: boolean;
@@ -150,9 +149,7 @@ export function PictureUpload({
                 opening.current?.abort();
                 opening.current = null;
                 setSelection({ status: "idle" });
-                onRemove({
-                  onError: () => toast.error("We couldn’t remove this picture. Please try again."),
-                });
+                onRemove();
               }}
             >
               {removing ? (

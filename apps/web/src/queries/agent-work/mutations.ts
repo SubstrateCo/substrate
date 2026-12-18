@@ -91,10 +91,12 @@ function useWorkAction<TInput, TResult>(
   userId: string,
   organizationId: string,
   mutationFn: (input: TInput) => Promise<TResult>,
+  options?: { errorMessage?: string },
 ) {
   return useSettlingMutation(
     mutationFn,
     agentWorkInvalidations(userId, organizationId, { kind: "agent-work" }),
+    options,
   );
 }
 
@@ -102,23 +104,35 @@ const itemCommand = (organizationId: string, command: ItemCommand) => (itemId: s
   runItemCommand({ data: { organizationId, itemId, command } });
 
 export const useSendNow = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "send-now"));
+  useWorkAction(userId, organizationId, itemCommand(organizationId, "send-now"), {
+    errorMessage: "We couldn’t send this now. Try again.",
+  });
 
 export const useContinueItem = (userId: string, organizationId: string) =>
   useWorkAction(userId, organizationId, itemCommand(organizationId, "continue"));
 
 export const useResendItem = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "resend"));
+  useWorkAction(userId, organizationId, itemCommand(organizationId, "resend"), {
+    errorMessage: "We couldn’t resend the message.",
+  });
 
-export const useDiscardItem = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "discard"));
+export const useDiscardItem = (
+  userId: string,
+  organizationId: string,
+  options?: { errorMessage?: string },
+) => useWorkAction(userId, organizationId, itemCommand(organizationId, "discard"), options);
 
 export const useCancelWake = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, itemCommand(organizationId, "cancel-wake"));
+  useWorkAction(userId, organizationId, itemCommand(organizationId, "cancel-wake"), {
+    errorMessage: "We couldn’t cancel the wake. Try again.",
+  });
 
 export const useStop = (userId: string, organizationId: string) =>
-  useWorkAction(userId, organizationId, (turnId: string) =>
-    runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),
+  useWorkAction(
+    userId,
+    organizationId,
+    (turnId: string) => runTurnCommand({ data: { organizationId, turnId, command: "stop" } }),
+    { errorMessage: "We couldn’t stop this work." },
   );
 
 export const useCollaborationDecision = (userId: string, organizationId: string) =>
@@ -127,6 +141,7 @@ export const useCollaborationDecision = (userId: string, organizationId: string)
     organizationId,
     (input: { rootId: string; revision: number; action: CollaborationDecision }) =>
       decideCollaboration({ data: { organizationId, ...input } }),
+    { errorMessage: "Couldn’t update this collaboration." },
   );
 
 export type AttentionAction = "retry" | "dismiss" | "startFresh" | "resend" | "discard";
@@ -148,7 +163,11 @@ export function useAttentionAction(userId: string, organizationId: string) {
   );
 }
 
-export function useRoutineActions(userId: string, organizationId: string) {
+export function useRoutineActions(
+  userId: string,
+  organizationId: string,
+  errors?: { update?: string; approve?: string },
+) {
   const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
     create: useSettlingMutation(
@@ -156,10 +175,14 @@ export function useRoutineActions(userId: string, organizationId: string) {
         createRoutine({ data: { organizationId, ...createRoutineInput.parse(input) } }),
       targets,
     ),
-    update: useSettlingMutation((input: UpdateRoutineInput) => {
-      const { routineId, changes } = updateRoutineInput.parse(input);
-      return updateRoutine({ data: { organizationId, routineId, changes } });
-    }, targets),
+    update: useSettlingMutation(
+      (input: UpdateRoutineInput) => {
+        const { routineId, changes } = updateRoutineInput.parse(input);
+        return updateRoutine({ data: { organizationId, routineId, changes } });
+      },
+      targets,
+      { errorMessage: errors?.update },
+    ),
     remove: useSettlingMutation(
       (routineId: string) => deleteRoutine({ data: { organizationId, routineId } }),
       targets,
@@ -168,6 +191,7 @@ export function useRoutineActions(userId: string, organizationId: string) {
       ({ routineId, revision }: { routineId: string; revision: number }) =>
         approveRoutine({ data: { organizationId, routineId, revision } }),
       targets,
+      { errorMessage: errors?.approve },
     ),
   };
 }
@@ -178,7 +202,11 @@ type UpdateSubscription = {
   changes: z.input<typeof ownerUpdateSubscriptionInput>["changes"];
 };
 
-export function useSubscriptionActions(userId: string, organizationId: string) {
+export function useSubscriptionActions(
+  userId: string,
+  organizationId: string,
+  errors?: { update?: string },
+) {
   const targets = agentWorkInvalidations(userId, organizationId, { kind: "agent-work" });
   return {
     create: useSettlingMutation(
@@ -189,6 +217,7 @@ export function useSubscriptionActions(userId: string, organizationId: string) {
       ({ subscriptionId, changes }: UpdateSubscription) =>
         updateSubscription({ data: { organizationId, subscriptionId, changes } }),
       targets,
+      { errorMessage: errors?.update },
     ),
     remove: useSettlingMutation(
       (subscriptionId: string) => deleteSubscription({ data: { organizationId, subscriptionId } }),

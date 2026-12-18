@@ -137,6 +137,7 @@ export function NotificationList() {
   const complete = useTaskUpdate(
     organizationId,
     focused?.kind === "work" ? (focused.work.location ?? "") : "",
+    { errorMessage: "Couldn’t complete the task." },
   );
   const mark = (id: string, read: boolean, quiet = false) => {
     const group = groups.get(id) ?? focusGroups.get(id);
@@ -277,12 +278,7 @@ export function NotificationList() {
                   aria-label="Mark all as read"
                   pending={readAll.isPending}
                   disabled={!(unread.data?.unread ?? false)}
-                  onClick={() =>
-                    readAll.mutate(null, {
-                      onError: (error) =>
-                        toast.error(actionErrorMessage(error, "Couldn’t mark updates as read.")),
-                    })
-                  }
+                  onClick={() => readAll.mutate(null)}
                 >
                   <CheckCheck aria-hidden="true" />
                   <span className="hidden sm:inline">Mark all as read</span>
@@ -309,8 +305,6 @@ export function NotificationList() {
                     back();
                     void refreshFocus();
                   },
-                  onError: (error) =>
-                    toast.error(actionErrorMessage(error, "Couldn’t complete the task.")),
                 },
               )
             }
@@ -324,8 +318,6 @@ export function NotificationList() {
                     setSelectedId((current) =>
                       current === `access:${accessRequestId}` ? undefined : current,
                     ),
-                  onError: (error) =>
-                    toast.error(actionErrorMessage(error, "Couldn’t decide this access request.")),
                 },
               )
             }

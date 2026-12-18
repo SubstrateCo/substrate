@@ -13,7 +13,6 @@ import { isDesktop } from "@/lib/desktop/bridges";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { shouldOfferPush } from "@/lib/push/prompt";
 import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
-import { toast } from "sonner";
 
 export function EnableNotificationsPrompt({ userId }: { userId: string }) {
   const preference = preferences.pushPromptDismissed(userId);
@@ -27,7 +26,9 @@ export function EnableNotificationsPrompt({ userId }: { userId: string }) {
     ...pushStateOptions(userId),
     enabled: shouldOfferPush({ ...environment, state: "off" }),
   });
-  const setPush = useSetPush(userId);
+  const setPush = useSetPush(userId, {
+    errorMessage: "We couldn’t enable notifications. Try again or use Settings.",
+  });
   const dismiss = () => preference.write(true);
   const open = shouldOfferPush({ ...environment, state: push.data?.state });
 
@@ -55,14 +56,7 @@ export function EnableNotificationsPrompt({ userId }: { userId: string }) {
             onClick={() => {
               const publicKey = push.data?.publicKey;
               if (!publicKey) return;
-              setPush.mutate(
-                { enabled: true, publicKey },
-                {
-                  onSuccess: dismiss,
-                  onError: () =>
-                    toast.error("We couldn’t enable notifications. Try again or use Settings."),
-                },
-              );
+              setPush.mutate({ enabled: true, publicKey }, { onSuccess: dismiss });
             }}
           >
             {setPush.isPending ? "Enabling…" : "Enable notifications"}

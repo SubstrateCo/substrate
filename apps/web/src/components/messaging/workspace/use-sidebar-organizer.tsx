@@ -27,7 +27,9 @@ export function useSidebarOrganizer(
   onRemoved: SidebarOrganizer["onRemoved"],
 ) {
   const sections = useQuery(sidebarSectionsOptions(organizationId));
-  const actions = useSidebarSectionActions(organizationId);
+  const actions = useSidebarSectionActions(organizationId, {
+    move: "We couldn’t move this conversation. Try again.",
+  });
   const dialog = useStateDialog<SectionDialog>(focusConversationSidebar);
   // The caller's handler changes with its selection. Keeping one stable callback preserves
   // organizer identity so sidebar rows skip re-rendering.
@@ -41,24 +43,14 @@ export function useSidebarOrganizer(
   const openDialog = dialog.open;
   const organizer: SidebarOrganizer = {
     sections: sections.data ?? [],
-    onMove: (conversationId, sectionId) =>
-      move(
-        { conversationId, sectionId },
-        { onError: failed("We couldn’t move this conversation. Try again.") },
-      ),
+    onMove: (conversationId, sectionId) => move({ conversationId, sectionId }),
     onPlace: (conversationId, sectionId, afterConversationId) =>
-      place(
-        { conversationId, sectionId, afterConversationId },
-        { onError: failed("We couldn’t move this conversation. Try again.") },
-      ),
+      place({ conversationId, sectionId, afterConversationId }),
     onCreate: (conversation) =>
       openDialog({ kind: "create", conversation }, document.activeElement),
     onRename: (section) => openDialog({ kind: "rename", section }, document.activeElement),
     onDelete: (section) => openDialog({ kind: "delete", section }, document.activeElement),
-    onReorder: (sectionIds) =>
-      reorder(sectionIds, {
-        onError: failed("We couldn’t reorder your sections. Try again."),
-      }),
+    onReorder: (sectionIds) => reorder(sectionIds),
     onHide: (conversation) => {
       const hide = (hidden: boolean) =>
         hideConversation({ conversationId: conversation.id, hidden });

@@ -83,6 +83,7 @@ export function useSendVerificationEmail(callbackURL: (email: string) => string)
 export function useSignOut() {
   const client = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "We couldn't sign you out. Please try again." },
     mutationFn: () => {
       const desktop = isDesktop();
       return signOutAndClear(

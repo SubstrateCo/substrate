@@ -17,12 +17,22 @@ type SettledInvalidation<TVariables> =
   | QueryTarget[]
   | ((client: QueryClient, variables: TVariables) => InvalidationResult);
 
+type MutationErrorOptions = {
+  errorMessage?: string;
+};
+
+function mutationMeta(errorMessage?: string) {
+  return errorMessage ? { errorMessage } : undefined;
+}
+
 export function useInvalidatingMutation<TData, TVariables = void>(
   mutationFn: (variables: TVariables) => Promise<TData>,
   invalidate: SuccessInvalidation<TData, TVariables>,
+  options?: MutationErrorOptions,
 ) {
   const client = useQueryClient();
   return useMutation({
+    meta: mutationMeta(options?.errorMessage),
     mutationFn,
     onSuccess: (data, variables) =>
       Array.isArray(invalidate)
@@ -34,11 +44,13 @@ export function useInvalidatingMutation<TData, TVariables = void>(
 export function useSettlingMutation<TData, TVariables = void>(
   mutationFn: (variables: TVariables) => Promise<TData>,
   invalidate: SettledInvalidation<TVariables>,
-  options?: { gcTime?: number },
+  options?: MutationErrorOptions & { gcTime?: number },
 ) {
   const client = useQueryClient();
+  const { errorMessage, ...mutationOptions } = options ?? {};
   return useMutation({
-    ...options,
+    ...mutationOptions,
+    meta: mutationMeta(errorMessage),
     mutationFn,
     onSettled: (_data, _error, variables) =>
       Array.isArray(invalidate)
@@ -50,9 +62,11 @@ export function useSettlingMutation<TData, TVariables = void>(
 export function useQueryDataMutation<TData, TVariables = void>(
   queryKey: QueryKey,
   mutationFn: (variables: TVariables) => Promise<TData>,
+  options?: MutationErrorOptions,
 ) {
   const client = useQueryClient();
   return useMutation({
+    meta: mutationMeta(options?.errorMessage),
     mutationFn,
     onSuccess: (data) => {
       client.setQueryData(queryKey, data);

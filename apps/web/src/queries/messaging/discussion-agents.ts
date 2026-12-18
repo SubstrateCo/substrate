@@ -28,10 +28,12 @@ export function useDiscussionAgentMutations(organizationId: string, containerEnt
     add: useSettlingMutation(
       (agentId: string) => addDiscussionAgent({ data: { ...target, agentId } }),
       targets,
+      { errorMessage: "Couldn’t add the agent. Try again." },
     ),
     remove: useSettlingMutation(
       (actorId: string) => removeDiscussionAgent({ data: { ...target, actorId } }),
       targets,
+      { errorMessage: "Couldn’t remove the agent. Try again." },
     ),
   };
 }

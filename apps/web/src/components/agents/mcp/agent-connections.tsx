@@ -24,7 +24,6 @@ import {
 import { ManagedMcpSetupDialog } from "./managed-mcp-setup-dialog";
 import { CatalogRow } from "@/components/agents/catalog/catalog-row";
 import { ConfigurationStatus } from "@/components/agents/device/configuration-page";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { SettingsList, SettingsNote } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
@@ -38,7 +37,6 @@ import {
   useMcpConnectionMutations,
 } from "@/queries/agents/mcp-connections";
 import { Info } from "lucide-react";
-import { toast } from "sonner";
 
 type RowItem = {
   key: string;
@@ -71,8 +69,6 @@ export function AgentConnections({
   const desktopViews = controller ? (desktop.data ?? []) : [];
   const full = agentLimitReached(desktopViews, agentId);
   const busy = remote.assign.isPending || local.setAgent.isPending;
-  const onError = (error: Error) =>
-    toast.error(actionErrorMessage(error, "Couldn't change this connection. Try again."));
 
   const rows: RowItem[] = [
     ...(managed.data?.connections ?? []).map((connection): RowItem => {
@@ -88,10 +84,7 @@ export function AgentConnections({
         detail: `${connection.tier === "personal" ? "Personal" : "Workspace"} · ${managedConnectionStatus(connection)}`,
         attachDisabled: !connection.connected || !connection.tools.length,
         onToggle: () =>
-          remote.assign.mutate(
-            { connectionId: connection.id, agentId, enabled: !enabled },
-            { onError },
-          ),
+          remote.assign.mutate({ connectionId: connection.id, agentId, enabled: !enabled }),
         onSignIn:
           connection.auth === "oauth" && !connection.connected
             ? () => setManagedSignIn(connection)
@@ -117,10 +110,7 @@ export function AgentConnections({
         detail: `This desktop · ${status?.label ?? detail.kind} · ${detail.target}`,
         attachDisabled: full,
         onToggle: () =>
-          local.setAgent.mutate(
-            { connectionId: connection.id, agentId, enabled: !enabled },
-            { onError },
-          ),
+          local.setAgent.mutate({ connectionId: connection.id, agentId, enabled: !enabled }),
         onSignIn: needsSignIn(view)
           ? () => desktopSignIn.start(connection.id, connection.name)
           : undefined,

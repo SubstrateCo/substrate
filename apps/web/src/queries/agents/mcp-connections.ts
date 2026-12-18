@@ -82,6 +82,7 @@ export function useMcpConnectionMutations(
       (input: { agentId: string; connectionId: string; enabled: boolean }) =>
         requireController().setAgent(input),
       invalidate,
+      { errorMessage: "Couldn't change this connection. Try again." },
     ),
     signIn: useSettlingMutation((id: string) => requireController().signIn(id), invalidate),
     cancelSignIn: useSettlingMutation(

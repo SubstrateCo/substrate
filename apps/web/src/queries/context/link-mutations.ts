@@ -11,6 +11,7 @@ export function useRecordDiscussion(organizationId: string) {
   return useInvalidatingMutation(
     (entityId: string) => openRecordDiscussion({ data: { organizationId, entityId } }),
     (client, _result, entityId) => invalidateRecordDiscussion(client, organizationId, entityId),
+    { errorMessage: "Couldn’t open this discussion. Try again." },
   );
 }
 
@@ -18,6 +19,7 @@ export function useRecordDiscussion(organizationId: string) {
 export function useFollowRecord(organizationId: string, entityId: string) {
   const client = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Couldn’t change following. Try again." },
     mutationFn: (following: boolean) =>
       followRecord({ data: { organizationId, entityId, following } }),
     onSuccess: (state) => {

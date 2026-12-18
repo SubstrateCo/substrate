@@ -51,9 +51,14 @@ export const conversationNotificationPreferencesOptions = (
       getConversationNotificationPreferences({ data: { organizationId, conversationId }, signal }),
   });
 
-export function useUpdateAccountNotificationPreferences(userId: string) {
-  return useQueryDataMutation(queryKeys.notificationPreferences(userId), (change: AccountChange) =>
-    updateAccountNotificationPreferences({ data: change }),
+export function useUpdateAccountNotificationPreferences(
+  userId: string,
+  options?: { errorMessage?: string },
+) {
+  return useQueryDataMutation(
+    queryKeys.notificationPreferences(userId),
+    (change: AccountChange) => updateAccountNotificationPreferences({ data: change }),
+    options,
   );
 }
 
@@ -62,6 +67,7 @@ export function useUpdateWorkspaceNotificationPreferences(userId: string, organi
     queryKeys.workspaceNotificationPreferences(userId, organizationId),
     (change: WorkspaceChange) =>
       updateWorkspaceNotificationPreferences({ data: { organizationId, ...change } }),
+    { errorMessage: "We couldn’t change this setting. Try again." },
   );
 }
 
@@ -76,5 +82,6 @@ export function useUpdateConversationNotificationPreferences(
       updateConversationNotificationPreferences({
         data: { organizationId, conversationId, ...change },
       }),
+    { errorMessage: "We couldn’t change this setting. Try again." },
   );
 }

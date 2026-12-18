@@ -28,8 +28,6 @@ import { toast } from "sonner";
 type Dialog = "leave" | "transfer" | "delete" | "sharing" | "archive";
 type OwnerCandidate = { userId: string; name: string; image?: string | null };
 
-const settingError = () => toast.error("We couldn’t change this setting. Try again.");
-
 function OwnerDialog({
   candidates,
   pending,
@@ -178,9 +176,8 @@ export function ConversationActions({
                 level: own.data?.level,
                 mute: own.data ? muteState(own.data.mutedUntil) : undefined,
                 pending: update.isPending,
-                onLevel: (level) => update.mutate({ level }, { onError: settingError }),
-                onMute: (choice) =>
-                  update.mutate({ mutedUntil: muteUntil(choice) }, { onError: settingError }),
+                onLevel: (level) => update.mutate({ level }),
+                onMute: (choice) => update.mutate({ mutedUntil: muteUntil(choice) }),
               }
             : undefined
         }

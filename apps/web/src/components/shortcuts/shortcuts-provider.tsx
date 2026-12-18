@@ -10,7 +10,6 @@ import { desktopSettingsBridge } from "@/lib/desktop/bridges";
 import { customFromSaved, savedFromCustom } from "@/lib/shortcuts/saved-shortcuts";
 import { useShortcutsUpdate } from "@/queries/desktop/mutations";
 import { desktopShortcutsQueryOptions } from "@/queries/desktop/settings";
-import { toast } from "sonner";
 
 export function ShortcutsProvider({ children }: { children: ReactNode }) {
   const bridge = desktopSettingsBridge();
@@ -32,12 +31,7 @@ function SavedShortcutsProvider({
     <HotkeysProvider
       appHotkeys={appHotkeys}
       customHotkeys={custom}
-      onCustomHotkeysChange={(next) =>
-        save.mutate(savedFromCustom(next), {
-          onError: () =>
-            toast.error("We couldn’t save your shortcut. It works until Substrate restarts."),
-        })
-      }
+      onCustomHotkeysChange={(next) => save.mutate(savedFromCustom(next))}
     >
       {children}
     </HotkeysProvider>

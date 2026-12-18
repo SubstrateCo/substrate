@@ -8,12 +8,7 @@ import { liveTurnStatuses } from "@substrate/contracts/agent-work";
 import { useState } from "react";
 
 import { DecisionActions } from "../attention/decision-actions";
-import {
-  toastError,
-  useLocalTranscript,
-  useStopTurn,
-  useUncertainItemActions,
-} from "../work-hooks";
+import { useLocalTranscript, useStopTurn, useUncertainItemActions } from "../work-hooks";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -210,14 +205,7 @@ export function InboxReceipt({ item, context }: { item: AgentWorkItemView; conte
       sending={sendNow.isPending}
       resolving={resolving}
       uncertain={status.uncertain ? uncertain : undefined}
-      onSendNow={
-        status.sendNow
-          ? () =>
-              sendNow.mutate(item.id, {
-                onError: toastError("We couldn’t send this now. Try again."),
-              })
-          : undefined
-      }
+      onSendNow={status.sendNow ? () => sendNow.mutate(item.id) : undefined}
     />
   );
 }

@@ -78,8 +78,11 @@ function AgentGeneralSettings(props: {
   const { agent } = props;
   const { userId } = useWorkspaceScope();
   const { save, remove } = useAgentMutations(userId);
+  const { save: setDefault } = useAgentMutations(userId, {
+    save: "We couldn’t change your default agent. Try again.",
+  });
   const defaultId = useId();
-  const pending = save.isPending || remove.isPending;
+  const pending = save.isPending || setDefault.isPending || remove.isPending;
   const savingThis = save.variables?.id === agent.id;
   return (
     <>
@@ -99,15 +102,13 @@ function AgentGeneralSettings(props: {
             label="Default agent"
             description="Make this your default agent across workspaces. This replaces your current default."
             checked={
-              save.isPending && savingThis
-                ? (save.variables.isDefault ?? agent.isDefault)
+              setDefault.isPending && setDefault.variables.id === agent.id
+                ? (setDefault.variables.isDefault ?? agent.isDefault)
                 : agent.isDefault
             }
             disabled={pending}
             onCheckedChange={(isDefault) =>
-              save.mutate(savedAgentInput(agent, { isDefault }), {
-                onError: () => toast.error("We couldn’t change your default agent. Try again."),
-              })
+              setDefault.mutate(savedAgentInput(agent, { isDefault }))
             }
           />
         </SettingsCard>

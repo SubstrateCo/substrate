@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { CatalogRow } from "@/components/agents/catalog/catalog-row";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
@@ -28,7 +27,6 @@ import {
 import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { Blocks, Sparkles } from "lucide-react";
-import { toast } from "sonner";
 
 const catalogEntries: readonly [id: AppId, description: string, skill?: string][] = [
   [
@@ -110,7 +108,11 @@ export function OrganizationApps({
   const live = useRealtimeLive(organizationId);
   const settings = useQuery(organizationAppsOptions(organizationId, userId, live));
   const organization = useQuery(currentOrganizationQueryOptions(organizationId));
-  const mutation = useUpdateOrganizationApps(organizationId, userId);
+  const enable = useUpdateOrganizationApps(organizationId, userId, {
+    errorMessage: "Couldn’t update apps. Your change was not saved.",
+  });
+  const disable = useUpdateOrganizationApps(organizationId, userId);
+  const pending = enable.isPending || disable.isPending;
   const [disabling, setDisabling] = useState<{ id: OptionalAppId; label: string } | null>(null);
   const canManage = organizationSettingsAccess(organization.data?.role).allowed;
 
@@ -118,15 +120,8 @@ export function OrganizationApps({
     if (!settings.data || !canManage) return;
     const current = settings.data.enabledApps;
     const next = appIds.filter((item) => (item === app ? enabled : current.includes(item)));
-    mutation.mutate(next, {
-      onSuccess: () => setDisabling(null),
-      onError: (mutationError) => {
-        if (enabled)
-          toast.error(
-            actionErrorMessage(mutationError, "Couldn’t update apps. Your change was not saved."),
-          );
-      },
-    });
+    if (enabled) enable.mutate(next);
+    else disable.mutate(next, { onSuccess: () => setDisabling(null) });
   };
 
   return (
@@ -208,9 +203,9 @@ export function OrganizationApps({
                                 <Switch
                                   id={controlId}
                                   checked={enabled}
-                                  disabled={mutation.isPending}
+                                  disabled={pending}
                                   onCheckedChange={(checked) => {
-                                    mutation.reset();
+                                    disable.reset();
                                     if (checked) change(id, true);
                                     else setDisabling({ id, label });
                                   }}
@@ -233,13 +228,13 @@ export function OrganizationApps({
           title={`Disable ${disabling.label}?`}
           description={disableCopy[disabling.id]}
           confirmLabel={`Disable ${disabling.label}`}
-          pending={mutation.isPending}
-          error={mutation.error}
+          pending={disable.isPending}
+          error={disable.error}
           errorDescription="Couldn’t disable this app. Please try again."
           onConfirm={() => change(disabling.id, false)}
           onClose={() => {
             setDisabling(null);
-            mutation.reset();
+            disable.reset();
           }}
         />
       )}

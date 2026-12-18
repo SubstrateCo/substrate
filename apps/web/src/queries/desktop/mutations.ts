@@ -33,20 +33,28 @@ export function useDesktopUpdateCommand(bridge: DesktopUpdatesAPI) {
 }
 
 export function useDesktopSettingsUpdate(bridge: DesktopSettingsAPI) {
-  return useQueryDataMutation(queryKeys.desktopSettings, (enabled: boolean) =>
-    bridge.setLaunchAtLogin(enabled),
+  return useQueryDataMutation(
+    queryKeys.desktopSettings,
+    (enabled: boolean) => bridge.setLaunchAtLogin(enabled),
+    { errorMessage: "We couldn’t change this setting. Try again." },
   );
 }
 
 export function useShortcutsUpdate(bridge: DesktopSettingsAPI | undefined) {
-  return useQueryDataMutation(queryKeys.desktopShortcuts, (shortcuts: ShortcutSettings) => {
-    if (!bridge) throw new Error("Shortcuts are saved only in the desktop app.");
-    return bridge.setShortcuts(shortcuts);
-  });
+  return useQueryDataMutation(
+    queryKeys.desktopShortcuts,
+    (shortcuts: ShortcutSettings) => {
+      if (!bridge) throw new Error("Shortcuts are saved only in the desktop app.");
+      return bridge.setShortcuts(shortcuts);
+    },
+    { errorMessage: "We couldn’t save your shortcut. It works until Substrate restarts." },
+  );
 }
 
 export function useMeetingRemindersUpdate(bridge: DesktopSettingsAPI) {
-  return useQueryDataMutation(queryKeys.desktopSettings, (settings: MeetingReminderSettings) =>
-    bridge.setMeetingReminders(settings),
+  return useQueryDataMutation(
+    queryKeys.desktopSettings,
+    (settings: MeetingReminderSettings) => bridge.setMeetingReminders(settings),
+    { errorMessage: "We couldn’t change this setting. Try again." },
   );
 }

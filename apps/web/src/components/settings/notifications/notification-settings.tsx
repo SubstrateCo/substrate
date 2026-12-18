@@ -24,9 +24,6 @@ import {
   workspaceNotificationPreferencesOptions,
 } from "@/queries/notifications/preferences";
 import { pushStateOptions, useSetPush } from "@/queries/notifications/push";
-import { toast } from "sonner";
-
-const settingError = () => toast.error("We couldn’t change this setting. Try again.");
 
 export function NotificationSettings({
   userId,
@@ -39,10 +36,11 @@ export function NotificationSettings({
     ...accountNotificationPreferencesOptions(userId),
     retryOnMount: false,
   });
-  const update = useUpdateAccountNotificationPreferences(userId);
+  const update = useUpdateAccountNotificationPreferences(userId, {
+    errorMessage: "We couldn’t change this setting. Try again.",
+  });
   const state = resourceState(account);
-  const save = (change: Partial<AccountNotificationPreferences>) =>
-    update.mutate(change, { onError: settingError });
+  const save = (change: Partial<AccountNotificationPreferences>) => update.mutate(change);
   return (
     <SettingsPanel title="Notifications">
       <ResourceBoundary
@@ -81,7 +79,9 @@ const pushDescriptions: Record<Exclude<PushState, "unavailable">, string> = {
 /** Push settings for this browser. Shows nothing where push cannot work. */
 function PushSettings({ userId }: { userId: string }) {
   const push = useQuery(pushStateOptions(userId));
-  const setPush = useSetPush(userId);
+  const setPush = useSetPush(userId, {
+    errorMessage: "We couldn’t change push notifications. Try again.",
+  });
   const publicKey = push.data?.publicKey;
   const state = push.data?.state;
   if (!publicKey || !state || state === "unavailable") return null;
@@ -94,12 +94,7 @@ function PushSettings({ userId }: { userId: string }) {
           description={pushDescriptions[state]}
           checked={state === "on"}
           disabled={setPush.isPending || state === "needs-install" || state === "blocked"}
-          onCheckedChange={(enabled) =>
-            setPush.mutate(
-              { enabled, publicKey },
-              { onError: () => toast.error("We couldn’t change push notifications. Try again.") },
-            )
-          }
+          onCheckedChange={(enabled) => setPush.mutate({ enabled, publicKey })}
         />
       </SettingsCard>
     </SettingsSection>
@@ -130,7 +125,7 @@ function WorkspaceNotificationSettings({
         <WorkspaceAlertSettings
           preferences={preferences}
           pending={update.isPending}
-          onChange={(change) => update.mutate(change, { onError: settingError })}
+          onChange={(change) => update.mutate(change)}
         />
       )}
     </ResourceBoundary>

@@ -67,14 +67,20 @@ export function invalidateAgents(client: QueryClient, userId: string) {
   return invalidateTargets(client, [{ queryKey: queryKeys.agents(userId) }]);
 }
 
-export function useAgentMutations(userId: string) {
+export function useAgentMutations(userId: string, errors?: { save?: string }) {
   return {
-    save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId)),
+    save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId), {
+      errorMessage: errors?.save,
+    }),
     remove: useInvalidatingMutation(deleteAgent, (client) => invalidateAgentViews(client, userId)),
   };
 }
 
-export function useAgentRunSettingsMutations(userId: string, agentId: string) {
+export function useAgentRunSettingsMutations(
+  userId: string,
+  agentId: string,
+  errors?: { triggers?: string },
+) {
   const targets = [
     { queryKey: queryKeys.agents(userId) },
     { queryKey: queryKeys.agentWork(userId) },
@@ -84,7 +90,9 @@ export function useAgentRunSettingsMutations(userId: string, agentId: string) {
       (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
       targets,
     ),
-    triggers: useInvalidatingMutation(saveAgentTriggers, targets),
+    triggers: useInvalidatingMutation(saveAgentTriggers, targets, {
+      errorMessage: errors?.triggers,
+    }),
   };
 }
 

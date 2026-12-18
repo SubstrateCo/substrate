@@ -92,7 +92,7 @@ export function settleSidebarWrite(client: QueryClient, organizationId: string) 
       : invalidateTargets(client, domainTargets("messaging", organizationId, undefined, "sidebar"));
 }
 
-export function useSidebarSectionActions(organizationId: string) {
+export function useSidebarSectionActions(organizationId: string, errors?: { move?: string }) {
   const client = useQueryClient();
   const settle = settleSidebarWrite(client, organizationId);
   const create = useMutation({
@@ -134,6 +134,7 @@ export function useSidebarSectionActions(organizationId: string) {
     onSettled: (_result, error) => settle(error),
   });
   const reorder = useMutation({
+    meta: { errorMessage: "We couldn’t reorder your sections. Try again." },
     mutationFn: (sectionIds: string[]) =>
       reorderSidebarSections({ data: { organizationId, sectionIds } }),
     onMutate: (sectionIds) => {
@@ -148,6 +149,7 @@ export function useSidebarSectionActions(organizationId: string) {
     onSettled: (_result, error) => settle(error),
   });
   const move = useMutation({
+    meta: errors?.move ? { errorMessage: errors.move } : undefined,
     mutationFn: (input: { conversationId: string; sectionId: string | null }) =>
       moveToSidebarSection({ data: { organizationId, ...input } }),
     onMutate: ({ conversationId, sectionId }) =>
@@ -155,6 +157,7 @@ export function useSidebarSectionActions(organizationId: string) {
     onSettled: (_result, error) => settle(error),
   });
   const place = useMutation({
+    meta: { errorMessage: "We couldn’t move this conversation. Try again." },
     mutationFn: (input: Placement) => placeInSidebar({ data: { organizationId, ...input } }),
     onMutate: (input) => orderConversation(client, organizationId, input),
     onSettled: (_result, error) => settle(error),
