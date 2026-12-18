@@ -236,15 +236,8 @@ export async function generateFiles(
     .update(tailwindCss.replace(/\r\n/g, "\n"))
     .digest("hex");
   const header = `Generated from apps/web/src/components/styles.css and Tailwind defaults. Do not edit.\nSource SHA-256: ${hash}`;
-  const css = Object.entries(themes)
-    .map(([name, colors]) => {
-      const entries = Object.entries(colors).map(([key, value]) => `  --${key}: ${value};`);
-      return `${name === "light" ? ":root" : ".dark"} {\n${entries.join("\n")}\n}`;
-    })
-    .join("\n\n");
   const files = {
     "src/generated.ts": `/* ${header} */\nexport const themes = ${JSON.stringify(themes, null, 2)} as const;\n\nexport const metrics = ${JSON.stringify(metrics, null, 2)} as const;\n\nexport type ThemeName = keyof typeof themes;\nexport type ColorToken = keyof typeof themes.light;\n`,
-    "nativewind.css": `/* ${header} */\n${css}\n`,
     "src/mobile/generated.ts": `/* ${header} */\nimport { metrics } from "../generated.ts";\nexport const mobileTheme = {\nlight: ${JSON.stringify(mobileColors.light, null, 2)},\ndark: ${JSON.stringify(mobileColors.dark, null, 2)},\nradius: metrics.radius.lg,\nradii: metrics.radius,\nmetrics,\n} as const;\n`,
     "src/mobile/index.ts":
       'export { mobileTheme } from "./generated.ts";\nexport { metrics } from "../generated.ts";\n',

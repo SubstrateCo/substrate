@@ -4,8 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./mobile": "./src/mobile/index.ts",
-    "./nativewind.css": "./nativewind.css"
+    "./mobile": "./src/mobile/index.ts"
   },
   "scripts": {
     "typecheck": "bun check"

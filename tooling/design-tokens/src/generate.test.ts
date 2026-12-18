@@ -205,9 +205,9 @@ describe("zero drift verification", () => {
     expect(() =>
       checkFiles(expected, {
         ...expected,
-        "nativewind.css": expected["nativewind.css"]!.replace(/.*--overlay:.*\n/g, ""),
+        "src/generated.ts": expected["src/generated.ts"]!.replace(/.*\boverlay:.*\n/g, ""),
       }),
-    ).toThrow("Design token drift: nativewind.css");
+    ).toThrow("Design token drift: src/generated.ts");
     expect(() => checkFiles(expected, {})).toThrow("Design token drift");
   });
 

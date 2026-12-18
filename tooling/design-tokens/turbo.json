@@ -7,7 +7,6 @@
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/apps/web/src/components/styles.css",
         "$TURBO_ROOT$/packages/design-tokens/src/generated.ts",
-        "$TURBO_ROOT$/packages/design-tokens/nativewind.css",
         "$TURBO_ROOT$/packages/design-tokens/src/mobile/index.ts",
         "$TURBO_ROOT$/packages/design-tokens/src/mobile/generated.ts"
       ]
