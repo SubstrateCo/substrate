@@ -1,6 +1,5 @@
 import * as React from "react";
 
-import { Input } from "@/components/ui/input";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
@@ -56,8 +55,4 @@ function InputGroupAddon(props: Omit<React.ComponentProps<"div">, "className" | 
   );
 }
 
-function InputGroupInput(props: Omit<React.ComponentProps<"input">, "className" | "style">) {
-  return <Input {...props} data-slot="input-group-control" />;
-}
-
-export { InputGroup, InputGroupAddon, InputGroupInput };
+export { InputGroup, InputGroupAddon };
