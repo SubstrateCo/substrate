@@ -30,8 +30,49 @@ test("Antigravity includes cache reads in input while preserving output and tota
     reasoningTokens: 19,
   };
   expect(normalizePromptUsage(usage, "antigravity")).toEqual({ ...usage, inputTokens: 14_300 });
-  expect(normalizePromptUsage(usage, "claude")).toEqual(usage);
   expect(normalizePromptUsage(undefined, "antigravity")).toBeUndefined();
+});
+
+test.each(["claude", "codex", "opencode"] as const)(
+  "%s reports inclusive input and output without charging twice for cache or reasoning",
+  (harness) => {
+    const usage = {
+      inputTokens: 100,
+      cachedInputTokens: 50,
+      cachedWriteTokens: 10,
+      outputTokens: harness === "opencode" ? 15 : 20,
+      ...(harness !== "claude" && { reasoningTokens: 5 }),
+      totalTokens: 180,
+    };
+    expect(normalizePromptUsage(usage, harness)).toEqual({
+      ...usage,
+      inputTokens: 160,
+      outputTokens: 20,
+    });
+  },
+);
+
+test("Antigravity cache writes and reasoning cannot exceed their inclusive counts", () => {
+  expect(
+    normalizePromptUsage(
+      {
+        inputTokens: 3,
+        cachedInputTokens: 7,
+        cachedWriteTokens: 4,
+        outputTokens: 2,
+        reasoningTokens: 5,
+        totalTokens: 12,
+      },
+      "antigravity",
+    ),
+  ).toEqual({
+    inputTokens: 10,
+    cachedInputTokens: 7,
+    cachedWriteTokens: 3,
+    outputTokens: 2,
+    reasoningTokens: 2,
+    totalTokens: 12,
+  });
 });
 
 test("prompt results without native usage omit usage", () => {
