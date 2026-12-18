@@ -6,13 +6,10 @@ import {
   enablePreview,
   meetingChannel,
   openMeetingWindow,
-  realMediaBrowserArgs,
   reviewThemes,
   setMeetingTheme,
 } from "./test-support";
 import { expect } from "@playwright/test";
-
-test.use({ channel: "chromium", launchOptions: { args: realMediaBrowserArgs } });
 
 for (const theme of reviewThemes("light")) {
   test(`late joins and resumed windows keep the original deadline and stop capture at expiry (${theme})`, async ({

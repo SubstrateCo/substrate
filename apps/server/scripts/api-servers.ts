@@ -1,12 +1,32 @@
 import { createDatabase, migrateDatabase } from "@substrate/database/trusted";
 
 import { sql } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+function expectedMigrationCount() {
+  const journalPath = resolve(
+    import.meta.dir,
+    "../../../packages/database/migrations/meta/_journal.json",
+  );
+  const journal: { entries: unknown[] } = JSON.parse(readFileSync(journalPath, "utf8"));
+  return journal.entries.length;
+}
 
 /** Migrates a dedicated test database and empties its application tables. */
 export async function resetDatabase(connectionString: string) {
   const { db, close } = createDatabase({ connectionString, maxConnections: 1 });
   try {
-    await migrateDatabase(db);
+    let needsMigrate = true;
+    try {
+      const rows = await db.execute<{ count: number }>(
+        sql`SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations`,
+      );
+      if (rows.at(0)?.count === expectedMigrationCount()) needsMigrate = false;
+    } catch {
+      // Schema or migration table does not exist yet.
+    }
+    if (needsMigrate) await migrateDatabase(db);
     // Reset only application tables; Drizzle keeps its migration history in its own schema.
     await db.execute(sql`
       DO $$ DECLARE tables text;

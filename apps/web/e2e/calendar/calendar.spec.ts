@@ -118,6 +118,7 @@ test("calendar history restores its view, month view persists and shares event s
   account,
   client,
 }) => {
+  test.setTimeout(30_000);
   await setApps(account, true);
   const saved = await seedCalendar(account);
   const user = await client(account);

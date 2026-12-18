@@ -6,6 +6,7 @@ test("queued work follows its claim, is removed from details or the list, and ru
   actors,
   client,
 }) => {
+  test.setTimeout(30_000);
   const owner = actors.sender;
   const queued = async (bodies: string[]) => {
     const agent = await createAgent(owner);

@@ -1,7 +1,9 @@
+import type { ServiceResult } from "@substrate/contracts/result";
+
 import { testClientHeaders } from "../../../server/integration/test-support/client-ip";
-import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { test as base } from "./fixtures";
 import { protocolRequest } from "./protocol-request";
+import { expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 
 export const test = base.extend({
@@ -16,7 +18,13 @@ export const test = base.extend({
     try {
       const id = randomUUID();
       const name = `Workspace ${id}`;
-      const organization = await provisionWorkspaceSession(request, name, `workspace-${id}`);
+      const response = await request.post("/api/e2e/seed/workspace", {
+        data: { name, slug: `workspace-${id}`, enableOptionalApps: true },
+      });
+      expect(response.ok(), `E2E workspace seed failed (${response.status()})`).toBe(true);
+      const result: ServiceResult<{ id: string }> = await response.json();
+      if (!result.success) throw new Error(result.error.message);
+      const organization = result.data;
       await use({
         ...workspaceIdentity,
         request,

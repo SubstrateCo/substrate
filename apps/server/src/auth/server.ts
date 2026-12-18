@@ -24,6 +24,7 @@ import type { CommittedPublisher } from "../shared/committed";
 import { isTrustedOrigin } from "../shared/origin/check";
 import type { RateLimiter } from "../shared/rate-limit/types";
 import type { OrganizationPurgeService } from "../v1/organizations/purge-service";
+import { fastHashPassword, fastVerifyPassword, isFastE2eAuthEnabled } from "./fast-test-password";
 import { createFreemailPolicy } from "./freemail/policy";
 import {
   calendarSocialProviders,
@@ -141,6 +142,9 @@ export function createAuth(deps: {
       disableSignUp: false,
       requireEmailVerification: true,
       revokeSessionsOnPasswordReset: true,
+      password: isFastE2eAuthEnabled(environment.databaseURL)
+        ? { hash: fastHashPassword, verify: fastVerifyPassword }
+        : undefined,
       sendResetPassword: async ({ user, url }) => {
         try {
           await Effect.runPromise(mail.resetPassword(user.email, url));

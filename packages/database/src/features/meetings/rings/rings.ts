@@ -24,7 +24,10 @@ import { meetingRings } from "./rings.schema";
 import { and, eq, gt, notInArray } from "drizzle-orm";
 import { z } from "zod";
 
-const meetingRingLifetimeMs = 30_000;
+const meetingRingLifetimeMs =
+  process.env.NODE_ENV === "test" && process.env.SUBSTRATE_E2E_MEETING_RING_LIFETIME_MS
+    ? Number(process.env.SUBSTRATE_E2E_MEETING_RING_LIFETIME_MS)
+    : 30_000;
 type Ring = typeof meetingRings.$inferSelect;
 export async function ringMeetingMembers(
   db: DatabaseExecutor,
