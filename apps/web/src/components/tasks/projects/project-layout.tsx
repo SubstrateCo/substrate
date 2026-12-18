@@ -1,5 +1,3 @@
-import type { ReactNode } from "react";
-
 import {
   TaskGroupHeaderLayout,
   taskRowAssigneeClassName,
@@ -10,25 +8,12 @@ import {
 import { projectTabs } from "../types";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageTabBar, PageToolbar } from "@/components/layout/page-layout";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
-import { pageSpacing } from "@/components/layout/page-layout/page-spacing";
+import { ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useMinWidth } from "@/hooks/media/use-min-width";
-import { cva } from "class-variance-authority";
 
 const rows = [48, 64, 40, 56, 72];
 
-const headerVariants = cva("shrink-0", {
-  variants: { desktop: { true: pageSpacing.inset } },
-});
-
-export function ProjectHeaderLayout({ children }: { children: ReactNode }) {
-  const desktop = useMinWidth("md");
-  return <div className={headerVariants({ desktop })}>{children}</div>;
-}
-
 export function ProjectLoading() {
-  const mobile = !useMinWidth("md");
   return (
     <div
       role="status"
@@ -36,18 +21,15 @@ export function ProjectLoading() {
       className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
-        <ProjectHeaderLayout>
-          <PageHeader
-            variant={mobile ? "pane" : "page"}
-            bordered={false}
-            icon={
-              <div className="size-6 shrink-0">
-                <Skeleton />
-              </div>
-            }
-            title={<SkeletonText width="12rem" />}
-          />
-        </ProjectHeaderLayout>
+        <ResponsivePageHeader
+          bordered={false}
+          icon={
+            <div className="size-6 shrink-0">
+              <Skeleton />
+            </div>
+          }
+          title={<SkeletonText width="12rem" />}
+        />
         <PageTabBar>
           <div className="flex h-8 items-center gap-1 p-0.75 text-sm font-medium text-muted-foreground">
             {projectTabs.map(({ value, label }) => (

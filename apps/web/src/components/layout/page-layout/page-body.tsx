@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
 
-import { pageSpacing } from "./page-spacing";
 import { cva } from "class-variance-authority";
 
 const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
   variants: {
-    variant: { page: pageSpacing.inset, pane: "bg-surface" },
+    variant: { page: "p-4 sm:p-6", pane: "bg-surface" },
     scroll: {
       page: "overflow-y-auto",
       body: "overflow-hidden",
@@ -16,7 +15,7 @@ const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
 
 const columnVariants = cva("flex w-full min-w-0 flex-col", {
   variants: {
-    variant: { page: pageSpacing.sections, pane: "" },
+    variant: { page: "gap-4 sm:gap-6", pane: "" },
     width: { full: "", reading: "mx-auto max-w-4xl" },
     scroll: {
       page: "min-h-full shrink-0",

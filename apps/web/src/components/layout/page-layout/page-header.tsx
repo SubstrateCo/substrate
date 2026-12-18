@@ -1,8 +1,9 @@
-import { useContext, type ReactNode } from "react";
+import { useContext, type ComponentProps, type ReactNode } from "react";
 
 import { MobileWorkspaceControls } from "@/components/layout/workspace/mobile-workspace-controls";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
+import { useMinWidth } from "@/hooks/media/use-min-width";
 import { cva } from "class-variance-authority";
 import { ArrowLeft } from "lucide-react";
 import { Slot } from "radix-ui";
@@ -59,6 +60,15 @@ export function BackLink({ children }: { children: ReactNode }) {
         <Slot.Slottable>{children}</Slot.Slottable>
       </Button>
     </span>
+  );
+}
+
+export function ResponsivePageHeader(props: Omit<ComponentProps<typeof PageHeader>, "variant">) {
+  const desktop = useMinWidth("md");
+  return (
+    <div className="shrink-0 md:p-6">
+      <PageHeader {...props} variant={desktop ? "page" : "pane"} />
+    </div>
   );
 }
 

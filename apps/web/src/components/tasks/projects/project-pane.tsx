@@ -16,7 +16,7 @@ import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
-import { ProjectHeaderLayout, ProjectLoading } from "./project-layout";
+import { ProjectLoading } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
@@ -32,7 +32,7 @@ import {
   PageTabBar,
   usePageMobileSectionActions,
 } from "@/components/layout/page-layout";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
@@ -125,21 +125,19 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             scroll="content"
             header={
               <>
-                <ProjectHeaderLayout>
-                  <ProjectPaneHeader
-                    project={detail.project}
-                    actions={
-                      <DownloadMenu
-                        label="Download project"
-                        scope="Project details and all tasks"
-                        urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
-                      />
-                    }
-                    share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
-                    newTaskButton={newTaskButton}
-                    onCreateTask={canEdit ? createTask : undefined}
-                  />
-                </ProjectHeaderLayout>
+                <ProjectPaneHeader
+                  project={detail.project}
+                  actions={
+                    <DownloadMenu
+                      label="Download project"
+                      scope="Project details and all tasks"
+                      urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                    />
+                  }
+                  share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
+                  newTaskButton={newTaskButton}
+                  onCreateTask={canEdit ? createTask : undefined}
+                />
                 <PageTabBar>
                   <TabsList>
                     {projectTabs.map(({ value, label }) => (
@@ -330,8 +328,7 @@ function ProjectPaneHeader({
       </>
     );
   return (
-    <PageHeader
-      variant={mobile ? "pane" : "page"}
+    <ResponsivePageHeader
       bordered={false}
       icon={<ProjectIcon image={project.image} className={mobile ? "size-4" : "size-6"} />}
       title={project.name}
