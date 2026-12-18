@@ -15,7 +15,6 @@ import { ColumnForm } from "./column-form";
 import { tableFilterFields, toTableFilters } from "./filters";
 import { TableGrid } from "./grid/table-grid";
 import { NameDialog } from "./name-dialog";
-import { rowCountCaption, tableRowLimit } from "./row-count";
 import { TableColumnsMenu } from "./table-columns-menu";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
@@ -47,6 +46,16 @@ import { BetweenVerticalEnd, Pencil, Plus, Trash2, UserPlus, Users } from "lucid
 
 /** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
+
+/** A table holds at most this many rows. */
+const tableRowLimit = 10_000;
+
+/** The row count under a table's name. The limit shows only once the table is near it. */
+function rowCountCaption(count: number) {
+  if (count >= tableRowLimit * 0.8)
+    return `${count.toLocaleString()} / ${tableRowLimit.toLocaleString()} rows`;
+  return `${count.toLocaleString()} ${count === 1 ? "row" : "rows"}`;
+}
 
 type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }

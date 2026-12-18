@@ -8,7 +8,7 @@ import { FollowUps } from "./follow-ups";
 import { interactionScope, type useRecordDetail } from "./use-record-detail";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import type { RecordChangeDialog } from "@/components/crm-records/changes/record-change-dialog";
+import type { RecordChangeDialog } from "@/components/crm-records/changes/record-change-dialogs";
 import {
   useRecordManagement,
   type ResponsibleRecord,
