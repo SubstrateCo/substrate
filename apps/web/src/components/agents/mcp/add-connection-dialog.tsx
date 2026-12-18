@@ -51,7 +51,7 @@ const methodLabels = {
   token: "API key",
 };
 
-export function CatalogCard({
+function CatalogCard({
   entry,
   logo,
   added,

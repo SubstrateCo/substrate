@@ -140,7 +140,7 @@ export function TableGrid({
   );
 }
 
-export type SaveCell = (input: {
+type SaveCell = (input: {
   rowId: string;
   expectedVersion: number;
   expectedSchemaVersion: number;
