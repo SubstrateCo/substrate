@@ -13,8 +13,8 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { ConversationKindIcon } from "@/components/messaging/conversations/conversation-kind-icon";
 import { ActorAvatar } from "@/components/people/actor-avatar";
+import { PanelList } from "@/components/records/panel/panel-list";
 import { PanelSection } from "@/components/records/panel/panel-section";
-import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import type { ActorIdentity } from "@/lib/actors/identity";
 import type { RecordLink } from "@/lib/navigation/record-links";
@@ -36,8 +36,6 @@ type ActivityEvent = {
   } | null;
 };
 
-const collapsedCount = 5;
-
 /** A record's change history, newest first. */
 export function ActivityLog({
   items,
@@ -57,9 +55,7 @@ export function ActivityLog({
   more?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const hidden = items.length - collapsedCount;
   const ordered = orderActivity(items);
-  const shown = expanded || hidden <= 0 ? ordered : ordered.slice(0, collapsedCount);
   return (
     <PanelSection
       id="activity"
@@ -71,7 +67,7 @@ export function ActivityLog({
       <div className="min-w-0">
         {notice || (
           <ListBody
-            phase={listPhase({ items: shown, loading, error })}
+            phase={listPhase({ items: ordered, loading, error })}
             loading={
               <div role="status">
                 <span className="sr-only">Loading activity</span>
@@ -88,27 +84,15 @@ export function ActivityLog({
             empty={<ContentNotice variant="inline" title="No activity yet" />}
           >
             {(rows) => (
-              <>
-                <ol aria-label="Activity, newest first">
-                  {rows.map((event) => (
-                    <ActivityRow key={event.id} event={event} />
-                  ))}
-                </ol>
-                {hidden > 0 && (
-                  <div className="mt-1 -ml-2 flex">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="disclosure"
-                      aria-expanded={expanded}
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      {expanded ? "Show less" : `Show ${hidden} more`}
-                    </Button>
-                  </div>
+              <PanelList rows={rows} expanded={expanded} onExpandedChange={setExpanded} more={more}>
+                {(visible) => (
+                  <ol aria-label="Activity, newest first">
+                    {visible.map((event) => (
+                      <ActivityRow key={event.id} event={event} />
+                    ))}
+                  </ol>
                 )}
-                {(expanded || hidden <= 0) && more}
-              </>
+              </PanelList>
             )}
           </ListBody>
         )}

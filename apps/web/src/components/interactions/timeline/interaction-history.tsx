@@ -19,17 +19,17 @@ import {
 } from "../interaction-types";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
+import { Pager, useCursorPages } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { recordRows } from "@/components/layout/record-section";
+import { PanelList } from "@/components/records/panel/panel-list";
 import { PanelSection } from "@/components/records/panel/panel-section";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
-import { Pager, useCursorPages } from "@/components/data-table";
 import { Timestamp } from "@/components/time/timestamp";
-import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia } from "@/components/ui/item";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -155,81 +155,50 @@ export function InteractionHistory({
           interactions.length === 0 ? (
             <ContentNotice variant="inline" title="No interactions recorded" />
           ) : (
-            <HistoryList rows={interactions} expanded={expanded} onExpandedChange={setExpanded}>
-              {(interaction) => (
-                <HistoryRow
-                  key={interaction.entityId}
-                  row={interaction}
-                  source={sources[interaction.entityId]}
-                  actions={
-                    (canEdit || interaction.canDelete) && (
-                      <RowActions label="Interaction actions">
-                        {canEdit && (
-                          <RowAction
-                            label="Edit interaction"
-                            onClick={() =>
-                              askAgent(editInteractionPrompt(interaction), () =>
-                                selected.open({ ...interaction, action: "edit" }),
-                              )
-                            }
-                          >
-                            <Pencil aria-hidden />
-                          </RowAction>
-                        )}
-                        {interaction.canDelete && (
-                          <RowAction
-                            label="Delete interaction"
-                            destructive
-                            onClick={() => selected.open({ ...interaction, action: "delete" })}
-                          >
-                            <Trash2 aria-hidden />
-                          </RowAction>
-                        )}
-                      </RowActions>
-                    )
-                  }
-                />
+            <PanelList rows={interactions} expanded={expanded} onExpandedChange={setExpanded}>
+              {(rows) => (
+                <ol className={recordRows}>
+                  {rows.map((interaction) => (
+                    <HistoryRow
+                      key={interaction.entityId}
+                      row={interaction}
+                      source={sources[interaction.entityId]}
+                      actions={
+                        (canEdit || interaction.canDelete) && (
+                          <RowActions label="Interaction actions">
+                            {canEdit && (
+                              <RowAction
+                                label="Edit interaction"
+                                onClick={() =>
+                                  askAgent(editInteractionPrompt(interaction), () =>
+                                    selected.open({ ...interaction, action: "edit" }),
+                                  )
+                                }
+                              >
+                                <Pencil aria-hidden />
+                              </RowAction>
+                            )}
+                            {interaction.canDelete && (
+                              <RowAction
+                                label="Delete interaction"
+                                destructive
+                                onClick={() => selected.open({ ...interaction, action: "delete" })}
+                              >
+                                <Trash2 aria-hidden />
+                              </RowAction>
+                            )}
+                          </RowActions>
+                        )
+                      }
+                    />
+                  ))}
+                </ol>
               )}
-            </HistoryList>
+            </PanelList>
           )
         }
       </RecordResourceBoundary>
     </PanelSection>
-  );
-}
-
-/** Rows a panel shows before "Show more": enough for the latest touches without a long scroll. */
-const shownRows = 5;
-
-function HistoryList<T>({
-  rows,
-  expanded,
-  onExpandedChange,
-  children,
-}: {
-  rows: T[];
-  expanded: boolean;
-  onExpandedChange?: (expanded: boolean) => void;
-  children: (row: T) => ReactNode;
-}) {
-  const visible = expanded || !onExpandedChange ? rows : rows.slice(0, shownRows);
-  return (
-    <>
-      <ol className={recordRows}>{visible.map(children)}</ol>
-      {onExpandedChange && rows.length > shownRows && (
-        <div className="-ml-2 flex justify-self-start">
-          <Button
-            type="button"
-            size="xs"
-            variant="disclosure"
-            aria-expanded={expanded}
-            onClick={() => onExpandedChange(!expanded)}
-          >
-            {expanded ? "Show less" : `Show ${rows.length - shownRows} more`}
-          </Button>
-        </div>
-      )}
-    </>
   );
 }
 
@@ -317,20 +286,24 @@ export function InteractionRollup({
           loaded.length === 0 ? (
             <ContentNotice variant="inline" title="No interactions in this view" />
           ) : (
-            <HistoryList
+            <PanelList
               rows={loaded}
               expanded={expanded}
               onExpandedChange={pages.pageIndex === 0 ? setExpanded : undefined}
             >
-              {(row) => (
-                <HistoryRow
-                  key={row.entityId}
-                  row={row}
-                  participants={row.participants}
-                  source={sources[row.entityId]}
-                />
+              {(rows) => (
+                <ol className={recordRows}>
+                  {rows.map((row) => (
+                    <HistoryRow
+                      key={row.entityId}
+                      row={row}
+                      participants={row.participants}
+                      source={sources[row.entityId]}
+                    />
+                  ))}
+                </ol>
               )}
-            </HistoryList>
+            </PanelList>
           )
         }
       </RecordResourceBoundary>
