@@ -84,6 +84,7 @@ function PresenceProvider({
     }),
     [organizationId, queryClient],
   );
+  useEffect(() => () => value.subscription.dispose(), [value]);
   return <PresenceContext value={value}>{children}</PresenceContext>;
 }
 
