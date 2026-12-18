@@ -1,6 +1,7 @@
-import { queryOptions, skipToken, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, skipToken } from "@tanstack/react-query";
 
 import { getOrganizationApps, updateOrganizationApps } from "@/api/organizations/apps";
+import { useQueryDataMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 
 /** While realtime is `live`, organization hints refresh the settings, so they poll only as a fallback. */
@@ -19,14 +20,15 @@ export const organizationAppsOptions = (
     meta: { refreshError: "Couldn’t refresh apps" },
   });
 
-export function useUpdateOrganizationApps(organizationId: string, userId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (
-      enabledApps: Parameters<typeof updateOrganizationApps>[0]["data"]["enabledApps"],
-    ) => updateOrganizationApps({ data: { organizationId, enabledApps } }),
-    onSuccess: (settings) => {
-      client.setQueryData(queryKeys.organizationApps(organizationId, userId), settings);
-    },
-  });
+export function useUpdateOrganizationApps(
+  organizationId: string,
+  userId: string,
+  options?: { errorMessage?: string },
+) {
+  return useQueryDataMutation(
+    queryKeys.organizationApps(organizationId, userId),
+    (enabledApps: Parameters<typeof updateOrganizationApps>[0]["data"]["enabledApps"]) =>
+      updateOrganizationApps({ data: { organizationId, enabledApps } }),
+    options,
+  );
 }

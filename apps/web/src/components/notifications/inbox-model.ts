@@ -5,10 +5,10 @@ import type { ContextTargetType } from "@substrate/contracts/context/input";
 import type { NotificationGroupFilters } from "@substrate/contracts/context/notification-groups";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
-import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
 import {
   accessNotificationKinds,
   isAccessNotification,
+  type NotificationKind,
 } from "@substrate/contracts/notifications/alerts";
 import { recordTypes } from "@substrate/contracts/records";
 
@@ -30,13 +30,8 @@ export type Notification = {
   actorImage: string | null;
   actorAvatar?: AgentAvatarCode | null;
   actorProvider?: ExternalProvider | null;
-  source: {
-    kind: "record" | ConversationKind;
-    name: string;
-    private?: boolean;
-  };
+  source: { kind: "record" | ConversationKind; name: string; private?: boolean };
   excerpt: string | null;
-  /** How a record update changed the record. */
   change?: NotificationGroup["change"];
   accessLevel?: PermissionLevel | null;
   entityType: ContextTargetType | null;
@@ -53,7 +48,6 @@ export type FocusWork = Focus["work"][number];
 export type FocusRoutine = Focus["routines"][number];
 export type FocusInvitation = Focus["invitations"][number];
 export type FocusAccessRequest = Focus["accessRequests"][number];
-/** A Focus row with a detail pane. Messages for you open their source instead. */
 export type FocusItem =
   | { kind: "decision"; entry: AttentionEntry }
   | { kind: "routine"; routine: FocusRoutine }
@@ -62,22 +56,29 @@ export type FocusItem =
   | { kind: "invitation"; invitation: FocusInvitation };
 
 export function focusItemId(item: FocusItem) {
-  if (item.kind === "decision") return item.entry.id;
-  if (item.kind === "routine") return `routine:${item.routine.id}`;
-  if (item.kind === "work") return `entity:${item.work.entityId}`;
-  if (item.kind === "access") return `access:${item.request.id}`;
-  return `${item.invitation.kind}:${item.invitation.id}`;
+  switch (item.kind) {
+    case "decision":
+      return item.entry.id;
+    case "routine":
+      return `routine:${item.routine.id}`;
+    case "work":
+      return `entity:${item.work.entityId}`;
+    case "access":
+      return `access:${item.request.id}`;
+    case "invitation":
+      return `${item.invitation.kind}:${item.invitation.id}`;
+  }
 }
 
-type NotificationFilterFieldId = "status" | "type";
-export type NotificationFilters = FilterValue<NotificationFilterFieldId>;
+export type NotificationFilters = FilterValue<"status" | "type">;
+
+const standardKinds = ["assignment", "mention", "message", "reply", "update"] as const;
 
 export function notificationFilterInput(value: NotificationFilters): NotificationGroupFilters {
   const status = value.status?.values[0];
-  const kinds = ["assignment", "mention", "message", "reply", "update"].filter((kind) =>
-    value.type?.values.includes(kind),
-  );
-  if (value.type?.values.includes("access")) kinds.push(...accessNotificationKinds);
+  const chosen = value.type?.values;
+  const kinds: string[] = standardKinds.filter((kind) => chosen?.includes(kind));
+  if (chosen?.includes("access")) kinds.push(...accessNotificationKinds);
   return {
     filter: status === "read" || status === "unread" ? status : "all",
     kinds: kinds.length ? kinds.join(",") : undefined,
@@ -96,14 +97,15 @@ export function notificationPresentation(
   item: NotificationEvent | NotificationGroup,
 ): Notification {
   let link: RecordLink | null = null;
-  if (item.conversationId)
+  if (item.conversationId) {
     link = messageLink(organizationId, item.conversationId, item.messageId!, undefined, "auto");
-  else if (item.entityType && item.entityId)
+  } else if (item.entityType && item.entityId) {
     link = recordLink(organizationId, {
       entityType: item.entityType,
       entityId: item.entityId,
       location: item.location,
     });
+  }
   return {
     ...item,
     read: "unreadCount" in item ? item.unreadCount === 0 : !!item.readAt,
@@ -118,14 +120,35 @@ export function notificationActor(item: {
   actorProvider?: ExternalProvider | null;
 }): ActorIdentity {
   const name = item.actorName ?? "Someone";
-  if (item.actorAvatar)
-    return { kind: "agent", name, avatar: item.actorAvatar, provider: item.actorProvider ?? null };
-  return { kind: "person", name, image: item.actorImage };
+  return item.actorAvatar
+    ? { kind: "agent", name, avatar: item.actorAvatar, provider: item.actorProvider ?? null }
+    : { kind: "person", name, image: item.actorImage };
 }
 
 const direct = new Set(["dm", "agent_dm"]);
+const accessActions = {
+  access_granted: "shared",
+  access_changed: "changed your access to",
+  access_removed: "removed your access to",
+  access_requested: "requested access to",
+  access_denied: "denied your access request for",
+} as const;
+const recordUpdateActions = {
+  completed: "completed",
+  canceled: "canceled",
+  won: "marked as won",
+  lost: "marked as lost",
+  reassigned: "reassigned",
+  updated: "updated",
+} as const;
+const messageActions = {
+  mention: "mentioned you in",
+  reply: "replied in a thread in",
+  message: "posted in",
+  assignment: "replied in a thread in",
+  update: "replied in a thread in",
+} as const;
 
-/** What happened in an update, as "<people> <action> <place>". Direct messages name no place. */
 export function updateSummary(
   item: Pick<Notification, "kind" | "actorName" | "otherActorCount" | "source" | "change">,
 ) {
@@ -134,49 +157,26 @@ export function updateSummary(
   let people = actor;
   if (others === 1) people = `${actor} and 1 other`;
   else if (others > 1) people = `${actor} and ${others} others`;
-  if (isAccessNotification(item.kind))
+  if (isAccessNotification(item.kind)) {
     return {
       people,
-      action: {
-        access_granted: "shared",
-        access_changed: "changed your access to",
-        access_removed: "removed your access to",
-        access_requested: "requested access to",
-        access_denied: "denied your access request for",
-      }[item.kind],
+      action: accessActions[item.kind],
       place: true,
       suffix: item.kind === "access_granted" ? "with you" : undefined,
     };
-  if (item.source.kind === "record" && item.kind === "update") {
-    const action = {
-      completed: "completed",
-      canceled: "canceled",
-      won: "marked as won",
-      lost: "marked as lost",
-      reassigned: "reassigned",
-      updated: "updated",
-    }[item.change ?? "updated"];
+  }
+  if (item.source.kind === "record") {
+    const action =
+      item.kind === "update" ? recordUpdateActions[item.change ?? "updated"] : "assigned you";
     return { people, action, place: true };
   }
-  if (item.source.kind === "record") return { people, action: "assigned you", place: true };
   if (direct.has(item.source.kind)) return { people, action: "sent you a message", place: false };
-  const action = {
-    mention: "mentioned you in",
-    reply: "replied in a thread in",
-    message: "posted in",
-    assignment: "replied in a thread in",
-    update: "replied in a thread in",
-  }[item.kind];
-  return { people, action, place: true };
+  return { people, action: messageActions[item.kind], place: true };
 }
 
 const dueGroupLabels = ["Overdue", "Today", "Next 7 days", "Later", "No date"] as const;
 type DueGroupLabel = (typeof dueGroupLabels)[number];
 
-/**
- * Splits items into due groups, in group order, keeping the given order inside each group.
- * `today` and every due date are date-only strings, such as "2026-12-03".
- */
 export function dueGroups<T>(items: readonly T[], due: (item: T) => string | null, today: string) {
   const start = parseDateOnly(today);
   const weekEnd = start
@@ -200,10 +200,8 @@ export function navigateInboxRows(event: KeyboardEvent<HTMLElement>) {
   if (!step || !(event.target instanceof HTMLElement) || !event.target.matches("[data-inbox-row]"))
     return;
   const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-inbox-row]")];
-  const index = rows.findIndex((row) => row === event.target);
-  const nextIndex = index + step;
-  if (nextIndex < 0) return;
-  const next = rows.at(nextIndex);
+  const nextIndex = rows.indexOf(event.target) + step;
+  const next = nextIndex >= 0 ? rows.at(nextIndex) : undefined;
   if (!next) return;
   event.preventDefault();
   next.focus();

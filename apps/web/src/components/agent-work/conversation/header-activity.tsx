@@ -3,7 +3,6 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { AgentWorkHeaderContext } from "./agent-work-context";
-import { QueuedAgentRow } from "./queued-agent-row";
 import { useLiveListMotion } from "@/components/motion/use-live-list-motion";
 import { useLivePresenceMotion } from "@/components/motion/use-live-presence-motion";
 import { ActorAvatar } from "@/components/people/actor-avatar";
@@ -11,6 +10,7 @@ import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
+import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkMood } from "@/lib/agent-work/status";
 import { cn } from "cn";
@@ -31,26 +31,38 @@ export type HeaderAgentActivity = {
 type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] };
 
 function agentRow(agent: HeaderAgentActivity) {
-  return (
-    <Fragment key={agent.id}>
-      {agent.row ??
-        (agent.queued ? (
-          <QueuedAgentRow
-            name={agent.name}
-            avatar={agent.avatar}
-            label={agent.queueLabel ?? "Queued"}
-          >
+  let content = agent.row;
+  if (!content) {
+    content = agent.queued ? (
+      <Item asChild size="xs" wrap="never">
+        <li>
+          <ItemMedia>
+            <ActorAvatar
+              actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
+              size="sm"
+              mood="waiting"
+            />
+          </ItemMedia>
+          <ItemContent>
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <span className="truncate text-sm font-medium">{agent.name}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {agent.queueLabel ?? "Queued"}
+              </span>
+            </div>
             {agent.status}
-          </QueuedAgentRow>
-        ) : (
-          <PersonRow
-            actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-            mood={agent.mood ?? undefined}
-            status={agent.status}
-          />
-        ))}
-    </Fragment>
-  );
+          </ItemContent>
+        </li>
+      </Item>
+    ) : (
+      <PersonRow
+        actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
+        mood={agent.mood ?? undefined}
+        status={agent.status}
+      />
+    );
+  }
+  return <Fragment key={agent.id}>{content}</Fragment>;
 }
 
 function OwnedActivityList({
@@ -146,6 +158,7 @@ export function HeaderActivity({
     );
   }
   const agents = [...byAgent.values()];
+  if (!agents.length) return null;
   const groups = new Map<string, AgentGroup>();
   for (const agent of agents) {
     const key = agent.owner ? `owner:${agent.owner.userId}` : `agent:${agent.id}`;
@@ -153,7 +166,6 @@ export function HeaderActivity({
     if (group) group.agents.push(agent);
     else groups.set(key, { owner: agent.owner, agents: [agent] });
   }
-  if (!agents.length) return null;
   const enter = () => {
     clearTimeout(closeTimer.current);
     setMode((current) => (current === "closed" ? "hover" : current));
@@ -171,7 +183,6 @@ export function HeaderActivity({
   const label = [working && `${working} working`, queued && `${queued} queued`]
     .filter(Boolean)
     .join(", ");
-  const noun = agents.length === 1 ? "agent" : "agents";
   let caption: ReactNode;
   if (compact) caption = agents.length > 1 && <span className="tabular-nums">{agents.length}</span>;
   else if (singleQueued)
@@ -184,42 +195,13 @@ export function HeaderActivity({
   else
     caption = (
       <span className="whitespace-nowrap tabular-nums">
-        {onlyQueued ? `${queued} queued` : `${agents.length} ${noun}`}
+        {onlyQueued
+          ? `${queued} queued`
+          : `${agents.length} ${agents.length === 1 ? "agent" : "agents"}`}
       </span>
     );
   let popoverAlign: "start" | "center" | "end" = "start";
-  if (onlyQueued) {
-    popoverAlign = compact ? "end" : "center";
-  }
-  const summary = (
-    <span className="inline-flex items-center gap-2">
-      <span className="relative inline-flex">
-        {singleQueued ? (
-          <ActorAvatar
-            actor={{ kind: "agent", name: singleQueued.name, avatar: singleQueued.avatar }}
-            size="sm"
-            mood="waiting"
-          />
-        ) : (
-          <ActorAvatarStack
-            actors={(compact ? agents.slice(0, 1) : agents).map((agent) => ({
-              key: agent.id,
-              actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
-            }))}
-            size="sm"
-            surface={surface}
-          />
-        )}
-        {onlyQueued && (
-          <Clock3
-            aria-hidden="true"
-            className={`absolute -right-1 -bottom-0.5 size-3 rounded-full text-muted-foreground ${surface === "rail" ? "bg-rail" : "bg-surface"}`}
-          />
-        )}
-      </span>
-      {caption}
-    </span>
-  );
+  if (onlyQueued) popoverAlign = compact ? "end" : "center";
   return (
     <Popover open={mode !== "closed"} onOpenChange={(open) => setMode(open ? "pinned" : "closed")}>
       <PopoverTrigger asChild>
@@ -235,14 +217,36 @@ export function HeaderActivity({
             clearTimeout(closeTimer.current);
             setMode((current) => (current === "pinned" ? "closed" : "pinned"));
           }}
-          onPointerEnter={(event) => {
-            if (event.pointerType === "mouse") enter();
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === "mouse") leave();
-          }}
+          onPointerEnter={(event) => event.pointerType === "mouse" && enter()}
+          onPointerLeave={(event) => event.pointerType === "mouse" && leave()}
         >
-          {summary}
+          <span className="inline-flex items-center gap-2">
+            <span className="relative inline-flex">
+              {singleQueued ? (
+                <ActorAvatar
+                  actor={{ kind: "agent", name: singleQueued.name, avatar: singleQueued.avatar }}
+                  size="sm"
+                  mood="waiting"
+                />
+              ) : (
+                <ActorAvatarStack
+                  actors={(compact ? agents.slice(0, 1) : agents).map((agent) => ({
+                    key: agent.id,
+                    actor: { kind: "agent", name: agent.name, avatar: agent.avatar },
+                  }))}
+                  size="sm"
+                  surface={surface}
+                />
+              )}
+              {onlyQueued && (
+                <Clock3
+                  aria-hidden="true"
+                  className={`absolute -right-1 -bottom-0.5 size-3 rounded-full text-muted-foreground ${surface === "rail" ? "bg-rail" : "bg-surface"}`}
+                />
+              )}
+            </span>
+            {caption}
+          </span>
           {!compact && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
         </Button>
       </PopoverTrigger>
@@ -256,13 +260,9 @@ export function HeaderActivity({
         onPointerEnter={enter}
         onFocusCapture={() => setMode("pinned")}
         onClick={(event) => {
-          if (event.target instanceof Element && event.target.closest("a[href]")) {
-            setMode("closed");
-          }
+          if (event.target instanceof Element && event.target.closest("a[href]")) setMode("closed");
         }}
-        onPointerLeave={(event) => {
-          if (event.pointerType === "mouse") leave();
-        }}
+        onPointerLeave={(event) => event.pointerType === "mouse" && leave()}
         onOpenAutoFocus={(event) => {
           if (mode === "hover") event.preventDefault();
         }}

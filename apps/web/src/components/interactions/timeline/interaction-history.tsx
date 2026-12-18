@@ -22,7 +22,7 @@ import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
 import { Pager, useCursorPages } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
-import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
 import { recordRows } from "@/components/layout/record-section";
@@ -54,7 +54,6 @@ function HistoryRow({
   source?: InteractionSources[string];
 }) {
   const { label, icon: Icon } = interactionTypes[row.kind];
-  // What happened leads; the kind, time and people follow on one quiet line.
   return (
     <Item asChild size="xs" alignment="start">
       <li className="group/row">
@@ -237,8 +236,15 @@ export function InteractionRollup({
   const apps = useOrganizationApps();
   const sources = useInteractionSources(organizationId, rows, apps.enabled("calendar"));
   const [expanded, setExpanded] = useState(false);
-  // Leave the section only while its first view is empty; after a scope change, keep the filter.
   const empty = mode === initialMode && pages.pageIndex === 0 && state.data?.length === 0;
+  const last = rows.length === 50 ? rows.at(-1) : undefined;
+  const pager =
+    (expanded || pages.pageIndex > 0) &&
+    pages.pager(
+      "Customer interactions",
+      last && { beforeOccurredAt: last.occurredAt, beforeEntityId: last.entityId },
+      query.isFetching,
+    );
   return (
     <PanelSection
       id="interactions"
@@ -265,22 +271,7 @@ export function InteractionRollup({
         noun="interactions"
         state={state}
         onRetry={() => void query.refetch()}
-        loading={
-          <div role="status" aria-label="Loading customer interactions">
-            <ol className={recordRows} aria-hidden="true">
-              {[0, 1, 2].map((key) => (
-                <li key={key} className={interactionRow}>
-                  <p className="text-sm">
-                    <SkeletonText width="16rem" />
-                  </p>
-                  <div className="text-xs">
-                    <SkeletonText width="10rem" />
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
-        }
+        loading={<LoadingState label="Loading customer interactions" variant="inline" />}
       >
         {(loaded) =>
           loaded.length === 0 ? (
@@ -291,9 +282,9 @@ export function InteractionRollup({
               expanded={expanded}
               onExpandedChange={pages.pageIndex === 0 ? setExpanded : undefined}
             >
-              {(rows) => (
+              {(visible) => (
                 <ol className={recordRows}>
-                  {rows.map((row) => (
+                  {visible.map((row) => (
                     <HistoryRow
                       key={row.entityId}
                       row={row}
@@ -307,25 +298,7 @@ export function InteractionRollup({
           )
         }
       </RecordResourceBoundary>
-      {(expanded || pages.pageIndex > 0) && (pages.pageIndex > 0 || rows.length === pageSize) && (
-        <Pager
-          name="Customer interactions"
-          pageIndex={pages.pageIndex}
-          pageCount={-1}
-          canPrevious={pages.pageIndex > 0}
-          canNext={rows.length === pageSize}
-          disabled={query.isFetching}
-          onPageChange={(pageIndex) => {
-            const last = rows.at(-1);
-            if (pageIndex < pages.pageIndex) pages.previous();
-            else if (last)
-              pages.next({ beforeOccurredAt: last.occurredAt, beforeEntityId: last.entityId });
-          }}
-        />
-      )}
+      {pager && <Pager {...pager} />}
     </PanelSection>
   );
 }
-
-const pageSize = 50;
-const interactionRow = "grid min-w-0 gap-1 rounded-md px-2 py-1.5 hover:bg-row-hover";

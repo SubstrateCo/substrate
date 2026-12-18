@@ -15,6 +15,6 @@ export function pictureMutationProps({
     uploadError: upload.error,
     onUpload: (input, options) => upload.mutate(input, options),
     removing: remove.isPending,
-    onRemove: (options) => remove.mutate(undefined, options),
+    onRemove: () => remove.mutate(),
   };
 }

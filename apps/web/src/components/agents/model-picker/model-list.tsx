@@ -18,11 +18,7 @@ import {
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 import { modelCatalogState } from "@/lib/agents/harness/model-catalog-state";
-import {
-  customModelAllowed,
-  withSavedModel,
-  type ModelChoice,
-} from "@/lib/agents/harness/model-choices";
+import { customModelAllowed, withSavedModel } from "@/lib/agents/harness/model-choices";
 import { pinCatalogs, type PinnedCatalogs } from "@/lib/agents/harness/pinned-catalogs";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { harnessModelsQueryOptions } from "@/queries/agents/harness/models";
@@ -33,40 +29,9 @@ import { Check, RefreshCw } from "lucide-react";
 export const defaultModelLabel = "Default model";
 export const sameModelLabel = "Same as the agent's model";
 
-function SelectionMark({ checked }: { checked: boolean }) {
-  return (
-    <Check aria-hidden="true" className={cn("size-3.5", checked ? "text-primary" : "invisible")} />
-  );
-}
-
-function ModelItem({
-  choice,
-  checked,
-  onSelect,
-}: {
-  choice: ModelChoice;
-  checked: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <CommandItem
-      aria-label={choice.name}
-      value={choice.id}
-      keywords={[choice.name, choice.provider ?? ""]}
-      title={choice.description}
-      onSelect={onSelect}
-    >
-      <SelectionMark checked={checked} />
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="truncate">{choice.name}</span>
-        {choice.provider && (
-          <span className="truncate text-xs text-muted-foreground">{choice.provider}</span>
-        )}
-      </span>
-      {choice.saved && <span className="text-xs text-muted-foreground">Current</span>}
-    </CommandItem>
-  );
-}
+const selectionMark = (checked: boolean) => (
+  <Check aria-hidden="true" className={cn("size-3.5", checked ? "text-primary" : "invisible")} />
+);
 
 /**
  * The models of one harness on this desktop, with its sign-in, setup and refresh notes. The open
@@ -74,51 +39,39 @@ function ModelItem({
  */
 // T3 Code's model rows, adapted to our native bridge and UI primitives.
 // Source: pingdotgg/t3code/apps/web/src/components/chat (MIT, icons/LICENSE).
-export function ModelList({
-  local = true,
-  agentId,
-  harness,
-  model,
-  memory = false,
-  inline = false,
-  label = "Models",
-  onSelect,
-}: {
+export function ModelList(props: {
   local?: boolean;
   agentId?: string;
   harness: HarnessKind;
   model: string | undefined;
-  /** Lists the memory model: the default choice reuses the agent's model. */
   memory?: boolean;
-  /** Shown in the page instead of a popover, so the list takes a fixed height. */
   inline?: boolean;
   label?: string;
   onSelect: (model: string | undefined) => void;
 }) {
+  const { harness, model, memory = false, inline = false } = props;
   const { userId, organizationId } = useWorkspaceScope();
   const [search, setSearch] = useState("");
   const query = search.trim();
-  const desktop = local && !!harnessBridge();
+  const desktop = (props.local ?? true) && !!harnessBridge();
   const status = useQuery({
     ...harnessStatusQueryOptions(userId, organizationId),
     enabled: desktop,
   });
   const catalog = useQuery({
-    ...harnessModelsQueryOptions(userId, organizationId, harness, agentId),
+    ...harnessModelsQueryOptions(userId, organizationId, harness, props.agentId),
     enabled: desktop,
   });
   const [pinnedState, setPinned] = useState<PinnedCatalogs>({});
   const pinned = pinCatalogs(pinnedState, [{ harness, catalog: catalog.data }], true);
   if (pinned !== pinnedState) setPinned(pinned);
   const shown = desktop ? (pinned[harness] ?? catalog.data) : undefined;
-  // A manual refresh owns the spinner and its errors; background refetches stay silent.
   const manual = useMutation({
     mutationFn: async () => {
       await catalog.refetch();
       setPinned({});
     },
   });
-  const refresh = () => manual.mutate();
   const showError =
     !shown || (manual.submittedAt > 0 && catalog.errorUpdatedAt >= manual.submittedAt);
   const state = modelCatalogState({
@@ -131,6 +84,8 @@ export function ModelList({
   const nativeDefault = choices.find((choice) => choice.isDefault);
   const defaultValue = memory ? "same" : "default";
   const name = harnessLabel(harness);
+  const showDefault = !query && (memory || !choices.some((choice) => choice.id === "default"));
+
   return (
     <div
       className={cn(
@@ -141,7 +96,11 @@ export function ModelList({
       {state.kind === "sign-in" && <PickerSignIn label={name} />}
       {state.kind !== "sign-in" && state.kind !== "unavailable" && (
         <div className="grid min-h-0 flex-1">
-          <Command defaultValue={model ?? defaultValue} label={label} viewport="fill">
+          <Command
+            defaultValue={model ?? defaultValue}
+            label={props.label ?? "Models"}
+            viewport="fill"
+          >
             <div className="p-2">
               <CommandInput
                 placeholder={`Search ${name} models`}
@@ -156,13 +115,13 @@ export function ModelList({
               <CommandList>
                 <CommandEmpty>No models match “{query}”.</CommandEmpty>
                 <CommandGroup>
-                  {!query && (memory || !choices.some((choice) => choice.id === "default")) && (
+                  {showDefault && (
                     <CommandItem
                       aria-label={memory ? sameModelLabel : defaultModelLabel}
                       value={defaultValue}
-                      onSelect={() => onSelect(undefined)}
+                      onSelect={() => props.onSelect(undefined)}
                     >
-                      <SelectionMark checked={!model} />
+                      {selectionMark(!model)}
                       <span className="grid min-w-0 gap-0.5">
                         <span>{memory ? sameModelLabel : defaultModelLabel}</span>
                         {!memory && (
@@ -176,20 +135,35 @@ export function ModelList({
                     </CommandItem>
                   )}
                   {choices.map((choice) => (
-                    <ModelItem
+                    <CommandItem
                       key={choice.id}
-                      choice={choice}
-                      checked={
-                        model === choice.id || (!memory && !model && choice.id === "default")
-                      }
-                      onSelect={() => onSelect(choice.id)}
-                    />
+                      aria-label={choice.name}
+                      value={choice.id}
+                      keywords={[choice.name, choice.provider ?? ""]}
+                      title={choice.description}
+                      onSelect={() => props.onSelect(choice.id)}
+                    >
+                      {selectionMark(
+                        model === choice.id || (!memory && !model && choice.id === "default"),
+                      )}
+                      <span className="grid min-w-0 flex-1 gap-0.5">
+                        <span className="truncate">{choice.name}</span>
+                        {choice.provider && (
+                          <span className="truncate text-xs text-muted-foreground">
+                            {choice.provider}
+                          </span>
+                        )}
+                      </span>
+                      {choice.saved && (
+                        <span className="text-xs text-muted-foreground">Current</span>
+                      )}
+                    </CommandItem>
                   ))}
                 </CommandGroup>
                 {customModelAllowed(harness, query) &&
                   !choices.some((choice) => choice.id === query) && (
                     <CommandGroup heading="Custom model">
-                      <CommandItem value={`Use ${query}`} onSelect={() => onSelect(query)}>
+                      <CommandItem value={`Use ${query}`} onSelect={() => props.onSelect(query)}>
                         <span className="truncate">Use “{query}”</span>
                       </CommandItem>
                     </CommandGroup>
@@ -204,7 +178,7 @@ export function ModelList({
           state={state}
           label={name}
           inspection={status.data?.find((entry) => entry.harness === harness)}
-          onRetry={refresh}
+          onRetry={() => manual.mutate()}
         />
         <PendingButton
           type="button"
@@ -212,10 +186,9 @@ export function ModelList({
           size="xs"
           disabled={!desktop}
           pending={manual.isPending}
-          onClick={refresh}
+          onClick={() => manual.mutate()}
         >
-          <RefreshCw aria-hidden="true" />
-          Refresh models
+          <RefreshCw aria-hidden="true" /> Refresh models
         </PendingButton>
       </div>
     </div>

@@ -4,9 +4,9 @@ import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts
 
 import { useId } from "react";
 
+import { LabeledField } from "@/components/forms/labeled-field";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 /* oxlint-disable deslop/no-shape-in-symbol-names -- focusShape selects the approved focus-ring geometry policy. */
 import { Pressable } from "@/components/ui/pressable";
@@ -25,72 +25,38 @@ export type InstructionsFieldApi = {
   validate: (cause: "blur") => void;
 };
 
-function StartupInstructions({
-  harness,
-  name,
-  agentId,
-}: {
-  harness: HarnessKind;
-  name: string;
-  agentId?: string;
-}) {
-  const { organizationId } = useWorkspaceScope();
-  const text = startupInstructions({
-    harness,
-    name: name.trim() || "Your agent’s name",
-    id: agentId ?? "Assigned when saved",
-    organizationId,
-  }).trimEnd();
-  const titleId = useId();
-  return (
-    <section aria-labelledby={titleId} className="grid gap-3">
-      <div className="space-y-1">
-        <div className="sr-only">
-          <Heading level={4} variant="inherit" id={titleId}>
-            Substrate instructions
-          </Heading>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Written with your additional instructions to a managed block in{" "}
-          {harnessInstructionsFiles[harness]}. Substrate refreshes that block when a session opens
-          and keeps the rest of the file.
-        </p>
-      </div>
-      <CodeBlock size="sm" variant="muted" wrap viewport="expanded">
-        <CodeBlockContent>{text}</CodeBlockContent>
-      </CodeBlock>
-    </section>
-  );
-}
-
-/**
- * What an agent of either kind should help with. For a harness agent, a preview of the rules
- * Substrate adds before them: an external agent's provider runs it, so it has none.
- */
+/** What the agent should help with, and a preview of the rules Substrate adds before them. */
 export function InstructionsField({
   field,
   label,
+  hideLabel = false,
   harness,
   name,
   agentId,
   rules,
   compact = false,
-  hideLabel = false,
 }: {
   field: InstructionsFieldApi;
   label: string;
-  /** The label names the field for screen readers only, as beside a `SettingsDetail` title. */
   hideLabel?: boolean;
-  /** The harness agent's harness. Left out for an external agent, which shows no rules. */
   harness?: HarnessKind;
   name: string;
   agentId?: string;
-  /** Shows a harness agent's built-in rules, which apply while the Substrate guide is on. */
   rules: boolean;
   compact?: boolean;
 }) {
-  const id = useId();
+  const { organizationId } = useWorkspaceScope();
+  const titleId = useId();
   const invalid = !field.state.meta.isValid;
+  const startupText = rules && harness
+    ? startupInstructions({
+        harness,
+        name: name.trim() || "Your agent’s name",
+        id: agentId ?? "Assigned when saved",
+        organizationId,
+      }).trimEnd()
+    : "";
+
   return (
     <div
       className={cn(
@@ -99,32 +65,35 @@ export function InstructionsField({
           "max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1 max-md:group-has-[textarea:focus]/dialog-prompt:grid-rows-1",
       )}
     >
-      <Field data-invalid={invalid}>
-        {!hideLabel && <FieldLabel htmlFor={id}>{label}</FieldLabel>}
-        <div
-          className={cn(
-            "grid grid-rows-1",
-            compact &&
-              "max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1",
-          )}
-        >
-          <Textarea
-            id={id}
-            aria-label={hideLabel ? label : undefined}
-            placeholder="For example: Review releases and summarize risks."
-            maxLength={agentLimits.instructionsLength}
-            value={field.state.value}
-            onBlur={field.handleBlur}
-            onChange={(event) => {
-              field.handleChange(event.target.value);
-              if (!field.state.meta.isValid) field.validate("blur");
-            }}
-            aria-invalid={invalid}
-            aria-describedby={invalid ? `${id}-error` : undefined}
-          />
-        </div>
-        {invalid && <FieldError id={`${id}-error`} errors={field.state.meta.errors} />}
-      </Field>
+      <LabeledField
+        label={label}
+        hideLabel={hideLabel}
+        invalid={invalid}
+        errors={field.state.meta.errors}
+        renderControl={({ id, invalid: ariaInvalid, describedBy }) => (
+          <div
+            className={cn(
+              "grid grid-rows-1",
+              compact &&
+                "max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1",
+            )}
+          >
+            <Textarea
+              id={id}
+              placeholder="For example: Review releases and summarize risks."
+              maxLength={agentLimits.instructionsLength}
+              value={field.state.value}
+              onBlur={field.handleBlur}
+              onChange={(event) => {
+                field.handleChange(event.target.value);
+                if (invalid) field.validate("blur");
+              }}
+              aria-invalid={ariaInvalid}
+              aria-describedby={describedBy}
+            />
+          </div>
+        )}
+      />
       {rules && harness && (
         <Collapsible asChild>
           <div
@@ -148,7 +117,21 @@ export function InstructionsField({
             </div>
             <CollapsibleContent>
               <div className="max-h-64 overflow-y-auto rounded-lg bg-inset p-3">
-                <StartupInstructions harness={harness} name={name} agentId={agentId} />
+                <section aria-labelledby={titleId} className="grid gap-3">
+                  <div className="sr-only">
+                    <Heading level={4} variant="inherit" id={titleId}>
+                      Substrate instructions
+                    </Heading>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Written with your additional instructions to a managed block in{" "}
+                    {harnessInstructionsFiles[harness]}. Substrate refreshes that block when a
+                    session opens and keeps the rest of the file.
+                  </p>
+                  <CodeBlock size="sm" variant="muted" wrap viewport="expanded">
+                    <CodeBlockContent>{startupText}</CodeBlockContent>
+                  </CodeBlock>
+                </section>
               </div>
             </CollapsibleContent>
           </div>

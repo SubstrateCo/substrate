@@ -3,16 +3,15 @@ import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
+import { SidebarSectionNameDialog } from "../conversations/create/create-conversation-dialog";
 import type { SidebarOrganizer } from "../conversations/sidebar/conversation-sidebar";
-import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import {
-  DeleteSidebarSectionDialog,
-  SidebarSectionNameDialog,
-} from "../conversations/sidebar/sidebar-section-dialogs";
+import { focusConversationSidebar } from "../conversations/sidebar/sidebar-groups";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
+import { useLatestCallback } from "@/hooks/lifecycle/use-latest-callback";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { sidebarSectionsOptions, useSidebarSectionActions } from "@/queries/messaging/sidebar";
 import { toast } from "sonner";
@@ -28,15 +27,13 @@ export function useSidebarOrganizer(
   onRemoved: SidebarOrganizer["onRemoved"],
 ) {
   const sections = useQuery(sidebarSectionsOptions(organizationId));
-  const actions = useSidebarSectionActions(organizationId);
-  const dialog = useStateDialog<SectionDialog>(focusConversationSidebar);
-  // The caller's handler changes with its selection. Reading it through a ref keeps one organizer,
-  // so the sidebar rows that receive it skip rendering.
-  const latestOnRemoved = useRef(onRemoved);
-  useLayoutEffect(() => {
-    latestOnRemoved.current = onRemoved;
+  const actions = useSidebarSectionActions(organizationId, {
+    move: "We couldn’t move this conversation. Try again.",
   });
-  const removed = (conversationId: string) => latestOnRemoved.current(conversationId);
+  const dialog = useStateDialog<SectionDialog>(focusConversationSidebar);
+  // The caller's handler changes with its selection. Keeping one stable callback preserves
+  // organizer identity so sidebar rows skip re-rendering.
+  const removed = useLatestCallback(onRemoved);
   const failed = (fallback: string) => (error: Error) =>
     toast.error(actionErrorMessage(error, fallback));
   const move = actions.move.mutate;
@@ -46,24 +43,14 @@ export function useSidebarOrganizer(
   const openDialog = dialog.open;
   const organizer: SidebarOrganizer = {
     sections: sections.data ?? [],
-    onMove: (conversationId, sectionId) =>
-      move(
-        { conversationId, sectionId },
-        { onError: failed("We couldn’t move this conversation. Try again.") },
-      ),
+    onMove: (conversationId, sectionId) => move({ conversationId, sectionId }),
     onPlace: (conversationId, sectionId, afterConversationId) =>
-      place(
-        { conversationId, sectionId, afterConversationId },
-        { onError: failed("We couldn’t move this conversation. Try again.") },
-      ),
+      place({ conversationId, sectionId, afterConversationId }),
     onCreate: (conversation) =>
       openDialog({ kind: "create", conversation }, document.activeElement),
     onRename: (section) => openDialog({ kind: "rename", section }, document.activeElement),
     onDelete: (section) => openDialog({ kind: "delete", section }, document.activeElement),
-    onReorder: (sectionIds) =>
-      reorder(sectionIds, {
-        onError: failed("We couldn’t reorder your sections. Try again."),
-      }),
+    onReorder: (sectionIds) => reorder(sectionIds),
     onHide: (conversation) => {
       const hide = (hidden: boolean) =>
         hideConversation({ conversationId: conversation.id, hidden });
@@ -123,9 +110,12 @@ export function useSidebarOrganizer(
     );
   else if (open?.kind === "delete")
     dialogs = (
-      <DeleteSidebarSectionDialog
+      <ConfirmDialog
         {...state}
-        name={open.section.name}
+        title={`Delete “${open.section.name}”?`}
+        description="Its conversations move back to Channels, Partner channels and Direct messages. You stay in every conversation."
+        confirmLabel="Delete section"
+        destructive
         pending={actions.remove.isPending}
         error={actions.remove.error}
         onConfirm={() => actions.remove.mutate(open.section.id, { onSuccess: state.onClose })}

@@ -2,6 +2,7 @@ import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs } from "@substrate/contracts/access/levels";
 import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
+  canTitleRows,
   type TableColumn,
   type TableView,
   type UpdateTable,
@@ -14,15 +15,14 @@ import { useRef, useState } from "react";
 import { ColumnForm } from "./column-form";
 import { tableFilterFields, toTableFilters } from "./filters";
 import { TableGrid } from "./grid/table-grid";
-import { NameDialog } from "./name-dialog";
-import { TableColumnsMenu } from "./table-columns-menu";
 import type { DataRow, TableDetail } from "./types";
 import { viewChanged, viewQuery, type ViewQuery } from "./view-query";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { useCursorPages } from "@/components/data-table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
@@ -32,30 +32,22 @@ import { PageSection, PageStack, PageToolbar } from "@/components/layout/page-la
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { useMinWidth } from "@/hooks/media/use-media-query";
+import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { useTableWrites } from "@/queries/tables/mutations";
 import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables/options";
-import { BetweenVerticalEnd, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { BetweenVerticalEnd, Columns3, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 
-/** The server returns at most 100 rows per page. */
 const maxPageSize = 100;
-
-/** A table holds at most this many rows. */
 const tableRowLimit = 10_000;
-
-/** The row count under a table's name. The limit shows only once the table is near it. */
-function rowCountCaption(count: number) {
-  if (count >= tableRowLimit * 0.8)
-    return `${count.toLocaleString()} / ${tableRowLimit.toLocaleString()} rows`;
-  return `${count.toLocaleString()} ${count === 1 ? "row" : "rows"}`;
-}
 
 type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }
@@ -77,15 +69,9 @@ export function TablePane({
   organizationId: string;
   detail: TableDetail;
   viewId?: string;
-  /** Keeps the selected view in the URL. Without it, as in an embedded table, the pane keeps it. */
   onViewChange?: (viewId: string | undefined) => void;
   onOpenRow: (row: DataRow) => void;
-  /** Leaves the deleted table. Without it, as in an embedded table, the pane offers no delete. */
   onDeleted?: () => void;
-  /**
-   * Rows on a page. Without it the pane fits its rows to its own height; an embedded table grows
-   * with its page and has no height to fit, so it names the size.
-   */
   pageSize?: number;
 }) {
   const { table, actors } = detail;
@@ -98,13 +84,11 @@ export function TablePane({
   const [ownViewId, setOwnViewId] = useState(viewId);
   const selectedViewId = onViewChange ? viewId : ownViewId;
   const selectView = onViewChange ?? setOwnViewId;
-  const view = table.views.find((view) => view.id === selectedViewId);
+  const view = table.views.find((item) => item.id === selectedViewId);
   const [query, setQuery] = useState(() => viewQuery(table.columns, view));
   const { filters, additional, sort, visible } = query;
   const dirty = viewChanged(table.columns, query, view);
-  const mobile = !useMinWidth("md");
   const viewSelect = useRef<HTMLButtonElement>(null);
-  /** The schema version the selected view was read at; saving the view expects it. */
   const viewBaseVersion = useRef(table.schemaVersion);
   const dialog = useStateDialog<PaneDialog>();
   const people = useQuery({
@@ -127,15 +111,8 @@ export function TablePane({
   const rows = useQuery({
     ...tableRowsQueryOptions(organizationId, input),
     enabled: pageSize !== undefined,
-    // A new fitted page size must not unmount the rows, or an open cell editor closes.
     placeholderData: keepPreviousData,
   });
-  const fitPageSize = (fit: number) => {
-    const next = Math.min(fit, maxPageSize);
-    if (next === pageSize) return;
-    setPageSize(next);
-    pages.reset();
-  };
   const writes = useTableWrites(organizationId, table.entityId, () => pages.reset());
   const { mutation } = writes;
   const updateSchema = async (
@@ -150,7 +127,7 @@ export function TablePane({
     setQuery(
       viewQuery(
         table.columns,
-        table.views.find((view) => view.id === id),
+        table.views.find((item) => item.id === id),
       ),
     );
     selectView(id || undefined);
@@ -159,57 +136,51 @@ export function TablePane({
   };
   const byId = new Map(table.columns.map((column) => [column.id, column]));
   const selectedColumns = visible.flatMap((id) => byId.get(id) ?? []);
-  const dialogActive = !!dialog.value;
   const editingColumn = dialog.value?.kind === "column" ? dialog.value : undefined;
   const deleting = dialog.value?.kind === "delete" ? dialog.value.row : undefined;
   const renaming = dialog.value?.kind === "renameView" ? dialog.value.view : undefined;
   const cellWrite =
     mutation.variables?.action === "mutateRows" &&
-    mutation.variables.mutations.every((mutation) => mutation.action === "update");
-  const showWriteError = mutation.error && !dialogActive && !cellWrite;
-  const canDelete = canManageAccess && !!onDeleted;
+    mutation.variables.mutations.every((m) => m.action === "update");
+  const canDelete = canManageAccess && Boolean(onDeleted);
   const renamable = editable ? view : undefined;
   const openDialog = (next: PaneDialog) => {
-    if (next.kind === "column" || next.kind === "saveView" || next.kind === "renameView") {
-      let body = "Save a new view in";
-      if (next.kind === "column") {
-        body = next.column
-          ? `Update column ${JSON.stringify(next.column.name)} (ID: ${next.column.id}) in`
-          : "Add a column to";
-      } else if (next.kind === "renameView") {
-        body = `Rename saved view ${JSON.stringify(next.view.name)} (ID: ${next.view.id}) in`;
-      } else if (view) {
-        body = `Update saved view ${JSON.stringify(view.name)} (ID: ${view.id}) in`;
-      }
-      askAgent(
-        recordPrompt("table", table.entityId, table.name, (token) =>
-          next.kind === "saveView"
-            ? `${body} ${token} using these exact filters, sort and visible column IDs: ${JSON.stringify({ filters: input.filters, sort, visibleColumnIds: visible })}. View name: ${view ? JSON.stringify(view.name) : ""}`
-            : `${body} ${token}. ${next.kind === "renameView" ? "New view name" : "Column name and changes"}: `,
-        ),
-        () => {
-          mutation.reset();
-          dialog.open(next);
-        },
-      );
-      return;
-    }
-    mutation.reset();
-    dialog.open(next);
+    const show = () => {
+      mutation.reset();
+      dialog.open(next);
+    };
+    if (next.kind !== "column" && next.kind !== "saveView" && next.kind !== "renameView")
+      return show();
+    let body = view
+      ? `Update saved view ${JSON.stringify(view.name)} (ID: ${view.id}) in`
+      : "Save a new view in";
+    if (next.kind === "column")
+      body = next.column
+        ? `Update column ${JSON.stringify(next.column.name)} (ID: ${next.column.id}) in`
+        : "Add a column to";
+    else if (next.kind === "renameView")
+      body = `Rename saved view ${JSON.stringify(next.view.name)} (ID: ${next.view.id}) in`;
+    askAgent(
+      recordPrompt("table", table.entityId, table.name, (token) =>
+        next.kind === "saveView"
+          ? `${body} ${token} using these exact filters, sort and visible column IDs: ${JSON.stringify({ filters: input.filters, sort, visibleColumnIds: visible })}. View name: ${view ? JSON.stringify(view.name) : ""}`
+          : `${body} ${token}. ${next.kind === "renameView" ? "New view name" : "Column name and changes"}: `,
+      ),
+      show,
+    );
   };
   const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: dialog.close };
-  const addRow = () => writes.addRow(table.schemaVersion);
-  const shareLabel = canManageAccess ? "Share" : "View access";
   const ShareIcon = canManageAccess ? UserPlus : Users;
-  const openShare = () => openDialog({ kind: "share" });
-  const addColumn = () => openDialog({ kind: "column", baseVersion: table.schemaVersion });
-  const addRowDisabled = mutation.isPending || table.rowCount >= tableRowLimit;
+  const rowCount =
+    table.rowCount >= tableRowLimit * 0.8
+      ? `${table.rowCount.toLocaleString()} / ${tableRowLimit.toLocaleString()} rows`
+      : `${table.rowCount.toLocaleString()} ${table.rowCount === 1 ? "row" : "rows"}`;
   return (
     <PageStack label={table.name}>
       <PageHeader
         mobileSearch
         title={table.name}
-        description={rowCountCaption(table.rowCount)}
+        description={rowCount}
         actions={
           <>
             {(canDelete || renamable) && (
@@ -237,40 +208,25 @@ export function TablePane({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {/* Phones keep the header to one row, as the project header does: icon buttons. */}
-            {mobile ? (
+            <ResponsiveAction
+              label={canManageAccess ? "Share" : "View access"}
+              icon={<ShareIcon aria-hidden="true" />}
+              onClick={() => openDialog({ kind: "share" })}
+            />
+            {editable && (
               <>
-                <IconAction label={shareLabel} onClick={openShare}>
-                  <ShareIcon aria-hidden="true" />
-                </IconAction>
-                {editable && (
-                  <IconAction label="Add column" onClick={addColumn}>
-                    <BetweenVerticalEnd aria-hidden="true" />
-                  </IconAction>
-                )}
-                {editable && (
-                  <IconAction label="New row" disabled={addRowDisabled} onClick={addRow}>
-                    <Plus aria-hidden="true" />
-                  </IconAction>
-                )}
-              </>
-            ) : (
-              <>
-                <Button variant="outline" size="sm" onClick={openShare}>
-                  <ShareIcon aria-hidden="true" />
-                  {shareLabel}
-                </Button>
-                {editable && (
-                  <Button variant="outline" size="sm" onClick={addColumn}>
-                    Add column
-                  </Button>
-                )}
-                {editable && (
-                  <Button size="sm" disabled={addRowDisabled} onClick={addRow}>
-                    <Plus aria-hidden="true" />
-                    New row
-                  </Button>
-                )}
+                <ResponsiveAction
+                  label="Add column"
+                  icon={<BetweenVerticalEnd aria-hidden="true" />}
+                  onClick={() => openDialog({ kind: "column", baseVersion: table.schemaVersion })}
+                />
+                <ResponsiveAction
+                  label="New row"
+                  variant="default"
+                  icon={<Plus aria-hidden="true" />}
+                  disabled={mutation.isPending || table.rowCount >= tableRowLimit}
+                  onClick={() => writes.addRow(table.schemaVersion)}
+                />
               </>
             )}
           </>
@@ -286,7 +242,7 @@ export function TablePane({
                 onChange={chooseView}
                 options={[
                   { value: "", label: "All rows" },
-                  ...table.views.map((view) => ({ value: view.id, label: view.name })),
+                  ...table.views.map((item) => ({ value: item.id, label: item.name })),
                 ]}
               />
               <FilterBar
@@ -306,7 +262,6 @@ export function TablePane({
                   size="sm"
                   onClick={() => {
                     chooseView(view?.id ?? "");
-                    // The button leaves with the changes it discarded; keep focus in the toolbar.
                     viewSelect.current?.focus();
                   }}
                 >
@@ -322,21 +277,80 @@ export function TablePane({
                   {view ? "Save view changes" : "Save view"}
                 </Button>
               )}
-              <TableColumnsMenu
-                columns={table.columns}
-                primaryColumnId={table.primaryColumnId}
-                visible={visible}
-                editable={editable}
-                pending={mutation.isPending}
-                onPrimaryColumnChange={(primaryColumnId) => {
-                  mutation.reset();
-                  void updateSchema(table.schemaVersion, { primaryColumnId }).catch(() => {});
-                }}
-                onVisibleChange={(visible) => changeQuery({ visible })}
-                onEditColumn={(column) =>
-                  openDialog({ kind: "column", column, baseVersion: table.schemaVersion })
-                }
-              />
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <Columns3 aria-hidden="true" />
+                    Columns
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent>
+                  <div className="grid max-h-80 gap-3 overflow-y-auto">
+                    {editable && (
+                      <div className="grid gap-2">
+                        <Label htmlFor="primary-column">Row title</Label>
+                        <OptionSelect
+                          trigger={{ id: "primary-column" }}
+                          value={table.primaryColumnId ?? ""}
+                          disabled={mutation.isPending}
+                          onChange={(next) => {
+                            mutation.reset();
+                            void updateSchema(table.schemaVersion, {
+                              primaryColumnId: next || null,
+                            }).catch(() => {});
+                          }}
+                          options={[
+                            { value: "", label: "No title" },
+                            ...table.columns
+                              .filter(canTitleRows)
+                              .map((col) => ({ value: col.id, label: col.name })),
+                          ]}
+                        />
+                        <p className="text-sm text-muted-foreground">
+                          Rows are named by this column in links, search and row details.
+                        </p>
+                      </div>
+                    )}
+                    {table.columns.length === 0 && (
+                      <p className="text-sm text-muted-foreground">No columns yet.</p>
+                    )}
+                    {table.columns.map((column) => (
+                      <div key={column.id} className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <Label>
+                            <Checkbox
+                              checked={visible.includes(column.id)}
+                              onCheckedChange={(checked) =>
+                                changeQuery({
+                                  visible: checked
+                                    ? [...visible, column.id]
+                                    : visible.filter((id) => id !== column.id),
+                                })
+                              }
+                            />
+                            <span className="truncate">{column.name}</span>
+                          </Label>
+                        </div>
+                        {editable && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              openDialog({
+                                kind: "column",
+                                column,
+                                baseVersion: table.schemaVersion,
+                              })
+                            }
+                          >
+                            Edit
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </PopoverContent>
+              </Popover>
             </>
           }
         />
@@ -350,7 +364,7 @@ export function TablePane({
             </Button>
           </div>
         )}
-        {showWriteError && (
+        {mutation.error && !dialog.value && !cellWrite && (
           <ErrorState
             variant="inline"
             title="Change was not confirmed"
@@ -374,16 +388,17 @@ export function TablePane({
             pages.reset();
             void rows.refetch();
           }}
-          pagination={{
-            mode: "server",
-            pageIndex: pages.pageIndex,
+          pagination={pages.tablePagination(rows.data?.nextCursor, {
             pageSize: pageSize ?? 1,
-            hasNextPage: !!rows.data?.nextCursor,
-            onFitPageSize: fixedPageSize === undefined ? fitPageSize : undefined,
-            onPageChange: (next) =>
-              next < pages.pageIndex
-                ? pages.previous()
-                : rows.data?.nextCursor && pages.next(rows.data.nextCursor),
+            onFitPageSize:
+              fixedPageSize === undefined
+                ? (fit) => {
+                    const next = Math.min(fit, maxPageSize);
+                    if (next === pageSize) return;
+                    setPageSize(next);
+                    pages.reset();
+                  }
+                : undefined,
             sorting: {
               value: sort ? [{ id: sort.fieldId, desc: sort.direction === "desc" }] : [],
               onChange: (value) => {
@@ -395,7 +410,7 @@ export function TablePane({
                 });
               },
             },
-          }}
+          })}
         />
       </PageSection>
       {editingColumn && (
@@ -409,8 +424,7 @@ export function TablePane({
                 ? table.columns.map((existing) => (existing.id === column.id ? column : existing))
                 : [...table.columns, column],
             });
-            if (!exists)
-              setQuery((current) => ({ ...current, visible: [...current.visible, column.id] }));
+            if (!exists) setQuery((cur) => ({ ...cur, visible: [...cur.visible, column.id] }));
           }}
         />
       )}
@@ -453,8 +467,8 @@ export function TablePane({
             try {
               if (renaming) {
                 await updateSchema(table.schemaVersion, {
-                  views: table.views.map((existing) =>
-                    existing.id === renaming.id ? { ...renaming, name } : existing,
+                  views: table.views.map((item) =>
+                    item.id === renaming.id ? { ...renaming, name } : item,
                   ),
                 });
               } else {
@@ -467,7 +481,7 @@ export function TablePane({
                 };
                 const baseVersion = viewBaseVersion.current;
                 await writes.updateSchema(baseVersion, {
-                  views: [...table.views.filter((existing) => existing.id !== saved.id), saved],
+                  views: [...table.views.filter((item) => item.id !== saved.id), saved],
                 });
                 selectView(saved.id);
                 viewBaseVersion.current = baseVersion + 1;

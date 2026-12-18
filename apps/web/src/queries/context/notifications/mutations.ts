@@ -21,6 +21,7 @@ export function readNotificationsOptions(
   api = notificationApi,
 ) {
   return mutationOptions({
+    meta: { errorMessage: "Couldn’t mark updates as read." },
     mutationFn: (target: GroupRead) =>
       target
         ? api.markGroupRead({ data: { organizationId, ...target } })

@@ -1,7 +1,8 @@
 import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../invalidation";
 import { invalidateRecord } from "../records/invalidation";
 import { recordListKey } from "../records/keys";
 import { invalidateTargets, searchTargets } from "../targets";
@@ -48,17 +49,15 @@ export function invalidateCompanyWrite(
 }
 
 export function useContactMutation(organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (data: ContactWrite) => mutateContact({ data }),
-    onSuccess: (_result, data) => invalidateContactWrite(client, organizationId, data),
-  });
+  return useInvalidatingMutation(
+    (data: ContactWrite) => mutateContact({ data }),
+    (client, _result, data) => invalidateContactWrite(client, organizationId, data),
+  );
 }
 
 export function useCompanyMutation(organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (data: CompanyWrite) => mutateCompany({ data }),
-    onSuccess: (_result, data) => invalidateCompanyWrite(client, organizationId, data),
-  });
+  return useInvalidatingMutation(
+    (data: CompanyWrite) => mutateCompany({ data }),
+    (client, _result, data) => invalidateCompanyWrite(client, organizationId, data),
+  );
 }

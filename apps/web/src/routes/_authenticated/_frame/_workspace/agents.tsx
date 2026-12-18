@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { AgentsWorkspace } from "@/components/agent-work/app/agents-workspace-view";
 import { agentSections, agentSettingsPages, agentViews } from "@/lib/agent-work/agent-sections";
+import { pick } from "@/routes/-helpers";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")({
@@ -33,53 +34,25 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/agents")
   }),
 });
 
+const agentWorkspaceSearchKeys = [
+  "agentId",
+  "assistantId",
+  "routineId",
+  "subscriptionId",
+  "routineRevision",
+  "routineDraft",
+  "turnId",
+  "itemId",
+  "attentionId",
+  "messageId",
+  "view",
+  "settings",
+  "section",
+] as const;
+
 function AgentsRoute() {
-  const {
-    agentId,
-    assistantId,
-    routineId,
-    subscriptionId,
-    routineRevision,
-    routineDraft,
-    turnId,
-    itemId,
-    attentionId,
-    messageId,
-    view,
-    settings,
-    section,
-  } = Route.useSearch({
-    select: (search) => ({
-      agentId: search.agentId,
-      assistantId: search.assistantId,
-      routineId: search.routineId,
-      subscriptionId: search.subscriptionId,
-      routineRevision: search.routineRevision,
-      routineDraft: search.routineDraft,
-      turnId: search.turnId,
-      itemId: search.itemId,
-      attentionId: search.attentionId,
-      messageId: search.messageId,
-      view: search.view,
-      settings: search.settings,
-      section: search.section,
-    }),
+  const { view, ...props } = Route.useSearch({
+    select: (search) => pick(search, agentWorkspaceSearchKeys),
   });
-  return (
-    <AgentsWorkspace
-      agentId={agentId}
-      assistantId={assistantId}
-      routineId={routineId}
-      subscriptionId={subscriptionId}
-      routineRevision={routineRevision}
-      routineDraft={routineDraft}
-      turnId={turnId}
-      itemId={itemId}
-      attentionId={attentionId}
-      messageId={messageId}
-      view={view ?? "messages"}
-      settings={settings}
-      section={section}
-    />
-  );
+  return <AgentsWorkspace {...props} view={view ?? "messages"} />;
 }

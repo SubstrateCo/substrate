@@ -6,17 +6,13 @@ import { Image } from "@/components/ui/image";
 import { cn } from "cn";
 import { Globe, SquareTerminal } from "lucide-react";
 
-const tile = "grid size-8 shrink-0 place-items-center rounded-lg";
 const bundledLogos = new Map([
   ["github", github],
   ["managed-google-workspace", google],
   ["managed-google-developer-knowledge", google],
 ]);
 
-/**
- * The server's own icon or its catalog logo, else the fallback badge. The icon is a data URI from
- * the desktop, so the renderer never loads a server's image itself.
- */
+/** Server's own icon or catalog logo, else fallback badge. Never loads untrusted remote images. */
 export function ConnectionBadge({
   entry,
   transport,
@@ -30,15 +26,18 @@ export function ConnectionBadge({
 }) {
   const icon = serverIcon ?? (entry && bundledLogos.get(entry.id));
   const Glyph = transport === "stdio" ? SquareTerminal : Globe;
-  const initial = !icon && entry;
-  const letter = "bg-(--badge-color) text-sm font-semibold text-white";
-  const logo = "overflow-hidden border bg-white p-1";
-  const fallback = entry ? letter : "border bg-muted text-muted-foreground";
+  const fallback = entry
+    ? "bg-(--badge-color) text-sm font-semibold text-white"
+    : "border bg-muted text-muted-foreground";
   return (
     <span
       aria-hidden="true"
-      style={initial ? { "--badge-color": initial.color } : undefined}
-      className={cn(tile, icon ? logo : fallback, className)}
+      style={!icon && entry ? { "--badge-color": entry.color } : undefined}
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-lg",
+        icon ? "overflow-hidden border bg-white p-1" : fallback,
+        className,
+      )}
     >
       {icon ? (
         <Image

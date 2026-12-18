@@ -8,13 +8,12 @@ import {
 import { isMarkdownFile } from "@substrate/contracts/files/markdown";
 import { videoContentType } from "@substrate/contracts/files/media";
 
-import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { fileSize, fileType } from "./file-presentation";
+import { fileType } from "./file-presentation";
 import {
   fileDownloadUrl,
   fileImageUrl,
@@ -27,8 +26,8 @@ import { MediaPlayer } from "@/components/attachments/media-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
-import { FormTextField } from "@/components/forms/form-text-field";
 import { Property, PropertyList, RecordSection } from "@/components/layout/record-section";
 import { RecordActivity } from "@/components/records/activity/record-activity";
 import {
@@ -45,6 +44,7 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Image } from "@/components/ui/image";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { formatFileSize } from "@/lib/files/format-size";
 import { filesLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -71,17 +71,21 @@ export function FileDetail({ recordId }: { recordId: string }) {
       {(record) => <FileDetailContent key={record.entityId} record={record} />}
     </ResourceBoundary>
   );
-  if (state.data) return content;
-  return (
+  return state.data ? (
+    content
+  ) : (
     <RecordDetailLayout name="File unavailable" archived={false}>
       {content}
     </RecordDetailLayout>
   );
 }
+
 function FileDetailContent({ record }: { record: LibraryRecord }) {
   const { organizationId } = useWorkspaceScope();
   const client = useQueryClient();
+  const menuTrigger = useRef<HTMLButtonElement>(null);
   const [dialog, setDialog] = useState<"rename" | "move" | "delete" | "share" | null>(null);
+  const [moveFolder, setMoveFolder] = useState("");
   const mutations = useFileLibraryMutations(organizationId);
   const previewKind = filePreviewKind(record.contentType, record.name);
   const preview = useQuery(
@@ -106,14 +110,9 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     archived: false,
   });
   const file = record.entityType === "file";
+  const directAccess = record.accessEntityId === record.entityId;
   const sharedScope = file ? record.name : `${record.name} and its contents`;
   const close = () => setDialog(null);
-  const edit = {
-    record,
-    pending: mutations.update.isPending,
-    error: mutations.update.error,
-    onClose: close,
-  };
   const save = async (change: { name: string } | { parentFolderId: string | null }) => {
     await mutations.update.mutateAsync({
       requestId: crypto.randomUUID(),
@@ -127,8 +126,15 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     mutations.update.reset();
     mutations.remove.reset();
     sharing.reset();
+    if (value === "move") setMoveFolder("");
     setDialog(value);
   };
+  const tools: RecordTool[] = [
+    { label: "Move", icon: <FolderInput aria-hidden="true" />, onSelect: () => open("move") },
+    ...(directAccess
+      ? [{ label: "Share", icon: <UserPlus aria-hidden="true" />, onSelect: () => open("share") }]
+      : []),
+  ];
   return (
     <>
       <RecordDetailLayout
@@ -137,17 +143,22 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         tools={{
           edit: canEdit ? { onEdit: () => open("rename"), disabled: false } : undefined,
           menu: owner ? (
-            <FileActionsMenu
-              onMove={() => open("move")}
-              onDelete={() => open("delete")}
-              onShare={record.accessEntityId === record.entityId ? () => open("share") : undefined}
+            <RecordActionsMenu
+              triggerRef={menuTrigger}
+              tools={tools}
+              finalAction={{
+                label: "Delete",
+                icon: <Trash2 aria-hidden="true" />,
+                variant: "destructive",
+                onSelect: () => open("delete"),
+              }}
             />
           ) : undefined,
         }}
         properties={
           <PropertyList>
             <Property label="Type">{fileType(record)}</Property>
-            {file && <Property label="Size">{fileSize(record.size)}</Property>}
+            {file && <Property label="Size">{formatFileSize(record.size)}</Property>}
             <Property label="Modified">
               <Timestamp value={record.updatedAt} />
             </Property>
@@ -156,7 +167,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 View access
               </Button>
               <span className="text-xs text-muted-foreground">
-                {record.accessEntityId === record.entityId ? (
+                {directAccess ? (
                   "Managed on this item"
                 ) : (
                   <Link
@@ -221,19 +232,19 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
                 const unavailable = (
                   <ContentNotice variant="inline" icon={File} title="Preview unavailable" />
                 );
-                if (data.image)
-                  return (
-                    <div className="flex h-64 items-center justify-center overflow-hidden rounded-lg bg-inset">
-                      <Image
-                        src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
-                        alt={record.name}
-                        layout="bounded"
-                        fit="contain"
-                        fallback={unavailable}
-                      />
-                    </div>
-                  );
-                return unavailable;
+                return data.image ? (
+                  <div className="flex h-64 items-center justify-center overflow-hidden rounded-lg bg-inset">
+                    <Image
+                      src={fileImageUrl(organizationId, record.entityId, record.updatedAt)}
+                      alt={record.name}
+                      layout="bounded"
+                      fit="contain"
+                      fallback={unavailable}
+                    />
+                  </div>
+                ) : (
+                  unavailable
+                );
               }}
             </ResourceBoundary>
           </RecordSection>
@@ -245,9 +256,39 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         <RelatedPanel entityId={record.entityId} canEdit={canEdit} />
         <RecordActivity entityId={record.entityId} />
       </RecordDetailLayout>
-      {dialog === "rename" && <FileNameDialog {...edit} onSave={(name) => save({ name })} />}
+      {dialog === "rename" && (
+        <NameDialog
+          title="Rename"
+          saveLabel="Save"
+          field={{ id: "file-name", label: "Name", maxLength: 255, autoFocus: true }}
+          schema={fileNameFormSchema}
+          name={record.name}
+          requireName
+          pending={mutations.update.isPending}
+          error={mutations.update.error}
+          onClose={close}
+          onSave={(name) => save({ name })}
+        />
+      )}
       {dialog === "move" && (
-        <FileMoveDialog {...edit} onSave={(parentFolderId) => save({ parentFolderId })} />
+        <FormDialog
+          title={`Move ${record.name}`}
+          saveLabel="Move item"
+          description="Choose a destination, or leave it empty for My files. This item and its contents will use the destination’s access. Moving to the root makes it private to you."
+          pending={mutations.update.isPending}
+          error={mutations.update.error}
+          onClose={close}
+          onSubmit={() => void save({ parentFolderId: moveFolder || null }).catch(() => {})}
+        >
+          <RecordPicker
+            kinds={["file_folder"]}
+            label="Destination folder"
+            editable
+            excludeIds={[record.entityId]}
+            value={moveFolder}
+            onChange={setMoveFolder}
+          />
+        </FormDialog>
       )}
       {dialog === "delete" && (
         <ConfirmDialog
@@ -276,9 +317,9 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
               ? `${person} will be able to ${permissionVerbs[level]} ${sharedScope}.`
               : `${person} will lose direct access to ${sharedScope}.`
           }
-          canManage={owner && record.accessEntityId === record.entityId}
+          canManage={owner && directAccess}
           accessNote={
-            record.accessEntityId === record.entityId ? (
+            directAccess ? (
               "Direct access · These people’s agents use the same access."
             ) : (
               <Link
@@ -303,116 +344,5 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         />
       )}
     </>
-  );
-}
-
-function FileActionsMenu({
-  onMove,
-  onShare,
-  onDelete,
-}: {
-  onMove: () => void;
-  onShare?: () => void;
-  onDelete: () => void;
-}) {
-  const trigger = useRef<HTMLButtonElement>(null);
-  const tools: RecordTool[] = [
-    { label: "Move", icon: <FolderInput aria-hidden="true" />, onSelect: onMove },
-  ];
-  if (onShare)
-    tools.push({ label: "Share", icon: <UserPlus aria-hidden="true" />, onSelect: onShare });
-  return (
-    <RecordActionsMenu
-      triggerRef={trigger}
-      tools={tools}
-      finalAction={{
-        label: "Delete",
-        icon: <Trash2 aria-hidden="true" />,
-        variant: "destructive",
-        onSelect: onDelete,
-      }}
-    />
-  );
-}
-
-export function FileNameDialog({
-  record,
-  pending,
-  error,
-  onSave,
-  onClose,
-}: {
-  record?: LibraryRecord;
-  pending: boolean;
-  error: Error | null;
-  onSave: (name: string) => Promise<void>;
-  onClose: () => void;
-}) {
-  const form = useForm({
-    defaultValues: { name: record?.name ?? "" },
-    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: fileNameFormSchema },
-    onSubmit: ({ value }) => onSave(fileNameFormSchema.parse(value).name).catch(() => {}),
-  });
-  const empty = useSelector(form.store, (state) => !state.values.name.trim());
-  return (
-    <FormDialog
-      title={record ? "Rename" : "New folder"}
-      saveLabel={record ? "Save" : "Create folder"}
-      description={null}
-      pending={pending}
-      error={error}
-      disabled={empty}
-      onClose={onClose}
-      onSubmit={() => form.handleSubmit()}
-    >
-      <form.Field name="name">
-        {(field) => (
-          <FormTextField field={field} id="file-name" label="Name" autoFocus maxLength={255} />
-        )}
-      </form.Field>
-    </FormDialog>
-  );
-}
-function FileMoveDialog({
-  record,
-  pending,
-  error,
-  onSave,
-  onClose,
-}: {
-  record: LibraryRecord;
-  pending: boolean;
-  error: Error | null;
-  onSave: (parentFolderId: string | null) => Promise<void>;
-  onClose: () => void;
-}) {
-  const form = useForm({
-    defaultValues: { folder: "" },
-    onSubmit: ({ value }) => onSave(value.folder || null).catch(() => {}),
-  });
-  return (
-    <FormDialog
-      title={`Move ${record.name}`}
-      saveLabel="Move item"
-      description="Choose a destination, or leave it empty for My files. This item and its contents will use the destination’s access. Moving to the root makes it private to you."
-      pending={pending}
-      error={error}
-      onClose={onClose}
-      onSubmit={() => form.handleSubmit()}
-    >
-      <form.Field name="folder">
-        {(field) => (
-          <RecordPicker
-            kinds={["file_folder"]}
-            label="Destination folder"
-            editable
-            excludeIds={[record.entityId]}
-            value={field.state.value}
-            onChange={field.handleChange}
-          />
-        )}
-      </form.Field>
-    </FormDialog>
   );
 }

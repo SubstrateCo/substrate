@@ -5,18 +5,23 @@ import {
 
 import { useQuery } from "@tanstack/react-query";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { ConversationSharingForm } from "./conversation-sharing-form";
 import type { SharingDetails } from "@/api/messaging/sharing";
+import { ConnectOrganizationDialog } from "@/components/connections/connection-dialogs";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
+import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SkeletonText } from "@/components/feedback/states/skeleton-text";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { OptionSelect } from "@/components/forms/option-select";
 import { PeopleList } from "@/components/people/people-list";
 import { PersonRow } from "@/components/people/person-row";
+import { AccessSheet, AccessSheetBody } from "@/components/records/management/access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import {
   Item,
@@ -26,9 +31,10 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
-import { Skeleton } from "@/components/ui/skeleton";
 import { actorIdentity } from "@/lib/actors/identity";
-import { resourceState, type ResourceStatus } from "@/lib/resource-state";
+import { resourceState } from "@/lib/resource-state";
+import { useConnectionAction } from "@/queries/connections/mutations";
+import { connectionOptions } from "@/queries/connections/options";
 import { useSharingAction } from "@/queries/messaging/sharing/mutations";
 import { sharingOptions } from "@/queries/messaging/sharing/options";
 import { Building2 } from "lucide-react";
@@ -66,47 +72,75 @@ export function SharingManager({
   const load = resourceState(details);
   const blocked = load.status === "unavailable";
   const data = load.data;
+  const host = data?.host ?? true;
   const dialog = useStateDialog<SharingConfirmation>();
   const confirmation = dialog.value;
   const action = useSharingAction(organizationId, conversationId);
   if (blocked && confirmation) dialog.close();
   const copy = confirmation && confirmCopy[confirmation.kind];
-  const retry = () => void details.refetch();
   const channel = name ?? "a channel you can’t open";
+
+  let loadNotice: ReactNode = null;
+  if (load.status === "loading")
+    loadNotice = <LoadingState label="Loading sharing" variant="compact" rows={2} />;
+  else if (load.status === "unavailable")
+    loadNotice = (
+      <ErrorState
+        title="Sharing unavailable"
+        description="Only the channel owner, and admins of an organization it is shared with, can manage sharing."
+      />
+    );
+  else if (load.status === "error")
+    loadNotice = (
+      <ErrorState
+        title="Sharing unavailable"
+        description="We couldn’t load sharing. Check your connection and try again."
+        onRetry={() => void details.refetch()}
+      />
+    );
+
   return (
     <>
-      <ConversationSharingForm
+      <AccessSheet
         key={blocked ? "unavailable" : "available"}
-        title={data && !data.host ? `Sharing for ${channel}` : `Share ${channel}`}
-        available={!!data}
-        organizationId={organizationId}
-        host={data?.host ?? true}
-        sharedWith={
-          data?.connections
-            .filter((connection) => !connection.disconnectedAt)
-            .map((connection) => connection.organizationId) ?? []
-        }
-        onShare={(partnerOrganizationId, onSuccess) =>
-          action.mutate(
-            { kind: "share", partnerOrganizationId },
-            {
-              onSuccess: () => {
-                onSuccess();
-                toast.success("Channel shared.");
-              },
-            },
-          )
+        title={host ? `Share ${channel}` : `Sharing for ${channel}`}
+        description={
+          host
+            ? "Share this channel with a connected organization. Its members can use it right away."
+            : "Shared with your organization."
         }
         pending={action.isPending}
         onClose={onClose}
         onRestoreFocus={onRestoreFocus}
-        error={action.variables?.kind === "share" ? action.error : undefined}
       >
-        <SharingLoadNotice status={load.status} onRetry={retry} />
-        {data && (
-          <SharingDetailsView details={data} pending={action.isPending} onConfirm={dialog.open} />
-        )}
-      </ConversationSharingForm>
+        <AccessSheetBody>
+          {host && data && (
+            <ShareChannelForm
+              organizationId={organizationId}
+              sharedWith={data.connections
+                .filter((c) => !c.disconnectedAt)
+                .map((c) => c.organizationId)}
+              pending={action.isPending}
+              error={action.variables?.kind === "share" ? action.error : undefined}
+              onShare={(partnerOrganizationId, onSuccess) =>
+                action.mutate(
+                  { kind: "share", partnerOrganizationId },
+                  {
+                    onSuccess: () => {
+                      onSuccess();
+                      toast.success("Channel shared.");
+                    },
+                  },
+                )
+              }
+            />
+          )}
+          {loadNotice}
+          {data && (
+            <SharingDetailsView details={data} pending={action.isPending} onConfirm={dialog.open} />
+          )}
+        </AccessSheetBody>
+      </AccessSheet>
       {!blocked && confirmation && copy && (
         <ConfirmDialog
           title={copy.title(confirmation.name)}
@@ -135,83 +169,104 @@ export function SharingManager({
   );
 }
 
-function SharingLoadNotice({ status, onRetry }: { status: ResourceStatus; onRetry: () => void }) {
-  if (status === "loading") return <SharingDetailsLoading />;
-  if (status === "ready" || status === "stale") return null;
-  if (status === "unavailable")
-    return (
-      <ErrorState
-        title="Sharing unavailable"
-        description="Only the channel owner, and admins of an organization it is shared with, can manage sharing."
-      />
-    );
-  return (
-    <ErrorState
-      title="Sharing unavailable"
-      description="We couldn’t load sharing. Check your connection and try again."
-      onRetry={onRetry}
-    />
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-1">
-      <Heading level={3} variant="label">
-        {title}
-      </Heading>
-      <ul className="grid gap-0.5">{children}</ul>
-    </section>
-  );
-}
-
-function Row({
-  icon,
-  title,
-  status,
-  actions,
+function ShareChannelForm({
+  organizationId,
+  sharedWith,
+  pending,
+  error,
+  onShare,
 }: {
-  icon: ReactNode;
-  title: ReactNode;
-  status: ReactNode;
-  actions?: ReactNode;
+  organizationId: string;
+  sharedWith: string[];
+  pending: boolean;
+  error?: Error | null;
+  onShare: (partnerOrganizationId: string, onSuccess: () => void) => void;
 }) {
-  return (
-    <Item asChild size="xs">
-      <li className="group/row">
-        <ItemMedia>{icon}</ItemMedia>
-        <ItemContent>
-          <div className="flex min-w-0">
-            <ItemTitle>{title}</ItemTitle>
-          </div>
-          <ItemDescription>{status}</ItemDescription>
-        </ItemContent>
-        {actions && <ItemActions>{actions}</ItemActions>}
-      </li>
-    </Item>
+  const connections = useQuery(connectionOptions(organizationId));
+  const connectAction = useConnectionAction(organizationId);
+  const [selected, setSelected] = useState("");
+  const [connecting, setConnecting] = useState(false);
+  const partners = (connections.data?.connections ?? []).filter(
+    (c) =>
+      c.approval === "active" && !c.disconnectedAt && !sharedWith.includes(c.partnerOrganizationId),
   );
-}
-
-const iconBox = "flex size-6 shrink-0 items-center justify-center rounded-md bg-muted";
-
-function SharingDetailsLoading() {
+  const data = connections.error ? undefined : connections.data;
+  const noPartners = !!data && !partners.length;
   return (
-    <div role="status" aria-label="Loading sharing">
-      <ul aria-hidden="true" className="grid gap-0.5">
-        {[0, 1].map((index) => (
-          <Row
-            key={index}
-            icon={
-              <div className="size-6 shrink-0">
-                <Skeleton />
-              </div>
-            }
-            title={<SkeletonText width="8rem" />}
-            status={<SkeletonText width="6rem" />}
+    <>
+      <div className="grid gap-2">
+        {connections.error && (
+          <ErrorState
+            variant="compact"
+            title="Couldn’t load connections"
+            onRetry={() => void connections.refetch()}
           />
-        ))}
-      </ul>
-    </div>
+        )}
+        {data && noPartners && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {data.connections.length > 0
+                ? "This channel is shared with every connected organization."
+                : "Your workspace isn’t connected to another organization yet."}
+              {!data.admin && " An owner or admin can connect one in Settings."}
+            </p>
+            {data.admin && (
+              <Button type="button" variant="outline" onClick={() => setConnecting(true)}>
+                Connect an organization
+              </Button>
+            )}
+          </div>
+        )}
+        {!connections.error && !noPartners && (
+          <form
+            className="flex flex-wrap items-end gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (selected && !pending) onShare(selected, () => setSelected(""));
+            }}
+          >
+            <div className="min-w-0 flex-1 basis-48">
+              <Field>
+                <FieldLabel htmlFor="sharing-partner">Organization</FieldLabel>
+                <OptionSelect
+                  value={selected}
+                  onChange={setSelected}
+                  options={partners.map((p) => ({ value: p.partnerOrganizationId, label: p.name }))}
+                  trigger={{ id: "sharing-partner", width: "fill" }}
+                  placeholder={
+                    connections.isPending ? "Loading organizations" : "Choose an organization"
+                  }
+                  disabled={pending || connections.isPending}
+                />
+              </Field>
+            </div>
+            <PendingButton type="submit" pending={pending} disabled={!selected}>
+              Share
+            </PendingButton>
+          </form>
+        )}
+        <FormMessage error={error} errorDescription="We couldn’t share this channel. Try again." />
+      </div>
+      {connecting && (
+        <ConnectOrganizationDialog
+          pending={connectAction.isPending}
+          error={connectAction.error}
+          onClose={() => setConnecting(false)}
+          onRestoreFocus={() => {}}
+          onInvite={(email) =>
+            connectAction.mutate(
+              { kind: "invite", email },
+              {
+                onSuccess: () => {
+                  toast.success("Invitation sent. Share the channel after they accept.");
+                  setConnecting(false);
+                },
+              },
+            )
+          }
+        />
+      )}
+    </>
   );
 }
 
@@ -224,10 +279,9 @@ function SharingDetailsView({
   pending: boolean;
   onConfirm: (confirmation: SharingConfirmation) => void;
 }) {
-  const organizationName = (id: string) =>
-    details.connections.find((connection) => connection.organizationId === id)?.name;
-  const organizations = details.connections.filter((connection) => !connection.disconnectedAt);
-  if ([organizations, details.participants, details.events].every((rows) => rows.length === 0))
+  const orgName = (id: string) => details.connections.find((c) => c.organizationId === id)?.name;
+  const organizations = details.connections.filter((c) => !c.disconnectedAt);
+  if (!organizations.length && !details.participants.length && !details.events.length)
     return (
       <p className="text-center text-sm text-muted-foreground">
         Not shared with any organization yet.
@@ -236,36 +290,42 @@ function SharingDetailsView({
   return (
     <div className="grid gap-5">
       {organizations.length > 0 && (
-        <Section title="Shared with">
-          {organizations.map((connection) => (
-            <Row
-              key={connection.organizationId}
-              icon={
-                <span className={iconBox}>
-                  <Building2 aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                </span>
-              }
-              title={connection.name}
-              status="Members can join"
-              actions={
-                <Button
-                  size="sm"
-                  variant="destructive-ghost"
-                  disabled={pending}
-                  onClick={() =>
-                    onConfirm({
-                      kind: "disconnect",
-                      id: connection.organizationId,
-                      name: connection.name,
-                    })
-                  }
-                >
-                  Stop sharing
-                </Button>
-              }
-            />
-          ))}
-        </Section>
+        <section className="grid gap-1">
+          <Heading level={3} variant="label">
+            Shared with
+          </Heading>
+          <ul className="grid gap-0.5">
+            {organizations.map((c) => (
+              <Item key={c.organizationId} asChild size="xs">
+                <li className="group/row">
+                  <ItemMedia>
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted">
+                      <Building2 aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                    </span>
+                  </ItemMedia>
+                  <ItemContent>
+                    <div className="flex min-w-0">
+                      <ItemTitle>{c.name}</ItemTitle>
+                    </div>
+                    <ItemDescription>Members can join</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button
+                      size="sm"
+                      variant="destructive-ghost"
+                      disabled={pending}
+                      onClick={() =>
+                        onConfirm({ kind: "disconnect", id: c.organizationId, name: c.name })
+                      }
+                    >
+                      Stop sharing
+                    </Button>
+                  </ItemActions>
+                </li>
+              </Item>
+            ))}
+          </ul>
+        </section>
       )}
       {details.participants.length > 0 && (
         <section className="grid gap-1">
@@ -284,7 +344,7 @@ function SharingDetailsView({
             renderItem={(person) => (
               <PersonRow
                 actor={actorIdentity(person)}
-                meta={organizationName(person.organizationId) ?? "Partner"}
+                meta={orgName(person.organizationId) ?? "Partner"}
                 disabled={pending}
                 remove={{
                   label: `Remove ${person.name}`,

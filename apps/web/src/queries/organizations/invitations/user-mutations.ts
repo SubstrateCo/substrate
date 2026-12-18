@@ -1,19 +1,19 @@
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import { invalidateTargets } from "../../targets";
 import { authClient } from "@/api/auth/client";
 import { authError } from "@/api/auth/error";
 
 export function useDeclineInvitation() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: async (invitationId: string) => {
+  return useInvalidatingMutation(
+    async (invitationId: string) => {
       const result = await authClient.organization.rejectInvitation({ invitationId });
       if (result.error) throw authError(result.error);
     },
-    onSuccess: (_result, invitationId) => invalidateDeclinedInvitation(client, invitationId),
-  });
+    (client, _result, invitationId) => invalidateDeclinedInvitation(client, invitationId),
+  );
 }
 
 export function invalidateDeclinedInvitation(client: QueryClient, invitationId: string) {

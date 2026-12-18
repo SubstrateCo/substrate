@@ -27,17 +27,12 @@ import { listPhase } from "@/lib/resource-state";
 import { contactMeetingsOptions } from "@/queries/calendar/options";
 
 export function ContactMeetings({ contactEntityId }: { contactEntityId: string }) {
-  const apps = useOrganizationApps();
-  if (!apps.enabled("calendar")) return null;
-  return <ContactMeetingList contactEntityId={contactEntityId} />;
-}
-
-function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
   const { organizationId } = useWorkspaceScope();
-  const query = useQuery(contactMeetingsOptions(organizationId, contactEntityId));
-  const now = useNow(true, 60_000);
+  const enabled = useOrganizationApps().enabled("calendar");
+  const query = useQuery({ ...contactMeetingsOptions(organizationId, contactEntityId), enabled });
+  const now = useNow(enabled, 60_000);
+  if (!enabled) return null;
   const meetings = query.data && collapseSharedMeetings(query.data);
-  const onRetry = () => void query.refetch();
   return (
     <PanelSection
       id="meetings"
@@ -49,7 +44,13 @@ function ContactMeetingList({ contactEntityId }: { contactEntityId: string }) {
       <ListBody
         phase={listPhase({ items: meetings && [...meetings], error: query.error })}
         loading={<LoadingState label="Loading meetings" variant="compact" rows={2} />}
-        error={<ErrorState variant="compact" title="Couldn’t load meetings" onRetry={onRetry} />}
+        error={
+          <ErrorState
+            variant="compact"
+            title="Couldn’t load meetings"
+            onRetry={() => void query.refetch()}
+          />
+        }
         empty={
           <ContentNotice
             variant="inline"

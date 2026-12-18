@@ -3,7 +3,7 @@ import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tans
 import { useMemo, useState } from "react";
 
 import type { Message } from "@/api/messaging/requests";
-import type { HistoryEdge } from "@/components/messaging/messages/message-history";
+import { resourceState } from "@/lib/resource-state";
 import {
   hasOlder,
   joinHistory,
@@ -14,6 +14,21 @@ import {
 } from "@/queries/messaging/messages/history-window";
 import { useSendingMessage } from "@/queries/messaging/messages/messages";
 import { messagesQueryOptions } from "@/queries/messaging/options";
+import { useConversationRead } from "@/queries/messaging/unread/read-state";
+
+/** An edge of the shown history: more to load, loading, failed, or the end. */
+export type HistoryEdge = {
+  status: "more" | "loading" | "error" | "end";
+  onLoad: () => void;
+};
+
+export type MessageHistory = {
+  sending: boolean;
+  hasPrevious: boolean;
+  onLatest: () => void;
+  older: HistoryEdge;
+  newer: HistoryEdge;
+};
 
 type HistoryWindow = {
   sending: boolean;
@@ -35,7 +50,7 @@ const ended: HistoryEdge = { status: "end", onLoad: () => {} };
  * The shown history of a conversation or thread: fixed pages joined to the live latest page.
  * `older` and `newer` load the next page at each edge.
  */
-export function useMessageHistory({
+function useMessageHistory({
   organizationId,
   conversationId,
   threadId,
@@ -137,16 +152,64 @@ export function useMessageHistory({
       isPlaceholderData: !!placeholder,
       refetch: () => failed.forEach((page) => page.refetch()),
     },
-    history: { sending, hasPrevious: !live, onLatest, older, newer },
+    history: { sending, hasPrevious: !live, onLatest, older, newer } satisfies MessageHistory,
   };
 }
 
-/** The page fields the history reads. `combine` keeps the list's identity until one changes. */
+/** Shared history, resource phase, and read-marker wiring for conversation and thread streams. */
+export function useMessageStream({
+  organizationId,
+  conversationId,
+  threadId,
+  aroundMessageId,
+  readReady = true,
+  markEmptyAsRead = false,
+}: {
+  organizationId: string;
+  conversationId: string;
+  threadId?: string;
+  aroundMessageId?: string;
+  readReady?: boolean;
+  markEmptyAsRead?: boolean;
+}) {
+  const { messages, history } = useMessageHistory({
+    organizationId,
+    conversationId,
+    threadId,
+    aroundMessageId,
+  });
+  const rows = messages.data ?? [];
+  const resource = resourceState(messages);
+  const scopeKey = `${conversationId}:${threadId ?? ""}`;
+  const [latestVisibleIn, setLatestVisibleIn] = useState<string>();
+  const latestVisible = latestVisibleIn === scopeKey;
+  const empty = !!resource.data && !rows.some((row) => row.id !== threadId) && !history.hasPrevious;
+  const canMarkRead =
+    readReady &&
+    !messages.error &&
+    !messages.isPlaceholderData &&
+    !history.hasPrevious &&
+    (latestVisible || (markEmptyAsRead && empty));
+  useConversationRead(
+    organizationId,
+    conversationId,
+    canMarkRead ? rows.at(-1)?.id : undefined,
+    threadId,
+  );
+  return {
+    messages,
+    rows,
+    resource,
+    history,
+    empty,
+    onLatestVisibleChange: (visible: boolean) => setLatestVisibleIn(visible ? scopeKey : undefined),
+  };
+}
+
 function pageQueries(results: UseQueryResult<Message[]>[]): PageQuery[] {
   return results.map(({ data, error, refetch }) => ({ data, error, refetch }));
 }
 
-/** The state of an edge page: an edge without data is still loading or has failed. */
 function edge(page: PageQuery, more: boolean, onLoad: () => void): HistoryEdge {
   if (page.error && !page.data) return { status: "error", onLoad: () => page.refetch() };
   if (!page.data) return { status: "loading", onLoad };

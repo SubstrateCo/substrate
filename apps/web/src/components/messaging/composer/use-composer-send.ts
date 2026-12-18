@@ -1,13 +1,6 @@
-import {
-  useContext,
-  useEffect,
-  useRef,
-  type RefObject,
-  type MouseEvent,
-  type PointerEvent,
-} from "react";
+import { useEffect, useRef, type MouseEvent, type PointerEvent, type RefObject } from "react";
 
-import { ComposerDrafts } from "./composer-draft-context";
+import { useComposerDrafts } from "./composer-draft-context";
 
 export const messageMaxLength = 20000;
 
@@ -33,7 +26,7 @@ export function useComposerSend({
   onSend: (body: string, onSuccess: () => void) => void;
   onSent: () => void;
 }) {
-  const drafts = useContext(ComposerDrafts);
+  const { drafts } = useComposerDrafts();
   if (!drafts) throw new Error("Composer requires ComposerDraftProvider");
   const composingRef = useRef(false);
   const finishingInput = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

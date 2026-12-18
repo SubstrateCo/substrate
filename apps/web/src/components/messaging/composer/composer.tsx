@@ -1,16 +1,15 @@
-import { useContext, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
-import { usePrefetchReferences } from "@/components/references/reference-search";
 import { sendSavedDraft } from "./send-saved-draft";
-import { AttachFilesButton, ComposerDraftStrip } from "@/components/attachments/attachment-picker";
+import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
 import {
   composerDraftKey,
-  ComposerSendRequests,
-  ComposerDraftPersistence,
+  useComposerDrafts,
 } from "@/components/messaging/composer/composer-draft-context";
 import { Composer as ComposerView } from "@/components/messaging/composer/composer-view";
+import { usePrefetchReferences } from "@/components/references/reference-search";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { useSendMessage } from "@/queries/messaging/messages/messages";
@@ -43,9 +42,8 @@ function DestinationComposer({
   const { organizationId } = useWorkspaceScope();
   const uploads = useAttachmentUploads(useUploadLimit(organizationId));
   const prefetchReferences = usePrefetchReferences(conversationId);
-  const requests = useContext(ComposerSendRequests);
-  const persistDrafts = useContext(ComposerDraftPersistence);
-  if (!requests || !persistDrafts) throw new Error("Composer requires ComposerDraftProvider");
+  const { requests, persist } = useComposerDrafts();
+  if (!requests || !persist) throw new Error("Composer requires ComposerDraftProvider");
   const draftKey = composerDraftKey(organizationId, conversationId, threadId);
   const send = useSendMessage(organizationId, conversationId, threadId, () => uploads.clear());
   const [savingDraft, setSavingDraft] = useState(false);
@@ -75,7 +73,7 @@ function DestinationComposer({
           attachmentControls={
             <AttachFilesButton iconOnly disabled={pending} onFiles={uploads.add} />
           }
-          attachmentDrafts={<ComposerDraftStrip uploads={uploads} disabled={pending} />}
+          attachmentDrafts={<AttachmentDraftList uploads={uploads} disabled={pending} compact />}
           onPasteFiles={uploads.add}
           pending={pending}
           error={draftError ?? send.error}
@@ -92,7 +90,7 @@ function DestinationComposer({
               replyToMessageId,
               attachmentFileIds: uploads.fileIds,
               requests,
-              persist: persistDrafts,
+              persist,
               send: async (input) => {
                 await send.mutateAsync(input);
               },

@@ -2,20 +2,20 @@ import type { OrganizationRole } from "@substrate/contracts/auth/permissions";
 import { invitationFormSchema } from "@substrate/contracts/organizations/forms";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { useId, useRef, useState } from "react";
 
-import { AppTable, createAppColumnHelper } from "../../data-table/index";
-import { CopyButton } from "../../feedback/actions/copy-button";
-import { ConfirmDialog } from "../../feedback/dialogs/confirm-dialog";
 import { invitationDetailColumns } from "./invitation-columns";
 import { InvitationDetails, InvitationSkeleton } from "./invitation-details";
 import { useInvitationRows } from "./use-user-invitations";
 import { isInvitationEmailFailure } from "@/api/auth/error";
 import { getInvitationLink } from "@/api/organizations/requests";
+import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { CopyButton } from "@/components/feedback/actions/copy-button";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { OptionSelect } from "@/components/forms/option-select";
@@ -24,7 +24,7 @@ import { GroupTitle, SettingsCard } from "@/components/layout/settings";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Heading } from "@/components/ui/heading";
 import { Spinner } from "@/components/ui/spinner";
-import { invitationRoles, type organizationRoles } from "@/lib/organizations/member-policy";
+import { invitationRoles } from "@/lib/organizations/member-policy";
 import { useInvitationMutations } from "@/queries/organizations/invitations/mutations";
 import { invitationsQueryOptions } from "@/queries/organizations/invitations/options";
 import { MailX, Send } from "lucide-react";
@@ -39,9 +39,21 @@ type InvitationListItem = {
   expiresAt: Date | string;
 };
 
-type InvitationRoleOption = (typeof organizationRoles)[number];
+const defaultRole: OrganizationRole = "member";
+const subgridField = "min-w-0 @2xl:row-span-3 @2xl:grid @2xl:grid-rows-subgrid";
 
-const emailFailedMessage = "Copy the invite link to share it.";
+const column = createAppColumnHelper<InvitationListItem>();
+const columns = column.columns([
+  column.accessor("email", {
+    header: "Email",
+    cell: ({ row }) => (
+      <span className="block truncate" title={row.original.email}>
+        {row.original.email}
+      </span>
+    ),
+  }),
+  ...invitationDetailColumns<InvitationListItem>((invitation) => invitation.status),
+]);
 
 export function InvitationManager({
   organizationId,
@@ -58,12 +70,14 @@ export function InvitationManager({
   });
   const invitations = useInvitationRows(invitationsQuery);
   const { invite, cancel } = useInvitationMutations(organizationId);
-  const { mutateAsync: readInvitationLink } = useMutation({
-    mutationFn: async (invitationId: string) =>
-      (await getInvitationLink({ data: { organizationId, invitationId } })).url,
-  });
   const [confirming, setConfirming] = useState<InvitationListItem>();
-  const onInvite = (email: string, role: OrganizationRole, resend?: boolean) => {
+  const [ownerInvite, setOwnerInvite] = useState<string>();
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const formId = useId();
+  const roles = invitationRoles(viewerRole);
+  const busy = invite.isPending || cancel.isPending;
+
+  const sendInvite = (email: string, role: OrganizationRole, resend?: boolean) => {
     cancel.reset();
     invite.mutate(
       { email, role, resend },
@@ -76,7 +90,7 @@ export function InvitationManager({
               resend
                 ? "The invitation email didn’t send."
                 : "Invitation created, but the email didn’t send.",
-              { description: emailFailedMessage },
+              { description: "Copy the invite link to share it." },
             );
           else if (resend)
             toast.error(
@@ -86,71 +100,153 @@ export function InvitationManager({
       },
     );
   };
-  const onCancel = (id: string) => {
-    invite.reset();
-    cancel.mutate(id, {
-      onSuccess: () => toast.success("Invitation canceled."),
-      onError: (error) =>
-        toast.error(
-          actionErrorMessage(error, "We couldn’t cancel this invitation. Please try again."),
-        ),
-    });
-  };
-  const busy = invite.isPending || cancel.isPending;
-  const form = (
+
+  const roleOptionFor = (role: OrganizationRole) =>
+    roles.find((option) => option.value === role) ?? roles[0]!;
+
+  const form = useForm({
+    defaultValues: { email: "", role: defaultRole },
+    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
+    validators: { onDynamic: invitationFormSchema },
+    onSubmit: ({ value }) => {
+      if (busy) return;
+      const { email } = invitationFormSchema.parse(value);
+      const role = roleOptionFor(value.role).value;
+      if (role === "owner") setOwnerInvite(email);
+      else sendInvite(email, role);
+    },
+    onSubmitInvalid: () => document.getElementById(`${formId}-email`)?.focus(),
+  });
+
+  const inviteError =
+    invite.variables?.resend || (invite.error && isInvitationEmailFailure(invite.error))
+      ? undefined
+      : invite.error;
+
+  const formBlock = (
     <div className="@container">
-      <InvitationForm
-        roles={invitationRoles(viewerRole)}
-        sending={invite.isPending}
-        disabled={busy}
-        onInvite={onInvite}
-      />
+      <form
+        noValidate
+        className="grid gap-4 @2xl:grid-cols-12 @2xl:gap-x-3 @2xl:gap-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void form.handleSubmit();
+        }}
+      >
+        <form.Field name="email">
+          {(field) => (
+            <div className={`${subgridField} @2xl:col-span-6`}>
+              <FormTextField
+                field={field}
+                fieldLayout="responsive-subgrid"
+                id={`${formId}-email`}
+                name="email"
+                type="email"
+                label="Email"
+                autoComplete="email"
+                placeholder="name@company.com"
+                aria-required
+              />
+            </div>
+          )}
+        </form.Field>
+        <form.Field name="role">
+          {(field) => {
+            const option = roleOptionFor(field.state.value);
+            return (
+              <>
+                <div className={`${subgridField} @2xl:col-span-3`}>
+                  <Field layout="responsive-subgrid">
+                    <FieldLabel htmlFor={`${formId}-role`}>Role</FieldLabel>
+                    <OptionSelect
+                      value={option.value}
+                      options={roles}
+                      onChange={field.handleChange}
+                      trigger={{
+                        id: `${formId}-role`,
+                        width: "fill",
+                        "aria-describedby": option.description ? `${formId}-role-desc` : undefined,
+                      }}
+                    />
+                  </Field>
+                </div>
+                {option.description && (
+                  <div className="-mt-1 @2xl:col-span-12 @2xl:row-start-4">
+                    <FieldDescription id={`${formId}-role-desc`}>
+                      {option.description}
+                    </FieldDescription>
+                  </div>
+                )}
+              </>
+            );
+          }}
+        </form.Field>
+        <div className="grid justify-self-start @2xl:col-span-3 @2xl:col-start-10 @2xl:row-start-2">
+          <PendingButton ref={inviteButton} disabled={busy} pending={invite.isPending}>
+            Send invitation
+          </PendingButton>
+        </div>
+      </form>
       <FormMessage
-        error={
-          invite.variables?.resend || (invite.error && isInvitationEmailFailure(invite.error))
-            ? undefined
-            : invite.error
-        }
+        error={inviteError}
         errorDescription="We couldn’t update this invitation. Check the email and try again."
       />
+      {ownerInvite && (
+        <ConfirmDialog
+          title="Invite an owner?"
+          description={`${ownerInvite} will have full control of this organization, including invitations, roles, and other owners.`}
+          confirmLabel="Send owner invitation"
+          pending={invite.isPending}
+          onClose={() => setOwnerInvite(undefined)}
+          onRestoreFocus={() => inviteButton.current?.focus()}
+          onConfirm={() => {
+            sendInvite(ownerInvite, "owner");
+            setOwnerInvite(undefined);
+          }}
+        />
+      )}
     </div>
   );
-  if (!framed)
+
+  if (!framed) {
     return (
       <section className="space-y-4" aria-labelledby="invite-team-title">
-        <header className="space-y-1">
-          <Heading level={2} id="invite-team-title">
-            Invite your team
-          </Heading>
-        </header>
-        {form}
+        <Heading level={2} id="invite-team-title">
+          Invite your team
+        </Heading>
+        {formBlock}
       </section>
     );
-  const actions = (invitation: InvitationListItem) => {
-    const { id, email, role, status, expired } = invitation;
-    if (status !== "pending") return null;
-    return (
+  }
+
+  const actions = (invitation: InvitationListItem) =>
+    invitation.status !== "pending" ? null : (
       <>
-        {!expired && (
+        {!invitation.expired && (
           <CopyButton
             grouped
             size="icon-sm"
-            label={`Copy invite link for ${email}`}
+            label={`Copy invite link for ${invitation.email}`}
             successMessage="Invite link copied"
             errorMessage="Couldn’t copy the invite link"
-            onCopy={async () => navigator.clipboard.writeText(await readInvitationLink(id))}
+            onCopy={async () => {
+              const { url } = await getInvitationLink({
+                data: { organizationId, invitationId: invitation.id },
+              });
+              await navigator.clipboard.writeText(url);
+            }}
           />
         )}
         <RowAction
-          label={`Resend invitation to ${email}`}
+          label={`Resend invitation to ${invitation.email}`}
           disabled={busy}
-          onClick={() => onInvite(email, role, true)}
+          onClick={() => sendInvite(invitation.email, invitation.role, true)}
         >
           <Send aria-hidden="true" />
         </RowAction>
         <RowAction
           destructive
-          label={`Cancel invitation to ${email}`}
+          label={`Cancel invitation to ${invitation.email}`}
           disabled={busy}
           onClick={() => setConfirming(invitation)}
         >
@@ -158,10 +254,10 @@ export function InvitationManager({
         </RowAction>
       </>
     );
-  };
+
   return (
     <>
-      <SettingsCard title="Invite people">{form}</SettingsCard>
+      <SettingsCard title="Invite people">{formBlock}</SettingsCard>
       <section aria-labelledby="sent-invitations-title" className="space-y-3">
         <GroupTitle id="sent-invitations-title" title="Sent invitations" />
         {cancel.isPending && (
@@ -186,11 +282,7 @@ export function InvitationManager({
             description: "Invitations you send appear here until they are accepted.",
             icon: Send,
           }}
-          rowActions={{
-            label: () => "Invitation actions",
-            width: "w-28",
-            render: actions,
-          }}
+          rowActions={{ label: () => "Invitation actions", width: "w-28", render: actions }}
           mobileSkeleton={<InvitationSkeleton />}
           renderMobileRow={(invitation) => (
             <>
@@ -210,144 +302,15 @@ export function InvitationManager({
             pending={cancel.isPending}
             onClose={() => setConfirming(undefined)}
             onConfirm={() => {
-              onCancel(confirming.id);
+              invite.reset();
+              cancel.mutate(confirming.id, {
+                onSuccess: () => toast.success("Invitation canceled."),
+              });
               setConfirming(undefined);
             }}
           />
         )}
       </section>
-    </>
-  );
-}
-
-const column = createAppColumnHelper<InvitationListItem>();
-
-const columns = column.columns([
-  column.accessor("email", {
-    header: "Email",
-    cell: ({ row }) => (
-      <span className="block truncate" title={row.original.email}>
-        {row.original.email}
-      </span>
-    ),
-  }),
-  ...invitationDetailColumns<InvitationListItem>((invitation) => invitation.status),
-]);
-
-const subgridField = "min-w-0 @2xl:row-span-3 @2xl:grid @2xl:grid-rows-subgrid";
-const emailColumn = "@2xl:col-span-6";
-const roleColumn = "@2xl:col-span-3";
-const defaultRole: OrganizationRole = "member";
-
-function InvitationForm({
-  roles,
-  sending,
-  disabled,
-  onInvite,
-}: {
-  roles: readonly InvitationRoleOption[];
-  sending: boolean;
-  disabled: boolean;
-  onInvite: (email: string, role: OrganizationRole) => void;
-}) {
-  const id = useId();
-  const inviteButton = useRef<HTMLButtonElement>(null);
-  const [ownerInvite, setOwnerInvite] = useState<string>();
-  const roleOptionFor = (role: OrganizationRole) =>
-    roles.find((option) => option.value === role) ?? roles[0]!;
-  const form = useForm({
-    defaultValues: { email: "", role: defaultRole },
-    validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
-    validators: { onDynamic: invitationFormSchema },
-    onSubmit: ({ value }) => {
-      if (disabled) return;
-      const { email } = invitationFormSchema.parse(value);
-      const role = roleOptionFor(value.role).value;
-      if (role === "owner") setOwnerInvite(email);
-      else onInvite(email, role);
-    },
-    onSubmitInvalid: () => document.getElementById(`${id}-email`)?.focus(),
-  });
-  return (
-    <>
-      <form
-        noValidate
-        className="grid gap-4 @2xl:grid-cols-12 @2xl:gap-x-3 @2xl:gap-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void form.handleSubmit();
-        }}
-      >
-        <form.Field name="email">
-          {(field) => (
-            <div className={`${subgridField} ${emailColumn}`}>
-              <FormTextField
-                field={field}
-                fieldLayout="responsive-subgrid"
-                id={`${id}-email`}
-                name="email"
-                type="email"
-                label="Email"
-                autoComplete="email"
-                placeholder="name@company.com"
-                aria-required
-              />
-            </div>
-          )}
-        </form.Field>
-        <form.Field name="role">
-          {(field) => {
-            const roleOption = roleOptionFor(field.state.value);
-            return (
-              <>
-                <div className={`${subgridField} ${roleColumn}`}>
-                  <Field layout="responsive-subgrid">
-                    <FieldLabel htmlFor={`${id}-role`}>Role</FieldLabel>
-                    <OptionSelect
-                      value={roleOption.value}
-                      options={roles}
-                      onChange={field.handleChange}
-                      trigger={{
-                        id: `${id}-role`,
-                        width: "fill",
-                        "aria-describedby": roleOption.description
-                          ? `${id}-role-description`
-                          : undefined,
-                      }}
-                    />
-                  </Field>
-                </div>
-                {roleOption.description && (
-                  <div className="-mt-1 @2xl:col-span-12 @2xl:row-start-4">
-                    <FieldDescription id={`${id}-role-description`}>
-                      {roleOption.description}
-                    </FieldDescription>
-                  </div>
-                )}
-              </>
-            );
-          }}
-        </form.Field>
-        <div className="grid justify-self-start @2xl:col-span-3 @2xl:col-start-10 @2xl:row-start-2">
-          <PendingButton ref={inviteButton} disabled={disabled} pending={sending}>
-            Send invitation
-          </PendingButton>
-        </div>
-      </form>
-      {ownerInvite && (
-        <ConfirmDialog
-          title="Invite an owner?"
-          description={`${ownerInvite} will have full control of this organization, including invitations, roles, and other owners.`}
-          confirmLabel="Send owner invitation"
-          pending={sending}
-          onClose={() => setOwnerInvite(undefined)}
-          onRestoreFocus={() => inviteButton.current?.focus()}
-          onConfirm={() => {
-            onInvite(ownerInvite, "owner");
-            setOwnerInvite(undefined);
-          }}
-        />
-      )}
     </>
   );
 }

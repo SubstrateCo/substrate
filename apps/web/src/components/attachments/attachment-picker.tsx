@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ControlTarget } from "@/components/ui/control-target";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { usePhone } from "@/hooks/media/use-media-query";
 import type { AttachmentDraft, AttachmentUploads } from "@/queries/files/use-attachment-uploads";
 import { cn } from "cn";
 import { Camera, FolderOpen, Images, Paperclip, RefreshCw, X } from "lucide-react";
@@ -23,22 +23,20 @@ export function AttachFilesButton({
   onFiles: (files: File[]) => void;
   disabled?: boolean;
   iconOnly?: boolean;
-  /** The small labelled size of a record panel's add bar. */
   compact?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   const [open, setOpen] = useState(false);
-  function selected(event: ChangeEvent<HTMLInputElement>) {
+
+  const selected = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!files.length) return;
-    onFiles(files);
-  }
+    if (files.length) onFiles(files);
+  };
+
   const labelledSize = compact ? "xs" : "sm";
   return (
     <>
@@ -118,23 +116,22 @@ export function AttachFilesButton({
     </>
   );
 }
+
 function uploadStatus(item: AttachmentDraft) {
   if (item.status === "ready") return "Ready to attach";
   if (item.status === "failed") return "Upload failed. Try again.";
-  if (item.progress === 100) return "Finishing upload";
-  return `Uploading ${item.progress}%`;
-}
-type DraftListProps = { uploads: AttachmentUploads; disabled?: boolean };
-
-export function ComposerDraftStrip(props: DraftListProps) {
-  return <AttachmentDraftList {...props} compact />;
+  return item.progress === 100 ? "Finishing upload" : `Uploading ${item.progress}%`;
 }
 
 export function AttachmentDraftList({
   uploads,
   disabled,
   compact = false,
-}: DraftListProps & { compact?: boolean }) {
+}: {
+  uploads: AttachmentUploads;
+  disabled?: boolean;
+  compact?: boolean;
+}) {
   return (
     <>
       {!!uploads.items.length && (
@@ -147,69 +144,54 @@ export function AttachmentDraftList({
               : "grid gap-2"
           }
         >
-          {uploads.items.map((item) => (
-            <DraftItem
-              key={item.id}
-              item={item}
-              uploads={uploads}
-              disabled={disabled}
-              compact={compact}
-            />
-          ))}
+          {uploads.items.map((item) => {
+            const status = uploadStatus(item);
+            let mediaSize: "default" | "compact" | "preview" = "default";
+            if (compact) mediaSize = "compact";
+            else if (imagePreviewType(item.file.type, item.file.name)) mediaSize = "preview";
+            return (
+              <li key={item.id} className={cn("min-w-0", compact && "w-64 max-w-full shrink-0")}>
+                <Item variant="outline" size="xs" wrap="never" mediaSize={mediaSize}>
+                  <AttachmentDraftMedia file={item.file} compact={compact} />
+                  <ItemContent>
+                    <div className="flex min-w-0">
+                      <ItemTitle>
+                        <span className="truncate">{item.file.name}</span>
+                      </ItemTitle>
+                    </div>
+                    <ItemDescription role="status">
+                      {compact ? <span className="block truncate">{status}</span> : status}
+                    </ItemDescription>
+                  </ItemContent>
+                  <ControlTarget asChild mode="phone-icons">
+                    <ItemActions>
+                      {item.status === "failed" && (
+                        <IconAction
+                          type="button"
+                          label={`Retry ${item.file.name}`}
+                          disabled={disabled}
+                          onClick={() => uploads.retry(item.id)}
+                        >
+                          <RefreshCw />
+                        </IconAction>
+                      )}
+                      <IconAction
+                        type="button"
+                        label={`Remove ${item.file.name}`}
+                        disabled={disabled}
+                        onClick={() => uploads.remove(item.id)}
+                      >
+                        <X />
+                      </IconAction>
+                    </ItemActions>
+                  </ControlTarget>
+                </Item>
+              </li>
+            );
+          })}
         </ul>
       )}
       <FormMessage error={uploads.error} />
     </>
-  );
-}
-
-function DraftItem({
-  item,
-  uploads,
-  disabled,
-  compact,
-}: DraftListProps & { item: AttachmentDraft; compact: boolean }) {
-  const status = uploadStatus(item);
-  let mediaSize: "default" | "compact" | "preview" = "default";
-  if (compact) mediaSize = "compact";
-  else if (imagePreviewType(item.file.type, item.file.name)) mediaSize = "preview";
-  return (
-    <li className={cn("min-w-0", compact && "w-64 max-w-full shrink-0")}>
-      <Item variant="outline" size="xs" wrap="never" mediaSize={mediaSize}>
-        <AttachmentDraftMedia file={item.file} compact={compact} />
-        <ItemContent>
-          <div className="flex min-w-0">
-            <ItemTitle>
-              <span className="truncate">{item.file.name}</span>
-            </ItemTitle>
-          </div>
-          <ItemDescription role="status">
-            {compact ? <span className="block truncate">{status}</span> : status}
-          </ItemDescription>
-        </ItemContent>
-        <ControlTarget asChild mode="phone-icons">
-          <ItemActions>
-            {item.status === "failed" && (
-              <IconAction
-                type="button"
-                label={`Retry ${item.file.name}`}
-                disabled={disabled}
-                onClick={() => uploads.retry(item.id)}
-              >
-                <RefreshCw />
-              </IconAction>
-            )}
-            <IconAction
-              type="button"
-              label={`Remove ${item.file.name}`}
-              disabled={disabled}
-              onClick={() => uploads.remove(item.id)}
-            >
-              <X />
-            </IconAction>
-          </ItemActions>
-        </ControlTarget>
-      </Item>
-    </li>
   );
 }

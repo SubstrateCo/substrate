@@ -4,9 +4,8 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import { useId, type ReactNode } from "react";
 
-import { ContentNotice } from "../../feedback/content-notice";
 import { TaskBoard } from "../board/task-board";
-import { TaskSwimlaneControl } from "../board/task-swimlane-control";
+import { taskSwimlaneOptions } from "../board/task-swimlanes";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -25,6 +24,8 @@ import { TaskGroupHeaderLayout } from "./task-list-layout";
 import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
 import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ViewOptionControl } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageBody, PageToolbar } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
@@ -40,15 +41,13 @@ import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { Archive, ChevronRight, Columns3, ListTodo, Plus, SearchX } from "lucide-react";
-import { toast } from "sonner";
+import { Archive, ChevronRight, Columns3, ListTodo, Plus, Rows3, SearchX } from "lucide-react";
 
 const viewOptions = [
   { value: "list", label: "List", icon: ListTodo },
   { value: "board", label: "Board", icon: Columns3 },
 ] as const;
 
-/** The task view and filters kept in the tasks URL. Defaults stay out of the URL. */
 function useTaskListSearch() {
   const search = useSearch({
     from: "/_authenticated/_frame/_workspace/tasks/",
@@ -101,7 +100,6 @@ export function TaskList({
 }: {
   detail: ProjectDetail;
   canEdit: boolean;
-  /** Opens the Archived tab from the empty state when every task is archived. */
   onShowArchived?: () => void;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -110,14 +108,19 @@ export function TaskList({
   const { organizationId } = useWorkspaceScope();
   const { view, filters, onViewChange, onFiltersChange } = useTaskListSearch();
   const swimlane = usePreference(preferences.taskSwimlane);
-  const update = useTaskUpdate(organizationId, detail.project.entityId);
+  const update = useTaskUpdate(organizationId, detail.project.entityId, {
+    errorMessage: "Couldn't change the status. It was set back.",
+  });
   const mobile = !useMinWidth("md");
   const viewControl = (
     <>
       {view === "board" && (
-        <TaskSwimlaneControl
+        <ViewOptionControl
+          label="Swimlanes"
+          icon={Rows3}
+          options={taskSwimlaneOptions}
           value={swimlane}
-          onChange={preferences.taskSwimlane.write}
+          onValueChange={preferences.taskSwimlane.write}
           iconOnly={mobile}
         />
       )}
@@ -149,10 +152,7 @@ export function TaskList({
   });
   const changeStatus = useLatestCallback((taskEntityId: string, status: TaskStatus) => {
     if (!canEdit || !taskIds.has(taskEntityId)) return;
-    update.mutate(
-      { taskEntityId, status },
-      { onError: () => toast.error("Couldn't change the status. It was set back.") },
-    );
+    update.mutate({ taskEntityId, status });
   });
   const rows: TaskRowsProps = {
     tasks,
@@ -164,7 +164,7 @@ export function TaskList({
     statusPending: update.isPending,
     pendingTaskId: update.isPending ? update.variables.taskEntityId : null,
   };
-  let body;
+  let body: ReactNode;
   if (filtered && !tasks.length) {
     body = (
       <ContentNotice
@@ -188,11 +188,34 @@ export function TaskList({
       />
     );
   } else if (!liveTasks.length) {
+    let description = onCreate
+      ? undefined
+      : "Tasks appear here when a project editor creates them.";
+    if (archivedCount)
+      description =
+        archivedCount === 1
+          ? "The only task in this project is archived."
+          : `All ${archivedCount} tasks in this project are archived.`;
     body = (
-      <EmptyTasks
-        archivedCount={archivedCount}
-        onCreate={onCreate}
-        onShowArchived={onShowArchived}
+      <ContentNotice
+        icon={archivedCount ? Archive : ListTodo}
+        title={archivedCount ? "No active tasks" : "No tasks yet"}
+        description={description}
+        action={
+          onCreate ? (
+            <Button onClick={() => onCreate()}>
+              <Plus aria-hidden />
+              New task
+            </Button>
+          ) : (
+            !!archivedCount &&
+            onShowArchived && (
+              <Button variant="outline" onClick={onShowArchived}>
+                View archived tasks
+              </Button>
+            )
+          )
+        }
       />
     );
   } else {
@@ -243,45 +266,6 @@ export function TaskList({
   );
 }
 
-function EmptyTasks({
-  archivedCount,
-  onShowArchived,
-  onCreate,
-}: {
-  archivedCount: number;
-  onShowArchived?: () => void;
-  onCreate?: () => void;
-}) {
-  let description = onCreate ? undefined : "Tasks appear here when a project editor creates them.";
-  if (archivedCount)
-    description =
-      archivedCount === 1
-        ? "The only task in this project is archived."
-        : `All ${archivedCount} tasks in this project are archived.`;
-  return (
-    <ContentNotice
-      icon={archivedCount ? Archive : ListTodo}
-      title={archivedCount ? "No active tasks" : "No tasks yet"}
-      description={description}
-      action={
-        onCreate ? (
-          <Button onClick={() => onCreate()}>
-            <Plus aria-hidden />
-            New task
-          </Button>
-        ) : (
-          !!archivedCount &&
-          onShowArchived && (
-            <Button variant="outline" onClick={onShowArchived}>
-              View archived tasks
-            </Button>
-          )
-        )
-      }
-    />
-  );
-}
-
 function TaskStatusGroupRows(props: TaskRowsProps & { projectId: string }) {
   const { tasks, cues, onCreate, onStatusChange, statusPending, projectId } = props;
   const sections = preferences.taskSections(projectId);
@@ -297,8 +281,6 @@ function TaskStatusGroupRows(props: TaskRowsProps & { projectId: string }) {
     <div className="pb-6">
       {taskStatusGroups(tasks, props, TaskListItem).map(({ status, rows }) => {
         const open = !collapsed[status];
-        // Empty groups fold open while a task is dragged, so the rows below glide down. The
-        // drop targets are measured again once a fold ends, as it moves every group below.
         return (
           <Collapsible key={status} open={!!rows.length || dragging}>
             <CollapsibleContent onAnimationEnd={() => dnd.measureDroppableContainers([])}>
@@ -313,8 +295,6 @@ function TaskStatusGroupRows(props: TaskRowsProps & { projectId: string }) {
                 source={status === dragged?.status}
               >
                 {rows}
-                {/* A slot folds open where the dragged row will land. It goes at once on
-                    drop, as the moved row takes its place. */}
                 {dragged && (
                   <li role="presentation">
                     <Collapsible open={status === targetStatus}>
@@ -356,7 +336,6 @@ function TaskStatusGroup({
   onToggle: () => void;
   onCreate?: (status: TaskStatus) => void;
   dropDisabled: boolean;
-  /** The dragged task is already here, so a drop changes nothing and the group stays plain. */
   source: boolean;
   children: ReactNode;
 }) {

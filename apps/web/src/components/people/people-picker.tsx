@@ -28,6 +28,7 @@ import { cn } from "cn";
 import { Mail, X } from "lucide-react";
 
 const separators = new Set([",", ";", " "]);
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 function suggestionsFor(
   query: string,
@@ -36,8 +37,7 @@ function suggestionsFor(
   selected: readonly PickedRecipient[],
   allowEmail: boolean,
 ): PickedRecipient[] {
-  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
-  // People come first and agents after them, each by name, so each kind reads as one group.
+  const needle = query.trim().toLowerCase();
   const options: PickedRecipient[] = [
     ...matchPeople(people, query, selected)
       .toSorted(byName)
@@ -45,7 +45,7 @@ function suggestionsFor(
     ...agents
       .filter(
         (agent) =>
-          agent.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+          agent.name.toLowerCase().includes(needle) &&
           !selected.some((entry) => entry.agent?.id === agent.id),
       )
       .toSorted(byName)
@@ -106,8 +106,8 @@ export function PeoplePicker({
   const notice = overflowing && !invalid ? (limitText ?? limitMessage(max ?? 1)) : undefined;
   const description =
     [describedBy, notice ? noticeId : undefined].filter(Boolean).join(" ") || undefined;
-  const expanded = open && !full && !disabled && (options.length > 0 || !!query.trim());
-  const showInput = !full || query !== "";
+  const hasSuggestions = options.length > 0 || !!query.trim();
+  const expanded = open && !full && !disabled && hasSuggestions;
   const showOptions = expanded && options.length > 0;
   const activeIndex = Math.min(active, options.length - 1);
   const optionId = (index: number) => `${listId}-${index}`;
@@ -137,10 +137,6 @@ export function PeoplePicker({
     setOverflowing(result.overflow);
     setOpen(false);
   };
-  const remove = (key: string) => {
-    focusInput();
-    onValueChange(value.filter((entry) => recipientKey(entry) !== key));
-  };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
     const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -167,14 +163,10 @@ export function PeoplePicker({
     }
   };
 
-  // Chosen people scroll inside a capped field; keep the typing area in view as the list grows.
-  const chosen = value.length;
   useEffect(() => {
-    if (chosen && anchor.current) anchor.current.scrollTop = anchor.current.scrollHeight;
-  }, [chosen]);
+    if (value.length && anchor.current) anchor.current.scrollTop = anchor.current.scrollHeight;
+  }, [value.length]);
 
-  // Escape closes the suggestions first. The dialog around the field listens at the document, so
-  // this must run earlier, on the window.
   useEffect(() => {
     if (!expanded) return;
     const closeSuggestions = (event: globalThis.KeyboardEvent) => {
@@ -201,15 +193,21 @@ export function PeoplePicker({
           }
         }}
       >
-        {value.map((recipient) => (
-          <RecipientChip
-            key={recipientKey(recipient)}
-            recipient={recipient}
-            disabled={disabled}
-            onRemove={() => remove(recipientKey(recipient))}
-          />
-        ))}
-        {showInput && (
+        {value.map((recipient) => {
+          const key = recipientKey(recipient);
+          return (
+            <RecipientChip
+              key={key}
+              recipient={recipient}
+              disabled={disabled}
+              onRemove={() => {
+                focusInput();
+                onValueChange(value.filter((entry) => recipientKey(entry) !== key));
+              }}
+            />
+          );
+        })}
+        {(!full || query !== "") && (
           // oxlint-disable-next-line design/no-native-element -- The typing area of a token field: the people-picker container draws the field border and focus ring, so the Input chrome would double them.
           <input
             ref={input}
@@ -249,71 +247,40 @@ export function PeoplePicker({
         )}
       </div>
       {notice && <FieldError id={noticeId}>{notice}</FieldError>}
-      {expanded && (
-        <PeopleSuggestions
-          listId={listId}
-          options={options}
-          optionId={optionId}
-          allowEmail={allowEmail}
-          activeIndex={activeIndex}
-          onHover={setActive}
-          onChoose={choose}
-        />
-      )}
-    </div>
-  );
-}
-
-function PeopleSuggestions({
-  listId,
-  options,
-  optionId,
-  allowEmail,
-  activeIndex,
-  onHover,
-  onChoose,
-}: {
-  listId: string;
-  options: PickedRecipient[];
-  optionId: (index: number) => string;
-  allowEmail: boolean;
-  activeIndex: number;
-  onHover: (index: number) => void;
-  onChoose: (option: PickedRecipient, keepOpen: boolean) => void;
-}) {
-  if (!options.length)
-    return (
-      <FieldDescription role="status">
-        {allowEmail
-          ? "No one here matches. Type a full email address to invite someone."
-          : "No one here matches."}
-      </FieldDescription>
-    );
-  return (
-    <div
-      id={listId}
-      role="listbox"
-      aria-label="Suggested people"
-      className="grid max-h-64 gap-0.5 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1"
-      onMouseDown={(event) => event.preventDefault()}
-    >
-      {options.map((option, index) => {
-        const actor = recipientActor(option);
-        return (
+      {expanded &&
+        (options.length ? (
           <div
-            key={recipientKey(option)}
-            id={optionId(index)}
-            role="option"
-            aria-label={actor?.kind === "agent" ? actorLabel(actor) : undefined}
-            aria-selected={index === activeIndex}
-            className="flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-row-hover"
-            onPointerMove={() => onHover(index)}
-            onClick={(event) => onChoose(option, event.shiftKey)}
+            id={listId}
+            role="listbox"
+            aria-label="Suggested people"
+            className="grid max-h-64 gap-0.5 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1"
+            onMouseDown={(event) => event.preventDefault()}
           >
-            <RecipientOption recipient={option} actor={actor} />
+            {options.map((option, index) => {
+              const actor = recipientActor(option);
+              return (
+                <div
+                  key={recipientKey(option)}
+                  id={optionId(index)}
+                  role="option"
+                  aria-label={actor?.kind === "agent" ? actorLabel(actor) : undefined}
+                  aria-selected={index === activeIndex}
+                  className="flex min-h-11 min-w-0 cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm select-none aria-selected:bg-row-hover"
+                  onPointerMove={() => setActive(index)}
+                  onClick={(event) => choose(option, event.shiftKey)}
+                >
+                  <RecipientOption recipient={option} actor={actor} />
+                </div>
+              );
+            })}
           </div>
-        );
-      })}
+        ) : (
+          <FieldDescription role="status">
+            {allowEmail
+              ? "No one here matches. Type a full email address to invite someone."
+              : "No one here matches."}
+          </FieldDescription>
+        ))}
     </div>
   );
 }

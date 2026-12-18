@@ -6,14 +6,9 @@ import type {
   ListLibrary,
 } from "@substrate/contracts/files/library";
 
-import {
-  queryOptions,
-  skipToken,
-  useMutation,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, skipToken, type QueryClient } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateTargets, searchTargets } from "../targets";
 import { getStorageUsage } from "@/api/files/attachments";
@@ -110,18 +105,17 @@ export function invalidateFileLibrary(
 }
 
 export function useFileLibraryMutations(organizationId: string) {
-  const client = useQueryClient();
-  const refresh = (touched?: Parameters<typeof invalidateFileLibrary>[2]) =>
-    invalidateFileLibrary(client, organizationId, touched);
   return {
-    create: useMutation({
-      mutationFn: (input: z.output<typeof createFolder>) => createFileFolder(organizationId, input),
-      onSuccess: () => refresh(),
-    }),
-    save: useMutation({
-      mutationFn: (input: z.output<typeof saveFile>) => saveLibraryFile(organizationId, input),
-      onSuccess: (result, input) =>
-        refresh(
+    create: useInvalidatingMutation(
+      (input: z.output<typeof createFolder>) => createFileFolder(organizationId, input),
+      (client) => invalidateFileLibrary(client, organizationId),
+    ),
+    save: useInvalidatingMutation(
+      (input: z.output<typeof saveFile>) => saveLibraryFile(organizationId, input),
+      (client, result, input) =>
+        invalidateFileLibrary(
+          client,
+          organizationId,
           input.file.type === "message_attachment"
             ? { recordIds: [result.entityId], messageId: input.file.messageId }
             : {
@@ -131,15 +125,16 @@ export function useFileLibraryMutations(organizationId: string) {
                 ],
               },
         ),
-    }),
-    update: useMutation({
-      mutationFn: (input: z.output<typeof updateFileRecord>) =>
-        updateLibraryRecord(organizationId, input),
-      onSuccess: (_result, input) => refresh({ recordIds: [input.recordId] }),
-    }),
-    remove: useMutation({
-      mutationFn: (recordId: string) => deleteLibraryRecord(organizationId, recordId),
-      onSuccess: (_result, recordId) => refresh({ recordIds: [recordId] }),
-    }),
+    ),
+    update: useInvalidatingMutation(
+      (input: z.output<typeof updateFileRecord>) => updateLibraryRecord(organizationId, input),
+      (client, _result, input) =>
+        invalidateFileLibrary(client, organizationId, { recordIds: [input.recordId] }),
+    ),
+    remove: useInvalidatingMutation(
+      (recordId: string) => deleteLibraryRecord(organizationId, recordId),
+      (client, _result, recordId) =>
+        invalidateFileLibrary(client, organizationId, { recordIds: [recordId] }),
+    ),
   };
 }

@@ -2,37 +2,31 @@ import { fileMediaKind, imagePreviewType } from "@substrate/contracts/files/medi
 
 import { useEffect, useState } from "react";
 
+import { ImageViewer } from "./image-viewer";
 import { MediaPreviewLink } from "./media-preview";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { Image } from "@/components/ui/image";
 import { ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { FileText, Play } from "lucide-react";
 
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
   const image = imagePreviewType(file.type, file.name);
+  const media = fileMediaKind(file.type);
   const [src, setSrc] = useState<string | null>(null);
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const phone = usePhone();
   useEffect(() => {
-    if (!image && !fileMediaKind(file.type)) return;
+    if (!image && !media) return;
     const url = URL.createObjectURL(file);
     // oxlint-disable-next-line react/set-state-in-effect -- Bind this browser resource after commit so abandoned renders cannot leak blob URLs; effect cleanup releases it.
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [file, image]);
+  }, [file, image, media]);
 
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
-  if (src && fileMediaKind(file.type))
+  if (src && media)
     return (
       <ItemMedia variant="icon">
         <MediaPreviewLink
@@ -49,33 +43,31 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
     );
   if (phone && src && image)
     return (
-      <Dialog>
+      <>
         <span className="grid size-12 shrink-0">
-          <DialogTrigger asChild>
-            <Pressable type="button" aria-label={`Preview ${file.name}`}>
-              <span className="block size-full overflow-hidden rounded-md">
-                <Image src={src} alt="" layout="fill" fit="cover" fallback={fallback} />
-              </span>
-            </Pressable>
-          </DialogTrigger>
+          <Pressable
+            type="button"
+            aria-label={`Preview ${file.name}`}
+            onClick={() => setPreviewOpen(true)}
+          >
+            <span className="block size-full overflow-hidden rounded-md">
+              <Image src={src} alt="" layout="fill" fit="cover" fallback={fallback} />
+            </span>
+          </Pressable>
         </span>
-        <DialogContent aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>
-              <span className="block truncate">{file.name}</span>
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid min-h-0 grid-rows-1 items-stretch">
-            <Image
-              src={src}
-              alt={`Preview of ${file.name}`}
-              layout="fluid"
-              fit="contain"
-              fallback={fallback}
-            />
-          </div>
-        </DialogContent>
-      </Dialog>
+        {previewOpen && (
+          <ImageViewer
+            attachment={{
+              id: `${file.name}:${file.lastModified}`,
+              filename: file.name,
+              contentType: file.type,
+            }}
+            src={src}
+            href={src}
+            onClose={() => setPreviewOpen(false)}
+          />
+        )}
+      </>
     );
   return (
     <ItemMedia variant="icon">

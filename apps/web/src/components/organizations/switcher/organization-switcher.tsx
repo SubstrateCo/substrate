@@ -5,12 +5,11 @@ import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { ErrorState } from "../../feedback/states/error-state";
-import { SkeletonText } from "../../feedback/states/skeleton-text";
 import { WorkspaceTile } from "../workspace-tile";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { Button } from "@/components/ui/button";
 import {
@@ -34,7 +33,6 @@ import {
 import { useActivateOrganization } from "@/queries/organizations/selection-mutations";
 import { cn } from "cn";
 import { Check, ChevronDown, LockKeyhole, Settings } from "lucide-react";
-import { toast } from "sonner";
 
 export function OrganizationSwitcher({
   organizationId,
@@ -48,9 +46,12 @@ export function OrganizationSwitcher({
   const name = (current.isSuccess && current.data.name) || "Workspace";
   const logo = current.isSuccess ? current.data.logo : null;
   const organizationsQuery = useQuery({ ...organizationsQueryOptions(), enabled: open });
-  const organizations = resourceState(organizationsQuery).data ?? [];
-  const switchOrganization = useActivateOrganization();
-  const meetingOpen = !!useMeetingWorkspace()?.selection;
+  const orgState = resourceState(organizationsQuery);
+  const organizations = orgState.data ?? [];
+  const switchOrganization = useActivateOrganization(undefined, {
+    errorMessage: "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
+  });
+  const meetingOpen = Boolean(useMeetingWorkspace()?.selection);
   const pending = switchOrganization.isPending;
   const mobile = !useMinWidth("md");
   const hasOtherAttention = attention.some(
@@ -67,10 +68,7 @@ export function OrganizationSwitcher({
       >
         <span
           aria-hidden="true"
-          className={cn(
-            "flex size-6 items-center justify-center overflow-hidden rounded-md text-xs",
-            "font-semibold",
-          )}
+          className="flex size-6 items-center justify-center overflow-hidden rounded-md text-xs font-semibold"
         >
           {pending ? (
             <Spinner aria-hidden="true" role="presentation" />
@@ -102,12 +100,7 @@ export function OrganizationSwitcher({
             trigger
           ) : (
             <ActionTooltip
-              label={
-                <>
-                  {name}
-                  {hasOtherAttention && " · Unread activity in other workspaces"}
-                </>
-              }
+              label={`${name}${hasOtherAttention ? " · Unread activity in other workspaces" : ""}`}
               side="right"
             >
               {trigger}
@@ -134,15 +127,14 @@ export function OrganizationSwitcher({
               </div>
             </div>
           )}
-          {resourceState(organizationsQuery).status === "loading" && !organizations.length && (
+          {orgState.status === "loading" && !organizations.length && (
             <div role="status" aria-label="Loading workspaces">
               <div aria-hidden="true">
-                <div className="flex items-center gap-3 px-2 py-2 text-sm">
-                  <SwitcherItemContent />
-                </div>
-                <div className="flex items-center gap-3 px-2 py-2 text-sm">
-                  <SwitcherItemContent />
-                </div>
+                {[0, 1].map((key) => (
+                  <div key={key} className="flex items-center gap-3 px-2 py-2 text-sm">
+                    <SwitcherItemContent />
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -166,17 +158,7 @@ export function OrganizationSwitcher({
                 aria-describedby={meetingOpen ? "workspace-meeting-restriction" : undefined}
                 aria-label={`${organization.name}${isCurrent ? " (current)" : ""}${attentionCount > 0 ? `, ${attentionCount} unread ${attentionCount === 1 ? "item" : "items"}` : ""}`}
                 variant="workspace"
-                onSelect={() =>
-                  switchOrganization.mutate(organization.id, {
-                    onError: (error) =>
-                      toast.error(
-                        actionErrorMessage(
-                          error,
-                          "We couldn’t switch workspaces. Your current workspace is still open. Try again.",
-                        ),
-                      ),
-                  })
-                }
+                onSelect={() => switchOrganization.mutate(organization.id)}
               >
                 <SwitcherItemContent
                   organization={organization}

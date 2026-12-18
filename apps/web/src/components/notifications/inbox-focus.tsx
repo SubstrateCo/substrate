@@ -8,21 +8,20 @@ import type { ReactNode } from "react";
 import {
   focusItemId,
   navigateInboxRows,
+  type FocusAccessRequest,
   type FocusInvitation,
   type FocusItem,
   type FocusRoutine,
   type FocusWork,
   type Notification,
 } from "./inbox-model";
+import { InboxLinkButton, InboxSectionFrame } from "./inbox-shell";
 import { InboxUpdateRow } from "./inbox-updates";
 import { AttentionEntryBody } from "@/components/agent-work/attention/attention-entry-body";
 import { Routines } from "@/components/agent-work/routines/routines";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordSection } from "@/components/layout/record-section";
@@ -33,12 +32,12 @@ import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import {
   ArrowLeft,
-  ArrowUpRight,
   Check,
   CheckCheck,
   Hand,
@@ -55,37 +54,53 @@ const reasons = {
   Approvals: "Approval needed",
   Recovery: "Recovery needed",
 };
-const icons = { Questions: MessageCircle, Approvals: Hand, Recovery: RotateCcw };
+const groupIcons = { Questions: MessageCircle, Approvals: Hand, Recovery: RotateCcw };
 const DealIcon = entityKinds.deal.icon;
-
 const invitationLabels = {
   sharing: { subject: "Connect", context: "Sharing request" },
   workspace: { subject: "Join", context: "Workspace invitation" },
 };
 
-function invitationLink(invitation: FocusInvitation) {
-  return invitation.kind === "sharing"
-    ? { to: "/accept-sharing/$invitationId" as const, params: { invitationId: invitation.id } }
-    : { to: "/accept-invitation/$invitationId" as const, params: { invitationId: invitation.id } };
-}
-
-function workLink(organizationId: string, work: FocusWork) {
-  return recordLink(organizationId, {
-    entityType: work.entityType,
-    entityId: work.entityId,
-    location: work.location,
-  });
-}
-
-/** When the row is due: today, or overdue since its date. */
-function dueLabel(work: FocusWork, today: string) {
-  if (work.dueDate === today) return "Due today";
+function FocusSection({
+  title,
+  count,
+  listLabel,
+  actions,
+  children,
+}: {
+  title: string;
+  count: number;
+  listLabel: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  if (!count) return null;
   return (
-    <>
-      Overdue · <DueDate value={work.dueDate} />
-    </>
+    <RecordSection title={title} count={count} actions={actions}>
+      <ul aria-label={listLabel} className="grid gap-px" onKeyDown={navigateInboxRows}>
+        {children}
+      </ul>
+    </RecordSection>
   );
 }
+
+type FocusProps = {
+  entries: AttentionEntry[];
+  routines: FocusRoutine[];
+  messages: Notification[];
+  work: FocusWork[];
+  invitations: FocusInvitation[];
+  accessRequests?: FocusAccessRequest[];
+  today: string;
+  selectedId?: string;
+  onSelect: (item: FocusItem) => void;
+  messagePending: boolean;
+  onOpenMessage: (id: string) => void;
+  onReadMessage: (id: string, read: boolean) => void;
+  loading: boolean;
+  error: boolean;
+  onRetry: () => void;
+};
 
 export function InboxFocus({
   entries,
@@ -103,30 +118,11 @@ export function InboxFocus({
   loading,
   error,
   onRetry,
-  organizationId,
-}: {
-  entries: AttentionEntry[];
-  routines: FocusRoutine[];
-  messages: Notification[];
-  work: FocusWork[];
-  invitations: FocusInvitation[];
-  accessRequests?: Extract<FocusItem, { kind: "access" }>["request"][];
-  today: string;
-  selectedId?: string;
-  onSelect: (item: FocusItem) => void;
-  messagePending: boolean;
-  onOpenMessage: (id: string) => void;
-  onReadMessage: (id: string, read: boolean) => void;
-  loading: boolean;
-  error: boolean;
-  onRetry: () => void;
-  organizationId: string;
-}) {
-  if (loading) return <LoadingState label="Loading your next actions" variant="compact" />;
+}: FocusProps) {
+  const { organizationId } = useWorkspaceScope();
   const decisions = entries.length + routines.length + accessRequests.length;
   const empty = !decisions && !messages.length && !work.length && !invitations.length;
-  if (empty && error) return <ErrorState title="Couldn't load your focus" onRetry={onRetry} />;
-  function row(item: FocusItem, Icon: LucideIcon, subject: string, context: ReactNode) {
+  const row = (item: FocusItem, Icon: LucideIcon, subject: string, context: ReactNode) => {
     const id = focusItemId(item);
     const selected = selectedId === id;
     return (
@@ -155,288 +151,256 @@ export function InboxFocus({
         </Item>
       </li>
     );
-  }
+  };
   return (
-    <div
-      className={cn(
-        "mx-auto w-full max-w-3xl gap-6",
-        empty ? "flex flex-1 flex-col" : "grid content-start",
-      )}
+    <InboxSectionFrame
+      width="reading"
+      loading={loading}
+      loadingLabel="Loading your next actions"
+      failed={empty && error}
+      errorTitle="Couldn't load your focus"
+      stale={error ? "Some actions may be missing or out of date." : undefined}
+      onRetry={onRetry}
+      empty={empty}
+      emptyState={<ContentNotice icon={CheckCheck} title="Nothing needs your action" />}
     >
-      {error && (
-        <StaleNotice title="Some actions may be missing or out of date." onRetry={onRetry} />
-      )}
-      {empty ? (
-        <ContentNotice icon={CheckCheck} title="Nothing needs your action" />
-      ) : (
-        <>
-          {decisions > 0 && (
-            <RecordSection title="Needs your decision" count={decisions}>
-              <ul
-                aria-label="Pending decisions"
-                className="grid gap-px"
-                onKeyDown={navigateInboxRows}
-              >
-                {entries.map((entry) =>
-                  row(
-                    { kind: "decision", entry },
-                    icons[entry.group],
-                    entry.subject,
-                    `${attentionAgent(entry).name} · ${reasons[entry.group]}`,
-                  ),
-                )}
-                {routines.map((routine) =>
-                  row(
-                    { kind: "routine", routine },
-                    Repeat,
-                    routine.name,
-                    `${routine.agent.name} · Routine approval needed`,
-                  ),
-                )}
-                {accessRequests.map((request) =>
-                  row(
-                    { kind: "access", request },
-                    Hand,
-                    request.title,
-                    `${request.requesterName} · Access request · ${permissionLabels[request.level]}`,
-                  ),
-                )}
-              </ul>
-            </RecordSection>
-          )}
-          {messages.length > 0 && (
-            <RecordSection title="Messages for you" count={messages.length}>
-              <ul
-                aria-label="Messages for you"
-                className="grid gap-px"
-                onKeyDown={navigateInboxRows}
-              >
-                {messages.map((message) => (
-                  <InboxUpdateRow
-                    key={message.id}
-                    item={message}
-                    pending={messagePending}
-                    onOpen={() => onOpenMessage(message.id)}
-                    onRead={(read) => onReadMessage(message.id, read)}
-                  />
-                ))}
-              </ul>
-            </RecordSection>
-          )}
-          {work.length > 0 && (
-            <RecordSection
-              title="Due & overdue"
-              count={work.length}
-              actions={
-                <Button variant="ghost" size="xs" asChild>
-                  <Link to="/tasks" search={{ workspaceId: organizationId }}>
-                    All tasks
-                  </Link>
-                </Button>
-              }
-            >
-              <ul
-                aria-label="Work needing attention"
-                className="grid gap-px"
-                onKeyDown={navigateInboxRows}
-              >
-                {work.map((record) =>
-                  row(
-                    { kind: "work", work: record },
-                    record.entityType === "task" ? ListTodo : DealIcon,
-                    record.title,
-                    <>
-                      {record.context ?? "Deal"} · {dueLabel(record, today)}
-                    </>,
-                  ),
-                )}
-              </ul>
-            </RecordSection>
-          )}
-          {invitations.length > 0 && (
-            <RecordSection title="Invitations" count={invitations.length}>
-              <ul aria-label="Invitations" className="grid gap-px" onKeyDown={navigateInboxRows}>
-                {invitations.map((invitation) => {
-                  const label = invitationLabels[invitation.kind];
-                  return row(
-                    { kind: "invitation", invitation },
-                    Mail,
-                    `${label.subject} ${invitation.organizationName}`,
-                    label.context,
-                  );
-                })}
-              </ul>
-            </RecordSection>
-          )}
-        </>
-      )}
-    </div>
+      <FocusSection title="Needs your decision" count={decisions} listLabel="Pending decisions">
+        {entries.map((entry) =>
+          row(
+            { kind: "decision", entry },
+            groupIcons[entry.group],
+            entry.subject,
+            `${attentionAgent(entry).name} · ${reasons[entry.group]}`,
+          ),
+        )}
+        {routines.map((routine) =>
+          row(
+            { kind: "routine", routine },
+            Repeat,
+            routine.name,
+            `${routine.agent.name} · Routine approval needed`,
+          ),
+        )}
+        {accessRequests.map((request) =>
+          row(
+            { kind: "access", request },
+            Hand,
+            request.title,
+            `${request.requesterName} · Access request · ${permissionLabels[request.level]}`,
+          ),
+        )}
+      </FocusSection>
+      <FocusSection title="Messages for you" count={messages.length} listLabel="Messages for you">
+        {messages.map((message) => (
+          <InboxUpdateRow
+            key={message.id}
+            item={message}
+            pending={messagePending}
+            onOpen={() => onOpenMessage(message.id)}
+            onRead={(read) => onReadMessage(message.id, read)}
+          />
+        ))}
+      </FocusSection>
+      <FocusSection
+        title="Due & overdue"
+        count={work.length}
+        listLabel="Work needing attention"
+        actions={
+          <Button variant="ghost" size="xs" asChild>
+            <Link to="/tasks" search={{ workspaceId: organizationId }}>
+              All tasks
+            </Link>
+          </Button>
+        }
+      >
+        {work.map((record) =>
+          row(
+            { kind: "work", work: record },
+            record.entityType === "task" ? ListTodo : DealIcon,
+            record.title,
+            <>
+              {record.context ?? "Deal"} ·{" "}
+              {record.dueDate === today ? (
+                "Due today"
+              ) : (
+                <>
+                  Overdue · <DueDate value={record.dueDate} />
+                </>
+              )}
+            </>,
+          ),
+        )}
+      </FocusSection>
+      <FocusSection title="Invitations" count={invitations.length} listLabel="Invitations">
+        {invitations.map((invitation) => {
+          const label = invitationLabels[invitation.kind];
+          return row(
+            { kind: "invitation", invitation },
+            Mail,
+            `${label.subject} ${invitation.organizationName}`,
+            label.context,
+          );
+        })}
+      </FocusSection>
+    </InboxSectionFrame>
   );
 }
 
-export function FocusDetail({
-  item,
-  organizationId,
-  completing,
-  onComplete,
-  onBack,
-  decidingAccess,
-  onAccessDecision,
-}: {
+type FocusDetailProps = {
   item: FocusItem;
-  organizationId: string;
   completing: boolean;
   onComplete: (work: FocusWork) => void;
   onBack: () => void;
   decidingAccess?: boolean;
   onAccessDecision?: (id: string, decision: AccessDecision) => void;
-}) {
-  if (item.kind === "access") {
-    const request = item.request;
-    return (
-      <InboxDetail
-        title={request.title}
-        label="Access request"
-        context={request.requesterName}
-        onBack={onBack}
-      >
-        <p className="text-sm">
-          Allow {request.requesterName} to {permissionVerbs[request.level]} this resource? Their
-          agents will use the same access.
-        </p>
-        <p className="text-sm whitespace-pre-wrap text-muted-foreground">{request.reason}</p>
-        <div className="flex flex-wrap gap-2">
-          <PendingButton
-            size="sm"
-            pending={decidingAccess ?? false}
-            onClick={() => onAccessDecision?.(request.id, "approve")}
-          >
-            Approve access
-          </PendingButton>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={decidingAccess}
-            onClick={() => onAccessDecision?.(request.id, "deny")}
-          >
-            Deny access
-          </Button>
-        </div>
-      </InboxDetail>
-    );
-  }
-  if (item.kind === "work") {
-    const work = item.work;
-    const task = work.entityType === "task";
-    return (
-      <InboxDetail
-        title={work.title}
-        label={task ? "Assigned to you" : "You own this deal"}
-        context={work.context ?? undefined}
-        onBack={onBack}
-      >
-        <p className="text-sm text-muted-foreground">
-          {task ? "Due" : "Expected to close"} <DueDate value={work.dueDate} />
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {task && (
-            <PendingButton size="sm" pending={completing} onClick={() => onComplete(work)}>
-              <Check aria-hidden="true" />
-              Complete
-            </PendingButton>
-          )}
-          <Button variant="outline" size="sm" asChild>
-            <Link {...workLink(organizationId, work)}>
-              {task ? "Open task" : "Open deal"} <ArrowUpRight aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
-      </InboxDetail>
-    );
-  }
-  if (item.kind === "routine") {
-    const routine = item.routine;
-    return (
-      <InboxDetail label="Routine approval needed" context={routine.agent.name} onBack={onBack}>
-        <Routines agentId={routine.agent.id} name={routine.agent.name} selectedId={routine.id} />
-      </InboxDetail>
-    );
-  }
-  if (item.kind === "invitation") {
-    const invitation = item.invitation;
-    const label = invitationLabels[invitation.kind];
-    return (
-      <InboxDetail
-        title={`${label.subject} ${invitation.organizationName}`}
-        label={label.context}
-        onBack={onBack}
-      >
-        <p className="text-sm text-muted-foreground">
-          Expires <Timestamp value={invitation.expiresAt} format="relative" />
-        </p>
-        <div className="flex justify-self-start">
-          <Button variant="outline" size="sm" asChild>
-            <Link {...invitationLink(invitation)}>
-              Review invitation <ArrowUpRight aria-hidden="true" />
-            </Link>
-          </Button>
-        </div>
-      </InboxDetail>
-    );
-  }
-  const entry = item.entry;
-  const agent = attentionAgent(entry);
-  const place = entry.kind === "request" ? entry.request.place : undefined;
-  return (
-    <InboxDetail
-      title={entry.group === "Questions" ? `${agent.name} needs your answer` : entry.subject}
-      label={reasons[entry.group]}
-      context={entry.group === "Questions" ? undefined : agent.name}
-      onBack={onBack}
-    >
-      <AttentionEntryBody entry={entry} />
-      <div className="flex flex-wrap gap-2">
-        {place?.access === "visible" && (
-          <Button variant="outline" size="sm" asChild>
-            <Link
-              {...messageLink(
-                organizationId,
-                place.conversationId,
-                place.anchorMessageId ?? undefined,
-              )}
-            >
-              Open conversation <ArrowUpRight aria-hidden="true" />
-            </Link>
-          </Button>
-        )}
-        <Button variant="ghost" size="sm" asChild>
-          <Link {...agentLink(organizationId, agent.id, { view: "work" })}>
-            Agent work <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </Button>
-      </div>
-    </InboxDetail>
-  );
-}
+};
 
-function InboxDetail({
-  title,
-  label,
-  context,
+type DetailSpec = { title?: string; label: string; context?: ReactNode; body: ReactNode };
+
+export function FocusDetail({
+  item,
+  completing,
+  onComplete,
   onBack,
-  children,
-}: {
-  title?: string;
-  label: string;
-  context?: ReactNode;
-  onBack: () => void;
-  children: ReactNode;
-}) {
+  decidingAccess,
+  onAccessDecision,
+}: FocusDetailProps) {
+  const { organizationId } = useWorkspaceScope();
+  let spec: DetailSpec;
+  if (item.kind === "access") {
+    const { request } = item;
+    spec = {
+      title: request.title,
+      label: "Access request",
+      context: request.requesterName,
+      body: (
+        <>
+          <p className="text-sm">
+            Allow {request.requesterName} to {permissionVerbs[request.level]} this resource? Their
+            agents will use the same access.
+          </p>
+          <p className="text-sm whitespace-pre-wrap text-muted-foreground">{request.reason}</p>
+          <div className="flex flex-wrap gap-2">
+            <PendingButton
+              size="sm"
+              pending={decidingAccess ?? false}
+              onClick={() => onAccessDecision?.(request.id, "approve")}
+            >
+              Approve access
+            </PendingButton>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={decidingAccess}
+              onClick={() => onAccessDecision?.(request.id, "deny")}
+            >
+              Deny access
+            </Button>
+          </div>
+        </>
+      ),
+    };
+  } else if (item.kind === "work") {
+    const { work } = item;
+    const task = work.entityType === "task";
+    spec = {
+      title: work.title,
+      label: task ? "Assigned to you" : "You own this deal",
+      context: work.context ?? undefined,
+      body: (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {task ? "Due" : "Expected to close"} <DueDate value={work.dueDate} />
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {task && (
+              <PendingButton size="sm" pending={completing} onClick={() => onComplete(work)}>
+                <Check aria-hidden="true" />
+                Complete
+              </PendingButton>
+            )}
+            <InboxLinkButton
+              link={recordLink(organizationId, {
+                entityType: work.entityType,
+                entityId: work.entityId,
+                location: work.location,
+              })}
+              label={task ? "Open task" : "Open deal"}
+            />
+          </div>
+        </>
+      ),
+    };
+  } else if (item.kind === "routine") {
+    const { routine } = item;
+    spec = {
+      label: "Routine approval needed",
+      context: routine.agent.name,
+      body: (
+        <Routines agentId={routine.agent.id} name={routine.agent.name} selectedId={routine.id} />
+      ),
+    };
+  } else if (item.kind === "invitation") {
+    const { invitation } = item;
+    const label = invitationLabels[invitation.kind];
+    const link =
+      invitation.kind === "sharing"
+        ? { to: "/accept-sharing/$invitationId" as const, params: { invitationId: invitation.id } }
+        : {
+            to: "/accept-invitation/$invitationId" as const,
+            params: { invitationId: invitation.id },
+          };
+    spec = {
+      title: `${label.subject} ${invitation.organizationName}`,
+      label: label.context,
+      body: (
+        <>
+          <p className="text-sm text-muted-foreground">
+            Expires <Timestamp value={invitation.expiresAt} format="relative" />
+          </p>
+          <div className="flex justify-self-start">
+            <InboxLinkButton link={link} label="Review invitation" />
+          </div>
+        </>
+      ),
+    };
+  } else {
+    const { entry } = item;
+    const agent = attentionAgent(entry);
+    const place = entry.kind === "request" ? entry.request.place : undefined;
+    spec = {
+      title: entry.group === "Questions" ? `${agent.name} needs your answer` : entry.subject,
+      label: reasons[entry.group],
+      context: entry.group === "Questions" ? undefined : agent.name,
+      body: (
+        <>
+          <AttentionEntryBody entry={entry} />
+          <div className="flex flex-wrap gap-2">
+            {place?.access === "visible" && (
+              <InboxLinkButton
+                link={messageLink(
+                  organizationId,
+                  place.conversationId,
+                  place.anchorMessageId ?? undefined,
+                )}
+                label="Open conversation"
+              />
+            )}
+            <InboxLinkButton
+              link={agentLink(organizationId, agent.id, { view: "work" })}
+              label="Agent work"
+              variant="ghost"
+            />
+          </div>
+        </>
+      ),
+    };
+  }
   return (
     <section aria-label="Inbox detail" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader
         variant="pane"
-        title={label}
+        title={spec.label}
         leading={
           <IconAction label="Back to inbox" onClick={onBack}>
             <ArrowLeft aria-hidden="true" />
@@ -445,14 +409,14 @@ function InboxDetail({
       />
       <PageBody width="reading">
         <div className="space-y-2">
-          {title && (
+          {spec.title && (
             <Heading level={2} variant="record">
-              {title}
+              {spec.title}
             </Heading>
           )}
-          {context && <div className="text-xs text-muted-foreground">{context}</div>}
+          {spec.context && <div className="text-xs text-muted-foreground">{spec.context}</div>}
         </div>
-        {children}
+        {spec.body}
       </PageBody>
     </section>
   );

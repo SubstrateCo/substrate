@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateTargets } from "../targets";
 import { invalidateMessageWork } from "./mutations";
@@ -7,17 +8,18 @@ import { attachWork, followRecord, openRecordDiscussion } from "@/api/context/li
 
 /** Opens a record's own discussion, creating it on first use. */
 export function useRecordDiscussion(organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (entityId: string) => openRecordDiscussion({ data: { organizationId, entityId } }),
-    onSuccess: (_result, entityId) => invalidateRecordDiscussion(client, organizationId, entityId),
-  });
+  return useInvalidatingMutation(
+    (entityId: string) => openRecordDiscussion({ data: { organizationId, entityId } }),
+    (client, _result, entityId) => invalidateRecordDiscussion(client, organizationId, entityId),
+    { errorMessage: "Couldn’t open this discussion. Try again." },
+  );
 }
 
 /** Follows or unfollows a record's discussion, which opens on first use. */
 export function useFollowRecord(organizationId: string, entityId: string) {
   const client = useQueryClient();
   return useMutation({
+    meta: { errorMessage: "Couldn’t change following. Try again." },
     mutationFn: (following: boolean) =>
       followRecord({ data: { organizationId, entityId, following } }),
     onSuccess: (state) => {

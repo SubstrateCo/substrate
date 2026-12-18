@@ -1,7 +1,8 @@
-import { CalendarAgenda, EventRow } from "./calendar-agenda";
+import { CalendarAgenda } from "./calendar-agenda";
+import { CalendarEventChip } from "./calendar-event-chip";
 import type { CalendarGridProps } from "./calendar-week";
 import { Button } from "@/components/ui/button";
-import { eventsByDay } from "@/lib/calendar/events/days";
+import { agendaTimeLabel, eventsByDay, eventTitle } from "@/lib/calendar/events/days";
 import { formatDateOnly, formatDayLabel, formatWeekdayShort, isSameDay } from "@/lib/format/date";
 import { cn } from "cn";
 
@@ -11,15 +12,63 @@ const weekdays = Array.from({ length: 7 }, (_, index) => (
   </span>
 ));
 
-type MonthProps = CalendarGridProps & { anchor: Date; pick: (day: Date) => void };
-
-export function CalendarMonth({ mobile, anchor, pick, ...grid }: MonthProps & { mobile: boolean }) {
-  if (mobile) return <CalendarMonthMobile {...grid} anchor={anchor} pick={pick} />;
-  const { days, events, ...row } = grid;
-  const { now } = row;
+export function CalendarMonth({
+  mobile,
+  anchor,
+  pick,
+  ...grid
+}: CalendarGridProps & { mobile: boolean; anchor: Date; pick: (day: Date) => void }) {
+  const { days, events, now, selectedEventId, eventLink } = grid;
   const offset = days[0]!.getDay();
-  const cells = Math.ceil((offset + days.length) / 7) * 7;
   const buckets = eventsByDay(events, days);
+  if (mobile) {
+    return (
+      <div role="region" aria-label="Month" className="min-h-0 flex-1 overflow-y-auto">
+        <div className="grid grid-cols-7 border-b">
+          {weekdays}
+          {Array.from({ length: offset }, (_, index) => (
+            <span key={`empty-${index}`} />
+          ))}
+          {days.map((day, i) => {
+            const count = buckets[i]!.length;
+            const label = formatDayLabel(day, now);
+            const selected = isSameDay(day, anchor);
+            return (
+              <div key={formatDateOnly(day)} className="grid min-w-0 grid-cols-1">
+                <Button
+                  variant={selected ? "default" : "ghost"}
+                  size="selection"
+                  aria-label={`${label}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
+                  aria-pressed={selected}
+                  onClick={() => pick(day)}
+                >
+                  {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
+                  <span className="flex min-w-0 flex-col items-center gap-[inherit]">
+                    <time
+                      dateTime={formatDateOnly(day)}
+                      aria-current={isSameDay(day, now) ? "date" : undefined}
+                    >
+                      {day.getDate()}
+                    </time>
+                    <span className="h-2 text-xs leading-none" aria-hidden="true">
+                      {count > 0 ? "•" : ""}
+                    </span>
+                  </span>
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+        <CalendarAgenda
+          {...grid}
+          events={buckets[anchor.getDate() - 1]!}
+          days={[anchor]}
+          keep={anchor}
+        />
+      </div>
+    );
+  }
+  const cells = Math.ceil((offset + days.length) / 7) * 7;
   return (
     <div
       role="region"
@@ -64,66 +113,35 @@ export function CalendarMonth({ mobile, anchor, pick, ...grid }: MonthProps & { 
                   </time>
                 </Button>
                 <ul aria-label={label} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
-                  {buckets[index - offset]!.map((event) => (
-                    <EventRow key={event.entityId} compact event={event} day={day} {...row} />
-                  ))}
+                  {buckets[index - offset]!.map((event) => {
+                    const time = agendaTimeLabel(event, day);
+                    return (
+                      <li key={event.entityId}>
+                        <CalendarEventChip
+                          event={event}
+                          now={now}
+                          selected={event.entityId === selectedEventId}
+                          link={eventLink(event)}
+                          timeLabel={time}
+                          insetRing
+                          className="flex items-center gap-1"
+                        >
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {eventTitle(event.title)}
+                          </span>
+                          <span className="hidden shrink-0 text-muted-foreground tabular-nums @min-[72rem]:block">
+                            {time}
+                          </span>
+                        </CalendarEventChip>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             );
           })}
         </div>
       </div>
-    </div>
-  );
-}
-
-function CalendarMonthMobile({ anchor: selectedDay, pick, ...grid }: MonthProps) {
-  const { days, events, now } = grid;
-  const buckets = eventsByDay(events, days);
-  const offset = days[0]!.getDay();
-  return (
-    <div role="region" aria-label="Month" className="min-h-0 flex-1 overflow-y-auto">
-      <div className="grid grid-cols-7 border-b">
-        {weekdays}
-        {Array.from({ length: offset }, (_, index) => (
-          <span key={`empty-${index}`} />
-        ))}
-        {days.map((day, i) => {
-          const count = buckets[i]!.length;
-          const label = formatDayLabel(day, now);
-          const selected = isSameDay(day, selectedDay);
-          return (
-            <div key={formatDateOnly(day)} className="grid min-w-0 grid-cols-1">
-              <Button
-                variant={selected ? "default" : "ghost"}
-                size="selection"
-                aria-label={`${label}${count ? `, ${count} ${count === 1 ? "event" : "events"}` : ""}`}
-                aria-pressed={selected}
-                onClick={() => pick(day)}
-              >
-                {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
-                <span className="flex min-w-0 flex-col items-center gap-[inherit]">
-                  <time
-                    dateTime={formatDateOnly(day)}
-                    aria-current={isSameDay(day, now) ? "date" : undefined}
-                  >
-                    {day.getDate()}
-                  </time>
-                  <span className="h-2 text-xs leading-none" aria-hidden="true">
-                    {count > 0 ? "•" : ""}
-                  </span>
-                </span>
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-      <CalendarAgenda
-        {...grid}
-        events={buckets[selectedDay.getDate() - 1]!}
-        days={[selectedDay]}
-        keep={selectedDay}
-      />
     </div>
   );
 }

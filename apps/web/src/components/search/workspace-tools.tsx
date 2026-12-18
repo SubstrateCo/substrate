@@ -20,14 +20,19 @@ import { History, X } from "lucide-react";
 export function WorkspaceSearchProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<SearchRequest>();
   const [localSearchTarget, setLocalSearchTarget] = useState<HTMLDivElement | null>(null);
-  const value = {
-    request,
-    localSearchTarget,
-    setLocalSearchTarget,
-    openSearch: (kind: SearchKind) =>
-      setRequest((current) => ({ id: (current?.id ?? 0) + 1, kind })),
-  };
-  return <WorkspaceSearchContext value={value}>{children}</WorkspaceSearchContext>;
+  return (
+    <WorkspaceSearchContext
+      value={{
+        request,
+        localSearchTarget,
+        setLocalSearchTarget,
+        openSearch: (kind: SearchKind) =>
+          setRequest((current) => ({ id: (current?.id ?? 0) + 1, kind })),
+      }}
+    >
+      {children}
+    </WorkspaceSearchContext>
+  );
 }
 
 export function WorkspaceTools({
@@ -41,7 +46,6 @@ export function WorkspaceTools({
     select: (location) => `${location.pathname}#${location.state.__TSR_index}`,
   });
   const { request } = useWorkspaceSearch();
-  const openRequest = request?.id;
   const [panel, setPanel] = useState({ locationKey, open: false });
   const open = panel.locationKey === locationKey && panel.open;
   if (panel.locationKey !== locationKey) setPanel({ locationKey, open: false });
@@ -49,26 +53,22 @@ export function WorkspaceTools({
   const [kind, setKind] = useState<SearchKind>("all");
   const [lastSearch, setLastSearch] = useState("");
   const [selectedId, setSelectedId] = useState("");
-  const [handledRequest, setHandledRequest] = useState(openRequest);
-  if (openRequest !== handledRequest) {
-    setHandledRequest(openRequest);
+  const [handledRequest, setHandledRequest] = useState(request?.id);
+  if (request?.id !== handledRequest) {
+    setHandledRequest(request?.id);
     setPanel({ locationKey, open: true });
     setQuery("");
     setKind(request?.kind ?? "all");
   }
   const input = useRef<HTMLInputElement>(null);
-  const closeAfterNavigation = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(closeAfterNavigation.current), []);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
   useEffect(() => {
     if (typeof window.requestIdleCallback === "undefined") return;
-    const idle = window.requestIdleCallback(() => {
-      void loadWorkspaceSearch().catch(() => {});
-    });
+    const idle = window.requestIdleCallback(() => void loadWorkspaceSearch().catch(() => {}));
     return () => window.cancelIdleCallback(idle);
   }, []);
-  function setOpen(value: boolean) {
-    setPanel({ locationKey, open: value });
-  }
+  const setOpen = (value: boolean) => setPanel({ locationKey, open: value });
   useHotkey(
     appHotkeys["search.open"],
     () => {
@@ -90,11 +90,10 @@ export function WorkspaceTools({
           input.current?.focus();
         }}
         onClickCapture={(event) => {
-          const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
-          if (!link) return;
+          if (!(event.target instanceof Element && event.target.closest("a[href]"))) return;
           if (query.trim()) setLastSearch(query.trim());
-          clearTimeout(closeAfterNavigation.current);
-          closeAfterNavigation.current = setTimeout(() => setOpen(false));
+          clearTimeout(closeTimer.current);
+          closeTimer.current = setTimeout(() => setOpen(false));
         }}
       >
         <div className="sr-only">

@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
+import { InteractionChangeDialog, type InteractionChange } from "./editor/interaction-dialogs";
+import { editInteractionPrompt } from "./editor/interaction-prompt";
 import { interactionOrigins, interactionTypes, participantNames } from "./interaction-types";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
@@ -15,11 +17,6 @@ import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { Tag } from "@/components/feedback/badges/tag";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import {
-  InteractionChangeDialog,
-  type InteractionChange,
-} from "@/components/interactions/editor/interaction-dialogs";
-import { editInteractionPrompt } from "@/components/interactions/editor/interaction-prompt";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
 import { Property } from "@/components/layout/record-section";
 import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
@@ -41,6 +38,8 @@ import { useInteractionSources } from "@/queries/calendar/interaction-sources";
 import { interactionRecordOptions } from "@/queries/context/interactions";
 import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { Trash2 } from "lucide-react";
+
+const frameClass = "flex min-h-0 flex-1 flex-col *:data-[slot=page-header]:shrink-0";
 
 export function InteractionDetail({
   entityId,
@@ -71,7 +70,7 @@ export function InteractionDetail({
   const title = sheet?.label ?? "Interaction";
   if (!data && state.error)
     return (
-      <InteractionFrame>
+      <div className={frameClass}>
         <PageSheetHeader title={title} />
         <PageSheetBody>
           <ErrorState
@@ -79,13 +78,13 @@ export function InteractionDetail({
             onRetry={state.status === "error" ? () => void query.refetch() : undefined}
           />
         </PageSheetBody>
-      </InteractionFrame>
+      </div>
     );
   if (!data || sectionsPending)
     return (
-      <InteractionFrame>
+      <div className={frameClass}>
         <RecordDetailLoading label="interaction" />
-      </InteractionFrame>
+      </div>
     );
   const { interaction } = data;
   const { canEdit } = entityCapabilities({ level: data.level, archived: false });
@@ -96,7 +95,7 @@ export function InteractionDetail({
   };
   const kind = interactionTypes[interaction.kind].label;
   return (
-    <InteractionFrame>
+    <div className={frameClass}>
       <RecordDetailLayout
         panel="interaction"
         headerTitle={title}
@@ -131,12 +130,9 @@ export function InteractionDetail({
           <RecordProperties>
             <Property label={interaction.participants.length === 1 ? "Contact" : "Contacts"}>
               <span className="flex flex-wrap gap-x-2 gap-y-1">
-                {interaction.participants.map((participant) => (
-                  <span key={participant.contactEntityId}>
-                    {renderContact({
-                      entityId: participant.contactEntityId,
-                      name: participant.name,
-                    })}
+                {interaction.participants.map((p) => (
+                  <span key={p.contactEntityId}>
+                    {renderContact({ entityId: p.contactEntityId, name: p.name })}
                   </span>
                 ))}
               </span>
@@ -153,7 +149,6 @@ export function InteractionDetail({
               </span>
             </Property>
             <Property label="Logged by">{interaction.actor.displayName}</Property>
-            {/* Most interactions are logged by hand; name the origin only when it is a meeting or message. */}
             {interaction.origin !== "manual" && (
               <Property label="Origin">
                 <Tag>{interactionOrigins[interaction.origin].tag}</Tag>
@@ -197,14 +192,6 @@ export function InteractionDetail({
           }}
         />
       )}
-    </InteractionFrame>
-  );
-}
-
-function InteractionFrame({ children }: { children: ReactNode }) {
-  return (
-    <div className="flex min-h-0 flex-1 flex-col *:data-[slot=page-header]:shrink-0">
-      {children}
     </div>
   );
 }

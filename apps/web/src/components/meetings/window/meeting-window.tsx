@@ -11,7 +11,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { MeetingNativeShare } from "@/components/meetings/meeting-native-share";
 import { MeetingSession } from "@/components/meetings/session/meeting-session";
-import { useMeetingSounds } from "@/components/meetings/sounds/use-meeting-sounds";
+import { useMeetingSounds } from "@/components/meetings/sounds";
 import {
   meetingWindowHeartbeatMs,
   openMeetingWindowChannel,
@@ -22,10 +22,7 @@ import { VideoOff } from "lucide-react";
 
 const closeWindow = () => window.close();
 
-/**
- * The meeting window. It owns the call: preview, media, chat and leaving. It tells the workspace
- * window which meeting is open, and sends links opened here to the workspace window.
- */
+/** Owns one meeting window: preview, media, chat, departure, and workspace window sync. */
 export function MeetingWindow({
   userId,
   organizationId,
@@ -52,19 +49,15 @@ export function MeetingWindow({
     subscribed: !ended,
   });
   const found = conversations.data?.find((item) => item.id === conversationId);
-  // Keep the session once it loads. If channel access ends, the session shows that and leaves.
   const [conversation, setConversation] = useState(found);
   if (found && found !== conversation) setConversation(found);
   const sounds = useMeetingSounds(userId);
   const [windowId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     const scope = { organizationId, conversationId, threadId };
-    const channel = openMeetingWindowChannel((message) => {
-      if (message.type === "query") channel.post({ type: "active", scope, windowId });
-    });
     const announce = () => channel.post({ type: "active", scope, windowId });
+    const channel = openMeetingWindowChannel((msg) => msg.type === "query" && announce());
     announce();
-    // The workspace treats a window that stops announcing itself as closed.
     const alive = setInterval(announce, meetingWindowHeartbeatMs);
     const closed = () => channel.post({ type: "closed", windowId });
     window.addEventListener("pagehide", closed);
@@ -83,8 +76,9 @@ export function MeetingWindow({
       channel.close();
     };
   }, [conversationId, organizationId, router, threadId, windowId]);
+
   let content;
-  if (conversation)
+  if (conversation) {
     content = (
       <MeetingSession
         userId={userId}
@@ -98,15 +92,15 @@ export function MeetingWindow({
         onClose={closeWindow}
         onEnded={() => setEnded(true)}
         onJoinSuccess={() => {
-          if (!ringId) return;
-          void navigate({
-            search: (previous) => ({ ...previous, ringId: undefined }),
-            replace: true,
-          });
+          if (ringId)
+            void navigate({
+              search: (prev) => ({ ...prev, ringId: undefined }),
+              replace: true,
+            });
         }}
       />
     );
-  else if (conversations.isPending) content = <LoadingState label="Loading meeting" />;
+  } else if (conversations.isPending) content = <LoadingState label="Loading meeting" />;
   else if (conversations.error)
     content = (
       <ErrorState title="Couldn’t load this meeting" onRetry={() => void conversations.refetch()} />

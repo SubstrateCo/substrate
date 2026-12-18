@@ -5,12 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
-import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { discussionAgentsQueryOptions } from "@/queries/messaging/discussion-agents";
 import { useTasksMutation } from "@/queries/tasks/mutations";
@@ -26,16 +24,13 @@ const outcomes: Record<PermissionLevel, string> = {
 };
 
 /** The header button that opens who can access a project and which agents join its tasks. */
-export function ProjectSharing({
-  projectEntityId,
-  compact = false,
-}: {
-  projectEntityId: string;
-  compact?: boolean;
-}) {
+export function ProjectSharing({ projectEntityId }: { projectEntityId: string }) {
   const { organizationId } = useWorkspaceScope();
   const { resource, capabilities } = useLoadedProject(organizationId, projectEntityId);
   const share = useTasksMutation(organizationId);
+  const undo = useTasksMutation(organizationId, {
+    errorMessage: "Couldn’t change access. Try again.",
+  });
   const button = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(button);
   const [open, setOpen] = useState(false);
@@ -64,13 +59,9 @@ export function ProjectSharing({
         email: "",
       });
   const level = (actorEntityId: string, next: PermissionLevel, name: string) =>
-    share.mutate(
+    undo.mutate(
       { action: "share", ...scope, actorEntityId, level: next },
-      {
-        onSuccess: () => toast.success(`${name} ${outcomes[next]}.`),
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "Couldn’t change access. Try again.")),
-      },
+      { onSuccess: () => toast.success(`${name} ${outcomes[next]}.`) },
     );
   const launch = () => {
     share.reset();
@@ -79,16 +70,12 @@ export function ProjectSharing({
   };
   return (
     <>
-      {compact ? (
-        <IconAction label={label} ref={button} onClick={launch}>
-          <Icon aria-hidden="true" />
-        </IconAction>
-      ) : (
-        <Button ref={button} variant="outline" size="sm" onClick={launch}>
-          <Icon aria-hidden="true" />
-          {label}
-        </Button>
-      )}
+      <ResponsiveAction
+        ref={button}
+        label={label}
+        icon={<Icon aria-hidden="true" />}
+        onClick={launch}
+      />
       {open && (
         <ShareAccessSheet
           name={project}
@@ -103,7 +90,7 @@ export function ProjectSharing({
           }
           people={people}
           members={detail.members}
-          pending={share.isPending}
+          pending={share.isPending || undo.isPending}
           onSave={async (actorEntityId, next) => {
             const member = detail.members.find((item) => item.actorEntityId === actorEntityId);
             if (next === null) {

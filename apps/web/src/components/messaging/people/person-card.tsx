@@ -9,7 +9,7 @@ import { useContext, useEffect, useRef, useState, type ReactElement, type ReactN
 
 import { PersonCardContext, type PersonCardRenderer } from "./person-card-context";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Tag } from "@/components/feedback/badges/tag";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
@@ -31,7 +31,6 @@ import { ownAgentStatusQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { messagingProfileOptions } from "@/queries/messaging/profiles";
 import { Bot, LockKeyhole, MessageCircle, Settings } from "lucide-react";
-import { toast } from "sonner";
 
 export function PersonCardProvider({
   render,
@@ -40,7 +39,7 @@ export function PersonCardProvider({
   render: PersonCardRenderer;
   children: ReactNode;
 }) {
-  return <PersonCardContext.Provider value={render}>{children}</PersonCardContext.Provider>;
+  return <PersonCardContext value={render}>{children}</PersonCardContext>;
 }
 
 export function PersonCardTarget({
@@ -72,34 +71,40 @@ export function PersonHoverCard({
   const [mode, setMode] = useState<"closed" | "preview" | "activated">("closed");
   const activated = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const content = useRef<HTMLDivElement>(null);
   const clearTimer = () => clearTimeout(timer.current);
+  const schedule = (fn: () => void, delay: number) => {
+    clearTimer();
+    timer.current = setTimeout(fn, delay);
+  };
   useEffect(() => () => clearTimeout(timer.current), []);
+
   const onOpenChange = (open: boolean) => {
     clearTimer();
     if (open) activated.current = true;
     setMode(open ? "activated" : "closed");
   };
-  const enter = () => {
-    clearTimer();
-    if (mode !== "closed") return;
-    timer.current = setTimeout(() => {
-      activated.current = false;
-      setMode("preview");
-    }, 400);
-  };
   const leave = () => {
     clearTimer();
-    if (mode !== "preview") return;
-    timer.current = setTimeout(() => setMode("closed"), 150);
+    if (mode === "preview") schedule(() => setMode("closed"), 150);
   };
-  const content = useRef<HTMLDivElement>(null);
+  const preserveFocusOnPreview = (event: Event) => {
+    if (!activated.current) event.preventDefault();
+  };
+
   return (
     <Popover open={mode !== "closed"} onOpenChange={onOpenChange}>
       <span className="inline-grid max-w-full min-w-0 grid-cols-1 align-baseline">
         <PopoverTrigger asChild>
           <Pressable
             onPointerEnter={(event) => {
-              if (event.pointerType === "mouse") enter();
+              if (event.pointerType !== "mouse") return;
+              clearTimer();
+              if (mode === "closed")
+                schedule(() => {
+                  activated.current = false;
+                  setMode("preview");
+                }, 400);
             }}
             onPointerLeave={leave}
             onClick={(event) => {
@@ -122,12 +127,8 @@ export function PersonHoverCard({
         width="wide"
         onPointerEnter={clearTimer}
         onPointerLeave={leave}
-        onOpenAutoFocus={(event) => {
-          if (!activated.current) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          if (!activated.current) event.preventDefault();
-        }}
+        onOpenAutoFocus={preserveFocusOnPreview}
+        onCloseAutoFocus={preserveFocusOnPreview}
       >
         <PersonHoverCardBody
           conversationId={conversationId}
@@ -154,54 +155,53 @@ function PersonHoverCardBody({
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const profile = useQuery(messagingProfileOptions(organizationId, conversationId, actorId));
-  const directMessage = useDirectMessage(organizationId);
-  const openDirectMessage = () => {
-    if (!profile.data?.email) return;
-    directMessage.mutate(
-      { id: profile.data.directConversationId, emails: [profile.data.email] },
-      {
-        onSuccess: ({ id }) => {
-          onClose();
-          void navigate({
-            to: "/messages",
-            search: { workspaceId: organizationId, conversationId: id },
-          });
-        },
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
-      },
-    );
-  };
+  const directMessage = useDirectMessage(organizationId, {
+    errorMessage: "We couldn’t open this conversation. Try again.",
+  });
   const data = profile.data;
   const canMessage = data?.type === "human" && !data.self && !data.external && !!data.email;
   const assistant = data?.agent?.assistant;
-  const openAssistantMessage = (assistantId: string) =>
-    directMessage.mutate(
-      { agentIds: [assistantId] },
-      {
-        onSuccess: ({ id }) => {
-          onClose();
-          void navigate({
-            to: "/messages",
-            search: { workspaceId: organizationId, conversationId: id },
-          });
-        },
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
-      },
-    );
+  const openDirectMessage = () => {
+    const onSuccess = ({ id }: { id: string }) => {
+      onClose();
+      void navigate({
+        to: "/messages",
+        search: { workspaceId: organizationId, conversationId: id },
+      });
+    };
+    if (assistant) directMessage.mutate({ agentIds: [assistant.id] }, { onSuccess });
+    else if (canMessage && data.email)
+      directMessage.mutate(
+        { id: data.directConversationId, emails: [data.email] },
+        { onSuccess },
+      );
+  };
   const state = cardStates[profile.status];
-  const messageButton = (onClick: () => void) => (
-    <PendingButton size="sm" variant="outline" pending={directMessage.isPending} onClick={onClick}>
-      <MessageCircle aria-hidden="true" />
-      Message
-    </PendingButton>
+  let action: ReactNode = canMessage && (
+    <ActionTooltip label="Message">
+      <PendingButton
+        size="icon-sm"
+        variant="ghost"
+        aria-label="Message"
+        pending={directMessage.isPending}
+        onClick={openDirectMessage}
+      >
+        <MessageCircle aria-hidden="true" />
+      </PendingButton>
+    </ActionTooltip>
   );
-  let action: ReactNode = canMessage && messageButton(openDirectMessage);
   if (assistant)
     action = (
       <div className="flex gap-2">
-        {messageButton(() => openAssistantMessage(assistant.id))}
+        <PendingButton
+          size="sm"
+          variant="outline"
+          pending={directMessage.isPending}
+          onClick={openDirectMessage}
+        >
+          <MessageCircle aria-hidden="true" />
+          Message
+        </PendingButton>
         <Button asChild size="sm" variant="outline">
           <Link {...assistantLink(organizationId, assistant.id)} onClick={onClose}>
             <Settings aria-hidden="true" />
@@ -413,7 +413,7 @@ function PersonCard({
       <Header
         actor={actor}
         tags={tags.length ? tags : undefined}
-        badge={badge}
+        badge={actor.kind === "person" ? action : badge}
         secondary={secondary}
       />
       {(profile.agent?.ownerName || assistant) && (
@@ -431,7 +431,7 @@ function PersonCard({
           {assistant && <AssistantStatusLine assistantId={assistant.id} />}
         </div>
       )}
-      {action}
+      {assistant && action}
     </div>
   );
 }

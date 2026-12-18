@@ -22,15 +22,93 @@ export const providerLabels: Record<CalendarProvider, string> = {
 
 export type StatusTone = "neutral" | "working" | "success" | "warning" | "destructive";
 
-export const syncStatusLabels: Record<CalendarSyncStatus, { label: string; tone: StatusTone }> = {
-  pending: { label: "Waiting", tone: "neutral" },
-  active: { label: "Up to date", tone: "success" },
-  error: { label: "Error", tone: "destructive" },
+type SyncSummaryInput = Pick<
+  CalendarView,
+  | "provider"
+  | "syncStatus"
+  | "syncErrorCode"
+  | "syncing"
+  | "lastSyncedAt"
+  | "nextSyncAt"
+  | "syncWindowStart"
+>;
+
+type SyncHint = { kind: "disconnected" | "paused" | "syncing" | "problem"; label: string };
+export type SyncSummary = { text: string; detail?: string; tone: "default" | "warning" };
+
+interface SyncStatusMeta {
+  label: string;
+  tone: StatusTone;
+  /** True while the worker can claim and run syncs for this status. */
+  canSync: boolean;
+  hint?: SyncHint;
+  summary: (
+    calendar: SyncSummaryInput,
+    now: DateInput,
+    provider: string,
+  ) => Omit<SyncSummary, "tone"> & { tone?: SyncSummary["tone"] };
+}
+
+const syncStatusMeta: Record<CalendarSyncStatus, SyncStatusMeta> = {
+  pending: {
+    label: "Waiting",
+    tone: "neutral",
+    canSync: true,
+    summary: (c, now) => ({
+      text: `Next sync imports events since ${formatShortDate(c.syncWindowStart, now)}`,
+    }),
+  },
+  active: {
+    label: "Up to date",
+    tone: "success",
+    canSync: true,
+    summary: (c, now) => {
+      const scheduled = onSchedule(c.lastSyncedAt, c.nextSyncAt, now);
+      return {
+        text: lastSyncedLabel(scheduled.lastSyncedAt, now),
+        detail: scheduled.nextSyncAt
+          ? `Next sync ${inMinutes(scheduled.nextSyncAt, now)}`
+          : undefined,
+      };
+    },
+  },
+  error: {
+    label: "Error",
+    tone: "destructive",
+    canSync: true,
+    hint: { kind: "problem", label: "Last sync failed" },
+    summary: (c, now) => ({
+      text: syncErrorLabel(c.syncErrorCode, c.provider),
+      detail: c.nextSyncAt ? `Retrying ${inMinutes(c.nextSyncAt, now)}` : undefined,
+      tone: "warning",
+    }),
+  },
   // Its account's notice warns once and offers the fix, so each calendar row stays quiet.
-  reauth_required: { label: "Not syncing", tone: "neutral" },
-  paused: { label: "Paused", tone: "neutral" },
-  disconnected: { label: "Disconnected", tone: "neutral" },
+  reauth_required: {
+    label: "Not syncing",
+    tone: "neutral",
+    canSync: false,
+    hint: { kind: "problem", label: "Reconnect needed" },
+    summary: (_c, _now, provider) => ({ text: `Resumes after you reconnect ${provider}.` }),
+  },
+  paused: {
+    label: "Paused",
+    tone: "neutral",
+    canSync: false,
+    hint: { kind: "paused", label: "Sync paused" },
+    summary: () => ({ text: "Paused. Events don’t update until you resume." }),
+  },
+  disconnected: {
+    label: "Disconnected",
+    tone: "neutral",
+    canSync: false,
+    hint: { kind: "disconnected", label: "Disconnected" },
+    summary: () => ({ text: "Not syncing. Meetings it recorded are kept." }),
+  },
 };
+
+export const syncStatusLabels: Record<CalendarSyncStatus, { label: string; tone: StatusTone }> =
+  syncStatusMeta;
 
 /** A sync run holds the calendar right now, whatever its stored status. */
 export const syncingLabel = { label: "Syncing", tone: "working" } as const satisfies {
@@ -66,28 +144,19 @@ function skipReasonLabel(reason: MeetingSkipReason, kind: CalendarEventKind) {
   return meetingSkipReasonLabels[reason];
 }
 
-const attendeeRoleLabels: Record<AttendeeRole, string> = {
-  self: "You",
-  contact: "Contact",
-  new_contact: "Will be added as contact",
-  member: "Org member",
-  resource: "Room",
-  declined: "Declined",
+const attendeeRoles: Record<AttendeeRole, { label: string; order: number }> = {
+  self: { label: "You", order: 1 },
+  contact: { label: "Contact", order: 2 },
+  new_contact: { label: "Will be added as contact", order: 2 },
+  member: { label: "Org member", order: 3 },
+  resource: { label: "Room", order: 4 },
+  declined: { label: "Declined", order: 5 },
 };
 
 export function attendeeRoleLabel(role: AttendeeRole, outcome: MeetingOutcome["state"]) {
   if (role === "new_contact" && outcome === "skipped") return "Not a contact";
-  return attendeeRoleLabels[role];
+  return attendeeRoles[role].label;
 }
-
-const roleOrder: Record<AttendeeRole, number> = {
-  self: 1,
-  contact: 2,
-  new_contact: 2,
-  member: 3,
-  resource: 4,
-  declined: 5,
-};
 
 const guestNames = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -97,31 +166,33 @@ export function sortAttendees<
   return [...attendees].sort(
     (a, b) =>
       Number(b.isOrganizer) - Number(a.isOrganizer) ||
-      roleOrder[a.role] - roleOrder[b.role] ||
+      attendeeRoles[a.role].order - attendeeRoles[b.role].order ||
       guestNames.compare(a.displayName ?? a.email, b.displayName ?? b.email),
   );
 }
 
+const outcomeSummaries: Record<
+  Exclude<MeetingOutcome["state"], "skipped">,
+  { title: string; description: string }
+> = {
+  upcoming: {
+    title: "Upcoming",
+    description: "Interactions are recorded for outside attendees after the meeting ends.",
+  },
+  pending: {
+    title: "Interactions pending",
+    description: "This meeting has ended. Interactions are recorded on the next sync.",
+  },
+  recorded: {
+    title: "Recorded",
+    description: "Each outside attendee has an interaction for this meeting.",
+  },
+};
+
 export function meetingOutcomeSummary(outcome: MeetingOutcome, kind: CalendarEventKind) {
-  switch (outcome.state) {
-    case "upcoming":
-      return {
-        title: "Upcoming",
-        description: "Interactions are recorded for outside attendees after the meeting ends.",
-      };
-    case "pending":
-      return {
-        title: "Interactions pending",
-        description: "This meeting has ended. Interactions are recorded on the next sync.",
-      };
-    case "recorded":
-      return {
-        title: "Recorded",
-        description: "Each outside attendee has an interaction for this meeting.",
-      };
-    case "skipped":
-      return { title: "Skipped", description: skipReasonLabel(outcome.reason, kind) };
-  }
+  if (outcome.state === "skipped")
+    return { title: "Skipped", description: skipReasonLabel(outcome.reason, kind) };
+  return outcomeSummaries[outcome.state];
 }
 
 export function lastSyncedLabel(lastSyncedAt: string | null, now: DateInput = Date.now()) {
@@ -146,7 +217,7 @@ export function calendarActions(calendar: CalendarConnectionState) {
 
 /** Only a calendar the worker can claim can be asked to sync now. */
 export function canSyncNow(calendar: Pick<CalendarView, "syncStatus">) {
-  return ["pending", "active", "error"].includes(calendar.syncStatus);
+  return syncStatusMeta[calendar.syncStatus].canSync;
 }
 
 // Server sync error codes are open-ended strings; unknown codes fall back to a general reason.
@@ -166,58 +237,16 @@ export function syncErrorLabel(code: string | null, provider: CalendarProvider) 
   return syncErrors.get(code ?? "")?.(name) ?? "The last sync didn’t finish.";
 }
 
-function minutesUntil(at: string, now: DateInput) {
-  return Math.ceil((Date.parse(at) - new Date(now).getTime()) / 60_000);
-}
-
 function inMinutes(at: string, now: DateInput) {
-  const minutes = minutesUntil(at, now);
+  const minutes = Math.ceil((Date.parse(at) - new Date(now).getTime()) / 60_000);
   return minutes <= 0 ? "in a moment" : `in ${minutes} min`;
 }
 
-export type SyncSummary = { text: string; detail?: string; tone: "default" | "warning" };
-
 /** What a calendar's sync is doing now, and what happens next. */
-export function syncSummary(
-  calendar: Pick<
-    CalendarView,
-    | "provider"
-    | "syncStatus"
-    | "syncErrorCode"
-    | "syncing"
-    | "lastSyncedAt"
-    | "nextSyncAt"
-    | "syncWindowStart"
-  >,
-  now: DateInput = Date.now(),
-): SyncSummary {
-  const provider = providerLabels[calendar.provider];
-  const status = calendar.syncStatus;
-  if (status === "disconnected")
-    return { text: "Not syncing. Meetings it recorded are kept.", tone: "default" };
-  if (status === "paused")
-    return { text: "Paused. Events don’t update until you resume.", tone: "default" };
-  if (status === "reauth_required")
-    return { text: `Resumes after you reconnect ${provider}.`, tone: "default" };
-  if (calendar.syncing) return { text: "Syncing now…", tone: "default" };
-  const next = calendar.nextSyncAt;
-  if (calendar.syncStatus === "error")
-    return {
-      text: syncErrorLabel(calendar.syncErrorCode, calendar.provider),
-      detail: next ? `Retrying ${inMinutes(next, now)}` : undefined,
-      tone: "warning",
-    };
-  if (calendar.syncStatus === "pending")
-    return {
-      text: `Next sync imports events since ${formatShortDate(calendar.syncWindowStart, now)}`,
-      tone: "default",
-    };
-  const scheduled = onSchedule(calendar.lastSyncedAt, next, now);
-  return {
-    text: lastSyncedLabel(scheduled.lastSyncedAt, now),
-    detail: scheduled.nextSyncAt ? `Next sync ${inMinutes(scheduled.nextSyncAt, now)}` : undefined,
-    tone: "default",
-  };
+export function syncSummary(calendar: SyncSummaryInput, now: DateInput = Date.now()): SyncSummary {
+  const meta = syncStatusMeta[calendar.syncStatus];
+  if (meta.canSync && calendar.syncing) return { text: "Syncing now…", tone: "default" };
+  return { tone: "default", ...meta.summary(calendar, now, providerLabels[calendar.provider]) };
 }
 
 /**
@@ -239,15 +268,10 @@ function onSchedule(lastSyncedAt: string | null, nextSyncAt: string | null, now:
 /** The sidebar's short sync state for a calendar, or null when it is simply up to date. */
 export function calendarSyncHint(
   calendar: Pick<CalendarView, "syncStatus" | "syncing">,
-): { kind: "disconnected" | "paused" | "syncing" | "problem"; label: string } | null {
-  if (calendar.syncStatus === "disconnected")
-    return { kind: "disconnected", label: "Disconnected" };
-  if (calendar.syncStatus === "paused") return { kind: "paused", label: "Sync paused" };
-  if (calendar.syncStatus === "reauth_required")
-    return { kind: "problem", label: "Reconnect needed" };
-  if (calendar.syncing) return { kind: "syncing", label: "Syncing now" };
-  if (calendar.syncStatus === "error") return { kind: "problem", label: "Last sync failed" };
-  return null;
+): SyncHint | null {
+  const meta = syncStatusMeta[calendar.syncStatus];
+  if (meta.canSync && calendar.syncing) return { kind: "syncing", label: "Syncing now" };
+  return meta.hint ?? null;
 }
 
 /** True while a backfill would still bring in older meetings. */

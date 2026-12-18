@@ -16,6 +16,16 @@ import { useDirectMessage } from "@/queries/messaging/conversations/conversation
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { MessageCircle } from "lucide-react";
 
+function useAgentDirectConversation(agentId: string) {
+  const { organizationId } = useWorkspaceScope();
+  const conversations = useQuery(conversationsQueryOptions(organizationId));
+  return {
+    organizationId,
+    conversations,
+    conversation: agentDirectMessage(conversations.data ?? [], agentId),
+  };
+}
+
 /** The links shared in the agent's direct conversation, once it has one. */
 export function AgentConversationLinks({
   agentId,
@@ -24,11 +34,10 @@ export function AgentConversationLinks({
   agentId: string;
   onMessage: (messageId: string) => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
-  const conversations = useQuery(conversationsQueryOptions(organizationId));
-  const conversation = agentDirectMessage(conversations.data ?? [], agentId);
-  if (!conversation) return null;
-  return <ConversationLinks conversationId={conversation.id} onMessage={onMessage} />;
+  const { conversation } = useAgentDirectConversation(agentId);
+  return conversation ? (
+    <ConversationLinks conversationId={conversation.id} onMessage={onMessage} />
+  ) : null;
 }
 
 export function AgentMessages({
@@ -48,9 +57,7 @@ export function AgentMessages({
   onNavigate: (target: { messageId?: string; turnId?: string }) => void;
   onSettings: () => void;
 }) {
-  const { organizationId } = useWorkspaceScope();
-  const conversations = useQuery(conversationsQueryOptions(organizationId));
-  const conversation = agentDirectMessage(conversations.data ?? [], agentId);
+  const { organizationId, conversations, conversation } = useAgentDirectConversation(agentId);
   const { mutate, isPending, error } = useDirectMessage(organizationId);
   const desktop = useMinWidth("md");
   if (conversation)
@@ -60,7 +67,6 @@ export function AgentMessages({
         conversation={conversation}
         messageId={messageId}
         turnId={turnId}
-        // Phones name this view in the agent's tabs and show its links in the agent's header.
         header={
           desktop && (
             <PageHeader
@@ -83,10 +89,9 @@ export function AgentMessages({
       <PaneState
         label="Couldn’t open agent messages"
         error={conversations.error ?? error}
-        onRetry={() => {
-          if (conversations.error) void conversations.refetch();
-          else mutate({ agentIds: [agentId] });
-        }}
+        onRetry={() =>
+          conversations.error ? void conversations.refetch() : mutate({ agentIds: [agentId] })
+        }
       />
     );
   if (conversations.isPending) return <MessageLoading label="Loading agent messages" />;

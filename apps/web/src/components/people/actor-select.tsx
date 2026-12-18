@@ -1,18 +1,12 @@
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
-import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
 import {
-  Combobox,
-  ComboboxCollection,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxItem,
-  ComboboxLabel,
-  ComboboxList,
-  ComboboxSearch,
-  ComboboxTrigger,
-} from "@/components/ui/combobox";
+  SearchableSelect,
+  SearchableSelectItem,
+  type SearchableSelectTriggerProps,
+} from "@/components/forms/searchable-select";
+import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { CommandGroup } from "@/components/ui/command";
 import { actorIdentity, actorLabel, type TypedActor } from "@/lib/actors/identity";
 
 export type SelectableActor = TypedActor & { entityId: string; email?: string | null };
@@ -36,12 +30,13 @@ export function ActorSelect({
   value: string | null;
   actors: readonly SelectableActor[];
   onChange: (value: string | null) => void;
-  trigger: ReactElement;
+  trigger: ReactElement<SearchableSelectTriggerProps>;
   children: ReactNode;
   searchLabel?: string;
   unassigned?: string | false;
   disabled?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const option = (actor: SelectableActor): Option => ({
     value: actor.entityId,
     label: actor.name,
@@ -56,46 +51,53 @@ export function ActorSelect({
     { value: "people", label: "People", items: people },
     { value: "agents", label: "Agents", items: agents },
   ].filter((group) => group.items.length > 0);
-  let selected: Option | null = unassigned ? empty : null;
-  if (value)
-    selected = [...people, ...agents].find((candidate) => candidate.value === value) ?? {
-      value,
-      label: "",
-    };
   return (
-    <Combobox
+    <SearchableSelect
+      open={open}
+      onOpenChange={setOpen}
       disabled={disabled}
-      items={groups}
-      value={selected}
-      onValueChange={(next) => {
-        const chosen = next?.value ?? null;
-        if (chosen !== value) onChange(chosen);
-      }}
-      isItemEqualToValue={(item, chosen) => item.value === chosen.value}
+      trigger={trigger}
+      triggerContent={children}
+      searchLabel={searchLabel}
+      empty="No one matches."
     >
-      <ComboboxTrigger render={trigger}>{children}</ComboboxTrigger>
-      <ComboboxContent>
-        <ComboboxSearch aria-label={searchLabel} placeholder={searchLabel} />
-        <ComboboxEmpty>No one matches.</ComboboxEmpty>
-        <ComboboxList>
-          {(group: Group) => (
-            <ComboboxGroup key={group.value} items={group.items}>
-              {group.label && <ComboboxLabel>{group.label}</ComboboxLabel>}
-              <ComboboxCollection>
-                {(item: Option) => <ActorOption key={item.value ?? "unassigned"} item={item} />}
-              </ComboboxCollection>
-            </ComboboxGroup>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+      {groups.map((group) => (
+        <CommandGroup key={group.value} heading={group.label}>
+          {group.items.map((item) => (
+            <ActorOption
+              key={item.value ?? "unassigned"}
+              item={item}
+              selected={item.value === value}
+              onSelect={() => {
+                if (item.value !== value) onChange(item.value);
+                setOpen(false);
+              }}
+            />
+          ))}
+        </CommandGroup>
+      ))}
+    </SearchableSelect>
   );
 }
 
-function ActorOption({ item }: { item: Option }) {
+function ActorOption({
+  item,
+  selected,
+  onSelect,
+}: {
+  item: Option;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const actor = item.actor && actorIdentity(item.actor);
   return (
-    <ComboboxItem value={item} aria-label={actorLabel(actor, item.label)}>
+    <SearchableSelectItem
+      value={item.label}
+      keywords={item.actor?.email ? [item.actor.email] : undefined}
+      selected={selected}
+      aria-label={actorLabel(actor, item.label)}
+      onSelect={onSelect}
+    >
       <ActorAvatar actor={actor} size="xs" />
       <span className="grid min-w-0 flex-1">
         {/* The group heading says "Agents"; only an external assistant adds its provider tag. */}
@@ -111,6 +113,6 @@ function ActorOption({ item }: { item: Option }) {
           <span className="truncate text-xs text-muted-foreground">{item.actor.email}</span>
         )}
       </span>
-    </ComboboxItem>
+    </SearchableSelectItem>
   );
 }

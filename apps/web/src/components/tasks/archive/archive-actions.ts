@@ -3,7 +3,6 @@ import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { toast } from "sonner";
 
-/** The name of the person or agent who archived a project or task, if the project lists them. */
 export function archivedByName(
   detail: (Pick<ProjectDetail, "actors"> & Partial<Pick<ProjectDetail, "members">>) | undefined,
   actorEntityId?: string | null,
@@ -17,10 +16,6 @@ export function archivedByName(
 
 type TasksMutation = ReturnType<typeof useTasksMutation>;
 
-/**
- * Archives or restores a task. It is outside the hook because Undo calls it again, and a function
- * that calls itself stops the React Compiler from memoising the hook.
- */
 function runArchive(
   mutation: TasksMutation,
   organizationId: string,
@@ -59,37 +54,25 @@ function runArchive(
   );
 }
 
-/** Archives and restores tasks at once. Both are reversible, so the toast offers Undo. */
 export function useTaskArchive(organizationId: string) {
   const mutation = useTasksMutation(organizationId);
-  const variables = mutation.variables;
-  const run = (task: Task, archived: boolean, undo: boolean) =>
-    runArchive(mutation, organizationId, task, archived, undo);
+  const vars = mutation.variables;
   return {
-    pendingId:
-      mutation.isPending && variables && "taskEntityId" in variables
-        ? variables.taskEntityId
-        : undefined,
-    archive: (task: Task) => run(task, true, true),
-    restore: (task: Task) => run(task, false, true),
+    pendingId: mutation.isPending && vars && "taskEntityId" in vars ? vars.taskEntityId : undefined,
+    archive: (task: Task) => runArchive(mutation, organizationId, task, true, true),
+    restore: (task: Task) => runArchive(mutation, organizationId, task, false, true),
   };
 }
 
 export function useProjectRestore(organizationId: string) {
-  const mutation = useTasksMutation(organizationId);
-  const variables = mutation.variables;
+  const mutation = useTasksMutation(organizationId, {
+    errorMessage: "Couldn’t restore this project. Try again.",
+  });
+  const vars = mutation.variables;
   return {
     pendingId:
-      mutation.isPending && variables && "projectEntityId" in variables
-        ? variables.projectEntityId
-        : undefined,
+      mutation.isPending && vars && "projectEntityId" in vars ? vars.projectEntityId : undefined,
     restore: (projectEntityId: string) =>
-      mutation.mutate(
-        { action: "restoreProject", organizationId, projectEntityId },
-        {
-          onError: (error) =>
-            toast.error(actionErrorMessage(error, "Couldn’t restore this project. Try again.")),
-        },
-      ),
+      mutation.mutate({ action: "restoreProject", organizationId, projectEntityId }),
   };
 }

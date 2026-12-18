@@ -7,7 +7,7 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-const { CallDuration } = await import("./call-duration");
+const { CallDuration } = await import("./call-message");
 
 test("chat hides live duration, then shows the stored total when the call ends", async () => {
   jest.useFakeTimers();

@@ -1,14 +1,13 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
 import { subscriptionLimits } from "@substrate/contracts/agent-work";
-import { recordTypes, type EntityType } from "@substrate/contracts/records";
+import { recordTypes } from "@substrate/contracts/records";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
 
 import { useId } from "react";
 
-import { SourceWarning } from "../source-warning";
-import { SubscriptionConversationPicker } from "./subscription-conversation-picker";
-import { SubscriptionFields } from "./subscription-fields";
+import { SourceWarning, TextField } from "../work-ui";
+import { SubscriptionConversationPicker, SubscriptionFields } from "./subscription-pickers";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
@@ -24,9 +23,7 @@ import {
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import {
   hasEventChoice,
@@ -76,7 +73,6 @@ export function SubscriptionEditor({
   onRestoreFocus,
 }: {
   agentName: string;
-  /** The subscription to change, with what it listens to. Absent for a new subscription. */
   editing?: { name: string; instructions: string };
   initial: SubscriptionDraft;
   pending: boolean;
@@ -96,9 +92,7 @@ export function SubscriptionEditor({
         return Object.keys(errors).length > 0 ? errors : undefined;
       },
     },
-    onSubmit: ({ value }) => {
-      if (!pending) onSave(value);
-    },
+    onSubmit: ({ value }) => !pending && onSave(value),
   });
   const draft = useSelector(form.store, (state) => state.values);
   const errors = useSelector(form.store, (state) => state.errorMap.onDynamic) ?? {};
@@ -108,6 +102,12 @@ export function SubscriptionEditor({
       <FieldError id={fieldId(`${name}-error`)} errors={[{ message: errors[name] }]} />
     );
   const types = subscribableTypes.filter((type) => apps.entityEnabled(type));
+  const canFilterTaskStatus =
+    draft.events.includes("progress") &&
+    draft.standing !== undefined &&
+    (draft.scope !== "type" || (draft.recordTypes.length === 1 && draft.recordTypes[0] === "task"));
+  let warningSource: "follow" | "instruction" | "watch" = "follow";
+  if (draft.standing !== undefined) warningSource = draft.standing ? "instruction" : "watch";
   return (
     <FormDialog
       title={editing ? `Edit ${editing.name}` : "New subscription"}
@@ -142,16 +142,31 @@ export function SubscriptionEditor({
             }}
           />
           {draft.scope === "type" && (
-            <TypeChoices
-              idPrefix={fieldId("type")}
-              types={types}
-              value={draft.recordTypes}
-              onChange={(recordTypes) => {
-                form.setFieldValue("recordTypes", recordTypes);
-                if (recordTypes.length !== 1 || recordTypes[0] !== "task")
-                  form.setFieldValue("taskStatus", null);
-              }}
-            />
+            <div
+              role="group"
+              aria-label="Record types"
+              className="grid min-w-0 gap-2 sm:grid-cols-2"
+            >
+              {types.map((type) => (
+                <Field key={type} orientation="horizontal">
+                  <Checkbox
+                    id={fieldId(`type-${type}`)}
+                    checked={draft.recordTypes.includes(type)}
+                    onCheckedChange={(checked) => {
+                      const next = toggle(draft.recordTypes, type, checked === true);
+                      form.setFieldValue("recordTypes", next);
+                      if (next.length !== 1 || next[0] !== "task")
+                        form.setFieldValue("taskStatus", null);
+                    }}
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor={fieldId(`type-${type}`)}>
+                      {recordTypes[type].plural}
+                    </FieldLabel>
+                  </FieldContent>
+                </Field>
+              ))}
+            </div>
           )}
           {draft.scope === "conversation" && (
             <SubscriptionConversationPicker
@@ -181,26 +196,19 @@ export function SubscriptionEditor({
         </FieldSet>
       )}
       {draft.scope === "conversation" && (
-        <Field data-invalid={!!errors.thread}>
-          <FieldLabel htmlFor={fieldId("thread")}>Thread root message ID (optional)</FieldLabel>
-          <Input
-            id={fieldId("thread")}
-            value={draft.threadId}
-            disabled={pending}
-            aria-invalid={errors.thread ? true : undefined}
-            aria-describedby={fieldId(errors.thread ? "thread-error" : "thread-description")}
-            onChange={(event) => form.setFieldValue("threadId", event.target.value)}
-          />
-          {errors.thread ? (
-            fieldError("thread")
-          ) : (
-            <FieldDescription id={fieldId("thread-description")}>
-              {draft.standing
-                ? "Leave empty to run on every new message. Enter a root message ID to run only on replies in that thread."
-                : "Leave empty to watch the whole conversation. A root message ID limits it to that message and its replies, not where it reports."}
-            </FieldDescription>
-          )}
-        </Field>
+        <TextField
+          id={fieldId("thread")}
+          label="Thread root message ID (optional)"
+          value={draft.threadId}
+          disabled={pending}
+          error={errors.thread}
+          description={
+            draft.standing
+              ? "Leave empty to run on every new message. Enter a root message ID to run only on replies in that thread."
+              : "Leave empty to watch the whole conversation. A root message ID limits it to that message and its replies, not where it reports."
+          }
+          onChange={(value) => form.setFieldValue("threadId", value)}
+        />
       )}
       {hasEventChoice(draft.scope) && (
         <FieldSet data-invalid={!!errors.events}>
@@ -230,24 +238,21 @@ export function SubscriptionEditor({
             ))}
           </div>
           {fieldError("events")}
-          {draft.events.includes("progress") &&
-            draft.standing !== undefined &&
-            (draft.scope !== "type" ||
-              (draft.recordTypes.length === 1 && draft.recordTypes[0] === "task")) && (
-              <SelectField
-                label="Only when a task changes to"
-                value={draft.taskStatus ?? ("" as const)}
-                options={[{ value: "", label: "Use selected events" }, ...taskStatusOptions]}
-                disabled={pending}
-                onChange={(status) => {
-                  form.setFieldValue("taskStatus", status || null);
-                  if (status) {
-                    form.setFieldValue("events", ["progress"]);
-                    form.setFieldValue("changedFields", []);
-                  }
-                }}
-              />
-            )}
+          {canFilterTaskStatus && (
+            <SelectField
+              label="Only when a task changes to"
+              value={draft.taskStatus ?? ("" as const)}
+              options={[{ value: "", label: "Use selected events" }, ...taskStatusOptions]}
+              disabled={pending}
+              onChange={(status) => {
+                form.setFieldValue("taskStatus", status || null);
+                if (status) {
+                  form.setFieldValue("events", ["progress"]);
+                  form.setFieldValue("changedFields", []);
+                }
+              }}
+            />
+          )}
           {draft.events.includes("content") && (
             <SubscriptionFields
               value={draft.changedFields}
@@ -257,25 +262,18 @@ export function SubscriptionEditor({
           )}
         </FieldSet>
       )}
-      <Field data-invalid={!!errors.instructions}>
-        <FieldLabel htmlFor={fieldId("instructions")}>What should it do?</FieldLabel>
-        <Textarea
-          id={fieldId("instructions")}
-          rows={4}
-          maxLength={subscriptionLimits.instructions}
-          placeholder="For example: Summarize what changed and suggest a next step."
-          value={draft.instructions}
-          aria-invalid={errors.instructions ? true : undefined}
-          aria-describedby={errors.instructions ? fieldId("instructions-error") : undefined}
-          onChange={(event) => form.setFieldValue("instructions", event.target.value)}
-        />
-        {fieldError("instructions")}
-      </Field>
-      {draft.standing === undefined ? (
-        <SourceWarning source="follow" />
-      ) : (
-        <SourceWarning source={draft.standing ? "instruction" : "watch"} />
-      )}
+      <TextField
+        id={fieldId("instructions")}
+        label="What should it do?"
+        multiline
+        rows={4}
+        maxLength={subscriptionLimits.instructions}
+        placeholder="For example: Summarize what changed and suggest a next step."
+        value={draft.instructions}
+        error={errors.instructions}
+        onChange={(value) => form.setFieldValue("instructions", value)}
+      />
+      <SourceWarning source={warningSource} />
       {draft.standing !== undefined && (
         <Field orientation="horizontal">
           <FieldContent>
@@ -293,34 +291,5 @@ export function SubscriptionEditor({
         </Field>
       )}
     </FormDialog>
-  );
-}
-
-function TypeChoices({
-  idPrefix,
-  types,
-  value,
-  onChange,
-}: {
-  idPrefix: string;
-  types: readonly EntityType[];
-  value: readonly EntityType[];
-  onChange: (types: EntityType[]) => void;
-}) {
-  return (
-    <div role="group" aria-label="Record types" className="grid min-w-0 gap-2 sm:grid-cols-2">
-      {types.map((type) => (
-        <Field key={type} orientation="horizontal">
-          <Checkbox
-            id={`${idPrefix}-${type}`}
-            checked={value.includes(type)}
-            onCheckedChange={(checked) => onChange(toggle(value, type, checked === true))}
-          />
-          <FieldContent>
-            <FieldLabel htmlFor={`${idPrefix}-${type}`}>{recordTypes[type].plural}</FieldLabel>
-          </FieldContent>
-        </Field>
-      ))}
-    </div>
   );
 }

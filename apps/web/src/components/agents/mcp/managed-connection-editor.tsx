@@ -3,18 +3,16 @@ import {
   type CreateManagedConnection,
 } from "@substrate/contracts/mcp-connections";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 
-import { ExcelConnectionEditor } from "./excel-connection-editor";
-import { TextField } from "./form-fields";
-import { GoogleWorkspaceConnectionEditor } from "./google-workspace-connection-editor";
-import { ManagedProviderEditor } from "./managed-provider-editor";
+import { ConnectionBadge } from "./connection-badge";
+import { parseFieldErrors, useFormFields, zodFieldErrors } from "./connection-labels";
+import { TextField, TierCredentialNote } from "./form-fields";
+import { ExcelConnectionEditor, GoogleWorkspaceConnectionEditor } from "./managed-oauth-editors";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
-import { OptionSelect } from "@/components/forms/option-select";
-import { SettingsNote } from "@/components/layout/settings";
-import { Field, FieldLabel } from "@/components/ui/field";
-import type { ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
-import { Info } from "lucide-react";
+import { SelectField } from "@/components/forms/select-field";
+import { TextLink } from "@/components/ui/text-link";
+import { managedProviderConnection, type ManagedMcpPreset } from "@/lib/agents/mcp/managed-presets";
 
 export type ManagedEditorProps = {
   tier: "workspace" | "personal";
@@ -25,6 +23,13 @@ export type ManagedEditorProps = {
   onClose: () => void;
 };
 
+const providerInstructions = {
+  github:
+    "Create a fine-grained token. Select only the repositories and read permissions your agent needs.",
+  "google-developer-knowledge":
+    "Enable the Developer Knowledge API in your Google Cloud project, then create an API key restricted to that API.",
+} as const;
+
 export function ManagedConnectionEditor(props: ManagedEditorProps) {
   if (props.preset?.provider === "excel") return <ExcelConnectionEditor {...props} />;
   if (props.preset?.provider === "google-workspace")
@@ -33,14 +38,90 @@ export function ManagedConnectionEditor(props: ManagedEditorProps) {
   return <CustomConnectionEditor {...props} />;
 }
 
+function ManagedProviderEditor({
+  tier,
+  preset,
+  pending,
+  error,
+  onSave,
+  onClose,
+}: ManagedEditorProps & { preset: ManagedMcpPreset }) {
+  const [auth, setAuth] = useState(preset.setup.auth);
+  const f = useFormFields({ secret: "" });
+  const method = preset.catalogEntry?.auth.find((item) => item.type === "token");
+  const github = preset.provider === "github";
+  const instructions =
+    preset.provider === "github" || preset.provider === "google-developer-knowledge"
+      ? providerInstructions[preset.provider]
+      : "Create an Exa API key to use your account's limits.";
+
+  return (
+    <FormDialog
+      title={`New ${preset.name} connection`}
+      saveLabel="Create connection"
+      pending={pending}
+      error={error}
+      onClose={onClose}
+      onSubmit={() => {
+        const parsed = parseFieldErrors(() =>
+          managedProviderConnection(preset, tier, f.values.secret, auth),
+        );
+        if (!parsed.ok) return f.setErrors(parsed.errors);
+        f.setErrors({});
+        onSave(parsed.value);
+      }}
+    >
+      <div className="flex items-start gap-3">
+        {preset.catalogEntry && <ConnectionBadge entry={preset.catalogEntry} transport="http" />}
+        <p className="text-sm text-muted-foreground">{preset.description}</p>
+      </div>
+      {preset.provider === "exa" && (
+        <SelectField
+          label="Access"
+          value={auth}
+          onChange={(value) => {
+            setAuth(value);
+            f.set("secret", "");
+            f.setErrors({});
+          }}
+          options={[
+            { value: "none", label: "Free access" },
+            { value: "header", label: "My API key" },
+          ]}
+        />
+      )}
+      {auth !== "none" && (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {instructions}{" "}
+            {method?.type === "token" && (
+              <TextLink href={method.setupUrl}>
+                {github ? "Create token" : "Create API key"}
+              </TextLink>
+            )}
+          </p>
+          <TextField
+            {...f.bind("secret")}
+            label={github ? "Personal access token" : "API key"}
+            type="password"
+            description="Write-only; never shown again."
+          />
+        </>
+      )}
+      <TierCredentialNote
+        tier={tier}
+        anonymous={auth === "none"}
+        anonymousMessage="Free access has shared rate limits. Switch to your API key for account limits."
+      />
+    </FormDialog>
+  );
+}
+
 function CustomConnectionEditor({ tier, pending, error, onSave, onClose }: ManagedEditorProps) {
-  const id = useId();
-  const [name, setName] = useState("");
-  const [endpoint, setEndpoint] = useState("");
+  const f = useFormFields({ name: "", endpoint: "", secret: "" });
   const [auth, setAuth] = useState<"none" | "bearer" | "header">("none");
   const [headerName, setHeaderName] = useState("X-API-Key");
-  const [secret, setSecret] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
+
   return (
     <FormDialog
       title="New custom connection"
@@ -50,91 +131,65 @@ function CustomConnectionEditor({ tier, pending, error, onSave, onClose }: Manag
       onClose={onClose}
       onSubmit={() => {
         const input: CreateManagedConnection = {
-          name,
+          name: f.values.name,
           tier,
-          endpoint: endpoint.trim(),
+          endpoint: f.values.endpoint.trim(),
           auth,
           tools: [],
         };
         if (auth === "header") input.headerName = headerName.trim();
-        if (auth !== "none") input.secret = secret;
+        if (auth !== "none") input.secret = f.values.secret;
         const result = createManagedConnection.safeParse(input);
-        if (!result.success) {
-          setErrors(
-            Object.fromEntries(
-              result.error.issues.map((issue) => [issue.path.join("."), issue.message]),
-            ),
-          );
-          return;
-        }
-        setErrors({});
+        if (!result.success) return f.setErrors(zodFieldErrors(result.error));
+        f.setErrors({});
         onSave(result.data);
       }}
     >
+      <TextField {...f.bind("name")} label="Name" />
       <TextField
-        id={`${id}-name`}
-        label="Name"
-        value={name}
-        onChange={setName}
-        error={errors.name}
-      />
-      <TextField
-        id={`${id}-endpoint`}
+        {...f.bind("endpoint")}
         label="HTTPS endpoint"
         type="url"
-        value={endpoint}
-        onChange={setEndpoint}
-        error={errors.endpoint}
         description="Streamable HTTP MCP endpoint, not a REST API URL."
       />
-      <Field>
-        <FieldLabel htmlFor={`${id}-auth`}>Authentication</FieldLabel>
-        <OptionSelect
-          value={auth}
-          onChange={(value) => {
-            setAuth(value);
-            setSecret("");
-            setErrors({});
-          }}
-          trigger={{ id: `${id}-auth` }}
-          options={[
-            { value: "none", label: "Anonymous" },
-            { value: "bearer", label: "Bearer token" },
-            { value: "header", label: "API key header" },
-          ]}
-        />
-      </Field>
+      <SelectField
+        label="Authentication"
+        value={auth}
+        onChange={(value) => {
+          setAuth(value);
+          f.set("secret", "");
+          f.setErrors({});
+        }}
+        options={[
+          { value: "none", label: "Anonymous" },
+          { value: "bearer", label: "Bearer token" },
+          { value: "header", label: "API key header" },
+        ]}
+      />
       {auth === "header" && (
-        <Field>
-          <FieldLabel htmlFor={`${id}-header`}>Header name</FieldLabel>
-          <OptionSelect
-            value={headerName}
-            onChange={setHeaderName}
-            trigger={{ id: `${id}-header` }}
-            options={["X-API-Key", "Api-Key", "X-Goog-Api-Key"].map((value) => ({
-              value,
-              label: value,
-            }))}
-          />
-        </Field>
+        <SelectField
+          label="Header name"
+          value={headerName}
+          onChange={setHeaderName}
+          options={["X-API-Key", "Api-Key", "X-Goog-Api-Key"].map((value) => ({
+            value,
+            label: value,
+          }))}
+        />
       )}
       {auth !== "none" && (
         <TextField
-          id={`${id}-secret`}
+          {...f.bind("secret")}
           label={auth === "bearer" ? "Bearer token" : "API key"}
           type="password"
-          value={secret}
-          onChange={setSecret}
-          error={errors.secret}
           description="Write-only; never shown again."
         />
       )}
-      <SettingsNote icon={<Info />}>
-        {auth === "none"
-          ? "No sign-in required."
-          : `Credentials are stored on your workspace server. ${tier === "personal" ? "Private to you in this workspace." : "Agents share this credential."}`}{" "}
-        For guided account sign-in, choose a supported provider.
-      </SettingsNote>
+      <TierCredentialNote
+        tier={tier}
+        anonymous={auth === "none"}
+        suffix="For guided account sign-in, choose a supported provider."
+      />
     </FormDialog>
   );
 }

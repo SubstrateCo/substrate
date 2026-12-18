@@ -18,10 +18,10 @@ import {
   interactionFiltersFrom,
   interactionFilterValue,
   interactionWindow,
-  type InteractionDays,
-  type InteractionLoggedBy,
   sameSourceCalendars,
   useInteractionSearch,
+  type InteractionDays,
+  type InteractionLoggedBy,
 } from "./filters/interaction-filters";
 import { InteractionDetail } from "./interaction-detail";
 import { ContactProfileLink } from "./interaction-link";
@@ -30,33 +30,17 @@ import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
-import {
-  PageBody,
-  PageContent,
-  PageLayout,
-  PageSidebar,
-  PageSidebarContent,
-  PageSidebarHeader,
-  PageSidebarNav,
-} from "@/components/layout/page-layout";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
-import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 
-const sections = [
-  { value: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { value: "people", label: "People", icon: Users },
-  { value: "companies", label: "Companies", icon: Building2 },
-] as const;
 const titles: Record<InteractionSection, string> = {
   dashboard: "Interaction dashboard",
   timeline: "Interaction timeline",
@@ -65,16 +49,6 @@ const titles: Record<InteractionSection, string> = {
   person: "Contact activity",
   company: "Company activity",
 };
-
-function sectionDays(section: InteractionSection, days: InteractionDays) {
-  return section === "dashboard" && days === "all" ? "30" : days;
-}
-
-function directorySectionOf(section: InteractionSection): InteractionSection {
-  if (section === "person") return "people";
-  if (section === "company") return "companies";
-  return section;
-}
 
 export function InteractionsWorkspace({
   section,
@@ -99,14 +73,13 @@ export function InteractionsWorkspace({
   const calendarFields = useSourceCalendarField();
   const [creating, setCreating] = useState(false);
   const askAgent = useAgentAction();
-  const mobile = !useMinWidth("md");
-  const activeDays = sectionDays(section, days);
-  const showsProfile = !!profileId && (section === "person" || section === "company");
+  const activeDays = section === "dashboard" && days === "all" ? "30" : days;
+  const showsProfile = Boolean(profileId && (section === "person" || section === "company"));
   const createInteraction = () => {
     let prompt = newInteractionPrompt();
-    if (section === "person" && profileId) {
+    if (section === "person" && profileId)
       prompt = newInteractionPrompt({ contactEntityId: profileId, name: "Selected contact" });
-    } else if (section === "company" && profileId) {
+    else if (section === "company" && profileId)
       prompt = recordPrompt(
         "company",
         profileId,
@@ -114,7 +87,6 @@ export function InteractionsWorkspace({
         (token) =>
           `Log an interaction with contacts at ${token}. Contacts, type, date and summary: `,
       );
-    }
     askAgent(prompt, () => setCreating(true));
   };
   const createButton = (
@@ -123,23 +95,6 @@ export function InteractionsWorkspace({
       New interaction
     </Button>
   );
-  const sectionLink = (value: InteractionSection) => ({
-    to: "/interactions" as const,
-    search: {
-      workspaceId: organizationId,
-      section: value,
-      days: sectionDays(value, days),
-      loggedBy,
-      ...sourceCalendars,
-    },
-  });
-  const items = sections.map(({ value, label, icon }) => ({
-    key: value,
-    label,
-    icon,
-    link: sectionLink(value),
-    current: directorySectionOf(section) === value,
-  }));
   const { period, dates } = interactionWindow(
     organizationId,
     activeDays === "all" ? 30 : Number(activeDays),
@@ -151,25 +106,27 @@ export function InteractionsWorkspace({
   if (section === "dashboard") {
     const current = { days: activeDays, loggedBy, sourceCalendars };
     content = (
-      <div className="flex flex-1 flex-col gap-4 md:min-h-0">
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <FilterBar
-            aria-label="Dashboard filters"
-            fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
-            value={interactionFilterValue(current)}
-            onValueChange={(value) => {
-              const next = interactionFiltersFrom(value, current);
-              if (next.days !== activeDays) push({ days: next.days });
-              else if (next.loggedBy && next.loggedBy !== loggedBy)
-                push({ loggedBy: next.loggedBy });
-              else if (
-                next.sourceCalendars &&
-                !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
-              )
-                push(next.sourceCalendars);
-            }}
-          />
-        </div>
+      <PageSection>
+        <PageToolbar
+          filters={
+            <FilterBar
+              aria-label="Dashboard filters"
+              fields={[periodField({ allTime: false }), loggedByField, ...calendarFields]}
+              value={interactionFilterValue(current)}
+              onValueChange={(value) => {
+                const next = interactionFiltersFrom(value, current);
+                if (next.days !== activeDays) push({ days: next.days });
+                else if (next.loggedBy && next.loggedBy !== loggedBy)
+                  push({ loggedBy: next.loggedBy });
+                else if (
+                  next.sourceCalendars &&
+                  !sameSourceCalendars(next.sourceCalendars, sourceCalendars)
+                )
+                  push(next.sourceCalendars);
+              }}
+            />
+          }
+        />
         <InteractionDashboard
           key={`${activeDays}:${loggedBy}:${JSON.stringify(sourceCalendars)}`}
           period={{ ...sourcePeriod, loggedBy: mine }}
@@ -177,20 +134,20 @@ export function InteractionsWorkspace({
           days={activeDays === "7" ? "7" : "30"}
           onShowEveryone={() => push({ loggedBy: "anyone" })}
         />
-      </div>
+      </PageSection>
     );
-  } else if (section === "timeline")
+  } else if (section === "timeline") {
     content = <InteractionTimeline period={{ ...filter, loggedBy: mine }} loggedBy={loggedBy} />;
-  else if (section === "people" || section === "companies")
+  } else if (section === "people" || section === "companies") {
     content = <InteractionDirectory key={section} period={filter} type={section} />;
-  else if (!profileId)
+  } else if (!profileId) {
     content = (
       <ContentNotice
         title="Select a record"
         description="Choose a person or organization from the directory."
       />
     );
-  else
+  } else {
     content = (
       <InteractionProfile
         key={`${profileId}:${activeDays}`}
@@ -201,50 +158,13 @@ export function InteractionsWorkspace({
         createAction={createButton}
       />
     );
+  }
   return (
-    <PageLayout id="interactions" aria-label="Interactions workspace">
-      <PageSidebar
-        aria-label="Interactions"
-        mobileNavigation={
-          <MobileSectionNav
-            label="Interactions views"
-            actions={!showsProfile ? createButton : undefined}
-            current={items.find((item) => item.current)?.label ?? "Timeline"}
-            items={[
-              ...items.map(({ icon: Icon, ...item }) => ({
-                ...item,
-                icon: <Icon aria-hidden="true" />,
-              })),
-              {
-                key: "timeline",
-                label: "Timeline",
-                link: sectionLink("timeline"),
-                current: section === "timeline",
-              },
-            ]}
-          />
-        }
-      >
-        <PageSidebarHeader title="Interactions" />
-        <PageSidebarContent>
-          <PageSidebarNav label="Interactions views" items={items} />
-        </PageSidebarContent>
-      </PageSidebar>
-      <PageContent>
-        <PageBody>
-          {!showsProfile &&
-            (mobile ? (
-              <div className="sr-only">
-                <Heading level={1} variant="page">
-                  {titles[section]}
-                </Heading>
-              </div>
-            ) : (
-              <PageHeader title={titles[section]} actions={createButton} />
-            ))}
-          {content}
-        </PageBody>
-      </PageContent>
+    <>
+      {!showsProfile && (
+        <PageHeader title={titles[section]} actions={createButton} collapseToMobileNav />
+      )}
+      {content}
       {creating &&
         (section === "person" && profileId ? (
           <PersonInteraction contactId={profileId} onClose={() => setCreating(false)} />
@@ -252,7 +172,7 @@ export function InteractionsWorkspace({
           <NewInteraction onClose={() => setCreating(false)} />
         ))}
       <PageSheet
-        open={!!recordId}
+        open={Boolean(recordId)}
         label="Interaction"
         onOpenChange={(open) => {
           if (!open) dismiss({ recordId: undefined });
@@ -274,11 +194,10 @@ export function InteractionsWorkspace({
           />
         )}
       </PageSheet>
-    </PageLayout>
+    </>
   );
 }
 
-/** A new interaction that starts with the open person. */
 function PersonInteraction({ contactId, onClose }: { contactId: string; onClose: () => void }) {
   const { organizationId } = useWorkspaceScope();
   const contact = useQuery(contactOptions(organizationId, contactId));

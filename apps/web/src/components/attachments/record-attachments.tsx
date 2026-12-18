@@ -9,9 +9,9 @@ import { AttachmentList } from "./attachment-list";
 import { AttachFilesButton, AttachmentDraftList } from "./attachment-picker";
 import { FileDropZone } from "./file-drop-zone";
 import {
-  recordAttachmentUrl,
-  recordAttachmentPlaybackUrl,
   getRecordAttachmentTextPreview,
+  recordAttachmentPlaybackUrl,
+  recordAttachmentUrl,
 } from "@/api/files/attachments";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -31,69 +31,8 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { listPhase } from "@/lib/resource-state";
 import { useRecordAttachmentMutations } from "@/queries/attachments/mutations";
 import { recordAttachmentsOptions } from "@/queries/files/attachments";
-import {
-  useAttachmentUploads,
-  useUploadLimit,
-  type AttachmentUploads,
-} from "@/queries/files/use-attachment-uploads";
+import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { Trash2 } from "lucide-react";
-
-function AttachmentDrafts({
-  noun,
-  uploads,
-  canAttach,
-  pending,
-  error,
-  onAttach,
-}: {
-  noun: string;
-  uploads: AttachmentUploads;
-  canAttach: boolean;
-  pending: boolean;
-  error: Error | null;
-  onAttach: () => void;
-}) {
-  return (
-    <>
-      <AttachmentDraftList uploads={uploads} disabled={pending} />
-      {!!uploads.items.length && (
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" size="sm" disabled={pending} onClick={() => uploads.clear()}>
-            Cancel
-          </Button>
-          <PendingButton
-            size="sm"
-            pending={pending}
-            disabled={!canAttach || !uploads.ready}
-            onClick={onAttach}
-          >
-            {`Attach files to ${noun}`}
-          </PendingButton>
-        </div>
-      )}
-      <FormMessage
-        error={error}
-        errorDescription="Couldn’t attach these files. Your selection is still here. Try again."
-      />
-    </>
-  );
-}
-
-function AttachmentEmptyState({
-  canEdit,
-  uploads,
-}: {
-  canEdit: boolean;
-  uploads: AttachmentUploads;
-}) {
-  if (!canEdit) return <ContentNotice variant="inline" title="No attachments" />;
-  if (uploads.items.length) return null;
-  return (
-    <SettingsNote>
-      {`Drop files here, or choose Attach files. Up to ${MAX_ATTACHMENTS} files, ${uploads.limitLabel} each.`}
-    </SettingsNote>
-  );
-}
 
 /** The files attached to a record. People who can edit the record attach and remove them. */
 export function RecordAttachments({
@@ -115,7 +54,6 @@ export function RecordAttachments({
   const query = useQuery({
     ...recordAttachmentsOptions(target),
     enabled: visible,
-    // Record containers settle the first attempt before mounting this section.
     retryOnMount: false,
   });
   const uploads = useAttachmentUploads(useUploadLimit(organizationId), query.data?.length ?? 0);
@@ -123,14 +61,17 @@ export function RecordAttachments({
   const { add, remove } = useRecordAttachmentMutations(target);
   const canAttach = canEdit && query.isSuccess;
   const canPick = canAttach && !add.isPending;
-  // With no files and no selection, a record panel leaves the section out and offers its actions.
   const empty = query.isSuccess && !query.data.length && !uploads.items.length && !add.error;
   usePanelFileDrop(empty && canPick ? uploads.add : null);
-  const loadError = (
-    <FormMessage
-      error={query.error}
-      errorDescription={`Couldn’t load attachments. Reopen the ${noun} to try again.`}
-    />
+
+  const emptyNotice = !canEdit ? (
+    <ContentNotice variant="inline" title="No attachments" />
+  ) : (
+    !uploads.items.length && (
+      <SettingsNote>
+        {`Drop files here, or choose Attach files. Up to ${MAX_ATTACHMENTS} files, ${uploads.limitLabel} each.`}
+      </SettingsNote>
+    )
   );
   return (
     <>
@@ -162,10 +103,9 @@ export function RecordAttachments({
               pending={remove.isPending}
               error={remove.error}
               errorDescription="Couldn’t remove this attachment. Try again."
-              onConfirm={() => {
-                if (removing.value)
-                  remove.mutate(removing.value.id, { onSuccess: () => removing.close() });
-              }}
+              onConfirm={() =>
+                removing.value && remove.mutate(removing.value.id, { onSuccess: removing.close })
+              }
             />
           )
         }
@@ -188,26 +128,31 @@ export function RecordAttachments({
             <ListBody
               phase={listPhase({ items: query.data, loading: query.isPending, error: query.error })}
               loading={<LoadingState label="Loading attachments" variant="compact" rows={1} />}
-              error={loadError}
-              empty={<AttachmentEmptyState canEdit={canEdit} uploads={uploads} />}
+              error={
+                <FormMessage
+                  error={query.error}
+                  errorDescription={`Couldn’t load attachments. Reopen the ${noun} to try again.`}
+                />
+              }
+              empty={emptyNotice}
             >
               {(attachments) => (
                 <AttachmentList
                   attachments={attachments}
-                  href={(attachment) => recordAttachmentUrl(target, attachment.id)}
-                  playbackHref={(attachment) => recordAttachmentPlaybackUrl(target, attachment.id)}
-                  loadTextPreview={(attachment, signal) =>
-                    getRecordAttachmentTextPreview(target, attachment.id, signal)
+                  href={(a) => recordAttachmentUrl(target, a.id)}
+                  playbackHref={(a) => recordAttachmentPlaybackUrl(target, a.id)}
+                  loadTextPreview={(a, signal) =>
+                    getRecordAttachmentTextPreview(target, a.id, signal)
                   }
                   renderActions={
                     canEdit
-                      ? (attachment) => (
-                          <RowActions label={`Actions for ${attachment.filename}`}>
+                      ? (a) => (
+                          <RowActions label={`Actions for ${a.filename}`}>
                             <RowAction
-                              label={`Remove ${attachment.filename}`}
+                              label={`Remove ${a.filename}`}
                               destructive
                               disabled={remove.isPending}
-                              onClick={(event) => removing.open(attachment, event.currentTarget)}
+                              onClick={(event) => removing.open(a, event.currentTarget)}
                             >
                               <Trash2 />
                             </RowAction>
@@ -218,13 +163,30 @@ export function RecordAttachments({
                 />
               )}
             </ListBody>
-            <AttachmentDrafts
-              noun={noun}
-              uploads={uploads}
-              canAttach={canAttach}
-              pending={add.isPending}
+            <AttachmentDraftList uploads={uploads} disabled={add.isPending} />
+            {!!uploads.items.length && (
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={add.isPending}
+                  onClick={() => uploads.clear()}
+                >
+                  Cancel
+                </Button>
+                <PendingButton
+                  size="sm"
+                  pending={add.isPending}
+                  disabled={!canAttach || !uploads.ready}
+                  onClick={() => add.mutate(uploads.fileIds, { onSuccess: () => uploads.clear() })}
+                >
+                  {`Attach files to ${noun}`}
+                </PendingButton>
+              </div>
+            )}
+            <FormMessage
               error={add.error}
-              onAttach={() => add.mutate(uploads.fileIds, { onSuccess: () => uploads.clear() })}
+              errorDescription="Couldn’t attach these files. Your selection is still here. Try again."
             />
           </div>
         </FileDropZone>

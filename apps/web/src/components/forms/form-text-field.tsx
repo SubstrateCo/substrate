@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { LabeledField } from "./labeled-field";
+import type { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { changeField } from "@/lib/forms/change-field";
@@ -39,36 +40,31 @@ export function FormTextField({
   description?: ReactNode;
   fieldLayout?: ComponentProps<typeof Field>["layout"];
 }) {
-  const invalid = !field.state.meta.isValid;
-  const hint = invalid ? undefined : description;
-  const describedBy = [hint && `${id}-description`, invalid && `${id}-error`]
-    .filter(Boolean)
-    .join(" ");
-  const control = {
-    ...props,
-    id,
-    value: field.state.value,
-    onBlur: field.handleBlur,
-    "aria-invalid": invalid,
-    "aria-describedby": describedBy || undefined,
-  };
   const onChange = (value: string) => changeField(field, value);
   return (
-    <Field data-invalid={invalid} layout={fieldLayout}>
-      {hideLabel ? (
-        <div className="sr-only">
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        </div>
-      ) : (
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      )}
-      {multiline ? (
-        <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
-      ) : (
-        <Input {...control} onChange={(event) => onChange(event.target.value)} />
-      )}
-      {invalid && <FieldError id={`${id}-error`} errors={field.state.meta.errors} />}
-      {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
-    </Field>
+    <LabeledField
+      id={id}
+      label={label}
+      hideLabel={hideLabel}
+      description={description}
+      invalid={!field.state.meta.isValid}
+      errors={field.state.meta.errors}
+      layout={fieldLayout}
+      renderControl={({ id: controlId, invalid, describedBy }) => {
+        const control = {
+          ...props,
+          id: controlId,
+          value: field.state.value,
+          onBlur: field.handleBlur,
+          "aria-invalid": invalid,
+          "aria-describedby": describedBy,
+        };
+        return multiline ? (
+          <Textarea {...control} onChange={(event) => onChange(event.target.value)} />
+        ) : (
+          <Input {...control} onChange={(event) => onChange(event.target.value)} />
+        );
+      }}
+    />
   );
 }

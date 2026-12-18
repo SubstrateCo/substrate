@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { MeetingMediaController } from "../media/controller";
+import { intervalAudioRms } from "../media/stats";
 import type { AudioEnergySample } from "../media/types";
 
 const IDLE_CALL_THRESHOLD_MS = 10 * 60_000;
@@ -15,10 +16,8 @@ export function hasAudibleAudio(
   return next.some((sample) => {
     const before = byId.get(sample.id);
     if (!before) return false;
-    const duration = sample.duration - before.duration;
-    const energy = sample.energy - before.energy;
-    if (duration <= 0 || energy < 0) return false;
-    return Math.sqrt(energy / duration) >= AUDIBLE_RMS_THRESHOLD;
+    const rms = intervalAudioRms(before.energy, before.duration, sample.energy, sample.duration);
+    return rms !== null && rms >= AUDIBLE_RMS_THRESHOLD;
   });
 }
 
@@ -45,15 +44,9 @@ export function idleCallReducer(state: IdleCallState, event: IdleCallEvent): Idl
   return event.now >= state.deadline ? { phase: "expired" } : state;
 }
 
-/** What the meeting shows of the idle state: the prompt's deadline, or nothing. */
-export function idlePromptDeadline(state: IdleCallState) {
-  return state.phase === "prompt" ? state.deadline : null;
-}
+export const idlePromptDeadline = (state: IdleCallState) =>
+  state.phase === "prompt" ? state.deadline : null;
 
-/**
- * Samples the call's audio every 5 s, one sample at a time, until stopped. It is outside the hook
- * because its `try/finally` and reassigned values stop the React Compiler.
- */
 function sampleAudio(
   controller: Pick<MeetingMediaController, "sampleAudioEnergy">,
   busy: { current: boolean },
@@ -87,8 +80,6 @@ export function useIdleCallGuard(
   enabled: boolean,
   onExpire: () => void,
 ) {
-  // The full state lives in the ref. Only the deadline renders, so an audible sample every 5 s,
-  // which moves the last activity time, does not re-render the meeting.
   const current = useRef<IdleCallState>({ phase: "active", lastActivityAt: 0 });
   const [deadline, setDeadline] = useState<number | null>(null);
   const busy = useRef(false);
@@ -104,15 +95,13 @@ export function useIdleCallGuard(
     if (!enabled) return;
     return sampleAudio(controller, busy, (audible) => {
       const before = current.current.phase;
-      const after = apply({ type: "sample", audible, now: Date.now() }).phase;
-      if (before !== "expired" && after === "expired") expire();
+      if (
+        before !== "expired" &&
+        apply({ type: "sample", audible, now: Date.now() }).phase === "expired"
+      )
+        expire();
     });
   }, [apply, controller, enabled]);
-  const stay = useCallback(() => {
-    apply({ type: "stay", now: Date.now() });
-  }, [apply]);
-  return {
-    prompt: enabled && deadline !== null ? { deadline } : null,
-    stay,
-  };
+  const stay = useCallback(() => void apply({ type: "stay", now: Date.now() }), [apply]);
+  return { prompt: enabled && deadline !== null ? { deadline } : null, stay };
 }

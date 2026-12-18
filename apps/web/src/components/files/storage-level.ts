@@ -31,15 +31,3 @@ export function storageMeter({ usedBytes, quotaBytes }: StorageUsage): StorageMe
 }
 
 const empty: StorageMeter = { bar: 0, percent: 0, level: "normal" };
-
-const units = [
-  ["GB", 1024 ** 3],
-  ["MB", 1024 ** 2],
-  ["KB", 1024],
-] as const;
-
-/** Bytes in the largest unit that fits, with at most one decimal: "3.2 GB", "30 GB". */
-export function storageAmount(bytes: number) {
-  const [unit, size] = units.find(([, size]) => bytes >= size) ?? ["B", 1];
-  return `${Number((bytes / size).toFixed(1))} ${unit}`;
-}

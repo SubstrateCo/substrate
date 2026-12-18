@@ -41,6 +41,15 @@ export function useTableWrites(organizationId: string, tableId: string, onSucces
     onSuccess,
   });
   const request = () => ({ organizationId, tableId, requestId: crypto.randomUUID() });
+  const rowWrite = (
+    expectedSchemaVersion: number,
+    mutations: Extract<TablesWrite, { action: "mutateRows" }>["mutations"],
+  ): Extract<TablesWrite, { action: "mutateRows" }> => ({
+    action: "mutateRows",
+    ...request(),
+    expectedSchemaVersion,
+    mutations,
+  });
   const updateSchema = (
     expectedSchemaVersion: number,
     change: Pick<UpdateTable, "columns" | "primaryColumnId" | "views">,
@@ -63,37 +72,26 @@ export function useTableWrites(organizationId: string, tableId: string, onSucces
     rowId: string;
     expectedVersion: number;
   }) => {
-    await mutation.mutateAsync({
-      action: "mutateRows",
-      ...request(),
-      expectedSchemaVersion,
-      mutations: [
+    await mutation.mutateAsync(
+      rowWrite(expectedSchemaVersion, [
         {
           action: "update",
           ...row,
           ...(value === undefined ? { clear: [columnId] } : { set: { [columnId]: value } }),
         },
-      ],
-    });
+      ]),
+    );
   };
   return {
     mutation,
     updateSchema,
     saveCell,
     addRow: (expectedSchemaVersion: number) =>
-      mutation.mutate({
-        action: "mutateRows",
-        ...request(),
-        expectedSchemaVersion,
-        mutations: [{ action: "create", values: {} }],
-      }),
+      mutation.mutate(rowWrite(expectedSchemaVersion, [{ action: "create", values: {} }])),
     deleteRow: (expectedSchemaVersion: number, rowId: string, expectedVersion: number) =>
-      mutation.mutateAsync({
-        action: "mutateRows",
-        ...request(),
-        expectedSchemaVersion,
-        mutations: [{ action: "delete", rowId, expectedVersion }],
-      }),
+      mutation.mutateAsync(
+        rowWrite(expectedSchemaVersion, [{ action: "delete", rowId, expectedVersion }]),
+      ),
     shareTable: (actorEntityId: string, level: PermissionLevel | null) =>
       mutation.mutateAsync({ action: "shareTable", ...request(), actorEntityId, level }),
     deleteTable: () => mutation.mutateAsync({ action: "deleteTable", organizationId, tableId }),

@@ -25,7 +25,6 @@ export type InteractionChange = {
   entityId: string;
   summary: string;
   action: "edit" | "delete";
-  /** A manual interaction can also change its participants, kind and times. */
   origin?: string;
   kind?: InteractionKind;
   occurredAt?: string | Date;
@@ -45,19 +44,12 @@ export function NewInteraction(props: { contact?: ParticipantChoice; onClose: ()
 }
 
 export function InteractionChangeDialog(props: ChangeProps) {
-  return props.change.action === "edit" ? (
-    <InteractionEditor {...props} />
-  ) : (
-    <DeleteInteraction {...props} />
-  );
-}
-
-function DeleteInteraction({ change, onClose, onDone = onClose, onRestoreFocus }: ChangeProps) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useInteractionMutation(organizationId);
+  if (props.change.action === "edit") return <InteractionEditor {...props} />;
   return (
     <ConfirmDialog
-      onRestoreFocus={onRestoreFocus}
+      onRestoreFocus={props.onRestoreFocus}
       title="Delete interaction?"
       description="Remove this interaction from normal history. This does not delete its contact or linked source."
       confirmLabel="Delete interaction"
@@ -65,11 +57,11 @@ function DeleteInteraction({ change, onClose, onDone = onClose, onRestoreFocus }
       pending={mutation.isPending}
       error={mutation.error}
       errorDescription="Couldn’t delete this interaction. Try again."
-      onClose={onClose}
+      onClose={props.onClose}
       onConfirm={() =>
         mutation.mutate(
-          { action: "deleteInteraction", organizationId, entityId: change.entityId },
-          { onSuccess: onDone },
+          { action: "deleteInteraction", organizationId, entityId: props.change.entityId },
+          { onSuccess: props.onDone ?? props.onClose },
         )
       }
     />
@@ -86,8 +78,9 @@ function InteractionEditor({
   const { organizationId } = useWorkspaceScope();
   const mutation = useInteractionMutation(organizationId);
   const manual =
-    !change || (change.origin === "manual" && change.kind !== undefined && !!change.occurredAt);
-  const editsParticipants = manual && (!change || !!change.participants);
+    !change ||
+    (change.origin === "manual" && change.kind !== undefined && Boolean(change.occurredAt));
+  const editsParticipants = manual && (!change || Boolean(change.participants));
   const form = useInteractionForm({
     defaultValues: {
       participants: change?.participants ?? (contact ? [contact] : []),
@@ -165,7 +158,6 @@ const defaultKinds = interactionKindOptions([
   "other",
 ]);
 
-/** Participants, kind, times and summary, each shown only when the dialog uses it. */
 export function InteractionFormFields({
   form,
   participants = false,
@@ -190,12 +182,55 @@ export function InteractionFormFields({
     <>
       {participants && (
         <form.Field name="participants">
-          {(field) => (
-            <ParticipantsField
-              value={field.state.value}
-              onChange={(value) => changeField(field, value)}
-            />
-          )}
+          {(field) => {
+            const value = field.state.value;
+            const update = (next: ParticipantChoice[]) => changeField(field, next);
+            return (
+              <div className="flex flex-col gap-2">
+                {value.length > 0 && (
+                  <ul aria-label="Participants" className="flex flex-wrap gap-1.5">
+                    {value.map((participant) => (
+                      <li
+                        key={participant.contactEntityId}
+                        className="flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-sm"
+                      >
+                        <span className="truncate">{participant.name}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Remove ${participant.name}`}
+                          onClick={() =>
+                            update(
+                              value.filter(
+                                (o) => o.contactEntityId !== participant.contactEntityId,
+                              ),
+                            )
+                          }
+                        >
+                          <X aria-hidden="true" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <RecordPicker
+                  key={value.length}
+                  kinds={["contact"]}
+                  label={value.length ? "Add contact" : "Contact"}
+                  value=""
+                  onChange={(contactEntityId, name) => {
+                    if (
+                      !contactEntityId ||
+                      value.some((o) => o.contactEntityId === contactEntityId)
+                    )
+                      return;
+                    update([...value, { contactEntityId, name }]);
+                  }}
+                />
+              </div>
+            );
+          }}
         </form.Field>
       )}
       {times && (
@@ -252,56 +287,5 @@ export function InteractionFormFields({
         )}
       </form.Field>
     </>
-  );
-}
-
-/** The contacts an interaction was with: each chosen contact, and a picker that adds another. */
-function ParticipantsField({
-  value,
-  onChange,
-}: {
-  value: ParticipantChoice[];
-  onChange: (value: ParticipantChoice[]) => void;
-}) {
-  return (
-    <div className="flex flex-col gap-2">
-      {value.length > 0 && (
-        <ul aria-label="Participants" className="flex flex-wrap gap-1.5">
-          {value.map((participant) => (
-            <li
-              key={participant.contactEntityId}
-              className="flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pr-0.5 pl-2 text-sm"
-            >
-              <span className="truncate">{participant.name}</span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Remove ${participant.name}`}
-                onClick={() =>
-                  onChange(
-                    value.filter((other) => other.contactEntityId !== participant.contactEntityId),
-                  )
-                }
-              >
-                <X aria-hidden="true" />
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <RecordPicker
-        // A new key clears the picker after each choice.
-        key={value.length}
-        kinds={["contact"]}
-        label={value.length ? "Add contact" : "Contact"}
-        value=""
-        onChange={(contactEntityId, name) => {
-          if (!contactEntityId || value.some((other) => other.contactEntityId === contactEntityId))
-            return;
-          onChange([...value, { contactEntityId, name }]);
-        }}
-      />
-    </div>
   );
 }

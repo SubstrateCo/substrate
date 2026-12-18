@@ -2,9 +2,9 @@ import { routineLimits } from "@substrate/contracts/agent-work";
 
 import { useForm, useSelector } from "@tanstack/react-form";
 
-import { useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState } from "react";
 
-import { SourceWarning } from "../../source-warning";
+import { SourceWarning, TextField } from "../../work-ui";
 import {
   describeSchedule,
   parseSchedule,
@@ -17,38 +17,28 @@ import {
 } from "../schedule";
 import {
   fieldOrder,
-  routineErrors,
   routineDraftSchema,
+  routineErrors,
   type RoutineDraft,
   type RoutineField,
 } from "./routine-draft";
 import { RoutineEndingFields } from "./routine-ending-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { LabeledField } from "@/components/forms/labeled-field";
+import { SearchableSelect, SearchableSelectItem } from "@/components/forms/searchable-select";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxSearch,
-  ComboboxTrigger,
-  type ComboboxOption,
-} from "@/components/ui/combobox";
+import { CommandGroup } from "@/components/ui/command";
 import {
   Field,
   FieldContent,
   FieldDescription,
-  FieldError,
   FieldLabel,
   FieldLegend,
   FieldSet,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
 import { formatTimeZone } from "@/lib/format/date";
 
 const frequencies = [
@@ -57,6 +47,68 @@ const frequencies = [
   { value: "weekly", label: "Weekly" },
   { value: "custom", label: "Custom" },
 ] as const satisfies readonly { value: Frequency; label: string }[];
+
+const weekdays = weekdayNames.map((day, index) => ({ value: String(index), label: day }));
+
+function TimeZonePicker({
+  id,
+  value,
+  invalid,
+  describedBy,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  invalid?: boolean;
+  describedBy?: string;
+  disabled?: boolean;
+  onChange: (zone: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const zones = timeZones(value).map((zone) => ({
+    value: zone,
+    label: formatTimeZone(zone),
+  }));
+  const current = zones.find((zone) => zone.value === value) ?? null;
+  return (
+    <SearchableSelect
+      open={open}
+      onOpenChange={setOpen}
+      disabled={disabled}
+      trigger={
+        <Button
+          id={id}
+          type="button"
+          variant="field"
+          role="combobox"
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+        />
+      }
+      triggerContent={<span className="truncate">{current?.label ?? "Choose a time zone"}</span>}
+      searchLabel="Search time zones"
+      empty="No time zones match."
+    >
+      <CommandGroup>
+        {zones.map((zone) => (
+          <SearchableSelectItem
+            key={zone.value}
+            value={zone.label}
+            keywords={[zone.value]}
+            selected={zone.value === value}
+            onSelect={() => {
+              onChange(zone.value);
+              setOpen(false);
+            }}
+          >
+            <span className="truncate">{zone.label}</span>
+          </SearchableSelectItem>
+        ))}
+      </CommandGroup>
+    </SearchableSelect>
+  );
+}
 
 export function RoutineEditor({
   editing,
@@ -77,12 +129,11 @@ export function RoutineEditor({
 }) {
   const id = useId();
   const fieldsRef = useRef<HTMLDivElement>(null);
+  const fieldId = (name: RoutineField) => `${id}-${name}`;
   const form = useForm({
     defaultValues: initial,
     validators: { onChange: routineDraftSchema, onSubmit: routineDraftSchema },
-    onSubmit: ({ value }) => {
-      if (!pending) onSave(value);
-    },
+    onSubmit: ({ value }) => !pending && onSave(value),
     onSubmitInvalid: ({ value }) => {
       const found = routineErrors(value);
       const first = fieldOrder.find((name) => found[name]);
@@ -100,19 +151,6 @@ export function RoutineEditor({
     setSchedule(next);
     form.setFieldValue("cron", scheduleCron(next));
   };
-  const fieldId = (name: RoutineField) => `${id}-${name}`;
-  const errorProps = (name: RoutineField, description?: boolean) => ({
-    "aria-invalid": errors[name] ? true : undefined,
-    "aria-describedby":
-      [description && `${fieldId(name)}-description`, errors[name] && `${fieldId(name)}-error`]
-        .filter(Boolean)
-        .join(" ") || undefined,
-  });
-  const fieldError = (name: RoutineField) =>
-    errors[name] && (
-      <FieldError id={`${fieldId(name)}-error`} errors={[{ message: errors[name] }]} />
-    );
-  const summary = schedule.frequency === "custom" ? null : `${describeSchedule(cron)}.`;
   return (
     <FormDialog
       title={editing ? `Edit ${editing}` : "New routine"}
@@ -126,34 +164,31 @@ export function RoutineEditor({
       onSubmit={() => form.handleSubmit()}
     >
       <div ref={fieldsRef} className="contents">
-        <Field data-invalid={!!errors.name}>
-          <FieldLabel htmlFor={fieldId("name")}>Name</FieldLabel>
-          <Input
-            id={fieldId("name")}
-            placeholder="For example: Weekly design digest"
-            maxLength={routineLimits.name}
-            value={draft.name}
-            onChange={(event) => form.setFieldValue("name", event.target.value)}
-            {...errorProps("name")}
-          />
-          {fieldError("name")}
-        </Field>
-        <Field data-invalid={!!errors.prompt}>
-          <FieldLabel htmlFor={fieldId("prompt")}>What should it do?</FieldLabel>
-          <Textarea
-            id={fieldId("prompt")}
-            rows={4}
-            maxLength={routineLimits.prompt}
-            placeholder="For example: Summarize open design-review threads and list the top issues."
-            value={draft.prompt}
-            onChange={(event) => form.setFieldValue("prompt", event.target.value)}
-            {...errorProps("prompt")}
-          />
-          {fieldError("prompt")}
-        </Field>
+        <TextField
+          id={fieldId("name")}
+          label="Name"
+          placeholder="For example: Weekly design digest"
+          maxLength={routineLimits.name}
+          value={draft.name}
+          error={errors.name}
+          onChange={(value) => form.setFieldValue("name", value)}
+        />
+        <TextField
+          id={fieldId("prompt")}
+          label="What should it do?"
+          multiline
+          rows={4}
+          maxLength={routineLimits.prompt}
+          placeholder="For example: Summarize open design-review threads and list the top issues."
+          value={draft.prompt}
+          error={errors.prompt}
+          onChange={(value) => form.setFieldValue("prompt", value)}
+        />
         <FieldSet>
           <FieldLegend>Schedule</FieldLegend>
-          {summary && <FieldDescription aria-live="polite">{summary}</FieldDescription>}
+          {schedule.frequency !== "custom" && (
+            <FieldDescription aria-live="polite">{describeSchedule(cron)}.</FieldDescription>
+          )}
           <SegmentedControl
             aria-label="Repeats"
             value={schedule.frequency}
@@ -163,42 +198,58 @@ export function RoutineEditor({
               setScheduleField(frequency === "custom" ? { frequency, cron } : { frequency })
             }
           />
-          <ScheduleFields
-            schedule={schedule}
-            onChange={setScheduleField}
-            cronField={
-              <Field data-invalid={!!errors.cron}>
-                <FieldLabel htmlFor={fieldId("cron")}>Cron expression</FieldLabel>
-                <Input
-                  id={fieldId("cron")}
-                  placeholder="0 9 * * 1-5"
-                  maxLength={routineLimits.cron}
-                  value={schedule.cron}
-                  onChange={(event) => setScheduleField({ cron: event.target.value })}
-                  {...errorProps("cron", !errors.cron)}
-                />
-                {fieldError("cron") || (
-                  <FieldDescription id={`${fieldId("cron")}-description`}>
-                    Five fields: minute, hour, day of month, month, and weekday.
-                  </FieldDescription>
-                )}
-              </Field>
+          {schedule.frequency === "custom" && (
+            <TextField
+              id={fieldId("cron")}
+              label="Cron expression"
+              description="Five fields: minute, hour, day of month, month, and weekday."
+              placeholder="0 9 * * 1-5"
+              maxLength={routineLimits.cron}
+              value={schedule.cron}
+              error={errors.cron}
+              onChange={(value) => setScheduleField({ cron: value })}
+            />
+          )}
+          <div
+            className={
+              schedule.frequency === "weekly"
+                ? "grid min-w-0 gap-4 sm:grid-cols-3"
+                : "grid min-w-0 gap-4 sm:grid-cols-2"
             }
-            timeZone={
-              <Field data-invalid={!!errors.timezone}>
-                <FieldLabel htmlFor={fieldId("timezone")}>Time zone</FieldLabel>
+          >
+            {schedule.frequency === "weekly" && (
+              <SelectField
+                label="On"
+                value={String(schedule.cronWeekday)}
+                onChange={(value) => setScheduleField({ cronWeekday: Number(value) })}
+                options={weekdays}
+              />
+            )}
+            {schedule.frequency !== "custom" && (
+              <SelectField
+                label="At"
+                value={schedule.time}
+                onChange={(value) => setScheduleField({ time: value })}
+                options={timeOptions(schedule.time)}
+              />
+            )}
+            <LabeledField
+              id={fieldId("timezone")}
+              label="Time zone"
+              invalid={Boolean(errors.timezone)}
+              errorMessage={errors.timezone}
+              renderControl={({ id: controlId, invalid, describedBy }) => (
                 <TimeZonePicker
-                  id={fieldId("timezone")}
+                  id={controlId}
                   value={draft.timezone}
-                  invalid={!!errors.timezone}
-                  describedBy={errors.timezone && `${fieldId("timezone")}-error`}
+                  invalid={invalid}
+                  describedBy={describedBy}
                   disabled={pending}
                   onChange={(zone) => form.setFieldValue("timezone", zone)}
                 />
-                {fieldError("timezone")}
-              </Field>
-            }
-          />
+              )}
+            />
+          </div>
           <RoutineEndingFields
             draft={draft}
             errors={errors}
@@ -227,118 +278,4 @@ export function RoutineEditor({
       </div>
     </FormDialog>
   );
-}
-
-function TimeZonePicker({
-  id,
-  value,
-  invalid,
-  describedBy,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  invalid?: boolean;
-  describedBy?: string;
-  disabled?: boolean;
-  onChange: (zone: string) => void;
-}) {
-  const zones = timeZones(value).map((zone): ComboboxOption => ({
-    value: zone,
-    label: formatTimeZone(zone),
-  }));
-  const current = zones.find((zone) => zone.value === value) ?? null;
-  return (
-    <Combobox
-      items={zones}
-      value={current}
-      onValueChange={(next) => {
-        if (next) onChange(next.value);
-      }}
-      isItemEqualToValue={(item, chosen) => item.value === chosen.value}
-      filter={(zone, query) => {
-        const text = query.trim().toLowerCase();
-        return zone.label.toLowerCase().includes(text) || zone.value.toLowerCase().includes(text);
-      }}
-      disabled={disabled}
-    >
-      <ComboboxTrigger
-        render={
-          <Button
-            id={id}
-            type="button"
-            variant="field"
-            role="combobox"
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedBy}
-          />
-        }
-      >
-        <span className="truncate">{current?.label ?? "Choose a time zone"}</span>
-      </ComboboxTrigger>
-      <ComboboxContent>
-        <ComboboxSearch aria-label="Search time zones" placeholder="Search time zones" />
-        <ComboboxEmpty>No time zones match.</ComboboxEmpty>
-        <ComboboxList>
-          {(zone: ComboboxOption) => (
-            <ComboboxItem key={zone.value} value={zone}>
-              <span className="truncate">{zone.label}</span>
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
-  );
-}
-
-function ScheduleFields({
-  schedule,
-  onChange,
-  cronField,
-  timeZone,
-}: {
-  schedule: Schedule;
-  onChange: (change: Partial<Schedule>) => void;
-  cronField: ReactNode;
-  timeZone: ReactNode;
-}) {
-  const time = (
-    <SelectField
-      label="At"
-      value={schedule.time}
-      onChange={(value) => onChange({ time: value })}
-      options={timeOptions(schedule.time)}
-    />
-  );
-  switch (schedule.frequency) {
-    case "custom":
-      return (
-        <>
-          {cronField}
-          <div className="grid min-w-0 gap-4 sm:grid-cols-2">{timeZone}</div>
-        </>
-      );
-    case "weekly":
-      return (
-        <div className="grid min-w-0 gap-4 sm:grid-cols-3">
-          <SelectField
-            label="On"
-            value={String(schedule.cronWeekday)}
-            onChange={(value) => onChange({ cronWeekday: Number(value) })}
-            options={weekdayNames.map((day, index) => ({ value: String(index), label: day }))}
-          />
-          {time}
-          {timeZone}
-        </div>
-      );
-    case "daily":
-    case "weekdays":
-      return (
-        <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-          {time}
-          {timeZone}
-        </div>
-      );
-  }
 }

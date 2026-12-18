@@ -1,10 +1,9 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 
-import { useId } from "react";
-
+import { LabeledField } from "@/components/forms/labeled-field";
 import { OptionSelect } from "@/components/forms/option-select";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
+import { FieldDescription } from "@/components/ui/field";
 import { homeDeviceLabel } from "@/lib/agents/triggers";
 import type { AgentDevice } from "@/queries/agents/catalog";
 
@@ -19,7 +18,6 @@ export function DesktopPicker({
   onChange: (id: string) => void;
   disabled?: boolean;
 }) {
-  const id = useId();
   if (devices.isPending)
     return <FieldDescription role="status">Loading desktops…</FieldDescription>;
   if (devices.isError)
@@ -37,25 +35,28 @@ export function DesktopPicker({
     );
   const selected = devices.data.find((device) => device.id === value);
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>Home desktop</FieldLabel>
-      <OptionSelect
-        trigger={{ id, touchTarget: "medium" }}
-        disabled={disabled}
-        value={selected?.id ?? ""}
-        onChange={onChange}
-        placeholder="Choose a desktop"
-        options={devices.data.map((device) => ({
-          value: device.id,
-          label: homeDeviceLabel(device),
-        }))}
-      />
+    <LabeledField
+      label="Home desktop"
+      renderControl={({ id }) => (
+        <OptionSelect
+          trigger={{ id, touchTarget: "medium" }}
+          disabled={disabled}
+          value={selected?.id ?? ""}
+          onChange={onChange}
+          placeholder="Choose a desktop"
+          options={devices.data.map((device) => ({
+            value: device.id,
+            label: homeDeviceLabel(device),
+          }))}
+        />
+      )}
+    >
       {selected && !selected.online && (
         <FieldDescription>Work waits until {selected.name} comes online.</FieldDescription>
       )}
       {selected?.backgroundPaused && (
         <FieldDescription>Background activity is paused on this desktop.</FieldDescription>
       )}
-    </Field>
+    </LabeledField>
   );
 }

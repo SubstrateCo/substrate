@@ -7,7 +7,7 @@ import { useRouter } from "@tanstack/react-router";
 
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { TaskLabelPicker } from "../labels/task-label-picker";
+import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
 import { TaskDiscussionPicker } from "./task-discussion-picker";
@@ -19,12 +19,13 @@ import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { DateField } from "@/components/forms/date-field";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { SelectField } from "@/components/forms/select-field";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { ActorSelect } from "@/components/people/actor-select";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { actorIdentity } from "@/lib/actors/identity";
 import { changeField } from "@/lib/forms/change-field";
@@ -32,8 +33,11 @@ import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 
-/** A task item with the description from its own read. */
 type DescribedTask = Task & Pick<TaskDraft, "description">;
+
+const validationLogic = revalidateLogic({ mode: "blur", modeAfterSubmission: "change" });
+const errorDescription =
+  "Couldn’t save this task. Check its fields and make sure the assignee still has project access.";
 
 function useTaskForm({
   task,
@@ -62,7 +66,7 @@ function useTaskForm({
       dueDate: task?.dueDate ?? "",
       labelIds: task?.labelIds ?? [],
     },
-    validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
+    validationLogic,
     validators: {
       onDynamic: taskFormSchema(assignees.map((actor) => actor.entityId)).extend({
         labelIds: taskLabelIds,
@@ -101,10 +105,6 @@ function useTaskForm({
 
 type TaskEditorForm = ReturnType<typeof useTaskForm>["form"];
 
-const errorDescription =
-  "Couldn’t save this task. Check its fields and make sure the assignee still has project access.";
-
-/** Saves through the tasks mutation, and reports the save only if the person stayed on the page. */
 function useTaskSave(onSaved: (id: string) => void) {
   const { organizationId } = useWorkspaceScope();
   const save = useTasksMutation(organizationId);
@@ -170,6 +170,7 @@ export function TaskCreateForm({
   onCancel: () => void;
   onRestoreFocus: () => void;
 }) {
+  const id = useId();
   const { organizationId, save, mutate } = useTaskSave(onSaved);
   const uploads = useAttachmentUploads(useUploadLimit(organizationId));
   const requestId = useRef(crypto.randomUUID());
@@ -221,7 +222,87 @@ export function TaskCreateForm({
           onChange={setDiscussionSource}
           disabled={pending}
         />
-        <TaskScheduleFields form={form} assignees={assignees} actors={detail.actors} />
+        <div className="grid min-w-0 gap-4 @sm:grid-cols-2">
+          <form.Field name="status">
+            {(field) => (
+              <SelectField
+                label="Status"
+                value={field.state.value}
+                onChange={(value) => changeField(field, value)}
+                onBlur={field.handleBlur}
+                errors={field.state.meta.errors}
+                options={taskStatusOptions}
+              />
+            )}
+          </form.Field>
+          <form.Field name="priority">
+            {(field) => (
+              <SelectField
+                label="Priority"
+                value={field.state.value}
+                onChange={(value) => changeField(field, value)}
+                onBlur={field.handleBlur}
+                errors={field.state.meta.errors}
+                options={taskPriorityOptions}
+              />
+            )}
+          </form.Field>
+          <form.Field name="assignee">
+            {(field) => {
+              const value = field.state.value === "unassigned" ? null : field.state.value;
+              const actor = detail.actors.find((candidate) => candidate.entityId === value);
+              return (
+                <div className="min-w-0">
+                  <LabeledField
+                    id={`${id}-assignee`}
+                    label="Assignee"
+                    invalid={field.state.meta.errors.length > 0}
+                    errors={field.state.meta.errors}
+                    renderControl={({ id: controlId, invalid, describedBy }) => (
+                      <ActorSelect
+                        value={value}
+                        actors={assignees}
+                        onChange={(next) => {
+                          field.handleChange(next ?? "unassigned");
+                          void field.validate("blur");
+                        }}
+                        trigger={
+                          <Button
+                            id={controlId}
+                            type="button"
+                            role="combobox"
+                            variant="field"
+                            onBlur={field.handleBlur}
+                            aria-invalid={invalid}
+                            aria-describedby={describedBy}
+                          />
+                        }
+                      >
+                        <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
+                        <span className="min-w-0 flex-1 truncate text-left">
+                          {value
+                            ? (actor?.name ?? "Former member. Choose someone else.")
+                            : "Unassigned"}
+                        </span>
+                      </ActorSelect>
+                    )}
+                  />
+                </div>
+              );
+            }}
+          </form.Field>
+          <form.Field name="dueDate">
+            {(field) => (
+              <DateField
+                label="Due date"
+                value={field.state.value}
+                onChange={field.handleChange}
+                onBlur={field.handleBlur}
+                errors={field.state.meta.errors}
+              />
+            )}
+          </form.Field>
+        </div>
         {!!detail.project.taskLabels.length && (
           <Field>
             <FieldLabel>Labels</FieldLabel>
@@ -253,7 +334,6 @@ export function TaskCreateForm({
   );
 }
 
-/** Edits a task's title and description in place. `onDone` runs after a save or a cancel. */
 export function TaskEditForm({
   detail,
   task,
@@ -268,13 +348,11 @@ export function TaskEditForm({
   const sheet = usePageSheet();
   const { organizationId, save, mutate } = useTaskSave(onDone);
   const pending = save.isPending;
-  const error = save.error;
   const initial = useRef(task);
   const { form, submit, onKeyDown } = useTaskForm({
     task,
     assignees: assignableActors(detail, task.assigneeActorEntityId),
     pending,
-    // The form reads its options again after each render, so `task` here is the latest one.
     onSubmit: (draft) => {
       const changes = changedTaskFields(task, {
         ...task,
@@ -311,7 +389,7 @@ export function TaskEditForm({
     >
       <fieldset disabled={pending} className="min-w-0 space-y-4">
         <TaskTextFields form={form} />
-        <FormMessage error={error} errorDescription={errorDescription} />
+        <FormMessage error={save.error} errorDescription={errorDescription} />
       </fieldset>
       <div className="flex justify-end gap-2">
         <Button
@@ -328,95 +406,5 @@ export function TaskEditForm({
         </PendingButton>
       </div>
     </form>
-  );
-}
-
-function TaskScheduleFields({
-  form,
-  assignees,
-  actors,
-}: {
-  form: TaskEditorForm;
-  assignees: ProjectDetail["actors"];
-  actors: ProjectDetail["actors"];
-}) {
-  const id = useId();
-  return (
-    <div className="grid min-w-0 gap-4 @sm:grid-cols-2">
-      <form.Field name="status">
-        {(field) => (
-          <SelectField
-            label="Status"
-            value={field.state.value}
-            onChange={(value) => changeField(field, value)}
-            onBlur={field.handleBlur}
-            errors={field.state.meta.errors}
-            options={taskStatusOptions}
-          />
-        )}
-      </form.Field>
-      <form.Field name="priority">
-        {(field) => (
-          <SelectField
-            label="Priority"
-            value={field.state.value}
-            onChange={(value) => changeField(field, value)}
-            onBlur={field.handleBlur}
-            errors={field.state.meta.errors}
-            options={taskPriorityOptions}
-          />
-        )}
-      </form.Field>
-      <form.Field name="assignee">
-        {(field) => {
-          const value = field.state.value === "unassigned" ? null : field.state.value;
-          const actor = actors.find((candidate) => candidate.entityId === value);
-          const invalid = field.state.meta.errors.length > 0;
-          return (
-            <div className="min-w-0">
-              <Field data-invalid={invalid}>
-                <FieldLabel htmlFor={`${id}-assignee`}>Assignee</FieldLabel>
-                <ActorSelect
-                  value={value}
-                  actors={assignees}
-                  onChange={(next) => {
-                    field.handleChange(next ?? "unassigned");
-                    void field.validate("blur");
-                  }}
-                  trigger={
-                    <Button
-                      id={`${id}-assignee`}
-                      type="button"
-                      role="combobox"
-                      variant="field"
-                      onBlur={field.handleBlur}
-                      aria-invalid={invalid}
-                      aria-describedby={invalid ? `${id}-assignee-error` : undefined}
-                    />
-                  }
-                >
-                  <ActorAvatar actor={actor && actorIdentity(actor)} size="xs" />
-                  <span className="min-w-0 flex-1 truncate text-left">
-                    {value ? (actor?.name ?? "Former member. Choose someone else.") : "Unassigned"}
-                  </span>
-                </ActorSelect>
-                <FieldError id={`${id}-assignee-error`} errors={field.state.meta.errors} />
-              </Field>
-            </div>
-          );
-        }}
-      </form.Field>
-      <form.Field name="dueDate">
-        {(field) => (
-          <DateField
-            label="Due date"
-            value={field.state.value}
-            onChange={field.handleChange}
-            onBlur={field.handleBlur}
-            errors={field.state.meta.errors}
-          />
-        )}
-      </form.Field>
-    </div>
   );
 }

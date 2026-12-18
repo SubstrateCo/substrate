@@ -6,8 +6,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { LabeledField } from "./labeled-field";
 import { useNativeValidation } from "./use-native-validation";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -82,38 +82,27 @@ export function NativeField({
   const validation = useContext(NativeValidation);
   if (!validation) throw new Error("NativeField must be inside NativeForm.");
   const error = validation.errors[id];
-  const hint = error ? undefined : description;
-  const describedBy = [hint && `${id}-description`, error && `${id}-error`]
-    .filter(Boolean)
-    .join(" ");
-  const fieldLabel = <FieldLabel htmlFor={id}>{label}</FieldLabel>;
-  const control = {
-    ...props,
-    id,
-    required,
-    onChange,
-    "data-missing-message": missingMessage,
-    "aria-invalid": error ? true : undefined,
-    "aria-describedby": describedBy || undefined,
-  };
-  const input = multiline ? <Textarea {...control} /> : <Input {...control} />;
   return (
-    <Field data-invalid={Boolean(error)}>
-      {labelAction ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="order-1 grow">{fieldLabel}</div>
-          <div className="order-3 w-full">{input}</div>
-          <div className="order-2">{labelAction}</div>
-        </div>
-      ) : (
-        <>
-          {fieldLabel}
-          {input}
-        </>
-      )}
-      {hint && <FieldDescription id={`${id}-description`}>{hint}</FieldDescription>}
-      <FieldError id={`${id}-error`}>{error}</FieldError>
-    </Field>
+    <LabeledField
+      id={id}
+      label={label}
+      labelAction={labelAction}
+      description={description}
+      invalid={Boolean(error)}
+      errorMessage={error}
+      renderControl={({ id: controlId, invalid, describedBy }) => {
+        const control = {
+          ...props,
+          id: controlId,
+          required,
+          onChange,
+          "data-missing-message": missingMessage,
+          "aria-invalid": invalid || undefined,
+          "aria-describedby": describedBy,
+        };
+        return multiline ? <Textarea {...control} /> : <Input {...control} />;
+      }}
+    />
   );
 }
 

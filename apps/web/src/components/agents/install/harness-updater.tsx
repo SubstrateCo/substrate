@@ -4,20 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
-import { CommandFooter, CommandStatus, OutputLog } from "../command-output";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { CommandDialog, OutputLog } from "../command-output";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { TextLink } from "@/components/ui/text-link";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
@@ -68,13 +58,12 @@ export function HarnessUpdater({
     if (settledJobId) announceCompletion();
   }, [settledJobId]);
 
-  function begin(harness: HarnessKind) {
+  const begin = (harness: HarnessKind) => {
     start.reset();
     cancel.reset();
     setActive({ harness });
-  }
-
-  function confirm() {
+  };
+  const confirm = () => {
     if (!active) return;
     const { harness } = active;
     begin(harness);
@@ -87,8 +76,7 @@ export function HarnessUpdater({
           ),
       },
     );
-  }
-
+  };
   const stop = () => {
     if (active?.jobId && !cancel.isPending) cancel.mutate(active.jobId);
   };
@@ -97,62 +85,56 @@ export function HarnessUpdater({
     start.reset();
   };
 
-  function dialog() {
-    const message = (
-      <FormMessage
-        error={start.error ?? cancel.error ?? progress.error}
-        errorDescription={`We couldn’t update ${label}. Try again.`}
-      />
-    );
-    if (active?.jobId || start.isPending) {
-      const state = job?.status ?? "starting";
-      const running = state === "starting" || state === "running";
-      return (
-        <Dialog open onOpenChange={(open) => !open && (running ? stop() : close())}>
-          <DialogContent size="lg">
-            <DialogHeader>
-              <DialogTitle>Update {label}</DialogTitle>
-              <DialogDescription>Keep Substrate open until this finishes.</DialogDescription>
-            </DialogHeader>
-            <DialogBody>
-              <CommandStatus
-                status={cancel.isPending ? "running" : state}
-                starting={`Updating ${label}`}
-                running={cancel.isPending ? `Stopping ${label} update` : `Updating ${label}`}
-                succeeded={`${ready}.`}
-                failed={job?.error ?? "It didn't finish. Check the output and try again."}
-              />
-              {job?.outputTruncated && (
-                <p className="text-sm text-muted-foreground">Earlier output was dropped.</p>
-              )}
-              <OutputLog output={job?.output ?? ""} label={`${label} update output`} />
-              {message}
-              {progress.isError && (
-                <Button type="button" variant="outline" onClick={() => void progress.refetch()}>
-                  Retry status check
-                </Button>
-              )}
-            </DialogBody>
-            <DialogFooter>
-              <CommandFooter status={state} onCancel={stop} onRetry={confirm} onClose={close} />
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      );
-    }
-    const inspection = status.data?.find((entry) => entry.harness === active?.harness);
-    const command = inspection?.update?.command;
-    const docsUrl = inspection?.docsUrl;
-    return (
-      <Dialog open onOpenChange={(open) => !open && close()}>
-        <DialogContent size="lg">
-          <DialogHeader>
-            <DialogTitle>Update {label}?</DialogTitle>
-            <DialogDescription>
-              Substrate runs {label}’s own update command on this desktop.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
+  const error = start.error ?? cancel.error ?? progress.error;
+  const errorDescription = `We couldn’t update ${label}. Try again.`;
+  const inspection = status.data?.find((entry) => entry.harness === active?.harness);
+  const command = inspection?.update?.command;
+  const state = job?.status ?? "starting";
+
+  return (
+    <>
+      {children(desktop ? begin : undefined)}
+      {active &&
+        (active.jobId || start.isPending ? (
+          <CommandDialog
+            title={`Update ${label}`}
+            description="Keep Substrate open until this finishes."
+            status={state}
+            displayStatus={cancel.isPending ? "running" : state}
+            messages={{
+              starting: `Updating ${label}`,
+              running: cancel.isPending ? `Stopping ${label} update` : `Updating ${label}`,
+              succeeded: `${ready}.`,
+              failed: job?.error ?? "It didn't finish. Check the output and try again.",
+            }}
+            error={error}
+            errorDescription={errorDescription}
+            onCancel={stop}
+            onRetry={confirm}
+            onClose={close}
+          >
+            {job?.outputTruncated && (
+              <p className="text-sm text-muted-foreground">Earlier output was dropped.</p>
+            )}
+            <OutputLog output={job?.output ?? ""} label={`${label} update output`} />
+            {progress.isError && (
+              <Button type="button" variant="outline" onClick={() => void progress.refetch()}>
+                Retry status check
+              </Button>
+            )}
+          </CommandDialog>
+        ) : (
+          <ConfirmDialog
+            title={`Update ${label}?`}
+            description={`Substrate runs ${label}’s own update command on this desktop.`}
+            confirmLabel="Update"
+            confirmDisabled={!command}
+            pending={start.isPending}
+            error={error}
+            errorDescription={errorDescription}
+            onConfirm={confirm}
+            onClose={close}
+          >
             {command ? (
               <CodeBlock size="sm" wrap>
                 <CodeBlockContent aria-label="Command Substrate runs">{command}</CodeBlockContent>
@@ -162,37 +144,13 @@ export function HarnessUpdater({
                 Substrate can’t update {label} on this desktop.
               </p>
             )}
-            {docsUrl && (
+            {inspection?.docsUrl && (
               <p className="text-sm">
-                <TextLink href={docsUrl}>{label} setup guide</TextLink>
+                <TextLink href={inspection.docsUrl}>{label} setup guide</TextLink>
               </p>
             )}
-            {message}
-          </DialogBody>
-          <DialogFooter>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row">
-              <Button type="button" variant="outline" onClick={close}>
-                Cancel
-              </Button>
-              <PendingButton
-                type="button"
-                pending={start.isPending}
-                disabled={!command}
-                onClick={confirm}
-              >
-                Update
-              </PendingButton>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
-  }
-
-  return (
-    <>
-      {children(desktop ? begin : undefined)}
-      {active && dialog()}
+          </ConfirmDialog>
+        ))}
     </>
   );
 }

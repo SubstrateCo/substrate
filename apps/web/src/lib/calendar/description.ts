@@ -1,38 +1,36 @@
-const entities = new Map([
-  ["amp", "&"],
-  ["lt", "<"],
-  ["gt", ">"],
-  ["quot", '"'],
-  ["apos", "'"],
-  ["nbsp", " "],
+const ignoredTags = new Set(["SCRIPT", "STYLE"]);
+const blockTags = new Set([
+  "P",
+  "DIV",
+  "UL",
+  "OL",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+  "TR",
+  "BLOCKQUOTE",
 ]);
 
-function decodeEntities(text: string) {
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, name: string) => {
-    if (name[0] === "#") {
-      const code =
-        name[1] === "x" || name[1] === "X"
-          ? Number.parseInt(name.slice(2), 16)
-          : Number.parseInt(name.slice(1), 10);
-      return Number.isInteger(code) && code > 0 && code <= 0x10ffff
-        ? String.fromCodePoint(code)
-        : match;
-    }
-    return entities.get(name.toLowerCase()) ?? match;
-  });
+function extractText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.nodeValue ?? "";
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  const tag = node.nodeName;
+  if (ignoredTags.has(tag)) return "";
+  if (tag === "BR") return "\n";
+  let text = tag === "LI" ? "\n• " : "";
+  for (const child of node.childNodes) text += extractText(child);
+  if (blockTags.has(tag)) text += "\n";
+  return text;
 }
 
 export function plainTextDescription(value: string | null | undefined) {
   if (!value) return "";
-  const text = value
-    .replace(/\r\n?/g, "\n")
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<li\b[^>]*>/gi, "\n• ")
-    .replace(/<\/(p|div|ul|ol|h[1-6]|tr|blockquote)\s*>/gi, "\n")
-    .replace(/<[^>]*>/g, "");
-  return decodeEntities(text)
+  const doc = new DOMParser().parseFromString(value.replace(/\r\n?/g, "\n"), "text/html");
+  return extractText(doc.body)
+    .replace(/\u00a0/g, " ")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();

@@ -140,104 +140,117 @@ export const secretValueMessage = "This looks like a secret. Turn on Secret.";
 export const secretArgumentMessage =
   "This looks like a secret. Put it in an environment variable and turn on Secret.";
 const portMessage = "Use a port from 1024 to 65535.";
+const oneLineMessage = "Use a value on one line.";
+const duplicateNameMessage = "Use each name once.";
+const completeUrlMessage = "Enter a complete URL, like https://mcp.example.com/mcp.";
+const longValueMessage = "Use 10,000 characters or fewer.";
 const multiline = /[\r\n\0]/;
 const reservedHeader = /^(host|content-length|content-type|accept|connection|mcp-.*)$/i;
+
+const byCode = (
+  code: z.core.$ZodIssue["code"],
+  fallback: string,
+  tooBig?: string,
+  custom?: string,
+) => {
+  if (code === "custom" && custom) return custom;
+  if (code === "too_big" && tooBig) return tooBig;
+  return fallback;
+};
 
 function nameMessage(transport: McpTransport, key: string) {
   if (transport === "stdio") {
     if (!environmentNameSchema.safeParse(key).success)
       return "Use letters, numbers and underscores. Start with a letter or underscore.";
-  } else {
-    if (!headerNameSchema.safeParse(key).success) return "Use letters, numbers and hyphens.";
-    if (reservedHeader.test(key)) return "Substrate sets this header. Use another name.";
+  } else if (!headerNameSchema.safeParse(key).success) {
+    return "Use letters, numbers and hyphens.";
+  } else if (reservedHeader.test(key)) {
+    return "Substrate sets this header. Use another name.";
   }
-  if (looksSecret(key)) return "This name holds a secret. Turn on Secret.";
-  return "Check this name.";
+  return looksSecret(key) ? "This name holds a secret. Turn on Secret." : "Check this name.";
 }
 
-function urlMessage(issue: z.core.$ZodIssue) {
-  if (issue.code === "custom")
-    return "Use an http or https URL without a user name, password or fragment.";
-  if (issue.code === "too_big") return "Use a shorter URL.";
-  return "Enter a complete URL, like https://mcp.example.com/mcp.";
-}
+type RowIndexes = { args: number[]; plain: Map<string, number>; secret: number[] };
 
-function authMessage(issue: z.core.$ZodIssue): [keyof McpConnectionDraftErrors, string] {
-  switch (issue.path[1]) {
-    case "clientId":
-      return ["clientId", "Use a client ID of 500 characters or fewer."];
-    case "scopes":
-      return [
-        "scopes",
-        issue.code === "too_big" && issue.path.length === 2
-          ? "Use 50 scopes or fewer."
-          : "Use scopes without quotes or backslashes. Separate them with spaces.",
-      ];
-    case "callbackPort":
-      return ["callbackPort", portMessage];
-    default:
-      return ["name", "Check the sign-in settings."];
-  }
-}
-
-type RowIndexes = {
-  args: number[];
-  plain: Map<string, number>;
-  secret: number[];
-};
-
-function rowIssue(
+function applyIssue(
   issue: z.core.$ZodIssue,
   draft: McpConnectionDraft,
   rows: RowIndexes,
-): [number, string] | undefined {
+  errors: McpConnectionDraftErrors,
+) {
+  const { code } = issue;
   const [field, at] = issue.path;
-  if (field === "args") {
-    let message = "Check this argument.";
-    if (issue.code === "custom") message = secretArgumentMessage;
-    else if (issue.code === "too_big") message = "Use 10,000 characters or fewer.";
-    return [rows.args[Number(at)] ?? 0, message];
-  }
-  if (field === "environment" || field === "headers") {
-    const key = String(at);
-    const index = rows.plain.get(key) ?? 0;
-    if (issue.code === "invalid_key") return [index, nameMessage(draft.transport, key)];
-    if (issue.code === "too_big") return [index, "Use 10,000 characters or fewer."];
-    const value = (field === "environment" ? draft.environment : draft.headers)[index]?.value;
-    return [index, value && looksSecret(value) ? secretValueMessage : "Use a value on one line."];
-  }
-  if (field === "secretEnvironment" || field === "secretHeaders") {
-    const index = rows.secret[Number(at)] ?? 0;
-    const row = (field === "secretEnvironment" ? draft.environment : draft.headers)[index];
-    const message =
-      issue.code === "custom" ? "Use each name once." : nameMessage(draft.transport, row.key);
-    return [index, message];
-  }
-  return undefined;
-}
-
-function fieldIssue(issue: z.core.$ZodIssue): [keyof McpConnectionDraftErrors, string] {
-  const tooLong = issue.code === "too_big";
-  switch (issue.path[0]) {
+  const draftRows = draft.transport === "stdio" ? draft.environment : draft.headers;
+  const rowErrors = draft.transport === "stdio" ? errors.environment : errors.headers;
+  switch (field) {
+    case "args":
+      errors.args[rows.args[Number(at)] ?? 0] ??= byCode(
+        code,
+        "Check this argument.",
+        longValueMessage,
+        secretArgumentMessage,
+      );
+      return;
+    case "environment":
+    case "headers": {
+      const key = String(at);
+      const index = rows.plain.get(key) ?? 0;
+      const value = draftRows[index]?.value;
+      const fallback = value && looksSecret(value) ? secretValueMessage : oneLineMessage;
+      rowErrors[index] ??=
+        code === "invalid_key"
+          ? nameMessage(draft.transport, key)
+          : byCode(code, fallback, longValueMessage);
+      return;
+    }
+    case "secretEnvironment":
+    case "secretHeaders": {
+      const index = rows.secret[Number(at)] ?? 0;
+      rowErrors[index] ??=
+        code === "custom"
+          ? duplicateNameMessage
+          : nameMessage(draft.transport, draftRows[index].key);
+      return;
+    }
     case "id":
-      return [
-        "name",
-        issue.code === "custom"
-          ? "“substrate” is the built-in server. Choose another name."
-          : "Use at least one letter or number in the name.",
-      ];
+      errors.name ??= byCode(
+        code,
+        "Use at least one letter or number in the name.",
+        undefined,
+        "“substrate” is the built-in server. Choose another name.",
+      );
+      return;
     case "name":
-      return ["name", tooLong ? "Use a name of 200 characters or fewer." : "Enter a name."];
+      errors.name ??= byCode(code, "Enter a name.", "Use a name of 200 characters or fewer.");
+      return;
     case "command":
-      if (issue.code === "custom") return ["command", secretArgumentMessage];
-      if (tooLong) return ["command", "Use a command of 2,000 characters or fewer."];
-      return ["command", "Enter the command that starts the server."];
+      errors.command ??= byCode(
+        code,
+        "Enter the command that starts the server.",
+        "Use a command of 2,000 characters or fewer.",
+        secretArgumentMessage,
+      );
+      return;
     case "url":
-      return ["url", urlMessage(issue)];
+      errors.url ??= byCode(
+        code,
+        completeUrlMessage,
+        "Use a shorter URL.",
+        "Use an http or https URL without a user name, password or fragment.",
+      );
+      return;
     case "auth":
-      return authMessage(issue);
+      if (at === "clientId") errors.clientId ??= "Use a client ID of 500 characters or fewer.";
+      else if (at === "callbackPort") errors.callbackPort ??= portMessage;
+      else if (at === "scopes")
+        errors.scopes ??=
+          code === "too_big" && issue.path.length === 2
+            ? "Use 50 scopes or fewer."
+            : "Use scopes without quotes or backslashes. Separate them with spaces.";
+      else errors.name ??= "Check the sign-in settings.";
+      return;
     default:
-      return ["name", "Check this connection's settings."];
+      errors.name ??= "Check this connection's settings.";
   }
 }
 
@@ -259,7 +272,7 @@ function valueRows(draft: McpConnectionDraft, errors: Record<number, string>) {
       return;
     }
     if (seen.has(fold(key))) {
-      errors[index] = "Use each name once.";
+      errors[index] = duplicateNameMessage;
       return;
     }
     seen.add(fold(key));
@@ -270,7 +283,7 @@ function valueRows(draft: McpConnectionDraft, errors: Record<number, string>) {
     }
     secretNames.push(key);
     secretRows.push(index);
-    if (multiline.test(row.value)) errors[index] = "Use a value on one line.";
+    if (multiline.test(row.value)) errors[index] = oneLineMessage;
     else if (row.value.length > 20000) errors[index] = "Use 20,000 characters or fewer.";
     else if (row.value) secrets[key] = row.value;
     else if (!keepsSavedSecret(draft, row)) errors[index] = "Enter a value.";
@@ -288,7 +301,7 @@ function remoteAuth(
   const clientId = draft.clientId.trim();
   if (clientId) {
     auth.clientId = clientId;
-    if (multiline.test(draft.clientSecret)) errors.clientSecret = "Use a value on one line.";
+    if (multiline.test(draft.clientSecret)) errors.clientSecret = oneLineMessage;
     else if (draft.clientSecret) secrets[oauthClientSecretKey] = draft.clientSecret;
   }
   const scopes = draft.scopes.split(/\s+/).filter(Boolean);
@@ -327,9 +340,7 @@ export function connectionFromDraft(
   const url = draft.url.trim();
   const parsable = URL.canParse(url);
   if (draft.transport !== "stdio" && !parsable)
-    errors.url = url
-      ? "Enter a complete URL, like https://mcp.example.com/mcp."
-      : "Enter the server's URL.";
+    errors.url = url ? completeUrlMessage : "Enter the server's URL.";
   const candidate: McpConnectionInput =
     draft.transport === "stdio"
       ? {
@@ -351,17 +362,7 @@ export function connectionFromDraft(
   const parsed = mcpConnectionSchema.safeParse(candidate);
   if (!parsed.success) {
     const rows = { args: argRows, plain: values.plainRows, secret: values.secretRows };
-    for (const issue of parsed.error.issues) {
-      const row = rowIssue(issue, draft, rows);
-      if (row) {
-        const target = issue.path[0] === "args" ? errors.args : rowErrors;
-        target[row[0]] ??= row[1];
-        continue;
-      }
-      const [field, message] = fieldIssue(issue);
-      if (field !== "args" && field !== "environment" && field !== "headers")
-        errors[field] ??= message;
-    }
+    for (const issue of parsed.error.issues) applyIssue(issue, draft, rows, errors);
   }
   if (hasErrors(errors) || !parsed.success) return { errors };
   return { connection: parsed.data, secrets: values.secrets };

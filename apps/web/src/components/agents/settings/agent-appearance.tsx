@@ -28,22 +28,13 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useAgentAvatarMutation } from "@/queries/agents/mutations";
 import { Shuffle } from "lucide-react";
 
-/** A random look that differs from the current one. */
 function differentRandomAvatar(current: string) {
   let next = randomAvatarCode(crypto.randomUUID());
   while (next === current) next = randomAvatarCode(crypto.randomUUID());
   return next;
 }
 
-function ChoiceGrid<T extends string>({
-  legend,
-  options,
-  value,
-  disabled,
-  readable,
-  onChoose,
-  renderOption,
-}: {
+function ChoiceGrid<T extends string>(props: {
   legend: string;
   options: readonly T[];
   value: T | undefined;
@@ -53,29 +44,27 @@ function ChoiceGrid<T extends string>({
   renderOption: (value: T) => ReactNode;
 }) {
   return (
-    <FieldSet disabled={disabled}>
-      <FieldLegend>{legend}</FieldLegend>
+    <FieldSet disabled={props.disabled}>
+      <FieldLegend>{props.legend}</FieldLegend>
       <ToggleGroup
         type="single"
         variant="tile"
-        value={value ?? ""}
+        value={props.value ?? ""}
         onValueChange={(next) => {
-          // A single toggle group clears its value when the chosen tile is pressed again.
-          const option = options.find((candidate) => candidate === next);
-          if (option) onChoose(option);
+          const option = props.options.find((candidate) => candidate === next);
+          if (option) props.onChoose(option);
         }}
       >
-        {options.map((option) => {
-          const hidden = readable && !readable.includes(option);
+        {props.options.map((option) => {
+          const hidden = props.readable && !props.readable.includes(option);
           const name = option.charAt(0).toUpperCase() + option.slice(1);
           const label = hidden ? `${name} (hard to see)` : name;
           return (
             <Tooltip key={option}>
-              {/* Keep the selected state on the item, not the tooltip trigger. */}
               <TooltipTrigger asChild>
                 <span className="inline-flex">
                   <ToggleGroupItem value={option} aria-label={label} disabled={hidden}>
-                    {renderOption(option)}
+                    {props.renderOption(option)}
                   </ToggleGroupItem>
                 </span>
               </TooltipTrigger>
@@ -88,15 +77,13 @@ function ChoiceGrid<T extends string>({
   );
 }
 
-function Swatch({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="size-6 rounded-full bg-(--swatch) inset-ring inset-ring-foreground/15"
-      style={{ "--swatch": color }}
-    />
-  );
-}
+const swatch = (color: string) => (
+  <span
+    aria-hidden="true"
+    className="size-6 rounded-full bg-(--swatch) inset-ring inset-ring-foreground/15"
+    style={{ "--swatch": color }}
+  />
+);
 
 export function AgentAppearance({ agent }: { agent: AgentConfiguration }) {
   const { userId } = useWorkspaceScope();
@@ -127,15 +114,10 @@ export function AvatarPicker({
   onChange: (avatar: AgentAvatarCode) => void;
 }) {
   const look = decodeAvatarCode(avatar);
-  const readable = readableEyeColors(avatar);
   const choose = (choice: AvatarChoices) => {
     const next = withAvatarChoices(avatar, choice);
     if (next && next !== avatar) onChange(next);
   };
-  const preview = (choice: AvatarChoices) => (
-    <AgentAvatarView avatar={withAvatarChoices(avatar, choice) ?? avatar} animated={false} />
-  );
-  // A wide page puts the preview beside the choices, so each choice fits on one row.
   return (
     <SettingsCard label={label}>
       <div className="flex min-w-0 flex-col gap-6 @2xl/content:flex-row @2xl/content:items-start">
@@ -155,8 +137,7 @@ export function AvatarPicker({
               disabled={!look}
               onClick={() => onChange(differentRandomAvatar(avatar))}
             >
-              <Shuffle aria-hidden="true" />
-              Randomize
+              <Shuffle aria-hidden="true" /> Randomize
             </Button>
           </div>
         </div>
@@ -167,7 +148,12 @@ export function AvatarPicker({
             value={look?.body}
             disabled={!look}
             onChoose={(body) => choose({ body })}
-            renderOption={(body) => preview({ body })}
+            renderOption={(body) => (
+              <AgentAvatarView
+                avatar={withAvatarChoices(avatar, { body }) ?? avatar}
+                animated={false}
+              />
+            )}
           />
           <ChoiceGrid<BodyColorName>
             legend="Colour"
@@ -175,7 +161,7 @@ export function AvatarPicker({
             value={BODY_COLOR_NAMES.find((color) => color === look?.color)}
             disabled={!look}
             onChoose={(color) => choose({ color })}
-            renderOption={(color) => <Swatch color={BODY_COLORS[color].solid} />}
+            renderOption={(color) => swatch(BODY_COLORS[color].solid)}
           />
           <ChoiceGrid<EyeColorName>
             legend="Eye colour"
@@ -183,8 +169,8 @@ export function AvatarPicker({
             value={EYE_COLOR_NAMES.find((eyeColor) => eyeColor === look?.eyeColor)}
             disabled={!look}
             onChoose={(eyeColor) => choose({ eyeColor })}
-            readable={readable}
-            renderOption={(eyeColor) => <Swatch color={EYE_COLORS[eyeColor]} />}
+            readable={readableEyeColors(avatar)}
+            renderOption={(eyeColor) => swatch(EYE_COLORS[eyeColor])}
           />
           <FormMessage error={error} errorDescription="We couldn't save that change. Try again." />
         </div>

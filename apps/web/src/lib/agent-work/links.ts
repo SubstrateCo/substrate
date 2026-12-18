@@ -7,6 +7,7 @@ import type {
 import { contextTargetTypes, type ContextTargetType } from "@substrate/contracts/context/input";
 import { recordTypes, type EntityType } from "@substrate/contracts/records";
 
+import { newest } from "./time";
 import { messageLink, recordLink } from "@/lib/navigation/record-links";
 
 const opensAsRecord = (type: EntityType): type is ContextTargetType =>
@@ -53,14 +54,9 @@ export function turnWorkLink(
   session?: Pick<AgentWorkSessionView, "origin" | "destination" | "placeVisible">,
 ) {
   if (!turn.placeVisible) return undefined;
-  const output = turn.outputs
-    .filter((entry) => entry.kind === "message")
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .at(0);
+  const output = newest(turn.outputs.filter((entry) => entry.kind === "message"));
   if (output) return messageLink(organizationId, output.conversationId, output.id);
-  const source = [...turn.sourceMessages]
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-    .at(0);
+  const source = newest(turn.sourceMessages);
   if (source) return messageLink(organizationId, source.conversationId, source.messageId);
   const place = session?.placeVisible && (session.destination ?? session.origin);
   return place

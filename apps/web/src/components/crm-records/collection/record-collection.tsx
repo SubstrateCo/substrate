@@ -1,3 +1,6 @@
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
+
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
@@ -5,29 +8,23 @@ import { useState, type ReactNode } from "react";
 import { RecordEditor } from "../changes/record-editor";
 import { sectionLabels, singularLabels, type CrmKind } from "../record-kinds";
 import type { RecordCollectionFilters } from "./record-collection-search";
-import { CrmExport } from "./record-export";
-import { RecordList, type CrmListRow } from "./record-list";
-import type { useRecordCollectionState } from "./use-record-collection-state";
 import {
   archivedFromFilterValue,
   recordFilterValue,
   type RecordFilterFieldId,
-} from "@/components/crm-records/collection/record-filters";
-import { useCursorPages, type AppTablePagination } from "@/components/data-table";
+} from "./record-filters";
+import { RecordList, type CrmListRow } from "./record-list";
+import type { useRecordCollectionState } from "./use-record-collection-state";
+import { contactsExportUrl, crmExportUrl } from "@/api/exports";
+import { DownloadMenu } from "@/components/exports/download-menu";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
-import {
-  PageToolbar,
-  PageSection,
-  usePageMobileSectionActions,
-} from "@/components/layout/page-layout";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { directoryLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
+import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
 import { Archive, Plus } from "lucide-react";
 
 const pageSize = 100;
@@ -81,49 +78,59 @@ export function RecordCollection({
   loading?: ReactNode;
   resultCount?: number;
 }) {
-  const mobile = !useMinWidth("md");
-  const sectionActions = usePageMobileSectionActions();
   const [creating, setCreating] = useState(false);
   const navigate = useNavigate();
+  const organization = useQuery(currentOrganizationQueryOptions(organizationId));
   const rows = state.data ?? [];
-  const startCreating = () => {
-    requestCreate(() => {
-      setCreating(true);
-    });
-  };
   const filtered = debounced.query !== "" || archived;
-  const onCreate = creationBlocked ? undefined : startCreating;
-  const pagination = collectionPagination(rows, pages);
-  // The unfiltered empty state shows its own create action, so the header leaves its copy out.
-  const loaded = state.status === "ready" && !placeholder;
-  const shownCount = resultCount ?? rows.length;
-  const emptyStateCreates =
-    loaded && shownCount === 0 && !filtered && search === "" && pages.pageIndex === 0;
-  const actions = (
-    <>
-      <CrmExport kind={kind} archived={archived ? "archived" : "active"} search={debounced.query} />
-      {!emptyStateCreates && (
-        <Button size="sm" disabled={!onCreate} onClick={onCreate}>
-          <Plus aria-hidden />
-          New {singularLabels[kind]}
-        </Button>
-      )}
-    </>
+  const onCreate = creationBlocked ? undefined : () => requestCreate(() => setCreating(true));
+  const pagination = pages.tablePagination(
+    rows.length === pageSize ? rows.at(-1)?.entityId : undefined,
+    { pageSize },
   );
+  const loaded = state.status === "ready" && !placeholder;
+  const emptyStateCreates =
+    loaded &&
+    (resultCount ?? rows.length) === 0 &&
+    !filtered &&
+    search === "" &&
+    pages.pageIndex === 0;
+  const canExport =
+    !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
+  const exportUrl = (format: "csv" | "json") => {
+    const base = {
+      organizationId,
+      archived: archived ? ("archived" as const) : ("active" as const),
+      search: debounced.query,
+      format,
+    };
+    return kind === "deals"
+      ? crmExportUrl({ ...base, kind })
+      : contactsExportUrl({ ...base, kind });
+  };
   return (
     <>
-      {mobile && sectionActions ? (
-        <>
-          <div className="sr-only">
-            <Heading level={1} variant="page">
-              {sectionLabels[kind]}
-            </Heading>
-          </div>
-          <MobileSectionActions>{actions}</MobileSectionActions>
-        </>
-      ) : (
-        <PageHeader title={sectionLabels[kind]} actions={actions} />
-      )}
+      <PageHeader
+        title={sectionLabels[kind]}
+        collapseToMobileNav
+        actions={
+          <>
+            {canExport && (
+              <DownloadMenu
+                label={`Download ${kind}`}
+                scope={`All matching ${kind}`}
+                urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+              />
+            )}
+            {!emptyStateCreates && (
+              <Button size="sm" disabled={!onCreate} onClick={onCreate}>
+                <Plus aria-hidden />
+                New {singularLabels[kind]}
+              </Button>
+            )}
+          </>
+        }
+      />
       <PageSection>
         <PageToolbar
           search={{
@@ -180,21 +187,4 @@ export function RecordCollection({
       )}
     </>
   );
-}
-
-function collectionPagination(
-  rows: CrmListRow[],
-  pages: ReturnType<typeof useCursorPages<string>>,
-) {
-  return {
-    mode: "server",
-    pageIndex: pages.pageIndex,
-    pageSize,
-    hasNextPage: rows.length === pageSize,
-    onPageChange: (pageIndex: number) => {
-      const last = rows.at(-1);
-      if (pageIndex < pages.pageIndex) pages.previous();
-      else if (last) pages.next(last.entityId);
-    },
-  } satisfies AppTablePagination;
 }

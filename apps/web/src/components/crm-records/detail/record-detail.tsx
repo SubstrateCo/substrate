@@ -2,22 +2,23 @@ import type { CrmRecordCapabilities } from "@substrate/contracts/access/capabili
 
 import { Link } from "@tanstack/react-router";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
+import { RecordEditor, type EditorRecord } from "../changes/record-editor";
+import {
+  RecordOwnerDialog,
+  RecordResponsible,
+  RecordSharingDialog,
+  type ResponsibleRecord,
+} from "../management/record-management";
+import { singularLabels } from "../record-kinds";
 import { FollowUps } from "./follow-ups";
 import { interactionScope, type useRecordDetail } from "./use-record-detail";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
-import type { EditorRecord } from "@/components/crm-records/changes/editor-records";
-import { RecordChangeDialogs } from "@/components/crm-records/changes/record-change-dialogs";
-import {
-  useRecordManagement,
-  type ResponsibleRecord,
-} from "@/components/crm-records/management/record-management";
-import { RecordResponsible } from "@/components/crm-records/management/record-responsible";
-import { singularLabels } from "@/components/crm-records/record-kinds";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { InteractionRollup } from "@/components/interactions/timeline/interaction-history";
 import { BackLink } from "@/components/layout/page-layout/page-header";
 import { RecordActivity } from "@/components/records/activity/record-activity";
@@ -32,7 +33,8 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { directoryLink } from "@/lib/navigation/record-links";
-import { Archive, RotateCcw } from "lucide-react";
+import { useArchiveRecord } from "@/queries/records/archive";
+import { Archive, RotateCcw, UserPlus, UserRound } from "lucide-react";
 
 type DetailProps = ReturnType<typeof useRecordDetail>["detail"] & {
   name: string;
@@ -70,17 +72,34 @@ export function RecordDetail({
   const { organizationId } = useWorkspaceScope();
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const askAgent = useAgentAction();
+  const [manageDialog, setManageDialog] = useState<"share" | "owner" | null>(null);
+  const archiveMutation = useArchiveRecord(organizationId, editor.kind);
   const { canArchive, canEdit } = capabilities;
   const entityType = singularLabels[kind];
-  const management = useRecordManagement({
-    entityId,
-    name,
-    noun: entityType,
-    capabilities,
-    record: ownerRecord,
-    enabled: kind === "deals",
-    onRestoreFocus: () => menuTrigger.current?.focus(),
-  });
+  const isDeal = kind === "deals";
+  const canShare = isDeal && capabilities.canManageAccess;
+  const canReassign = isDeal && capabilities.canReassign && Boolean(ownerRecord);
+  const managementTools: RecordTool[] = [
+    ...(canShare
+      ? [
+          {
+            label: "Share",
+            icon: <UserPlus aria-hidden="true" />,
+            onSelect: () => setManageDialog("share"),
+          },
+        ]
+      : []),
+    ...(canReassign
+      ? [
+          {
+            label: "Change owner",
+            icon: <UserRound aria-hidden="true" />,
+            onSelect: () => setManageDialog("owner"),
+          },
+        ]
+      : []),
+    ...tools,
+  ];
   const archive = canArchive
     ? {
         label: archived ? "Restore" : "Archive",
@@ -88,6 +107,8 @@ export function RecordDetail({
         onSelect: () => open("archive"),
       }
     : null;
+  const closeManage = () => setManageDialog(null);
+  const restoreFocus = () => menuTrigger.current?.focus();
   return (
     <>
       <RecordDetailLayout
@@ -96,7 +117,7 @@ export function RecordDetail({
           edit: canArchive
             ? {
                 onEdit: () =>
-                  kind === "deals"
+                  isDeal
                     ? askAgent(
                         recordPrompt(
                           "deal",
@@ -114,13 +135,13 @@ export function RecordDetail({
           menu: (
             <RecordActionsMenu
               triggerRef={menuTrigger}
-              tools={[...management.tools, ...tools]}
+              tools={managementTools}
               finalAction={archive}
             />
           ),
         }}
         back={
-          kind === "deals" && (
+          isDeal && (
             <BackLink>
               <Link {...directoryLink(organizationId, kind)}>Back to {kind}</Link>
             </BackLink>
@@ -161,15 +182,41 @@ export function RecordDetail({
         />
         <RecordActivity entityId={entityId} />
       </RecordDetailLayout>
-      {management.dialogs}
-      {(dialog === "edit" || dialog === "archive") && (
-        <RecordChangeDialogs
-          {...editor}
-          dialog={dialog}
+      {manageDialog === "share" && canShare && (
+        <RecordSharingDialog
           entityId={entityId}
           name={name}
-          archived={archived}
+          noun={entityType}
+          onClose={closeManage}
+          onRestoreFocus={restoreFocus}
+        />
+      )}
+      {manageDialog === "owner" && canReassign && ownerRecord && (
+        <RecordOwnerDialog
+          entityId={entityId}
+          name={name}
+          record={ownerRecord}
+          onClose={closeManage}
+          onRestoreFocus={restoreFocus}
+        />
+      )}
+      {dialog === "edit" && <RecordEditor {...editor} onClose={close} />}
+      {dialog === "archive" && (
+        <ConfirmDialog
+          pending={archiveMutation.isPending}
+          error={archiveMutation.error}
           onClose={close}
+          title={`${archived ? "Restore" : "Archive"} ${name}?`}
+          description={
+            archived
+              ? "This record will appear in active lists and customer pickers again. Its access does not change."
+              : "Hide this record from active lists and new customer links. History stays available. Related contacts, deals, and tasks are not archived or completed."
+          }
+          confirmLabel={archived ? "Restore record" : "Archive record"}
+          errorDescription="Couldn’t change this record’s archive state. Try again."
+          onConfirm={() =>
+            archiveMutation.mutate({ entityId, archived: !archived }, { onSuccess: close })
+          }
         />
       )}
     </>

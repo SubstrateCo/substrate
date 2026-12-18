@@ -7,11 +7,12 @@ import { PageLoading } from "@/components/feedback/states/page-loading";
 import { mobileNavigationTypes } from "@/lib/navigation/mobile-navigation";
 import { trackPanelHistory } from "@/lib/navigation/panel-history";
 import { AppQueryClient, queryDefaults } from "@/queries/defaults";
-import { createRefreshErrorCache } from "@/queries/refresh-error-cache";
+import { createMutationErrorCache, createRefreshErrorCache } from "@/queries/refresh-error-cache";
 
 export function createAppQueryClient() {
   return new AppQueryClient({
     queryCache: createRefreshErrorCache(),
+    mutationCache: createMutationErrorCache(),
     defaultOptions: { queries: queryDefaults },
   });
 }

@@ -5,18 +5,10 @@ import { useQueries } from "@tanstack/react-query";
 
 import { useEffect, useEffectEvent, useId, useState, type ReactNode } from "react";
 
+import { SearchableSelect, SearchableSelectItem } from "@/components/forms/searchable-select";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { Button } from "@/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxSearch,
-  ComboboxStatus,
-  ComboboxTrigger,
-} from "@/components/ui/combobox";
+import { CommandGroup } from "@/components/ui/command";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
@@ -102,83 +94,76 @@ export function RecordPicker(
     if (selected?.id === props.value) chosen = selected.title;
   }
   if (unavailable) chosen = "Unavailable";
-  const content = (
-    <>
-      <ComboboxTrigger render={<Button id={id} type="button" variant="field" role="combobox" />}>
-        <span className="truncate">{chosen}</span>
-      </ComboboxTrigger>
-      <ComboboxContent>
-        {props.children}
-        <ComboboxSearch aria-label={`Search ${noun}`} placeholder={`Search ${noun}`} />
-        <ComboboxEmpty>No matching records.</ComboboxEmpty>
-        <ComboboxList>
-          {(option: RecordChoice) => {
-            const Icon = entityKinds[option.kind].icon;
-            return (
-              <ComboboxItem key={option.id} value={option}>
-                <Icon aria-hidden="true" />
-                <span className="truncate">{option.title}</span>
-              </ComboboxItem>
-            );
-          }}
-        </ComboboxList>
-        <ComboboxStatus>
-          {loading && <Spinner aria-label={`Searching ${noun}`} />}
-          {!loading && state.error && "Couldn’t search records."}
-          {!loading &&
-            !state.error &&
-            options.length === 30 &&
-            "First matches. Refine your search."}
-        </ComboboxStatus>
-        <Button
-          variant="property"
-          size="sm"
-          disabled={props.disabled || unavailable}
-          onClick={() => {
-            if (props.multiple) props.onChange([]);
-            else props.onChange("", "");
-            setSelected(null);
-            setOpen(false);
-          }}
-        >
-          Clear selection
-        </Button>
-      </ComboboxContent>
-    </>
-  );
-  const common = {
-    items: options,
-    itemToStringLabel: (option: RecordChoice) => option.title,
-    isItemEqualToValue: (item: RecordChoice, picked: RecordChoice) => item.id === picked.id,
-    filter: null,
-    open,
-    onOpenChange: setOpen,
-    inputValue: query,
-    onInputValueChange: setQuery,
-    disabled: props.disabled || unavailable,
+  const isSelected = (option: RecordChoice) =>
+    props.multiple ? props.value.some((item) => item.id === option.id) : props.value === option.id;
+  const selectOption = (option: RecordChoice) => {
+    if (props.multiple) {
+      const exists = props.value.some((item) => item.id === option.id);
+      props.onChange(
+        exists ? props.value.filter((item) => item.id !== option.id) : [...props.value, option],
+      );
+      return;
+    }
+    setSelected(option);
+    props.onChange(option.id, option.title);
+    setOpen(false);
   };
+  let status: ReactNode = null;
+  if (loading) status = <Spinner aria-label={`Searching ${noun}`} />;
+  else if (state.error) status = "Couldn’t search records.";
+  else if (options.length === 30) status = "First matches. Refine your search.";
   return (
     <Field>
       <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
-      {props.multiple ? (
-        <Combobox {...common} multiple value={props.value} onValueChange={props.onChange}>
-          {content}
-        </Combobox>
-      ) : (
-        <Combobox
-          {...common}
-          value={
-            options.find((option) => option.id === props.value) ??
-            (selected?.id === props.value ? selected : null)
-          }
-          onValueChange={(next) => {
-            setSelected(next);
-            props.onChange(next?.id ?? "", next?.title ?? "");
-          }}
-        >
-          {content}
-        </Combobox>
-      )}
+      <SearchableSelect
+        open={open}
+        onOpenChange={setOpen}
+        disabled={props.disabled || unavailable}
+        trigger={<Button id={id} type="button" variant="field" role="combobox" />}
+        triggerContent={<span className="truncate">{chosen}</span>}
+        header={props.children}
+        searchLabel={`Search ${noun}`}
+        shouldFilter={false}
+        query={query}
+        onQueryChange={setQuery}
+        empty="No matching records."
+        status={status}
+        footer={
+          <Button
+            type="button"
+            variant="property"
+            size="sm"
+            disabled={props.disabled || unavailable}
+            onClick={() => {
+              if (props.multiple) props.onChange([]);
+              else props.onChange("", "");
+              setSelected(null);
+              setOpen(false);
+            }}
+          >
+            Clear selection
+          </Button>
+        }
+      >
+        {options.length > 0 && (
+          <CommandGroup>
+            {options.map((option) => {
+              const Icon = entityKinds[option.kind].icon;
+              return (
+                <SearchableSelectItem
+                  key={option.id}
+                  value={option.id}
+                  selected={isSelected(option)}
+                  onSelect={() => selectOption(option)}
+                >
+                  <Icon aria-hidden="true" />
+                  <span className="truncate">{option.title}</span>
+                </SearchableSelectItem>
+              );
+            })}
+          </CommandGroup>
+        )}
+      </SearchableSelect>
       {props.multiple && !unavailable && props.value.length > 0 && (
         <div aria-label="Selected records" className="flex flex-wrap gap-1">
           {props.value.map((record) => (

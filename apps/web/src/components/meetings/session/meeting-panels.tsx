@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { useParticipantSpeaking } from "@/components/meetings/media/speaking";
 import { meetingParticipantAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
+import { useOptionalMeetingSession } from "@/components/meetings/session/meeting-session-context";
 import { ThreadPane } from "@/components/messaging/threads/thread-pane";
 import { PersonAvatar } from "@/components/people/person-avatar";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,8 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
-  ItemTitle,
   ItemMedia,
+  ItemTitle,
 } from "@/components/ui/item";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
@@ -55,7 +56,7 @@ function MeetingParticipantRow({
             {view.local && " (you)"}
           </ItemTitle>
           <ItemDescription>
-            {[view.host ? "Host" : undefined, view.organizationName].filter(Boolean).join(" · ")}
+            {[view.host && "Host", view.organizationName].filter(Boolean).join(" · ")}
           </ItemDescription>
         </ItemContent>
         <ItemActions>
@@ -79,30 +80,31 @@ function MeetingParticipantRow({
 }
 
 export function MeetingParticipants({
-  participants,
+  participants: participantsProp,
   canModerate,
   pending,
   error,
   onRemove,
   absent,
 }: {
-  participants: MeetingParticipantView[];
+  participants?: MeetingParticipantView[];
   canModerate: boolean;
   pending: boolean;
   error?: string | null;
   onRemove: (id: string) => void;
-  /** Members who are not in the call, shown below the participants. */
   absent?: ReactNode;
 }) {
+  const session = useOptionalMeetingSession();
+  const participants = participantsProp ?? session?.participants ?? [];
   const [removing, setRemoving] = useState<MeetingParticipantView | null>(null);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         <ul aria-label="Participants">
-          {participants.map((participant) => (
+          {participants.map((p) => (
             <MeetingParticipantRow
-              key={participant.id}
-              participant={participant}
+              key={p.id}
+              participant={p}
               canModerate={canModerate}
               pending={pending}
               onRequestRemove={setRemoving}
@@ -111,7 +113,7 @@ export function MeetingParticipants({
         </ul>
         {absent}
       </div>
-      {removing && participants.some((participant) => participant.id === removing.id) && (
+      {removing && participants.some((p) => p.id === removing.id) && (
         <ConfirmDialog
           destructive
           title={`Remove ${removing.name}?`}

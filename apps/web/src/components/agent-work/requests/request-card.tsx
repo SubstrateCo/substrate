@@ -9,6 +9,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
 import { DecisionActions } from "../attention/decision-actions";
+import { ActionError } from "../work-ui";
 import { ProposalPreview } from "./proposal-preview";
 import { QuestionsRequest } from "./questions-request";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
@@ -67,12 +68,7 @@ const hiddenRequestTitle = "A request you can’t open";
 /** A proposal whose record is gone can only be dismissed: the owner could open it, so say so. */
 export const proposalDeletedNotice = "The record was deleted. This request can no longer run.";
 
-const LIVE_WINDOW_MS = 10_000;
-
-function useArrivedLive(createdAt: string | Date) {
-  const [mountedAt] = useState(Date.now);
-  return Math.abs(mountedAt - new Date(createdAt).getTime()) < LIVE_WINDOW_MS;
-}
+const labelBatch = 50;
 
 const failures: Record<RequestAction["kind"], string> = {
   respond: "We couldn’t send your answer. Try again.",
@@ -80,12 +76,10 @@ const failures: Record<RequestAction["kind"], string> = {
   decline: "We couldn’t decline this. Try again.",
 };
 
-const labelBatch = 50;
-
 function useProposalTarget(
   organizationId: string,
   request: AgentRequestView,
-  { enabled = true }: { enabled?: boolean } = {},
+  enabled: boolean,
 ): ProposalTarget | null {
   const action = enabled ? request.proposal?.action : undefined;
   const ids = action ? proposalRecordIds(action) : [];
@@ -110,11 +104,7 @@ function useProposalTarget(
   const lookups: ProposalLookups = {
     organizationId,
     deletedIds: request.proposal?.deletedRecordIds,
-    label: (id) => {
-      const label = labels.get(id);
-      if (label) return label;
-      return pending && !failed ? undefined : null;
-    },
+    label: (id) => labels.get(id) ?? (pending && !failed ? undefined : null),
     project: (id) => {
       if (id !== projectId) return null;
       if (detail.isPending) return undefined;
@@ -122,12 +112,6 @@ function useProposalTarget(
     },
   };
   return proposalTarget(action, lookups);
-}
-
-function failure(error: Error, fallback: string) {
-  return error instanceof ApiError && error.code === "CONFLICT"
-    ? "Already answered on another device."
-    : actionErrorMessage(error, fallback);
 }
 
 function RequestResult({
@@ -191,21 +175,8 @@ const outcomeLooks: Record<RequestOutcomeTone, { icon: LucideIcon; className: st
 };
 
 function Deadline({ deadline }: { deadline: number }) {
-  const now = useNow(true);
-  const remaining = deadline - now;
+  const remaining = deadline - useNow(true);
   return remaining > 0 ? <>Expires in {formatDuration(remaining)}</> : <>Expired</>;
-}
-
-function RequestError({ message }: { message?: string }) {
-  if (!message) return null;
-  return (
-    <DecisionActions>
-      <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-        <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-        {message}
-      </p>
-    </DecisionActions>
-  );
 }
 
 function ApprovalRequest({
@@ -226,7 +197,7 @@ function ApprovalRequest({
   const more = styled.length
     ? payload.options.filter((option) => option.style === "neutral")
     : payload.options.slice(2);
-  const sendingMore = more.find((option) => option.id === pendingOptionId);
+  const sendingMore = more.some((option) => option.id === pendingOptionId);
   return (
     <div className="grid min-w-0 gap-2.5">
       {payload.detail && (
@@ -259,7 +230,7 @@ function ApprovalRequest({
                   touchTarget="coarse"
                   variant="ghost"
                   disabled={pending}
-                  pending={!!sendingMore}
+                  pending={sendingMore}
                 >
                   More
                   <ChevronDown aria-hidden="true" data-icon="inline-end" />
@@ -300,9 +271,10 @@ export function RequestCard({
   const now = useExpiryTime(isOpenRequest(request) && request.expiresAt ? [request.expiresAt] : []);
   const expired = isOpenRequest(request) && deadline !== null && now >= deadline;
   const open = isOpenRequest(request) && !expired;
-  const target = useProposalTarget(organizationId, request, { enabled: open });
+  const target = useProposalTarget(organizationId, request, open);
   const deleted = !!target && proposalTargetDeleted(target);
-  const arriving = useArrivedLive(request.createdAt);
+  const [mountedAt] = useState(Date.now);
+  const arriving = Math.abs(mountedAt - new Date(request.createdAt).getTime()) < 10_000;
   if (!open)
     return (
       <Fold state="closed">
@@ -313,15 +285,23 @@ export function RequestCard({
       </Fold>
     );
   const pending = attempt.isPending ? attempt.variables : undefined;
-  const error = attempt.isError
-    ? failure(attempt.error, failures[attempt.variables.kind])
-    : undefined;
+  let error: string | undefined;
+  if (attempt.isError)
+    error =
+      attempt.error instanceof ApiError && attempt.error.code === "CONFLICT"
+        ? "Already answered on another device."
+        : actionErrorMessage(attempt.error, failures[attempt.variables.kind]);
   const requestId = request.id;
   const context = request.proposal?.context;
   const { payload } = request;
   const busy = attempt.isPending;
+  const errorNode = error && (
+    <DecisionActions>
+      <ActionError message={error} />
+    </DecisionActions>
+  );
   let title = hiddenRequestTitle;
-  let meta: ReactNode;
+  const meta = payload && deadline ? <Deadline deadline={deadline} /> : undefined;
   let body: ReactNode;
   if (!payload)
     body = (
@@ -331,7 +311,12 @@ export function RequestCard({
     );
   else if (payload.type === "proposal") {
     title = `${request.agent.name} proposes`;
-    if (deadline) meta = <Deadline deadline={deadline} />;
+    const blocked =
+      deleted ||
+      !request.proposal ||
+      !target ||
+      proposalTargetLoading(target) ||
+      proposalTargetHidden(target);
     body = (
       <>
         {request.proposal && target ? (
@@ -339,37 +324,33 @@ export function RequestCard({
         ) : (
           <p className="text-xs text-muted-foreground">The proposed action is unavailable.</p>
         )}
-        {context &&
-          target &&
-          !deleted &&
-          !proposalTargetHidden(target) &&
-          !proposalTargetLoading(target) && (
-            <div className="grid gap-1 text-xs text-muted-foreground">
-              <p className="wrap-anywhere">
-                Why now: {context.whyNow}
-                {request.place.access === "visible" && ` · ${request.place.conversationName}`}
-              </p>
-              {context.evidence && (
-                <p className="wrap-anywhere">Source message: “{context.evidence}”</p>
-              )}
-              <p>
-                Approval applies once
-                {context.records > 0 &&
-                  ` · ${context.records} record${context.records === 1 ? "" : "s"}`}
-                {context.messages > 0 &&
-                  ` · ${context.messages} message${context.messages === 1 ? "" : "s"}`}
-                {context.turnTokens !== null &&
-                  ` · Turn usage: ${context.turnTokens.toLocaleString()} tokens`}
-              </p>
-            </div>
-          )}
+        {context && !blocked && (
+          <div className="grid gap-1 text-xs text-muted-foreground">
+            <p className="wrap-anywhere">
+              Why now: {context.whyNow}
+              {request.place.access === "visible" && ` · ${request.place.conversationName}`}
+            </p>
+            {context.evidence && (
+              <p className="wrap-anywhere">Source message: “{context.evidence}”</p>
+            )}
+            <p>
+              Approval applies once
+              {context.records > 0 &&
+                ` · ${context.records} record${context.records === 1 ? "" : "s"}`}
+              {context.messages > 0 &&
+                ` · ${context.messages} message${context.messages === 1 ? "" : "s"}`}
+              {context.turnTokens !== null &&
+                ` · Turn usage: ${context.turnTokens.toLocaleString()} tokens`}
+            </p>
+          </div>
+        )}
         {deleted && <p className="text-xs text-muted-foreground">{proposalDeletedNotice}</p>}
         {!deleted && target && proposalTargetHidden(target) && (
           <p className="text-xs text-muted-foreground">
             You can’t open everything this changes, so you can’t approve it.
           </p>
         )}
-        <RequestError message={error} />
+        {errorNode}
         <DecisionActions>
           <div className="flex flex-wrap gap-2">
             {!deleted && (
@@ -377,13 +358,7 @@ export function RequestCard({
                 type="button"
                 size="sm"
                 touchTarget="coarse"
-                disabled={
-                  busy ||
-                  !request.proposal ||
-                  !target ||
-                  proposalTargetLoading(target) ||
-                  proposalTargetHidden(target)
-                }
+                disabled={busy || blocked}
                 pending={pending?.kind === "approve"}
                 onClick={() =>
                   attempt.mutate({
@@ -416,7 +391,6 @@ export function RequestCard({
       payload.type === "questions" && request.turnId === null
         ? `${request.agent.name} has a question`
         : payload.title;
-    if (deadline) meta = <Deadline deadline={deadline} />;
     const response = pending?.kind === "respond" ? pending.response : undefined;
     body = (
       <>
@@ -437,10 +411,10 @@ export function RequestCard({
             key={request.id}
             payload={payload}
             pending={busy}
-            onSubmit={(response) => attempt.mutate({ kind: "respond", requestId, response })}
+            onSubmit={(next) => attempt.mutate({ kind: "respond", requestId, response: next })}
           />
         )}
-        <RequestError message={error} />
+        {errorNode}
       </>
     );
   }

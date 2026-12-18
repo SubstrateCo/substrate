@@ -12,15 +12,6 @@ import { messageLink } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 import { CircleAlert, MonitorOff } from "lucide-react";
 
-function AgentHeaderWarning({ text = "Warning" }: { text?: string }) {
-  return (
-    <span className={cn("flex items-center gap-1.5 text-xs", toneText.warning)}>
-      <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
-      {text}
-    </span>
-  );
-}
-
 export function AgentHeaderStatus({
   status,
   conversations,
@@ -33,18 +24,20 @@ export function AgentHeaderStatus({
   quota?: AgentQuotaView | null;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const usage = agentId && !!quota?.pools.length && (
+    <QuotaUsage agentId={agentId} warning={quotaWarning(quota)} />
+  );
   if (status.tone === "attention")
     return (
       <span className="flex min-w-0 flex-wrap items-center gap-2">
-        <AgentHeaderWarning text={status.label} />
-        {agentId && !!quota?.pools.length && (
-          <QuotaUsage agentId={agentId} warning={quotaWarning(quota)} />
-        )}
+        <span className={cn("flex items-center gap-1.5 text-xs", toneText.warning)}>
+          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+          {status.label}
+        </span>
+        {usage}
       </span>
     );
-  const place = conversations.find(
-    (conversation) => conversation.id === status.elsewhereConversationId,
-  );
+  const place = conversations.find((conv) => conv.id === status.elsewhereConversationId);
   return (
     <span className="flex max-w-full min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       {!status.mood && <MonitorOff aria-hidden="true" className="size-3.5 shrink-0" />}
@@ -60,9 +53,7 @@ export function AgentHeaderStatus({
           </Link>
         </span>
       )}
-      {agentId && !!quota?.pools.length && (
-        <QuotaUsage agentId={agentId} warning={quotaWarning(quota)} />
-      )}
+      {usage}
     </span>
   );
 }

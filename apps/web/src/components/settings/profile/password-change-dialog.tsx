@@ -1,5 +1,5 @@
 import { formText } from "@/components/auth/form-values";
-import { checkPasswordsMatch } from "@/components/auth/password/check-passwords-match";
+import { PasswordConfirmFields } from "@/components/auth/password/password-confirm-fields";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { NativeField } from "@/components/forms/native-form";
 import { useChangePassword } from "@/queries/auth/password";
@@ -46,30 +46,12 @@ export function PasswordChangeDialog({ onClose }: { onClose: () => void }) {
         required
         missingMessage="Enter your current password."
       />
-      <NativeField
-        id="new-password"
-        name="password"
-        label="New password"
+      <PasswordConfirmFields
+        passwordId="new-password"
+        confirmId="confirm-password"
+        confirmLabel="Confirm new password"
         description="Use 8 to 128 characters."
-        type="password"
-        autoComplete="new-password"
-        minLength={8}
         maxLength={128}
-        required
-        missingMessage="Choose a new password."
-        onInput={(event) => checkPasswordsMatch(event.currentTarget.form, true)}
-      />
-      <NativeField
-        id="confirm-password"
-        name="confirm"
-        label="Confirm new password"
-        type="password"
-        autoComplete="new-password"
-        minLength={8}
-        maxLength={128}
-        required
-        missingMessage="Enter the new password again."
-        onInput={(event) => checkPasswordsMatch(event.currentTarget.form)}
       />
     </FormDialog>
   );

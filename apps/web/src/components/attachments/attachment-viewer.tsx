@@ -1,8 +1,8 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Download, X } from "lucide-react";
 
@@ -36,9 +36,7 @@ export function AttachmentViewerHeader({
   closeLabel: string;
   className?: string;
 }) {
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   return (
     <header
       data-viewer-controls
@@ -67,9 +65,7 @@ export function AttachmentViewerHeader({
 }
 
 export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"footer">) {
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   return (
     <footer
       {...props}
@@ -83,15 +79,49 @@ export function AttachmentViewerFooter({ className, ...props }: ComponentProps<"
   );
 }
 
-export function AttachmentViewerDownload({ href, filename }: { href: string; filename: string }) {
-  const narrow = !useMinWidth("md");
-  const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+export function AttachmentPreviewLink({
+  filename,
+  href,
+  children,
+  renderPreview,
+  ...props
+}: ComponentProps<"a"> & {
+  filename: string;
+  href: string;
+  renderPreview: () => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const phone = usePhone();
   return (
-    <IconAction label="Download" size={phone ? "icon-touch" : "icon-sm"} asChild>
-      <a href={href} download={filename}>
-        <Download aria-hidden="true" />
+    <>
+      <a
+        {...props}
+        href={href}
+        aria-haspopup="dialog"
+        onClick={(event) => {
+          event.preventDefault();
+          setOpen(true);
+        }}
+      >
+        {children}
       </a>
-    </IconAction>
+      {open && (
+        <Dialog open onOpenChange={setOpen}>
+          <AttachmentViewerContent aria-describedby={undefined}>
+            <AttachmentViewerHeader filename={filename} closeLabel="Close attachment viewer" />
+            {renderPreview()}
+            <AttachmentViewerFooter>
+              <div className="ml-auto flex gap-0.5">
+                <IconAction label="Download" size={phone ? "icon-touch" : "icon-sm"} asChild>
+                  <a href={href} download={filename}>
+                    <Download aria-hidden="true" />
+                  </a>
+                </IconAction>
+              </div>
+            </AttachmentViewerFooter>
+          </AttachmentViewerContent>
+        </Dialog>
+      )}
+    </>
   );
 }

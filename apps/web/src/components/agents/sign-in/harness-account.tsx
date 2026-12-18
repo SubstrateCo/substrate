@@ -55,19 +55,22 @@ function SignInButton({
       {!single && <ChevronDown aria-hidden="true" data-icon="inline-end" />}
     </Button>
   );
-  if (single) return <div className="flex w-fit shrink-0">{button}</div>;
   return (
     <div className="flex w-fit shrink-0">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {methods.map((method) => (
-            <DropdownMenuItem key={method.id} onSelect={() => onSignIn(method)}>
-              {method.name}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {single ? (
+        button
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {methods.map((method) => (
+              <DropdownMenuItem key={method.id} onSelect={() => onSignIn(method)}>
+                {method.name}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }
@@ -110,6 +113,7 @@ export function HarnessAccount({
     organizationId,
   );
   const [active, setActive] = useState<ActiveSignIn>();
+  const [signingOut, setSigningOut] = useState(false);
   const progressOptions = harnessSignInQueryOptions(userId, organizationId, active?.loginId, () =>
     client.getQueryData(progressOptions.queryKey),
   );
@@ -125,7 +129,7 @@ export function HarnessAccount({
   useEffect(() => {
     if (succeededLoginId) announceSuccess();
   }, [succeededLoginId]);
-  const [signingOut, setSigningOut] = useState(false);
+
   const label = harnessLabel(harness);
   const auth = desktop ? catalog.data?.auth : undefined;
   const busy = open || signOut.isPending;
@@ -133,8 +137,7 @@ export function HarnessAccount({
     setActive(undefined);
     start.reset();
   };
-
-  function begin(nextHarness: HarnessKind, method: HarnessAuthMethod) {
+  const begin: StartSignIn = (nextHarness, method) => {
     send.reset();
     cancel.reset();
     setActive({ harness: nextHarness, method });
@@ -147,67 +150,62 @@ export function HarnessAccount({
           ),
       },
     );
-  }
-
-  let account: ReactNode = null;
-  if (auth && catalog.data?.status === "ready")
-    account = (
-      <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
-        <div className="grid min-w-0 gap-1">
-          <span>{label} account connected</span>
-          {auth.accounts?.map((item, index) => (
-            <Item key={index} size="xs">
-              <ItemContent>
-                <ItemTitle>
-                  {item.label}
-                  {item.active ? " · Active" : ""}
-                </ItemTitle>
-                <ItemDescription>
-                  {[item.name, item.email, item.organization, item.description]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </ItemDescription>
-              </ItemContent>
-            </Item>
-          ))}
-        </div>
-        {auth.signOut && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            disabled={busy}
-            onClick={() => setSigningOut(true)}
-          >
-            <LogOut aria-hidden="true" />
-            Disconnect
-          </Button>
-        )}
-      </div>
-    );
-  else if (auth && catalog.data?.status === "sign-in")
-    account = (
-      <SettingsNote>
-        <div className="grid gap-2">
-          <p>Connect your {label} account so this agent can run.</p>
-          {auth.methods.length > 0 ? (
-            <SignInButton
-              label={label}
-              methods={auth.methods}
-              disabled={busy}
-              onSignIn={(method) => begin(harness, method)}
-            />
-          ) : (
-            <p>Sign in with the {label} CLI, then refresh.</p>
-          )}
-        </div>
-      </SettingsNote>
-    );
+  };
 
   return (
     <>
       {children(desktop ? begin : undefined)}
-      {account}
+      {auth && catalog.data?.status === "ready" && (
+        <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="grid min-w-0 gap-1">
+            <span>{label} account connected</span>
+            {auth.accounts?.map((item, index) => (
+              <Item key={index} size="xs">
+                <ItemContent>
+                  <ItemTitle>
+                    {item.label}
+                    {item.active ? " · Active" : ""}
+                  </ItemTitle>
+                  <ItemDescription>
+                    {[item.name, item.email, item.organization, item.description]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </ItemDescription>
+                </ItemContent>
+              </Item>
+            ))}
+          </div>
+          {auth.signOut && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={busy}
+              onClick={() => setSigningOut(true)}
+            >
+              <LogOut aria-hidden="true" />
+              Disconnect
+            </Button>
+          )}
+        </div>
+      )}
+      {auth && catalog.data?.status === "sign-in" && (
+        <SettingsNote>
+          <div className="grid gap-2">
+            <p>Connect your {label} account so this agent can run.</p>
+            {auth.methods.length > 0 ? (
+              <SignInButton
+                label={label}
+                methods={auth.methods}
+                disabled={busy}
+                onSignIn={(method) => begin(harness, method)}
+              />
+            ) : (
+              <p>Sign in with the {label} CLI, then refresh.</p>
+            )}
+          </div>
+        </SettingsNote>
+      )}
       {active && open && (
         <SignInDialog
           label={activeLabel}

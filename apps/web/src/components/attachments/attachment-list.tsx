@@ -2,10 +2,9 @@ import type { Attachment } from "@substrate/contracts/files/attachments";
 import { isMarkdownFile } from "@substrate/contracts/files/markdown";
 import { fileMediaKind } from "@substrate/contracts/files/media";
 
-import type { ComponentProps, ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import type { TextPreview } from "./markdown-preview";
-import { MarkdownPreviewLink } from "./markdown-preview-link";
+import { MarkdownPreviewLink, type TextPreview } from "./markdown-preview";
 import { MediaPreviewLink } from "./media-preview";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
@@ -16,35 +15,9 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { formatFileSize } from "@/lib/files/format-size";
 import { cn } from "cn";
-import { File, FileImage, FileText, Play, Download } from "lucide-react";
-
-function AttachmentLink({
-  filename,
-  contentType,
-  playbackHref,
-  loadPreview,
-  ...props
-}: ComponentProps<"a"> & {
-  filename: string;
-  contentType: string;
-  playbackHref: string;
-  loadPreview?: (signal: AbortSignal) => Promise<TextPreview>;
-  href: string;
-}) {
-  if (fileMediaKind(contentType))
-    return (
-      <MediaPreviewLink
-        {...props}
-        filename={filename}
-        contentType={contentType}
-        playbackHref={playbackHref}
-      />
-    );
-  if (loadPreview && isMarkdownFile(contentType, filename))
-    return <MarkdownPreviewLink {...props} filename={filename} loadPreview={loadPreview} />;
-  return <a {...props} />;
-}
+import { Download, File, FileImage, FileText, Play } from "lucide-react";
 
 function attachmentKind(attachment: Attachment) {
   const media = fileMediaKind(attachment.contentType);
@@ -86,6 +59,67 @@ export function AttachmentList({
         if (media) action = "Play";
         else if (markdown) action = "Preview";
         const { label, icon: Icon } = attachmentKind(attachment);
+        const linkProps = {
+          href: href(attachment),
+          download: media || markdown ? undefined : attachment.filename,
+          "aria-label": `${action} ${attachment.filename}`,
+          className:
+            "flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        };
+        const body = (
+          <>
+            <ItemMedia variant="icon">
+              {media ? (
+                <span className="flex size-11 items-center justify-center rounded-lg bg-muted">
+                  <Icon aria-hidden="true" className="size-5 fill-current" />
+                </span>
+              ) : (
+                <Icon aria-hidden="true" className="text-muted-foreground" />
+              )}
+            </ItemMedia>
+            <ItemContent>
+              <div className="flex min-w-0">
+                <ItemTitle>
+                  <span className="truncate">{attachment.filename}</span>
+                </ItemTitle>
+              </div>
+              <ItemDescription>
+                {label}
+                {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}
+                {" · "}
+                {formatFileSize(attachment.size)} {media ? <br /> : "· "}
+                Unscanned file
+              </ItemDescription>
+            </ItemContent>
+            {!media && !markdown && (
+              <ItemActions>
+                <Download aria-hidden="true" className="size-4 text-muted-foreground" />
+              </ItemActions>
+            )}
+          </>
+        );
+        let link = <a {...linkProps}>{body}</a>;
+        if (media)
+          link = (
+            <MediaPreviewLink
+              {...linkProps}
+              filename={attachment.filename}
+              contentType={attachment.contentType}
+              playbackHref={playbackHref(attachment)}
+            >
+              {body}
+            </MediaPreviewLink>
+          );
+        else if (markdown)
+          link = (
+            <MarkdownPreviewLink
+              {...linkProps}
+              filename={attachment.filename}
+              loadPreview={(signal) => loadTextPreview(attachment, signal)}
+            >
+              {body}
+            </MarkdownPreviewLink>
+          );
         return (
           <Item
             key={attachment.id}
@@ -96,50 +130,7 @@ export function AttachmentList({
             mediaAlignment={media ? "center" : "auto"}
           >
             <li className={cn("group/row min-w-0", compact && "w-full max-w-md")}>
-              <AttachmentLink
-                filename={attachment.filename}
-                contentType={attachment.contentType}
-                playbackHref={playbackHref(attachment)}
-                loadPreview={
-                  loadTextPreview ? (signal) => loadTextPreview(attachment, signal) : undefined
-                }
-                href={href(attachment)}
-                download={media || markdown ? undefined : attachment.filename}
-                aria-label={`${action} ${attachment.filename}`}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-              >
-                <ItemMedia variant="icon">
-                  {media ? (
-                    <span className="flex size-11 items-center justify-center rounded-lg bg-muted">
-                      <Icon aria-hidden="true" className="size-5 fill-current" />
-                    </span>
-                  ) : (
-                    <Icon aria-hidden="true" className="text-muted-foreground" />
-                  )}
-                </ItemMedia>
-                <ItemContent>
-                  <div className="flex min-w-0">
-                    <ItemTitle>
-                      <span className="truncate">{attachment.filename}</span>
-                    </ItemTitle>
-                  </div>
-                  <ItemDescription>
-                    {label}
-                    {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}
-                    {" · "}
-                    {attachment.size < 1024
-                      ? `${attachment.size} B`
-                      : `${Math.ceil(attachment.size / 1024)} KiB`}{" "}
-                    {media ? <br /> : "· "}
-                    Unscanned file
-                  </ItemDescription>
-                </ItemContent>
-                {!media && !markdown && (
-                  <ItemActions>
-                    <Download aria-hidden="true" className="size-4 text-muted-foreground" />
-                  </ItemActions>
-                )}
-              </AttachmentLink>
+              {link}
               {(media || markdown) && (
                 <ItemActions>
                   <IconAction label={`Download ${attachment.filename}`} asChild>

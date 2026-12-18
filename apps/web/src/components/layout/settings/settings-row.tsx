@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 
+import { OptionSelect } from "@/components/forms/option-select";
 import { FieldLabel } from "@/components/ui/field";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import { Switch } from "@/components/ui/switch";
@@ -53,6 +54,30 @@ export function SettingsToggle({
       description={description}
       htmlFor={id}
       control={<Switch id={id} {...toggle} />}
+    />
+  );
+}
+
+export function SettingsSelect<T extends string>({
+  label,
+  description,
+  id,
+  trigger,
+  ...select
+}: { id: string } & Pick<ComponentProps<typeof SettingsRow>, "label" | "description"> &
+  Omit<ComponentProps<typeof OptionSelect<T>>, "trigger"> & {
+    trigger?: Omit<ComponentProps<typeof OptionSelect<T>>["trigger"], "id">;
+  }) {
+  return (
+    <SettingsRow
+      label={label}
+      description={description}
+      htmlFor={id}
+      control={
+        <div className="grid w-56">
+          <OptionSelect {...select} trigger={{ width: "fill", ...trigger, id }} />
+        </div>
+      }
     />
   );
 }

@@ -1,6 +1,6 @@
 import type { HarnessKind, HarnessModel } from "@substrate/contracts/harness-runtime";
 
-export type ModelChoice = HarnessModel & { saved?: boolean };
+type ModelChoice = HarnessModel & { saved?: boolean };
 
 /** The models a picker lists, and the one the agent has saved, if any. */
 export interface ModelChoices {

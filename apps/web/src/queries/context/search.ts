@@ -28,13 +28,14 @@ export const searchPagesOptions = (input: SearchPagesInput) => {
 
 export function useJoinSearchConversation(input: SearchPagesInput) {
   const client = useQueryClient();
-  const { join } = useConversationManagement(input.organizationId);
+  const { join } = useConversationManagement(input.organizationId, undefined, {
+    joinErrorMessage: "We couldn’t join the channel. Please try again.",
+  });
   const pages = searchPagesOptions(input);
   return {
     ...join,
-    mutate: (conversationId: string, options?: { onError: (error: Error) => void }) =>
+    mutate: (conversationId: string) =>
       join.mutate(conversationId, {
-        ...options,
         onSuccess: () =>
           client.setQueryData(
             pages.queryKey,

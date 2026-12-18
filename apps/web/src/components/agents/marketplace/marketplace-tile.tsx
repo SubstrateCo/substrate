@@ -69,8 +69,7 @@ export function MarketplaceTile({
                     {template.requirements.length
                       ? template.requirements
                           .map(
-                            (requirement) =>
-                              `${requirement.name}${requirement.optional ? " (optional)" : " (required)"}`,
+                            (req) => `${req.name}${req.optional ? " (optional)" : " (required)"}`,
                           )
                           .join(" · ")
                       : "No extra connections needed"}

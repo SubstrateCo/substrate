@@ -1,6 +1,5 @@
 import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities";
 import {
-  affiliationFormSchema,
   contactIdentifierFormSchema,
   toContactIdentifierFields,
   type ContactIdentifierFormValues,
@@ -13,6 +12,7 @@ import { useState } from "react";
 
 import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
+import { formText } from "@/components/auth/form-values";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
 import { RecordDetail } from "@/components/crm-records/detail/record-detail";
 import { useRecordDetail } from "@/components/crm-records/detail/use-record-detail";
@@ -20,6 +20,7 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { NativeField } from "@/components/forms/native-form";
 import { SelectField } from "@/components/forms/select-field";
 import { NewInteraction } from "@/components/interactions/editor/interaction-dialogs";
 import { newInteractionPrompt } from "@/components/interactions/editor/interaction-prompt";
@@ -64,7 +65,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const { profile, affiliations, level } = data;
   const archived = !!data.archivedAt;
   const capabilities = crmRecordCapabilities({ level, archived });
-  const canChange = capabilities.canEdit;
+  const canEdit = capabilities.canEdit;
   const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
     affiliations.find(({ affiliation }) => affiliation.isPrimary) ?? affiliations.at(0);
@@ -73,7 +74,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
       <RecordDetail
         {...detail}
         editor={{ kind: "contacts", record: profile }}
-        discussionActions={canChange && <PublishInteraction contact={contact} />}
+        discussionActions={canEdit && <PublishInteraction contact={contact} />}
         name={profile.displayName}
         subtitle={
           primary && (
@@ -106,16 +107,15 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           contactEntityId={entityId}
           contactName={profile.displayName}
           identifiers={data.identifiers}
-          canEdit={canChange}
+          canEdit={canEdit}
         />
         <RelatedPanel
           entityId={entityId}
           show="structure"
           structureTitle="Companies and deals"
-          // Interaction history lists the contact's interactions.
           excludeStructureTypes={["contact_interaction"]}
           structureCreate={
-            canChange && {
+            canEdit && {
               label: "Link company",
               icon: Building2,
               onClick: () => open("affiliation"),
@@ -123,20 +123,19 @@ export function ContactDetail({ entityId }: { entityId: string }) {
           }
           renderStructureDescription={(record) => {
             const entry = affiliations.find(({ company }) => company.entityId === record.entityId);
+            if (!entry) return undefined;
             return (
-              (entry &&
-                [entry.affiliation.title, entry.affiliation.isPrimary ? "Primary" : ""]
-                  .filter(Boolean)
-                  .join(" · ")) ||
-              undefined
+              [entry.affiliation.title, entry.affiliation.isPrimary && "Primary"]
+                .filter(Boolean)
+                .join(" · ") || undefined
             );
           }}
         />
         <InteractionHistory
           contactEntityId={entityId}
-          canEdit={canChange}
+          canEdit={canEdit}
           onCreate={
-            canChange
+            canEdit
               ? () => askAgent(newInteractionPrompt(contact), () => open("interaction"))
               : undefined
           }
@@ -148,6 +147,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
     </>
   );
 }
+
 function AffiliationEditor({
   contactEntityId,
   onClose,
@@ -157,66 +157,36 @@ function AffiliationEditor({
 }) {
   const { organizationId } = useWorkspaceScope();
   const mutation = useContactMutation(organizationId);
-  const form = useForm({
-    defaultValues: { companyId: "", title: "" },
-    validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
-    validators: { onDynamic: affiliationFormSchema },
-    onSubmit: ({ value }) =>
-      mutation.mutate(
-        {
-          action: "setAffiliation",
-          organizationId,
-          contactEntityId,
-          companyEntityId: value.companyId,
-          title: value.title.trim(),
-          isPrimary: false,
-        },
-        { onSuccess: onClose },
-      ),
-  });
+  const [companyId, setCompanyId] = useState("");
   return (
-    <form.Subscribe selector={(state) => !state.values.companyId}>
-      {(noCompany) => (
-        <FormDialog
-          title="Link company"
-          description="Linking does not change access or move interaction history."
-          saveLabel="Link company"
-          disabled={noCompany}
-          pending={mutation.isPending}
-          error={mutation.error}
-          errorDescription="Couldn’t link this company. Check that neither record is archived."
-          onClose={onClose}
-          onSubmit={() => void form.handleSubmit()}
-        >
-          <form.Field name="companyId">
-            {(field) => (
-              <RecordPicker
-                kinds={["company"]}
-                label="Company"
-                value={field.state.value}
-                onChange={(value) => field.handleChange(value)}
-              />
-            )}
-          </form.Field>
-          <form.Field name="title">
-            {(field) => (
-              <FormTextField
-                field={field}
-                id="affiliation-title"
-                label="Role or title"
-                maxLength={300}
-              />
-            )}
-          </form.Field>
-        </FormDialog>
-      )}
-    </form.Subscribe>
+    <FormDialog
+      title="Link company"
+      description="Linking does not change access or move interaction history."
+      saveLabel="Link company"
+      nativeValidation
+      disabled={!companyId}
+      pending={mutation.isPending}
+      error={mutation.error}
+      errorDescription="Couldn’t link this company. Check that neither record is archived."
+      onClose={onClose}
+      onSubmit={(form) =>
+        mutation.mutate(
+          {
+            action: "setAffiliation",
+            organizationId,
+            contactEntityId,
+            companyEntityId: companyId,
+            title: formText(form, "title").trim(),
+            isPrimary: false,
+          },
+          { onSuccess: onClose },
+        )
+      }
+    >
+      <RecordPicker kinds={["company"]} label="Company" value={companyId} onChange={setCompanyId} />
+      <NativeField id="affiliation-title" name="title" label="Role or title" maxLength={300} />
+    </FormDialog>
   );
-}
-
-function contactMethodHref(identifier: Identifier) {
-  if (identifier.type === "email") return `mailto:${identifier.value}`;
-  return `tel:${identifier.value}${identifier.extension ? `;ext=${identifier.extension}` : ""}`;
 }
 
 function ContactMethods({
@@ -237,6 +207,7 @@ function ContactMethods({
   >(null);
   const mutation = useContactMutation(organizationId);
   const askAgent = useAgentAction();
+  const close = () => setDialog(null);
   const editMethod = (record?: Identifier) =>
     askAgent(
       recordPrompt("contact", contactEntityId, contactName, (token) =>
@@ -250,20 +221,14 @@ function ContactMethods({
     <PanelSection
       id="contactMethods"
       empty={!identifiers.length}
-      create={
-        canEdit && {
-          label: "Add contact method",
-          icon: AtSign,
-          onClick: () => editMethod(),
-        }
-      }
+      create={canEdit && { label: "Add contact method", icon: AtSign, onClick: () => editMethod() }}
       overlay={
         <>
           {dialog?.kind === "edit" && (
             <ContactMethodEditor
               contactEntityId={contactEntityId}
               record={dialog.record}
-              onClose={() => setDialog(null)}
+              onClose={close}
             />
           )}
           {dialog?.kind === "remove" && (
@@ -275,7 +240,7 @@ function ContactMethods({
               pending={mutation.isPending}
               error={mutation.error}
               errorDescription="Couldn’t remove this contact method. Try again."
-              onClose={() => setDialog(null)}
+              onClose={close}
               onConfirm={() =>
                 mutation.mutate(
                   {
@@ -284,7 +249,7 @@ function ContactMethods({
                     contactEntityId,
                     id: dialog.record.id,
                   },
-                  { onSuccess: () => setDialog(null) },
+                  { onSuccess: close },
                 )
               }
             />
@@ -298,60 +263,59 @@ function ContactMethods({
         <ContentNotice variant="inline" title="No email addresses or phone numbers added" />
       )}
       <ul className={recordRows}>
-        {identifiers.map((identifier) => (
-          <Item key={identifier.id} asChild size="xs">
-            <li className="group/row">
-              <ItemMedia>
-                {identifier.type === "email" ? (
-                  <Mail aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                ) : (
-                  <Phone aria-hidden="true" className="size-3.5 text-muted-foreground" />
+        {identifiers.map((id) => {
+          const isEmail = id.type === "email";
+          const Icon = isEmail ? Mail : Phone;
+          const display = id.extension ? `${id.value} ext. ${id.extension}` : id.value;
+          const href = isEmail
+            ? `mailto:${id.value}`
+            : `tel:${id.value}${id.extension ? `;ext=${id.extension}` : ""}`;
+          return (
+            <Item key={id.id} asChild size="xs">
+              <li className="group/row">
+                <ItemMedia>
+                  <Icon aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                </ItemMedia>
+                <ItemContent>
+                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    {mobile ? (
+                      <TextLink overflow="wrap" href={href}>
+                        {display}
+                      </TextLink>
+                    ) : (
+                      <p className="wrap-anywhere">{display}</p>
+                    )}
+                    <span className="text-xs text-muted-foreground">
+                      {id.label || (isEmail ? "Email" : "Phone")}
+                      {id.isPrimary ? " · Primary" : ""}
+                    </span>
+                  </div>
+                </ItemContent>
+                {canEdit && (
+                  <div className="-my-1">
+                    <ItemActions>
+                      <RowActions label="Contact method actions">
+                        <RowAction label="Edit contact method" onClick={() => editMethod(id)}>
+                          <Pencil aria-hidden />
+                        </RowAction>
+                        <RowAction
+                          label="Remove contact method"
+                          destructive
+                          onClick={() => {
+                            mutation.reset();
+                            setDialog({ kind: "remove", record: id });
+                          }}
+                        >
+                          <Trash2 aria-hidden />
+                        </RowAction>
+                      </RowActions>
+                    </ItemActions>
+                  </div>
                 )}
-              </ItemMedia>
-              {/* One line per method: the value, then what kind of address it is. */}
-              <ItemContent>
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                  {mobile ? (
-                    <TextLink overflow="wrap" href={contactMethodHref(identifier)}>
-                      {identifier.value}
-                      {identifier.extension ? ` ext. ${identifier.extension}` : ""}
-                    </TextLink>
-                  ) : (
-                    <p className="wrap-anywhere">
-                      {identifier.value}
-                      {identifier.extension ? ` ext. ${identifier.extension}` : ""}
-                    </p>
-                  )}
-                  <span className="text-xs text-muted-foreground">
-                    {identifier.label || (identifier.type === "email" ? "Email" : "Phone")}
-                    {identifier.isPrimary ? " · Primary" : ""}
-                  </span>
-                </div>
-              </ItemContent>
-              {canEdit && (
-                <div className="-my-1">
-                  <ItemActions>
-                    <RowActions label="Contact method actions">
-                      <RowAction label="Edit contact method" onClick={() => editMethod(identifier)}>
-                        <Pencil aria-hidden />
-                      </RowAction>
-                      <RowAction
-                        label="Remove contact method"
-                        destructive
-                        onClick={() => {
-                          mutation.reset();
-                          setDialog({ kind: "remove", record: identifier });
-                        }}
-                      >
-                        <Trash2 aria-hidden />
-                      </RowAction>
-                    </RowActions>
-                  </ItemActions>
-                </div>
-              )}
-            </li>
-          </Item>
-        ))}
+              </li>
+            </Item>
+          );
+        })}
       </ul>
     </PanelSection>
   );
@@ -409,7 +373,7 @@ function ContactMethodEditor({
           <SelectField
             label="Type"
             value={field.state.value}
-            onChange={(value) => field.handleChange(value)}
+            onChange={field.handleChange}
             onBlur={field.handleBlur}
             options={[
               { value: "email", label: "Email" },

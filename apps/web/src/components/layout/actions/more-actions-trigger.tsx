@@ -14,7 +14,7 @@ export function MoreActionsTrigger({
   triggerRef?: Ref<HTMLButtonElement>;
   label?: string;
   size?: "icon" | "icon-sm" | "icon-xs";
-} & Pick<ComponentProps<typeof Button>, "aria-label" | "onPointerEnter" | "type">) {
+} & Pick<ComponentProps<typeof Button>, "aria-label" | "disabled" | "onPointerEnter" | "type">) {
   return (
     <ActionTooltip label={label}>
       <DropdownMenuTrigger asChild>

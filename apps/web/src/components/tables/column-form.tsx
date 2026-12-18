@@ -18,15 +18,15 @@ import { useState } from "react";
 
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { SelectField } from "@/components/forms/select-field";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 
-const labels = {
+const typeLabels: Record<TableColumn["type"], string> = {
   text: "Text",
   number: "Number",
   actor: "People",
@@ -39,6 +39,12 @@ const labels = {
   record: "Records",
 };
 
+const numberFormatOptions: { value: "number" | "currency" | "percent"; label: string }[] = [
+  { value: "number", label: "Number" },
+  { value: "currency", label: "Currency" },
+  { value: "percent", label: "Percentage" },
+];
+
 export function ColumnForm({
   column,
   pending,
@@ -48,7 +54,6 @@ export function ColumnForm({
 }: {
   column?: TableColumn;
   pending: boolean;
-  /** The save error; the form shows its own validation errors on each field. */
   error: Error | null;
   onSave: (column: TableColumn) => Promise<void>;
   onClose: () => void;
@@ -93,10 +98,10 @@ export function ColumnForm({
             <SelectField
               label="Type"
               value={field.state.value}
-              disabled={!!column}
+              disabled={Boolean(column)}
               onChange={field.handleChange}
               errors={field.state.meta.errors}
-              options={columnTypes.map((type) => ({ value: type, label: labels[type] }))}
+              options={columnTypes.map((type) => ({ value: type, label: typeLabels[type] }))}
             />
           )}
         </form.Field>
@@ -111,48 +116,52 @@ export function ColumnForm({
                         label="Number format"
                         value={field.state.value}
                         onChange={field.handleChange}
-                        options={[
-                          { value: "number", label: "Number" },
-                          { value: "currency", label: "Currency" },
-                          { value: "percent", label: "Percentage" },
-                        ]}
+                        options={numberFormatOptions}
                       />
                     )}
                   </form.Field>
                   {format === "currency" && (
                     <form.Field name="currency">
                       {(field) => (
-                        <div className="grid gap-2">
-                          <Label htmlFor="currency">Currency code</Label>
-                          <Input
-                            id="currency"
-                            value={field.state.value}
-                            onChange={(event) =>
-                              field.handleChange(event.target.value.toUpperCase())
-                            }
-                            maxLength={3}
-                            aria-invalid={!field.state.meta.isValid}
-                          />
-                          <FieldError errors={field.state.meta.errors} />
-                        </div>
+                        <LabeledField
+                          id="currency"
+                          label="Currency code"
+                          invalid={!field.state.meta.isValid}
+                          errors={field.state.meta.errors}
+                          renderControl={({ id, invalid, describedBy }) => (
+                            <Input
+                              id={id}
+                              value={field.state.value}
+                              onChange={(e) => field.handleChange(e.target.value.toUpperCase())}
+                              maxLength={3}
+                              aria-invalid={invalid}
+                              aria-describedby={describedBy}
+                            />
+                          )}
+                        />
                       )}
                     </form.Field>
                   )}
                   <form.Field name="decimals">
                     {(field) => (
-                      <div className="grid gap-2">
-                        <Label htmlFor="decimals">Displayed decimal places</Label>
-                        <Input
-                          id="decimals"
-                          type="number"
-                          min={0}
-                          max={10}
-                          value={field.state.value}
-                          onChange={(event) => field.handleChange(Number(event.target.value))}
-                          aria-invalid={!field.state.meta.isValid}
-                        />
-                        <FieldError errors={field.state.meta.errors} />
-                      </div>
+                      <LabeledField
+                        id="decimals"
+                        label="Displayed decimal places"
+                        invalid={!field.state.meta.isValid}
+                        errors={field.state.meta.errors}
+                        renderControl={({ id, invalid, describedBy }) => (
+                          <Input
+                            id={id}
+                            type="number"
+                            min={0}
+                            max={10}
+                            value={field.state.value}
+                            onChange={(e) => field.handleChange(Number(e.target.value))}
+                            aria-invalid={invalid}
+                            aria-describedby={describedBy}
+                          />
+                        )}
+                      />
                     )}
                   </form.Field>
                   <p className="text-sm text-muted-foreground">
@@ -161,61 +170,51 @@ export function ColumnForm({
                   </p>
                 </>
               )}
-              {type === "actor" && (
-                <form.Field name="multiple">
-                  {(field) => (
-                    <Label>
-                      <Checkbox
-                        checked={field.state.value}
-                        disabled={column?.type === "actor" && column.multiple}
-                        onCheckedChange={(value) => field.handleChange(value === true)}
-                      />
-                      Allow multiple people
-                    </Label>
-                  )}
-                </form.Field>
-              )}
-              {type === "record" && (
+              {(type === "actor" || type === "record") && (
                 <>
-                  <form.Field name="types">
-                    {(field) => (
-                      <div role="group" aria-label="Record types" className="grid gap-3">
-                        <p className="text-sm font-medium">Record types</p>
-                        {typeChoices.map((option) => (
-                          <Label key={option}>
-                            <Checkbox
-                              checked={field.state.value.includes(option)}
-                              onCheckedChange={(checked) =>
-                                field.handleChange(
-                                  checked
-                                    ? [...field.state.value, option]
-                                    : field.state.value.filter((item) => item !== option),
-                                )
-                              }
-                            />
-                            {recordTypes[option].plural}
-                          </Label>
-                        ))}
-                        <FieldError errors={field.state.meta.errors} />
-                      </div>
-                    )}
-                  </form.Field>
+                  {type === "record" && (
+                    <form.Field name="types">
+                      {(field) => (
+                        <div role="group" aria-label="Record types" className="grid gap-3">
+                          <p className="text-sm font-medium">Record types</p>
+                          {typeChoices.map((option) => (
+                            <Label key={option}>
+                              <Checkbox
+                                checked={field.state.value.includes(option)}
+                                onCheckedChange={(checked) =>
+                                  field.handleChange(
+                                    checked
+                                      ? [...field.state.value, option]
+                                      : field.state.value.filter((item) => item !== option),
+                                  )
+                                }
+                              />
+                              {recordTypes[option].plural}
+                            </Label>
+                          ))}
+                          <FieldError errors={field.state.meta.errors} />
+                        </div>
+                      )}
+                    </form.Field>
+                  )}
                   <form.Field name="multiple">
                     {(field) => (
                       <Label>
                         <Checkbox
                           checked={field.state.value}
-                          disabled={column?.type === "record" && column.multiple}
+                          disabled={column?.type === type && column.multiple}
                           onCheckedChange={(value) => field.handleChange(value === true)}
                         />
-                        Allow multiple records
+                        {type === "actor" ? "Allow multiple people" : "Allow multiple records"}
                       </Label>
                     )}
                   </form.Field>
-                  <p className="text-sm text-muted-foreground">
-                    A cell shows only the records each reader can open. Referencing a record does
-                    not share it.
-                  </p>
+                  {type === "record" && (
+                    <p className="text-sm text-muted-foreground">
+                      A cell shows only the records each reader can open. Referencing a record does
+                      not share it.
+                    </p>
+                  )}
                 </>
               )}
               {type === "text" && (
@@ -234,19 +233,13 @@ export function ColumnForm({
               {(type === "select" || type === "multi_select") && (
                 <form.Field name="optionsText">
                   {(field) => (
-                    <div className="grid gap-2">
-                      <Label htmlFor="column-options">Options, one per line</Label>
-                      <Textarea
-                        id="column-options"
-                        value={field.state.value}
-                        onChange={(event) => field.handleChange(event.target.value)}
-                        aria-invalid={!field.state.meta.isValid}
-                      />
-                      <FieldError errors={field.state.meta.errors} />
-                      <p className="text-sm text-muted-foreground">
-                        Keep existing options. Rename them in place or add new lines.
-                      </p>
-                    </div>
+                    <FormTextField
+                      field={field}
+                      id="column-options"
+                      label="Options, one per line"
+                      multiline
+                      description="Keep existing options. Rename them in place or add new lines."
+                    />
                   )}
                 </form.Field>
               )}

@@ -18,6 +18,7 @@ import { queryKeys } from "@/queries/keys";
 export function useConversationManagement(
   organizationId: string,
   onRemoved?: (conversationId: string) => Promise<void> | void,
+  options?: { joinErrorMessage?: string },
 ) {
   const client = useQueryClient();
   const removed = async (conversationId: string) => {
@@ -54,6 +55,7 @@ export function useConversationManagement(
       onSuccess: refreshLists,
     }),
     join: useMutation({
+      meta: options?.joinErrorMessage ? { errorMessage: options.joinErrorMessage } : undefined,
       mutationFn: (conversationId: string) =>
         joinConversation({ data: { organizationId, conversationId } }),
       onSuccess: refreshLists,

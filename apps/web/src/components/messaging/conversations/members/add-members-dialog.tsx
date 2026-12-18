@@ -4,10 +4,13 @@ import { canManageOwnAgents } from "@substrate/contracts/messaging/permissions";
 import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { HeaderMember } from "../header/conversation-header";
 import { RecipientField } from "./recipient-field";
+import { removeAgent } from "@/api/messaging/requests";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -19,6 +22,8 @@ import {
   useAddMembers,
   useConversationMembers,
 } from "@/queries/messaging/conversations/conversations";
+import { useRemoveMember } from "@/queries/messaging/messages/mutations";
+import { invalidateAddedMembers } from "@/queries/messaging/mutations";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
 
 export function AddMembersDialog({
@@ -35,49 +40,43 @@ export function AddMembersDialog({
   const canAddAgents = canManageOwnAgents(conversation);
   const own = useOwnAgentTargets(userId, organizationId, canAddAgents);
   const memberAgents = new Set(
-    conversation.members.flatMap((member) =>
-      member.type === "agent" && member.agentId ? [member.agentId] : [],
-    ),
+    conversation.members.flatMap((m) => (m.type === "agent" && m.agentId ? [m.agentId] : [])),
   );
   const agents = (canAddAgents ? own.targets : []).filter((agent) => !memberAgents.has(agent.id));
   const current = useConversationMembers(organizationId, conversation) ?? conversation.members;
-  const members = new Set(humanMembers(current).map((member) => member.userId));
+  const members = new Set(humanMembers(current).map((m) => m.userId));
   const workspacePeople = useQuery({
     ...workspacePeopleQueryOptions(organizationId),
     enabled: canAddPeople,
   });
   const people = (canAddPeople ? (workspacePeople.data ?? []) : []).filter(
-    (person) => !members.has(person.id),
+    (p) => !members.has(p.id),
   );
   const add = useAddMembers(organizationId, conversation.id);
   const error =
     add.error ?? (canAddPeople ? workspacePeople.error : null) ?? (canAddAgents ? own.error : null);
   const name = conversationTextLabel(conversation);
   const channel = conversation.kind === "channel";
-  const pending = add.isPending;
   const unfinishedRecipient = useUnfinishedRecipient("add-member-people");
   const noRecipients: PickedRecipient[] = [];
   const form = useForm({
     defaultValues: { recipients: noRecipients },
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: { onDynamic: addMembersFormSchema },
-    onSubmit: ({ value }) => {
+    onSubmit: ({ value }) =>
       add.mutate(value, {
-        onSuccess: () => onClose(),
-        onError: (error) => {
-          if (!(error instanceof AddMembersError)) return;
-          const completed = new Set(error.completed.map(recipientKey));
+        onSuccess: onClose,
+        onError: (err) => {
+          if (!(err instanceof AddMembersError)) return;
+          const completed = new Set(err.completed.map(recipientKey));
           form.setFieldValue("recipients", (selected) =>
             selected.filter((entry) => !completed.has(recipientKey(entry))),
           );
         },
-      });
-    },
+      }),
     onSubmitInvalid: () => document.getElementById(unfinishedRecipient.id)?.focus(),
   });
   const recipients = useSelector(form.store, (state) => state.values.recipients);
-  // Partner people are typed by email; the server adds them only from organizations the channel
-  // is shared with.
   const partnerEmails = canAddPeople && channel && conversation.partner;
   let description = "Workspace members and your agents join right away.";
   if (!canAddPeople)
@@ -89,15 +88,15 @@ export function AddMembersDialog({
     description =
       "Add workspace members and your agents. To work with a partner, share this channel with their organization from the channel menu.";
   const target = canAddPeople ? "people and agents" : "agents";
-  const title = name ? `Add ${target} to ${name}` : `Add ${target}`;
   let saveLabel = canAddPeople ? "Add people" : "Add agents";
   if (recipients.length) saveLabel = `Add ${recipientSummary(recipients)}`;
+
   return (
     <FormDialog
-      title={title}
+      title={name ? `Add ${target} to ${name}` : `Add ${target}`}
       description={description}
       saveLabel={saveLabel}
-      pending={pending}
+      pending={add.isPending}
       disabled={!recipients.length && !unfinishedRecipient.pendingText.trim()}
       status={recipients.length ? `${recipients.length} chosen` : null}
       error={error}
@@ -128,10 +127,59 @@ export function AddMembersDialog({
             people={people}
             agents={agents}
             allowEmail={partnerEmails}
-            disabled={pending}
+            disabled={add.isPending}
           />
         )}
       </form.Field>
     </FormDialog>
+  );
+}
+
+const removalCopy = {
+  person:
+    "They and their agents will lose access through this organization. Access through another connected organization is unchanged. Their past messages and linked work will remain.",
+  publicChannel:
+    "This ends their membership. This channel is public: they can still read its history, post, and rejoin.",
+  agent:
+    "This agent stops reading and replying here. Its earlier messages stay, and you can add it back later.",
+};
+
+export function RemoveMemberDialog({
+  conversationId,
+  member,
+  publicChannel,
+  onClose,
+}: {
+  conversationId: string;
+  member: HeaderMember;
+  publicChannel: boolean;
+  onClose: () => void;
+}) {
+  const { organizationId } = useWorkspaceScope();
+  const client = useQueryClient();
+  const removePerson = useRemoveMember(organizationId, conversationId, member.actorId);
+  const removeAgentMember = useMutation({
+    mutationFn: () =>
+      removeAgent({ data: { organizationId, conversationId, actorId: member.actorId } }),
+    onSuccess: () => invalidateAddedMembers(client, organizationId, conversationId),
+  });
+  const agent = member.type === "agent";
+  const removal = agent ? removeAgentMember : removePerson;
+  const description = publicChannel ? removalCopy.publicChannel : removalCopy.person;
+  return (
+    <ConfirmDialog
+      destructive
+      title={`Remove ${member.name}?`}
+      description={agent ? removalCopy.agent : description}
+      confirmLabel="Remove member"
+      pending={removal.isPending}
+      error={removal.error}
+      errorDescription="This member couldn’t be removed. Try again."
+      onConfirm={() => removal.mutate(undefined, { onSuccess: onClose })}
+      onClose={onClose}
+      onRestoreFocus={() => {
+        document.querySelector<HTMLElement>("[data-conversation-members]")?.focus();
+      }}
+    />
   );
 }

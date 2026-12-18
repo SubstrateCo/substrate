@@ -4,9 +4,9 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { calendarSections } from "@/components/calendar/workspace/calendar-sections";
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
-import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { calendarViewModes } from "@/lib/calendar/events/days";
 import { preferences } from "@/lib/device-preferences";
+import { pick } from "@/routes/-helpers";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar/")({
@@ -41,17 +41,8 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/calendar
 });
 
 function CalendarRoute() {
-  const { section, view, date, eventId, hidden, link } = Route.useSearch();
-  return (
-    <AppAvailability app="calendar">
-      <CalendarWorkspace
-        section={section}
-        link={link}
-        view={view}
-        date={date}
-        eventId={eventId}
-        hidden={hidden}
-      />
-    </AppAvailability>
-  );
+  const props = Route.useSearch({
+    select: (s) => pick(s, ["section", "view", "date", "eventId", "hidden", "link"]),
+  });
+  return <CalendarWorkspace {...props} />;
 }

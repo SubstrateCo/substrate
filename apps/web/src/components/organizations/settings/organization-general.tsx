@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { OrganizationDangerZone } from "./organization-danger-zone";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsPanel, SettingsCard, SettingsDetail } from "@/components/layout/settings";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { SettingsCard, SettingsDetail, SettingsPanel } from "@/components/layout/settings";
 import { NameSettingsCard } from "@/components/settings/name-settings-card";
 import { PictureSettings } from "@/components/settings/profile/picture-settings";
-import { Skeleton } from "@/components/ui/skeleton";
 import { pictureMutationProps } from "@/components/upload/picture-mutation-props";
 import { resourceState } from "@/lib/resource-state";
 import { usePictureMutations } from "@/queries/files/mutations";
@@ -23,21 +22,32 @@ export function OrganizationGeneral({
   const { rename } = useOrganizationMutations(organizationId);
   const resource = resourceState(organization);
   const pictureMutations = usePictureMutations({ kind: "organization-logo", organizationId });
+  const retry = () => void organization.refetch();
   return (
     <SettingsPanel
       title="General"
       description="The name and logo everyone in this organization sees."
     >
-      <SettingsCard>
-        <div className="min-w-0 divide-y">
-          {organization.data ? (
+      <SettingsCard divided>
+        <ResourceBoundary
+          state={resource}
+          name="organization name"
+          variant="compact"
+          onRetry={retry}
+          loading={
+            <SettingsDetail title="Name" description="Usually your company or team name.">
+              <div role="status" aria-label="Loading organization name" className="h-8 max-w-xl" />
+            </SettingsDetail>
+          }
+        >
+          {(data) => (
             <NameSettingsCard
               id="organization-name"
               title="Name"
               description="Usually your company or team name."
               label="Organization name"
               missingMessage="Enter an organization name."
-              value={organization.data.name}
+              value={data.name}
               pending={rename.isPending}
               error={rename.error}
               errorDescription="We couldn’t rename the organization. Please try again."
@@ -46,35 +56,19 @@ export function OrganizationGeneral({
                 rename.mutate(name, { onSuccess: onSaved });
               }}
             />
-          ) : (
-            <SettingsDetail title="Name" description="Usually your company or team name.">
-              {organization.isPending ? (
-                <div role="status" aria-label="Loading organization name" className="max-w-xl">
-                  <div className="h-8 w-full">
-                    <Skeleton />
-                  </div>
-                </div>
-              ) : (
-                <ErrorState
-                  variant="compact"
-                  title="Couldn’t load the organization name"
-                  onRetry={() => void organization.refetch()}
-                />
-              )}
-            </SettingsDetail>
           )}
-          <PictureSettings
-            layout="row"
-            state={resource.status}
-            title="Logo"
-            description="Shown in the workspace switcher for everyone in it."
-            kind="organization-logo"
-            value={resource.data?.logo}
-            name={resource.data?.name}
-            onRetry={() => void organization.refetch()}
-            {...pictureMutationProps(pictureMutations)}
-          />
-        </div>
+        </ResourceBoundary>
+        <PictureSettings
+          layout="row"
+          state={resource.status}
+          title="Logo"
+          description="Shown in the workspace switcher for everyone in it."
+          kind="organization-logo"
+          value={resource.data?.logo}
+          name={resource.data?.name}
+          onRetry={retry}
+          {...pictureMutationProps(pictureMutations)}
+        />
       </SettingsCard>
       {isOwner && <OrganizationDangerZone organizationId={organizationId} />}
     </SettingsPanel>

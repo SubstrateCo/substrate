@@ -1,15 +1,14 @@
-import { referenceQuery } from "@substrate/contracts/messaging/references";
+import { referenceQuery, type ReferenceQuery } from "@substrate/contracts/messaging/references";
 
 import {
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
-import type { ReactNode } from "react";
 
 import type { WorkspaceReference } from "../references/entity-reference";
 import { ReferenceEditor, type ReferenceEditorHandle } from "../references/reference-editor";
@@ -17,11 +16,7 @@ import {
   ReferencePickerLink,
   type ReferencePickerHandle,
 } from "../references/reference-picker-context";
-import {
-  ComposerDrafts,
-  ComposerDraftReferences,
-  ComposerDraftFocus,
-} from "./composer-draft-context";
+import { useComposerDrafts } from "./composer-draft-context";
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { messageMaxLength, useComposerSend } from "./use-composer-send";
@@ -35,17 +30,49 @@ import { ControlTarget } from "@/components/ui/control-target";
 import { Field } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { useCoarsePointer, useMinWidth } from "@/hooks/media/use-media-query";
+import { useCoarsePointer, usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
 import { Send } from "lucide-react";
 
 const emptyReferences: WorkspaceReference[] = [];
 
-const composerFormats = [
-  { key: "b", prefix: "**", suffix: "**" },
-  { key: "i", prefix: "_", suffix: "_" },
-  { key: "e", prefix: "`", suffix: "`" },
-];
+const composerFormats = new Map<string, readonly [string, string]>([
+  ["b", ["**", "**"]],
+  ["i", ["_", "_"]],
+  ["e", ["`", "`"]],
+]);
+
+function handlePickerKey(
+  event: KeyboardEvent,
+  activeReference: ReferenceQuery,
+  picker: ReferencePickerHandle | null,
+  dismiss: () => void,
+) {
+  if (event.key === "Tab" && (activeReference.trigger === "#" || !event.shiftKey)) {
+    event.preventDefault();
+    picker?.cycle(event.shiftKey ? -1 : 1);
+    return true;
+  }
+  if (event.shiftKey) return false;
+  if (event.key === "Escape") {
+    event.preventDefault();
+    dismiss();
+    return true;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    picker?.move(event.key === "ArrowDown" ? 1 : -1);
+    return true;
+  }
+  if (event.key === "Enter") {
+    if (picker?.choose() !== false) {
+      event.preventDefault();
+      return true;
+    }
+    dismiss();
+  }
+  return false;
+}
 
 export function Composer({
   onSend,
@@ -76,22 +103,27 @@ export function Composer({
   hasAttachments?: boolean;
   attachmentsReady?: boolean;
 }) {
-  const drafts = useContext(ComposerDrafts);
+  const { drafts, references: draftReferences, focus: draftFocus } = useComposerDrafts();
   const dockObstacle = useWorkspaceDockObstacle();
-  const draftReferences = useContext(ComposerDraftReferences);
-  const draftFocus = useContext(ComposerDraftFocus);
   if (!drafts || !draftReferences) throw new Error("Composer requires ComposerDraftProvider");
-  const draft = useSyncExternalStore(
-    (listener) => drafts.subscribe(draftKey, listener),
-    () => drafts.get(draftKey) ?? "",
+
+  const subscribe = (listener: () => void) => drafts.subscribe(draftKey, listener);
+  const draft = useSyncExternalStore(subscribe, () => drafts.get(draftKey) ?? "");
+  // Insertion and revocation update labels before notifying this draft's subscribers.
+  const resolvedReferences = useSyncExternalStore(
+    subscribe,
+    () => draftReferences.get(draftKey) ?? emptyReferences,
   );
   const setDraft = (value: string) => drafts.set(draftKey, value);
-  const [focusRequest, requestFocus] = useState<{ caret: number } | null>(null);
-  const appliedFocus = useRef(focusRequest);
-  const [initialFocus] = useState(edit ? draft.length : null);
+
+  const [focusRequest, requestFocus] = useState<{ caret: number } | null>(() =>
+    edit ? { caret: draft.length } : null,
+  );
+  const appliedFocus = useRef<{ caret: number } | null>(null);
   const editor = useRef<ReferenceEditorHandle>(null);
   const selection = useRef<{ start: number; end: number } | null>(null);
   const anchor = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const caret = draftFocus?.get(draftKey);
     if (caret === undefined) return;
@@ -103,27 +135,27 @@ export function Composer({
     });
     return () => cancelAnimationFrame(frame);
   }, [draft, draftFocus, draftKey]);
+
   useLayoutEffect(() => {
     if (!selection.current) return;
     editor.current?.focusRange(selection.current.start, selection.current.end);
     selection.current = null;
   });
-  useEffect(() => {
-    if (initialFocus !== null) editor.current?.focusAt(initialFocus);
-  }, [initialFocus]);
+
   useEffect(() => {
     if (!focusRequest || appliedFocus.current === focusRequest || pending) return;
     editor.current?.focusAt(focusRequest.caret);
     appliedFocus.current = focusRequest;
   }, [focusRequest, pending]);
-  const narrow = !useMinWidth("md");
+
   const coarsePointer = useCoarsePointer();
-  const phone = narrow && coarsePointer;
+  const phone = usePhone();
   const canSend =
     (draft.trim() !== "" || hasAttachments) &&
     attachmentsReady &&
     draft.trim() !== edit?.original &&
     draft.length <= messageMaxLength;
+
   const { submit, composingRef, onPointerDown, onMouseDown } = useComposerSend({
     draftKey,
     original: edit?.original,
@@ -135,6 +167,7 @@ export function Composer({
     onSend,
     onSent: () => requestFocus({ caret: 0 }),
   });
+
   const insert = (prefix: string, suffix = "") => {
     const { start, end } = editor.current?.getSelection() ?? {
       start: draft.length,
@@ -146,46 +179,71 @@ export function Composer({
     };
     setDraft(draft.slice(0, start) + prefix + draft.slice(start, end) + suffix + draft.slice(end));
   };
+
   const [references, setReferences] = useState(false);
   const dismissedAt = useRef<number>(undefined);
   const pickerListId = useId();
   const picker = useRef<ReferencePickerHandle>(null);
   const [activeOptionId, setActiveOptionId] = useState<string>();
   const [caret, setCaret] = useState(draft.length);
-  // Insertion and revocation update labels before notifying this draft's subscribers.
-  const resolvedReferences = useSyncExternalStore(
-    (listener) => drafts.subscribe(draftKey, listener),
-    () => draftReferences.get(draftKey) ?? emptyReferences,
-  );
   const limitId = useId();
   const activeReference = referenceQuery(draft, caret);
   const pickerOpen = references && !!activeReference;
   const overBy = draft.length - messageMaxLength;
   const nearLimit = overBy > -1000;
-  const closeReferences = () => {
-    setReferences(false);
-  };
+
   const dismissReferences = () => {
     if (activeReference) dismissedAt.current = activeReference.start;
-    closeReferences();
+    setReferences(false);
   };
+
   const insertReference = (token: string, reference: WorkspaceReference) => {
     if (!activeReference) return;
-    const nextReferences = [
+    draftReferences.set(draftKey, [
       ...resolvedReferences.filter(
         (item) => item.id !== reference.id || item.kind !== reference.kind,
       ),
       reference,
-    ];
-    draftReferences.set(draftKey, nextReferences);
+    ]);
     const nextCaret = activeReference.start + token.length + 1;
     requestFocus({ caret: nextCaret });
     setCaret(nextCaret);
     setDraft(
       draft.slice(0, activeReference.start) + token + " " + draft.slice(activeReference.end),
     );
-    closeReferences();
+    setReferences(false);
   };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.isComposing || composingRef.current) return;
+    const modified = event.altKey || event.ctrlKey || event.metaKey;
+    if (
+      pickerOpen &&
+      !modified &&
+      handlePickerKey(event, activeReference, picker.current, dismissReferences)
+    )
+      return;
+    if (event.key === "Escape" && edit) {
+      event.preventDefault();
+      if (!pending) edit.onCancel();
+      return;
+    }
+    const format =
+      (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
+        ? composerFormats.get(event.key.toLowerCase())
+        : undefined;
+    if (format) {
+      event.preventDefault();
+      insert(format[0], format[1]);
+      return;
+    }
+    // A soft keyboard has no Shift key, so Return inserts a new line on touch devices.
+    if (composerSendKey(event, coarsePointer)) {
+      event.preventDefault();
+      submit();
+    }
+  };
+
   return (
     <form
       ref={edit ? undefined : dockObstacle}
@@ -224,8 +282,7 @@ export function Composer({
                     label={label}
                     value={draft}
                     references={resolvedReferences}
-                    // Allow the next draft while sending.
-                    // Edits stay locked until the saved message is applied.
+                    // Allow the next draft while sending. Edits stay locked until saved.
                     disabled={pending && !!edit}
                     onPasteFiles={pending ? undefined : onPasteFiles}
                     listId={pickerOpen ? pickerListId : undefined}
@@ -240,59 +297,9 @@ export function Composer({
                     }}
                     onSelectionChange={(position) => {
                       setCaret(position);
-                      if (!referenceQuery(draft, position)) closeReferences();
+                      if (!referenceQuery(draft, position)) setReferences(false);
                     }}
-                    onKeyDown={(event) => {
-                      if (event.isComposing || composingRef.current) return;
-                      const modified = event.altKey || event.ctrlKey || event.metaKey;
-                      if (pickerOpen && !modified) {
-                        if (
-                          event.key === "Tab" &&
-                          (activeReference.trigger === "#" || !event.shiftKey)
-                        ) {
-                          event.preventDefault();
-                          picker.current?.cycle(event.shiftKey ? -1 : 1);
-                          return;
-                        }
-                        if (!event.shiftKey && event.key === "Escape") {
-                          event.preventDefault();
-                          dismissReferences();
-                          return;
-                        }
-                        if (!event.shiftKey && ["ArrowDown", "ArrowUp"].includes(event.key)) {
-                          event.preventDefault();
-                          picker.current?.move(event.key === "ArrowDown" ? 1 : -1);
-                          return;
-                        }
-                        if (!event.shiftKey && event.key === "Enter") {
-                          if (picker.current?.choose() !== false) {
-                            event.preventDefault();
-                            return;
-                          }
-                          dismissReferences();
-                        }
-                      }
-                      if (event.key === "Escape" && edit) {
-                        event.preventDefault();
-                        if (!pending) edit.onCancel();
-                        return;
-                      }
-                      const shortcut =
-                        (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey
-                          ? composerFormats.find((format) => format.key === event.key.toLowerCase())
-                          : undefined;
-                      if (shortcut) {
-                        event.preventDefault();
-                        insert(shortcut.prefix, shortcut.suffix);
-                        return;
-                      }
-                      // A soft keyboard has no Shift key, so Return inserts a new line on touch
-                      // devices. The Send button sends there.
-                      if (composerSendKey(event, coarsePointer)) {
-                        event.preventDefault();
-                        submit();
-                      }
-                    }}
+                    onKeyDown={handleKeyDown}
                   />
                 </div>
               </PopoverAnchor>
@@ -349,14 +356,14 @@ export function Composer({
                         disabled={pending}
                         onCapture={() => {
                           const target = editor.current;
-                          const selection = target?.getSelection();
+                          const range = target?.getSelection();
                           const original = draft;
                           return (text) =>
                             Boolean(
                               target &&
                               editor.current === target &&
-                              selection &&
-                              target.insertDictation(original, selection, text),
+                              range &&
+                              target.insertDictation(original, range, text),
                             );
                         }}
                       />

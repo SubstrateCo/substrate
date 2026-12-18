@@ -24,8 +24,9 @@ export function organizationActivationOptions(
     return activate(organizationId, destination);
   };
   return {
-    switchTo: (destination?: string | null) =>
+    switchTo: (destination?: string | null, errorMessage?: string) =>
       mutationOptions({
+        meta: errorMessage ? { errorMessage } : undefined,
         mutationFn: (organizationId: string) => activateWorkspace(organizationId, destination),
       }),
     openLinked: mutationOptions({
@@ -40,10 +41,16 @@ export function organizationActivationOptions(
   };
 }
 
-export function useActivateOrganization(destination?: string | null) {
+export function useActivateOrganization(
+  destination?: string | null,
+  options?: { errorMessage?: string },
+) {
   const meetingOrganizationId = useContext(MeetingOrganizationContext);
   return useMutation(
-    organizationActivationOptions(undefined, meetingOrganizationId).switchTo(destination),
+    organizationActivationOptions(undefined, meetingOrganizationId).switchTo(
+      destination,
+      options?.errorMessage,
+    ),
   );
 }
 

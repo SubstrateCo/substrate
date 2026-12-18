@@ -13,10 +13,7 @@ export function useRingSound(
   const expiresAt = ring?.expiresAt;
   useEffect(() => {
     if (!sounds) return;
-    if (!ringId || !expiresAt) {
-      sounds.setRing(null);
-      return;
-    }
+    if (!ringId || !expiresAt) return sounds.setRing(null);
     if (direction === "incoming") void sounds.activate();
     sounds.setRing({ id: ringId, direction, expiresAt: Date.parse(expiresAt) });
   }, [direction, expiresAt, ringId, sounds]);

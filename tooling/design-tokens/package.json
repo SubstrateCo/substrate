@@ -3,15 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "generate": "bun src/cli.ts",
-    "check": "bun src/cli.ts --check",
+    "check": "bun src/cli.ts",
     "typecheck": "bun check",
-    "test": "bun test src && bun src/cli.ts --check"
-  },
-  "dependencies": {
-    "lightningcss": "1.33.0",
-    "oxfmt": "catalog:tooling",
-    "tailwindcss": "4.3.4"
+    "test": "bun test src && bun src/cli.ts"
   },
   "devDependencies": {
     "@types/bun": "catalog:tooling"

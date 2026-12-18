@@ -43,17 +43,13 @@ export function organizationMutationOptions(queryClient: QueryClient, organizati
  * workspace switch does: a new document at the workspace list, so nothing cached from the deleted
  * workspace stays in memory.
  */
-function deleteOrganizationMutationOptions(organizationId: string) {
-  return {
+export function useDeleteOrganization(organizationId: string) {
+  return useMutation({
     mutationFn: () =>
       leaveDocument("/organizations", async () => {
         unwrap(await authClient.organization.delete({ organizationId }));
       }),
-  };
-}
-
-export function useDeleteOrganization(organizationId: string) {
-  return useMutation(deleteOrganizationMutationOptions(organizationId));
+  });
 }
 
 export function useOrganizationMutations(organizationId: string) {

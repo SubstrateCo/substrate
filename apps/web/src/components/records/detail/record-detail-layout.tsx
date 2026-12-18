@@ -8,7 +8,7 @@ import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-tri
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PropertyList } from "@/components/layout/record-section";
-import { PageSheetHeader, PageSheetBody } from "@/components/layout/sheet/page-sheet";
+import { PageSheetBody, PageSheetHeader } from "@/components/layout/sheet/page-sheet";
 import { usePageSheet } from "@/components/layout/sheet/page-sheet-context";
 import { RecordPanelBar } from "@/components/records/panel/record-panel-bar";
 import { useRecordPanel } from "@/components/records/panel/record-panel-context";
@@ -23,6 +23,28 @@ import {
 import { Heading } from "@/components/ui/heading";
 import type { RecordPanelType } from "@/lib/records/panel-sections";
 import { Pencil } from "lucide-react";
+
+export type RecordTool = {
+  label: string;
+  icon: ReactNode;
+  variant?: "destructive";
+  onSelect: () => void;
+};
+
+type RecordLayoutProps = {
+  tools?: { edit?: { onEdit: () => void; disabled: boolean }; open?: ReactNode; menu?: ReactNode };
+  headerTitle?: ReactNode;
+  title?: ReactNode;
+  back?: ReactNode;
+  name: ReactNode;
+  archived: boolean;
+  summary?: ReactNode;
+  properties?: ReactNode;
+  notice?: ReactNode;
+  children?: ReactNode;
+  loadingLabel?: string;
+  panel?: RecordPanelType;
+};
 
 export function RecordDetailLoading({ label }: { label: string }) {
   return (
@@ -54,35 +76,6 @@ export function RecordDetailLoading({ label }: { label: string }) {
   );
 }
 
-export type RecordTool = {
-  label: string;
-  icon: ReactNode;
-  variant?: "destructive";
-  onSelect: () => void;
-};
-
-type RecordHeaderTools = {
-  edit?: { onEdit: () => void; disabled: boolean };
-  open?: ReactNode;
-  menu?: ReactNode;
-};
-
-type RecordLayoutProps = {
-  tools?: RecordHeaderTools;
-  headerTitle?: ReactNode;
-  title?: ReactNode;
-  back?: ReactNode;
-  name: ReactNode;
-  archived: boolean;
-  summary?: ReactNode;
-  properties?: ReactNode;
-  notice?: ReactNode;
-  children?: ReactNode;
-  loadingLabel?: string;
-  /** Lets the person fold, hide, and show this kind of record's sections. */
-  panel?: RecordPanelType;
-};
-
 export function RecordDetailLayout({ panel, ...props }: RecordLayoutProps) {
   const sheet = usePageSheet();
   const layout = sheet ? (
@@ -94,7 +87,6 @@ export function RecordDetailLayout({ panel, ...props }: RecordLayoutProps) {
   return <RecordPanelProvider type={panel}>{layout}</RecordPanelProvider>;
 }
 
-/** Files dropped anywhere on a panel attach to the record while its Attachments section is empty. */
 function PanelDropZone({ children }: { children: ReactNode }) {
   const panel = useRecordPanel();
   if (!panel) return children;
@@ -102,6 +94,17 @@ function PanelDropZone({ children }: { children: ReactNode }) {
     <FileDropZone disabled={!panel.fileDrop} onFiles={(files) => panel.fileDrop?.(files)}>
       {children}
     </FileDropZone>
+  );
+}
+
+function wrapLoading(label: string | undefined, children: ReactNode, className?: string) {
+  if (!label) return children;
+  return (
+    <div role="status" aria-label={label}>
+      <div aria-hidden="true" className={className}>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -155,13 +158,7 @@ function RecordSheetLayout({
         }
       />
       {notice}
-      <PageSheetBody>
-        {loadingLabel ? (
-          <RecordLoadingStatus label={loadingLabel}>{body}</RecordLoadingStatus>
-        ) : (
-          body
-        )}
-      </PageSheetBody>
+      <PageSheetBody>{wrapLoading(loadingLabel, body)}</PageSheetBody>
     </div>
   );
 }
@@ -204,40 +201,21 @@ function RecordPageLayout({
         }
       />
       {notice}
-      <RecordPageBody summary={summary} properties={properties}>
-        {children}
-      </RecordPageBody>
+      <PanelDropZone>
+        <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-3">
+          <div className="min-w-0 space-y-8 @3xl:col-span-2">
+            <div className="space-y-6">
+              {summary}
+              <RecordPanelBar />
+            </div>
+            {children}
+          </div>
+          {properties}
+        </div>
+      </PanelDropZone>
     </>
   );
-  return (
-    <PageBody width="reading">
-      {loadingLabel ? (
-        <RecordLoadingStatus label={loadingLabel} className="space-y-6">
-          {page}
-        </RecordLoadingStatus>
-      ) : (
-        page
-      )}
-    </PageBody>
-  );
-}
-
-function RecordLoadingStatus({
-  label,
-  className,
-  children,
-}: {
-  label: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div role="status" aria-label={label}>
-      <div aria-hidden="true" className={className}>
-        {children}
-      </div>
-    </div>
-  );
+  return <PageBody width="reading">{wrapLoading(loadingLabel, page, "space-y-6")}</PageBody>;
 }
 
 export function RecordActionsMenu({
@@ -249,13 +227,20 @@ export function RecordActionsMenu({
   tools: RecordTool[];
   finalAction: RecordTool | null;
 }) {
-  // A dialog opens after the menu has handed focus back to its trigger, so the dialog returns
-  // focus there when it closes instead of to the removed menu item.
   const pending = useRef<(() => void) | null>(null);
   if (!tools.length && !finalAction) return null;
-  function choose(run: () => void) {
-    pending.current = run;
-  }
+  const item = (tool: RecordTool) => (
+    <DropdownMenuItem
+      key={tool.label}
+      variant={tool.variant}
+      onSelect={() => {
+        pending.current = tool.onSelect;
+      }}
+    >
+      {tool.icon}
+      {tool.label}
+    </DropdownMenuItem>
+  );
   return (
     <DropdownMenu>
       <MoreActionsTrigger triggerRef={triggerRef} />
@@ -270,28 +255,11 @@ export function RecordActionsMenu({
           run();
         }}
       >
-        {tools.map((tool) => (
-          <RecordToolItem key={tool.label} tool={tool} onChoose={choose} />
-        ))}
+        {tools.map(item)}
         {finalAction && tools.length > 0 && <DropdownMenuSeparator />}
-        {finalAction && <RecordToolItem tool={finalAction} onChoose={choose} />}
+        {finalAction && item(finalAction)}
       </DropdownMenuContent>
     </DropdownMenu>
-  );
-}
-
-function RecordToolItem({
-  tool,
-  onChoose,
-}: {
-  tool: RecordTool;
-  onChoose: (run: () => void) => void;
-}) {
-  return (
-    <DropdownMenuItem variant={tool.variant} onSelect={() => onChoose(tool.onSelect)}>
-      {tool.icon}
-      {tool.label}
-    </DropdownMenuItem>
   );
 }
 
@@ -328,30 +296,5 @@ export function RecordProperties({ children }: { children: ReactNode }) {
     <aside aria-label="Record details" className="min-w-0">
       <PropertyList>{children}</PropertyList>
     </aside>
-  );
-}
-
-function RecordPageBody({
-  summary,
-  children,
-  properties,
-}: {
-  summary?: ReactNode;
-  children?: ReactNode;
-  properties?: ReactNode;
-}) {
-  return (
-    <PanelDropZone>
-      <div className="grid grid-cols-1 gap-6 @3xl:grid-cols-3">
-        <div className="min-w-0 space-y-8 @3xl:col-span-2">
-          <div className="space-y-6">
-            {summary}
-            <RecordPanelBar />
-          </div>
-          {children}
-        </div>
-        {properties}
-      </div>
-    </PanelDropZone>
   );
 }

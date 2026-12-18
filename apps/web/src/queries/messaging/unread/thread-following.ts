@@ -23,6 +23,7 @@ export const followThreadOptions = (
   threadId: string,
 ) =>
   mutationOptions({
+    meta: { errorMessage: "Couldn’t change following. Try again." },
     mutationFn: (following: boolean) =>
       followThread({ data: { organizationId, conversationId, threadId, following } }),
     onSuccess: (state) => {

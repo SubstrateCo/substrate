@@ -5,19 +5,13 @@ import type { FilterClause, FilterField, FilterValue } from "@/components/filter
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { CalendarDays, Check, Hash, ListFilter, Type, Users } from "lucide-react";
 
-/**
- * The filter bar's fields. Record columns have no field: their filters need record IDs, so a
- * saved view's record filter stays an advanced filter.
- */
 export function tableFilterFields(columns: TableColumn[], actors: TableActor[]): FilterField[] {
-  return columns.flatMap((column) => {
-    const field = filterField(column, actors);
-    return field ? [field] : [];
-  });
+  return columns.flatMap((column) => filterField(column, actors) ?? []);
 }
 
 function filterField(column: TableColumn, actors: TableActor[]): FilterField | undefined {
   const base = { id: column.id, label: column.name };
+  const eqOps = ["is", "is not"] as const;
   switch (column.type) {
     case "record":
       return undefined;
@@ -41,7 +35,7 @@ function filterField(column: TableColumn, actors: TableActor[]): FilterField | u
         ...base,
         icon: Check,
         kind: "option",
-        operators: ["is", "is not"],
+        operators: [...eqOps],
         options: [
           { value: "true", label: "Checked" },
           { value: "false", label: "Unchecked" },
@@ -53,7 +47,7 @@ function filterField(column: TableColumn, actors: TableActor[]): FilterField | u
         icon: Users,
         kind: "option",
         multiple: true,
-        operators: ["is", "is not"],
+        operators: [...eqOps],
         options: actorFilterOptions(actors),
       };
     case "select":
@@ -63,16 +57,25 @@ function filterField(column: TableColumn, actors: TableActor[]): FilterField | u
         icon: ListFilter,
         kind: "option",
         multiple: true,
-        operators: ["is", "is not"],
-        options: column.options.map((option) => ({ value: option.id, label: option.name })),
+        operators: [...eqOps],
+        options: column.options.map((o) => ({ value: o.id, label: o.name })),
       };
     case "datetime":
-      return { ...base, icon: CalendarDays, kind: "text", operators: ["is", "is not"] };
+      return { ...base, icon: CalendarDays, kind: "text", operators: [...eqOps] };
     case "text":
     case "url":
       return { ...base, icon: Type, kind: "text" };
   }
 }
+
+const toOperatorMap: Partial<Record<FilterClause["operator"], TableFilter["operator"]>> = {
+  contains: "contains",
+  "is not": "neq",
+  "less than": "lt",
+  "is before": "lt",
+  "greater than": "gt",
+  "is after": "gt",
+};
 
 export function toTableFilters(columns: TableColumn[], value: FilterValue): TableFilter[] {
   return columns.flatMap((column): TableFilter[] => {
@@ -86,44 +89,55 @@ export function toTableFilters(columns: TableColumn[], value: FilterValue): Tabl
           value: [...clause.values],
         },
       ];
-    const operators: Partial<Record<FilterClause["operator"], TableFilter["operator"]>> = {
-      contains: "contains",
-      "is not": "neq",
-      "less than": "lt",
-      "is before": "lt",
-      "greater than": "gt",
-      "is after": "gt",
-    };
-    const operator = operators[clause.operator] ?? "eq";
     let compared: TableFilter["value"] = clause.values[0]!;
     if (column.type === "number") compared = Number(compared);
-    if (column.type === "checkbox") compared = compared === "true";
-    return [{ fieldId: column.id, operator, value: compared }];
+    else if (column.type === "checkbox") compared = compared === "true";
+    return [
+      { fieldId: column.id, operator: toOperatorMap[clause.operator] ?? "eq", value: compared },
+    ];
   });
+}
+
+function fromOperator(
+  operator: TableFilter["operator"],
+  isNumber: boolean,
+): FilterClause["operator"] | undefined {
+  switch (operator) {
+    case "contains":
+      return "contains";
+    case "eq":
+      return isNumber ? "equal to" : "is";
+    case "neq":
+      return "is not";
+    case "lt":
+      return isNumber ? "less than" : "is before";
+    case "gt":
+      return isNumber ? "greater than" : "is after";
+    case "any_of":
+      return "is";
+    case "none_of":
+      return "is not";
+    case "gte":
+    case "lte":
+    case "is_empty":
+    case "is_not_empty":
+      return undefined;
+  }
 }
 
 export function fromTableFilters(columns: TableColumn[], filters: TableFilter[]) {
   const value: FilterValue = {};
   const additional: TableFilter[] = [];
   for (const filter of filters) {
-    const column = columns.find((column) => column.id === filter.fieldId);
-    let operator: FilterClause["operator"] | undefined;
-    if (filter.operator === "contains") operator = "contains";
-    if (filter.operator === "eq") operator = column?.type === "number" ? "equal to" : "is";
-    if (filter.operator === "neq") operator = "is not";
-    if (filter.operator === "lt") operator = column?.type === "number" ? "less than" : "is before";
-    if (filter.operator === "gt")
-      operator = column?.type === "number" ? "greater than" : "is after";
-    if (filter.operator === "any_of") operator = "is";
-    if (filter.operator === "none_of") operator = "is not";
-    if (!column || !operator || filter.value === undefined) {
-      additional.push(filter);
-      continue;
-    }
-    const field = filterField(column, []);
+    const column = columns.find((col) => col.id === filter.fieldId);
+    const operator = fromOperator(filter.operator, column?.type === "number");
+    const field = column && filterField(column, []);
     const supported =
-      !!field && (!field.operators || field.operators.some((candidate) => candidate === operator));
-    if (!supported || (column.type === "number" && filter.operator === "neq")) {
+      Boolean(field && operator) &&
+      filter.value !== undefined &&
+      (!field?.operators || field.operators.some((candidate) => candidate === operator)) &&
+      !(column?.type === "number" && filter.operator === "neq");
+    if (!supported || !operator) {
       additional.push(filter);
       continue;
     }

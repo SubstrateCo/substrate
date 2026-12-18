@@ -2,10 +2,11 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { DecisionActionTarget } from "./decision-actions-context";
-import { useAgentRailMotion, useDecisionFade } from "./deck-motion";
 import {
   adjacentDecision,
+  DecisionActionTarget,
+  useAgentRailMotion,
+  useDecisionFade,
   type AgentDecisionDeck as DeckGroup,
   type DeckTurn,
   type DockDeckState,

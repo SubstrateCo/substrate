@@ -8,9 +8,9 @@ import {
   expirationThroughDate,
 } from "./routine-ending";
 import { DateField } from "@/components/forms/date-field";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { SelectField } from "@/components/forms/select-field";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { formatZonedDateTime } from "@/lib/format/date";
 
@@ -48,24 +48,26 @@ export function RoutineEndingFields({
     draft.expiresAt && Number.isFinite(Date.parse(draft.expiresAt))
       ? dateInZone(Date.parse(draft.expiresAt) - 1, draft.timezone)
       : "";
-  const hasDate = ending === "date" || ending === "both";
-  const limit = ending === "duration" ? "expiresInDays" : "maxRuns";
+  const isDuration = ending === "duration";
+  const limit = isDuration ? "expiresInDays" : "maxRuns";
   const value = draft[limit];
-  const error = errors[limit];
-  const id = fieldId(limit);
   const validDuration =
-    Number.isInteger(draft.expiresInDays) &&
     draft.expiresInDays != null &&
+    Number.isInteger(draft.expiresInDays) &&
     draft.expiresInDays > 0 &&
     draft.expiresInDays <= 365_000;
   const expiresAt =
-    ending === "duration" && validDuration && draft.expiresInDays
+    isDuration && validDuration && draft.expiresInDays
       ? durationExpiration(draft.expiresInDays)
       : draft.expiresAt;
   const preview =
     expiresAt && Number.isFinite(Date.parse(expiresAt))
       ? `No new prompts from ${formatZonedDateTime(expiresAt, draft.timezone)} (${draft.timezone}). Queued work can finish.`
       : undefined;
+  const runsDescription =
+    ending === "both"
+      ? "Total runs started, including failed runs. Pausing and edits do not reset the count. The first limit reached ends the routine."
+      : "Total runs started, including failed runs. Pausing and edits do not reset the count.";
   return (
     <div className="grid min-w-0 gap-4">
       <SelectField
@@ -73,23 +75,23 @@ export function RoutineEndingFields({
         value={ending}
         options={[...endings]}
         disabled={pending}
-        onChange={(value: Ending) => {
-          setEnding(value);
+        onChange={(next: Ending) => {
+          setEnding(next);
           onChange({
-            expiresAt: value === "date" || value === "both" ? draft.expiresAt || "" : null,
-            expiresInDays: value === "duration" ? 2 : null,
-            maxRuns: value === "runs" || value === "both" ? (draft.maxRuns ?? 5) : null,
+            expiresAt: next === "date" || next === "both" ? draft.expiresAt || "" : null,
+            expiresInDays: next === "duration" ? 2 : null,
+            maxRuns: next === "runs" || next === "both" ? (draft.maxRuns ?? 5) : null,
           });
         }}
       />
-      {hasDate && (
+      {(ending === "date" || ending === "both") && (
         <div className="grid min-w-0 gap-2">
           <DateField
             id={fieldId("expiresAt")}
             label="Last day"
             value={date}
-            onChange={(value) =>
-              onChange({ expiresAt: value ? expirationThroughDate(value, draft.timezone) : "" })
+            onChange={(next) =>
+              onChange({ expiresAt: next ? expirationThroughDate(next, draft.timezone) : "" })
             }
             description={preview}
             errors={errors.expiresAt ? [{ message: errors.expiresAt }] : []}
@@ -111,34 +113,33 @@ export function RoutineEndingFields({
           </div>
         </div>
       )}
-      {(ending === "duration" || ending === "runs" || ending === "both") && (
-        <Field key={limit} data-invalid={!!error}>
-          <FieldLabel htmlFor={id}>
-            {ending === "duration" ? "Number of days" : "Maximum runs"}
-          </FieldLabel>
-          <Input
-            id={id}
-            type="number"
-            min={1}
-            max={ending === "duration" ? 365_000 : 2_147_483_647}
-            step={1}
-            disabled={pending}
-            value={Number.isFinite(value) ? (value ?? "") : ""}
-            aria-invalid={!!error}
-            aria-describedby={`${id}-hint`}
-            onChange={(event) => onChange({ [limit]: event.target.valueAsNumber })}
-          />
-          {error ? (
-            <FieldError id={`${id}-hint`} errors={[{ message: error }]} />
-          ) : (
-            <FieldDescription id={`${id}-hint`}>
-              {ending === "duration"
-                ? `From when you save. Each day is 24 hours. ${preview ?? ""}`
-                : "Total runs started, including failed runs. Pausing and edits do not reset the count."}
-              {ending === "both" && " The first limit reached ends the routine."}
-            </FieldDescription>
+      {ending !== "never" && ending !== "date" && (
+        <LabeledField
+          key={limit}
+          id={fieldId(limit)}
+          label={isDuration ? "Number of days" : "Maximum runs"}
+          invalid={Boolean(errors[limit])}
+          errorMessage={errors[limit]}
+          description={
+            isDuration
+              ? `From when you save. Each day is 24 hours. ${preview ?? ""}`
+              : runsDescription
+          }
+          renderControl={({ id, invalid, describedBy }) => (
+            <Input
+              id={id}
+              type="number"
+              min={1}
+              max={isDuration ? 365_000 : 2_147_483_647}
+              step={1}
+              disabled={pending}
+              value={Number.isFinite(value) ? (value ?? "") : ""}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedBy}
+              onChange={(event) => onChange({ [limit]: event.target.valueAsNumber })}
+            />
           )}
-        </Field>
+        />
       )}
     </div>
   );

@@ -3,16 +3,16 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useRef, useState } from "react";
 
-import { ContentNotice } from "../../feedback/content-notice";
-import { ErrorState } from "../../feedback/states/error-state";
 import { ProjectForm } from "../projects/editor/project-settings";
 import { ProjectIcon } from "../projects/project-icon";
 import { ProjectPane } from "../projects/project-pane";
-import type { Project, ProjectTab } from "../types";
+import type { ProjectTab } from "../types";
 import { ProjectSidebar } from "./project-sidebar";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
+import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
-import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { PageBody, PageContent } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
@@ -21,10 +21,10 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
 import { workLink } from "@/lib/navigation/record-links";
-import { listPhase, resourceState, type ListPhase } from "@/lib/resource-state";
+import { listPhase, resourceState } from "@/lib/resource-state";
 import {
-  projectsQueryOptions,
   projectQueryOptions,
+  projectsQueryOptions,
   taskLocationQueryOptions,
 } from "@/queries/tasks/options";
 import { cn } from "cn";
@@ -63,12 +63,12 @@ export function TasksWorkspace({
     projectId?: string;
   }>({ organizationId });
   const resource = resourceState(projects);
-  const projectIds = resource.data?.map((project) => project.entityId) ?? [];
-  const defaultProjectId = lastViewed(lastProjectId, projectIds);
+  const projectList = resource.data ?? [];
+  const projectIds = projectList.map((project) => project.entityId);
   const fallbackProjectId =
     projects.isPending && lastSelection.organizationId === organizationId
       ? lastSelection.projectId
-      : defaultProjectId;
+      : lastViewed(lastProjectId, projectIds);
   const selectedProjectId = projectId ?? (desktop ? fallbackProjectId : undefined);
   if (
     lastSelection.organizationId !== organizationId ||
@@ -85,14 +85,17 @@ export function TasksWorkspace({
   const createProjectButton = useRef<HTMLButtonElement>(null);
   const focusReturn = useFocusReturn(createProjectButton);
   const askAgent = useAgentAction();
-  const openCreate = () => {
+  const openCreate = () =>
     askAgent({ app: "tasks", body: "Create a project for me. Name and goals: " }, () => {
       focusReturn.remember();
       setCreating(true);
     });
-  };
-  const projectList = resource.data ?? [];
-  const onRetry = () => void projects.refetch();
+  const phase = listPhase({
+    items: projectList,
+    loading: projects.isPending,
+    error: projects.error,
+  });
+  const unavailable = resource.status === "unavailable";
   return (
     <>
       {relocatedProjectId && (
@@ -102,136 +105,105 @@ export function TasksWorkspace({
           search={{ workspaceId: organizationId, projectId: relocatedProjectId, taskId }}
         />
       )}
-      <PageLayout id="tasks" aria-label="Tasks application" mobileNavigation>
-        <ProjectSidebar
-          projects={projectList}
-          selectedId={selectedProjectId}
-          loading={projects.isPending}
-          error={projects.error}
-          onCreate={openCreate}
-          createButtonRef={createProjectButton}
-          onSelect={() => setCreating(false)}
+      <ProjectSidebar
+        projects={projectList}
+        selectedId={selectedProjectId}
+        loading={projects.isPending}
+        error={projects.error}
+        onCreate={openCreate}
+        createButtonRef={createProjectButton}
+        onSelect={() => setCreating(false)}
+      />
+      {selectedProjectId ? (
+        <ProjectPane
+          key={`${organizationId}:${selectedProjectId}`}
+          projectEntityId={selectedProjectId}
+          taskId={taskId}
+          tab={taskId ? "tasks" : tab}
         />
-        {selectedProjectId && (
-          <ProjectPane
-            key={`${organizationId}:${selectedProjectId}`}
-            projectEntityId={selectedProjectId}
-            taskId={taskId}
-            tab={taskId ? "tasks" : tab}
-          />
-        )}
-        {!selectedProjectId && (
-          <PageContent>
-            <PageBody>
-              {projectList.length > 0 && (
-                <section aria-label="Choose a project" className="flex flex-col gap-6 md:hidden">
-                  <ul>
-                    {projectList.map((project) => (
-                      <li key={project.entityId}>
-                        <Item asChild>
-                          <IntentLink
-                            {...workLink(organizationId, project.entityId)}
-                            intent={{
-                              organizationId,
-                              kind: "project",
-                              id: project.entityId,
-                              enabled: !!project.level,
-                            }}
-                          >
-                            <ItemMedia variant="icon">
-                              <ProjectIcon image={project.image} />
-                            </ItemMedia>
-                            <ItemContent>
-                              <ItemTitle>{project.name}</ItemTitle>
-                            </ItemContent>
-                            <ItemActions>
-                              <ArrowRight
-                                aria-hidden="true"
-                                className="size-4 text-muted-foreground"
-                              />
-                            </ItemActions>
-                          </IntentLink>
-                        </Item>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              <div
-                className={cn("flex flex-1 flex-col", projectList.length > 0 && "max-md:hidden")}
-              >
-                <NoProjectSelected
-                  phase={listPhase({
-                    items: projectList,
-                    loading: projects.isPending,
-                    error: projects.error,
-                  })}
-                  unavailable={resource.status === "unavailable"}
-                  onRetry={onRetry}
-                  onCreate={openCreate}
+      ) : (
+        <PageContent>
+          <PageBody>
+            {projectList.length > 0 && (
+              <section aria-label="Choose a project" className="flex flex-col gap-6 md:hidden">
+                <ul>
+                  {projectList.map((project) => (
+                    <li key={project.entityId}>
+                      <Item asChild>
+                        <IntentLink
+                          {...workLink(organizationId, project.entityId)}
+                          intent={{
+                            organizationId,
+                            kind: "project",
+                            id: project.entityId,
+                            enabled: !!project.level,
+                          }}
+                        >
+                          <ItemMedia variant="icon">
+                            <ProjectIcon image={project.image} />
+                          </ItemMedia>
+                          <ItemContent>
+                            <ItemTitle>{project.name}</ItemTitle>
+                          </ItemContent>
+                          <ItemActions>
+                            <ArrowRight
+                              aria-hidden="true"
+                              className="size-4 text-muted-foreground"
+                            />
+                          </ItemActions>
+                        </IntentLink>
+                      </Item>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <div className={cn("flex flex-1 flex-col", projectList.length > 0 && "max-md:hidden")}>
+              {phase.status === "error" && (
+                <ErrorState
+                  title={unavailable ? "Projects unavailable" : "Couldn’t load projects"}
+                  description={
+                    unavailable ? "Check that you still have access to this workspace." : undefined
+                  }
+                  onRetry={unavailable ? undefined : () => void projects.refetch()}
                 />
-              </div>
-            </PageBody>
-          </PageContent>
-        )}
-        {creating && (
-          <ProjectForm
-            onSaved={(id) => {
-              void navigate({
-                to: "/tasks",
-                search: { workspaceId: organizationId, projectId: id },
-              });
-              setCreating(false);
-            }}
-            onClose={() => setCreating(false)}
-            onRestoreFocus={focusReturn.restore}
-          />
-        )}
-      </PageLayout>
+              )}
+              {phase.status === "empty" && (
+                <ContentNotice
+                  icon={FolderKanban}
+                  title="No projects yet"
+                  action={
+                    <Button onClick={openCreate}>
+                      <Plus aria-hidden />
+                      New project
+                    </Button>
+                  }
+                />
+              )}
+              {phase.status === "ready" && (
+                <ContentNotice
+                  icon={Unlink}
+                  title="Project unavailable"
+                  description="This project was removed or you no longer have access. Choose another project."
+                />
+              )}
+            </div>
+          </PageBody>
+        </PageContent>
+      )}
+      {creating && (
+        <ProjectForm
+          onSaved={(id) => {
+            void navigate({
+              to: "/tasks",
+              search: { workspaceId: organizationId, projectId: id },
+            });
+            setCreating(false);
+          }}
+          onClose={() => setCreating(false)}
+          onRestoreFocus={focusReturn.restore}
+        />
+      )}
     </>
-  );
-}
-
-function NoProjectSelected({
-  phase,
-  unavailable,
-  onRetry,
-  onCreate,
-}: {
-  phase: ListPhase<Project>;
-  unavailable: boolean;
-  onRetry: () => void;
-  onCreate: () => void;
-}) {
-  if (phase.status === "loading") return null;
-  if (phase.status === "error")
-    return (
-      <ErrorState
-        title={unavailable ? "Projects unavailable" : "Couldn’t load projects"}
-        description={
-          unavailable ? "Check that you still have access to this workspace." : undefined
-        }
-        onRetry={unavailable ? undefined : onRetry}
-      />
-    );
-  if (phase.status === "empty")
-    return (
-      <ContentNotice
-        icon={FolderKanban}
-        title="No projects yet"
-        action={
-          <Button onClick={onCreate}>
-            <Plus aria-hidden />
-            New project
-          </Button>
-        }
-      />
-    );
-  return (
-    <ContentNotice
-      icon={Unlink}
-      title="Project unavailable"
-      description="This project was removed or you no longer have access. Choose another project."
-    />
   );
 }

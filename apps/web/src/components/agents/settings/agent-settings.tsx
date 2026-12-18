@@ -1,9 +1,9 @@
 import type {
-  AgentRunSettings as RunSettings,
   AgentConfiguration as AgentConfigurationView,
+  AgentRunSettings as RunSettings,
 } from "@substrate/contracts/agents";
 
-import type { LinkProps } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { useId } from "react";
 
@@ -11,29 +11,33 @@ import { AgentAppearance } from "./agent-appearance";
 import { AppToggles } from "./app-toggles";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
-import { ManageConnectionsLink } from "@/components/agents/mcp/manage-connections-link";
 import {
   AgentRunSettings,
   AgentWorkingFolder,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { PageBody, PageSidebarNav } from "@/components/layout/page-layout";
-import type { PageSidebarNavItem } from "@/components/layout/page-layout/page-sidebar-nav";
 import {
-  SettingsPanel,
   SettingsCard,
+  SettingsPanel,
   SettingsSection,
-  SettingsToggle,
   SettingsSectionMenu,
+  SettingsToggle,
 } from "@/components/layout/settings";
+import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import {
-  agentSettingsPageLabels,
-  agentSettingsPages,
-  type AgentSettingsPage,
-} from "@/lib/agent-work/agent-sections";
+import { agentSettingsPageLabels, type AgentSettingsPage } from "@/lib/agent-work/agent-sections";
+import { agentLink } from "@/lib/navigation/record-links";
 import { useAgentMutations, useUpdateAgent } from "@/queries/agents/mutations";
-import { Blocks, Palette, Power, Sparkles, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Blocks,
+  Palette,
+  Power,
+  SlidersHorizontal,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
@@ -44,6 +48,11 @@ const pageIcons: Record<AgentSettingsPage, LucideIcon> = {
   mcps: Blocks,
 };
 
+const pageGroups: readonly { label: string; pages: readonly AgentSettingsPage[] }[] = [
+  { label: "Agent", pages: ["overview", "appearance", "running"] },
+  { label: "Tools", pages: ["skills", "mcps"] },
+];
+
 const pageDescriptions: Record<Exclude<AgentSettingsPage, "mcps">, string> = {
   overview: "Its name, model and instructions.",
   appearance: "How it looks in messages, lists and pickers.",
@@ -52,28 +61,27 @@ const pageDescriptions: Record<Exclude<AgentSettingsPage, "mcps">, string> = {
   skills: "Substrate apps and the skills it can load when a task needs them.",
 };
 
-function AgentGeneralSettings({
-  agent,
-  local,
-  onDeleted,
-}: {
+function AgentGeneralSettings(props: {
   agent: AgentConfigurationView;
   local: boolean;
   onDeleted: () => void;
 }) {
+  const { agent } = props;
   const { userId } = useWorkspaceScope();
   const { remove } = useAgentMutations(userId);
   const save = useUpdateAgent(userId);
+  const setDefault = useUpdateAgent(userId, "We couldn’t change your default agent. Try again.");
   const defaultId = useId();
-  const pending = save.isPending || remove.isPending;
+  const pending = save.isPending || setDefault.isPending || remove.isPending;
+  const savingThis = save.variables?.id === agent.id;
   return (
-    <div className="grid min-w-0 gap-6">
+    <>
       <AgentForm
-        local={local}
+        local={props.local}
         key={agent.id}
         agent={agent}
         pending={pending}
-        error={save.variables?.id === agent.id ? save.error : null}
+        error={savingThis ? save.error : null}
         onResetError={() => save.reset()}
         onSave={(input, options) => save.mutate(input, { onSuccess: options.onSuccess })}
       />
@@ -84,19 +92,12 @@ function AgentGeneralSettings({
             label="Default agent"
             description="Make this your default agent across workspaces. This replaces your current default."
             checked={
-              save.isPending && save.variables.id === agent.id
-                ? (save.variables.isDefault ?? agent.isDefault)
+              setDefault.isPending && setDefault.variables.id === agent.id
+                ? (setDefault.variables.isDefault ?? agent.isDefault)
                 : agent.isDefault
             }
             disabled={pending}
-            onCheckedChange={(isDefault) =>
-              save.mutate(
-                { id: agent.id, isDefault },
-                {
-                  onError: () => toast.error("We couldn’t change your default agent. Try again."),
-                },
-              )
-            }
+            onCheckedChange={(isDefault) => setDefault.mutate({ id: agent.id, isDefault })}
           />
         </SettingsCard>
       </SettingsSection>
@@ -111,19 +112,17 @@ function AgentGeneralSettings({
         errorDescription="We couldn’t delete this agent. Try again."
         onReset={() => remove.reset()}
         onConfirm={(onDone) =>
-          // The refetched catalog drops the agent and unmounts this view first, so
-          // mutate's own callbacks would not run.
           void remove
             .mutateAsync(agent.id)
             .then(() => {
               toast.success("Agent deleted.");
               onDone();
-              onDeleted();
+              props.onDeleted();
             })
             .catch(() => {})
         }
       />
-    </div>
+    </>
   );
 }
 
@@ -146,88 +145,73 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   );
 }
 
-/**
- * Agent settings fill the agent's pane: sections on the left, the chosen one on the right.
- * Narrower panes use the same section menu as workspace settings.
- */
-export function AgentSettings({
-  agent,
-  runSettings,
-  page,
-  pageLink,
-  onDeleted,
-}: {
+export function AgentSettings(props: {
   agent: AgentConfigurationView;
   runSettings?: RunSettings;
   page: AgentSettingsPage;
-  /** Where each settings page is. Links keep the rest of the location, such as an open thread. */
   pageLink: (page: AgentSettingsPage) => LinkProps;
   onDeleted: () => void;
 }) {
-  const nav: PageSidebarNavItem[] = agentSettingsPages.map((item) => ({
-    key: item,
-    label: agentSettingsPageLabels[item],
-    icon: pageIcons[item],
-    link: pageLink(item),
-    current: item === page,
+  const { agent, page } = props;
+  const { organizationId } = useWorkspaceScope();
+  const groups = pageGroups.map((group) => ({
+    label: group.label,
+    items: group.pages.map((item) => ({
+      key: item,
+      label: agentSettingsPageLabels[item],
+      icon: pageIcons[item],
+      link: props.pageLink(item),
+      current: item === page,
+    })),
   }));
-  const groups = [
-    {
-      label: "Agent",
-      items: nav.filter((item) => ["overview", "appearance", "running"].includes(item.key)),
-    },
-    {
-      label: "Tools",
-      items: nav.filter((item) => ["skills", "mcps"].includes(item.key)),
-    },
-  ];
-  function pageBody() {
-    const homeDevice = runSettings?.homeDevice ?? null;
-    switch (page) {
-      case "overview":
-        return (
-          <AgentGeneralSettings agent={agent} local={!!homeDevice?.current} onDeleted={onDeleted} />
-        );
-      case "appearance":
-        return <AgentAppearance agent={agent} />;
-      case "running":
-        return (
-          <div className="grid min-w-0 gap-6">
-            {runSettings && (
-              <AgentRunSettings key={agent.id} agent={agent} settings={runSettings} />
-            )}
-            <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
-          </div>
-        );
-      case "skills":
-      case "mcps": {
-        const configuration = (
-          <AgentConfiguration
-            key={`${agent.harness}/${page}`}
-            agentId={agent.id}
-            harness={agent.harness}
-            section={page}
-            homeDevice={homeDevice}
-          />
-        );
-        return page === "mcps" ? (
-          configuration
-        ) : (
-          <div className="grid min-w-0 gap-6">
-            <AgentApps agent={agent} />
-            {configuration}
-          </div>
-        );
-      }
-    }
+  const homeDevice = props.runSettings?.homeDevice ?? null;
+
+  let body;
+  if (page === "overview")
+    body = (
+      <AgentGeneralSettings
+        agent={agent}
+        local={!!homeDevice?.current}
+        onDeleted={props.onDeleted}
+      />
+    );
+  else if (page === "appearance") body = <AgentAppearance agent={agent} />;
+  else if (page === "running")
+    body = (
+      <>
+        {props.runSettings && (
+          <AgentRunSettings key={agent.id} agent={agent} settings={props.runSettings} />
+        )}
+        <AgentWorkingFolder agent={agent} homeDevice={homeDevice} />
+      </>
+    );
+  else {
+    const configuration = (
+      <AgentConfiguration
+        key={`${agent.harness}/${page}`}
+        agentId={agent.id}
+        harness={agent.harness}
+        section={page}
+        homeDevice={homeDevice}
+      />
+    );
+    body =
+      page === "mcps" ? (
+        configuration
+      ) : (
+        <>
+          <AgentApps agent={agent} />
+          {configuration}
+        </>
+      );
   }
+
   return (
     <section
       aria-label="Agent settings"
       className="@container/settings flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col @3xl/settings:flex-row">
-        {/* Padding lines the first section up with the page title, and the menu with the page. */}
         <div className="shrink-0 border-b bg-sidebar px-3 py-3 text-sidebar-foreground @3xl/settings:w-56 @3xl/settings:overflow-y-auto @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:py-6">
           <div className="@3xl/settings:hidden">
             <SettingsSectionMenu groups={groups} />
@@ -244,9 +228,17 @@ export function AgentSettings({
                 ? `Choose which connections ${agent.name} can use.`
                 : pageDescriptions[page]
             }
-            actions={page === "mcps" ? <ManageConnectionsLink /> : undefined}
+            actions={
+              page === "mcps" ? (
+                <Button asChild variant="link" size="selection">
+                  <Link {...agentLink(organizationId, undefined, { section: "connections" })}>
+                    Manage connections <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
+              ) : undefined
+            }
           >
-            {pageBody()}
+            {body}
           </SettingsPanel>
         </PageBody>
       </div>

@@ -3,43 +3,33 @@ import type { ProjectExport } from "@substrate/contracts/tasks/input";
 
 import { useNavigate } from "@tanstack/react-router";
 
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useRef, useState } from "react";
 
 import { archivedByName, useProjectRestore } from "../archive/archive-actions";
-import { ArchivedNotice } from "../archive/archived-notice";
-import { ArchivedTaskList } from "../archive/archived-task-list";
+import { ArchivedNotice, ArchivedTaskList } from "../archive/archived-task-list";
 import { TaskDetail, TaskSheet } from "../detail/task-detail";
 import { OpenedTaskState } from "../detail/task-record-sheet";
 import { TaskCreateForm } from "../editor/task-form";
 import { ProjectLabelSettings } from "../labels/project-label-settings";
 import { TaskList } from "../list/task-list";
-import { isProjectTab, projectTabs, type ProjectDetail, type ProjectTab } from "../types";
+import { isProjectTab, projectTabs, type ProjectTab } from "../types";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
-import { ProjectLoading } from "./project-layout";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { DownloadMenu } from "@/components/exports/download-menu";
-import { IconAction } from "@/components/feedback/actions/icon-action";
+import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
-import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
-import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
-import {
-  PageBody,
-  PageContent,
-  PageTabBar,
-  usePageMobileSectionActions,
-} from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageTabBar } from "@/components/layout/page-layout";
 import { ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import { Button } from "@/components/ui/button";
-import { Heading } from "@/components/ui/heading";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
-import type { ResourceStatus } from "@/lib/resource-state";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
 import { Plus } from "lucide-react";
@@ -71,8 +61,26 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   const creationFocus = useFocusReturn(newTaskButton);
   const openTaskId = taskId ?? null;
   const opened = useProjectTask(organizationId, projectEntityId, detail, openTaskId);
-  if (!detail)
-    return <ProjectPaneState state={resource.status} onRetry={() => void project.refetch()} />;
+  if (!detail) {
+    return (
+      <PageContent>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <ResourceBoundary
+            state={resource}
+            name="project"
+            loading={
+              <div className="p-6">
+                <LoadingState label="Loading project" rows={5} />
+              </div>
+            }
+            onRetry={() => void project.refetch()}
+          >
+            {() => null}
+          </ResourceBoundary>
+        </div>
+      </PageContent>
+    );
+  }
   const { canEdit } = capabilities;
   const selected = opened?.state.status === "ready" ? opened.state.task : undefined;
   const archivedAt = detail.project.archivedAt;
@@ -88,7 +96,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
       }),
       resetScroll: false,
     });
-  // The form saves with `mutate` callbacks, which skip an unmounted pane.
   const selectTask = (id: string) => {
     void navigate({
       to: "/tasks",
@@ -125,18 +132,51 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             scroll="content"
             header={
               <>
-                <ProjectPaneHeader
-                  project={detail.project}
-                  actions={
-                    <DownloadMenu
-                      label="Download project"
-                      scope="Project details and all tasks"
-                      urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                <ResponsivePageHeader
+                  collapseToMobileNav
+                  bordered={false}
+                  icon={
+                    <ProjectIcon
+                      image={detail.project.image}
+                      className={mobile ? "size-4" : "size-6"}
                     />
                   }
-                  share={<ProjectSharing projectEntityId={projectEntityId} compact={mobile} />}
-                  newTaskButton={newTaskButton}
-                  onCreateTask={canEdit ? createTask : undefined}
+                  title={detail.project.name}
+                  description={
+                    detail.project.description && (
+                      <span
+                        className="line-clamp-2 wrap-break-word whitespace-pre-wrap"
+                        title={detail.project.description}
+                      >
+                        {detail.project.description}
+                      </span>
+                    )
+                  }
+                  actions={
+                    <div
+                      role="group"
+                      aria-label="Project actions"
+                      className="flex items-center gap-2"
+                    >
+                      <div className="flex items-center gap-0.5">
+                        <DownloadMenu
+                          label="Download project"
+                          scope="Project details and all tasks"
+                          urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                        />
+                      </div>
+                      <ProjectSharing projectEntityId={projectEntityId} />
+                      {canEdit && (
+                        <ResponsiveAction
+                          ref={newTaskButton}
+                          label="New task"
+                          variant="default"
+                          icon={<Plus aria-hidden="true" />}
+                          onClick={() => createTask()}
+                        />
+                      )}
+                    </div>
+                  }
                 />
                 <PageTabBar>
                   <TabsList>
@@ -193,14 +233,14 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             </TabsContent>
             <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
               <PageBody width="reading">
-                {capabilities.canEdit && (
+                {canEdit && (
                   <div className="@container/content">
                     <ProjectForm project={detail.project} />
                   </div>
                 )}
-                {capabilities.canEdit && <ProjectLabelSettings project={detail.project} />}
+                {canEdit && <ProjectLabelSettings project={detail.project} />}
                 {capabilities.canArchive &&
-                  (detail.project.archivedAt ? (
+                  (archivedAt ? (
                     <ProjectDelete project={detail.project} />
                   ) : (
                     <ProjectArchive project={detail.project} />
@@ -243,9 +283,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
           parentTaskEntityId={creating.parentTaskEntityId}
           initialStatus={creating.status}
           onSaved={(id) => {
-            // The task sheet covers a phone's list, so a new top-level task stays in the list.
             if (!mobile || creating.parentTaskEntityId) return selectTask(id);
-            // A phone stays on the list after a new task, so the next one is one tap away.
             setCreating(null);
             creationFocus.restore();
             toast.success("Task created", {
@@ -257,92 +295,5 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
         />
       )}
     </>
-  );
-}
-
-function ProjectPaneState({ state, onRetry }: { state: ResourceStatus; onRetry: () => void }) {
-  if (state === "loading")
-    return (
-      <PageContent>
-        <ProjectLoading />
-      </PageContent>
-    );
-  return (
-    <PageContent>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {state === "unavailable" ? (
-          <ErrorState
-            title="Project unavailable"
-            description="This project was removed or you no longer have access."
-          />
-        ) : (
-          <ErrorState title="Couldn’t load project" onRetry={onRetry} />
-        )}
-      </div>
-    </PageContent>
-  );
-}
-
-function ProjectPaneHeader({
-  project,
-  actions,
-  share,
-  newTaskButton,
-  onCreateTask,
-}: {
-  project: ProjectDetail["project"];
-  actions: ReactNode;
-  share: ReactNode;
-  newTaskButton: RefObject<HTMLButtonElement | null>;
-  onCreateTask?: () => void;
-}) {
-  const mobile = !useMinWidth("md");
-  const inSectionBar = usePageMobileSectionActions();
-  const tools = (
-    <div role="group" aria-label="Project actions" className="flex items-center gap-2">
-      <div className="flex items-center gap-0.5">{actions}</div>
-      {share}
-      {onCreateTask &&
-        (mobile ? (
-          <IconAction label="New task" ref={newTaskButton} onClick={() => onCreateTask()}>
-            <Plus aria-hidden="true" />
-          </IconAction>
-        ) : (
-          <Button ref={newTaskButton} size="sm" onClick={() => onCreateTask()}>
-            <Plus aria-hidden="true" />
-            New task
-          </Button>
-        ))}
-    </div>
-  );
-  // On phones the project switcher already names the project, so its tools join that bar.
-  if (mobile && inSectionBar)
-    return (
-      <>
-        <div className="sr-only">
-          <Heading level={1} variant="page">
-            {project.name}
-          </Heading>
-        </div>
-        <MobileSectionActions>{tools}</MobileSectionActions>
-      </>
-    );
-  return (
-    <ResponsivePageHeader
-      bordered={false}
-      icon={<ProjectIcon image={project.image} className={mobile ? "size-4" : "size-6"} />}
-      title={project.name}
-      description={
-        project.description && (
-          <span
-            className="line-clamp-2 wrap-break-word whitespace-pre-wrap"
-            title={project.description}
-          >
-            {project.description}
-          </span>
-        )
-      }
-      actions={tools}
-    />
   );
 }

@@ -1,7 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { DecisionActionTarget } from "./decision-actions-context";
+import { DecisionActionTarget } from "./dock-deck";
 
 /** The dock keeps actions visible while long decision details scroll. */
 export function DecisionActions({ children }: { children: ReactNode }) {

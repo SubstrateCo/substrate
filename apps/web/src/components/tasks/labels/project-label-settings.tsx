@@ -10,6 +10,7 @@ import type { Project } from "../types";
 import { TaskLabel } from "./task-labels";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
+import { LabeledField } from "@/components/forms/labeled-field";
 import { GroupTitle } from "@/components/layout/settings";
 import { useAfterClose } from "@/components/messaging/use-after-close";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useTasksMutation } from "@/queries/tasks/mutations";
@@ -31,6 +31,7 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
   const save = useTasksMutation(organizationId);
   const [editing, setEditing] = useState<ProjectLabel | "new" | null>(null);
   const [removing, setRemoving] = useState<ProjectLabel | null>(null);
+  const { later, onCloseAutoFocus } = useAfterClose();
   const close = () => {
     setEditing(null);
     setRemoving(null);
@@ -76,11 +77,28 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
           >
             {project.taskLabels.map((label) => (
               <li key={label.id}>
-                <ProjectLabelMenu
-                  label={label}
-                  onEdit={() => setEditing(label)}
-                  onDelete={() => setRemoving(label)}
-                />
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="xs" aria-label={`Actions for ${label.name}`}>
+                      <TaskLabel label={label} />
+                      <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" onCloseAutoFocus={onCloseAutoFocus}>
+                    <DropdownMenuItem onSelect={() => later(() => setEditing(label))}>
+                      <Pencil aria-hidden="true" />
+                      Edit label
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => later(() => setRemoving(label))}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      Delete label
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </li>
             ))}
           </ul>
@@ -117,39 +135,6 @@ export function ProjectLabelSettings({ project }: { project: Project }) {
   );
 }
 
-function ProjectLabelMenu({
-  label,
-  onEdit,
-  onDelete,
-}: {
-  label: ProjectLabel;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const { later, onCloseAutoFocus } = useAfterClose();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="xs" aria-label={`Actions for ${label.name}`}>
-          <TaskLabel label={label} />
-          <ChevronDown aria-hidden="true" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" onCloseAutoFocus={onCloseAutoFocus}>
-        <DropdownMenuItem onSelect={() => later(onEdit)}>
-          <Pencil aria-hidden="true" />
-          Edit label
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => later(onDelete)}>
-          <Trash2 aria-hidden="true" />
-          Delete label
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function ProjectLabelForm({
   label,
   labels,
@@ -168,8 +153,21 @@ function ProjectLabelForm({
   const id = useId();
   const [name, setName] = useState(label?.name ?? "");
   const [color, setColor] = useState(label?.color ?? "#6366f1");
-  const [validation, setValidation] = useState<{ name?: string; color?: string }>({});
-  const previewColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#6366f1";
+  const [touched, setTouched] = useState({ name: false, color: false });
+  const schema = newProjectLabel.refine(
+    (value) =>
+      !labels.some(
+        (item) => item.id !== label?.id && item.name.toLowerCase() === value.name.toLowerCase(),
+      ),
+    { path: ["name"], message: "A label with this name already exists in this project." },
+  );
+  const parsed = schema.safeParse({ name, color });
+  const fieldError = (key: "name" | "color") =>
+    touched[key] && !parsed.success
+      ? parsed.error.issues.find((issue) => issue.path[0] === key)?.message
+      : undefined;
+  const nameError = fieldError("name");
+  const colorError = fieldError("color");
   return (
     <FormDialog
       title={label ? "Edit label" : "New label"}
@@ -179,78 +177,61 @@ function ProjectLabelForm({
       error={error}
       onClose={onClose}
       onSubmit={() => {
-        const parsed = newProjectLabel.safeParse({ name, color });
-        if (!parsed.success) {
-          setValidation(
-            Object.fromEntries(parsed.error.issues.map((issue) => [issue.path[0], issue.message])),
-          );
-          return;
-        }
-        if (
-          labels.some(
-            (item) =>
-              item.id !== label?.id && item.name.toLowerCase() === parsed.data.name.toLowerCase(),
-          )
-        ) {
-          setValidation({ name: "A label with this name already exists in this project." });
-          return;
-        }
-        onSave(parsed.data);
+        if (pending) return;
+        setTouched({ name: true, color: true });
+        if (parsed.success) onSave(parsed.data);
       }}
     >
       <div className="grid min-w-0 gap-4">
-        <Field data-invalid={!!validation.name}>
-          <FieldLabel htmlFor={`${id}-name`}>Label name</FieldLabel>
-          <Input
-            id={`${id}-name`}
-            autoFocus
-            value={name}
-            maxLength={80}
-            placeholder="e.g. Customer feedback"
-            aria-invalid={!!validation.name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setValidation({});
-            }}
-          />
-          {validation.name ? (
-            <FieldError>{validation.name}</FieldError>
-          ) : (
-            <FieldDescription>Use a unique name within this project.</FieldDescription>
+        <LabeledField
+          id={`${id}-name`}
+          label="Label name"
+          description="Use a unique name within this project."
+          invalid={!!nameError}
+          errorMessage={nameError}
+          renderControl={({ id: controlId, invalid, describedBy }) => (
+            <Input
+              id={controlId}
+              value={name}
+              autoFocus
+              maxLength={80}
+              placeholder="e.g. Customer feedback"
+              aria-invalid={invalid}
+              aria-describedby={describedBy}
+              onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+              onChange={(event) => setName(event.target.value)}
+            />
           )}
-        </Field>
-        <Field data-invalid={!!validation.color}>
-          <FieldLabel htmlFor={`${id}-color`}>Color</FieldLabel>
-          <div className="flex items-center gap-2">
-            <div className="flex w-12 min-w-0 shrink-0">
+        />
+        <LabeledField
+          id={`${id}-color`}
+          label="Color"
+          description="Six-digit hex color, such as #6366f1."
+          invalid={!!colorError}
+          errorMessage={colorError}
+          renderControl={({ id: controlId, invalid, describedBy }) => (
+            <div className="flex items-center gap-2">
+              <div className="flex w-12 min-w-0 shrink-0">
+                <Input
+                  type="color"
+                  aria-label="Pick label color"
+                  value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : "#6366f1"}
+                  onChange={(event) => setColor(event.target.value)}
+                />
+              </div>
               <Input
-                type="color"
-                aria-label="Pick label color"
-                value={previewColor}
-                onChange={(event) => {
-                  setColor(event.target.value);
-                  setValidation({});
-                }}
+                id={controlId}
+                value={color}
+                maxLength={7}
+                spellCheck={false}
+                aria-invalid={invalid}
+                aria-describedby={describedBy}
+                onBlur={() => setTouched((t) => ({ ...t, color: true }))}
+                onChange={(event) => setColor(event.target.value)}
               />
             </div>
-            <Input
-              id={`${id}-color`}
-              value={color}
-              maxLength={7}
-              spellCheck={false}
-              aria-invalid={!!validation.color}
-              onChange={(event) => {
-                setColor(event.target.value);
-                setValidation({});
-              }}
-            />
-          </div>
-          {validation.color ? (
-            <FieldError>{validation.color}</FieldError>
-          ) : (
-            <FieldDescription>Six-digit hex color, such as #6366f1.</FieldDescription>
           )}
-        </Field>
+        />
       </div>
     </FormDialog>
   );

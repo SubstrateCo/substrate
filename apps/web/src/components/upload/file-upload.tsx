@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode, type Ref } from "react";
 
 import { pictureAccept, pictureMaxSize, validateFiles } from "./file-validation";
+import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,6 @@ export function FileUpload({
   const input = useRef<HTMLInputElement>(null);
   const id = useId();
   const [ownError, setError] = useState<string | null>(null);
-  const [dragging, setDragging] = useState(false);
   const error = ownError ?? externalError ?? null;
   const blocked = disabled || pending;
   function select(files: File[]) {
@@ -44,58 +44,45 @@ export function FileUpload({
   const describedBy = error ? `${id} ${id}-error` : id;
   return (
     <Field>
-      <FileUploadLayout
-        framed={framed}
-        preview={preview}
-        descriptionId={id}
-        data-dragging={dragging || undefined}
-        className={cn(error && "border-destructive", dragging && "border-primary bg-accent")}
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (!blocked) setDragging(true);
-        }}
-        onDragLeave={(event) => {
-          // Moving over a child fires dragleave on the parent; only leaving the area counts.
-          // SAFETY: relatedTarget is the element the pointer entered, a DOM Node or null.
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          setDragging(false);
-          select(Array.from(event.dataTransfer.files));
-        }}
-        picker={
-          <Input
-            ref={input}
-            type="file"
-            hidden
-            tabIndex={-1}
-            aria-label={label}
-            aria-invalid={Boolean(error)}
-            aria-describedby={describedBy}
-            accept={pictureAccept}
-            disabled={blocked}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              event.target.value = "";
-              select(files);
-            }}
-          />
-        }
-      >
-        <PendingButton
-          ref={chooseButtonRef}
-          type="button"
-          variant="outline"
-          disabled={blocked}
-          pending={pending}
-          aria-describedby={describedBy}
-          onClick={() => input.current?.click()}
+      <FileDropZone disabled={blocked} onFiles={select}>
+        <FileUploadLayout
+          framed={framed}
+          preview={preview}
+          descriptionId={id}
+          className={cn(error && "border-destructive")}
+          picker={
+            <Input
+              ref={input}
+              type="file"
+              hidden
+              tabIndex={-1}
+              aria-label={label}
+              aria-invalid={Boolean(error)}
+              aria-describedby={describedBy}
+              accept={pictureAccept}
+              disabled={blocked}
+              onChange={(event) => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                select(files);
+              }}
+            />
+          }
         >
-          {label}
-        </PendingButton>
-        {actions}
-      </FileUploadLayout>
+          <PendingButton
+            ref={chooseButtonRef}
+            type="button"
+            variant="outline"
+            disabled={blocked}
+            pending={pending}
+            aria-describedby={describedBy}
+            onClick={() => input.current?.click()}
+          >
+            {label}
+          </PendingButton>
+          {actions}
+        </FileUploadLayout>
+      </FileDropZone>
       <FieldError id={`${id}-error`}>{error}</FieldError>
     </Field>
   );
@@ -108,11 +95,12 @@ export function FileUploadLayout({
   picker,
   children,
   descriptionId,
-  ...props
-}: React.ComponentProps<"div"> & {
+}: {
+  className?: string;
   framed?: boolean;
   preview: ReactNode;
   picker?: ReactNode;
+  children: ReactNode;
   descriptionId?: string;
 }) {
   return (
@@ -122,7 +110,6 @@ export function FileUploadLayout({
         framed && "border border-dashed p-3",
         className,
       )}
-      {...props}
     >
       {preview}
       <div className="contents min-w-0 flex-1 gap-2 sm:grid">

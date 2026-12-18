@@ -2,20 +2,21 @@ import {
   hiddenConversation,
   liveTurnStatuses,
   type AgentActivityView,
+  type AgentRequestView,
   type AgentStatusView,
 } from "@substrate/contracts/agent-work";
 import { conversationName } from "@substrate/contracts/messaging/conversations";
 
 import { useInfiniteQuery, useQuery, type InfiniteData } from "@tanstack/react-query";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { WorkListRow } from "../work-list";
 import { WorkDetail } from "./work-detail";
 import { workEntryRow } from "./work-entry-row";
 import { WorkOverview } from "./work-overview";
 import { isAccessFailure } from "@/api/access-failure";
-import type { PagerProps } from "@/components/data-table/pagination/table-pagination";
+import { useInfinitePager } from "@/components/data-table";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
@@ -24,7 +25,13 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useNow } from "@/hooks/timing/use-now";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
 import { sessionKindLabels } from "@/lib/agent-work/status";
-import { queueEntry, queueReasons, turnEntry, type WorkGroup } from "@/lib/agent-work/work-console";
+import {
+  queueEntry,
+  queueReasons,
+  turnEntry,
+  type WorkEntry,
+  type WorkGroup,
+} from "@/lib/agent-work/work-console";
 import { resourceState } from "@/lib/resource-state";
 import {
   agentActivityOptions,
@@ -35,13 +42,24 @@ import {
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { useRealtimeLive } from "@/queries/realtime/health";
-import { Check, Clock, Hand, ListTodo } from "lucide-react";
+import { Clock, Hand, ListTodo } from "lucide-react";
 
-const groups: { group: WorkGroup; label: string; icon: typeof Check }[] = [
+const groups: { group: WorkGroup; label: string; icon: typeof Hand }[] = [
   { group: "Needs you", label: "Needs you", icon: Hand },
   { group: "Running", label: "In progress", icon: ListTodo },
   { group: "Waiting", label: "Waiting", icon: Clock },
 ];
+
+function rowSummary(entry: WorkEntry, request?: AgentRequestView) {
+  const prompt = request?.payload;
+  if (prompt?.type === "questions")
+    return prompt.questions.map((question) => question.question).join(" · ");
+  if (prompt?.type === "proposal") return prompt.summary;
+  if (prompt) return prompt.title;
+  return entry.kind === "turn"
+    ? (entry.turn.activity ?? (entry.turn.wakeReasons.join(" · ") || undefined))
+    : queueReasons[entry.queue.waitReason];
+}
 
 export function AgentActivity({
   agentId,
@@ -69,7 +87,6 @@ export function AgentActivity({
   notes?: ReactNode;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
-  const [pageIndex, setPageIndex] = useState(0);
   const realtimeLive = useRealtimeLive(organizationId);
   const activityOptions = agentActivityOptions(userId, organizationId, agentId);
   const activity = useInfiniteQuery({
@@ -79,6 +96,7 @@ export function AgentActivity({
       (data: InfiniteData<AgentActivityView>) => data.pages[0]?.refreshInMs ?? null,
     ),
   });
+  const pager = useInfinitePager(activity);
   // The page opens at its first history page, so later pages need not be read again on return.
   useFirstPageOnLeave(activityOptions.queryKey);
   const needsYou = useQuery(needsYouOptions(userId, organizationId));
@@ -94,14 +112,13 @@ export function AgentActivity({
     ...turnOptions(userId, organizationId, selectedTurnId ?? ""),
     enabled: !!selectedTurnId && !selectedTurnInPages,
   });
-  // Only a running turn's label counts seconds. Without one, the page renders once a minute,
-  // not every second.
+  // Only a running turn's label counts seconds.
   const counting = [
     ...(first?.currentTurns ?? []),
     ...(selectedTurn.data ? [selectedTurn.data] : []),
   ].some((turn) => liveTurnStatuses.includes(turn.status));
   const now = useNow(true, counting ? 1000 : 60_000);
-  const page = pages.at(Math.min(pageIndex, pages.length - 1));
+  const page = pages.at(Math.min(pager.pageIndex, pages.length - 1));
   const sessions = useMemo(
     () => new Map(pages.flatMap((entry) => entry.sessions).map((session) => [session.id, session])),
     [pages],
@@ -157,17 +174,8 @@ export function AgentActivity({
     isAccessFailure(activity.error) || isAccessFailure(selectedTurn.error)
       ? undefined
       : findSelection();
-  const onSelect = (id: string) => {
-    const entry = entries.find((entry) => entry.id === id);
-    if (entry?.kind === "queue") {
-      onSelectQueue(id);
-    } else {
-      onSelectTurn(id);
-    }
-  };
   const conversationsById = useMemo(
-    () =>
-      new Map((conversations.data ?? []).map((conversation) => [conversation.id, conversation])),
+    () => new Map((conversations.data ?? []).map((conv) => [conv.id, conv])),
     [conversations.data],
   );
   const rows: (WorkListRow & { group: WorkGroup })[] = entries.map((entry) => {
@@ -175,34 +183,23 @@ export function AgentActivity({
       entry.kind === "turn" ? entry.turn.sessionId : entry.queue.sessionId,
     );
     const place = session?.origin ?? session?.destination;
-    const conversation = place?.conversationId
-      ? conversationsById.get(place.conversationId)
-      : undefined;
-    let context = session ? sessionKindLabels[session.kind] : "";
-    if (conversation) context = conversationName(conversation);
+    const conversation = place?.conversationId ? conversationsById.get(place.conversationId) : null;
+    let context = conversation ? conversationName(conversation) : "";
+    if (!context && session) context = sessionKindLabels[session.kind];
     if (session?.placeVisible === false || (entry.kind === "turn" && !entry.turn.placeVisible))
       context = hiddenConversation;
     const request =
       entry.kind === "turn" && entry.turn.placeVisible
-        ? requests.find((request) => request.turnId === entry.id && isOpenRequest(request))
+        ? requests.find((item) => item.turnId === entry.id && isOpenRequest(item))
         : undefined;
-    let summary =
-      entry.kind === "turn"
-        ? (entry.turn.activity ?? (entry.turn.wakeReasons.join(" · ") || undefined))
-        : queueReasons[entry.queue.waitReason];
-    const prompt = request?.payload;
-    if (prompt?.type === "questions")
-      summary = prompt.questions.map((question) => question.question).join(" · ");
-    else if (prompt?.type === "proposal") summary = prompt.summary;
-    else if (prompt) summary = prompt.title;
     return {
       ...workEntryRow(entry, organizationId, now, request),
       group: entry.group,
       selected: selected?.id === entry.id,
-      summary,
+      summary: rowSummary(entry, request),
       context:
-        entry.kind === "queue"
-          ? `${context}${entry.queue.items.length > 1 ? ` · ${entry.queue.items.length} inputs` : ""}`
+        entry.kind === "queue" && entry.queue.items.length > 1
+          ? `${context} · ${entry.queue.items.length} inputs`
           : context,
     };
   });
@@ -210,27 +207,9 @@ export function AgentActivity({
     selected &&
     sessions.get(selected.kind === "turn" ? selected.turn.sessionId : selected.queue.sessionId);
   let desktopLabel: string | undefined;
-  if (status) desktopLabel = "No desktop assigned";
   if (status?.device)
     desktopLabel = `${status.device.name} · ${status.device.online ? "online" : "offline"}`;
-  const pagination: PagerProps | undefined =
-    pageIndex > 0 || !!page?.nextCursor
-      ? {
-          name: "Work history",
-          pageIndex,
-          pageCount: -1,
-          canPrevious: pageIndex > 0,
-          canNext: !!page?.nextCursor,
-          disabled: activity.isFetching,
-          onPageChange: (index) => {
-            if (index < pages.length) setPageIndex(index);
-            else
-              void activity.fetchNextPage().then((result) => {
-                if (!result.isError) setPageIndex(index);
-              });
-          },
-        }
-      : undefined;
+  else if (status) desktopLabel = "No desktop assigned";
   let detail: ReactNode;
   if (selected) {
     detail = (
@@ -241,7 +220,7 @@ export function AgentActivity({
         name={name}
         status={status}
         requests={requests}
-        sourcePreviews={Object.assign({}, ...pages.map((page) => page.subjects))}
+        sourcePreviews={Object.assign({}, ...pages.map((candidate) => candidate.subjects))}
         now={now}
         onBack={onClearSelection}
         onSelectTurn={onSelectTurn}
@@ -279,14 +258,18 @@ export function AgentActivity({
           rows: rows.filter((row) => row.group === group),
         }))}
         history={rows.filter((row) => row.group === "History")}
-        pagination={pagination}
+        pagination={pager.pager("Work history")}
         loading={activity.isPending}
         error={activity.error ?? needsYou.error}
         onRetry={() => {
           void activity.refetch();
           void needsYou.refetch();
         }}
-        onSelect={onSelect}
+        onSelect={(id) => {
+          const found = entries.find((entry) => entry.id === id);
+          if (found?.kind === "queue") onSelectQueue(id);
+          else onSelectTurn(id);
+        }}
         onMessage={onMessage}
       />
       <PageSheet

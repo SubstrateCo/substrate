@@ -1,25 +1,24 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { PageLayout, PageContent, PageBody, PageAside } from "@/components/layout/page-layout";
+import { PageAside, PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
-import type { MeetingActiveConnectionState } from "@/components/meetings/media/types";
-import type { MeetingSessionAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import { MeetingStage } from "@/components/meetings/room/meeting-stage";
+import { useMeetingSession } from "@/components/meetings/session/meeting-session-context";
 import { Button } from "@/components/ui/button";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import {
-  MessageSquareText,
-  Users,
-  Video,
-  X,
   CircleAlert,
   LogOut,
+  MessageSquareText,
   Mic,
   MicOff,
   MonitorUp,
   Settings,
+  Users,
+  Video,
   VideoOff,
+  X,
 } from "lucide-react";
 
 export type MeetingControlsProps = {
@@ -45,6 +44,7 @@ export function MeetingControls({
   preview = false,
   pending = false,
 }: MeetingControlsProps & { preview?: boolean; pending?: boolean }) {
+  const activeVariant = (on: boolean) => (!preview && on ? "accent" : "outline");
   return (
     <div
       role="group"
@@ -57,7 +57,7 @@ export function MeetingControls({
     >
       <IconAction
         label={microphoneEnabled ? "Mute microphone" : "Unmute microphone"}
-        variant={!preview && microphoneEnabled ? "accent" : "outline"}
+        variant={activeVariant(microphoneEnabled)}
         disabled={pending}
         size="icon"
         aria-pressed={microphoneEnabled}
@@ -67,7 +67,7 @@ export function MeetingControls({
       </IconAction>
       <IconAction
         label={cameraEnabled ? "Turn camera off" : "Turn camera on"}
-        variant={!preview && cameraEnabled ? "accent" : "outline"}
+        variant={activeVariant(cameraEnabled)}
         disabled={pending}
         size="icon"
         aria-pressed={cameraEnabled}
@@ -106,69 +106,39 @@ export function MeetingControls({
   );
 }
 
-/**
- * A fixed-height row for warnings and the call's waiting or calling status. It hides when it has
- * nothing to show. Long text truncates; the full text stays in the accessible name and the tooltip.
- */
-function MeetingStatusRow({
-  warning,
-  action,
-  children,
-}: {
-  warning?: string | null;
-  action?: ReactNode;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex h-11 shrink-0 items-center justify-end gap-3 border-b px-4 empty:hidden">
-      {warning && (
-        <p role="alert" title={warning} className="flex min-w-0 flex-1 items-center gap-2 text-xs">
-          <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
-          <span className="truncate">{warning}</span>
-        </p>
-      )}
-      {action}
-      {children}
-    </div>
-  );
-}
-
 export function MeetingRoomView({
-  title,
   timer,
-  connection,
-  error,
-  controls,
   chat,
   people,
   endAction,
-  onRetry,
   notice,
-  onStageVisibleChange,
-  retryMedia = false,
-  accessibility,
-  ...stage
-}: ComponentProps<typeof MeetingStage> & {
-  title: string;
+}: {
   timer?: ReactNode;
-  connection: MeetingActiveConnectionState;
-  error?: string | null;
-  controls: MeetingControlsProps;
   chat: ReactNode;
   people: ReactNode;
   endAction?: ReactNode;
-  onRetry: () => void;
   notice?: ReactNode;
-  onStageVisibleChange?: (visible: boolean) => void;
-  retryMedia?: boolean;
-  accessibility: MeetingSessionAccessibility;
 }) {
-  const { participants } = stage;
+  const {
+    title,
+    accessibility,
+    connection,
+    error,
+    retryMedia = false,
+    onRetry,
+    controls,
+    participants,
+    onStageVisibleChange,
+  } = useMeetingSession();
   const desktop = useMinWidth("lg");
   const [panel, setPanel] = useState<"chat" | "people" | null>(() => (desktop ? "chat" : null));
+  const togglePanel = (next: "chat" | "people") => setPanel((p) => (p === next ? null : next));
   useEffect(() => {
     onStageVisibleChange?.(desktop || !panel);
   }, [desktop, onStageVisibleChange, panel]);
+  const warning =
+    error ||
+    (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null);
   return (
     <section
       {...accessibility}
@@ -184,7 +154,7 @@ export function MeetingRoomView({
             <IconAction
               label="Meeting chat"
               aria-pressed={panel === "chat"}
-              onClick={() => setPanel(panel === "chat" ? null : "chat")}
+              onClick={() => togglePanel("chat")}
             >
               <MessageSquareText />
             </IconAction>
@@ -193,32 +163,35 @@ export function MeetingRoomView({
               size="icon-sm"
               aria-label={`Participants, ${participants.length}`}
               aria-pressed={panel === "people"}
-              onClick={() => setPanel(panel === "people" ? null : "people")}
+              onClick={() => togglePanel("people")}
             >
               <Users />
             </Button>
           </>
         }
       />
-      <MeetingStatusRow
-        warning={
-          error ||
-          (connection === "error" ? "Meeting media connection lost. Reconnect to try again." : null)
-        }
-        action={
-          (connection === "error" || retryMedia) && (
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              Reconnect
-            </Button>
-          )
-        }
-      >
+      <div className="flex h-11 shrink-0 items-center justify-end gap-3 border-b px-4 empty:hidden">
+        {warning && (
+          <p
+            role="alert"
+            title={warning}
+            className="flex min-w-0 flex-1 items-center gap-2 text-xs"
+          >
+            <CircleAlert aria-hidden="true" className="size-3.5 shrink-0 text-warning" />
+            <span className="truncate">{warning}</span>
+          </p>
+        )}
+        {(connection === "error" || retryMedia) && (
+          <Button variant="outline" size="sm" onClick={onRetry}>
+            Reconnect
+          </Button>
+        )}
         {notice}
-      </MeetingStatusRow>
+      </div>
       <PageLayout id="meeting" aria-label="Meeting">
         <PageContent>
           <PageBody variant="pane">
-            <MeetingStage {...stage} />
+            <MeetingStage />
           </PageBody>
         </PageContent>
         {panel && (
@@ -227,7 +200,6 @@ export function MeetingRoomView({
               variant="pane"
               title={panel === "chat" ? "Meeting chat" : `Participants (${participants.length})`}
               actions={
-                // The header toggle opens and closes chat.
                 panel === "people" && (
                   <IconAction label="Close participants" onClick={() => setPanel(null)}>
                     <X />

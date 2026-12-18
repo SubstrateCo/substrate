@@ -9,30 +9,18 @@ import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import type { ActorIdentity } from "@/lib/actors/identity";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 
-// The avatars leave and return with the rows: the same length and curve as `Collapsible`.
 const withRows = "duration-200 ease-out motion-reduce:transition-none";
 
-/** "Maya", "Maya and Sam", or "Maya, Sam, and 2 others". */
 function listNames(names: readonly string[]) {
   const [first, second, ...rest] = names;
   if (!second) return first;
-  if (rest.length === 0) return `${first} and ${second}`;
+  if (!rest.length) return `${first} and ${second}`;
   return `${first}, ${second}, and ${rest.length} ${rest.length === 1 ? "other" : "others"}`;
 }
 
-function actorNames(authors: readonly { actor: ActorIdentity }[]) {
-  return listNames(authors.map(({ actor }) => actor.name));
-}
-
-/**
- * A row standing in for adjacent folded messages, such as deleted messages or settled threads.
- * Closed, the authors' avatars overflow the avatar column. Opening fades them up while the
- * column narrows, so the title lines up with the rows that slide open below it.
- */
 export function MessageRun({
   run,
   unreadReplies,
@@ -44,7 +32,6 @@ export function MessageRun({
   unreadReplies?: ReadonlyMap<string, number>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The run's rows, shown while open. */
   children: ReactNode;
 }) {
   const { rows } = run;
@@ -52,7 +39,8 @@ export function MessageRun({
     key: message.id,
     actor: messageAuthor(message),
   }));
-  let title, description;
+  let title = `${rows.length} deleted messages`;
+  let description = `Deleted by ${listNames(authors.map(({ actor }) => actor.name))}`;
   let unread = 0;
   if (run.kind === "settled-run") {
     const settlers = new Set<string>();
@@ -62,10 +50,8 @@ export function MessageRun({
     }
     title = `${rows.length} settled ${rows.length === 1 ? "thread" : "threads"}`;
     description = `Settled by ${listNames([...settlers])}`;
-  } else {
-    title = `${rows.length} deleted messages`;
-    description = `Deleted by ${actorNames(authors)}`;
   }
+
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} asChild>
       <div className="group/run">
@@ -123,7 +109,6 @@ export function MessageRun({
           </div>
         </article>
         <CollapsibleContent>
-          {/* Keep the first row's -top-5 toolbar inside the collapse clipping boundary. */}
           <div className={cn("pt-5", enterMotion.rise)}>{children}</div>
         </CollapsibleContent>
       </div>

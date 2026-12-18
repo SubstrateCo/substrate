@@ -7,6 +7,14 @@ export function formatDuration(ms: number) {
   return `${Math.floor(minutes / 60)}h ${pad(minutes % 60)}m ${pad(seconds % 60)}s`;
 }
 
+export function newest<T extends { createdAt: string }>(values: readonly T[]) {
+  return values.reduce<T | undefined>(
+    (best, value) =>
+      !best || Date.parse(value.createdAt) > Date.parse(best.createdAt) ? value : best,
+    undefined,
+  );
+}
+
 export function ordinal(value: number) {
   const tens = value % 100;
   if (tens >= 11 && tens <= 13) return `${value}th`;

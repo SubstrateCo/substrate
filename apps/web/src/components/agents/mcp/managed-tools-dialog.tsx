@@ -30,18 +30,7 @@ const filterFields: FilterField<"approval">[] = [
   },
 ];
 
-export function ManagedToolsDialog({
-  connection,
-  tools,
-  descriptions,
-  revision,
-  hasAssignedAgents,
-  pending,
-  error,
-  onClose,
-  onSave,
-  onDiscover,
-}: {
+export function ManagedToolsDialog(props: {
   connection: ManagedConnection;
   tools: string[];
   descriptions: Record<string, string>;
@@ -53,14 +42,15 @@ export function ManagedToolsDialog({
   onSave: (input: UpdateManagedConnectionTools) => void;
   onDiscover: () => void;
 }) {
+  const { connection, tools, descriptions } = props;
   const id = useId();
   const [selected, setSelected] = useState(connection.tools.filter((tool) => tools.includes(tool)));
   const [confirm, setConfirm] = useState(false);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<FilterValue<"approval">>({});
+  const needle = search.toLowerCase();
   const visible = tools.filter((tool) => {
-    if (!`${tool} ${descriptions[tool] ?? ""}`.toLowerCase().includes(search.toLowerCase()))
-      return false;
+    if (!`${tool} ${descriptions[tool] ?? ""}`.toLowerCase().includes(needle)) return false;
     const clause = filters.approval;
     if (!clause?.values.length) return true;
     const matches = clause.values.includes(selected.includes(tool) ? "selected" : "unselected");
@@ -68,17 +58,19 @@ export function ManagedToolsDialog({
   });
   const added = selected.filter((tool) => !connection.tools.includes(tool));
   const save = (confirmExpansion: boolean) =>
-    onSave({ revision, tools: selected, confirmExpansion });
+    props.onSave({ revision: props.revision, tools: selected, confirmExpansion });
 
-  if (confirm)
+  if (confirm) {
     return (
       <ConfirmDialog
         title="Expand access for all attached agents?"
         description={`${added.length} new ${added.length === 1 ? "tool" : "tools"} on ${connection.name}`}
         confirmLabel="Allow tools"
-        pending={pending}
+        pending={props.pending}
         error={
-          error ? actionErrorMessage(error, "Couldn't approve read tools. Try again.") : undefined
+          props.error
+            ? actionErrorMessage(props.error, "Couldn't approve read tools. Try again.")
+            : undefined
         }
         onClose={() => setConfirm(false)}
         onConfirm={() => save(true)}
@@ -90,6 +82,7 @@ export function ManagedToolsDialog({
         </ul>
       </ConfirmDialog>
     );
+  }
 
   return (
     <FormDialog
@@ -98,13 +91,13 @@ export function ManagedToolsDialog({
         tools.length > maxManagedTools ? `Select up to ${maxManagedTools} tools.` : undefined
       }
       saveLabel={connection.canManage ? "Save" : "Done"}
-      pending={pending}
-      error={error}
+      pending={props.pending}
+      error={props.error}
       status={`${selected.length} of ${tools.length} selected`}
-      onClose={onClose}
+      onClose={props.onClose}
       onSubmit={() => {
-        if (!connection.canManage) return onClose();
-        if (added.length && hasAssignedAgents) setConfirm(true);
+        if (!connection.canManage) return props.onClose();
+        if (added.length && props.hasAssignedAgents) setConfirm(true);
         else save(false);
       }}
     >
@@ -144,53 +137,52 @@ export function ManagedToolsDialog({
             </Button>
           </>
         )}
-        <Button type="button" size="sm" variant="outline" onClick={onDiscover}>
-          <RefreshCw />
-          Discover again
+        <Button type="button" size="sm" variant="outline" onClick={props.onDiscover}>
+          <RefreshCw /> Discover again
         </Button>
       </div>
-      {tools.length === 0 && (
-        <p className="text-sm text-muted-foreground">No available read tools.</p>
-      )}
-      {tools.length > 0 && visible.length === 0 && (
-        <p className="text-sm text-muted-foreground">No tools match these filters.</p>
-      )}
-      {visible.length > 0 && (
+      {visible.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {tools.length === 0 ? "No available read tools." : "No tools match these filters."}
+        </p>
+      ) : (
         <ul
           aria-label="Read tools"
           className="grid max-h-96 min-w-0 scroll-py-1 gap-4 overflow-y-auto overscroll-contain p-1 [@media(max-height:580px)]:max-h-24 [@media(max-height:760px)]:max-h-48"
         >
-          {visible.map((tool, index) => (
-            <li key={tool} className="min-w-0">
-              <Field orientation="horizontal">
-                <Checkbox
-                  id={`${id}-${index}`}
-                  checked={selected.includes(tool)}
-                  disabled={
-                    !connection.canManage ||
-                    (selected.length >= maxManagedTools && !selected.includes(tool))
-                  }
-                  onCheckedChange={(checked) =>
-                    setSelected((current) =>
-                      checked === true
-                        ? [...current, tool]
-                        : current.filter((name) => name !== tool),
-                    )
-                  }
-                />
-                <FieldContent>
-                  <FieldLabel htmlFor={`${id}-${index}`}>
-                    <span className="wrap-anywhere">{tool}</span>
-                  </FieldLabel>
-                  {descriptions[tool] && (
-                    <FieldDescription>
-                      <span className="wrap-anywhere">{descriptions[tool]}</span>
-                    </FieldDescription>
-                  )}
-                </FieldContent>
-              </Field>
-            </li>
-          ))}
+          {visible.map((tool, index) => {
+            const isSelected = selected.includes(tool);
+            return (
+              <li key={tool} className="min-w-0">
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id={`${id}-${index}`}
+                    checked={isSelected}
+                    disabled={
+                      !connection.canManage || (selected.length >= maxManagedTools && !isSelected)
+                    }
+                    onCheckedChange={(checked) =>
+                      setSelected((current) =>
+                        checked === true
+                          ? [...current, tool]
+                          : current.filter((name) => name !== tool),
+                      )
+                    }
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor={`${id}-${index}`}>
+                      <span className="wrap-anywhere">{tool}</span>
+                    </FieldLabel>
+                    {descriptions[tool] && (
+                      <FieldDescription>
+                        <span className="wrap-anywhere">{descriptions[tool]}</span>
+                      </FieldDescription>
+                    )}
+                  </FieldContent>
+                </Field>
+              </li>
+            );
+          })}
         </ul>
       )}
       {connection.tools.some((tool) => !tools.includes(tool)) && (

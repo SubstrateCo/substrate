@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { Tag } from "@/components/feedback/badges/tag";
+import { ContentNotice } from "@/components/feedback/content-notice";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import {
   SettingsPanel,
   SettingsCard,
@@ -11,7 +13,9 @@ import {
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { agentLink } from "@/lib/navigation/record-links";
+import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions, agentDevicesOptions } from "@/queries/agents/catalog";
+import { Laptop } from "lucide-react";
 
 const platforms = new Map([
   ["darwin", "macOS"],
@@ -63,44 +67,56 @@ export function UserDevices({
           organizationId ? "Select an agent in this workspace to change where it runs." : undefined
         }
       >
-        {devices.isPending && <p role="status">Loading desktops…</p>}
-        {devices.isError && (
-          <Button variant="outline" onClick={() => void devices.refetch()}>
-            Retry loading desktops
-          </Button>
-        )}
-        {devices.data?.length === 0 && (
-          <p className="text-sm text-muted-foreground">No desktops registered yet.</p>
-        )}
-        {organizationId && catalog.isError && (
-          <Button variant="outline" onClick={() => void catalog.refetch()}>
-            Retry loading agents
-          </Button>
-        )}
-        {devices.data?.map((device) => {
-          const assigned = agents?.filter((agent) => homes.get(agent.id) === device.id);
-          return (
-            <SettingsCard key={device.id}>
-              <SettingsRow
-                label={device.current ? `${device.name} (this device)` : device.name}
-                description={
-                  <>
-                    {platforms.get(device.platform) ?? device.platform} · Last seen{" "}
-                    <Timestamp value={device.lastSeenAt} />
-                    {device.backgroundPaused && " · Background activity paused"}
-                  </>
-                }
-                control={
-                  <Tag tone={device.online ? "success" : "default"}>
-                    {device.online ? "Online" : "Offline"}
-                  </Tag>
-                }
-              >
-                {assigned && assignments(assigned)}
-              </SettingsRow>
-            </SettingsCard>
-          );
-        })}
+        <ResourceBoundary
+          state={resourceState(devices)}
+          name="desktops"
+          variant="compact"
+          onRetry={() => void devices.refetch()}
+        >
+          {(items) =>
+            items.length === 0 ? (
+              <ContentNotice
+                variant="compact"
+                icon={Laptop}
+                title="No desktops registered yet"
+                description="Sign in to the Substrate desktop app on a computer to register it."
+              />
+            ) : (
+              <>
+                {organizationId && catalog.isError && (
+                  <Button variant="outline" onClick={() => void catalog.refetch()}>
+                    Retry loading agents
+                  </Button>
+                )}
+                <SettingsCard divided>
+                  {items.map((device) => {
+                    const assigned = agents?.filter((agent) => homes.get(agent.id) === device.id);
+                    return (
+                      <SettingsRow
+                        key={device.id}
+                        label={device.current ? `${device.name} (this device)` : device.name}
+                        description={
+                          <>
+                            {platforms.get(device.platform) ?? device.platform} · Last seen{" "}
+                            <Timestamp value={device.lastSeenAt} />
+                            {device.backgroundPaused && " · Background activity paused"}
+                          </>
+                        }
+                        control={
+                          <Tag tone={device.online ? "success" : "default"}>
+                            {device.online ? "Online" : "Offline"}
+                          </Tag>
+                        }
+                      >
+                        {assigned && assignments(assigned)}
+                      </SettingsRow>
+                    );
+                  })}
+                </SettingsCard>
+              </>
+            )
+          }
+        </ResourceBoundary>
         {unassigned && unassigned.length > 0 && (
           <SettingsCard title="Agents without a desktop">{assignments(unassigned)}</SettingsCard>
         )}

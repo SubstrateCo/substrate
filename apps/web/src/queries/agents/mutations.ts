@@ -17,6 +17,7 @@ import {
   setAgentHomeDevice,
 } from "@/api/agents/requests";
 import type { SearchInput } from "@/queries/context/search";
+import { useInvalidatingMutation } from "@/queries/invalidation";
 import { queryKeys } from "@/queries/keys";
 import { invalidateTargets } from "@/queries/targets";
 
@@ -83,10 +84,11 @@ function patchAgents(
  * One change to an agent of either kind. Each settings card uses its own, so errors stay with
  * their card. The owner's `agents` hint still refreshes the list; a failed write reads it again.
  */
-export function useUpdateAgent(userId: string) {
+export function useUpdateAgent(userId: string, errorMessage?: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: updateAgent,
+    meta: errorMessage ? { errorMessage } : undefined,
     onSuccess: (saved, input) =>
       patchAgents(client, userId, (agents) =>
         agents.map((agent) => {
@@ -114,30 +116,33 @@ export function useCreateExternalAgent(userId: string) {
   });
 }
 
-export function useAgentMutations(userId: string) {
-  const client = useQueryClient();
-  const onSuccess = () => invalidateAgents(client, userId);
-  const save = useMutation({ mutationFn: saveAgent, onSuccess });
-  const remove = useMutation({
-    mutationFn: deleteAgent,
-    onSuccess: () => invalidateAgentViews(client, userId),
-  });
-  return { save, remove };
+export function useAgentMutations(userId: string, errors?: { save?: string }) {
+  return {
+    save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId), {
+      errorMessage: errors?.save,
+    }),
+    remove: useInvalidatingMutation(deleteAgent, (client) => invalidateAgentViews(client, userId)),
+  };
 }
 
-export function useAgentRunSettingsMutations(userId: string, agentId: string) {
-  const client = useQueryClient();
-  const onSuccess = () =>
-    invalidateTargets(client, [
-      { queryKey: queryKeys.agents(userId) },
-      { queryKey: queryKeys.agentWork(userId) },
-    ]);
-  const home = useMutation({
-    mutationFn: (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
-    onSuccess,
-  });
-  const triggers = useMutation({ mutationFn: saveAgentTriggers, onSuccess });
-  return { home, triggers };
+export function useAgentRunSettingsMutations(
+  userId: string,
+  agentId: string,
+  errors?: { triggers?: string },
+) {
+  const targets = [
+    { queryKey: queryKeys.agents(userId) },
+    { queryKey: queryKeys.agentWork(userId) },
+  ];
+  return {
+    home: useInvalidatingMutation(
+      (deviceId: string) => setAgentHomeDevice(agentId, deviceId),
+      targets,
+    ),
+    triggers: useInvalidatingMutation(saveAgentTriggers, targets, {
+      errorMessage: errors?.triggers,
+    }),
+  };
 }
 
 function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: AgentAvatarChange) {

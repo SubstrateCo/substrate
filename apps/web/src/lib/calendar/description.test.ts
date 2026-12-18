@@ -1,3 +1,4 @@
+import "@/components/test-support";
 import { plainTextDescription } from "./description";
 import { expect, test } from "bun:test";
 

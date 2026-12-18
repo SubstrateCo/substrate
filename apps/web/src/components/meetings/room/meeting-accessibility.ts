@@ -11,31 +11,28 @@ export function meetingParticipantAccessibility(
   participant: MeetingParticipantView,
   surface: "tile" | "list",
 ) {
-  const description: string[] = [];
-  if (participant.local) description.push("You.");
-  if (participant.host) description.push("Host.");
-  if (participant.microphoneEnabled === false) description.push("Microphone muted.");
+  const parts: string[] = [];
+  if (participant.local) parts.push("You.");
+  if (participant.host) parts.push("Host.");
+  if (participant.microphoneEnabled === false) parts.push("Microphone muted.");
   else {
-    description.push(
-      participant.microphoneEnabled ? "Microphone on." : "Microphone state unavailable.",
-    );
-    // These observations come from sampled audio energy, not a live speaker-turn detector.
-    if (participant.speaking === undefined) description.push("Voice activity unavailable.");
+    parts.push(participant.microphoneEnabled ? "Microphone on." : "Microphone state unavailable.");
+    if (participant.speaking === undefined) parts.push("Voice activity unavailable.");
     else
-      description.push(
+      parts.push(
         participant.speaking
           ? "Recent voice activity detected (estimated)."
           : "No recent voice activity detected (estimated).",
       );
   }
   if (participant.connection)
-    description.push(
+    parts.push(
       participant.connection === "connecting" ? "Connecting media." : "Reconnecting media.",
     );
   return {
     id: `meeting-participant-${surface}-${participant.id}`,
     "aria-label": participant.name,
-    "aria-description": description.join(" "),
+    "aria-description": parts.join(" "),
   };
 }
 

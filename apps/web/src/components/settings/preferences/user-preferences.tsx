@@ -19,7 +19,6 @@ import { DesktopPreferences } from "@/components/settings/preferences/desktop-pr
 import { KeyboardShortcutsSettings } from "@/components/settings/preferences/keyboard-shortcuts-settings";
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { Plus, RotateCcw, X } from "lucide-react";
@@ -36,109 +35,104 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
   const emojis = quickReactions.map((item) => item?.emoji ?? "");
   return (
     <SettingsPanel title="Preferences" description="Settings for this device only.">
-      <div className="min-w-0 space-y-6">
-        <SettingsSection title="Appearance">
-          <SettingsCard>
-            <SettingsRow
-              label="Theme"
-              description="System follows your computer’s light or dark setting."
-              control={<ThemeControl />}
-            />
-          </SettingsCard>
-        </SettingsSection>
-        <SettingsSection title="Messages">
-          <SettingsCard>
-            <div className="min-w-0">
-              <SettingsRow
-                label="When opening a conversation"
-                description="Start at the first unread message or the latest message. Reaching the latest marks the conversation as read."
-                control={
-                  <SegmentedControl
-                    aria-label="When opening a conversation"
-                    value={opening}
-                    options={openingOptions}
-                    onValueChange={preferences.conversationOpening.write}
-                  />
-                }
+      <SettingsSection title="Appearance">
+        <SettingsCard>
+          <SettingsRow
+            label="Theme"
+            description="System follows your computer’s light or dark setting."
+            control={<ThemeControl />}
+          />
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title="Messages">
+        <SettingsCard divided>
+          <SettingsRow
+            label="When opening a conversation"
+            description="Start at the first unread message or the latest message. Reaching the latest marks the conversation as read."
+            control={
+              <SegmentedControl
+                aria-label="When opening a conversation"
+                value={opening}
+                options={openingOptions}
+                onValueChange={preferences.conversationOpening.write}
               />
-              <Separator />
-              <SettingsRow
-                label="Quick reactions"
-                description={
-                  mobile
-                    ? "Choose up to six quick reactions for messages. Select one to replace it."
-                    : "Choose up to six reactions shown when you point at a message. Select one to replace it."
-                }
-                control={
-                  <div
-                    role="group"
-                    aria-label="Quick reactions"
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    {quickReactions.map((item, slot) => (
-                      <div key={slot} className="group/reaction relative">
-                        <EmojiPopover
-                          label={item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`}
-                          onSelect={(next) =>
-                            setQuickReactions(replaceQuickReaction(emojis, slot, next))
+            }
+          />
+          <SettingsRow
+            label="Quick reactions"
+            description={
+              mobile
+                ? "Choose up to six quick reactions for messages. Select one to replace it."
+                : "Choose up to six reactions shown when you point at a message. Select one to replace it."
+            }
+            control={
+              <div
+                role="group"
+                aria-label="Quick reactions"
+                className="flex flex-wrap items-center gap-2"
+              >
+                {quickReactions.map((item, slot) => (
+                  <div key={slot} className="group/reaction relative">
+                    <EmojiPopover
+                      label={item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`}
+                      onSelect={(next) =>
+                        setQuickReactions(replaceQuickReaction(emojis, slot, next))
+                      }
+                    >
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={
+                          item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`
+                        }
+                      >
+                        {item ? (
+                          <span aria-hidden="true" className="text-lg leading-none">
+                            {item.emoji}
+                          </span>
+                        ) : (
+                          <Plus aria-hidden="true" className="text-muted-foreground" />
+                        )}
+                      </Button>
+                    </EmojiPopover>
+                    {item && (
+                      <div className="absolute -top-1 -right-1 opacity-0 group-focus-within/reaction:opacity-100 group-hover/reaction:opacity-100 [@media(hover:none)]:opacity-100">
+                        <IconAction
+                          label={`Remove ${item.name}`}
+                          type="button"
+                          variant="outline"
+                          size="icon-xs"
+                          onClick={() =>
+                            setQuickReactions(
+                              emojis.map((emoji, index) => (index === slot ? "" : emoji)),
+                            )
                           }
                         >
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            aria-label={
-                              item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`
-                            }
-                          >
-                            {item ? (
-                              <span aria-hidden="true" className="text-lg leading-none">
-                                {item.emoji}
-                              </span>
-                            ) : (
-                              <Plus aria-hidden="true" className="text-muted-foreground" />
-                            )}
-                          </Button>
-                        </EmojiPopover>
-                        {item && (
-                          <div className="absolute -top-1 -right-1 opacity-0 group-focus-within/reaction:opacity-100 group-hover/reaction:opacity-100 [@media(hover:none)]:opacity-100">
-                            <IconAction
-                              label={`Remove ${item.name}`}
-                              type="button"
-                              variant="outline"
-                              size="icon-xs"
-                              onClick={() =>
-                                setQuickReactions(
-                                  emojis.map((emoji, index) => (index === slot ? "" : emoji)),
-                                )
-                              }
-                            >
-                              <X aria-hidden="true" />
-                            </IconAction>
-                          </div>
-                        )}
+                          <X aria-hidden="true" />
+                        </IconAction>
                       </div>
-                    ))}
-                    {emojis.filter(Boolean).join() !== defaultQuickReactions.join() && (
-                      <IconAction
-                        label="Reset quick reactions"
-                        type="button"
-                        onClick={() => setQuickReactions([...defaultQuickReactions])}
-                      >
-                        <RotateCcw aria-hidden="true" />
-                      </IconAction>
                     )}
                   </div>
-                }
-              />
-            </div>
-          </SettingsCard>
-        </SettingsSection>
-        <KeyboardShortcutsSettings />
-        <DesktopPreferences />
-        <DesktopUpdateSettings />
-        <WorkspaceCacheSettings organizationId={organizationId} />
-      </div>
+                ))}
+                {emojis.filter(Boolean).join() !== defaultQuickReactions.join() && (
+                  <IconAction
+                    label="Reset quick reactions"
+                    type="button"
+                    onClick={() => setQuickReactions([...defaultQuickReactions])}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                  </IconAction>
+                )}
+              </div>
+            }
+          />
+        </SettingsCard>
+      </SettingsSection>
+      <KeyboardShortcutsSettings />
+      <DesktopPreferences />
+      <DesktopUpdateSettings />
+      <WorkspaceCacheSettings organizationId={organizationId} />
     </SettingsPanel>
   );
 }

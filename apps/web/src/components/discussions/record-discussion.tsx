@@ -4,7 +4,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 
 import { RecordFollowAction } from "@/components/discussions/record-follow-action";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConversationLinks } from "@/components/links/conversation-links";
@@ -20,7 +19,6 @@ import { useRecordDiscussion } from "@/queries/context/link-mutations";
 import { recordDiscussionOptions } from "@/queries/context/links";
 import { discussionPreviewOptions } from "@/queries/messaging/options";
 import { ArrowUpRight, MessageCircle } from "lucide-react";
-import { toast } from "sonner";
 
 /**
  * A record's own discussion: its newest messages and a link to the full conversation, which opens
@@ -56,8 +54,6 @@ export function RecordDiscussion({
         if (conversationId)
           void navigate(messageLink(organizationId, conversationId, threadId ?? undefined));
       },
-      onError: (error) =>
-        toast.error(actionErrorMessage(error, "Couldn’t open this discussion. Try again.")),
     });
   const canOpen = !!conversationId || !archived;
   const target = conversationId

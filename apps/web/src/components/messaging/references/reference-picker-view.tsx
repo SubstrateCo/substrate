@@ -9,34 +9,24 @@ import {
 import { recordTypes } from "@substrate/contracts/records";
 import { taskStatusLabels, type TaskStatus } from "@substrate/contracts/tasks";
 
-import {
-  useContext,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useContext, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 
-import { ErrorState } from "../../feedback/states/error-state";
 import type { WorkspaceReference } from "./entity-reference";
 import { ReferencePickerLink } from "./reference-picker-context";
-import { entityKinds } from "@/components/records/entity-kinds";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { FilterBar, type FilterField } from "@/components/filters";
 import { ActorAvatar, ActorKindTag } from "@/components/people/actor-avatar";
+import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
-import { Button } from "@/components/ui/button";
-import { buttonVariants } from "@/components/ui/button-variants";
+import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { actorIdentity } from "@/lib/actors/identity";
 import { plainReferenceText } from "@/lib/messaging/reference-token";
 import { listPhase, type ListPhase } from "@/lib/resource-state";
-import { cn } from "cn";
 import { ListFilter } from "lucide-react";
 
 const tabLabels = {
@@ -47,7 +37,6 @@ const tabLabels = {
   thread: "Threads",
 };
 
-/** A kind's label: a record type's plural, or a non-record label. */
 function kindLabel(tab: ReferenceTab) {
   return isReferenceEntityKind(tab) ? recordTypes[tab].plural : tabLabels[tab];
 }
@@ -64,10 +53,24 @@ type ReferenceResult = {
   status?: TaskStatus;
 };
 
+function optionKey(item: ReferenceResult) {
+  return `${item.kind}:${item.id}`.toLowerCase();
+}
+
 function optionDescription(item: ReferenceResult) {
   if (item.conversationName) return `In ${item.conversationName}`;
-  const parts = [item.locationTitle, item.status && taskStatusLabels[item.status]];
-  return parts.filter(Boolean).join(" · ") || undefined;
+  return (
+    [item.locationTitle, item.status && taskStatusLabels[item.status]]
+      .filter(Boolean)
+      .join(" · ") || undefined
+  );
+}
+
+function optionIcon(item: ReferenceResult) {
+  const { kind, status } = item;
+  if (status) return <TaskStatusIcon status={status} />;
+  const Icon = entityKinds[kind].icon;
+  return <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
 }
 
 function ReferenceSearchNotice({
@@ -80,9 +83,15 @@ function ReferenceSearchNotice({
   if (phase.status === "loading")
     return (
       <div role="status" aria-label="Searching references">
-        <ReferencePickerLoadingOption />
-        <ReferencePickerLoadingOption />
-        <ReferencePickerLoadingOption />
+        {[0, 1, 2].map((i) => (
+          <div key={i} aria-hidden="true" className="flex items-center gap-2 px-2 py-1.5">
+            <SkeletonText width="1rem" className="shrink-0" />
+            <span className="flex flex-col gap-1">
+              <SkeletonText width="8rem" />
+              <SkeletonText width="6rem" />
+            </span>
+          </div>
+        ))}
       </div>
     );
   if (phase.status === "error")
@@ -121,7 +130,7 @@ export function ReferencePickerView({
   onRetry?: () => void;
   onInsert: (token: string, reference: WorkspaceReference) => void;
 }) {
-  const [activeId, setActiveId] = useState<string>();
+  const [activeKey, setActiveKey] = useState<string>();
   const filterControl = useRef<HTMLDivElement>(null);
   const conversationKinds = kinds.every((type) => type === "channel" || type === "thread");
   const filterFields: FilterField<"type">[] = [
@@ -154,9 +163,10 @@ export function ReferencePickerView({
   const optionId = (item: ReferenceResult) => `${listId}-${item.kind}-${item.id}`;
   const selectedIndex = Math.max(
     0,
-    available.findIndex((item) => optionId(item) === activeId),
+    available.findIndex((item) => optionKey(item) === activeKey),
   );
   const selected = available.at(selectedIndex);
+  const selectedKey = selected ? optionKey(selected) : "";
   const selectedId = selected ? optionId(selected) : undefined;
   const onActiveOptionChange = link?.onActiveOptionChange;
   useEffect(() => {
@@ -168,6 +178,7 @@ export function ReferencePickerView({
   useEffect(() => {
     if (noMatches && query.includes(" ")) onDismiss?.();
   }, [noMatches, query, onDismiss]);
+
   const insert = (item: ReferenceResult) =>
     onInsert(referenceToken(item.kind, item.id), {
       id: item.id,
@@ -175,19 +186,17 @@ export function ReferencePickerView({
       label: item.title,
       status: item.status && { value: item.status, label: taskStatusLabels[item.status] },
     });
-  const move = (delta: number) => {
-    if (!available.length) return undefined;
-    const next = available.at((selectedIndex + delta + available.length) % available.length)!;
-    setActiveId(optionId(next));
-    return next;
-  };
+
   const changeKind = (next: ReferenceTab) => {
-    setActiveId(undefined);
+    setActiveKey(undefined);
     onKindChange(next);
   };
+
   useImperativeHandle(link?.handle, () => ({
     move: (delta) => {
-      move(delta);
+      if (!available.length) return;
+      const next = available.at((selectedIndex + delta + available.length) % available.length)!;
+      setActiveKey(optionKey(next));
     },
     choose: () => {
       if (selected) insert(selected);
@@ -202,56 +211,86 @@ export function ReferencePickerView({
       changeKind(kinds[(index + delta + kinds.length) % kinds.length]!);
     },
   }));
-  useEffect(() => {
-    const options = document.getElementById(listId)?.querySelectorAll('[role="option"]');
-    const option = options?.[selectedIndex];
-    if (option && option.id === selectedId) option.scrollIntoView({ block: "nearest" });
-  }, [listId, selectedId, selectedIndex]);
-  const renderOption = (item: ReferenceResult) => (
-    <ReferencePickerOption
-      id={optionId(item)}
-      key={optionId(item)}
-      item={item}
-      selected={item === selected}
-      onFocus={() => setActiveId(optionId(item))}
-      onSelect={() => insert(item)}
-    />
-  );
+
+  const renderOption = (item: ReferenceResult) => {
+    const key = optionKey(item);
+    const description = optionDescription(item);
+    const actor =
+      item.kind === "person" || item.kind === "agent"
+        ? actorIdentity({
+            type: item.kind === "agent" ? "agent" : "human",
+            name: item.title,
+            image: item.image,
+            avatar: item.avatar,
+            provider: item.provider,
+          })
+        : undefined;
+    return (
+      <CommandItem
+        key={key}
+        id={optionId(item)}
+        value={key}
+        onSelect={() => insert(item)}
+        onFocus={() => setActiveKey(key)}
+      >
+        {actor ? <ActorAvatar actor={actor} size="xs" /> : optionIcon(item)}
+        <span className="flex min-w-0 flex-col items-start text-left">
+          <span className="flex flex-wrap items-center gap-x-1.5 wrap-anywhere">
+            {plainReferenceText(item.title)}
+            {item.provider && <ActorKindTag actor={actor} size="sm" />}
+          </span>
+          {description && (
+            <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
+              {description}
+            </span>
+          )}
+        </span>
+      </CommandItem>
+    );
+  };
+
   const resultList = (
     <div className="min-h-8 flex-1 overflow-y-auto">
       <ReferenceSearchNotice phase={phase} onRetry={onRetry} />
-      <div
-        id={listId}
-        role="listbox"
-        aria-label="References"
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || !["ArrowDown", "ArrowUp"].includes(event.key))
-            return;
-          event.preventDefault();
-          const next = move(event.key === "ArrowDown" ? 1 : -1);
-          if (next) document.getElementById(optionId(next))?.focus();
-        }}
-      >
-        {groups
-          ? groups.map(([group, items]) => (
-              <div key={group} role="group" aria-labelledby={`${listId}-${group}-heading`}>
-                <div
-                  id={`${listId}-${group}-heading`}
-                  aria-hidden="true"
-                  className="flex items-baseline justify-between gap-2 px-2 pt-2 pb-1 text-xs text-muted-foreground"
+      <Command shouldFilter={false} loop value={selectedKey} onValueChange={setActiveKey}>
+        <CommandList id={listId} aria-label="References">
+          {groups
+            ? groups.map(([group, items]) => (
+                <CommandGroup
+                  key={group}
+                  heading={
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span>{kindLabel(group)}</span>
+                      {groupLimit !== undefined && items.length >= groupLimit && (
+                        <span className="font-normal">Top matches</span>
+                      )}
+                    </span>
+                  }
                 >
-                  <span className="font-medium">{kindLabel(group)}</span>
-                  {groupLimit !== undefined && items.length >= groupLimit && (
-                    <span>Top matches</span>
-                  )}
-                </div>
-                {items.map(renderOption)}
-              </div>
-            ))
-          : available.map(renderOption)}
-      </div>
+                  {items.map(renderOption)}
+                </CommandGroup>
+              ))
+            : available.map(renderOption)}
+        </CommandList>
+      </Command>
     </div>
   );
+
+  const hints = [
+    {
+      label: "Navigate",
+      keys: (
+        <KbdGroup>
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+        </KbdGroup>
+      ),
+    },
+    { label: "Insert", keys: <Kbd>Enter</Kbd> },
+    ...(kinds.length > 1 ? [{ label: "Filter", keys: <Kbd>Tab</Kbd> }] : []),
+    { label: "Close", keys: <Kbd>Esc</Kbd> },
+  ];
+
   const content = (
     <section
       aria-label="Insert workspace reference"
@@ -280,8 +319,7 @@ export function ReferencePickerView({
               value={kind === "all" ? {} : { type: { operator: "is", values: [kind] } }}
               clearable={false}
               onValueChange={(value) => {
-                const next = kinds.find((type) => type === value.type?.values[0]) ?? "all";
-                changeKind(next);
+                changeKind(kinds.find((type) => type === value.type?.values[0]) ?? "all");
               }}
             />
           </div>
@@ -307,30 +345,16 @@ export function ReferencePickerView({
         <Separator />
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 text-xs text-muted-foreground max-md:hidden">
-        <span className="flex items-center gap-1">
-          <KbdGroup>
-            <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd>
-          </KbdGroup>
-          Navigate
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>Enter</Kbd>
-          Insert
-        </span>
-        {kinds.length > 1 && (
-          <span className="flex items-center gap-1">
-            <Kbd>Tab</Kbd>
-            Filter
+        {hints.map((hint) => (
+          <span key={hint.label} className="flex items-center gap-1">
+            {hint.keys}
+            {hint.label}
           </span>
-        )}
-        <span className="flex items-center gap-1">
-          <Kbd>Esc</Kbd>
-          Close
-        </span>
+        ))}
       </div>
     </section>
   );
+
   return conversationKinds ? (
     <Tabs
       value={kind}
@@ -344,106 +368,5 @@ export function ReferencePickerView({
     </Tabs>
   ) : (
     content
-  );
-}
-
-function OptionContent({
-  icon,
-  title,
-  description,
-}: {
-  icon: ReactNode;
-  title: ReactNode;
-  description?: ReactNode;
-}) {
-  return (
-    <span className="flex min-w-0 items-center gap-2">
-      {icon}
-      <span className="flex min-w-0 flex-col items-start text-left">
-        <span className="wrap-anywhere">{title}</span>
-        {description && (
-          <span className="text-xs font-normal wrap-anywhere text-muted-foreground">
-            {description}
-          </span>
-        )}
-      </span>
-    </span>
-  );
-}
-
-function ReferencePickerLoadingOption() {
-  return (
-    <div
-      aria-hidden="true"
-      className={cn(buttonVariants({ variant: "property", size: "default" }), "w-full")}
-    >
-      <OptionContent
-        icon={<SkeletonText width="1rem" className="shrink-0" />}
-        title={<SkeletonText width="8rem" />}
-        description={<SkeletonText width="6rem" />}
-      />
-    </div>
-  );
-}
-
-function ReferencePickerOption({
-  id,
-  item,
-  selected,
-  onFocus,
-  onSelect,
-}: {
-  id: string;
-  item: ReferenceResult;
-  selected: boolean;
-  onFocus: () => void;
-  onSelect: () => void;
-}) {
-  const { kind, title, image, avatar, status, provider } = item;
-  const Icon = entityKinds[kind].icon;
-  let icon = <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
-  if (status) icon = <TaskStatusIcon status={status} />;
-  const actor =
-    kind === "person" || kind === "agent"
-      ? actorIdentity({
-          type: kind === "agent" ? "agent" : "human",
-          name: title,
-          image,
-          avatar,
-          provider,
-        })
-      : undefined;
-  if (actor) icon = <ActorAvatar actor={actor} size="xs" />;
-  const label =
-    provider && actor ? (
-      <span className="flex flex-wrap items-center gap-x-1.5">
-        {plainReferenceText(title)}
-        <ActorKindTag actor={actor} size="sm" />
-      </span>
-    ) : (
-      plainReferenceText(title)
-    );
-  return (
-    <div className="grid min-w-0 grid-cols-1">
-      <Button
-        id={id}
-        type="button"
-        role="option"
-        aria-selected={selected}
-        variant="property"
-        size="default"
-        tabIndex={selected ? 0 : -1}
-        onFocus={onFocus}
-        onClick={onSelect}
-      >
-        <span className="min-w-0 whitespace-normal">
-          <OptionContent
-            icon={icon}
-            title={label}
-            description={optionDescription(item)}
-          />
-        </span>
-      </Button>
-    </div>
   );
 }

@@ -22,6 +22,8 @@ import {
   PageSidebarHeader,
 } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentSection } from "@/lib/agent-work/agent-sections";
 import { agentStatus } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
@@ -29,65 +31,41 @@ import { listPhase, type ResourceState } from "@/lib/resource-state";
 import { cn } from "cn";
 import { Bot, ChevronRight, Hand, Plug, Plus, Repeat, Store } from "lucide-react";
 
+const sectionLinks: [AgentSection, string, typeof Repeat][] = [
+  ["needs-you", "Needs you", Hand],
+  ["routines", "Routines", Repeat],
+  ["marketplace", "Marketplace", Store],
+  ["connections", "Connections", Plug],
+];
+
 export function AgentsWorkspaceSidebar({
-  organizationId,
   agentId,
   assistantId,
   assistants,
   agents,
   catalog,
   status,
-  desktop,
   selectedSection,
   pendingCount,
   newAgentButton,
   onCreate,
   onRetry,
 }: {
-  organizationId: string;
   agentId?: string;
   assistantId?: string;
   assistants: ExternalAssistantConfiguration[];
   agents: AgentConfiguration[];
   catalog: ResourceState<unknown>;
   status: (id: string) => AgentStatusView | undefined;
-  desktop: boolean;
   selectedSection?: AgentSection;
   pendingCount: number;
   newAgentButton: Ref<HTMLButtonElement>;
   onCreate: () => void;
   onRetry: () => void;
 }) {
-  const sectionLink = (section: AgentSection, label: string, Icon: typeof Repeat) => (
-    <Button
-      asChild
-      variant="sidebar"
-      size={desktop ? "default" : "selection"}
-      aria-current={selectedSection === section ? "page" : undefined}
-    >
-      <Link
-        {...agentLink(organizationId, undefined, { section })}
-        activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
-      >
-        <span className="max-md:grid max-md:size-9 max-md:place-items-center max-md:rounded-lg max-md:bg-muted md:contents">
-          <Icon aria-hidden="true" className="size-4 max-md:size-5" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-left">{label}</span>
-        {section === "needs-you" && pendingCount > 0 && (
-          <span
-            className={cn(
-              "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums max-md:px-2 max-md:py-1",
-              toneFill.warning,
-            )}
-          >
-            <span className="sr-only">, </span>
-            {pendingCount}
-          </span>
-        )}
-        {!desktop && <ChevronRight aria-hidden="true" className="text-muted-foreground" />}
-      </Link>
-    </Button>
-  );
+  const { organizationId } = useWorkspaceScope();
+  const desktop = useMinWidth("md");
+  const buttonSize = desktop ? "default" : "selection";
   return (
     <PageSidebar aria-label="Agents" mobileSurface="surface">
       <PageSidebarHeader
@@ -101,10 +79,37 @@ export function AgentsWorkspaceSidebar({
       />
       <PageSidebarContent>
         <nav aria-label="Agent views" className="grid min-w-0 grid-cols-1 gap-0.5">
-          {sectionLink("needs-you", "Needs you", Hand)}
-          {sectionLink("routines", "Routines", Repeat)}
-          {sectionLink("marketplace", "Marketplace", Store)}
-          {sectionLink("connections", "Connections", Plug)}
+          {sectionLinks.map(([section, label, Icon]) => (
+            <Button
+              key={section}
+              asChild
+              variant="sidebar"
+              size={buttonSize}
+              aria-current={selectedSection === section ? "page" : undefined}
+            >
+              <Link
+                {...agentLink(organizationId, undefined, { section })}
+                activeOptions={section === "marketplace" ? undefined : { explicitUndefined: true }}
+              >
+                <span className="max-md:grid max-md:size-9 max-md:place-items-center max-md:rounded-lg max-md:bg-muted md:contents">
+                  <Icon aria-hidden="true" className="size-4 max-md:size-5" />
+                </span>
+                <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+                {section === "needs-you" && pendingCount > 0 && (
+                  <span
+                    className={cn(
+                      "ml-auto shrink-0 rounded-full px-1.5 text-xs font-medium text-warning-text tabular-nums max-md:px-2 max-md:py-1",
+                      toneFill.warning,
+                    )}
+                  >
+                    <span className="sr-only">, </span>
+                    {pendingCount}
+                  </span>
+                )}
+                {!desktop && <ChevronRight aria-hidden="true" className="text-muted-foreground" />}
+              </Link>
+            </Button>
+          ))}
         </nav>
         <section
           aria-label="Your agents"
@@ -158,7 +163,7 @@ export function AgentsWorkspaceSidebar({
                     key={agent.id}
                     asChild
                     variant="sidebar"
-                    size={desktop ? "default" : "selection"}
+                    size={buttonSize}
                     aria-current={agent.id === agentId ? "page" : undefined}
                   >
                     <Link {...agentLink(organizationId, agent.id)}>

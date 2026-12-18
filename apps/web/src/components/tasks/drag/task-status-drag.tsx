@@ -14,13 +14,6 @@ import {
   type Modifier,
 } from "@dnd-kit/core";
 
-const instructions =
-  "Drag a task to another status. To change status with the keyboard, use the task’s status menu.";
-
-// Cards and rows drag from anywhere, except from controls that open their own menu.
-// Draggables spread only these pointer listeners, not dnd-kit's attributes: a card or row
-// holds its own buttons, so it must not become a focusable button itself. Keyboard users
-// change status through the status menu.
 class TaskPointerSensor extends PointerSensor {
   static override activators = [
     {
@@ -34,6 +27,8 @@ class TaskPointerSensor extends PointerSensor {
 }
 
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
+const resolveStatus = (over: { data: { current?: { status?: unknown } }; id: unknown } | null) =>
+  taskStatusValues.find((candidate) => candidate === (over?.data.current?.status ?? over?.id));
 
 export function TaskStatusDrag({
   tasks,
@@ -47,7 +42,6 @@ export function TaskStatusDrag({
   statusPending: boolean;
   onStatusChange?: (id: string, status: TaskStatus) => void;
   renderOverlay: (task: Task) => ReactNode;
-  /** List rows move only up and down, so the lifted row stays in line with the list. */
   vertical?: boolean;
   children: ReactNode;
 }) {
@@ -59,9 +53,7 @@ export function TaskStatusDrag({
   return (
     <DndContext
       sensors={sensors}
-      // The status under the pointer is the target, as the preview may not line up with it.
       collisionDetection={pointerWithin}
-      // The list adds empty status groups once a drag starts, which moves the other groups.
       measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
       onDragStart={({ active: dragged }) =>
         setActiveId(String(dragged.data.current?.taskId ?? dragged.id))
@@ -71,20 +63,19 @@ export function TaskStatusDrag({
         setActiveId(null);
         const taskId = dragged.data.current?.taskId ?? dragged.id;
         const task = tasks.find((candidate) => candidate.entityId === taskId);
-        const status = taskStatusValues.find(
-          (candidate) => candidate === (over?.data.current?.status ?? over?.id),
-        );
+        const status = resolveStatus(over);
         if (statusPending) return;
         if (task && status && task.status !== status) onStatusChange?.(task.entityId, status);
       }}
       accessibility={{
-        screenReaderInstructions: { draggable: instructions },
+        screenReaderInstructions: {
+          draggable:
+            "Drag a task to another status. To change status with the keyboard, use the task’s status menu.",
+        },
         announcements: {
           onDragStart: () => `Picked up ${active?.title ?? "task"}.`,
           onDragOver: ({ over }) => {
-            const status = taskStatusValues.find(
-              (candidate) => candidate === (over?.data.current?.status ?? over?.id),
-            );
+            const status = resolveStatus(over);
             return status ? `Over ${taskStatusLabels[status]}.` : "Outside a status.";
           },
           onDragEnd: ({ over }) => (over ? "Task dropped." : "Move canceled."),

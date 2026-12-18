@@ -21,24 +21,25 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     cached ? source : undefined,
   );
   const error = diagramSourceError(source, language);
+
   useEffect(() => {
     const element = container.current;
     if (!element || error || visible) return;
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        setVisible(true);
-        observer.disconnect();
-      }
+      if (!entry.isIntersecting) return;
+      setVisible(true);
+      observer.disconnect();
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, [error, visible]);
+
   useEffect(() => {
     if (!visible || error || cached) return;
-    // Coalesce streamed edits before starting expensive layout.
     const timer = setTimeout(() => setSettledSource(source), 200);
     return () => clearTimeout(timer);
   }, [source, visible, error, cached]);
+
   const diagram = useQuery({
     queryKey,
     queryFn: ({ signal }) => renderDiagram(source, language, resolvedTheme === "dark", signal),
@@ -49,18 +50,19 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
     placeholderData: (previous, query) =>
       query?.queryKey[1] === language && query.queryKey[3] === resolvedTheme ? previous : undefined,
   });
+
   let content = (
     <p className="text-muted-foreground" role="status">
       Loading diagram…
     </p>
   );
-  if (error || diagram.isError) {
+  if (error || diagram.isError)
     content = (
       <p className="text-muted-foreground">
         Unable to preview diagram. {error || "View the source to check its syntax."}
       </p>
     );
-  } else if (diagram.data) {
+  else if (diagram.data)
     content = (
       <div
         className="overflow-x-auto"
@@ -77,14 +79,14 @@ function DiagramPreview({ source, language }: { source: string; language: Diagra
               if (currentTarget.parentElement)
                 currentTarget.parentElement.style.minWidth = `${Math.round(currentTarget.naturalWidth * 0.85)}px`;
             }}
-            onError={({ currentTarget }) => {
-              currentTarget.parentElement?.style.removeProperty("min-width");
-            }}
+            onError={({ currentTarget }) =>
+              currentTarget.parentElement?.style.removeProperty("min-width")
+            }
           />
         </div>
       </div>
     );
-  }
+
   return (
     <div ref={container} className="px-2 pt-1 pb-3" aria-busy={diagram.isFetching}>
       {content}
@@ -100,53 +102,50 @@ export function MarkdownCodeBlock({
   language?: DiagramLanguage;
 }) {
   const [showSource, setShowSource] = useState(false);
-  const block = (
-    <CodeBlock size="sm">
-      <div
-        className={
-          language
-            ? "flex flex-wrap items-center justify-end px-1 py-0.5 text-muted-foreground"
-            : "flex justify-end border-b px-1"
-        }
-      >
-        {language && (
-          <span className="mr-auto pl-2 font-medium">
-            {language === "mermaid" ? "Mermaid" : "PlantUML"}
-          </span>
-        )}
-        {language && (
-          <Button
-            variant="ghost"
-            size="xs"
-            touchTarget="coarse"
-            onClick={() => setShowSource(!showSource)}
-          >
-            {showSource ? "View diagram" : "View source"}
-          </Button>
-        )}
-        <CopyButton
-          touchTarget="coarse"
-          size={language ? "icon-xs" : "xs"}
-          labelled={!language}
-          label={language ? "Copy source" : "Copy code"}
-          successMessage={language ? "Source copied" : "Code copied"}
-          onCopy={() => navigator.clipboard.writeText(code)}
-        />
-      </div>
-      {language && (
-        <div hidden={showSource}>
-          <DiagramPreview source={code} language={language} />
-        </div>
-      )}
-      {(!language || showSource) && <CodeBlockContent>{code}</CodeBlockContent>}
-    </CodeBlock>
-  );
   return (
     <div
       data-slot={language ? "markdown-diagram" : "markdown-code-block"}
       className="mx-auto w-fit max-w-full min-w-0"
     >
-      {block}
+      <CodeBlock size="sm">
+        <div
+          className={
+            language
+              ? "flex flex-wrap items-center justify-end px-1 py-0.5 text-muted-foreground"
+              : "flex justify-end border-b px-1"
+          }
+        >
+          {language && (
+            <>
+              <span className="mr-auto pl-2 font-medium">
+                {language === "mermaid" ? "Mermaid" : "PlantUML"}
+              </span>
+              <Button
+                variant="ghost"
+                size="xs"
+                touchTarget="coarse"
+                onClick={() => setShowSource(!showSource)}
+              >
+                {showSource ? "View diagram" : "View source"}
+              </Button>
+            </>
+          )}
+          <CopyButton
+            touchTarget="coarse"
+            size={language ? "icon-xs" : "xs"}
+            labelled={!language}
+            label={language ? "Copy source" : "Copy code"}
+            successMessage={language ? "Source copied" : "Code copied"}
+            onCopy={() => navigator.clipboard.writeText(code)}
+          />
+        </div>
+        {language && (
+          <div hidden={showSource}>
+            <DiagramPreview source={code} language={language} />
+          </div>
+        )}
+        {(!language || showSource) && <CodeBlockContent>{code}</CodeBlockContent>}
+      </CodeBlock>
     </div>
   );
 }

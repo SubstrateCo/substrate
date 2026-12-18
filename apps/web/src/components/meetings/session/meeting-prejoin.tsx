@@ -13,6 +13,25 @@ import { Heading } from "@/components/ui/heading";
 import { useNow } from "@/hooks/timing/use-now";
 import { TriangleAlert, VideoOff } from "lucide-react";
 
+const endedCopy = {
+  removed: [
+    "You were removed from this meeting",
+    "Your microphone, camera, and screen sharing have stopped. Channel access is checked separately.",
+  ],
+  idle: [
+    "You left this idle meeting",
+    "Nobody spoke for a while, so you left automatically. Your microphone, camera, and screen sharing have stopped.",
+  ],
+  "timed-out": [
+    "Time’s up. This meeting has ended.",
+    "The selected time limit was reached. Your microphone, camera, and screen sharing have stopped.",
+  ],
+  ended: [
+    "This meeting has ended",
+    "Your conversation and shared messages are still available in the channel.",
+  ],
+} as const;
+
 export function MeetingEnded({
   removed,
   idle,
@@ -29,20 +48,11 @@ export function MeetingEnded({
   accessibility: MeetingSessionAccessibility;
 }) {
   const endedAt = useNow(false);
-  let title = removed ? "You were removed from this meeting" : "This meeting has ended";
-  let description = removed
-    ? "Your microphone, camera, and screen sharing have stopped. Channel access is checked separately."
-    : "Your conversation and shared messages are still available in the channel.";
-  if (idle) {
-    title = "You left this idle meeting";
-    description =
-      "Nobody spoke for a while, so you left automatically. Your microphone, camera, and screen sharing have stopped.";
-  }
-  if (!removed && !idle && (timedOut || (endsAt && endedAt >= Date.parse(endsAt)))) {
-    title = "Time’s up. This meeting has ended.";
-    description =
-      "The selected time limit was reached. Your microphone, camera, and screen sharing have stopped.";
-  }
+  let reason: keyof typeof endedCopy = "ended";
+  if (removed) reason = "removed";
+  else if (idle) reason = "idle";
+  else if (timedOut || (endsAt && endedAt >= Date.parse(endsAt))) reason = "timed-out";
+  const [title, description] = endedCopy[reason];
   return (
     <ContentNotice
       {...accessibility}
@@ -57,6 +67,13 @@ export function MeetingEnded({
     />
   );
 }
+
+const cameraLabels = {
+  off: "Your camera is off",
+  starting: "Starting your camera…",
+  blocked: "Camera access is blocked",
+  unavailable: "Your camera is unavailable",
+} as const;
 
 export function MeetingPrejoin({
   preview,
@@ -76,15 +93,11 @@ export function MeetingPrejoin({
   error?: string | null;
   onJoin: () => void;
   onCancel: () => void;
-  cameraStatus: "off" | "starting" | "blocked" | "unavailable";
+  cameraStatus: keyof typeof cameraLabels;
   joinDisabled: boolean;
   durationMinutes?: number;
   accessibility: MeetingSessionAccessibility;
 }) {
-  let cameraLabel = "Your camera is off";
-  if (cameraStatus === "starting") cameraLabel = "Starting your camera…";
-  if (cameraStatus === "blocked") cameraLabel = "Camera access is blocked";
-  if (cameraStatus === "unavailable") cameraLabel = "Your camera is unavailable";
   return (
     <div
       role="region"
@@ -107,11 +120,10 @@ export function MeetingPrejoin({
           {preview || (
             <div className="flex flex-col items-center gap-3 text-muted-foreground">
               <VideoOff aria-hidden="true" className="size-8" />
-              <p className="text-sm">{cameraLabel}</p>
+              <p className="text-sm">{cameraLabels[cameraStatus]}</p>
             </div>
           )}
           <MeetingControls {...controls} preview pending={pending} />
-          {/* Floats over the preview, so a device or join error does not move the Join row. */}
           {error && (
             <div className="absolute inset-x-4 top-4">
               <InlineNotice icon={TriangleAlert} tone="warning">
@@ -120,15 +132,13 @@ export function MeetingPrejoin({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-4">
-          <div className="flex gap-2">
-            <Button variant="outline" disabled={pending} onClick={onCancel}>
-              Cancel
-            </Button>
-            <PendingButton pending={pending} disabled={joinDisabled} onClick={onJoin}>
-              Join meeting
-            </PendingButton>
-          </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="outline" disabled={pending} onClick={onCancel}>
+            Cancel
+          </Button>
+          <PendingButton pending={pending} disabled={joinDisabled} onClick={onJoin}>
+            Join meeting
+          </PendingButton>
         </div>
       </div>
     </div>

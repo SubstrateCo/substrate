@@ -38,12 +38,10 @@ export function KeyboardShortcutsSettings() {
         )
       }
     >
-      <SettingsCard>
-        <div className="min-w-0 divide-y">
-          {items.map((item) => (
-            <ShortcutRow key={item.appHotkey.id} item={item} />
-          ))}
-        </div>
+      <SettingsCard divided>
+        {items.map((item) => (
+          <ShortcutRow key={item.appHotkey.id} item={item} />
+        ))}
       </SettingsCard>
     </SettingsSection>
   );

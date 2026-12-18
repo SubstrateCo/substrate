@@ -1,8 +1,9 @@
 import type { ComponentProps } from "react";
 
+import { LabeledField } from "@/components/forms/labeled-field";
 import { PeoplePicker } from "@/components/people/people-picker";
 import type { useUnfinishedRecipient } from "@/components/people/use-unfinished-recipient";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import type { FieldError } from "@/components/ui/field";
 
 export function PeoplePickerField({
   label,
@@ -25,29 +26,24 @@ export function PeoplePickerField({
 }) {
   const { id, limitText, message, onPendingTextChange } = unfinished;
   const invalid = !!fieldInvalid || !!message;
-  const errorId = `${id}-error`;
   return (
-    <Field data-invalid={invalid || undefined}>
-      {hiddenLabel ? (
-        <div className="sr-only">
-          <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        </div>
-      ) : (
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <LabeledField
+      id={id}
+      label={label}
+      hideLabel={hiddenLabel}
+      invalid={invalid}
+      errors={errors}
+      errorMessage={message && (unfinishedMessage ?? message)}
+      renderControl={({ id: controlId, invalid: isInvalid, describedBy }) => (
+        <PeoplePicker
+          {...picker}
+          id={controlId}
+          limitText={limitText}
+          invalid={isInvalid}
+          describedBy={describedBy}
+          onPendingTextChange={onPendingTextChange}
+        />
       )}
-      <PeoplePicker
-        {...picker}
-        id={id}
-        limitText={limitText}
-        invalid={invalid}
-        describedBy={invalid ? errorId : undefined}
-        onPendingTextChange={onPendingTextChange}
-      />
-      {invalid && (
-        <FieldError id={errorId} errors={errors}>
-          {message && (unfinishedMessage ?? message)}
-        </FieldError>
-      )}
-    </Field>
+    />
   );
 }

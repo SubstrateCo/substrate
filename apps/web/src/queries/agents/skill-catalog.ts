@@ -1,15 +1,10 @@
 import type { HarnessKind, SkillUpdateFrequency } from "@substrate/contracts/harness-runtime";
 
-import {
-  queryOptions,
-  skipToken,
-  useMutation,
-  useQueryClient,
-  type QueryClient,
-} from "@tanstack/react-query";
+import { queryOptions, skipToken, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { useEffect } from "react";
 
+import { useInvalidatingMutation, useSettlingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateLocalConfiguration } from "./local-configuration";
 import { searchSkills } from "@/api/agents/skill-catalog";
@@ -21,8 +16,6 @@ export const skillSearchOptions = (userId: string, query: string) =>
     queryFn: query.length >= 2 ? ({ signal }) => searchSkills(query, signal) : skipToken,
     staleTime: 60_000,
     retry: false,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
   });
 
 export function skillPackageController(
@@ -98,7 +91,6 @@ export const skillSourceOptions = (
     queryFn: controller && source ? () => controller.preview(source) : skipToken,
     retry: false,
     staleTime: 5 * 60_000,
-    refetchOnWindowFocus: false,
   });
 
 export function useSkillPackageMutations(
@@ -108,30 +100,24 @@ export function useSkillPackageMutations(
   harness: HarnessKind,
   controller: Controller,
 ) {
-  const client = useQueryClient();
   function requireController() {
     if (!controller) throw new Error("Open this agent on its home desktop to manage skills.");
     return controller;
   }
-  const onSuccess = () =>
+  const invalidate = (client: QueryClient) =>
     invalidateLocalConfiguration(client, {
       queryKey: queryKeys.localAgentConfiguration(userId, organizationId, agentId, harness),
     });
-  const install = useMutation({
-    mutationFn: (input: { source: string; name: string }) => requireController().install(input),
-    onSettled: onSuccess,
-  });
-  const remove = useMutation({
-    mutationFn: (name: string) => requireController().remove(name),
-    onSettled: onSuccess,
-  });
-  const update = useMutation({
-    mutationFn: () => requireController().update(),
-    onSettled: onSuccess,
-  });
-  const frequency = useMutation({
-    mutationFn: (value: SkillUpdateFrequency) => requireController().frequency(value),
-    onSuccess,
-  });
-  return { install, remove, update, frequency };
+  return {
+    install: useSettlingMutation(
+      (input: { source: string; name: string }) => requireController().install(input),
+      invalidate,
+    ),
+    remove: useSettlingMutation((name: string) => requireController().remove(name), invalidate),
+    update: useSettlingMutation(() => requireController().update(), invalidate),
+    frequency: useInvalidatingMutation(
+      (value: SkillUpdateFrequency) => requireController().frequency(value),
+      invalidate,
+    ),
+  };
 }

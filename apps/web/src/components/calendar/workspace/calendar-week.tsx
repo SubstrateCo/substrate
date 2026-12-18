@@ -1,13 +1,11 @@
 import type { CalendarEventSummary } from "@substrate/contracts/calendar";
 
-import type { LinkProps } from "@tanstack/react-router";
-
 import { useEffectEvent, useLayoutEffect, useRef } from "react";
 
-import { IntentLink } from "@/components/links/intent-link";
+import { CalendarEventChip, type CalendarEventLink } from "./calendar-event-chip";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useNow } from "@/hooks/timing/use-now";
-import { eventsByDay, eventEnded, eventTitle } from "@/lib/calendar/events/days";
+import { eventsByDay, eventTitle } from "@/lib/calendar/events/days";
 import {
   dayMinutes,
   initialScrollMinutes,
@@ -22,7 +20,6 @@ import {
   formatWeekdayShort,
   isSameDay,
 } from "@/lib/format/date";
-import type { NavigationIntent } from "@/queries/navigation/intent-prefetch";
 import { cn } from "cn";
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour);
@@ -37,7 +34,7 @@ export type CalendarGridProps = {
   events: readonly CalendarEventSummary[];
   now: number;
   selectedEventId?: string;
-  eventLink: (event: CalendarEventSummary) => LinkProps & { intent?: NavigationIntent };
+  eventLink: (event: CalendarEventSummary) => CalendarEventLink;
 };
 
 export function CalendarWeek({
@@ -84,23 +81,19 @@ export function CalendarWeek({
   function eventBlock(event: CalendarEventSummary, height?: number, crowded = false) {
     const title = eventTitle(event.title);
     const time = height === undefined ? undefined : formatTimeRange(event.startsAt, event.endsAt);
-    const selected = event.entityId === selectedEventId;
     const oneLine = height !== undefined && height < oneLineBlockMinutes;
     return (
-      <IntentLink
-        {...eventLink(event)}
-        aria-current={selected ? "true" : undefined}
-        aria-label={time ? `${title}, ${time}` : undefined}
-        title={time ? `${title} · ${time}` : title}
-        style={{ "--calendar-color": event.color ?? "var(--primary)" }}
+      <CalendarEventChip
+        event={event}
+        now={now}
+        selected={event.entityId === selectedEventId}
+        link={eventLink(event)}
+        timeLabel={time}
         className={cn(
-          "block size-full overflow-hidden rounded-md border-l-3 border-(--calendar-color) bg-(--calendar-color)/25 px-1.5 py-1 text-left text-xs text-foreground transition-colors outline-none hover:bg-(--calendar-color)/35 focus-visible:ring-2 focus-visible:ring-ring",
+          "block size-full overflow-hidden text-left",
           height === undefined && "truncate font-medium",
           oneLine && "flex gap-1",
           height !== undefined && height < compactBlockMinutes && "items-center py-0 leading-none",
-          eventEnded(event, now) && "bg-(--calendar-color)/15 hover:bg-(--calendar-color)/25",
-          selected && "ring-2 ring-ring",
-          event.status === "cancelled" && "line-through opacity-60",
         )}
       >
         {time ? (
@@ -126,7 +119,7 @@ export function CalendarWeek({
         ) : (
           title
         )}
-      </IntentLink>
+      </CalendarEventChip>
     );
   }
   return (

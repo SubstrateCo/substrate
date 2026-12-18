@@ -1,6 +1,9 @@
-import { QueryClient } from "@tanstack/react-query";
+import { ApiError, NetworkError } from "@substrate/contracts/http-result";
 
-import { createRefreshErrorCache } from "./refresh-error-cache";
+import { MutationObserver, QueryClient } from "@tanstack/react-query";
+
+import { createMutationErrorCache, createRefreshErrorCache } from "./refresh-error-cache";
+import { AuthError } from "@/api/auth/error";
 import { expect, test } from "bun:test";
 
 type Notifier = NonNullable<Parameters<typeof createRefreshErrorCache>[0]>;
@@ -107,6 +110,60 @@ test("access loss dismisses feedback that says cached content is available", asy
     }
     expect(shown).toHaveLength(1);
     expect(dismissed).toEqual([JSON.stringify(queryKey)]);
+  } finally {
+    client.clear();
+  }
+});
+
+test("mutation feedback is opt-in and formats known errors without leaking internal details", async () => {
+  const { notifier, shown } = recordingNotifier();
+  const client = new QueryClient({ mutationCache: createMutationErrorCache(notifier) });
+  const fallback = "Couldn’t save changes.";
+  try {
+    const unmarked = new MutationObserver(client, {
+      mutationFn: async () => Promise.reject(new Error("Hidden failure")),
+    });
+    await unmarked.mutate().catch(() => {});
+    expect(shown).toEqual([]);
+
+    const cases: [Error, string][] = [
+      [
+        new NetworkError(new TypeError("fetch failed")),
+        "Couldn’t reach the server. Check your connection and try again.",
+      ],
+      [
+        new ApiError("RATE_LIMITED", "Slow down", 429),
+        "Too many attempts. Wait a minute and try again.",
+      ],
+      [
+        new AuthError({ code: "UNAUTHENTICATED", status: 401 }),
+        "Your session ended. Sign in again.",
+      ],
+      [
+        new ApiError("WORKSPACE_CHANGED", "Workspace changed.", 409),
+        "Your active workspace changed. Reload this page to continue.",
+      ],
+      [
+        new ApiError("INVALID_INPUT", "Technical message", 400, {
+          userMessage: "Name is already taken.",
+        }),
+        "Name is already taken.",
+      ],
+      [
+        new ApiError("INTERNAL_ERROR", "SQL stack trace", 500, { userMessage: "Hidden 5xx" }),
+        fallback,
+      ],
+      [new Error("Database connection string"), fallback],
+    ];
+    for (const [error, expected] of cases) {
+      const mutation = new MutationObserver(client, {
+        mutationFn: async () => Promise.reject(error),
+        meta: { errorMessage: fallback },
+      });
+      await mutation.mutate().catch(() => {});
+      expect(shown.at(-1)?.[0]).toBe(expected);
+    }
+    expect(shown).toHaveLength(cases.length);
   } finally {
     client.clear();
   }

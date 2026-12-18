@@ -1,33 +1,28 @@
 import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { InboxGroups } from "./inbox-groups";
 import { dueGroups } from "./inbox-model";
+import { InboxGroups, InboxLinkButton, InboxSectionFrame } from "./inbox-shell";
 import { getOwnedDeals } from "@/api/crm/requests";
 import { getAssignedTasks } from "@/api/tasks/requests";
 import { dealAmount } from "@/components/crm-records/record-kinds";
 import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { ErrorState } from "@/components/feedback/states/error-state";
-import { LoadingState } from "@/components/feedback/states/loading-state";
-import { StaleNotice } from "@/components/feedback/states/stale-notice";
+import { PageTabBar } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
-import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { crmLink, recordLink } from "@/lib/navigation/record-links";
 import { queryKeys } from "@/queries/keys";
-import { cn } from "cn";
-import { ArrowRight, CheckCheck } from "lucide-react";
+import { CheckCheck } from "lucide-react";
 
 type AssignedTask = Awaited<ReturnType<typeof getAssignedTasks>>["items"][number];
 type OwnedDeal = Awaited<ReturnType<typeof getOwnedDeals>>["items"][number];
@@ -38,7 +33,6 @@ const DealIcon = entityKinds.deal.icon;
 const due = (work: Work) =>
   work.kind === "task" ? work.record.dueDate : work.record.expectedCloseDate;
 
-/** The viewer's open tasks and deals, for the inbox's Assigned view. */
 export function AssignedWork({ today }: { today: string }) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
@@ -59,37 +53,34 @@ export function AssignedWork({ today }: { today: string }) {
     meta: { refreshError: "Couldn’t refresh your deals" },
   });
   const [filter, setFilter] = useState<Filter>("all");
-  /** Undefined when the app is off. */
   const tasks = tasksEnabled ? (taskQuery.data ?? { items: [], hasMore: false }) : undefined;
   const deals = crmEnabled ? (dealQuery.data ?? { items: [], hasMore: false }) : undefined;
-  const loading = (tasksEnabled && taskQuery.isPending) || (crmEnabled && dealQuery.isPending);
-  const error =
-    (tasksEnabled && taskQuery.isError && !taskQuery.data) ||
-    (crmEnabled && dealQuery.isError && !dealQuery.data);
-  const onRetry = () => {
-    if (tasksEnabled) void taskQuery.refetch();
-    if (crmEnabled) void dealQuery.refetch();
-  };
-  if (loading) return <LoadingState label="Loading your assigned work" variant="compact" />;
+  const taskError = tasksEnabled && taskQuery.isError && !taskQuery.data;
+  const dealError = crmEnabled && dealQuery.isError && !dealQuery.data;
+  const error = taskError || dealError;
   const work: Work[] = [
     ...(tasks?.items ?? []).map((record) => ({ kind: "task" as const, record })),
     ...(deals?.items ?? []).map((record) => ({ kind: "deal" as const, record })),
-  ];
-  if (!work.length && error)
-    return <ErrorState title="Couldn't load your work" onRetry={onRetry} />;
-  const sorted = work.toSorted((a, b) => (due(a) ?? "9999").localeCompare(due(b) ?? "9999"));
-  const shown = filter === "all" ? sorted : sorted.filter((item) => item.kind === filter);
+  ].toSorted((a, b) => (due(a) ?? "9999").localeCompare(due(b) ?? "9999"));
+  const shown = filter === "all" ? work : work.filter((item) => item.kind === filter);
   const groups = dueGroups(shown, due, today);
   return (
-    <div
-      className={cn(
-        "w-full min-w-0 gap-4",
-        groups.length ? "grid content-start" : "flex flex-1 flex-col",
-      )}
-    >
-      {error && <StaleNotice title="Some assigned work may be missing." onRetry={onRetry} />}
-      {tasks && deals && work.length > 0 && (
-        <div className="border-b">
+    <InboxSectionFrame
+      loading={(tasksEnabled && taskQuery.isPending) || (crmEnabled && dealQuery.isPending)}
+      loadingLabel="Loading your assigned work"
+      failed={!work.length && error}
+      errorTitle="Couldn't load your work"
+      stale={work.length > 0 && error ? "Some assigned work may be missing." : undefined}
+      onRetry={() => {
+        if (tasksEnabled) void taskQuery.refetch();
+        if (crmEnabled) void dealQuery.refetch();
+      }}
+      empty={!groups.length}
+      emptyState={<ContentNotice icon={CheckCheck} title="Nothing assigned to you" />}
+      header={
+        tasks &&
+        deals &&
+        work.length > 0 && (
           <Tabs
             variant="line"
             listLayout="fill"
@@ -98,52 +89,44 @@ export function AssignedWork({ today }: { today: string }) {
               if (value === "all" || value === "task" || value === "deal") setFilter(value);
             }}
           >
-            <div className="grid h-8 w-full md:w-fit">
+            <PageTabBar variant="inline">
               <TabsList aria-label="Assigned work type">
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="task">Tasks</TabsTrigger>
                 <TabsTrigger value="deal">Deals</TabsTrigger>
               </TabsList>
-            </div>
+            </PageTabBar>
           </Tabs>
-        </div>
-      )}
-      {groups.length ? (
-        <InboxGroups label="Assigned work" groups={groups} counted>
-          {(item) => (
-            <WorkRow key={item.record.entityId} item={item} organizationId={organizationId} />
+        )
+      }
+      footer={
+        <div className="flex flex-wrap gap-2 max-md:empty:hidden">
+          {tasks?.hasMore && filter !== "deal" && (
+            <InboxLinkButton
+              link={{ to: "/tasks", search: { workspaceId: organizationId } }}
+              label="All tasks"
+              variant="ghost"
+              arrow="right"
+            />
           )}
-        </InboxGroups>
-      ) : (
-        <ContentNotice icon={CheckCheck} title="Nothing assigned to you" />
-      )}
-      <div className="flex flex-wrap gap-2 max-md:empty:hidden">
-        {tasks?.hasMore && filter !== "deal" && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/tasks" search={{ workspaceId: organizationId }}>
-              All tasks <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
+          {deals?.hasMore && filter !== "task" && (
+            <InboxLinkButton
+              link={crmLink(organizationId, "deals")}
+              label="All deals"
+              variant="ghost"
+              arrow="right"
+            />
+          )}
+        </div>
+      }
+    >
+      <InboxGroups label="Assigned work" groups={groups} counted>
+        {(item) => (
+          <WorkRow key={item.record.entityId} item={item} organizationId={organizationId} />
         )}
-        {deals?.hasMore && filter !== "task" && (
-          <Button variant="ghost" size="sm" asChild>
-            <Link {...crmLink(organizationId, "deals")}>
-              All deals <ArrowRight aria-hidden="true" />
-            </Link>
-          </Button>
-        )}
-      </div>
-    </div>
+      </InboxGroups>
+    </InboxSectionFrame>
   );
-}
-
-function dealPlace(deal: OwnedDeal) {
-  return [
-    deal.companyName ?? "No company",
-    deal.amount === null ? null : dealAmount(deal.amount, deal.currency),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 }
 
 function WorkRow({ item, organizationId }: { item: Work; organizationId: string }) {
@@ -153,7 +136,14 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
     entityId: item.record.entityId,
     location: task ? item.record.projectEntityId : undefined,
   });
-  const place = task ? item.record.projectName : dealPlace(item.record);
+  const place = task
+    ? item.record.projectName
+    : [
+        item.record.companyName ?? "No company",
+        item.record.amount === null ? null : dealAmount(item.record.amount, item.record.currency),
+      ]
+        .filter(Boolean)
+        .join(" · ");
   const state = task ? taskStatusLabels[item.record.status] : item.record.stageName;
   return (
     <li className="min-w-0">
@@ -174,7 +164,6 @@ function WorkRow({ item, organizationId }: { item: Work; organizationId: string 
             <div className="flex min-w-0">
               <ItemTitle>
                 <span className="truncate">{item.record.title}</span>
-                {/* Beside the title, so wide screens do not leave a gap before the columns. */}
                 <span className="max-w-64 shrink-0 truncate text-xs font-normal text-muted-foreground max-md:hidden">
                   {place}
                 </span>

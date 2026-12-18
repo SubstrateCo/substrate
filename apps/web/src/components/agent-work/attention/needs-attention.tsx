@@ -2,8 +2,8 @@ import { memoryCapacityDetails, type AgentWorkTurnView } from "@substrate/contra
 
 import { Link } from "@tanstack/react-router";
 
-import { QuotaLimit } from "../quota/quota-limit";
-import { TechnicalDetails } from "../work-ui";
+import { QuotaLimit } from "../quota/quota-usage";
+import { ActionError, TechnicalDetails } from "../work-ui";
 import { DecisionActions } from "./decision-actions";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -11,7 +11,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { attentionReasonText } from "@/lib/agent-work/status";
 import { agentLink } from "@/lib/navigation/record-links";
 import { useAttentionAction, type AttentionAction } from "@/queries/agent-work/mutations";
-import { CircleAlert } from "lucide-react";
 
 const failures: Record<AttentionAction, string> = {
   retry: "We couldn’t retry. Try again.",
@@ -64,17 +63,20 @@ export function NeedsAttention({
     turn.attentionReason === "memory_capacity"
       ? memoryCapacityDetails(error ?? "Memory is full.")
       : null;
-  const reason = quota
-    ? `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`
-    : attentionReasonText(turn.attentionReason, agentName);
+  let description = attentionReasonText(turn.attentionReason, agentName);
+  if (quota)
+    description = `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`;
+  if (capacity)
+    description = `${agentName}’s memory review paused. ${capacity.message} Free space on the home desktop to resume automatically, or retry.`;
+  const buttons = uncertain
+    ? uncertainActions
+    : stoppedActions.filter((entry) =>
+        capacity ? entry.action === "retry" : !quota || entry.action !== "startFresh",
+      );
   return (
     <>
       {quota && turn.userAgentId && <QuotaLimit agentId={turn.userAgentId} failure={quota} />}
-      <p className="text-sm wrap-anywhere">
-        {capacity
-          ? `${agentName}’s memory review paused. ${capacity.message} Free space on the home desktop to resume automatically, or retry.`
-          : reason}
-      </p>
+      <p className="text-sm wrap-anywhere">{description}</p>
       {!capacity && error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
       {capacity && turn.userAgentId && (
         <div className="flex flex-wrap gap-3 text-sm text-primary">
@@ -108,19 +110,9 @@ export function NeedsAttention({
         </div>
       )}
       <DecisionActions>
-        {failure && (
-          <p role="alert" className="flex items-start gap-1.5 text-xs text-destructive">
-            <CircleAlert aria-hidden="true" className="mt-px size-3.5 shrink-0" />
-            {failure}
-          </p>
-        )}
+        <ActionError message={failure} />
         <div className="flex flex-wrap gap-2">
-          {(uncertain
-            ? uncertainActions
-            : stoppedActions.filter((entry) =>
-                capacity ? entry.action === "retry" : !quota || entry.action !== "startFresh",
-              )
-          ).map(({ action, label, variant }) => (
+          {buttons.map(({ action, label, variant }) => (
             <PendingButton
               key={action}
               type="button"

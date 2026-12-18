@@ -6,10 +6,10 @@ import type {
   DesktopUpdateStatus,
 } from "@substrate/contracts/desktop/updates-ipc";
 
-import { useIsMutating, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation } from "@tanstack/react-query";
 
+import { useQueryDataMutation } from "../invalidation";
 import { queryKeys } from "../keys";
-import { toast } from "sonner";
 
 export type DesktopUpdateCommand = "check" | "install" | "download";
 
@@ -19,6 +19,7 @@ export function useDesktopUpdateCommand(bridge: DesktopUpdatesAPI) {
   const pending = useIsMutating({ mutationKey: updateCommandKey, exact: true }) > 0;
   const command = useMutation({
     mutationKey: updateCommandKey,
+    meta: { errorMessage: "We couldn’t finish the update. Try again." },
     mutationFn: async (kind: DesktopUpdateCommand): Promise<DesktopUpdateStatus | void> => {
       if (kind === "install") {
         // Main asks every workspace window to prepare before it stops services.
@@ -27,34 +28,33 @@ export function useDesktopUpdateCommand(bridge: DesktopUpdatesAPI) {
       if (kind === "download") return bridge.openDownloadPage();
       return bridge.checkForUpdates();
     },
-    onError: () => toast.error("We couldn’t finish the update. Try again."),
   });
   return { pending, run: command.mutate };
 }
 
 export function useDesktopSettingsUpdate(bridge: DesktopSettingsAPI) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (enabled: boolean) => bridge.setLaunchAtLogin(enabled),
-    onSuccess: (next) => client.setQueryData(queryKeys.desktopSettings, next),
-  });
+  return useQueryDataMutation(
+    queryKeys.desktopSettings,
+    (enabled: boolean) => bridge.setLaunchAtLogin(enabled),
+    { errorMessage: "We couldn’t change this setting. Try again." },
+  );
 }
 
 export function useShortcutsUpdate(bridge: DesktopSettingsAPI | undefined) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (shortcuts: ShortcutSettings) => {
+  return useQueryDataMutation(
+    queryKeys.desktopShortcuts,
+    (shortcuts: ShortcutSettings) => {
       if (!bridge) throw new Error("Shortcuts are saved only in the desktop app.");
       return bridge.setShortcuts(shortcuts);
     },
-    onSuccess: (next) => client.setQueryData(queryKeys.desktopShortcuts, next),
-  });
+    { errorMessage: "We couldn’t save your shortcut. It works until Substrate restarts." },
+  );
 }
 
 export function useMeetingRemindersUpdate(bridge: DesktopSettingsAPI) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (settings: MeetingReminderSettings) => bridge.setMeetingReminders(settings),
-    onSuccess: (next) => client.setQueryData(queryKeys.desktopSettings, next),
-  });
+  return useQueryDataMutation(
+    queryKeys.desktopSettings,
+    (settings: MeetingReminderSettings) => bridge.setMeetingReminders(settings),
+    { errorMessage: "We couldn’t change this setting. Try again." },
+  );
 }

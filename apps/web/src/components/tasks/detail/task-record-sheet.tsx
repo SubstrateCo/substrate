@@ -1,7 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
-
 import { TaskDetailContent, TaskSheet } from "./task-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -36,21 +34,19 @@ export function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord)
   const navigate = useNavigate();
   const query = useTaskInspector(organizationId, projectEntityId, taskEntityId);
   const resource = resourceState(query);
-  const unavailable = "This task was removed or you no longer have access.";
   const detail = resource.data;
   const task = detail?.tasks.find((row) => row.entityId === taskEntityId);
   if (!detail || !task) {
-    if (resource.status === "loading")
-      return (
-        <TaskRecordState>
-          <LoadingState label="Loading task" />
-        </TaskRecordState>
-      );
-    if (resource.status === "unavailable") return <UnavailableTask description={unavailable} />;
+    const status =
+      resource.status === "loading" || resource.status === "unavailable"
+        ? resource.status
+        : "error";
     return (
-      <TaskRecordState>
-        <ErrorState title="Couldn’t load task" onRetry={() => void query.refetch()} />
-      </TaskRecordState>
+      <OpenedTaskState
+        status={status}
+        description="This task was removed or you no longer have access."
+        onRetry={() => void query.refetch()}
+      />
     );
   }
   return (
@@ -73,42 +69,23 @@ export function TaskRecordContent({ projectEntityId, taskEntityId }: TaskRecord)
   );
 }
 
-function TaskRecordState({ children }: { children: ReactNode }) {
-  return (
-    <>
-      <PageSheetHeader title="Task" />
-      <PageSheetBody>{children}</PageSheetBody>
-    </>
-  );
-}
-
-/** A task that is not open yet: loading, unavailable, or failed to load. */
 export function OpenedTaskState({
   status,
   description,
   onRetry,
 }: {
   status: "loading" | "unavailable" | "error";
-  /** Why the task is unavailable. */
   description: string;
   onRetry: () => void;
 }) {
-  if (status === "unavailable") return <UnavailableTask description={description} />;
+  let content = <ErrorState title="Couldn’t load task" onRetry={onRetry} />;
+  if (status === "loading") content = <LoadingState label="Loading task" />;
+  else if (status === "unavailable")
+    content = <ContentNotice icon={Unlink} title="Task unavailable" description={description} />;
   return (
-    <TaskRecordState>
-      {status === "loading" ? (
-        <LoadingState label="Loading task" />
-      ) : (
-        <ErrorState title="Couldn’t load task" onRetry={onRetry} />
-      )}
-    </TaskRecordState>
-  );
-}
-
-function UnavailableTask({ description }: { description: string }) {
-  return (
-    <TaskRecordState>
-      <ContentNotice icon={Unlink} title="Task unavailable" description={description} />
-    </TaskRecordState>
+    <>
+      <PageSheetHeader title="Task" />
+      <PageSheetBody>{content}</PageSheetBody>
+    </>
   );
 }

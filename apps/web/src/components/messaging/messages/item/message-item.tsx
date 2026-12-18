@@ -11,10 +11,10 @@ import {
 } from "./message-interactions";
 import { MoveThreadDialog } from "./move-thread-dialog";
 import {
-  messageAttachmentUrl,
-  messageAttachmentPreviewUrl,
   getMessageAttachmentTextPreview,
   messageAttachmentPlaybackUrl,
+  messageAttachmentPreviewUrl,
+  messageAttachmentUrl,
 } from "@/api/files/attachments";
 import type { Message } from "@/api/messaging/requests";
 import {
@@ -31,14 +31,14 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { CallMessage } from "@/components/meetings/conversation/call-message";
 import {
-  ComposerDrafts,
   ComposerDraftReferences,
+  ComposerDrafts,
 } from "@/components/messaging/composer/composer-draft-context";
 import { Composer } from "@/components/messaging/composer/composer-view";
 import { createDraftStore } from "@/components/messaging/composer/draft-store";
 import { MessageAttachments } from "@/components/messaging/messages/attachments/message-attachments";
 import { messageAuthor } from "@/components/messaging/messages/message-author";
-import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
+import { DeletedMessageBody } from "@/components/messaging/messages/message-loading";
 import { MessageRowLayout } from "@/components/messaging/messages/message-row-layout";
 import { ReactionPeopleDialog } from "@/components/messaging/messages/reactions/message-reaction";
 import {
@@ -96,7 +96,6 @@ export function MessageItem({
   unreadReplies?: number;
   context: MessageContextState;
   canPost?: boolean;
-  /** The conversation supports internal message moves. */
   canMoveThread?: boolean;
   readOnly?: boolean;
 }) {
@@ -106,6 +105,7 @@ export function MessageItem({
   useEffect(() => {
     if (highlighted) linkedTarget.current?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
+
   const [editing, setEditing] = useState(false);
   const interactive = !readOnly && !message.deletedAt && !message.settledAt;
   const { remove, settle } = useMessageMutations(
@@ -125,6 +125,7 @@ export function MessageItem({
           ),
         ),
     });
+
   const actionsTrigger = useRef<HTMLButtonElement>(null);
   const {
     value: dialog,
@@ -134,13 +135,11 @@ export function MessageItem({
   } = useStateDialog<MessageDialog>(actionsTrigger);
   const reaction = useToggleReaction(organizationId, message.conversationId, message.id);
   const touch = useCoarsePointer();
-  const replyTarget = useContext(ReplyTarget);
-  const reply = replyTarget ?? onThread;
+  const reply = useContext(ReplyTarget) ?? onThread;
   const [sheetOpen, setSheetOpen] = useState(false);
-  // The sheet's opener: the touch actions button, or nothing after a hold. Dialogs opened from
-  // the sheet return focus there, and fall back to the toolbar's actions button.
   const sheetOpener = useRef<Element | null>(null);
   const launcher = () => (touch ? sheetOpener.current : actionsTrigger.current);
+
   const actions = useMessageActions({
     message,
     canPost: canPost && interactive,
@@ -156,14 +155,9 @@ export function MessageItem({
     onSettle: toggleSettled,
     onMove: canMoveThread ? () => open({ kind: "move" }, launcher()) : undefined,
   });
-  const react = (emoji: string) =>
-    reaction.mutate(emoji, {
-      onError: (error) =>
-        toast.error(
-          actionErrorMessage(error, "Your reaction couldn’t be saved. Try selecting it again."),
-        ),
-    });
-  const onReact = canPost && interactive ? react : undefined;
+
+  const onReact = canPost && interactive ? (emoji: string) => reaction.mutate(emoji) : undefined;
+
   const author = messageAuthor(message);
   const inEditor = interactive && canPost && editing;
   const onOpenActions =
@@ -174,11 +168,14 @@ export function MessageItem({
           setSheetOpen(true);
         }
       : undefined;
-  const attachmentScope = {
+
+  const attachmentTarget = (attachmentId: string) => ({
     organizationId,
     conversationId: message.conversationId,
     messageId: message.id,
-  };
+    attachmentId,
+  });
+
   let content: ReactNode;
   if (message.deletedAt) content = <DeletedMessageBody />;
   else if (inEditor)
@@ -213,36 +210,43 @@ export function MessageItem({
           <ReferencedMessageBody context={context} body={message.body} />
         )}
         <MessageAttachments
-          loadTextPreview={(attachment, signal) =>
-            getMessageAttachmentTextPreview(
-              { ...attachmentScope, attachmentId: attachment.id },
-              signal,
-            )
-          }
           sender={{ actor: author, createdAt: message.createdAt }}
           attachments={message.attachments}
-          previewHref={(attachment) =>
-            messageAttachmentPreviewUrl({ ...attachmentScope, attachmentId: attachment.id })
+          loadTextPreview={(a, signal) =>
+            getMessageAttachmentTextPreview(attachmentTarget(a.id), signal)
           }
-          href={(attachment) =>
-            messageAttachmentUrl({ ...attachmentScope, attachmentId: attachment.id })
-          }
-          playbackHref={(attachment) =>
-            messageAttachmentPlaybackUrl({ ...attachmentScope, attachmentId: attachment.id })
-          }
+          previewHref={(a) => messageAttachmentPreviewUrl(attachmentTarget(a.id))}
+          href={(a) => messageAttachmentUrl(attachmentTarget(a.id))}
+          playbackHref={(a) => messageAttachmentPlaybackUrl(attachmentTarget(a.id))}
         />
         {!!message.editedAt && <span className="text-xs text-muted-foreground">Edited</span>}
         {message.settledAt && (
-          <SettledNotice
-            settledAt={message.settledAt}
-            settledByName={message.settledByName}
-            onReopen={canPost && !readOnly ? toggleSettled : undefined}
-            onViewThread={onThread ? () => onThread(message.id) : undefined}
-            pending={settle.isPending}
-          />
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <CircleCheck aria-hidden="true" className="size-3.5" />
+            <span>{message.settledByName ? `Settled by ${message.settledByName}` : "Settled"}</span>
+            <Timestamp value={message.settledAt} className="text-xs" />
+            {onThread && (
+              <Button type="button" variant="link" size="xs" onClick={() => onThread(message.id)}>
+                View thread
+              </Button>
+            )}
+            {canPost && !readOnly && (
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                disabled={settle.isPending}
+                onClick={toggleSettled}
+              >
+                Reopen
+              </Button>
+            )}
+          </div>
         )}
       </>
     );
+
+  const canMutateDialog = interactive && canPost;
   return (
     <div
       ref={linkedTarget}
@@ -299,7 +303,6 @@ export function MessageItem({
                 type="button"
                 variant="ghost"
                 size="icon-touch"
-                // Hold is the touch shortcut; keyboard and screen-reader users retain a menu.
                 focusOnly
                 label="Open message actions"
                 aria-haspopup="dialog"
@@ -343,7 +346,7 @@ export function MessageItem({
               actions={actions}
             />
           )}
-          {interactive && canPost && dialog?.kind === "delete" && (
+          {canMutateDialog && dialog?.kind === "delete" && (
             <ConfirmDialog
               destructive
               title="Delete message?"
@@ -357,7 +360,7 @@ export function MessageItem({
               onRestoreFocus={restoreFocus}
             />
           )}
-          {interactive && canPost && dialog?.kind === "link" && (
+          {canMutateDialog && dialog?.kind === "link" && (
             <LinkMessageWork
               messageId={message.id}
               linkedIds={context.data?.links.map((link) => link.entityId) ?? []}
@@ -365,7 +368,7 @@ export function MessageItem({
               onRestoreFocus={restoreFocus}
             />
           )}
-          {interactive && canPost && canMoveThread && dialog?.kind === "move" && (
+          {canMutateDialog && canMoveThread && dialog?.kind === "move" && (
             <MoveThreadDialog message={message} onClose={close} onRestoreFocus={restoreFocus} />
           )}
           {interactive && dialog?.kind === "reactions" && (
@@ -396,7 +399,6 @@ function MessageByline({
   status?: ReactNode;
 }) {
   const hasPersonCard = useHasPersonCard();
-  const { name } = author;
   const identity = (
     <>
       <span
@@ -406,16 +408,15 @@ function MessageByline({
             "max-md:pointer-coarse:grid max-md:pointer-coarse:max-w-2/5 max-md:pointer-coarse:min-w-0 max-md:pointer-coarse:grid-cols-1",
         )}
       >
-        <PersonCardTarget actorId={message.authorActorEntityId} name={name}>
+        <PersonCardTarget actorId={message.authorActorEntityId} name={author.name}>
           <span
             className={cn(
-              "text-sm wrap-anywhere",
+              "text-sm font-semibold wrap-anywhere",
               status && "max-md:pointer-coarse:block max-md:pointer-coarse:truncate",
-              "font-semibold",
               hasPersonCard && "rounded-sm underline-offset-2 hover:underline",
             )}
           >
-            {name}
+            {author.name}
           </span>
         </PersonCardTarget>
       </span>
@@ -434,7 +435,6 @@ function MessageByline({
     </>
   );
   if (!status) return identity;
-  // Keep the body in place when work arrives after the agent's message.
   return (
     <div className="contents max-md:pointer-coarse:-mt-2 max-md:pointer-coarse:flex max-md:pointer-coarse:h-9 max-md:pointer-coarse:w-full max-md:pointer-coarse:min-w-0 max-md:pointer-coarse:items-center max-md:pointer-coarse:gap-2">
       {identity}
@@ -444,40 +444,6 @@ function MessageByline({
     </div>
   );
 }
-
-function SettledNotice({
-  settledAt,
-  settledByName,
-  onReopen,
-  onViewThread,
-  pending,
-}: {
-  settledAt: string | Date;
-  settledByName: string | null;
-  onReopen?: () => void;
-  onViewThread?: () => void;
-  pending: boolean;
-}) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <CircleCheck aria-hidden="true" className="size-3.5" />
-      <span>{settledByName ? `Settled by ${settledByName}` : "Settled"}</span>
-      <Timestamp value={settledAt} className="text-xs" />
-      {onViewThread && (
-        <Button type="button" variant="link" size="xs" onClick={onViewThread}>
-          View thread
-        </Button>
-      )}
-      {onReopen && (
-        <Button type="button" variant="link" size="xs" disabled={pending} onClick={onReopen}>
-          Reopen
-        </Button>
-      )}
-    </div>
-  );
-}
-
-const draftKey = "edit";
 
 function EditMessageComposer({
   message,
@@ -492,16 +458,16 @@ function EditMessageComposer({
   const existing = useMessageReferences(context);
   const [drafts] = useState(() => {
     const store = createDraftStore();
-    store.set(draftKey, message.body);
+    store.set("edit", message.body);
     return store;
   });
-  const [references] = useState(() => new Map([[draftKey, existing]]));
+  const [references] = useState(() => new Map([["edit", existing]]));
   const { edit } = useMessageMutations(organizationId, message.conversationId, message.id);
   return (
     <ComposerDrafts value={drafts}>
       <ComposerDraftReferences value={references}>
         <Composer
-          draftKey={draftKey}
+          draftKey="edit"
           label="Edit message"
           edit={{ original: message.body, onCancel: onClose }}
           hasAttachments={message.attachments.length > 0}

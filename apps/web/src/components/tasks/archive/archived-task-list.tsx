@@ -3,28 +3,65 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { TaskAssigneeAvatar, TaskRowTitle, TaskStatusMenu } from "../list/task-list-item";
 import {
   TaskGroupHeaderLayout,
-  taskRowAssigneeClassName,
-  taskRowClassName,
+  TaskRowShell,
   taskRowContentClassName,
 } from "../list/task-list-layout";
 import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import { archivedByName, useTaskArchive } from "./archive-actions";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { InlineNotice } from "@/components/feedback/inline-notice";
+import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { PageBody } from "@/components/layout/page-layout";
-import { rowStateVariants } from "@/components/layout/row-state";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { listPhase } from "@/lib/resource-state";
 import { useFirstPageOnLeave } from "@/queries/pagination/first-page";
 import { projectArchivedOptions } from "@/queries/tasks/options";
 import { cn } from "cn";
 import { Archive, RotateCcw } from "lucide-react";
 
-/** The project's archived tasks, newest first. They are read-only until someone restores them. */
+const archiveEffects = {
+  project: { restore: "Restore project", readOnly: "This project and its tasks are read-only." },
+  task: { restore: "Restore task", readOnly: "This task is read-only." },
+};
+
+export function ArchivedNotice({
+  kind,
+  archivedAt,
+  archivedBy,
+  restorePending = false,
+  onRestore,
+}: {
+  kind: keyof typeof archiveEffects;
+  archivedAt: string;
+  archivedBy?: string;
+  restorePending?: boolean;
+  onRestore?: () => void;
+}) {
+  const copy = archiveEffects[kind];
+  return (
+    <InlineNotice
+      icon={Archive}
+      action={
+        onRestore && (
+          <Button variant="outline" size="sm" disabled={restorePending} onClick={onRestore}>
+            <RotateCcw aria-hidden="true" />
+            {copy.restore}
+          </Button>
+        )
+      }
+    >
+      Archived {archivedBy ? `by ${archivedBy} ` : ""}on{" "}
+      <Timestamp value={archivedAt} format="date" />. {copy.readOnly}
+    </InlineNotice>
+  );
+}
+
 export function ArchivedTaskList({
   detail,
   canEdit,
@@ -32,7 +69,6 @@ export function ArchivedTaskList({
   onSelect,
 }: {
   detail: ProjectDetail;
-  /** Editors can restore archived tasks. */
   canEdit: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -42,88 +78,93 @@ export function ArchivedTaskList({
   const archivedOptions = projectArchivedOptions(organizationId, detail.project.entityId);
   const archived = useInfiniteQuery(archivedOptions);
   useFirstPageOnLeave(archivedOptions.queryKey);
-  const tasks: Task[] = archived.data?.pages.flatMap((page) => page.items) ?? [];
+  const tasks = archived.data?.pages.flatMap((page) => page.items);
   const actorsById = new Map(detail.actors.map((actor) => [actor.entityId, actor] as const));
-  const titles = new Map(
-    [...detail.archivedParents, ...detail.tasks, ...tasks].map(
-      (task) => [task.entityId, task.title] as const,
-    ),
-  );
   return (
     <section
       aria-label="Archived tasks"
       className="@container flex min-h-0 min-w-0 flex-1 flex-col"
     >
       <PageBody variant="pane" scroll="body">
-        {archived.isPending && <LoadingState label="Loading archived tasks" />}
-        {archived.isError && !archived.data && (
-          <ErrorState
-            title="Couldn’t load archived tasks"
-            onRetry={() => void archived.refetch()}
-          />
-        )}
-        {archived.isSuccess && tasks.length > 0 && (
-          <div className="pb-6">
-            <TaskGroupHeaderLayout>
-              <div className="min-w-0 flex-1">
-                <Heading level={2} variant="inherit">
-                  <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
-                    {/* The status groups' fold chevron sits here, so the icons line up with them. */}
-                    <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
-                    <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
-                    Archived
-                    <span className="font-normal text-muted-foreground tabular-nums">
-                      {tasks.length}
-                    </span>
+        <ListBody
+          phase={listPhase({ items: tasks, loading: archived.isPending, error: archived.error })}
+          loading={<LoadingState label="Loading archived tasks" />}
+          error={
+            <ErrorState
+              title="Couldn’t load archived tasks"
+              onRetry={() => void archived.refetch()}
+            />
+          }
+          empty={
+            <ContentNotice
+              icon={Archive}
+              title="No archived tasks"
+              description="Archived tasks leave the list and stay here, read-only, until someone restores them."
+            />
+          }
+        >
+          {(rows) => {
+            const titles = new Map(
+              [...detail.archivedParents, ...detail.tasks, ...rows].map(
+                (task) => [task.entityId, task.title] as const,
+              ),
+            );
+            return (
+              <div className="pb-6">
+                <TaskGroupHeaderLayout>
+                  <div className="min-w-0 flex-1">
+                    <Heading level={2} variant="inherit">
+                      <span className="flex h-8 items-center gap-1.5 px-1.5 text-sm font-medium">
+                        <span aria-hidden="true" className="hidden size-3 shrink-0 @md:block" />
+                        <Archive aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                        Archived
+                        <span className="font-normal text-muted-foreground tabular-nums">
+                          {rows.length}
+                        </span>
+                      </span>
+                    </Heading>
+                  </div>
+                  <p className="hidden text-xs text-muted-foreground @md:block">
+                    Read-only until restored
+                  </p>
+                </TaskGroupHeaderLayout>
+                <ul>
+                  {rows.map((task) => (
+                    <ArchivedTaskRow
+                      key={task.entityId}
+                      task={task}
+                      assignee={
+                        task.assigneeActorEntityId
+                          ? actorsById.get(task.assigneeActorEntityId)
+                          : undefined
+                      }
+                      parentTitle={
+                        task.parentTaskEntityId ? titles.get(task.parentTaskEntityId) : undefined
+                      }
+                      archivedBy={archivedByName(detail, task.archivedByActorEntityId)}
+                      selected={task.entityId === selectedId}
+                      onSelect={() => onSelect(task.entityId)}
+                      onRestore={canEdit ? () => archive.restore(task) : undefined}
+                      restorePending={archive.pendingId === task.entityId}
+                    />
+                  ))}
+                </ul>
+                {archived.hasNextPage && (
+                  <span className="mt-2 inline-flex shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={archived.isFetchingNextPage}
+                      onClick={() => void archived.fetchNextPage()}
+                    >
+                      Show more archived tasks
+                    </Button>
                   </span>
-                </Heading>
+                )}
               </div>
-              <p className="hidden text-xs text-muted-foreground @md:block">
-                Read-only until restored
-              </p>
-            </TaskGroupHeaderLayout>
-            <ul>
-              {tasks.map((task) => (
-                <ArchivedTaskRow
-                  key={task.entityId}
-                  task={task}
-                  assignee={
-                    task.assigneeActorEntityId
-                      ? actorsById.get(task.assigneeActorEntityId)
-                      : undefined
-                  }
-                  parentTitle={
-                    task.parentTaskEntityId ? titles.get(task.parentTaskEntityId) : undefined
-                  }
-                  archivedBy={archivedByName(detail, task.archivedByActorEntityId)}
-                  selected={task.entityId === selectedId}
-                  onSelect={() => onSelect(task.entityId)}
-                  onRestore={canEdit ? () => archive.restore(task) : undefined}
-                  restorePending={archive.pendingId === task.entityId}
-                />
-              ))}
-            </ul>
-            {archived.hasNextPage && (
-              <span className="mt-2 inline-flex shrink-0">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={archived.isFetchingNextPage}
-                  onClick={() => void archived.fetchNextPage()}
-                >
-                  Show more archived tasks
-                </Button>
-              </span>
-            )}
-          </div>
-        )}
-        {archived.isSuccess && tasks.length === 0 && (
-          <ContentNotice
-            icon={Archive}
-            title="No archived tasks"
-            description="Archived tasks leave the list and stay here, read-only, until someone restores them."
-          />
-        )}
+            );
+          }}
+        </ListBody>
       </PageBody>
     </section>
   );
@@ -149,15 +190,40 @@ function ArchivedTaskRow({
   restorePending: boolean;
 }) {
   return (
-    <li
-      data-selected={selected || undefined}
-      className={cn(
-        taskRowClassName,
-        rowStateVariants({ selected }),
-        !selected && "has-focus-visible:bg-row-hover",
-      )}
+    <TaskRowShell
+      selected={selected}
+      leading={<TaskStatusMenu task={task} />}
+      meta={
+        <>
+          {task.archivedAt && (
+            <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground @sm:flex">
+              <span className="sr-only">Archived </span>
+              {archivedBy && (
+                <span className="hidden max-w-32 truncate @lg:inline">{archivedBy} ·</span>
+              )}
+              <Timestamp value={task.archivedAt} format="date" />
+            </span>
+          )}
+          {onRestore && (
+            <div className="ml-2 grid shrink-0">
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={restorePending}
+                aria-label={`Restore ${task.title}`}
+                onClick={onRestore}
+              >
+                <RotateCcw aria-hidden="true" />
+                <span aria-hidden="true">Restore</span>
+              </Button>
+            </div>
+          )}
+        </>
+      }
+      trailing={
+        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+      }
     >
-      <TaskStatusMenu task={task} />
       <TaskOpenLink
         focus="inset"
         task={task}
@@ -167,32 +233,6 @@ function ArchivedTaskRow({
       >
         <TaskRowTitle task={task} parentTitle={parentTitle} selected={selected} />
       </TaskOpenLink>
-      {task.archivedAt && (
-        <span className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground @sm:flex">
-          <span className="sr-only">Archived </span>
-          {archivedBy && (
-            <span className="hidden max-w-32 truncate @lg:inline">{archivedBy} ·</span>
-          )}
-          <Timestamp value={task.archivedAt} format="date" />
-        </span>
-      )}
-      {onRestore && (
-        <div className="ml-2 grid shrink-0">
-          <Button
-            variant="ghost"
-            size="xs"
-            disabled={restorePending}
-            aria-label={`Restore ${task.title}`}
-            onClick={onRestore}
-          >
-            <RotateCcw aria-hidden="true" />
-            <span aria-hidden="true">Restore</span>
-          </Button>
-        </div>
-      )}
-      <span className={taskRowAssigneeClassName}>
-        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
-      </span>
-    </li>
+    </TaskRowShell>
   );
 }

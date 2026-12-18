@@ -1,6 +1,6 @@
 import type { ListLibrary } from "@substrate/contracts/files/library";
 
-import { fileViews } from "./file-views";
+import { fileViews } from "./file-presentation";
 import {
   PageSidebar,
   PageSidebarContent,

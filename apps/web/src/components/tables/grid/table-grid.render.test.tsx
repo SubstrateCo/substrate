@@ -23,7 +23,8 @@ await mock.module("@/components/feedback/dialogs/form-dialog", () => ({
     </form>
   ),
 }));
-const { MutationObserver, QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+const { MutationObserver, QueryClient, QueryClientProvider } =
+  await import("@tanstack/react-query");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { TableGrid } = await import("./table-grid");
 

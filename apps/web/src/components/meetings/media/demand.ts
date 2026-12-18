@@ -1,9 +1,12 @@
 import type { MeetingSnapshot, MeetingTrackKind } from "@substrate/contracts/meetings";
 
+import type { MeetingParticipantConnection } from "../room/meeting-stage";
 import type {
   CameraQuality,
   MediaSource,
+  MeetingActiveConnectionState,
   MeetingMediaDemand,
+  MeetingMediaState,
   ReceiverDemand,
   RemotePublication,
 } from "./types";
@@ -23,20 +26,20 @@ const kindSources: Record<MeetingTrackKind, MediaSource> = {
 /** Server-resolved demand only; membership alone never authorizes a publication. */
 export function mediaFromSnapshot(snapshot: MeetingSnapshot, participantId: string) {
   const call = snapshot.availability === "available" ? snapshot.call : null;
-  const participant = call?.participants.find((item) => item.id === participantId);
-  const permitted = participant?.publishKinds ?? [];
+  const byId = new Map(call?.participants.map((item) => [item.id, item]));
+  const permitted = byId.get(participantId)?.publishKinds ?? [];
   const publications: RemotePublication[] = (call?.tracks ?? [])
     .filter((track) => track.participantId !== participantId)
-    .map((track) => ({
-      id: track.id,
-      participantId: track.participantId,
-      media: track.media,
-      source: kindSources[track.kind],
-      enabled:
-        call?.participants.find((item) => item.id === track.participantId)?.sources[
-          kindSources[track.kind]
-        ] ?? false,
-    }));
+    .map((track) => {
+      const source = kindSources[track.kind];
+      return {
+        id: track.id,
+        participantId: track.participantId,
+        media: track.media,
+        source,
+        enabled: byId.get(track.participantId)?.sources[source] ?? false,
+      };
+    });
   return {
     demand: {
       microphone: permitted.includes("audio"),
@@ -56,13 +59,13 @@ export function createReceiverDemandWriter(
     sending: [],
     sources: { microphone: false, camera: false, screen: false },
   };
-  let tail: Promise<void> = Promise.resolve();
+  let tail = Promise.resolve();
   return (
-    demand: ReceiverDemand[],
+    receivers: ReceiverDemand[],
     sending: string[],
     sources: MeetingMediaDemand["sources"],
   ): Promise<void> => {
-    latest = { receivers: [...demand], sending: [...sending], sources: { ...sources } };
+    latest = { receivers: [...receivers], sending: [...sending], sources: { ...sources } };
     const result = tail.then(() => send(() => latest));
     tail = result.then(
       () => undefined,
@@ -83,26 +86,26 @@ export function meetingReceiverDemand(
     cameraQualities?: Record<string, CameraQuality>;
   },
 ): ReceiverDemand[] {
-  const activeRemoteScreens = (options?.activeScreenParticipantIds ?? []).filter(
+  const activeScreens = (options?.activeScreenParticipantIds ?? []).filter(
     (id) => id !== localId && participantIds.includes(id),
   );
+  const visibleScreens = options?.visibleScreenParticipantIds;
   return participantIds
     .filter((id) => id !== localId)
     .flatMap((participantId) => {
       const demand: ReceiverDemand[] = [{ participantId, source: "microphone" }];
       if (visible && visibleCameraIds.includes(participantId)) {
-        const camera: ReceiverDemand = { participantId, source: "camera" };
         const quality = options?.cameraQualities?.[participantId];
-        if (quality) camera.quality = quality;
-        demand.push(camera);
+        demand.push(
+          quality
+            ? { participantId, source: "camera", quality }
+            : { participantId, source: "camera" },
+        );
       }
-      if (
-        visible &&
-        (options?.visibleScreenParticipantIds
-          ? options.visibleScreenParticipantIds.includes(participantId)
-          : activeRemoteScreens.length === 0 || activeRemoteScreens.includes(participantId))
-      )
-        demand.push({ participantId, source: "screen" });
+      const wantScreen = visibleScreens
+        ? visibleScreens.includes(participantId)
+        : !activeScreens.length || activeScreens.includes(participantId);
+      if (visible && wantScreen) demand.push({ participantId, source: "screen" });
       return demand;
     });
 }
@@ -116,4 +119,26 @@ export function cameraQuality(
   if (screenSharing) return "low";
   if (focusedId) return participantId === focusedId ? "high" : "low";
   return tileWidth < 360 ? "low" : "high";
+}
+
+/** Returns the connection overlay state for one participant's tile, or undefined when none is needed. */
+export function participantConnection(
+  participantId: string,
+  localParticipantId: string | undefined,
+  localConnection: MeetingActiveConnectionState,
+  tracks: NonNullable<MeetingSnapshot["call"]>["tracks"],
+  remote: Pick<MeetingMediaState["remote"][number], "publication" | "stale">[],
+): MeetingParticipantConnection | undefined {
+  if (participantId === localParticipantId)
+    return localConnection === "connecting" || localConnection === "reconnecting"
+      ? localConnection
+      : undefined;
+  const received = remote.find(
+    (entry) =>
+      entry.publication.participantId === participantId && entry.publication.source === "camera",
+  );
+  if (received) return received.stale ? "reconnecting" : undefined;
+  return tracks.some((track) => track.participantId === participantId && track.kind === "video")
+    ? "connecting"
+    : undefined;
 }

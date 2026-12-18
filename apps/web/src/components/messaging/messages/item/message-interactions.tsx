@@ -1,4 +1,4 @@
-import { Fragment, useContext, useRef, type ReactNode, type RefObject } from "react";
+import { Fragment, useContext, type ReactNode, type RefObject } from "react";
 
 import { ReplyTarget } from "../../threads/reply-target";
 import { messageAuthor, messageAuthorName } from "../message-author";
@@ -42,20 +42,17 @@ function QuickReactions({
 }: ReactionProps & { touch?: boolean }) {
   const quickReactions = useQuickReactions();
   if (!onReact || message.deletedAt) return null;
-  const size = touch ? "icon-touch" : "icon";
   return (
     <>
       {quickReactions.map(({ emoji, name }) => {
-        const reacted = message.reactions.some(
-          (reaction) => reaction.emoji === emoji && reaction.reacted,
-        );
+        const reacted = message.reactions.some((r) => r.emoji === emoji && r.reacted);
         const label = reacted ? `Remove ${name} reaction` : `React with ${name}`;
         const button = (
           <Button
             key={emoji}
             type="button"
             variant="ghost"
-            size={size}
+            size={touch ? "icon-touch" : "icon"}
             aria-label={label}
             aria-pressed={touch ? reacted : undefined}
             disabled={pending}
@@ -91,6 +88,7 @@ export function MessageToolbar({
   actions?: ReactNode;
 }) {
   const reply = useContext(ReplyTarget);
+  const { message } = reactions;
   return (
     <div
       role="group"
@@ -98,12 +96,12 @@ export function MessageToolbar({
       className="absolute -top-5 right-4 z-10 flex w-fit items-center gap-0.5 rounded-lg border bg-popover p-0.5 text-popover-foreground opacity-0 shadow-raised transition-opacity duration-100 group-has-focus-visible/message:opacity-100 group-[:hover]/message:opacity-100 has-data-[state=open]:opacity-100 motion-reduce:transition-none max-md:max-w-full max-md:flex-wrap pointer-coarse:hidden"
     >
       <QuickReactions {...reactions} />
-      {reply && !reactions.message.deletedAt && (
+      {reply && !message.deletedAt && (
         <IconAction
           label="Reply to this message"
           type="button"
           size="icon"
-          onClick={() => reply(reactions.message.id)}
+          onClick={() => reply(message.id)}
         >
           <Reply aria-hidden="true" />
         </IconAction>
@@ -113,7 +111,7 @@ export function MessageToolbar({
           label="Reply in thread"
           type="button"
           size="icon"
-          onClick={() => onThread(reactions.message.id)}
+          onClick={() => onThread(message.id)}
         >
           <MessageSquare aria-hidden="true" />
         </IconAction>
@@ -133,8 +131,7 @@ export function MessageReactions({
   onViewAll: (emoji: string, trigger: HTMLButtonElement | null) => void;
 }) {
   const { message } = reactions;
-  const replies = onThread ? message.replyCount : 0;
-  if (!message.reactions.length && !replies) return null;
+  if (!message.reactions.length && !(onThread && message.replyCount)) return null;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1">
       {message.reactions.map((reaction) => (
@@ -188,21 +185,16 @@ export function MessageActionSheet({
   onOpenChange: (open: boolean) => void;
   actions: MessageAction[][];
 }) {
-  const ran = useRef<{ after?: () => void } | null>(null);
+  const { later, onCloseAutoFocus } = useAfterClose();
   const [opened] = useOpenedOnce(open);
   if (!opened) return null;
-  const canReact = onReact && !message.deletedAt;
   const shortcuts = actions.flat().filter((action) => action.shortcut);
   const groups = actions
     .map((group) => group.filter((action) => !action.shortcut))
     .filter((group) => group.length);
   const choose = (action: MessageAction) => {
-    ran.current = action.afterClose ? { after: action.onSelect } : {};
+    later(action.afterClose ? action.onSelect : () => {});
     if (!action.afterClose) action.onSelect();
-    onOpenChange(false);
-  };
-  const react = (emoji: string) => {
-    onReact?.(emoji);
     onOpenChange(false);
   };
   return (
@@ -214,14 +206,7 @@ export function MessageActionSheet({
           event.preventDefault();
           if (event.target instanceof HTMLElement) event.target.focus();
         }}
-        onCloseAutoFocus={(event) => {
-          const chosen = ran.current;
-          ran.current = null;
-          if (!chosen) return;
-          // The chosen action owns focus now: a dialog it opened, or what runs next.
-          event.preventDefault();
-          chosen.after?.();
-        }}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <div className="sr-only">
           <SheetTitle>Message actions</SheetTitle>
@@ -245,28 +230,33 @@ export function MessageActionSheet({
           </div>
         </div>
         <div className="flex min-h-0 flex-col overflow-y-auto overscroll-contain px-3 pb-safe-3">
-          {canReact && (
+          {onReact && !message.deletedAt && (
             <div
               role="group"
               aria-label="Reactions"
               className="mb-3 flex shrink-0 items-center justify-evenly overflow-x-auto rounded-full bg-muted px-2 py-1 [&>button]:shrink-0"
             >
-              <QuickReactions touch message={message} onReact={react} pending={pending} />
+              <QuickReactions
+                touch
+                message={message}
+                onReact={(emoji) => {
+                  onReact(emoji);
+                  onOpenChange(false);
+                }}
+                pending={pending}
+              />
             </div>
           )}
           {shortcuts.length > 0 && (
             <div className="mb-2 flex shrink-0 gap-2">
               {shortcuts.map((action) => {
                 const Icon = action.icon;
+                const secondary = action.shortcut === "Copy" || action.shortcut === "Share link";
                 return (
                   <div key={action.label} className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
                     <Button
                       type="button"
-                      variant={
-                        action.shortcut === "Copy" || action.shortcut === "Share link"
-                          ? "outline"
-                          : "accent"
-                      }
+                      variant={secondary ? "outline" : "accent"}
                       size="selection"
                       aria-label={action.label}
                       disabled={action.disabled}
@@ -327,7 +317,6 @@ export function MessageActionsMenu({
   actions: MessageAction[][];
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
-  // While the menu is open, its focus trap would pull focus back from the editor.
   const { later, onCloseAutoFocus } = useAfterClose();
   const groups = actions.filter((group) => group.length);
   const [opened, onOpenChange] = useOpenedOnce();
@@ -348,10 +337,7 @@ export function MessageActionsMenu({
                 <DropdownMenuItem
                   key={label}
                   variant={destructive ? "destructive" : "default"}
-                  onSelect={() => {
-                    if (deferred) later(onSelect);
-                    else onSelect();
-                  }}
+                  onSelect={() => (deferred ? later(onSelect) : onSelect())}
                 >
                   <Icon aria-hidden="true" /> {label}
                 </DropdownMenuItem>

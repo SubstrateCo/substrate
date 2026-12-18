@@ -1,7 +1,8 @@
 import type { CrmWrite } from "@substrate/contracts/crm/input";
 
-import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
 
+import { useInvalidatingMutation } from "../invalidation";
 import { queryKeys } from "../keys";
 import { invalidateRecord, invalidateRecordWrite } from "../records/invalidation";
 import { domainTargets, invalidateTargets } from "../targets";
@@ -52,9 +53,8 @@ export function invalidateCrmWrite(client: QueryClient, organizationId: string, 
 }
 
 export function useCrmMutation(organizationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (data: CrmWrite) => mutateCrm({ data }),
-    onSuccess: (_result, data) => invalidateCrmWrite(client, organizationId, data),
-  });
+  return useInvalidatingMutation(
+    (data: CrmWrite) => mutateCrm({ data }),
+    (client, _result, data) => invalidateCrmWrite(client, organizationId, data),
+  );
 }

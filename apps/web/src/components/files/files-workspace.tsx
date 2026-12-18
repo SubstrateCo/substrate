@@ -1,5 +1,6 @@
 import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import {
+  fileNameFormSchema,
   listLibrary,
   type LibraryRecord,
   type ListLibrary,
@@ -10,11 +11,16 @@ import { Link, useNavigate } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { FileNameDialog } from "./file-detail";
-import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
-import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
+import {
+  fileFilterFields,
+  fileFilterValue,
+  fileIcon,
+  fileKindFromFilterValue,
+  fileLink,
+  fileType,
+  fileViews,
+} from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
-import { fileViews } from "./file-views";
 import { FilesGrid } from "./files-grid";
 import { StorageUsageIndicator } from "./storage-usage";
 import { uploadAttachment } from "@/api/files/attachments";
@@ -25,17 +31,19 @@ import { createAppColumnHelper } from "@/components/data-table/table";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { PageToolbar, PageSection } from "@/components/layout/page-layout";
-import { PageHeader, BackLink } from "@/components/layout/page-layout/page-header";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { preferences, usePreference } from "@/lib/device-preferences";
+import { formatFileSize } from "@/lib/files/format-size";
 import { recordIntent } from "@/lib/navigation/record-links";
 import {
   cachedLibraryRecord,
@@ -70,14 +78,7 @@ export function FilesWorkspace({
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
-  const pages = useCursorPages<string>();
-  const scopeKey = `${folderId ?? "root"}:${view}`;
-  const [previousScope, setPreviousScope] = useState(scopeKey);
-  if (previousScope !== scopeKey) {
-    setPreviousScope(scopeKey);
-    pages.reset();
-  }
-  const cursor = previousScope === scopeKey ? pages.cursor : undefined;
+  const pages = useCursorPages<string>(`${folderId ?? "root"}:${view}`);
   const navigateFiles = useNavigate({ from: "/files/" });
   const filter = (next: { search?: string; fileKind?: ListLibrary["kind"] }) => {
     pages.reset();
@@ -93,7 +94,7 @@ export function FilesWorkspace({
     view,
     query: query || undefined,
     kind,
-    cursor,
+    cursor: pages.cursor,
   });
   const queryClient = useQueryClient();
   const list = useQuery({
@@ -105,11 +106,11 @@ export function FilesWorkspace({
     placeholderData: () => cachedLibraryRecord(queryClient, organizationId, folderId),
   });
   const [creating, setCreating] = useState(false);
+  const [sizeError, setSizeError] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
   const mutations = useFileLibraryMutations(organizationId);
   const storage = useQuery(fileStorageOptions(organizationId));
   const limit = useUploadLimit(organizationId);
-  // Hidden quietly when the usage cannot be read; it holds its space while it loads.
   const showStorage = !!storage.data || storage.isPending;
   const canEdit =
     !folderId || entityCapabilities({ level: folder.data?.level, archived: false }).canEdit;
@@ -125,14 +126,11 @@ export function FilesWorkspace({
         });
       }
     },
-    // Some files may have been stored before one failed.
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: fileStorageOptions(organizationId).queryKey }),
   });
-  const uploading = uploads.isPending;
-  const [sizeError, setSizeError] = useState<string | null>(null);
   const upload = (files: File[]) => {
-    if (!canEdit || uploading) return;
+    if (!canEdit || uploads.isPending) return;
     if (files.some((file) => !file.size || file.size > limit.bytes)) {
       setSizeError(`Choose files between 1 byte and ${limit.label} each.`);
       return;
@@ -140,17 +138,12 @@ export function FilesWorkspace({
     setSizeError(null);
     uploads.mutate(files);
   };
-  const items = [...(list.data?.items ?? [])].sort(
+  const items = (list.data?.items ?? []).toSorted(
     (a, b) =>
       Number(b.entityType === "file_folder") - Number(a.entityType === "file_folder") ||
       a.name.localeCompare(b.name),
   );
   const layout = usePreference(preferences.filesLayout);
-  const hasNextPage = !!list.data?.nextCursor;
-  const turnPage = (index: number) => {
-    if (index < pages.pageIndex) pages.previous();
-    else if (list.data?.nextCursor) pages.next(list.data.nextCursor);
-  };
   const listState = {
     loading: list.isPending,
     error: list.error,
@@ -164,8 +157,9 @@ export function FilesWorkspace({
       <Info aria-hidden="true" />
     </RowAction>
   );
-  let title: string = fileViews.find((item) => item.key === view)?.label ?? "All files";
-  if (folderId) title = folder.data?.name ?? "Folder";
+  const title = folderId
+    ? (folder.data?.name ?? "Folder")
+    : (fileViews.find((item) => item.key === view)?.label ?? "All files");
   return (
     <>
       {folderId && (
@@ -210,7 +204,7 @@ export function FilesWorkspace({
             </Button>
             <PendingButton
               size="sm"
-              pending={uploading}
+              pending={uploads.isPending}
               disabled={!canEdit}
               onClick={() => picker.current?.click()}
             >
@@ -231,15 +225,13 @@ export function FilesWorkspace({
           event.target.value = "";
         }}
       />
-      {/* Below `lg` the chip would push the header actions under the title, and phones have no
-            hover: the usage gets its own line with the amounts, instead of crowding the actions. */}
       {showStorage && (
         <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
       )}
       <FormMessage error={sizeError ?? uploads.error} />
       <FileDropZone
         label="Files"
-        disabled={!canEdit || uploading}
+        disabled={!canEdit || uploads.isPending}
         onFiles={upload}
         className="flex min-h-0 flex-1 flex-col"
       >
@@ -272,19 +264,7 @@ export function FilesWorkspace({
             <FilesGrid
               items={items}
               {...listState}
-              pager={
-                pages.pageIndex > 0 || hasNextPage
-                  ? {
-                      name: "Files",
-                      pageIndex: pages.pageIndex,
-                      pageCount: -1,
-                      canPrevious: pages.pageIndex > 0,
-                      canNext: hasNextPage,
-                      onPageChange: turnPage,
-                      disabled: list.isFetching,
-                    }
-                  : undefined
-              }
+              pager={pages.pager("Files", list.data?.nextCursor, list.isFetching)}
               organizationId={organizationId}
               actions={details}
             />
@@ -295,17 +275,8 @@ export function FilesWorkspace({
               data={items}
               getRowId={(item) => item.entityId}
               {...listState}
-              pagination={{
-                mode: "server",
-                pageIndex: pages.pageIndex,
-                pageSize: 50,
-                hasNextPage,
-                onPageChange: turnPage,
-              }}
-              rowActions={{
-                label: (item) => `Details for ${item.name}`,
-                render: details,
-              }}
+              pagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
+              rowActions={{ label: (item) => `Details for ${item.name}`, render: details }}
               renderMobileRow={(item) => {
                 const Icon = fileIcon(item);
                 return (
@@ -324,8 +295,8 @@ export function FilesWorkspace({
                       <ItemContent>
                         <ItemTitle>{item.name}</ItemTitle>
                         <ItemDescription>
-                          {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
-                          <Timestamp value={item.updatedAt} />
+                          {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)}{" "}
+                          · <Timestamp value={item.updatedAt} />
                         </ItemDescription>
                       </ItemContent>
                       <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -338,7 +309,12 @@ export function FilesWorkspace({
         </PageSection>
       </FileDropZone>
       {creating && (
-        <FileNameDialog
+        <NameDialog
+          title="New folder"
+          saveLabel="Create folder"
+          field={{ id: "file-name", label: "Name", maxLength: 255, autoFocus: true }}
+          schema={fileNameFormSchema}
+          requireName
           pending={mutations.create.isPending}
           error={mutations.create.error}
           onClose={() => setCreating(false)}
@@ -400,7 +376,7 @@ function fileColumns(organizationId: string) {
     column.accessor("size", {
       header: "Size",
       meta: { width: "w-20", align: "end", hideBelow: "@3xl" },
-      cell: ({ row }) => fileSize(row.original.size),
+      cell: ({ row }) => formatFileSize(row.original.size),
     }),
   ]);
 }

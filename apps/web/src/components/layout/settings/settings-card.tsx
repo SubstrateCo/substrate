@@ -17,6 +17,7 @@ export function SettingsCard({
   description,
   label,
   tone = "default",
+  divided = false,
   footer,
   children,
 }: {
@@ -24,6 +25,8 @@ export function SettingsCard({
   description?: ReactNode;
   label?: string;
   tone?: "default" | "destructive";
+  /** Divides direct child rows (`SettingsDetail` or `SettingsRow`) with hairline rules. */
+  divided?: boolean;
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -38,7 +41,13 @@ export function SettingsCard({
         {(title || description) && (
           <GroupTitle id={`${id}-title`} title={title} description={description} />
         )}
-        {children}
+        {divided ? (
+          <div className="min-w-0 divide-y *:data-[slot=item]:rounded-none *:data-[slot=item]:not-last:border-b-border">
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </div>
       {footer && <div className="border-t bg-inset px-4 py-3 sm:px-5">{footer}</div>}
     </section>

@@ -11,15 +11,15 @@ import {
   rowsSearchFromFilter,
   tableListFilterFields,
 } from "./list-filters";
-import { NameDialog } from "./name-dialog";
 import { RowDetailsContent } from "./row-details";
 import { TablePane } from "./table-pane";
 import { mutateTables, type listTables } from "@/api/tables/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/data-table";
+import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
-import { PageToolbar, PageSection } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
@@ -36,10 +36,11 @@ import {
 } from "@/queries/tables/options";
 import { Plus, Search, Table2 } from "lucide-react";
 
-const column = createAppColumnHelper<Awaited<ReturnType<typeof listTables>>[number]>();
+type Selection = { tableId?: string; rowId?: string; viewId?: string };
 
-function listColumns(organizationId: string) {
-  return column.columns([
+const column = createAppColumnHelper<Awaited<ReturnType<typeof listTables>>[number]>();
+const listColumns = (organizationId: string) =>
+  column.columns([
     column.accessor("name", {
       header: "Name",
       cell: ({ row }) => (
@@ -58,6 +59,59 @@ function listColumns(organizationId: string) {
       meta: { align: "end", width: "w-28" },
     }),
   ]);
+
+export function TablesWorkspace({
+  query,
+  rows,
+  ...selection
+}: Selection & { query: string; rows?: string }) {
+  const { organizationId } = useWorkspaceScope();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const askAgent = useAgentAction();
+  const [requestId, setRequestId] = useState<string>();
+  const create = useMutation({
+    mutationFn: (input: { name: string; requestId: string }) =>
+      mutateTables({ data: { action: "createTable", organizationId, ...input, columns: [] } }),
+    onSuccess: async (result) => {
+      await client.invalidateQueries({ queryKey: tablesQueryOptions(organizationId).queryKey });
+      if ("entityId" in result) {
+        setRequestId(undefined);
+        await navigate(tableLink(organizationId, result.entityId));
+      }
+    },
+  });
+  const openCreate = () =>
+    askAgent(
+      { body: "Create a table for me. What I want to track, its name and columns: " },
+      () => {
+        create.reset();
+        setRequestId(crypto.randomUUID());
+      },
+    );
+  return (
+    <>
+      {!selection.tableId && !selection.rowId ? (
+        <TableList query={query} rows={rows} onCreate={openCreate} />
+      ) : (
+        <SelectedTable {...selection} />
+      )}
+      {requestId && (
+        <NameDialog
+          title="New table"
+          description="A row name or title column is never required."
+          saveLabel="Create table"
+          field={{ id: "table-name", label: "Table name", maxLength: 200, autoFocus: true }}
+          schema={tableFormSchema}
+          requireName
+          pending={create.isPending}
+          error={create.error}
+          onClose={() => setRequestId(undefined)}
+          onSave={(name) => create.mutate({ name, requestId })}
+        />
+      )}
+    </>
+  );
 }
 
 function TableList({
@@ -71,20 +125,19 @@ function TableList({
 }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate({ from: "/tables/" });
-  const updateList = (next: { search?: string; rows?: string }) => {
+  const updateList = (next: { search?: string; rows?: string }) =>
     void navigate({
       to: "/tables",
       search: (previous) => ({ ...previous, ...next }),
       replace: true,
       resetScroll: false,
     });
-  };
   const tables = useQuery(tablesQueryOptions(organizationId));
   const state = resourceState(tables);
   const columns = useMemo(() => listColumns(organizationId), [organizationId]);
   const rowsFilter = rowsFilterFromSearch(rows);
   const name = query.trim().toLocaleLowerCase();
-  const filtering = name !== "" || !!rowsFilter.rows;
+  const filtering = name !== "" || Boolean(rowsFilter.rows);
   const matches = (state.data ?? []).filter(
     (table) =>
       table.name.toLocaleLowerCase().includes(name) &&
@@ -124,7 +177,7 @@ function TableList({
         mobileSearch
         title="Tables"
         actions={
-          !!state.data?.length && (
+          Boolean(state.data?.length) && (
             <Button size="sm" onClick={onCreate}>
               <Plus aria-hidden="true" />
               New table
@@ -160,74 +213,6 @@ function TableList({
   );
 }
 
-type Selection = {
-  tableId?: string;
-  rowId?: string;
-  viewId?: string;
-};
-
-export function TablesWorkspace({
-  query,
-  rows,
-  ...selection
-}: Selection & {
-  query: string;
-  rows?: string;
-}) {
-  const { organizationId } = useWorkspaceScope();
-  const navigate = useNavigate();
-  const client = useQueryClient();
-  const listing = !selection.tableId && !selection.rowId;
-  const askAgent = useAgentAction();
-  /** One create request per opened dialog, so a retry cannot create a second table. */
-  const [requestId, setRequestId] = useState<string>();
-  const create = useMutation({
-    mutationFn: (input: { name: string; requestId: string }) =>
-      mutateTables({
-        data: { action: "createTable", organizationId, ...input, columns: [] },
-      }),
-    onSuccess: async (result) => {
-      await client.invalidateQueries({ queryKey: tablesQueryOptions(organizationId).queryKey });
-      if ("entityId" in result) {
-        setRequestId(undefined);
-        await navigate(tableLink(organizationId, result.entityId));
-      }
-    },
-  });
-  const openCreate = () => {
-    askAgent(
-      { body: "Create a table for me. What I want to track, its name and columns: " },
-      () => {
-        create.reset();
-        setRequestId(crypto.randomUUID());
-      },
-    );
-  };
-  return (
-    <>
-      {listing ? (
-        <TableList query={query} rows={rows} onCreate={openCreate} />
-      ) : (
-        <SelectedTable {...selection} />
-      )}
-      {requestId && (
-        <NameDialog
-          title="New table"
-          description="A row name or title column is never required."
-          saveLabel="Create table"
-          field={{ id: "table-name", label: "Table name", maxLength: 200, autoFocus: true }}
-          schema={tableFormSchema}
-          requireName
-          pending={create.isPending}
-          error={create.error}
-          onClose={() => setRequestId(undefined)}
-          onSave={(name) => create.mutate({ name, requestId })}
-        />
-      )}
-    </>
-  );
-}
-
 function SelectedTable({ tableId, rowId, viewId }: Selection) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
@@ -237,10 +222,9 @@ function SelectedTable({ tableId, rowId, viewId }: Selection) {
   const selectedId = rowState.data?.tableEntityId ?? tableId;
   const detail = useTableDetail(organizationId, selectedId);
   const detailState = resourceState(detail);
-  /** Leaves a deleted table for the list, and drops what was cached of it without reading it again. */
   const leaveDeleted = async (deletedId: string) => {
     const list = tablesQueryOptions(organizationId).queryKey;
-    client.setQueryData(list, (tables) => tables?.filter((table) => table.entityId !== deletedId));
+    client.setQueryData(list, (items) => items?.filter((table) => table.entityId !== deletedId));
     await navigate(tableLink(organizationId));
     client.removeQueries({
       queryKey: tableQueryOptions(organizationId, deletedId).queryKey,
@@ -263,22 +247,22 @@ function SelectedTable({ tableId, rowId, viewId }: Selection) {
           organizationId={organizationId}
           detail={data}
           viewId={viewId}
-          onViewChange={(viewId) =>
+          onViewChange={(nextViewId) =>
             void navigate({
               to: "/tables",
-              search: (previous) => ({ ...previous, viewId }),
+              search: (previous) => ({ ...previous, viewId: nextViewId }),
               resetScroll: false,
             })
           }
-          onOpenRow={(row) => {
+          onOpenRow={(opened) =>
             void navigate(
               recordLink(organizationId, {
                 entityType: "table_row",
-                entityId: row.entityId,
-                location: row.tableEntityId,
+                entityId: opened.entityId,
+                location: opened.tableEntityId,
               }),
-            );
-          }}
+            )
+          }
           onDeleted={() => void leaveDeleted(data.table.entityId)}
         />
       )}

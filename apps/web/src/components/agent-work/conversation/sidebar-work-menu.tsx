@@ -27,7 +27,6 @@ export function SidebarWorkMenu({ agentId, kit }: { agentId: string; kit: MenuKi
   const navigate = useNavigate();
   const query = useInfiniteQuery(agentActivityOptions(userId, organizationId, agentId));
   const conversations = useQuery(conversationsQueryOptions(organizationId)).data ?? [];
-  // Current work belongs to the first page and is independent of history pagination.
   const activity = query.data?.pages[0];
   const sessions = new Map(activity?.sessions.map((session) => [session.id, session]));
   const seen = new Set<string>();
@@ -53,10 +52,11 @@ export function SidebarWorkMenu({ agentId, kit }: { agentId: string; kit: MenuKi
         ];
       const subject =
         place.threadId && (activity?.subjects[place.threadId] ?? activity?.subjects[turn.id]);
+      const threadSuffix = place.threadId ? ` › ${subject ? workSubject(subject) : "Thread"}` : "";
       return [
         {
           key,
-          label: `${conversationTextLabel(conversation)}${place.threadId ? ` › ${subject ? workSubject(subject) : "Thread"}` : ""}`,
+          label: `${conversationTextLabel(conversation)}${threadSuffix}`,
           link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
           activity: turn.activity,
           channel: conversation.kind === "channel",
@@ -72,12 +72,7 @@ export function SidebarWorkMenu({ agentId, kit }: { agentId: string; kit: MenuKi
       {(query.isPending || query.isError || locations.length > 0) && <Label>{heading}</Label>}
       {locations.map((location) =>
         location.link ? (
-          <Item
-            key={location.key}
-            onSelect={() => {
-              if (location.link) void navigate(location.link);
-            }}
-          >
+          <Item key={location.key} onSelect={() => void navigate(location.link!)}>
             {location.channel ? <Hash aria-hidden="true" /> : <MessageSquare aria-hidden="true" />}
             <span className="max-w-44 min-w-0">
               <span title={location.label} className="line-clamp-2 whitespace-normal">

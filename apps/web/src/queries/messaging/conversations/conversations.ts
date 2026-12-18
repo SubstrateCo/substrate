@@ -4,6 +4,7 @@ import type { PickedRecipient } from "@substrate/contracts/people/picker";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useInvalidatingMutation, useSettlingMutation } from "../../invalidation";
 import { queryKeys } from "../../keys";
 import {
   invalidateAddedMembers,
@@ -38,9 +39,10 @@ export function useConversationMembers(
   return channel ? members.data : conversation.members;
 }
 
-export function useDirectMessage(organizationId: string) {
+export function useDirectMessage(organizationId: string, options?: { errorMessage?: string }) {
   const client = useQueryClient();
   return useMutation({
+    meta: options?.errorMessage ? { errorMessage: options.errorMessage } : undefined,
     mutationFn: async ({ id, ...input }: ConversationInput & { id?: string | null }) => {
       if (id) return { id };
       if (input.agentIds?.length === 1 && !input.emails?.length) {
@@ -66,22 +68,20 @@ export function useDirectMessage(organizationId: string) {
 }
 
 export function useCreateConversation(organizationId: string, kind: StartableConversationKind) {
-  const client = useQueryClient();
   const direct = useDirectMessage(organizationId);
-  const create = useMutation({
-    mutationFn: (input: ConversationInput) =>
+  const create = useInvalidatingMutation(
+    (input: ConversationInput) =>
       createConversation({
         data: { ...input, organizationId, kind, private: kind !== "channel" || input.private },
       }),
-    onSuccess: () => invalidateConversationLists(client, organizationId),
-  });
+    (client) => invalidateConversationLists(client, organizationId),
+  );
   return kind === "dm" || kind === "agent_dm" ? direct : create;
 }
 
 export function useAddMembers(organizationId: string, conversationId: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ recipients }: { recipients: PickedRecipient[] }) =>
+  return useSettlingMutation(
+    ({ recipients }: { recipients: PickedRecipient[] }) =>
       addConversationRecipients(recipients, {
         people: async (emails) => {
           await addMembers({ data: { organizationId, conversationId, emails } });
@@ -90,6 +90,6 @@ export function useAddMembers(organizationId: string, conversationId: string) {
           await addAgent({ data: { organizationId, conversationId, agentId } });
         },
       }),
-    onSettled: () => invalidateAddedMembers(client, organizationId, conversationId),
-  });
+    (client) => invalidateAddedMembers(client, organizationId, conversationId),
+  );
 }

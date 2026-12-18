@@ -1,6 +1,5 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
 import type { SidebarSection } from "@substrate/contracts/messaging/sidebar";
-import type { PickerAgent, PickerPerson } from "@substrate/contracts/people/picker";
 import { recordTypes } from "@substrate/contracts/records";
 import type { RecordArchiveView } from "@substrate/contracts/workspace";
 
@@ -9,14 +8,13 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useState, type ReactNode } from "react";
 
-import { PaneState } from "../../feedback/states/pane-state";
 import { ConversationPane } from "../conversations/conversation-pane";
 import { ConversationSidebar } from "../conversations/sidebar/conversation-sidebar";
-import { focusConversationSidebar } from "../conversations/sidebar/conversation-sidebar-focus";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { focusConversationSidebar } from "../conversations/sidebar/sidebar-groups";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { PaneState } from "@/components/feedback/states/pane-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { PageContent, PageLayout, PageSidebarNav } from "@/components/layout/page-layout";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -34,7 +32,6 @@ import { useRestoreSelection } from "@/components/workspace/use-restore-selectio
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
-import type { Conversation } from "@/lib/messaging/conversations";
 import { shownInSidebar } from "@/lib/messaging/hidden-conversations";
 import { visitConversation } from "@/lib/messaging/recent-conversations";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
@@ -44,11 +41,6 @@ import { useDirectMessage } from "@/queries/messaging/conversations/conversation
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { Globe, MessageCircle, Plus, Unlink } from "lucide-react";
-import { toast } from "sonner";
-
-type DirectMessageTarget =
-  | { kind: "person"; person: PickerPerson }
-  | { kind: "agent"; agent: PickerAgent };
 
 export function MessagingWorkspace({
   conversationId,
@@ -66,6 +58,7 @@ export function MessagingWorkspace({
   sheet?: boolean;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
+  const { openSearch } = useWorkspaceSearch();
   const [listState, setListState] = useState<RecordArchiveView>("active");
   const conversations = useQuery(conversationsQueryOptions(organizationId, undefined, listState));
   const listed =
@@ -89,84 +82,139 @@ export function MessagingWorkspace({
   const navigate = useNavigate({ from: "/messages" });
   const dismiss = usePanelReturn();
   const [sidebarOpen, setSidebarOpen] = useState(() => !conversationId && isMobile);
-  // Keep the list visible until navigation commits, so the phone slide captures it.
   const [shownConversationId, setShownConversationId] = useState(conversationId);
   if (shownConversationId !== conversationId) {
     setShownConversationId(conversationId);
     if (isMobile) setSidebarOpen(!conversationId);
   }
   const open = (id: string) => {
-    void navigate({
-      to: "/messages",
-      search: { workspaceId: organizationId, conversationId: id },
-    });
+    void navigate({ to: "/messages", search: { workspaceId: organizationId, conversationId: id } });
     if (!isMobile) setSidebarOpen(false);
   };
-  const directMessage = useDirectMessage(organizationId);
-  const messageTarget = (target: DirectMessageTarget) => {
+  const directMessage = useDirectMessage(organizationId, {
+    errorMessage: "We couldn’t open this conversation. Try again.",
+  });
+  const startDm = (input: { emails: string[] } | { agentIds: string[] }) => {
     if (directMessage.isPending) return;
-    directMessage.mutate(
-      target.kind === "agent" ? { agentIds: [target.agent.id] } : { emails: [target.person.email] },
-      {
-        onSuccess: ({ id }) => open(id),
-        onError: (error) =>
-          toast.error(actionErrorMessage(error, "We couldn’t open this conversation. Try again.")),
-      },
-    );
+    directMessage.mutate(input, { onSuccess: ({ id }) => open(id) });
   };
+
   const resource = resourceState(conversations);
   const visibleConversations = resource.data ?? [];
   const sidebarConversations = withUnreadCounts(
     visibleConversations.filter(
-      (conversation) =>
-        (listState === "archived" || conversation.joined) && conversation.kind !== "discussion",
+      (c) => (listState === "archived" || c.joined) && c.kind !== "discussion",
     ),
     unread.error ? undefined : unread.data,
-  ).filter((conversation) => shownInSidebar(conversation, conversationId));
-  const sidebarIds = sidebarConversations.map((conversation) => conversation.id);
-  const restoredId = lastViewed(lastConversationId, sidebarIds);
+  ).filter((c) => shownInSidebar(c, conversationId));
+  const sidebarIds = sidebarConversations.map((c) => c.id);
   const restored = isMobile
     ? undefined
-    : sidebarConversations.find((conversation) => conversation.id === restoredId);
+    : sidebarConversations.find((c) => c.id === lastViewed(lastConversationId, sidebarIds));
   const selected = conversationId
-    ? (listed ? visibleConversations : (selection.data ?? [])).find(
-        (conversation) => conversation.id === conversationId,
-      )
+    ? (listed ? visibleConversations : (selection.data ?? [])).find((c) => c.id === conversationId)
     : restored;
   useRestoreSelection("/messages", conversationId ? undefined : selected?.id);
+
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
   useEffect(() => {
-    if (sidebarSelectedId && !(isMobile && sidebarOpen)) {
-      preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
-      const history = preferences.recentConversations({ userId, organizationId });
-      history.write(visitConversation(history.read(), sidebarSelectedId));
-    }
+    if (!sidebarSelectedId || (isMobile && sidebarOpen)) return;
+    preferences.lastConversation({ userId, organizationId }).write(sidebarSelectedId);
+    const history = preferences.recentConversations({ userId, organizationId });
+    history.write(visitConversation(history.read(), sidebarSelectedId));
   }, [isMobile, organizationId, sidebarOpen, sidebarSelectedId, userId]);
+
   const loading = conversations.isPending || selecting;
   const {
     value: creating,
     open: openCreate,
     close,
     restoreFocus,
-  } = useStateDialog<{ kind: StartableConversationKind; section?: SidebarSection }>(
-    focusConversationSidebar,
-  );
-  const create = (kind: StartableConversationKind) => openCreate({ kind });
+  } = useStateDialog<{
+    kind: StartableConversationKind;
+    section?: SidebarSection;
+    allowSection?: boolean;
+  }>(focusConversationSidebar);
   const state = resource.status;
-  const [creatingFromHeader, setCreatingFromHeader] = useState(false);
-  const createFromHeader = () => {
-    setCreatingFromHeader(true);
-    create("channel");
-  };
-  const createConversation = (kind: StartableConversationKind) => {
-    setCreatingFromHeader(false);
-    create(kind);
-  };
   const sidebar = useSidebarOrganizer(organizationId, async (removedId) => {
     if (removedId === selected?.id)
       await navigate({ to: "/messages", search: { workspaceId: organizationId } });
   });
+
+  let content: ReactNode;
+  if (state === "error" || state === "unavailable")
+    content = (
+      <PaneState
+        label={
+          state === "unavailable" ? "Conversations unavailable" : "Couldn’t load conversations"
+        }
+        description={
+          state === "unavailable"
+            ? "Check that you still have access to this workspace."
+            : undefined
+        }
+        error={conversations.error}
+        onRetry={state === "unavailable" ? undefined : () => void conversations.refetch()}
+      />
+    );
+  else if (selected) {
+    const pane = (
+      <ConversationPane
+        key={selected.id}
+        conversation={selected}
+        messageId={messageId}
+        messageView={messageView}
+        turnId={turnId}
+        source={source}
+        sheet={sheet}
+      />
+    );
+    const apps = selected.subject ? recordTypes[selected.subject.entityType].apps : [];
+    content = apps.reduce<ReactNode>(
+      (node, app) => <AppAvailability app={app}>{node}</AppAvailability>,
+      pane,
+    );
+  } else if (conversationId && !selecting)
+    content = (
+      <ContentNotice
+        icon={Unlink}
+        title="Conversation unavailable"
+        description="It may have been deleted, or you may no longer have access. Check that you’re in the right workspace."
+      />
+    );
+  else if (loading)
+    content = (
+      <section
+        aria-label="Conversation"
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
+      >
+        <ConversationHeader title={<SkeletonText width="10rem" />} />
+        <MessageLoading label="Loading your conversations" />
+      </section>
+    );
+  else
+    content = (
+      <ContentNotice
+        icon={MessageCircle}
+        title="Your conversations start here"
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              size={isMobile ? "icon-sm" : "default"}
+              aria-label="New channel"
+              onClick={() => openCreate({ kind: "channel" })}
+            >
+              {isMobile ? <Plus aria-hidden="true" /> : "New channel"}
+            </Button>
+            <Button variant="outline" onClick={() => openSearch("channel")}>
+              Browse channels
+            </Button>
+          </div>
+        }
+      />
+    );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageLayout
@@ -182,7 +230,7 @@ export function MessagingWorkspace({
           archived={listState === "archived"}
           onShowArchived={() => setListState("archived")}
           onBackToMessages={() => setListState("active")}
-          onCreate={createFromHeader}
+          onCreate={() => openCreate({ kind: "channel", allowSection: true })}
           state={state}
           invitations={<SharingInbox organizationId={organizationId} />}
           loading={loading}
@@ -194,61 +242,31 @@ export function MessagingWorkspace({
           }}
           conversationLink={(id) => messageLink(organizationId, id)}
           organizer={sidebar.organizer}
-          onCreateChannel={(section) => {
-            setCreatingFromHeader(false);
-            openCreate({ kind: "channel", section });
-          }}
+          onCreateChannel={(section) => openCreate({ kind: "channel", section })}
           renderSectionActions={(section) =>
             section === "channel" ? null : (
               <DirectMessageCreateMenu
-                onNewChannel={isMobile ? createFromHeader : undefined}
+                onNewChannel={
+                  isMobile ? () => openCreate({ kind: "channel", allowSection: true }) : undefined
+                }
                 people={people}
                 agents={agents}
-                onCreate={createConversation}
-                onMessagePerson={(person) => messageTarget({ kind: "person", person })}
-                onMessageAgent={(agent) => messageTarget({ kind: "agent", agent })}
+                onCreate={(kind) => openCreate({ kind })}
+                onMessagePerson={(person) => startDm({ emails: [person.email] })}
+                onMessageAgent={(agent) => startDm({ agentIds: [agent.id] })}
                 onOpenChange={setMessageMenuOpen}
                 loading={targetsLoading}
               />
             )
           }
         />
-        <PageContent>
-          {state === "error" || state === "unavailable" ? (
-            <PaneState
-              label={
-                state === "unavailable"
-                  ? "Conversations unavailable"
-                  : "Couldn’t load conversations"
-              }
-              description={
-                state === "unavailable"
-                  ? "Check that you still have access to this workspace."
-                  : undefined
-              }
-              error={conversations.error}
-              onRetry={state === "unavailable" ? undefined : () => void conversations.refetch()}
-            />
-          ) : (
-            <WorkspaceSelection
-              selected={selected}
-              messageId={messageId}
-              messageView={messageView}
-              turnId={turnId}
-              source={source}
-              sheet={sheet}
-              missing={!!conversationId && !selecting}
-              loading={loading}
-              onCreate={createConversation}
-            />
-          )}
-        </PageContent>
+        <PageContent>{content}</PageContent>
       </PageLayout>
       {creating && (
         <CreateConversationDialog
           kind={creating.kind}
           section={creating.section}
-          allowSection={creatingFromHeader}
+          allowSection={creating.allowSection}
           onClose={close}
           onRestoreFocus={restoreFocus}
           onCreated={(id) => {
@@ -259,92 +277,6 @@ export function MessagingWorkspace({
       )}
       {sidebar.dialogs}
     </div>
-  );
-}
-
-function WorkspaceSelection({
-  selected,
-  messageId,
-  messageView,
-  turnId,
-  source,
-  sheet,
-  missing,
-  loading,
-  onCreate,
-}: {
-  selected?: Conversation;
-  messageId?: string;
-  messageView?: "auto";
-  turnId?: string;
-  source?: MessageSource;
-  sheet?: boolean;
-  missing: boolean;
-  loading: boolean;
-  onCreate: (kind: StartableConversationKind) => void;
-}) {
-  if (selected) {
-    const pane = (
-      <ConversationPane
-        key={selected.id}
-        conversation={selected}
-        messageId={messageId}
-        messageView={messageView}
-        turnId={turnId}
-        source={source}
-        sheet={sheet}
-      />
-    );
-    // A record discussion needs the apps of its record.
-    const apps = selected.subject ? recordTypes[selected.subject.entityType].apps : [];
-    return apps.reduce<ReactNode>(
-      (content, app) => <AppAvailability app={app}>{content}</AppAvailability>,
-      pane,
-    );
-  }
-  if (missing)
-    return (
-      <ContentNotice
-        icon={Unlink}
-        title="Conversation unavailable"
-        description="It may have been deleted, or you may no longer have access. Check that you’re in the right workspace."
-      />
-    );
-  if (loading)
-    return (
-      <section
-        aria-label="Conversation"
-        className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
-      >
-        <ConversationHeader title={<SkeletonText width="10rem" />} />
-        <MessageLoading label="Loading your conversations" />
-      </section>
-    );
-  return <WorkspaceEmpty onCreate={onCreate} />;
-}
-
-function WorkspaceEmpty({ onCreate }: { onCreate: (kind: StartableConversationKind) => void }) {
-  const { openSearch } = useWorkspaceSearch();
-  const mobile = !useMinWidth("md");
-  return (
-    <ContentNotice
-      icon={MessageCircle}
-      title="Your conversations start here"
-      action={
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button
-            size={mobile ? "icon-sm" : "default"}
-            aria-label="New channel"
-            onClick={() => onCreate("channel")}
-          >
-            {mobile ? <Plus aria-hidden="true" /> : "New channel"}
-          </Button>
-          <Button variant="outline" onClick={() => openSearch("channel")}>
-            Browse channels
-          </Button>
-        </div>
-      }
-    />
   );
 }
 

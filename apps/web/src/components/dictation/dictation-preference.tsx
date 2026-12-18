@@ -5,7 +5,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { dictationBridge } from "@/lib/desktop/bridges";
 import { useDictationPreference, useDictationStatus } from "@/queries/desktop/dictation";
-import { toast } from "sonner";
 
 export function DictationPreference() {
   const bridge = dictationBridge();
@@ -35,11 +34,7 @@ function ConnectedDictationPreference({ bridge }: { bridge: DictationAPI }) {
             id="desktop-dictation"
             checked={status.data?.enabled ?? false}
             disabled={!status.data?.installed || update.isPending}
-            onCheckedChange={(enabled) =>
-              update.mutate(enabled, {
-                onError: () => toast.error("Couldn’t save your dictation preference."),
-              })
-            }
+            onCheckedChange={(enabled) => update.mutate(enabled)}
           />
         )
       }

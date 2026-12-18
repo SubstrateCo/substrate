@@ -10,6 +10,7 @@ import { hashKey, type Mutation, type QueryClient, type QueryKey } from "@tansta
 interface MutationMeta extends Record<string, unknown> {
   optimistic?: readonly QueryKey[];
   optimisticFor?: (mutation: Mutation) => readonly QueryKey[];
+  errorMessage?: string;
 }
 
 declare module "@tanstack/react-query" {

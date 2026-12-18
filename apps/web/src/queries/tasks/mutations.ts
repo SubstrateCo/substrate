@@ -20,9 +20,10 @@ import { moveArchivedTask, type ProjectData, type ProjectTask } from "./project-
 import { mutateTasks, type getProjectArchived, type getTask } from "@/api/tasks/requests";
 import { z } from "zod";
 
-export function useTasksMutation(organizationId: string) {
+export function useTasksMutation(organizationId: string, options?: { errorMessage?: string }) {
   const client = useQueryClient();
   return useMutation({
+    meta: options?.errorMessage ? { errorMessage: options.errorMessage } : undefined,
     mutationFn: (data: TasksWrite) => mutateTasks({ data: { ...data, organizationId } }),
     onSuccess: (result, input) =>
       invalidateTasksWrite(client, { ...input, organizationId }, result.id),
@@ -96,11 +97,13 @@ export function taskUpdateOptions(
   client: QueryClient,
   organizationId: string,
   projectEntityId: string,
+  errorMessage?: string,
 ) {
   const key = queryKeys.project(organizationId, projectEntityId);
   const inspectors = queryKeys.taskInspector(organizationId, projectEntityId);
   return mutationOptions({
     meta: {
+      ...(errorMessage ? { errorMessage } : undefined),
       optimisticFor: ({ state }) => {
         const keys: QueryKey[] = [key];
         const edit = descriptionEdit.safeParse(state.variables);
@@ -158,8 +161,14 @@ export function taskUpdateOptions(
   });
 }
 
-export function useTaskUpdate(organizationId: string, projectEntityId: string) {
-  return useMutation(taskUpdateOptions(useQueryClient(), organizationId, projectEntityId));
+export function useTaskUpdate(
+  organizationId: string,
+  projectEntityId: string,
+  options?: { errorMessage?: string },
+) {
+  return useMutation(
+    taskUpdateOptions(useQueryClient(), organizationId, projectEntityId, options?.errorMessage),
+  );
 }
 
 /**

@@ -1,32 +1,37 @@
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { onlineManager, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useState, useSyncExternalStore } from "react";
 
-import { DownloadedMediaSettings } from "./downloaded-media-settings";
-import { WorkspaceCacheStorage } from "./workspace-cache-storage";
+import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { SettingsCard, SettingsSection } from "@/components/layout/settings";
+import {
+  SettingsCard,
+  SettingsNote,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
+import { formatStorageBytes } from "@/lib/files/format-size";
 import { queryKeys } from "@/queries/keys";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import {
+  clearDownloadedMedia,
+  recoverDeviceCache,
+  refreshWorkspaceCache,
   workspaceCacheAvailable,
   workspaceCacheStats,
-  refreshWorkspaceCache,
 } from "@/queries/workspace-cache";
-import { HardDrive } from "lucide-react";
+import { HardDrive, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
-export type CacheScope = "messaging" | "projects" | "all";
-
+type CacheScope = "messaging" | "projects" | "all";
 const scopeLabels: Record<CacheScope, string> = {
   messaging: "messaging cache",
   projects: "projects cache",
   all: "all workspace cache",
 };
-
 const subscribeOnline = (callback: () => void) => onlineManager.subscribe(callback);
 const getOnline = () => onlineManager.isOnline();
 
@@ -82,22 +87,76 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
       if (available) void stats.refetch();
     }
   }
-  const unavailable = available && stats.data?.available === false;
+  const storageStats = available ? stats.data : null;
+  const pending = refreshState === "pending";
+  const scopes = [
+    { scope: "messaging", label: "Messaging", bytes: storageStats?.messaging },
+    { scope: "projects", label: "Projects", bytes: storageStats?.projects },
+    {
+      scope: "all",
+      label: "Total workspace cache",
+      bytes: storageStats ? storageStats.messaging + storageStats.projects : undefined,
+    },
+  ] as const;
+  const missingSize =
+    storageStats === null ? "In memory" : <span role="status">Reading storage…</span>;
+  let syncStatus = "Offline · Reconnect before clearing saved data.";
+  if (online)
+    syncStatus = live
+      ? "Live · Workspace changes are synced through the realtime connection."
+      : "Not live · Waiting for the workspace connection to sync.";
   let content = (
-    <WorkspaceCacheStorage
-      stats={available ? stats.data : null}
-      online={online}
-      live={live}
-      refreshing={stats.isFetching}
-      pending={refreshState === "pending"}
-      onRetry={() => void stats.refetch()}
-      onClear={(target) => {
-        setRefreshState("idle");
-        setScope(target);
-      }}
-    />
+    <>
+      <SettingsRow
+        label="Sync status"
+        description={<span role="status">{syncStatus}</span>}
+        control={
+          storageStats !== null && (
+            <PendingButton
+              type="button"
+              variant="outline"
+              size="sm"
+              pending={stats.isFetching}
+              disabled={pending}
+              onClick={() => void stats.refetch()}
+            >
+              <RefreshCw aria-hidden="true" />
+              Check storage
+            </PendingButton>
+          )
+        }
+      />
+      <div className="min-w-0 divide-y">
+        {scopes.map(({ scope: target, label, bytes }) => (
+          <SettingsRow
+            key={target}
+            label={label}
+            description={bytes === undefined ? missingSize : formatStorageBytes(bytes)}
+            control={
+              <Button
+                type="button"
+                variant="destructive-ghost"
+                size="sm"
+                disabled={storageStats === undefined || pending}
+                onClick={() => {
+                  setRefreshState("idle");
+                  setScope(target);
+                }}
+              >
+                {target === "all" ? "Clear all cache" : `Clear ${label.toLowerCase()} cache`}
+              </Button>
+            }
+          />
+        ))}
+      </div>
+      <SettingsNote icon={<HardDrive aria-hidden="true" />}>
+        {storageStats !== null &&
+          "Cache sizes count saved messages and projects, not total device storage. "}
+        Clearing affects only this workspace. Drafts and server data are kept.
+      </SettingsNote>
+    </>
   );
-  if (unavailable)
+  if (available && stats.data?.available === false) {
     content = (
       <ContentNotice
         variant="compact"
@@ -117,7 +176,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
         }
       />
     );
-  else if (stats.isError && !stats.data)
+  } else if (stats.isError && !stats.data) {
     content = (
       <ErrorState
         variant="compact"
@@ -126,6 +185,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
         onRetry={() => void stats.refetch()}
       />
     );
+  }
   return (
     <>
       <SettingsCard title="This workspace on this device">{content}</SettingsCard>
@@ -135,7 +195,7 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
           title={`Clear ${scopeLabels[scope]}?`}
           description="Only saved copies for this workspace on this device will be cleared. Server data, drafts, and other workspaces stay unchanged. Open views refresh without restarting the app."
           confirmLabel={refreshState === "error" ? "Try again" : "Clear cache"}
-          pending={refreshState === "pending"}
+          pending={pending}
           error={
             refreshState === "error"
               ? "Couldn’t finish clearing and refreshing the cache."
@@ -149,6 +209,80 @@ function WorkspaceCacheControls({ organizationId }: { organizationId: string }) 
           }
           onConfirm={() => void clearCache(scope)}
           onClose={() => setScope(null)}
+        />
+      )}
+    </>
+  );
+}
+
+function DownloadedMediaSettings() {
+  const [confirming, setConfirming] = useState(false);
+  const available = workspaceCacheAvailable();
+  const recovery = useMutation({
+    meta: {
+      errorMessage: "Couldn’t start recovery. Use Clear Device Cache and Reload in the View menu.",
+    },
+    mutationFn: recoverDeviceCache,
+    networkMode: "always",
+    retry: false,
+  });
+  const clear = useMutation({
+    mutationFn: clearDownloadedMedia,
+    networkMode: "always",
+    retry: false,
+    onSuccess: () => {
+      setConfirming(false);
+      toast.success("Downloaded images and other HTTP cache cleared.");
+    },
+  });
+  return (
+    <>
+      <SettingsCard title="This desktop device">
+        <SettingsRow
+          label="Downloaded images"
+          description="Clears downloaded images and other Chromium HTTP cache across this desktop device, not just this workspace. This is separate from the workspace sizes above."
+          control={
+            <Button
+              type="button"
+              variant="destructive-ghost"
+              size="sm"
+              disabled={!available || clear.isPending}
+              onClick={() => {
+                clear.reset();
+                setConfirming(true);
+              }}
+            >
+              Clear downloaded images
+            </Button>
+          }
+        />
+        <SettingsRow
+          label="Reset device cache"
+          description="Clear cached data and previews for every workspace and reload the app. Saved drafts, sign-in and agent history stay on this device. Also available from the tray icon or View menu."
+          control={
+            <Button
+              type="button"
+              variant="destructive-ghost"
+              size="sm"
+              disabled={!available || recovery.isPending || clear.isPending}
+              onClick={() => recovery.mutate()}
+            >
+              Clear device cache and reload
+            </Button>
+          }
+        />
+      </SettingsCard>
+      {confirming && (
+        <ConfirmDialog
+          destructive
+          title="Clear downloaded images?"
+          description="Downloaded images and other Chromium HTTP cache will be cleared across this desktop device, including other workspaces. Credentials, cookies, local storage, workspace records, and drafts stay unchanged. Files download again when needed; this may require a connection."
+          confirmLabel={clear.isError ? "Try again" : "Clear downloaded images"}
+          pending={clear.isPending}
+          error={clear.isError ? "Couldn’t clear downloaded images." : undefined}
+          errorDescription="Your credentials and local storage are unchanged. Try again."
+          onConfirm={() => clear.mutate()}
+          onClose={() => setConfirming(false)}
         />
       )}
     </>

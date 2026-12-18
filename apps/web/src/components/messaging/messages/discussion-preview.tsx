@@ -1,22 +1,19 @@
-import { useQuery } from "@tanstack/react-query";
-
 import type { ReactNode } from "react";
 
 import type { Message } from "@/api/messaging/requests";
-import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
-import { pageMessageContext } from "@/components/references/use-message-references";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { messageAuthor, messageAuthorName } from "@/components/messaging/messages/message-author";
-import { DeletedMessageBody } from "@/components/messaging/messages/message-placeholders";
+import { DeletedMessageBody } from "@/components/messaging/messages/message-loading";
+import { useMessageContexts } from "@/components/messaging/messages/use-message-contexts";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { PanelSection } from "@/components/records/panel/panel-section";
+import { ReferencedMessageBody } from "@/components/references/referenced-message-body";
 import { Timestamp } from "@/components/time/timestamp";
-import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { listPhase } from "@/lib/resource-state";
-import { messageContextIds, messagePageOptions } from "@/queries/context/links";
+import { messageContextIds } from "@/queries/context/links";
 
 const previewLimit = 5;
 
@@ -42,20 +39,16 @@ export function DiscussionPreview({
   tools?: ReactNode;
   threadId?: string | null;
 }) {
-  const { organizationId } = useWorkspaceScope();
   const latest = messages
     .filter((message) =>
       threadId ? message.id === threadId || message.threadId === threadId : !message.threadId,
     )
     .slice(-previewLimit);
   // References resolve in their message's context, as in the conversation itself.
-  const context = useQuery(
-    messagePageOptions(
-      organizationId,
-      conversationId ?? "",
-      conversationId ? messageContextIds(latest) : [],
-    ),
-  );
+  const context = useMessageContexts({
+    conversationId: conversationId ?? "",
+    messageIds: conversationId ? messageContextIds(latest) : [],
+  });
   return (
     <PanelSection
       id="discussion"
@@ -93,7 +86,7 @@ export function DiscussionPreview({
                     <div className="line-clamp-3 overflow-hidden wrap-anywhere">
                       <ReferencedMessageBody
                         linkPreviews={false}
-                        context={pageMessageContext(context, message.id)}
+                        context={context.forMessage(message.id)}
                         body={
                           message.body || (message.attachments.length ? "Shared an attachment" : "")
                         }
