@@ -30,18 +30,7 @@ import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
-import {
-  PageBody,
-  PageContent,
-  PageLayout,
-  PageSection,
-  PageSidebar,
-  PageSidebarContent,
-  PageSidebarHeader,
-  PageSidebarNav,
-  PageToolbar,
-} from "@/components/layout/page-layout";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -50,13 +39,8 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { resourceState } from "@/lib/resource-state";
 import { contactOptions } from "@/queries/contacts/options";
-import { Building2, LayoutDashboard, Plus, Users } from "lucide-react";
+import { Plus } from "lucide-react";
 
-const sections = [
-  { value: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { value: "people", label: "People", icon: Users },
-  { value: "companies", label: "Companies", icon: Building2 },
-] as const;
 const titles: Record<InteractionSection, string> = {
   dashboard: "Interaction dashboard",
   timeline: "Interaction timeline",
@@ -68,12 +52,6 @@ const titles: Record<InteractionSection, string> = {
 
 function sectionDays(section: InteractionSection, days: InteractionDays) {
   return section === "dashboard" && days === "all" ? "30" : days;
-}
-
-function directorySectionOf(section: InteractionSection): InteractionSection {
-  if (section === "person") return "people";
-  if (section === "company") return "companies";
-  return section;
 }
 
 export function InteractionsWorkspace({
@@ -122,23 +100,6 @@ export function InteractionsWorkspace({
       New interaction
     </Button>
   );
-  const sectionLink = (value: InteractionSection) => ({
-    to: "/interactions" as const,
-    search: {
-      workspaceId: organizationId,
-      section: value,
-      days: sectionDays(value, days),
-      loggedBy,
-      ...sourceCalendars,
-    },
-  });
-  const items = sections.map(({ value, label, icon }) => ({
-    key: value,
-    label,
-    icon,
-    link: sectionLink(value),
-    current: directorySectionOf(section) === value,
-  }));
   const { period, dates } = interactionWindow(
     organizationId,
     activeDays === "all" ? 30 : Number(activeDays),
@@ -203,41 +164,11 @@ export function InteractionsWorkspace({
       />
     );
   return (
-    <PageLayout id="interactions" aria-label="Interactions workspace">
-      <PageSidebar
-        aria-label="Interactions"
-        mobileNavigation={
-          <MobileSectionNav
-            label="Interactions views"
-            current={items.find((item) => item.current)?.label ?? "Timeline"}
-            items={[
-              ...items.map(({ icon: Icon, ...item }) => ({
-                ...item,
-                icon: <Icon aria-hidden="true" />,
-              })),
-              {
-                key: "timeline",
-                label: "Timeline",
-                link: sectionLink("timeline"),
-                current: section === "timeline",
-              },
-            ]}
-          />
-        }
-      >
-        <PageSidebarHeader title="Interactions" />
-        <PageSidebarContent>
-          <PageSidebarNav label="Interactions views" items={items} />
-        </PageSidebarContent>
-      </PageSidebar>
-      <PageContent>
-        <PageBody>
-          {!showsProfile && (
-            <PageHeader title={titles[section]} actions={createButton} collapseToMobileNav />
-          )}
-          {content}
-        </PageBody>
-      </PageContent>
+    <>
+      {!showsProfile && (
+        <PageHeader title={titles[section]} actions={createButton} collapseToMobileNav />
+      )}
+      {content}
       {creating &&
         (section === "person" && profileId ? (
           <PersonInteraction contactId={profileId} onClose={() => setCreating(false)} />
@@ -267,7 +198,7 @@ export function InteractionsWorkspace({
           />
         )}
       </PageSheet>
-    </PageLayout>
+    </>
   );
 }
 

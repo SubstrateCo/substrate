@@ -107,8 +107,6 @@ await mock.module("@/queries/attention/access-requests", () => ({
 }));
 const childrenOnly = ({ children }: { children: ReactNode }) => children;
 await mock.module("@/components/layout/page-layout", () => ({
-  PageLayout: childrenOnly,
-  PageContent: childrenOnly,
   PageTabBar: childrenOnly,
   PageToolbar: childrenOnly,
   WorkConsoleLayout: ({

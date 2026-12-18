@@ -4,7 +4,6 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { calendarSections } from "@/components/calendar/workspace/calendar-sections";
 import { CalendarWorkspace } from "@/components/calendar/workspace/calendar-workspace";
-import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { calendarViewModes } from "@/lib/calendar/events/days";
 import { preferences } from "@/lib/device-preferences";
 import { pick } from "@/routes/-helpers";
@@ -45,9 +44,5 @@ function CalendarRoute() {
   const props = Route.useSearch({
     select: (s) => pick(s, ["section", "view", "date", "eventId", "hidden", "link"]),
   });
-  return (
-    <AppAvailability app="calendar">
-      <CalendarWorkspace {...props} />
-    </AppAvailability>
-  );
+  return <CalendarWorkspace {...props} />;
 }

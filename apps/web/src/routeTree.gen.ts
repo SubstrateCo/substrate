@@ -28,9 +28,17 @@ import { Route as AuthenticatedStandaloneOrganizationsRouteImport } from './rout
 import { Route as PublicGuestLoginRouteImport } from './routes/_public/_guest/login'
 import { Route as PublicGuestSignupRouteImport } from './routes/_public/_guest/signup'
 import { Route as AuthenticatedFrameWorkspaceAgentsRouteImport } from './routes/_authenticated/_frame/_workspace/agents'
+import { Route as AuthenticatedFrameWorkspaceCalendarRouteRouteImport } from './routes/_authenticated/_frame/_workspace/calendar/route'
+import { Route as AuthenticatedFrameWorkspaceContactsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/route'
+import { Route as AuthenticatedFrameWorkspaceCrmRouteRouteImport } from './routes/_authenticated/_frame/_workspace/crm/route'
+import { Route as AuthenticatedFrameWorkspaceFilesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/files/route'
+import { Route as AuthenticatedFrameWorkspaceInteractionsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/interactions/route'
+import { Route as AuthenticatedFrameWorkspaceInterfacesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/interfaces/route'
 import { Route as AuthenticatedFrameWorkspaceMeetingRouteImport } from './routes/_authenticated/_frame/_workspace/meeting'
 import { Route as AuthenticatedFrameWorkspaceMessagesRouteImport } from './routes/_authenticated/_frame/_workspace/messages'
-import { Route as AuthenticatedFrameWorkspaceNotificationsRouteImport } from './routes/_authenticated/_frame/_workspace/notifications'
+import { Route as AuthenticatedFrameWorkspaceNotificationsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/notifications/route'
+import { Route as AuthenticatedFrameWorkspaceTablesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/tables/route'
+import { Route as AuthenticatedFrameWorkspaceTasksRouteRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/route'
 import { Route as AuthenticatedFrameSettingsOrganizationRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/route'
 import { Route as AuthenticatedFrameSettingsUserRouteRouteImport } from './routes/_authenticated/_frame/settings/user/route'
 import { Route as AuthenticatedStandaloneAcceptInvitationInvitationIdRouteImport } from './routes/_authenticated/_standalone/accept-invitation/$invitationId'
@@ -43,6 +51,7 @@ import { Route as AuthenticatedFrameWorkspaceCrmIndexRouteImport } from './route
 import { Route as AuthenticatedFrameWorkspaceFilesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/files/index'
 import { Route as AuthenticatedFrameWorkspaceInteractionsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interactions/index'
 import { Route as AuthenticatedFrameWorkspaceInterfacesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interfaces/index'
+import { Route as AuthenticatedFrameWorkspaceNotificationsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/notifications/index'
 import { Route as AuthenticatedFrameWorkspaceTablesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tables/index'
 import { Route as AuthenticatedFrameWorkspaceTasksIndexRouteImport } from './routes/_authenticated/_frame/_workspace/tasks/index'
 import { Route as AuthenticatedFrameSettingsOrganizationReadingRouteRouteImport } from './routes/_authenticated/_frame/settings/organization/_reading/route'
@@ -156,6 +165,42 @@ const AuthenticatedFrameWorkspaceAgentsRoute =
     path: '/agents',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
+const AuthenticatedFrameWorkspaceCalendarRouteRoute =
+  AuthenticatedFrameWorkspaceCalendarRouteRouteImport.update({
+    id: '/calendar',
+    path: '/calendar',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceContactsRouteRoute =
+  AuthenticatedFrameWorkspaceContactsRouteRouteImport.update({
+    id: '/contacts',
+    path: '/contacts',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceCrmRouteRoute =
+  AuthenticatedFrameWorkspaceCrmRouteRouteImport.update({
+    id: '/crm',
+    path: '/crm',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceFilesRouteRoute =
+  AuthenticatedFrameWorkspaceFilesRouteRouteImport.update({
+    id: '/files',
+    path: '/files',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceInteractionsRouteRoute =
+  AuthenticatedFrameWorkspaceInteractionsRouteRouteImport.update({
+    id: '/interactions',
+    path: '/interactions',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceInterfacesRouteRoute =
+  AuthenticatedFrameWorkspaceInterfacesRouteRouteImport.update({
+    id: '/interfaces',
+    path: '/interfaces',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
 const AuthenticatedFrameWorkspaceMeetingRoute =
   AuthenticatedFrameWorkspaceMeetingRouteImport.update({
     id: '/meeting',
@@ -168,10 +213,22 @@ const AuthenticatedFrameWorkspaceMessagesRoute =
     path: '/messages',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
-const AuthenticatedFrameWorkspaceNotificationsRoute =
-  AuthenticatedFrameWorkspaceNotificationsRouteImport.update({
+const AuthenticatedFrameWorkspaceNotificationsRouteRoute =
+  AuthenticatedFrameWorkspaceNotificationsRouteRouteImport.update({
     id: '/notifications',
     path: '/notifications',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceTablesRouteRoute =
+  AuthenticatedFrameWorkspaceTablesRouteRouteImport.update({
+    id: '/tables',
+    path: '/tables',
+    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceTasksRouteRoute =
+  AuthenticatedFrameWorkspaceTasksRouteRouteImport.update({
+    id: '/tasks',
+    path: '/tasks',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsOrganizationRouteRoute =
@@ -212,51 +269,57 @@ const AuthenticatedStandaloneShareDraftIdRoute =
   } as any)
 const AuthenticatedFrameWorkspaceCalendarIndexRoute =
   AuthenticatedFrameWorkspaceCalendarIndexRouteImport.update({
-    id: '/calendar/',
-    path: '/calendar/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceCalendarRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceContactsIndexRoute =
   AuthenticatedFrameWorkspaceContactsIndexRouteImport.update({
-    id: '/contacts/',
-    path: '/contacts/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceContactsRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceCrmIndexRoute =
   AuthenticatedFrameWorkspaceCrmIndexRouteImport.update({
-    id: '/crm/',
-    path: '/crm/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceCrmRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceFilesIndexRoute =
   AuthenticatedFrameWorkspaceFilesIndexRouteImport.update({
-    id: '/files/',
-    path: '/files/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceFilesRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceInteractionsIndexRoute =
   AuthenticatedFrameWorkspaceInteractionsIndexRouteImport.update({
-    id: '/interactions/',
-    path: '/interactions/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceInteractionsRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceInterfacesIndexRoute =
   AuthenticatedFrameWorkspaceInterfacesIndexRouteImport.update({
-    id: '/interfaces/',
-    path: '/interfaces/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceInterfacesRouteRoute,
+  } as any)
+const AuthenticatedFrameWorkspaceNotificationsIndexRoute =
+  AuthenticatedFrameWorkspaceNotificationsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceNotificationsRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceTablesIndexRoute =
   AuthenticatedFrameWorkspaceTablesIndexRouteImport.update({
-    id: '/tables/',
-    path: '/tables/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceTablesRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceTasksIndexRoute =
   AuthenticatedFrameWorkspaceTasksIndexRouteImport.update({
-    id: '/tasks/',
-    path: '/tasks/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedFrameWorkspaceTasksRouteRoute,
   } as any)
 const AuthenticatedFrameSettingsOrganizationReadingRouteRoute =
   AuthenticatedFrameSettingsOrganizationReadingRouteRouteImport.update({
@@ -361,12 +424,20 @@ export interface FileRoutesByFullPath {
   '/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/login': typeof PublicGuestLoginRoute
   '/signup': typeof PublicGuestSignupRoute
+  '/calendar': typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
+  '/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
+  '/crm': typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
+  '/files': typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
+  '/interactions': typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren
+  '/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren
+  '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren
+  '/tables': typeof AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren
+  '/tasks': typeof AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren
   '/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   '/settings/user': typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
-  '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRoute
   '/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
@@ -383,6 +454,7 @@ export interface FileRoutesByFullPath {
   '/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
+  '/notifications/': typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
   '/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -410,7 +482,6 @@ export interface FileRoutesByTo {
   '/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
-  '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRoute
   '/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   '/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
@@ -427,6 +498,7 @@ export interface FileRoutesByTo {
   '/files': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/interactions': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
+  '/notifications': typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
   '/tables': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/tasks': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/settings/user': typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -456,12 +528,20 @@ export interface FileRoutesById {
   '/_authenticated/_standalone/organizations': typeof AuthenticatedStandaloneOrganizationsRoute
   '/_public/_guest/login': typeof PublicGuestLoginRoute
   '/_public/_guest/signup': typeof PublicGuestSignupRoute
+  '/_authenticated/_frame/_workspace/calendar': typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/crm': typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/files': typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/interactions': typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/tables': typeof AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren
+  '/_authenticated/_frame/_workspace/tasks': typeof AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren
   '/_authenticated/_frame/settings/organization': typeof AuthenticatedFrameSettingsOrganizationRouteRouteWithChildren
   '/_authenticated/_frame/settings/user': typeof AuthenticatedFrameSettingsUserRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/agents': typeof AuthenticatedFrameWorkspaceAgentsRoute
   '/_authenticated/_frame/_workspace/meeting': typeof AuthenticatedFrameWorkspaceMeetingRoute
   '/_authenticated/_frame/_workspace/messages': typeof AuthenticatedFrameWorkspaceMessagesRoute
-  '/_authenticated/_frame/_workspace/notifications': typeof AuthenticatedFrameWorkspaceNotificationsRoute
   '/_authenticated/_standalone/accept-invitation/$invitationId': typeof AuthenticatedStandaloneAcceptInvitationInvitationIdRoute
   '/_authenticated/_standalone/accept-sharing/$invitationId': typeof AuthenticatedStandaloneAcceptSharingInvitationIdRoute
   '/_authenticated/_standalone/setup/complete': typeof AuthenticatedStandaloneSetupCompleteRoute
@@ -479,6 +559,7 @@ export interface FileRoutesById {
   '/_authenticated/_frame/_workspace/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/_authenticated/_frame/_workspace/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/_authenticated/_frame/_workspace/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
+  '/_authenticated/_frame/_workspace/notifications/': typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
   '/_authenticated/_frame/_workspace/tables/': typeof AuthenticatedFrameWorkspaceTablesIndexRoute
   '/_authenticated/_frame/_workspace/tasks/': typeof AuthenticatedFrameWorkspaceTasksIndexRoute
   '/_authenticated/_frame/settings/user/': typeof AuthenticatedFrameSettingsUserIndexRoute
@@ -504,12 +585,20 @@ export interface FileRouteTypes {
     | '/organizations'
     | '/login'
     | '/signup'
+    | '/calendar'
+    | '/contacts'
+    | '/crm'
+    | '/files'
+    | '/interactions'
+    | '/interfaces'
+    | '/notifications'
+    | '/tables'
+    | '/tasks'
     | '/settings/organization'
     | '/settings/user'
     | '/agents'
     | '/meeting'
     | '/messages'
-    | '/notifications'
     | '/accept-invitation/$invitationId'
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
@@ -526,6 +615,7 @@ export interface FileRouteTypes {
     | '/files/'
     | '/interactions/'
     | '/interfaces/'
+    | '/notifications/'
     | '/tables/'
     | '/tasks/'
     | '/settings/user/'
@@ -553,7 +643,6 @@ export interface FileRouteTypes {
     | '/agents'
     | '/meeting'
     | '/messages'
-    | '/notifications'
     | '/accept-invitation/$invitationId'
     | '/accept-sharing/$invitationId'
     | '/setup/complete'
@@ -570,6 +659,7 @@ export interface FileRouteTypes {
     | '/files'
     | '/interactions'
     | '/interfaces'
+    | '/notifications'
     | '/tables'
     | '/tasks'
     | '/settings/user'
@@ -598,12 +688,20 @@ export interface FileRouteTypes {
     | '/_authenticated/_standalone/organizations'
     | '/_public/_guest/login'
     | '/_public/_guest/signup'
+    | '/_authenticated/_frame/_workspace/calendar'
+    | '/_authenticated/_frame/_workspace/contacts'
+    | '/_authenticated/_frame/_workspace/crm'
+    | '/_authenticated/_frame/_workspace/files'
+    | '/_authenticated/_frame/_workspace/interactions'
+    | '/_authenticated/_frame/_workspace/interfaces'
+    | '/_authenticated/_frame/_workspace/notifications'
+    | '/_authenticated/_frame/_workspace/tables'
+    | '/_authenticated/_frame/_workspace/tasks'
     | '/_authenticated/_frame/settings/organization'
     | '/_authenticated/_frame/settings/user'
     | '/_authenticated/_frame/_workspace/agents'
     | '/_authenticated/_frame/_workspace/meeting'
     | '/_authenticated/_frame/_workspace/messages'
-    | '/_authenticated/_frame/_workspace/notifications'
     | '/_authenticated/_standalone/accept-invitation/$invitationId'
     | '/_authenticated/_standalone/accept-sharing/$invitationId'
     | '/_authenticated/_standalone/setup/complete'
@@ -621,6 +719,7 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/_workspace/files/'
     | '/_authenticated/_frame/_workspace/interactions/'
     | '/_authenticated/_frame/_workspace/interfaces/'
+    | '/_authenticated/_frame/_workspace/notifications/'
     | '/_authenticated/_frame/_workspace/tables/'
     | '/_authenticated/_frame/_workspace/tasks/'
     | '/_authenticated/_frame/settings/user/'
@@ -772,6 +871,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceAgentsRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
+    '/_authenticated/_frame/_workspace/calendar': {
+      id: '/_authenticated/_frame/_workspace/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceCalendarRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/contacts': {
+      id: '/_authenticated/_frame/_workspace/contacts'
+      path: '/contacts'
+      fullPath: '/contacts'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/crm': {
+      id: '/_authenticated/_frame/_workspace/crm'
+      path: '/crm'
+      fullPath: '/crm'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceCrmRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/files': {
+      id: '/_authenticated/_frame/_workspace/files'
+      path: '/files'
+      fullPath: '/files'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceFilesRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/interactions': {
+      id: '/_authenticated/_frame/_workspace/interactions'
+      path: '/interactions'
+      fullPath: '/interactions'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/interfaces': {
+      id: '/_authenticated/_frame/_workspace/interfaces'
+      path: '/interfaces'
+      fullPath: '/interfaces'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
     '/_authenticated/_frame/_workspace/meeting': {
       id: '/_authenticated/_frame/_workspace/meeting'
       path: '/meeting'
@@ -790,7 +931,21 @@ declare module '@tanstack/react-router' {
       id: '/_authenticated/_frame/_workspace/notifications'
       path: '/notifications'
       fullPath: '/notifications'
-      preLoaderRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteImport
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/tables': {
+      id: '/_authenticated/_frame/_workspace/tables'
+      path: '/tables'
+      fullPath: '/tables'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceTablesRouteRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/tasks': {
+      id: '/_authenticated/_frame/_workspace/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceTasksRouteRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
     '/_authenticated/_frame/settings/organization': {
@@ -837,59 +992,66 @@ declare module '@tanstack/react-router' {
     }
     '/_authenticated/_frame/_workspace/calendar/': {
       id: '/_authenticated/_frame/_workspace/calendar/'
-      path: '/calendar'
+      path: '/'
       fullPath: '/calendar/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceCalendarIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceCalendarRouteRoute
     }
     '/_authenticated/_frame/_workspace/contacts/': {
       id: '/_authenticated/_frame/_workspace/contacts/'
-      path: '/contacts'
+      path: '/'
       fullPath: '/contacts/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceContactsIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRoute
     }
     '/_authenticated/_frame/_workspace/crm/': {
       id: '/_authenticated/_frame/_workspace/crm/'
-      path: '/crm'
+      path: '/'
       fullPath: '/crm/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceCrmRouteRoute
     }
     '/_authenticated/_frame/_workspace/files/': {
       id: '/_authenticated/_frame/_workspace/files/'
-      path: '/files'
+      path: '/'
       fullPath: '/files/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceFilesIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceFilesRouteRoute
     }
     '/_authenticated/_frame/_workspace/interactions/': {
       id: '/_authenticated/_frame/_workspace/interactions/'
-      path: '/interactions'
+      path: '/'
       fullPath: '/interactions/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceInteractionsIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceInteractionsRouteRoute
     }
     '/_authenticated/_frame/_workspace/interfaces/': {
       id: '/_authenticated/_frame/_workspace/interfaces/'
-      path: '/interfaces'
+      path: '/'
       fullPath: '/interfaces/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceInterfacesIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceInterfacesRouteRoute
+    }
+    '/_authenticated/_frame/_workspace/notifications/': {
+      id: '/_authenticated/_frame/_workspace/notifications/'
+      path: '/'
+      fullPath: '/notifications/'
+      preLoaderRoute: typeof AuthenticatedFrameWorkspaceNotificationsIndexRouteImport
+      parentRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteRoute
     }
     '/_authenticated/_frame/_workspace/tables/': {
       id: '/_authenticated/_frame/_workspace/tables/'
-      path: '/tables'
+      path: '/'
       fullPath: '/tables/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceTablesRouteRoute
     }
     '/_authenticated/_frame/_workspace/tasks/': {
       id: '/_authenticated/_frame/_workspace/tasks/'
-      path: '/tasks'
+      path: '/'
       fullPath: '/tasks/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceTasksIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
+      parentRoute: typeof AuthenticatedFrameWorkspaceTasksRouteRoute
     }
     '/_authenticated/_frame/settings/organization/_reading': {
       id: '/_authenticated/_frame/settings/organization/_reading'
@@ -992,47 +1154,182 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthenticatedFrameWorkspaceCalendarRouteRouteChildren {
+  AuthenticatedFrameWorkspaceCalendarIndexRoute: typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceCalendarRouteRouteChildren: AuthenticatedFrameWorkspaceCalendarRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceCalendarIndexRoute:
+      AuthenticatedFrameWorkspaceCalendarIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceCalendarRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceCalendarRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceContactsRouteRouteChildren {
+  AuthenticatedFrameWorkspaceContactsIndexRoute: typeof AuthenticatedFrameWorkspaceContactsIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceContactsRouteRouteChildren: AuthenticatedFrameWorkspaceContactsRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceContactsIndexRoute:
+      AuthenticatedFrameWorkspaceContactsIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceContactsRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceContactsRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceCrmRouteRouteChildren {
+  AuthenticatedFrameWorkspaceCrmIndexRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceCrmRouteRouteChildren: AuthenticatedFrameWorkspaceCrmRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceCrmIndexRoute:
+      AuthenticatedFrameWorkspaceCrmIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceCrmRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceCrmRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceFilesRouteRouteChildren {
+  AuthenticatedFrameWorkspaceFilesIndexRoute: typeof AuthenticatedFrameWorkspaceFilesIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceFilesRouteRouteChildren: AuthenticatedFrameWorkspaceFilesRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceFilesIndexRoute:
+      AuthenticatedFrameWorkspaceFilesIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceFilesRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceFilesRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceInteractionsRouteRouteChildren {
+  AuthenticatedFrameWorkspaceInteractionsIndexRoute: typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceInteractionsRouteRouteChildren: AuthenticatedFrameWorkspaceInteractionsRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceInteractionsIndexRoute:
+      AuthenticatedFrameWorkspaceInteractionsIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceInteractionsRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceInteractionsRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceInterfacesRouteRouteChildren {
+  AuthenticatedFrameWorkspaceInterfacesIndexRoute: typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceInterfacesRouteRouteChildren: AuthenticatedFrameWorkspaceInterfacesRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceInterfacesIndexRoute:
+      AuthenticatedFrameWorkspaceInterfacesIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceInterfacesRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceInterfacesRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceNotificationsRouteRouteChildren {
+  AuthenticatedFrameWorkspaceNotificationsIndexRoute: typeof AuthenticatedFrameWorkspaceNotificationsIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceNotificationsRouteRouteChildren: AuthenticatedFrameWorkspaceNotificationsRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceNotificationsIndexRoute:
+      AuthenticatedFrameWorkspaceNotificationsIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceNotificationsRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceNotificationsRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceTablesRouteRouteChildren {
+  AuthenticatedFrameWorkspaceTablesIndexRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceTablesRouteRouteChildren: AuthenticatedFrameWorkspaceTablesRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceTablesIndexRoute:
+      AuthenticatedFrameWorkspaceTablesIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceTablesRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceTablesRouteRouteChildren,
+  )
+
+interface AuthenticatedFrameWorkspaceTasksRouteRouteChildren {
+  AuthenticatedFrameWorkspaceTasksIndexRoute: typeof AuthenticatedFrameWorkspaceTasksIndexRoute
+}
+
+const AuthenticatedFrameWorkspaceTasksRouteRouteChildren: AuthenticatedFrameWorkspaceTasksRouteRouteChildren =
+  {
+    AuthenticatedFrameWorkspaceTasksIndexRoute:
+      AuthenticatedFrameWorkspaceTasksIndexRoute,
+  }
+
+const AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren =
+  AuthenticatedFrameWorkspaceTasksRouteRoute._addFileChildren(
+    AuthenticatedFrameWorkspaceTasksRouteRouteChildren,
+  )
+
 interface AuthenticatedFrameWorkspaceRouteRouteChildren {
+  AuthenticatedFrameWorkspaceCalendarRouteRoute: typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceContactsRouteRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceCrmRouteRoute: typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceFilesRouteRoute: typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceInteractionsRouteRoute: typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceInterfacesRouteRoute: typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceNotificationsRouteRoute: typeof AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceTablesRouteRoute: typeof AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren
+  AuthenticatedFrameWorkspaceTasksRouteRoute: typeof AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren
   AuthenticatedFrameWorkspaceAgentsRoute: typeof AuthenticatedFrameWorkspaceAgentsRoute
   AuthenticatedFrameWorkspaceMeetingRoute: typeof AuthenticatedFrameWorkspaceMeetingRoute
   AuthenticatedFrameWorkspaceMessagesRoute: typeof AuthenticatedFrameWorkspaceMessagesRoute
-  AuthenticatedFrameWorkspaceNotificationsRoute: typeof AuthenticatedFrameWorkspaceNotificationsRoute
-  AuthenticatedFrameWorkspaceCalendarIndexRoute: typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
-  AuthenticatedFrameWorkspaceContactsIndexRoute: typeof AuthenticatedFrameWorkspaceContactsIndexRoute
-  AuthenticatedFrameWorkspaceCrmIndexRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRoute
-  AuthenticatedFrameWorkspaceFilesIndexRoute: typeof AuthenticatedFrameWorkspaceFilesIndexRoute
-  AuthenticatedFrameWorkspaceInteractionsIndexRoute: typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
-  AuthenticatedFrameWorkspaceInterfacesIndexRoute: typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
-  AuthenticatedFrameWorkspaceTablesIndexRoute: typeof AuthenticatedFrameWorkspaceTablesIndexRoute
-  AuthenticatedFrameWorkspaceTasksIndexRoute: typeof AuthenticatedFrameWorkspaceTasksIndexRoute
 }
 
 const AuthenticatedFrameWorkspaceRouteRouteChildren: AuthenticatedFrameWorkspaceRouteRouteChildren =
   {
+    AuthenticatedFrameWorkspaceCalendarRouteRoute:
+      AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceContactsRouteRoute:
+      AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceCrmRouteRoute:
+      AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceFilesRouteRoute:
+      AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceInteractionsRouteRoute:
+      AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceInterfacesRouteRoute:
+      AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceNotificationsRouteRoute:
+      AuthenticatedFrameWorkspaceNotificationsRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceTablesRouteRoute:
+      AuthenticatedFrameWorkspaceTablesRouteRouteWithChildren,
+    AuthenticatedFrameWorkspaceTasksRouteRoute:
+      AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceAgentsRoute:
       AuthenticatedFrameWorkspaceAgentsRoute,
     AuthenticatedFrameWorkspaceMeetingRoute:
       AuthenticatedFrameWorkspaceMeetingRoute,
     AuthenticatedFrameWorkspaceMessagesRoute:
       AuthenticatedFrameWorkspaceMessagesRoute,
-    AuthenticatedFrameWorkspaceNotificationsRoute:
-      AuthenticatedFrameWorkspaceNotificationsRoute,
-    AuthenticatedFrameWorkspaceCalendarIndexRoute:
-      AuthenticatedFrameWorkspaceCalendarIndexRoute,
-    AuthenticatedFrameWorkspaceContactsIndexRoute:
-      AuthenticatedFrameWorkspaceContactsIndexRoute,
-    AuthenticatedFrameWorkspaceCrmIndexRoute:
-      AuthenticatedFrameWorkspaceCrmIndexRoute,
-    AuthenticatedFrameWorkspaceFilesIndexRoute:
-      AuthenticatedFrameWorkspaceFilesIndexRoute,
-    AuthenticatedFrameWorkspaceInteractionsIndexRoute:
-      AuthenticatedFrameWorkspaceInteractionsIndexRoute,
-    AuthenticatedFrameWorkspaceInterfacesIndexRoute:
-      AuthenticatedFrameWorkspaceInterfacesIndexRoute,
-    AuthenticatedFrameWorkspaceTablesIndexRoute:
-      AuthenticatedFrameWorkspaceTablesIndexRoute,
-    AuthenticatedFrameWorkspaceTasksIndexRoute:
-      AuthenticatedFrameWorkspaceTasksIndexRoute,
   }
 
 const AuthenticatedFrameWorkspaceRouteRouteWithChildren =

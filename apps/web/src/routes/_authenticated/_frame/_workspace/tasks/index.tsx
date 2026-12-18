@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { taskViews } from "@/components/tasks/list/task-filters";
 import { TasksWorkspace } from "@/components/tasks/workspace/tasks-workspace";
-import { AppAvailability } from "@/components/workspace/apps/app-availability";
 import { loadTasksRoute } from "@/queries/tasks/route";
 import { pick } from "@/routes/-helpers";
 import { z } from "zod";
@@ -34,9 +33,5 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tasks/")
 
 function TasksRoute() {
   const props = Route.useSearch({ select: (s) => pick(s, ["projectId", "taskId", "tab"]) });
-  return (
-    <AppAvailability app="tasks">
-      <TasksWorkspace {...props} />
-    </AppAvailability>
-  );
+  return <TasksWorkspace {...props} />;
 }
