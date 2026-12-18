@@ -103,8 +103,9 @@ test("a typed readable check does not read the records of containers that cannot
     visited.deal.push(typedDeal.rows);
     visited.contact.push(typedContact.rows);
   }
-  expect(visited.deal[1]).toBe(visited.deal[0]!);
-  expect(visited.contact[1]).toBe(visited.contact[0]!);
+  // ANALYZE may let the planner do less work; unrelated tasks must not increase either check.
+  expect(visited.deal[1]).toBeLessThanOrEqual(visited.deal[0]!);
+  expect(visited.contact[1]).toBeLessThanOrEqual(visited.contact[0]!);
 });
 
 test("an untyped readable check of one record does not read the actor's other records", async () => {
