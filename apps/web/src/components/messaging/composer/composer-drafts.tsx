@@ -18,7 +18,7 @@ import { registerDraftSource } from "@/lib/navigation/unsaved-drafts";
 import { registerSavedDraftReset } from "@/lib/saved-drafts";
 import { subscribeDraftAccess } from "@/queries/messaging/draft-access";
 
-const frameRoute = getRouteApi("/_authenticated/_frame");
+const authenticatedRoute = getRouteApi("/_authenticated");
 
 export function ComposerDraftProvider({
   organizationId,
@@ -28,7 +28,7 @@ export function ComposerDraftProvider({
   children: ReactNode;
 }) {
   const client = useQueryClient();
-  const { session } = frameRoute.useRouteContext();
+  const { session } = authenticatedRoute.useRouteContext();
   const restoration = useRef(Promise.resolve());
   const mounted = useRef(true);
   const [{ saved, value }] = useState(() => {

@@ -6,7 +6,6 @@ import { useState, type ReactNode } from "react";
 import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
-import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { harnessBridge } from "@/lib/desktop/bridges";
@@ -30,17 +29,15 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
   const { userId, organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const desktop = !!harnessBridge();
-  // A meeting window shows only its meeting.
-  const meetingWindow = useMeetingWindowRoute();
   const catalog = useQuery({
     ...agentCatalogQueryOptions(userId),
-    enabled: desktop && !meetingWindow,
+    enabled: desktop,
     select: (data) => (data.agents.length === 0 ? emptyCatalog : populatedCatalog),
   });
   const directMessage = useDirectMessage(organizationId);
   const writeDraft = useWriteComposerDraft(organizationId);
   const [onboarding, setOnboarding] = useState(false);
-  const needed = !meetingWindow && needsFirstAgent(desktop, resourceState(catalog));
+  const needed = needsFirstAgent(desktop, resourceState(catalog));
   if (needed && !onboarding) setOnboarding(true);
   if (!needed && !onboarding) return children;
   return (
