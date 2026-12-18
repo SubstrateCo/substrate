@@ -21,7 +21,10 @@ import { entityCursor, type RepositoryContext } from "../../core/repository-cont
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
 import { hasTaskWork, taskWorkChanged } from "../agent-work/admission/task-scope";
-import { matchActivities, subscriptionColumns } from "../agent-work/subscriptions/events/match";
+import {
+  matchActivities,
+  subscriptionColumns,
+} from "../agent-work/subscriptions/events/activity-match";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";

@@ -15,7 +15,8 @@ import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { recordActivities } from "../../../activity/activity";
 import { ensureResponsibleSubscription, updateSubscription } from "../subscriptions";
-import { admitSubscriptionMatches, groupMatches, matchActivities } from "./match";
+import { matchActivities } from "./activity-match";
+import { admitSubscriptionMatches, groupMatches } from "./match";
 import { expect, test } from "bun:test";
 import { and, desc, eq } from "drizzle-orm";
 
