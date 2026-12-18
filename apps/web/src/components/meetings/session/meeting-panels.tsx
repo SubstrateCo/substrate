@@ -7,6 +7,7 @@ import { ConversationAgentWork } from "@/components/agent-work/conversation/conv
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ErrorState } from "@/components/feedback/states/error-state";
+import { useParticipantSpeaking } from "@/components/meetings/media/speaking";
 import { meetingParticipantAccessibility } from "@/components/meetings/room/meeting-accessibility";
 import type { MeetingParticipantView } from "@/components/meetings/room/meeting-stage";
 import { ThreadPane } from "@/components/messaging/threads/thread-pane";
@@ -24,6 +25,58 @@ import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink } from "@/lib/navigation/record-links";
 import { messageTargetOptions } from "@/queries/context/links";
 import { MicOff, UserMinus } from "lucide-react";
+
+function MeetingParticipantRow({
+  participant,
+  canModerate,
+  pending,
+  onRequestRemove,
+}: {
+  participant: MeetingParticipantView;
+  canModerate: boolean;
+  pending: boolean;
+  onRequestRemove: (participant: MeetingParticipantView) => void;
+}) {
+  const speaking = useParticipantSpeaking(
+    participant.id,
+    participant.microphoneEnabled,
+    participant.speaking,
+  );
+  const view = speaking === participant.speaking ? participant : { ...participant, speaking };
+  return (
+    <Item asChild size="xs">
+      <li {...meetingParticipantAccessibility(view, "list")}>
+        <ItemMedia>
+          <PersonAvatar name={view.name} image={view.image} size="md" />
+        </ItemMedia>
+        <ItemContent>
+          <ItemTitle>
+            {view.name}
+            {view.local && " (you)"}
+          </ItemTitle>
+          <ItemDescription>
+            {[view.host ? "Host" : undefined, view.organizationName].filter(Boolean).join(" · ")}
+          </ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          {view.microphoneEnabled === false && (
+            <MicOff aria-label="Microphone muted" className="size-3.5 text-muted-foreground" />
+          )}
+          {canModerate && !view.local && (
+            <IconAction
+              label={`Remove ${view.name}`}
+              variant="destructive-ghost"
+              disabled={pending}
+              onClick={() => onRequestRemove(view)}
+            >
+              <UserMinus />
+            </IconAction>
+          )}
+        </ItemActions>
+      </li>
+    </Item>
+  );
+}
 
 export function MeetingParticipants({
   participants,
@@ -47,42 +100,13 @@ export function MeetingParticipants({
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         <ul aria-label="Participants">
           {participants.map((participant) => (
-            <Item key={participant.id} asChild size="xs">
-              <li {...meetingParticipantAccessibility(participant, "list")}>
-                <ItemMedia>
-                  <PersonAvatar name={participant.name} image={participant.image} size="md" />
-                </ItemMedia>
-                <ItemContent>
-                  <ItemTitle>
-                    {participant.name}
-                    {participant.local && " (you)"}
-                  </ItemTitle>
-                  <ItemDescription>
-                    {[participant.host ? "Host" : undefined, participant.organizationName]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  {participant.microphoneEnabled === false && (
-                    <MicOff
-                      aria-label="Microphone muted"
-                      className="size-3.5 text-muted-foreground"
-                    />
-                  )}
-                  {canModerate && !participant.local && (
-                    <IconAction
-                      label={`Remove ${participant.name}`}
-                      variant="destructive-ghost"
-                      disabled={pending}
-                      onClick={() => setRemoving(participant)}
-                    >
-                      <UserMinus />
-                    </IconAction>
-                  )}
-                </ItemActions>
-              </li>
-            </Item>
+            <MeetingParticipantRow
+              key={participant.id}
+              participant={participant}
+              canModerate={canModerate}
+              pending={pending}
+              onRequestRemove={setRemoving}
+            />
           ))}
         </ul>
         {absent}

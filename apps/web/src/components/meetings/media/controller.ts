@@ -17,6 +17,7 @@ import type {
   MeetingTracks,
   ReceiverDemand,
   RemotePublication,
+  SpeakingAudioReading,
 } from "./types";
 import {
   mediaVideoConstraints,
@@ -1276,6 +1277,100 @@ export class MeetingMediaController {
       if (connection.stats === stats) connection.statsRead = undefined;
     });
     return connection.statsRead;
+  }
+  /** Reads live audio energy counters from only active, unmuted microphone transceivers. */
+  async sampleSpeakingSources(): Promise<SpeakingAudioReading[]> {
+    const connection = this.connection;
+    const pc = connection?.pc;
+    if (!pc || this.isLeft()) return [];
+
+    type Target = {
+      direction: "send" | "receive";
+      participantId?: string;
+      trackId: string;
+      getStats: () => Promise<RTCStatsReport>;
+    };
+    const targets: Target[] = [];
+
+    const localMic = this.publishing.get("microphone");
+    if (localMic && this.sourceState().microphone && this.demand.microphone) {
+      const track = localMic.track.value;
+      const sender =
+        localMic.transceiver?.sender ?? pc.getSenders().find((item) => item.track === track);
+      if (sender) {
+        targets.push({
+          direction: "send",
+          trackId: track.id,
+          getStats: () => sender.getStats(),
+        });
+      }
+    }
+
+    let receivers: RTCRtpReceiver[] | undefined;
+    for (const slot of this.receiving.values()) {
+      const track = slot.track;
+      const enabledMic =
+        slot.publication.source === "microphone" && slot.publication.enabled !== false;
+      const liveTrack = Boolean(track && track.readyState !== "ended" && track.enabled);
+      if (!enabledMic || !liveTrack || !track) continue;
+      receivers ??= pc.getReceivers();
+      const receiver = receivers.find((item) => item.track === track);
+      if (receiver) {
+        targets.push({
+          direction: "receive",
+          participantId: slot.publication.participantId,
+          trackId: track.id,
+          getStats: () => receiver.getStats(),
+        });
+      }
+    }
+
+    if (!targets.length) return [];
+
+    const results = await Promise.all(
+      targets.map(async (target): Promise<SpeakingAudioReading | null> => {
+        let report: RTCStatsReport;
+        try {
+          report = await target.getStats();
+        } catch {
+          return null;
+        }
+        let energy: number | undefined;
+        let duration: number | undefined;
+        report.forEach(
+          (stat: {
+            type?: string;
+            kind?: string;
+            trackIdentifier?: string;
+            totalAudioEnergy?: number;
+            totalSamplesDuration?: number;
+          }) => {
+            const expectedType = target.direction === "send" ? "media-source" : "inbound-rtp";
+            if (stat.type !== expectedType) return;
+            if (stat.kind && stat.kind !== "audio") return;
+            if (stat.trackIdentifier && stat.trackIdentifier !== target.trackId) return;
+            const validEnergy =
+              stat.totalAudioEnergy !== undefined && Number.isFinite(stat.totalAudioEnergy);
+            const validDuration =
+              stat.totalSamplesDuration !== undefined && Number.isFinite(stat.totalSamplesDuration);
+            if (validEnergy && validDuration) {
+              energy = stat.totalAudioEnergy;
+              duration = stat.totalSamplesDuration;
+            }
+          },
+        );
+        return {
+          direction: target.direction,
+          participantId: target.participantId,
+          trackId: target.trackId,
+          energy,
+          duration,
+        };
+      }),
+    );
+
+    if (this.isLeft() || this.connection !== connection) return [];
+    return results.filter((entry): entry is SpeakingAudioReading => entry !== null);
   }
   private async sampleConnectionStats(
     connection: Connection,

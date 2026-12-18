@@ -11,6 +11,10 @@ import { MeetingMediaController } from "@/components/meetings/media/controller";
 import { mediaFromSnapshot, meetingReceiverDemand } from "@/components/meetings/media/demand";
 import { meetingMediaError } from "@/components/meetings/media/errors";
 import { createMeetingMediaSignaling } from "@/components/meetings/media/signaling";
+import {
+  MeetingSpeakingProvider,
+  useMeetingSpeakingStore,
+} from "@/components/meetings/media/speaking";
 import type {
   CameraQuality,
   MeetingActiveConnectionState,
@@ -295,9 +299,22 @@ export function MeetingSession({
     void controller.updateDemand(demand);
     void controller.setSubscriptions(receiverDemand, publications);
   }, [controller, endReason, joined, participantId, presence, receiverDemand, snapshot.data]);
+  const unmutedParticipantIds = (call?.participants ?? []).flatMap((participant) => {
+    const local = participant.id === participantId;
+    const enabled = local ? media.local.microphone.intended : participant.sources.microphone;
+    return enabled ? [participant.id] : [];
+  });
+  const speakingStore = useMeetingSpeakingStore(controller, {
+    active: Boolean(joined && !ended && windowVisible),
+    localParticipantId: participantId,
+    unmutedParticipantIds,
+  });
   const participants: MeetingParticipantView[] = (call?.participants ?? []).map((participant) => {
     const member = members?.find((item) => item.actorId === participant.actorId);
     const local = participant.id === participantId;
+    const microphoneEnabled = local
+      ? media.local.microphone.intended
+      : participant.sources.microphone;
     let camera: MediaStreamTrack | null | undefined = media.local.camera.track;
     if (!local)
       camera = participant.sources.camera
@@ -316,12 +333,7 @@ export function MeetingSession({
       )?.name,
       local,
       host: participant.isHost,
-      microphoneEnabled: local ? media.local.microphone.intended : participant.sources.microphone,
-      speaking: media.metrics?.tracks.some(
-        (track) =>
-          track.speaking &&
-          (local ? track.direction === "send" : track.participantId === participant.id),
-      ),
+      microphoneEnabled,
       connection: participantConnection(
         participant.id,
         participantId,
@@ -552,7 +564,11 @@ export function MeetingSession({
         }}
       />
     );
-    surface = outgoing ? <MeetingOutgoingCalls {...outgoing}>{room}</MeetingOutgoingCalls> : room();
+    surface = (
+      <MeetingSpeakingProvider value={speakingStore}>
+        {outgoing ? <MeetingOutgoingCalls {...outgoing}>{room}</MeetingOutgoingCalls> : room()}
+      </MeetingSpeakingProvider>
+    );
   }
   return (
     <>

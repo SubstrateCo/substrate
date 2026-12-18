@@ -1714,3 +1714,97 @@ test("a failed sending report is retried", async () => {
     ["camera-track"],
   ]);
 });
+
+test("sampleSpeakingSources reads only active unmuted microphone senders and receivers, never pc.getStats or video", async () => {
+  const f = fixture();
+  await f.controller.setIntent("camera", true);
+  await f.controller.setIntent("microphone", true);
+  await f.controller.updateDemand({ microphone: true, camera: true, screen: false });
+  const remoteMic = { ...remoteCamera, id: "remote-mic", source: "microphone" as const };
+  await f.controller.setSubscriptions([remoteCamera, remoteMic], [remoteCamera, remoteMic]);
+  const receivedCamera = new Track("video");
+  const receivedMic = new Track("audio");
+  f.instances[0]!.pulls[0]!.output.next(receivedCamera.asTrack());
+  f.instances[0]!.pulls[1]!.output.next(receivedMic.asTrack());
+
+  const localMicTrack = f.controller.getSnapshot().local.microphone.track!;
+  const localCamTrack = f.controller.getSnapshot().local.camera.track!;
+  const pcGetStats = mock(async () => new Map<string, never>());
+  const localCamStats = mock(async () => new Map<string, never>());
+  const remoteCamStats = mock(async () => new Map<string, never>());
+  const localMicStats = mock(
+    async () =>
+      new Map([
+        [
+          "src-mic",
+          {
+            id: "src-mic",
+            type: "media-source",
+            kind: "audio",
+            trackIdentifier: localMicTrack.id,
+            totalAudioEnergy: 0.4,
+            totalSamplesDuration: 2,
+          },
+        ],
+      ]),
+  );
+  const remoteMicStats = mock(
+    async () =>
+      new Map([
+        [
+          "in-mic",
+          {
+            id: "in-mic",
+            type: "inbound-rtp",
+            kind: "audio",
+            trackIdentifier: receivedMic.id,
+            totalAudioEnergy: 0.8,
+            totalSamplesDuration: 4,
+          },
+        ],
+      ]),
+  );
+
+  for (const push of f.instances[0]!.pushes) {
+    if (push.transceiver.sender.track === localMicTrack)
+      Object.assign(push.transceiver.sender, { getStats: localMicStats });
+    if (push.transceiver.sender.track === localCamTrack)
+      Object.assign(push.transceiver.sender, { getStats: localCamStats });
+  }
+  Object.assign(f.instances[0]!.pc, {
+    getStats: pcGetStats,
+    getReceivers: () => [
+      { track: receivedCamera.asTrack(), getStats: remoteCamStats },
+      { track: receivedMic.asTrack(), getStats: remoteMicStats },
+    ],
+  });
+
+  expect(await f.controller.sampleSpeakingSources()).toEqual([
+    {
+      direction: "send",
+      participantId: undefined,
+      trackId: localMicTrack.id,
+      energy: 0.4,
+      duration: 2,
+    },
+    {
+      direction: "receive",
+      participantId: remoteMic.participantId,
+      trackId: receivedMic.id,
+      energy: 0.8,
+      duration: 4,
+    },
+  ]);
+  expect(pcGetStats).toHaveBeenCalledTimes(0);
+  expect(localCamStats).toHaveBeenCalledTimes(0);
+  expect(remoteCamStats).toHaveBeenCalledTimes(0);
+  expect(localMicStats).toHaveBeenCalledTimes(1);
+  expect(remoteMicStats).toHaveBeenCalledTimes(1);
+
+  // Muting local and remote microphones drops speaking stats calls to 0.
+  await f.controller.setIntent("microphone", false);
+  await f.controller.setSubscriptions([remoteMic], [{ ...remoteMic, enabled: false }]);
+  expect(await f.controller.sampleSpeakingSources()).toEqual([]);
+  expect(localMicStats).toHaveBeenCalledTimes(1);
+  expect(remoteMicStats).toHaveBeenCalledTimes(1);
+});
