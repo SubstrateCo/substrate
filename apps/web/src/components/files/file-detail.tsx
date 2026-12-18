@@ -14,7 +14,7 @@ import { Link } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
 
-import { fileSize, fileType } from "./file-presentation";
+import { fileType } from "./file-presentation";
 import {
   fileDownloadUrl,
   fileImageUrl,
@@ -45,6 +45,7 @@ import { Button } from "@/components/ui/button";
 import { CodeBlock, CodeBlockContent } from "@/components/ui/code-block";
 import { Image } from "@/components/ui/image";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { formatFileSize } from "@/lib/files/format-size";
 import { filesLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -147,7 +148,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         properties={
           <PropertyList>
             <Property label="Type">{fileType(record)}</Property>
-            {file && <Property label="Size">{fileSize(record.size)}</Property>}
+            {file && <Property label="Size">{formatFileSize(record.size)}</Property>}
             <Property label="Modified">
               <Timestamp value={record.updatedAt} />
             </Property>

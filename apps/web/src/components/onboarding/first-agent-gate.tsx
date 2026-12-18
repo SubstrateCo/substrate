@@ -3,7 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
 
-import { FirstAgentOnboarding } from "./first-agent-onboarding";
+import { useNewAgentWizard } from "@/components/agents/create/new-agent-wizard";
+import { PageBody } from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { useMeetingWindowRoute } from "@/components/meetings/window/use-meeting-window-route";
 import { useWriteComposerDraft } from "@/components/messaging/composer/composer-draft-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -13,6 +15,7 @@ import { needsFirstAgent } from "@/lib/onboarding/first-agent";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
+import { Bot } from "lucide-react";
 
 const starterMessage = "Hi! Tell me what you can do for me.";
 const emptyCatalog = { agents: [] } as const;
@@ -55,5 +58,32 @@ export function FirstAgentGate({ children }: { children: ReactNode }) {
         }
       }}
     />
+  );
+}
+
+function FirstAgentOnboarding({ onCreated }: { onCreated: (id: string) => void | Promise<void> }) {
+  const wizard = useNewAgentWizard(onCreated);
+  return (
+    <PageBody width="reading">
+      <form {...wizard.formProps} className="mx-auto grid w-full max-w-2xl gap-6">
+        <div className="grid justify-items-start gap-5">
+          <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
+            <Bot aria-hidden="true" className="size-5" />
+          </span>
+          <PageHeader
+            bordered={false}
+            title="Set up your first agent"
+            description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
+          />
+        </div>
+        {wizard.stepList}
+        <p className="text-sm text-muted-foreground">{wizard.description}</p>
+        <div className="grid min-w-0 gap-4">{wizard.fields}</div>
+        <div className="flex items-center justify-between gap-2">
+          <div>{wizard.back}</div>
+          {wizard.submit}
+        </div>
+      </form>
+    </PageBody>
   );
 }

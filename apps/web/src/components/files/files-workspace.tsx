@@ -12,7 +12,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
 import { fileFilterFields, fileFilterValue, fileKindFromFilterValue } from "./file-filters";
-import { fileIcon, fileLink, fileSize, fileType } from "./file-presentation";
+import { fileIcon, fileLink, fileType } from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
 import { fileViews } from "./file-views";
 import { FilesGrid } from "./files-grid";
@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { preferences, usePreference } from "@/lib/device-preferences";
+import { formatFileSize } from "@/lib/files/format-size";
 import { recordIntent } from "@/lib/navigation/record-links";
 import {
   cachedLibraryRecord,
@@ -296,8 +297,8 @@ export function FilesWorkspace({
                       <ItemContent>
                         <ItemTitle>{item.name}</ItemTitle>
                         <ItemDescription>
-                          {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
-                          <Timestamp value={item.updatedAt} />
+                          {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)}{" "}
+                          · <Timestamp value={item.updatedAt} />
                         </ItemDescription>
                       </ItemContent>
                       <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -377,7 +378,7 @@ function fileColumns(organizationId: string) {
     column.accessor("size", {
       header: "Size",
       meta: { width: "w-20", align: "end", hideBelow: "@3xl" },
-      cell: ({ row }) => fileSize(row.original.size),
+      cell: ({ row }) => formatFileSize(row.original.size),
     }),
   ]);
 }

@@ -1,8 +1,9 @@
 import type { StorageUsage } from "@substrate/contracts/files/input";
 
-import { storageAmount, storageMeter } from "./storage-level";
+import { storageMeter } from "./storage-level";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { Progress } from "@/components/ui/progress";
+import { formatStorageAmount } from "@/lib/files/format-size";
 import { cn } from "cn";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 
@@ -38,7 +39,7 @@ export function StorageUsageIndicator({
       </div>
     );
   const { bar, percent, level } = storageMeter(usage);
-  const used = `${storageAmount(usage.usedBytes)} of ${storageAmount(usage.quotaBytes)} used`;
+  const used = `${formatStorageAmount(usage.usedBytes)} of ${formatStorageAmount(usage.quotaBytes)} used`;
   const label = level === "full" ? `${used}. Storage is full: delete files to upload more.` : used;
   return (
     <ActionTooltip label={label}>

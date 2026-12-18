@@ -4,8 +4,7 @@ import { fileMediaKind } from "@substrate/contracts/files/media";
 
 import type { ComponentProps, ReactNode } from "react";
 
-import type { TextPreview } from "./markdown-preview";
-import { MarkdownPreviewLink } from "./markdown-preview-link";
+import { MarkdownPreviewLink, type TextPreview } from "./markdown-preview";
 import { MediaPreviewLink } from "./media-preview";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import {
@@ -16,6 +15,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { formatFileSize } from "@/lib/files/format-size";
 import { cn } from "cn";
 import { File, FileImage, FileText, Play, Download } from "lucide-react";
 
@@ -127,10 +127,7 @@ export function AttachmentList({
                     {label}
                     {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}
                     {" · "}
-                    {attachment.size < 1024
-                      ? `${attachment.size} B`
-                      : `${Math.ceil(attachment.size / 1024)} KiB`}{" "}
-                    {media ? <br /> : "· "}
+                    {formatFileSize(attachment.size)} {media ? <br /> : "· "}
                     Unscanned file
                   </ItemDescription>
                 </ItemContent>

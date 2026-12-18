@@ -2,7 +2,7 @@ import type { LibraryRecord } from "@substrate/contracts/files/library";
 
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
-import { fileIcon, fileLink, fileSize, hasThumbnail } from "./file-presentation";
+import { fileIcon, fileLink, hasThumbnail } from "./file-presentation";
 import { FileVideoLink } from "./file-video-link";
 import { fileImageUrl } from "@/api/files/library";
 import { Pager, type PagerProps } from "@/components/data-table/pagination/table-pagination";
@@ -15,6 +15,7 @@ import { Timestamp } from "@/components/time/timestamp";
 import { Image } from "@/components/ui/image";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDelayedLoading } from "@/hooks/timing/use-delayed-loading";
+import { formatFileSize } from "@/lib/files/format-size";
 import { recordIntent } from "@/lib/navigation/record-links";
 import { cn } from "cn";
 
@@ -133,7 +134,7 @@ function FileTile({
         </IntentLink>
       </div>
       <p className="text-xs text-muted-foreground">
-        {item.entityType === "file_folder" ? "Folder" : fileSize(item.size)} ·{" "}
+        {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)} ·{" "}
         <Timestamp value={item.updatedAt} />
       </p>
       <div className="absolute end-4 top-4 z-10">

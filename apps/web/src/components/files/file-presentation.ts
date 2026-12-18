@@ -10,12 +10,6 @@ export const fileLink = (organizationId: string, item: LibraryRecord) =>
     ? filesLink(organizationId, item.entityId)
     : recordLink(organizationId, item);
 
-export function fileSize(size: number | null) {
-  if (size === null) return "—";
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KiB`;
-  return `${(size / 1024 / 1024).toFixed(1)} MiB`;
-}
 export function fileIcon(record: LibraryRecord) {
   if (record.entityType === "file_folder") return Folder;
   if (videoContentType(record.contentType, record.name)) return FileVideo;

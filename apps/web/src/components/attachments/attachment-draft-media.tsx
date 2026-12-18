@@ -19,18 +19,19 @@ import { FileText, Play } from "lucide-react";
 
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
   const image = imagePreviewType(file.type, file.name);
+  const media = fileMediaKind(file.type);
   const [src, setSrc] = useState<string | null>(null);
   const phone = usePhone();
   useEffect(() => {
-    if (!image && !fileMediaKind(file.type)) return;
+    if (!image && !media) return;
     const url = URL.createObjectURL(file);
     // oxlint-disable-next-line react/set-state-in-effect -- Bind this browser resource after commit so abandoned renders cannot leak blob URLs; effect cleanup releases it.
     setSrc(url);
     return () => URL.revokeObjectURL(url);
-  }, [file, image]);
+  }, [file, image, media]);
 
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
-  if (src && fileMediaKind(file.type))
+  if (src && media)
     return (
       <ItemMedia variant="icon">
         <MediaPreviewLink
