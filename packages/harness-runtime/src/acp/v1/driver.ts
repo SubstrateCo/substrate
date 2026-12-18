@@ -2,7 +2,7 @@ import { HarnessError } from "../../errors.ts";
 import { NativeLifecycleError, nativeCall } from "../../native.ts";
 import { type AcpAuthMethod } from "../api.ts";
 import { authSnapshot, requestUrl } from "../auth/auth.ts";
-import { peerCapabilitiesV1 } from "../capabilities.ts";
+import { antigravityPromptAppend, peerCapabilitiesV1 } from "../capabilities.ts";
 import { bounded, DriverSessions, sessionParameters } from "../driver-sessions.ts";
 import type {
   AcpDriverConnection,
@@ -78,7 +78,7 @@ function authMethodsV1(methods: AuthMethod[] | undefined): AcpAuthMethod[] {
   });
 }
 
-function setupV1(setup: AcpSessionSetup): NewSessionRequest {
+function setupV1(setup: AcpSessionSetup, antigravityAppend: boolean): NewSessionRequest {
   const request: NewSessionRequest = {
     ...sessionParameters(setup),
     // Only v1 stdio declarations omit the transport tag.
@@ -88,6 +88,10 @@ function setupV1(setup: AcpSessionSetup): NewSessionRequest {
         : server,
     ),
   };
+  if (antigravityAppend && setup.systemPrompt) {
+    delete request.systemPrompt;
+    request._meta = { antigravity: { systemPrompt: { append: setup.systemPrompt } } };
+  }
   // InitialSessionConfigOption: dist/v1/unstable/schema/types.gen.d.ts:5726.
   if (setup.configOptions)
     request.configOptions = setup.configOptions.map(({ id, value }) =>
@@ -192,6 +196,7 @@ function connectionV1(
   sessions: Sessions,
 ): AcpDriverConnection {
   const agent = connection.agent;
+  const antigravityAppend = antigravityPromptAppend(initialized);
   const call = <T>(run: (signal: AbortSignal) => Promise<T>) =>
     nativeCall((signal) => native(() => run(signal), connection.signal));
   void connection.closed.then(() =>
@@ -205,7 +210,7 @@ function connectionV1(
     newSession: (setup, signal) =>
       call(async () => {
         const created = await sessions.create(() =>
-          agent.request("session/new", setupV1(setup), bounded(signal)),
+          agent.request("session/new", setupV1(setup, antigravityAppend), bounded(signal)),
         );
         return {
           sessionId: created.sessionId,
@@ -217,7 +222,7 @@ function connectionV1(
         const loaded = await sessions.create(async () => ({
           ...(await agent.request(
             "session/load",
-            { sessionId, ...setupV1(setup) },
+            { sessionId, ...setupV1(setup, antigravityAppend) },
             bounded(signal),
           )),
           sessionId,
@@ -229,7 +234,7 @@ function connectionV1(
         const resumed = await sessions.create(async () => ({
           ...(await agent.request(
             "session/resume",
-            { sessionId, ...setupV1(setup) },
+            { sessionId, ...setupV1(setup, antigravityAppend) },
             bounded(signal),
           )),
           sessionId,

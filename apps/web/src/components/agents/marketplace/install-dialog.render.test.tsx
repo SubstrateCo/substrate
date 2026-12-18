@@ -4,7 +4,7 @@ import {
   marketplaceTemplates,
   type MarketplaceTemplate,
 } from "@substrate/contracts/agents/marketplace";
-import type { HarnessKind } from "@substrate/contracts/harness-runtime";
+import { harnessKinds, type HarnessKind } from "@substrate/contracts/harness-runtime";
 import type { HarnessAPI } from "@substrate/contracts/harness/ipc";
 import type { ManagedConnection } from "@substrate/contracts/mcp-connections";
 
@@ -67,7 +67,10 @@ afterEach(() => {
   assignedConnections.length = 0;
 });
 
-for (const failure of ["avatar", "skill"] as const)
+for (const { failure, harness, label } of [
+  { failure: "avatar", harness: "codex", label: "Codex" },
+  { failure: "skill", harness: "antigravity", label: "Google Antigravity" },
+] as const)
   test(`retry after ${failure} save fails reuses the created agent and its original harness`, async () => {
     const template = marketplaceTemplates[0]!;
     const agents = new Map<string, SaveAgentInput>();
@@ -86,13 +89,13 @@ for (const failure of ["avatar", "skill"] as const)
         throw new Error("Avatar save failed.");
       }
     });
-    const ready = new Set<HarnessKind>(["codex"]);
+    const ready = new Set<HarnessKind>([harness]);
     const bridge = {
       synchronize: async () => ({ connected: true, organizationId: "org" }),
       status: async () => ({
         connected: true,
         organizationId: "org",
-        harnesses: (["opencode", "claude", "codex"] as const).map((harness) => ({
+        harnesses: harnessKinds.map((harness) => ({
           harness,
           available: ready.has(harness),
           docsUrl: "https://example.test/setup",
@@ -145,6 +148,7 @@ for (const failure of ["avatar", "skill"] as const)
       await waitFor(() =>
         expect(view.getByRole("button", { name: "Add agent" })).toHaveProperty("disabled", false),
       );
+      expect(view.getByRole("radio", { name: new RegExp(label), checked: true })).toBeDefined();
       await act(async () => {
         fireEvent.submit(view.getByRole("button", { name: "Add agent" }).closest("form")!);
       });
@@ -152,7 +156,11 @@ for (const failure of ["avatar", "skill"] as const)
         expect(view.getByRole("button", { name: "Retry setup" })).toHaveProperty("disabled", false),
       );
       expect(agents.size).toBe(1);
-      expect(agents.get("agent-1")).toMatchObject({ harness: "codex", enabled: false });
+      expect(agents.get("agent-1")).toMatchObject({
+        harness,
+        model: `${harness}-model`,
+        enabled: false,
+      });
       expect(installed).not.toHaveBeenCalled();
       expect(view.getByRole("textbox", { name: "Agent name" })).toHaveProperty("disabled", true);
       expect(bridge.resetDefaults).toHaveBeenCalledTimes(failure === "skill" ? 1 : 0);
@@ -180,11 +188,11 @@ for (const failure of ["avatar", "skill"] as const)
       expect(updateAgent).toHaveBeenCalledWith({ id: "agent-1", avatar: template.avatar });
       expect(bridge.resetDefaults).toHaveBeenCalledTimes(failure === "skill" ? 2 : 1);
       for (const [input] of bridge.resetDefaults.mock.calls)
-        expect(input).toEqual({ harness: "codex", agentId: "agent-1" });
+        expect(input).toEqual({ harness, agentId: "agent-1" });
       expect(bridge.saveSkill).not.toHaveBeenCalled();
       expect(bridge.installSkillPackage.mock.calls.length).toBeGreaterThan(0);
       for (const [input] of bridge.installSkillPackage.mock.calls)
-        expect(input).toMatchObject({ harness: "codex", agentId: "agent-1" });
+        expect(input).toMatchObject({ harness, agentId: "agent-1" });
     } finally {
       await act(async () => {
         cleanup();
@@ -199,7 +207,7 @@ function capabilityBridge() {
     status: async () => ({
       connected: true,
       organizationId: "org",
-      harnesses: (["opencode", "claude", "codex"] as const).map((harness) => ({
+      harnesses: harnessKinds.map((harness) => ({
         harness,
         available: true,
         docsUrl: "https://example.test/setup",

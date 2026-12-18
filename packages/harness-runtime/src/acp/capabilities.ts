@@ -6,6 +6,13 @@ import type { InitializeResponse } from "@agentclientprotocol/sdk/unstable";
 import { z } from "zod";
 
 const steeringMeta = z.object({ steering: z.object({ supported: z.literal(true) }) });
+const antigravityPromptMeta = z.object({
+  antigravity: z.object({ systemPrompt: z.object({ append: z.literal(true) }) }),
+});
+
+export function antigravityPromptAppend(initialized: InitializeResponse): boolean {
+  return antigravityPromptMeta.safeParse(initialized.agentCapabilities?._meta).success;
+}
 
 /**
  * Reads an ACP v1 initialize result. Evidence, from the installed @agentclientprotocol/sdk
@@ -38,7 +45,9 @@ export function peerCapabilitiesV1(initialized: InitializeResponse): AcpPeerCapa
     sessionTitle: session.title != null,
     additionalDirectories: session.additionalDirectories != null,
     systemPrompt: {
-      append: session.systemPrompt != null,
+      // ACP v1 AgentCapabilities._meta (SDK dist/v1/unstable/schema/types.gen.d.ts:1575).
+      // agy 1.6.0 advertises append here, without the standard sessionCapabilities.systemPrompt.
+      append: session.systemPrompt != null || antigravityPromptAppend(initialized),
       override: session.systemPrompt?.mode?.override != null,
     },
     mcp: {

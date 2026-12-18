@@ -174,6 +174,16 @@ test("a native ACP CLI older than the pinned minimum is not detected", async () 
   });
 });
 
+test("Antigravity reports the actual command when its CLI is missing", async () => {
+  expect(await runLifecycle(inspectAgent("antigravity", environment(join(root, "empty"))))).toEqual(
+    {
+      harness: "antigravity",
+      code: "not-installed",
+      reason: "agy is not on PATH.",
+    },
+  );
+});
+
 test.each([
   ["1.0.0-beta.2", "1.0.0-beta.10"],
   ["1.0.0-alpha.9", "1.0.0-alpha.10"],

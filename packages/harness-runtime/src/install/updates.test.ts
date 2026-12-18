@@ -42,6 +42,16 @@ test("each CLI's latest version is read from the release source the CLI itself c
   expect(await runLifecycle(checks.latest("opencode"))).toBe("2.4.4");
 });
 
+test("Antigravity reads its version from the CLI installer's platform manifest", async () => {
+  const f = fixture(() => Response.json({ version: "1.6.0" }));
+  expect(await runLifecycle(f.checks.latest("antigravity"))).toBe("1.6.0");
+  const os = process.platform === "win32" ? "windows" : process.platform;
+  const arch = process.arch === "x64" ? "amd64" : process.arch;
+  expect(f.requested).toEqual([
+    `https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/${os}_${arch}.json`,
+  ]);
+});
+
 test("concurrent consumers share a check and reuse its version for six hours after completion", async () => {
   const response = Promise.withResolvers<void>();
   const f = fixture(async (url) => {
