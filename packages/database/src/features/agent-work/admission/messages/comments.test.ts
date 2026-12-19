@@ -2,6 +2,8 @@ import { agentWorkItems } from "../../../../schema";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { subscriptionFixture } from "../../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../../testing/database/database";
+import { createMessagingService } from "../../../messaging/service";
+import { claimThreadReply } from "./decision";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -137,4 +139,77 @@ test("an owner's discussion mention suppresses a watch but preserves a standing 
     subscriptionId: standing.id,
     messageIds: [comment.id],
   });
+});
+
+test("a non-shared deferred thread reply still reaches an observer's task comments subscription", async () => {
+  const x = await subscriptionFixture(f);
+  const channel = await f.messaging("bob").createConversation({ kind: "channel", name: "bugs" });
+  const root = await f.messaging("bob").sendMessage(channel.id, "Bug report");
+  const task = await f.context().createTaskFromMessage({
+    requestId: crypto.randomUUID(),
+    projectEntityId: x.project.entityId,
+    title: "Track bug",
+    messageId: root.id,
+    useSourceThreadAsDiscussion: true,
+  });
+  const observer = await x.subscribe({
+    scope: "record",
+    recordId: task.entityId,
+    groups: ["comments"],
+    instructions: "Watch bug comments.",
+  });
+  const bobAgent1 = await ownedAgent(f, "bob", "Researcher");
+  const bobAgent2 = await ownedAgent(f, "bob", "Reviewer");
+  for (const member of [bobAgent1, bobAgent2]) {
+    await f.messaging("bob").addAgent(channel.id, member.agentId);
+    await createMessagingService(f.db, {
+      userId: "bob",
+      organizationId: f.orgA,
+      actorEntityId: member.actorId,
+    }).sendMessage(channel.id, "Ready", root.id);
+  }
+  const reply = await f.messaging("bob").sendMessage(channel.id, "Reproduced on staging", root.id);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet?.agents).toHaveLength(2);
+  await claim!.complete(0);
+  expect((await x.items()).map((item) => item.sourceRef)).toContainEqual(
+    expect.objectContaining({ subscriptionId: observer.id, messageIds: [reply.id] }),
+  );
+});
+
+test("an unchosen classifier candidate still receives comments through its task subscription", async () => {
+  const x = await subscriptionFixture(f);
+  const channel = await f
+    .messaging("alice")
+    .createConversation({ kind: "channel", name: "shared-bugs", emails: ["bob@example.com"] });
+  const root = await f.messaging("bob").sendMessage(channel.id, "Bug report");
+  await f.messaging("alice").addAgent(channel.id, x.agent.agentId);
+  const task = await f.context().createTaskFromMessage({
+    requestId: crypto.randomUUID(),
+    projectEntityId: x.project.entityId,
+    title: "Fix shared bug",
+    messageId: root.id,
+    useSourceThreadAsDiscussion: true,
+  });
+  const subscription = await x.subscribe({
+    scope: "record",
+    recordId: task.entityId,
+    groups: ["comments"],
+    instructions: "Watch bug comments.",
+  });
+  await createMessagingService(f.db, {
+    userId: "alice",
+    organizationId: f.orgA,
+    actorEntityId: x.agent.actorId,
+  }).sendMessage(channel.id, "Initial triage", root.id);
+  const reply = await f
+    .messaging("alice")
+    .sendMessage(channel.id, "Status update for the team", root.id);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.messageId).toBe(reply.id);
+  expect(claim?.candidateIds).toContain(x.agent.actorId);
+  await claim!.complete("none");
+  expect((await x.items()).map((item) => item.sourceRef)).toContainEqual(
+    expect.objectContaining({ subscriptionId: subscription.id, messageIds: [reply.id] }),
+  );
 });

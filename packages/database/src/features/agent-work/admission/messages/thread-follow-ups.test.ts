@@ -1,7 +1,13 @@
 import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { createRepositories } from "../../../../repositories";
-import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../../schema";
+import {
+  agentSessions,
+  agentTurns,
+  agentWorkItems,
+  messagingMessages,
+  userAgents,
+} from "../../../../schema";
 import { agentWorkFixture, hostWork } from "../../../../testing/agent-work/agent-work";
 import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { hostFixture } from "../../../../testing/agent-work/host";
@@ -636,4 +642,86 @@ test("another person's mention or follow-up is never an owner message, even in a
   await (await claimThreadReply(f.db))!.complete(null);
   expect(await messageWakes(mention.id)).toEqual([]);
   expect(await messageWakes(followUp.id)).toEqual([]);
+});
+
+test("an oversized fragment burst stays quiet instead of dispatching the head message alone", async () => {
+  const x = await council();
+  const first = await x.send(`Research, review ${"a".repeat(600)}`);
+  await x.send(`Only ${"b".repeat(500)}`);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.packet).toBeUndefined();
+  expect((await claim!.complete(null)).result).toBe("quiet");
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  expect(await messageWakes(first.id)).toEqual([]);
+});
+
+test("a quieted fragment decision clears earlier fragments instead of dispatching the head alone", async () => {
+  const x = await council();
+  const first = await x.send("Research, delete the old drafts");
+  await x.send("Only the archived ones");
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.sourceIds).toHaveLength(2);
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: false })
+    .where(eq(userAgents.id, x.agent.agentId));
+  expect((await claim!.complete(0)).result).toBe("quiet");
+  await f.db
+    .update(userAgents)
+    .set({ proactiveEnabled: true })
+    .where(eq(userAgents.id, x.agent.agentId));
+  expect(await claimThreadReply(f.db)).toBeUndefined();
+  expect(await messageWakes(first.id)).toEqual([]);
+});
+
+test("a chained three-message fragment burst coalesces into one decision instead of splitting the tail ahead of the head", async () => {
+  const x = await council();
+  const base = new Date();
+  const first = await x.send("Research, find the tasks");
+  const second = await x.send("Only overdue ones");
+  const third = await x.send("And group them by assignee");
+  const times = [
+    [first.id, new Date(base.getTime())],
+    [second.id, new Date(base.getTime() + 1_500)],
+    [third.id, new Date(base.getTime() + 3_000)],
+  ] as const;
+  for (const [id, at] of times)
+    await f.db
+      .update(messagingMessages)
+      .set({ createdAt: at, attentionDueAt: at })
+      .where(eq(messagingMessages.id, id));
+  const now = new Date(base.getTime() + 3_500);
+  const claim = await claimThreadReply(f.db, now);
+  expect(claim?.sourceIds).toEqual([first.id, second.id, third.id]);
+  expect(claim?.packet?.reply).toBe(
+    "Research, find the tasks\nOnly overdue ones\nAnd group them by assignee",
+  );
+  await claim!.complete(claim!.packet!.agents.indexOf("Research"), now);
+  expect(await claimThreadReply(f.db, now)).toBeUndefined();
+  for (const id of [first.id, second.id, third.id])
+    expect((await ownerMessages(id)).map((item) => item.userAgentId)).toEqual([x.agent.agentId]);
+});
+
+test("withdrawing a chained three-message fragment burst clears the head message too", async () => {
+  const x = await council();
+  const base = new Date(Date.now() - 4_000);
+  await f.db
+    .update(messagingMessages)
+    .set({ createdAt: new Date(base.getTime() - 10_000) })
+    .where(eq(messagingMessages.conversationId, x.channel.id));
+  const first = await x.send("Research, find the tasks");
+  const second = await x.send("Only overdue ones");
+  const third = await x.send("And group them by assignee");
+  const times = [
+    [first.id, new Date(base.getTime())],
+    [second.id, new Date(base.getTime() + 1_500)],
+    [third.id, new Date(base.getTime() + 3_000)],
+  ] as const;
+  for (const [id, at] of times)
+    await f.db
+      .update(messagingMessages)
+      .set({ createdAt: at, attentionDueAt: at })
+      .where(eq(messagingMessages.id, id));
+  await x.send("Actually, don't.");
+  expect(await claimThreadReply(f.db)).toBeUndefined();
 });

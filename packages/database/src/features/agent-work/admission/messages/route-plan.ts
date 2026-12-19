@@ -19,6 +19,7 @@ import {
 import { step, type WorkFailure } from "../../workflow";
 import { admitEffect, workspaceLocks } from "../admission";
 import type { RoutedMessage } from "./addressing";
+import { clearPriorPendingFragments, fragmentPattern } from "./fragments";
 import { and, eq, isNull } from "drizzle-orm";
 import { Clock, Effect } from "effect";
 
@@ -95,7 +96,11 @@ export const executeMessageRoutePlanEffect = Effect.fn("executeMessageRoutePlanE
       for (const id of assistants) addressed.add(id);
     }
     const now = at ?? new Date(yield* Clock.currentTimeMillis);
-    if (yield* workspaceLocks(db, now)(plan.organizationId)) return [];
+    if (yield* workspaceLocks(db, now)(plan.organizationId)) {
+      if (plan.message.threadId && fragmentPattern.test(plan.message.body))
+        yield* step(() => clearPriorPendingFragments(db, plan.message.id));
+      return [];
+    }
 
     const hints: RealtimeHint[] = [];
     if (plan.immediateTriggers.length) {
@@ -107,19 +112,20 @@ export const executeMessageRoutePlanEffect = Effect.fn("executeMessageRoutePlanE
     if (
       plan.verifyLiveAgent &&
       !(yield* hasLiveAgentInConversation(db, plan.organizationId, plan.message))
-    )
+    ) {
+      if (plan.sourceThreadOrganizationId)
+        hints.push(
+          ...(yield* matchSourceThreadCommentEffect(
+            db,
+            plan.sourceThreadOrganizationId,
+            plan.message,
+            plan.writer,
+            addressed,
+          )),
+        );
       return hints;
+    }
 
-    if (plan.sourceThreadOrganizationId)
-      hints.push(
-        ...(yield* matchSourceThreadCommentEffect(
-          db,
-          plan.sourceThreadOrganizationId,
-          plan.message,
-          plan.writer,
-          addressed,
-        )),
-      );
     yield* step(() =>
       db
         .update(messagingMessages)
@@ -150,16 +156,22 @@ export const executeMessageRoutePlanEffect = Effect.fn("executeMessageRoutePlanE
         addressed,
       )),
     );
-  if (plan.subscriptions.sourceThreadOrganizationId)
-    hints.push(
-      ...(yield* matchSourceThreadCommentEffect(
-        db,
-        plan.subscriptions.sourceThreadOrganizationId,
-        primary,
-        plan.writer,
-        addressed,
-      )),
-    );
+  if (plan.subscriptions.sourceThreadOrganizationId) {
+    const commentAddressed = new Set(addressed);
+    if (plan.subscriptions.conversation?.kind === "direct")
+      for (const agent of plan.subscriptions.conversation.invited ?? [])
+        commentAddressed.add(agent.userAgentId);
+    for (const message of plan.messages)
+      hints.push(
+        ...(yield* matchSourceThreadCommentEffect(
+          db,
+          plan.subscriptions.sourceThreadOrganizationId,
+          message,
+          plan.writer,
+          commentAddressed,
+        )),
+      );
+  }
   if (plan.subscriptions.conversation)
     hints.push(
       ...(yield* matchConversationMessagesEffect(

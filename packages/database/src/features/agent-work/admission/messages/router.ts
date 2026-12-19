@@ -141,8 +141,9 @@ function buildMessageRoutePlan(input: {
       writer,
       immediateTriggers,
       verifyLiveAgent: address.agents.length === 0,
-      sourceThreadOrganizationId: address.shared ? threadDiscussionOrganizationId : undefined,
-      preAddressed: [...preAddressed, ...address.agents.map((agent) => agent.userAgentId)],
+      sourceThreadOrganizationId:
+        conversationKind === "channel" ? threadDiscussionOrganizationId : undefined,
+      preAddressed,
     };
   }
 

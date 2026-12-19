@@ -18,6 +18,7 @@ import {
 } from "../../../external-assistants/inbox/test-support";
 import { createMessagingService } from "../../../messaging/service";
 import { admitSubscriptionMatches } from "../../subscriptions/events/match";
+import { claimThreadReply } from "./decision";
 import { routeMessage } from "./router";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -227,4 +228,24 @@ test("an ordinary channel watch hears agent messages within the hop limit", asyn
   expect((await heard()).map((item) => [item.agentHops, item.goalTurnId])).toEqual([
     [subscriptionLimits.agentHops, turnId],
   ]);
+});
+
+test("an uncertain classifier decision still lets an explicit channel watch hear the message", async () => {
+  const x = await conversationSubscriptionFixture(f);
+  const bobAgent = await x.sibling("BobResearch");
+  const watch = await x.subscribeTo();
+  const root = await x.post({ userId: "bob" }, "Release discussion");
+  await f.messaging("alice").addAgent(x.channel.id, bobAgent.agentId);
+  await x.post({ userId: "alice", actorEntityId: bobAgent.actorId }, "Notes", root.id);
+  const reply = await x.post({ userId: "alice" }, "What should we do next?", root.id);
+  const claim = await claimThreadReply(f.db);
+  expect(claim?.messageId).toBe(reply.id);
+  expect(claim?.packet?.agents).toEqual(["BobResearch"]);
+  await claim!.complete(null);
+  expect((await x.items()).map((item) => item.sourceRef)).toContainEqual(
+    expect.objectContaining({
+      subscriptionId: watch.id,
+      messageIds: expect.arrayContaining([reply.id]),
+    }),
+  );
 });

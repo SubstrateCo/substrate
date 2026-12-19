@@ -2,6 +2,7 @@ import { actors } from "../../../../core/actors/schema";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor } from "../../../../core/effects";
 import type { Database, DatabaseExecutor } from "../../../../core/executor";
+import { hasThreadDiscussions } from "../../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import type { ConversationRoute } from "../../subscriptions/events/message-match";
 import { runWorkflow, step } from "../../workflow";
@@ -16,12 +17,13 @@ import {
 } from "./addressing";
 import {
   bareAgentMention,
+  clearPriorPendingFragments,
   collectPendingFragments,
   hasLaterFragmentSql,
   type MessageRow,
 } from "./fragments";
 import { executeMessageRoutePlanEffect, type MessageRoutePlan } from "./route-plan";
-import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 export type AddressPacket = {
@@ -45,6 +47,8 @@ type EvidenceSnapshot = {
   agents: ThreadAgent[];
   messages: MessageRow[];
   origin?: DelegationOrigin;
+  sourceThreadOrganizationId?: string;
+  preAddressed: string[];
 };
 
 function buildAddressPacket(input: {
@@ -97,6 +101,8 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
       .select({
         message: messagingMessages,
         kind: messagingConversations.kind,
+        conversationOrganizationId: messagingConversations.organizationId,
+        hasThreadDiscussions: hasThreadDiscussions(),
         userId: sql<string | null>`coalesce(${actors.userId}, ${userAgents.userId})`,
         agent: actors.userAgentId,
       })
@@ -126,12 +132,16 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     organizationId: message.authorOrganizationId,
     conversationKind: row.kind,
   } satisfies MessageTrigger;
+  const sourceThreadOrganizationId =
+    row.kind === "channel" && row.hasThreadDiscussions ? row.conversationOrganizationId : undefined;
   const unresolved = {
     trigger,
     owner: row.userId,
     packet: undefined,
     agents: undefined,
     messages: [message],
+    sourceThreadOrganizationId,
+    preAddressed: [],
   };
   if (
     now.getTime() - message.createdAt.getTime() > 300_000 ||
@@ -180,6 +190,23 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     reply,
     priorHistory: history.slice(messages.length),
   });
+  const mentions = new Set(messages.flatMap((item) => [...mentionedAgents(item.body)]));
+  const preAddressed =
+    sourceThreadOrganizationId && mentions.size
+      ? (yield* step(() =>
+          db
+            .select({ userAgentId: actors.userAgentId })
+            .from(actors)
+            .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+            .where(
+              and(
+                inArray(actors.entityId, [...mentions]),
+                isNotNull(actors.userAgentId),
+                eq(userAgents.userId, row.userId!),
+              ),
+            ),
+        )).flatMap((entry) => (entry.userAgentId ? [entry.userAgentId] : []))
+      : [];
   return {
     trigger,
     packet,
@@ -187,6 +214,8 @@ const evidence = Effect.fn("evidence")(function* (db: DatabaseExecutor, id: stri
     owner: row.userId,
     messages,
     origin: address.origin,
+    sourceThreadOrganizationId,
+    preAddressed,
   } satisfies EvidenceSnapshot;
 });
 
@@ -197,33 +226,34 @@ function buildClassifierRoutePlan(
   overhead: { tokens: number; elapsedMs: number } | undefined,
   continuation: boolean,
 ): MessageRoutePlan {
-  const { messages, agents, trigger, owner, packet } = current;
+  const { messages, agents, trigger, owner, packet, sourceThreadOrganizationId } = current;
   const indices = selected === "multiple" ? packet.named : selected;
   const targets = agents.filter((_, index) =>
     Array.isArray(indices) ? indices.includes(index) : index === indices,
   );
   const peer = trigger.author.kind === "agent";
   const ambient = selected === "none";
-  if (
-    !ambient &&
-    !(targets.length && targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId))
-  )
-    return { kind: "noop" };
+  const validTargets =
+    targets.length > 0 && targets.every((agent) => agent.proactiveEnabled && agent.homeDeviceId);
+  const unresolved = !ambient && !validTargets;
+  if (unresolved && peer && !sourceThreadOrganizationId) return { kind: "noop" };
 
-  const own = targets.filter((agent) => agent.ownerUserId === owner);
-  const others = targets.filter((agent) => agent.ownerUserId !== owner);
-  const directTriggers = messages.flatMap((message, index) => {
-    if (ambient) return mentionedAgents(message.body).size ? [] : [{ ...trigger, message }];
-    return own.map((agent, recipient) => ({
-      ...trigger,
-      message,
-      implicitActorId: agent.actorId,
-      resolvedPeer: current.origin,
-      inferred: true,
-      continuation,
-      overhead: !recipient && !index ? overhead : undefined,
-    }));
-  });
+  const own = validTargets ? targets.filter((agent) => agent.ownerUserId === owner) : [];
+  const others = validTargets ? targets.filter((agent) => agent.ownerUserId !== owner) : [];
+  const directTriggers = unresolved
+    ? []
+    : messages.flatMap((message, index) => {
+        if (ambient) return mentionedAgents(message.body).size ? [] : [{ ...trigger, message }];
+        return own.map((agent, recipient) => ({
+          ...trigger,
+          message,
+          implicitActorId: agent.actorId,
+          resolvedPeer: current.origin,
+          inferred: true,
+          continuation,
+          overhead: !recipient && !index ? overhead : undefined,
+        }));
+      });
 
   const observe = peer || ambient;
   let conversation: ConversationRoute | undefined;
@@ -239,6 +269,8 @@ function buildClassifierRoutePlan(
         agentActorEntityId: agent.actorId,
       })),
     };
+  } else if (unresolved && !peer) {
+    conversation = { kind: "ambient" };
   } else if (observe) {
     conversation = {
       kind: peer && !mentionedAgents(trigger.message.body).size ? "observe" : "ambient",
@@ -256,7 +288,8 @@ function buildClassifierRoutePlan(
     },
     senderOwner: owner,
     directTriggers,
-    subscriptions: { conversation },
+    preAddressed: current.preAddressed,
+    subscriptions: { sourceThreadOrganizationId, conversation },
   };
 }
 
@@ -351,11 +384,24 @@ const completeReply = Effect.fn("completeReply")(function* (
       .where(and(eq(messagingMessages.id, messageId), eq(messagingMessages.attentionDueAt, lease)))
       .returning({ due: messagingMessages.attentionDueAt }),
   );
-  if (!owned || owned.due || !before) return "stale" as const;
-  if (!before.packet) return "quiet" as const;
+  if (!owned || owned.due) return "stale" as const;
+  if (!before) {
+    yield* step(() => clearPriorPendingFragments(tx, messageId));
+    return "stale" as const;
+  }
+  if (!before.packet) {
+    yield* step(() => clearPriorPendingFragments(tx, messageId));
+    return "quiet" as const;
+  }
   const current = yield* evidence(tx, messageId, finished);
-  if (!current) return "stale" as const;
-  if (!current.packet || !sameEvidenceSnapshot(before, current)) return "quiet" as const;
+  if (!current) {
+    yield* step(() => clearPriorPendingFragments(tx, messageId));
+    return "stale" as const;
+  }
+  if (!current.packet || !sameEvidenceSnapshot(before, current)) {
+    yield* step(() => clearPriorPendingFragments(tx, messageId));
+    return "quiet" as const;
+  }
 
   if (current.messages.length > 1)
     yield* step(() =>

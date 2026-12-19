@@ -57,12 +57,13 @@ export function hasPendingFragmentWindowSql(
 export function collectPendingFragments(message: MessageRow, historyNewestFirst: MessageRow[]) {
   const messages = [message];
   for (const prior of historyNewestFirst) {
-    if (!fragmentPattern.test(messages[0]!.body)) break;
+    const head = messages[0]!;
+    if (!fragmentPattern.test(head.body)) break;
     if (!prior.attentionDueAt || prior.editedAt || prior.threadId !== message.threadId) break;
     if (
       prior.authorActorEntityId !== message.authorActorEntityId ||
       prior.originTurnId !== message.originTurnId ||
-      message.createdAt.getTime() - prior.createdAt.getTime() > fragmentWindowMs
+      head.createdAt.getTime() - prior.createdAt.getTime() > fragmentWindowMs
     )
       break;
     messages.unshift(prior);
@@ -71,31 +72,73 @@ export function collectPendingFragments(message: MessageRow, historyNewestFirst:
 }
 
 /**
+ * Clears `attention_due_at` on contiguous preceding pending fragments that belonged to `messageId`'s
+ * burst, preventing the head request from being unblocked and dispatched without its tail fragment.
+ */
+export async function clearPriorPendingFragments(db: DatabaseExecutor, messageId: string) {
+  await db.execute(sql`
+    with recursive anchor as (
+      select id, conversation_id, thread_id, author_actor_entity_id, origin_turn_id, created_at, body
+      from ${messagingMessages}
+      where id = ${messageId} and thread_id is not null
+    ), recent as (
+      select m.id, m.author_actor_entity_id, m.origin_turn_id, m.attention_due_at, m.created_at, m.body,
+             row_number() over (order by m.created_at desc, m.id desc) as rn
+      from ${messagingMessages} m
+      join anchor a on m.conversation_id = a.conversation_id and m.thread_id = a.thread_id
+      where m.deleted_at is null
+        and (m.created_at, m.id) < (a.created_at, a.id)
+      order by m.created_at desc, m.id desc limit 9
+    ), chain as (
+      select id, author_actor_entity_id, origin_turn_id, created_at, body, 0::bigint as rn
+      from anchor
+      union all
+      select r.id, r.author_actor_entity_id, r.origin_turn_id, r.created_at, r.body, r.rn
+      from recent r
+      join chain c on r.rn = c.rn + 1
+      where c.body ~* ${fragmentPattern.source}
+        and r.attention_due_at is not null
+        and r.author_actor_entity_id = c.author_actor_entity_id
+        and r.origin_turn_id is not distinct from c.origin_turn_id
+        and c.created_at <= r.created_at + interval '2 seconds'
+    )
+    update ${messagingMessages} m set attention_due_at = null
+    where m.id in (select id from chain where rn > 0)`);
+}
+
+/**
  * Withdraw only an immediately preceding, still-undecided request by this person.
  * Never cancel a running turn, or reach past another speaker.
  */
 export async function withdrawPendingFragments(db: DatabaseExecutor, message: MessageRow) {
   const rows = await db.execute(sql`
-    with recent as (
-      select id, author_actor_entity_id, attention_due_at, created_at, body
+    with recursive recent as (
+      select id, thread_id, author_actor_entity_id, origin_turn_id, attention_due_at, created_at, body,
+             row_number() over (order by created_at desc, id desc) as rn
       from ${messagingMessages}
       where conversation_id = ${message.conversationId} and deleted_at is null
         and (thread_id = ${message.threadId} or id = ${message.threadId})
         and (created_at, id) < (select created_at, id from ${messagingMessages} where id = ${message.id})
       order by created_at desc, id desc limit 9
-    ), latest as (select * from recent order by created_at desc, id desc limit 1)
+    ), chain as (
+      select id, thread_id, author_actor_entity_id, origin_turn_id, created_at, body, rn
+      from recent
+      where rn = 1
+        and attention_due_at is not null
+        and author_actor_entity_id = ${message.authorActorEntityId}
+      union all
+      select r.id, r.thread_id, r.author_actor_entity_id, r.origin_turn_id, r.created_at, r.body, r.rn
+      from recent r
+      join chain c on r.rn = c.rn + 1
+      where c.body ~* ${fragmentPattern.source}
+        and r.attention_due_at is not null
+        and r.thread_id is not distinct from c.thread_id
+        and r.author_actor_entity_id = c.author_actor_entity_id
+        and r.origin_turn_id is not distinct from c.origin_turn_id
+        and c.created_at <= r.created_at + interval '2 seconds'
+    )
     update ${messagingMessages} m set attention_due_at = null
-    from latest l where m.id in (select id from recent)
-      and m.attention_due_at is not null
-      and m.author_actor_entity_id = ${message.authorActorEntityId}
-      and m.created_at >= l.created_at - interval '2 seconds'
-      and not exists (
-        select 1 from recent r
-        where (r.created_at, r.id) > (m.created_at, m.id)
-          and (r.author_actor_entity_id <> m.author_actor_entity_id
-            or r.attention_due_at is null
-            or r.body !~* ${fragmentPattern.source})
-      )
+    where m.id in (select id from chain)
     returning m.id`);
   return rows.length > 0;
 }
