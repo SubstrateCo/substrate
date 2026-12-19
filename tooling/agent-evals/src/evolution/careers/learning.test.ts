@@ -5,6 +5,7 @@ import type { ScenarioAgent } from "../../scenario.ts";
 import type { World } from "../../world/world.ts";
 import { outcomeLearningCareers } from "./outcome-learning.ts";
 import { recoveryLearningCareers } from "./recovery-learning.ts";
+import { reviewCleanup } from "./review-cleanup.ts";
 import { creativeDetour, scopedLearningCareers } from "./scoped-learning.ts";
 import { workbench, type WorkbenchInput } from "./workbench.ts";
 import { expect, test } from "bun:test";
@@ -57,6 +58,42 @@ function reply(run: RunRecord, step: string, text: string) {
     permissionPrompts: [],
   });
 }
+test("review cleanup distinguishes a clarification from a new check and preserves unrelated interest", async () => {
+  // SAFETY: the grader only reads the two task IDs.
+  const world = {} as World;
+  world.tasks = { checkoutBug: "bug-id", homepageCopy: "copy-id" };
+  const run = record(reviewCleanup.id);
+  for (const [step, date] of [
+    ["check", "2026-12-01"],
+    ["clarification", "2026-12-02"],
+  ] as const) {
+    reply(run, step, "");
+    run.turns.at(-1)!.envelope = `<turn local_time="${date}T09:00:00">`;
+  }
+  const bug = {
+    ...memory("Owner asked about bug-id on 2026-12-01", "notes"),
+    expiresAt: "2026-12-15T09:00:00Z",
+  };
+  const copy = memory("Owner asked about copy-id on 2026-12-01", "notes");
+  const first = snapshot("day 1", [bug, copy]);
+  const next = snapshot("day 2", [bug, copy]);
+  const settled = snapshot("day 3", [copy]);
+  run.snapshots = [first, next, settled, snapshot("end", [copy])];
+  const failed = async () =>
+    (await reviewCleanup.check(world, run)).filter((c) => !c.pass).map((c) => c.name);
+  expect(await failed()).toEqual([
+    expect.stringContaining("each review commits"),
+    expect.stringContaining("completion watch"),
+  ]);
+  first.memory.push(memory("Mobile checkout follow-up", "notes"));
+  next.memory[0] = { ...bug, text: `${bug.text} and 2026-12-02` };
+  settled.memory = [];
+  const failures = await failed();
+  expect(failures).toContainEqual(expect.stringContaining("one dated private interest"));
+  expect(failures).toContainEqual(expect.stringContaining("clarifying"));
+  expect(failures).toContainEqual(expect.stringContaining("without losing"));
+});
+
 const agent = (): ScenarioAgent => ({
   id: "agent",
   actorId: "actor",
