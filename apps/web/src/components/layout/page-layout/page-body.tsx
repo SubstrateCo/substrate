@@ -47,7 +47,7 @@ export function PageBody({
       <div className={columnVariants({ variant, width, scroll })}>
         {header && <div className="shrink-0">{header}</div>}
         {scroll === "body" ? (
-          <div data-slot="page-scroll-body" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <div data-slot="page-scroll-body" className="min-h-0 min-w-0 flex-1 overflow-y-auto p-1">
             <div className={columnVariants({ variant, width: "full", scroll: "page" })}>
               {children}
             </div>
