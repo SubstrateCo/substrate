@@ -1,5 +1,6 @@
 import type { ReferenceEntityKind } from "@substrate/contracts/messaging/references";
 
+import { activeActorCondition } from "../../../core/actors/access";
 import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -7,7 +8,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { messageReferences } from "../../../core/text/references";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import {
-  liveAgentMember,
+  threadAgentParticipant,
   liveApprovedParticipant,
   mentionablePerson,
 } from "../../messaging/access";
@@ -74,7 +75,8 @@ export async function applyMessageEffects(
       )
       .where(
         and(
-          liveAgentMember(message.conversationId),
+          threadAgentParticipant(message),
+          activeActorCondition(actors),
           inArray(messagingParticipants.actorEntityId, agentIds),
           isNull(entities.deletedAt),
         ),

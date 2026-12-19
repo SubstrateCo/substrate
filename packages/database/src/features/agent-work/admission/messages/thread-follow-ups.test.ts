@@ -222,6 +222,79 @@ test("named members can be addressed before speaking without waking unrelated me
   expect((await claimThreadReply(f.db))?.packet?.agents).toEqual(["Editor"]);
 });
 
+test("an agent's reply enables owner follow-ups only in that thread without joining the channel", async () => {
+  const x = await agentWorkFixture(f);
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Research team" });
+  const root = await x.alice.sendMessage(channel.id, "Research topic");
+  await createMessagingService(f.db, x.agentIdentity).sendMessage(channel.id, "Findings", root.id);
+  const followUp = await x.alice.sendMessage(channel.id, "Research, find more examples", root.id);
+  expect((await ownerMessages(followUp.id)).map((item) => item.userAgentId)).toEqual([
+    x.agent.agentId,
+  ]);
+  const mention = await x.alice.sendMessage(
+    channel.id,
+    `@[agent:${x.agent.actorId}] Include sources`,
+    root.id,
+  );
+  expect((await ownerMessages(mention.id)).map((item) => item.userAgentId)).toEqual([
+    x.agent.agentId,
+  ]);
+  const unrelated = await x.alice.sendMessage(channel.id, "Research, a different topic");
+  expect(await messageWakes(unrelated.id)).toEqual([]);
+  const otherRoot = await x.alice.sendMessage(channel.id, "Another thread");
+  const otherReply = await x.alice.sendMessage(
+    channel.id,
+    "Research, find examples here too",
+    otherRoot.id,
+  );
+  expect(await messageWakes(otherReply.id)).toEqual([]);
+});
+
+test("a colleague can address a thread author who is not a channel member", async () => {
+  const x = await agentWorkFixture(f, "Jarvis");
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Competitors" });
+  const root = await x.bob.sendMessage(channel.id, "Research topic");
+  await createMessagingService(f.db, x.agentIdentity).sendMessage(channel.id, "Summary", root.id);
+  const followUp = await x.bob.sendMessage(
+    channel.id,
+    "Jarvis, can you research and post in this thread?",
+    root.id,
+  );
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.packet?.agents).toEqual(["Jarvis"]);
+  await decision!.complete(0);
+  expect(await messageWakes(followUp.id)).toMatchObject([
+    { userAgentId: x.agent.agentId, source: "subscription_event" },
+  ]);
+});
+
+for (const change of ["disable agent", "revoke owner access"] as const)
+  test(`a thread author's pending follow-up is blocked after ${change}`, async () => {
+    const x = await agentWorkFixture(f, "Jarvis");
+    const channel = await x.bob.createConversation({
+      kind: "channel",
+      name: "Private research",
+      private: true,
+    });
+    await x.bob.addMembers(channel.id, ["alice@example.com"]);
+    const root = await x.bob.sendMessage(channel.id, "Research topic");
+    await createMessagingService(f.db, x.agentIdentity).sendMessage(channel.id, "Summary", root.id);
+    const followUp = await x.bob.sendMessage(channel.id, "Jarvis, research this", root.id);
+    const decision = await claimThreadReply(f.db);
+    expect(decision?.packet?.agents).toEqual(["Jarvis"]);
+    if (change === "disable agent")
+      await f.db
+        .update(userAgents)
+        .set({ enabled: false })
+        .where(eq(userAgents.id, x.agent.agentId));
+    else await x.bob.removeMember(channel.id, f.alice);
+    await decision!.complete(0);
+    expect(await messageWakes(followUp.id)).toEqual([]);
+    const next = await x.bob.sendMessage(channel.id, "Jarvis, any results?", root.id);
+    expect(await messageWakes(next.id)).toEqual([]);
+    expect(await claimThreadReply(f.db)).toBeUndefined();
+  });
+
 test("a burst of fragments makes one decision and retains each source with one charge", async () => {
   const x = await council();
   const first = await x.send("Research, find the tasks");

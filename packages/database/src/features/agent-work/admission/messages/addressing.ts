@@ -1,9 +1,10 @@
+import { activeActorCondition } from "../../../../core/actors/access";
 import { actors } from "../../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { user } from "../../../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { messageReferences } from "../../../../core/text/references";
-import { liveAgentMember, visibleConversations } from "../../../messaging/access";
+import { threadAgentParticipant, visibleConversations } from "../../../messaging/access";
 import {
   messagingConversations,
   messagingMessages,
@@ -16,7 +17,7 @@ import type { MessageTrigger } from "../admission";
 import { delegationOrigin } from "../collaboration";
 import { acknowledgment, continuationIntent, recentAssignment, shortAddress } from "./focus";
 import { fragmentPattern, hasPendingFragmentWindowSql } from "./fragments";
-import { and, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { Clock, Effect } from "effect";
 
 export type DelegationOrigin = NonNullable<Awaited<ReturnType<typeof delegationOrigin>>>;
@@ -155,7 +156,8 @@ function threadAgents(
     )
     .where(
       and(
-        liveAgentMember(message.conversationId),
+        threadAgentParticipant(message),
+        activeActorCondition(actors),
         visibleConversations(db, { organizationId, userId: userAgents.userId }),
         match,
         eq(actors.organizationId, organizationId),
@@ -376,10 +378,17 @@ const resolveHumanThreadAddress = Effect.fn("resolveHumanThreadAddress")(functio
             kind: userAgents.kind,
             organizationId: actors.organizationId,
             pendingFragment: hasPendingFragmentWindowSql(actors.userId, userId, message),
-            present: sql<boolean>`exists (
-              select 1 from ${messagingParticipants} p where p.conversation_id=${message.conversationId}
-              and p.actor_entity_id=${actors.entityId} and p.left_at is null
-            )`,
+            present: sql<boolean>`${exists(
+              db
+                .select({ id: messagingParticipants.actorEntityId })
+                .from(messagingParticipants)
+                .where(
+                  and(
+                    eq(messagingParticipants.actorEntityId, actors.entityId),
+                    threadAgentParticipant(message),
+                  ),
+                ),
+            )}`,
             hasAgentMember: sql<boolean>`exists (
               select 1 from ${messagingParticipants} p join ${actors} member on member.entity_id=p.actor_entity_id
               where p.conversation_id=${message.conversationId} and member.type='agent'

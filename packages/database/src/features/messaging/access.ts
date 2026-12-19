@@ -513,6 +513,31 @@ export function liveAgentMember(
   );
 }
 
+/** Posting joins that thread for routing, not the channel or its access grants. */
+export function threadAgentParticipant(
+  message: Pick<
+    typeof messagingMessages.$inferSelect,
+    "id" | "conversationId" | "threadId" | "createdAt"
+  >,
+) {
+  const rootId = message.threadId ?? message.id;
+  return and(
+    eq(messagingParticipants.conversationId, message.conversationId),
+    eq(messagingParticipants.actorType, "agent"),
+    or(
+      isNull(messagingParticipants.leftAt),
+      sql`exists (
+        select 1 from ${messagingMessages} thread_author
+        where thread_author.conversation_id = ${message.conversationId}
+          and thread_author.author_actor_entity_id = ${messagingParticipants.actorEntityId}
+          and (thread_author.thread_id = ${rootId} or thread_author.id = ${rootId})
+          and thread_author.deleted_at is null
+          and thread_author.created_at <= ${message.createdAt.toISOString()}::timestamptz
+      )`,
+    ),
+  );
+}
+
 /** Replies point to roots: a thread is a root message of this conversation. */
 export const threadRoot = (conversationId: string, threadId: string) =>
   and(

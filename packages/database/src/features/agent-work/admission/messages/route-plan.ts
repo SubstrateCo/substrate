@@ -1,11 +1,12 @@
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
+import { activeActorCondition } from "../../../../core/actors/access";
 import { actors } from "../../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { liveAgentMember } from "../../../messaging/access";
+import { threadAgentParticipant } from "../../../messaging/access";
 import { messagingMessages, messagingParticipants } from "../../../messaging/schema";
 import type { EventWriter } from "../../subscriptions/events/match";
 import {
@@ -54,7 +55,7 @@ export type MessageRoutePlan =
 const hasLiveAgentInConversation = Effect.fn("hasLiveAgentInConversation")(function* (
   db: DatabaseExecutor,
   organizationId: string,
-  conversationId: string,
+  message: RoutedMessageRow,
 ) {
   const [member] = yield* step(() =>
     db
@@ -62,7 +63,13 @@ const hasLiveAgentInConversation = Effect.fn("hasLiveAgentInConversation")(funct
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
       .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
-      .where(and(liveAgentMember(conversationId), eq(actors.organizationId, organizationId)))
+      .where(
+        and(
+          threadAgentParticipant(message),
+          activeActorCondition(actors),
+          eq(actors.organizationId, organizationId),
+        ),
+      )
       .limit(1),
   );
   return Boolean(member);
@@ -99,7 +106,7 @@ export const executeMessageRoutePlanEffect = Effect.fn("executeMessageRoutePlanE
 
     if (
       plan.verifyLiveAgent &&
-      !(yield* hasLiveAgentInConversation(db, plan.organizationId, plan.message.conversationId))
+      !(yield* hasLiveAgentInConversation(db, plan.organizationId, plan.message))
     )
       return hints;
 

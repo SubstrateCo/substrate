@@ -2,10 +2,11 @@ import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import { liveTurnStatuses, parseSessionKey, sessionKeys } from "@substrate/contracts/agent-work";
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
+import { activeActorCondition } from "../../../core/actors/access";
 import { actors } from "../../../core/actors/schema";
 import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { liveAgentMember, visibleConversations } from "../../messaging/access";
+import { threadAgentParticipant, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
 import { agentSessions } from "../queue/sessions.schema";
@@ -104,13 +105,14 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
       .where(
         and(
-          liveAgentMember(message.conversationId),
+          threadAgentParticipant(message),
+          activeActorCondition(actors),
           trigger.inferred ? eq(userAgents.proactiveEnabled, true) : undefined,
           trigger.implicitActorId ? eq(actors.entityId, trigger.implicitActorId) : undefined,
           trigger.ownerMentionOnly
             ? and(eq(userAgents.userId, owner!), inArray(actors.entityId, [...mentioned]))
             : undefined,
-          trigger.conversationKind === "discussion"
+          trigger.conversationKind === "discussion" || message.threadId
             ? exists(
                 db
                   .select({ id: messagingConversations.id })
