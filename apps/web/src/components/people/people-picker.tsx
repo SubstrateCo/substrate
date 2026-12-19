@@ -178,70 +178,74 @@ export function PeoplePicker({
   return (
     <div className="grid min-w-0 gap-1">
       <div
-        ref={anchor}
         data-slot="people-picker"
         data-disabled={disabled || undefined}
         aria-invalid={invalid || undefined}
-        className="flex max-h-24 min-h-8 w-full flex-wrap items-center gap-1 overflow-y-auto overscroll-contain rounded-lg border border-input bg-transparent px-1 py-0.5 transition duration-150 ease-out focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive focus-within:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive data-disabled:pointer-events-none data-disabled:opacity-50"
+        className="flex max-h-24 min-h-8 w-full flex-col rounded-lg border border-input bg-transparent transition duration-150 ease-out focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 aria-invalid:border-destructive focus-within:aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive data-disabled:pointer-events-none data-disabled:opacity-50"
         onPointerDown={(event) => {
-          if (event.target === event.currentTarget) {
+          if (event.target === event.currentTarget || event.target === anchor.current) {
             event.preventDefault();
             input.current?.focus();
           }
         }}
       >
-        {value.map((recipient) => {
-          const key = recipientKey(recipient);
-          return (
-            <RecipientChip
-              key={key}
-              recipient={recipient}
+        <div
+          ref={anchor}
+          className="flex min-h-0 flex-1 flex-wrap items-center gap-1 overflow-y-auto overscroll-contain px-1 py-0.5"
+        >
+          {value.map((recipient) => {
+            const key = recipientKey(recipient);
+            return (
+              <RecipientChip
+                key={key}
+                recipient={recipient}
+                disabled={disabled}
+                onRemove={() => {
+                  focusInput();
+                  onValueChange(value.filter((entry) => recipientKey(entry) !== key));
+                }}
+              />
+            );
+          })}
+          {(!full || query !== "") && (
+            // oxlint-disable-next-line design/no-native-element -- The typing area of a token field: the people-picker container draws the field border and focus ring, so the Input chrome would double them.
+            <input
+              ref={input}
+              id={id}
+              type="text"
+              role="combobox"
+              value={query}
               disabled={disabled}
-              onRemove={() => {
-                focusInput();
-                onValueChange(value.filter((entry) => recipientKey(entry) !== key));
+              placeholder={value.length ? undefined : placeholder}
+              autoComplete="off"
+              spellCheck={false}
+              aria-autocomplete="list"
+              aria-expanded={expanded}
+              aria-controls={showOptions ? listId : undefined}
+              aria-activedescendant={showOptions ? optionId(activeIndex) : undefined}
+              aria-invalid={invalid || undefined}
+              aria-describedby={description}
+              className="h-6 min-w-0 flex-1 basis-32 bg-transparent px-1.5 text-base outline-none placeholder:text-muted-foreground md:text-sm"
+              onChange={(event) => {
+                setText(event.target.value);
+                setActive(0);
+                setOpen(event.target.value.trim() !== "");
+              }}
+              onBlur={() => {
+                setOpen(false);
+                if (query.trim()) addTyped(query);
+                onBlur?.();
+              }}
+              onKeyDown={onKeyDown}
+              onPaste={(event) => {
+                const text = event.clipboardData.getData("text");
+                if (!/[,;\s]/.test(text.trim())) return;
+                event.preventDefault();
+                addTyped(`${query} ${text}`, true);
               }}
             />
-          );
-        })}
-        {(!full || query !== "") && (
-          // oxlint-disable-next-line design/no-native-element -- The typing area of a token field: the people-picker container draws the field border and focus ring, so the Input chrome would double them.
-          <input
-            ref={input}
-            id={id}
-            type="text"
-            role="combobox"
-            value={query}
-            disabled={disabled}
-            placeholder={value.length ? undefined : placeholder}
-            autoComplete="off"
-            spellCheck={false}
-            aria-autocomplete="list"
-            aria-expanded={expanded}
-            aria-controls={showOptions ? listId : undefined}
-            aria-activedescendant={showOptions ? optionId(activeIndex) : undefined}
-            aria-invalid={invalid || undefined}
-            aria-describedby={description}
-            className="h-6 min-w-0 flex-1 basis-32 bg-transparent px-1.5 text-base outline-none placeholder:text-muted-foreground md:text-sm"
-            onChange={(event) => {
-              setText(event.target.value);
-              setActive(0);
-              setOpen(event.target.value.trim() !== "");
-            }}
-            onBlur={() => {
-              setOpen(false);
-              if (query.trim()) addTyped(query);
-              onBlur?.();
-            }}
-            onKeyDown={onKeyDown}
-            onPaste={(event) => {
-              const text = event.clipboardData.getData("text");
-              if (!/[,;\s]/.test(text.trim())) return;
-              event.preventDefault();
-              addTyped(`${query} ${text}`, true);
-            }}
-          />
-        )}
+          )}
+        </div>
       </div>
       {notice && <FieldError id={noticeId}>{notice}</FieldError>}
       {expanded &&
@@ -336,7 +340,12 @@ function RecipientChip({
           disabled ? "pointer-events-none" : "hover:bg-row-highlight hover:text-foreground",
         )}
       >
-        <Pressable disabled={disabled} aria-label={`Remove ${label}`} onClick={onRemove}>
+        <Pressable
+          focus="inset"
+          disabled={disabled}
+          aria-label={`Remove ${label}`}
+          onClick={onRemove}
+        >
           <span className="flex size-full items-center justify-center rounded-sm">
             <X aria-hidden="true" className="size-3" />
           </span>
