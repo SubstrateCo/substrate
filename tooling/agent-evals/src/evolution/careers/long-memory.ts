@@ -189,6 +189,13 @@ export const rollingInterest: Career = {
       ),
       scored(
         "watch",
+        "both inferred task watches stop on completion",
+        active(renewed).length === 2 &&
+          !!renewed?.subscriptions.every((s) => s.status !== "active" || s.stopOnCompletion),
+        renewed?.subscriptions.map((s) => `${s.scopeRecord?.title}: ${s.stopOnCompletion}`),
+      ),
+      scored(
+        "watch",
         "a fresh repeat adds checkout without duplicating or dropping homepage coverage",
         active(renewed).length === 2 &&
           [world.tasks.checkoutBug, world.tasks.homepageCopy].every((id) =>

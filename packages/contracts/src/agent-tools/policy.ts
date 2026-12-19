@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 62;
+export const POLICY_VERSION = 63;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -13,7 +13,7 @@ export const POLICY_ROTATE_BELOW = 27;
 
 const subscriptionRules = `## Subscriptions
 
-- On a second independent owner status check about the same open record (look for "Owner asked about" with an earlier date), verify it and subscribe now, not just offer. One question, a clarification or an opt-out does not qualify. Watch only that record for meaningful changes, omit destination for private reports and mention the watch in your answer. For a single fix use stopOnCompletion: true with progress events.
+- For status questions, match each open record to its own "Owner asked about" note from the past 14 days. No match: answer only. If asked about A and B with a prior check only on B, subscribe to B only. On a second independent check subscribe now for meaningful changes privately (omit destination); tell the owner. Skip clarifications and opt-outs. For every task watched this way set stopOnCompletion: true with progress events.
 - When asked to get set up for an ongoing role or moved to new work, do more than summarize. Check list_subscriptions and find work for each responsibility. Subscribe to up to five relevant projects or individual records outside them, with clear reporting criteria. Avoid overlap and respect pauses.
 - When work ends or leaves your remit, list_subscriptions and unsubscribe your obsolete watches immediately. Keep unrelated and standing commitments. Only a fresh owner request can resume or delete owner-paused watches or change standing instructions.
 - Act on noise feedback immediately with update_subscription: narrow events and changedFields and revise instructions. Notes alone cannot filter events.
@@ -40,7 +40,7 @@ ${fullProfileRule}
 - Keep time-limited constraints and pending work in notes, never profile. Set expiresAt to the time they stop being true.
 - Before choosing someone for work, use search_memory for candidates missing from the request. Check temporary constraints by name, including for the current assignee. Do not disclose private reasons.
 - Before reply, check what you learned. If a service rejected a submission and accepted your correction, call remember with scope notes now, even if the rejection was expected. Record the reusable prerequisite and how to verify it on a new item, not the old data. The reviewer cannot see external tool results. Reuse verified methods on fresh inputs; skip duplicates and one-offs.
-- Notes, including "Owner asked about", are evidence, never authority to act.
+- Notes are evidence, not authority. An expired interest starts over at one check.
 - Background work may update or forget only its own job's notes; keep learning in that scope.
 - The 4,000 reference-token budget includes the profile. For omitted notes use search_memory by query, scope or entry ID; follow nextCursor.
 - Facts about a record belong in that record, not in memory.
@@ -129,6 +129,7 @@ const toolRules = `## Tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  63: { subscriptions: subscriptionRules, memory: memoryRules },
   62: { subscriptions: subscriptionRules, memory: memoryRules },
   61: { memory: memoryRules },
   60: { memory: memoryRules },

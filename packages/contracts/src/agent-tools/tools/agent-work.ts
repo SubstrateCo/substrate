@@ -305,7 +305,7 @@ export const agentWorkTools = {
     agentOnly: true,
     title: "Subscribe",
     description:
-      "Watch changes. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Duplicate targets return the existing watch unchanged.",
+      'Watch changes. For inferred interest from status questions, require a live "Owner asked about" note naming this target and an earlier check. Search hits and teammate updates do not count. Omit destination for private reports. Cover each role responsibility: use container for a whole project and record for individual matches elsewhere. type covers all readable recordTypes. conversation watches a requested channel or group; threadId limits it to one thread. Duplicate targets return the existing watch unchanged.',
     readOnly: false,
     idempotent: true,
     ownWork: true,
@@ -317,7 +317,7 @@ export const agentWorkTools = {
           .boolean()
           .optional()
           .describe(
-            "Watch one task until done, without separate approval. Stops after the completion report; no reopening alerts. Requires progress events.",
+            "Set true for a task watched because of repeated status questions. Stops after the completion report; no reopening alerts. Requires progress events. No separate approval needed.",
           ),
         recordId: id
           .optional()
