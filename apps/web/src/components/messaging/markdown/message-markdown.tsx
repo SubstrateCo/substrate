@@ -20,6 +20,12 @@ const MessageReferences = createContext<{
 
 function ReferenceSpan({ node, children }: ExtraProps & { children?: ReactNode }) {
   const { references, loading } = useContext(MessageReferences);
+  if (node?.properties["data-reference-group"])
+    return (
+      <span className="inline-flex max-w-full items-baseline align-baseline [&>:first-child]:min-w-0 [&>:last-child]:shrink-0 [&>:last-child]:whitespace-nowrap">
+        {children}
+      </span>
+    );
   const id = node?.properties["data-reference-id"];
   const kind = referenceKindOf(String(node?.properties["data-reference-kind"]));
   return id ? (

@@ -2,6 +2,40 @@ import { referenceTokenPattern } from "@substrate/contracts/messaging/references
 
 import { transformText, type MarkdownNode } from "./transform-text";
 
+function groupReferencePunctuation(node: MarkdownNode) {
+  if (!node.children || ["table", "tableRow", "tableCell"].includes(node.type)) return;
+  for (const child of node.children) groupReferencePunctuation(child);
+  const children: MarkdownNode[] = [];
+  for (let i = 0; i < node.children.length; i++) {
+    const reference = node.children[i]!;
+    const next = node.children.at(i + 1);
+    const punctuation =
+      reference.type === "workspaceReference" && next?.type === "text"
+        ? next.value?.match(/^[,.;:!?]+/)?.[0]
+        : undefined;
+    if (!punctuation || !next?.value) {
+      children.push(reference);
+      continue;
+    }
+    children.push({
+      type: "referenceGroup",
+      data: { hName: "span", hProperties: { "data-reference-group": "true" } },
+      children: [
+        reference,
+        {
+          type: "referencePunctuation",
+          data: { hName: "span" },
+          children: [{ type: "text", value: punctuation }],
+        },
+      ],
+    });
+    const remainder = next.value.slice(punctuation.length);
+    if (remainder) children.push({ ...next, value: remainder });
+    i++;
+  }
+  node.children = children;
+}
+
 export function remarkWorkspaceReferences() {
   return (tree: MarkdownNode) => {
     transformText(
@@ -38,5 +72,6 @@ export function remarkWorkspaceReferences() {
         }
       },
     );
+    groupReferencePunctuation(tree);
   };
 }

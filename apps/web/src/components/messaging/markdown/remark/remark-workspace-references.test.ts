@@ -10,9 +10,9 @@ describe("workspace references in message Markdown", () => {
       children: [{ type: "text", value: `@[task:${id}] : update @[task:${id}] today` }],
     };
     remarkWorkspaceReferences()(tree);
-    expect(tree.children?.map((node) => node.value)).toEqual([
-      undefined,
-      ": update ",
+    expect(tree.children?.[0]?.children?.[1]?.children).toEqual([{ type: "text", value: ":" }]);
+    expect(tree.children?.slice(1).map((node) => node.value)).toEqual([
+      " update ",
       undefined,
       " today",
     ]);
@@ -74,11 +74,69 @@ describe("workspace references in message Markdown", () => {
     remarkWorkspaceReferences()(paragraph);
 
     const children = paragraph.children?.[0]?.children;
-    expect(children?.[0]?.data?.hProperties).toEqual({
+    expect(children?.[0]?.data?.hProperties).toEqual({ "data-reference-group": "true" });
+    const grouped = children?.[0]?.children;
+    expect(grouped?.[0]?.data?.hProperties).toEqual({
       "data-reference-kind": "task",
       "data-reference-id": id,
     });
-    expect(children?.[1]).toEqual({ type: "text", value: ", ready" });
+    expect(grouped?.[1]?.children).toEqual([{ type: "text", value: "," }]);
+    expect(children?.[1]).toEqual({ type: "text", value: " ready" });
+  });
+
+  test("groups adjacent punctuation outside the reference identity and keeps following text", () => {
+    const tree: Parameters<ReturnType<typeof remarkWorkspaceReferences>>[0] = {
+      type: "paragraph",
+      children: [{ type: "text", value: `Source: @[thread:${id}]!? Next sentence.` }],
+    };
+
+    remarkWorkspaceReferences()(tree);
+
+    expect(tree.children?.[0]).toEqual({ type: "text", value: "Source: " });
+    expect(tree.children?.[1]?.data?.hProperties).toEqual({ "data-reference-group": "true" });
+    expect(tree.children?.[1]?.children?.[0]?.data?.hProperties).toEqual({
+      "data-reference-kind": "thread",
+      "data-reference-id": id,
+    });
+    expect(tree.children?.[1]?.children?.[1]?.children).toEqual([{ type: "text", value: "!?" }]);
+    expect(tree.children?.[2]).toEqual({ type: "text", value: " Next sentence." });
+  });
+
+  test("does not leave an empty text node after terminal punctuation", () => {
+    const tree: Parameters<ReturnType<typeof remarkWorkspaceReferences>>[0] = {
+      type: "paragraph",
+      children: [{ type: "text", value: `@[task:${id}].` }],
+    };
+
+    remarkWorkspaceReferences()(tree);
+
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children?.[0]?.children?.[1]?.children).toEqual([{ type: "text", value: "." }]);
+  });
+
+  test("does not group punctuation across a newline", () => {
+    const tree: Parameters<ReturnType<typeof remarkWorkspaceReferences>>[0] = {
+      type: "paragraph",
+      children: [{ type: "text", value: `@[task:${id}]\n.` }],
+    };
+
+    remarkWorkspaceReferences()(tree);
+
+    expect(tree.children?.[0]?.type).toBe("workspaceReference");
+    expect(tree.children?.[1]).toEqual({ type: "text", value: "\n." });
+  });
+
+  test("keeps table reference layout unchanged", () => {
+    const cell: Parameters<ReturnType<typeof remarkWorkspaceReferences>>[0] = {
+      type: "tableCell",
+      children: [{ type: "text", value: `@[task:${id}].` }],
+    };
+    const tree = { type: "table", children: [{ type: "tableRow", children: [cell] }] };
+
+    remarkWorkspaceReferences()(tree);
+
+    expect(cell.children?.[0]?.type).toBe("workspaceReference");
+    expect(cell.children?.[1]).toEqual({ type: "text", value: "." });
   });
 
   test("keeps unmatched text nodes and their metadata intact", () => {
