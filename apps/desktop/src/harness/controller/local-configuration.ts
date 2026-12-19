@@ -1,4 +1,4 @@
-import type { AgentCatalog } from "@substrate/contracts/agents";
+import type { HarnessCatalog } from "@substrate/contracts/agents";
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import {
   harnessIdSchema,
@@ -30,7 +30,7 @@ export class AgentNotHomedHere extends Error {
   }
 }
 
-export function requireHomedHere(catalog: AgentCatalog, agentId: string) {
+export function requireHomedHere(catalog: HarnessCatalog, agentId: string) {
   const agent = catalog.agents.find((entry) => entry.id === agentId);
   if (!agent) throw new Error("Agent not found.");
   const settings = catalog.runSettings.find((entry) => entry.agentId === agentId);
@@ -38,7 +38,7 @@ export function requireHomedHere(catalog: AgentCatalog, agentId: string) {
   return agent;
 }
 
-export function homedAgents(catalog: AgentCatalog) {
+export function homedAgents(catalog: HarnessCatalog) {
   const home = new Set<string>();
   for (const entry of catalog.runSettings) {
     if (entry.homeDevice?.current) home.add(entry.agentId);
@@ -47,8 +47,8 @@ export function homedAgents(catalog: AgentCatalog) {
 }
 
 /** The agents homed on this desktop, by the organization each one works in. */
-export function homedAgentsByOrganization(catalog: AgentCatalog) {
-  const organizations = new Map<string, AgentCatalog["agents"]>();
+export function homedAgentsByOrganization(catalog: HarnessCatalog) {
+  const organizations = new Map<string, HarnessCatalog["agents"]>();
   for (const agent of homedAgents(catalog)) {
     const group = organizations.get(agent.organizationId);
     if (group) group.push(agent);

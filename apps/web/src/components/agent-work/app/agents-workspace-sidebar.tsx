@@ -1,5 +1,6 @@
 import type { AgentStatusView } from "@substrate/contracts/agent-work";
 import type { AgentConfiguration } from "@substrate/contracts/agents";
+import type { ExternalAssistantConfiguration } from "@substrate/contracts/external-assistants";
 
 import { Link } from "@tanstack/react-router";
 
@@ -7,6 +8,7 @@ import type { Ref } from "react";
 
 import { WorkIndicator } from "../work-ui";
 import { AgentAvatarView } from "@/components/agents/agent-avatar";
+import { AssistantSidebarGroup } from "@/components/external-assistants/assistant-sidebar-group";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { toneFill } from "@/components/feedback/badges/tag-styles";
 import { ContentNotice } from "@/components/feedback/content-notice";
@@ -38,6 +40,8 @@ const sectionLinks: [AgentSection, string, typeof Repeat][] = [
 
 export function AgentsWorkspaceSidebar({
   agentId,
+  assistantId,
+  assistants,
   agents,
   catalog,
   status,
@@ -48,6 +52,8 @@ export function AgentsWorkspaceSidebar({
   onRetry,
 }: {
   agentId?: string;
+  assistantId?: string;
+  assistants: ExternalAssistantConfiguration[];
   agents: AgentConfiguration[];
   catalog: ResourceState<unknown>;
   status: (id: string) => AgentStatusView | undefined;
@@ -186,6 +192,14 @@ export function AgentsWorkspaceSidebar({
             }
           </ListBody>
         </section>
+        <AssistantSidebarGroup
+          organizationId={organizationId}
+          catalog={catalog}
+          assistants={assistants}
+          selectedId={assistantId}
+          desktop={desktop}
+          onRetry={onRetry}
+        />
       </PageSidebarContent>
     </PageSidebar>
   );

@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recipientAgentIds, recipientEmails } from "@/lib/people/people-picker";
-import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useOwnAgentTargets } from "@/queries/agents/own-agent-targets";
 import { useCreateConversation } from "@/queries/messaging/conversations/conversations";
 import { useSidebarSectionActions } from "@/queries/messaging/sidebar";
 import { workspacePeopleQueryOptions } from "@/queries/organizations/people";
@@ -84,7 +84,7 @@ export function CreateConversationDialog({
     ...workspacePeopleQueryOptions(organizationId),
     enabled: !section,
   });
-  const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: !section });
+  const own = useOwnAgentTargets(userId, organizationId, !section);
   const { create: sectionCreate, move } = useSidebarSectionActions(organizationId);
   const people = workspacePeople.isSuccess
     ? workspacePeople.data.filter((person) => person.id !== userId)
@@ -165,7 +165,7 @@ export function CreateConversationDialog({
       pending={pending}
       disabled={!!status && !unfinishedRecipient.pendingText.trim()}
       status={status}
-      error={section ? sectionCreate.error : (submit.error ?? catalog.error)}
+      error={section ? sectionCreate.error : (submit.error ?? own.error)}
       errorDescription={
         section
           ? "We couldn’t create this section. Check the name and try again."
@@ -206,7 +206,7 @@ export function CreateConversationDialog({
               label={kind === "channel" ? "Members" : "To"}
               people={people}
               agentsOnly={kind === "agent_dm"}
-              agents={(catalog.data?.agents ?? []).filter((agent) => agent.enabled)}
+              agents={own.targets}
               max={direct ? 1 : undefined}
               disabled={pending}
             />

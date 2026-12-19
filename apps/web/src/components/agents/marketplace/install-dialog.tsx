@@ -10,7 +10,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { connectionOptionValue, useCapabilityConnections } from "./use-capability-connections";
-import { saveAgent, setAgentAvatar } from "@/api/agents/requests";
+import { saveAgent, updateAgent } from "@/api/agents/requests";
 import { ManagedMcpSetupDialog } from "@/components/agents/mcp/managed-mcp-setup-dialog";
 import { RuntimeModelFields } from "@/components/agents/runtime/runtime-choice";
 import { useRuntimeSelection } from "@/components/agents/runtime/use-harness-readiness";
@@ -74,7 +74,7 @@ export function MarketplaceInstallDialog({
         });
         agent = { id: saved.id, harness: runtime };
         setCreated(agent);
-        await setAgentAvatar({ id: saved.id, avatar: template.avatar });
+        await updateAgent({ id: saved.id, avatar: template.avatar });
       }
       const local = desktopLocalConfiguration(agent.harness, agent.id);
       const packages = skillPackageController(agent.id, agent.harness, true);

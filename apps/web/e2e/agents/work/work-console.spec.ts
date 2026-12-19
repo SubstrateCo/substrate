@@ -122,7 +122,7 @@ test("queued work follows its claim, is removed from details or the list, and ru
     );
     await visit(user, removed.dm.id);
     await expect(user.page.getByText("Review the renewal risks", { exact: true })).toBeVisible();
-    await user.page.getByRole("button", { name: "1 reply", exact: true }).click();
+    await user.page.getByRole("button", { name: /^1 reply/ }).click();
     await expect(
       user.page.getByText("Include the latest customer notes", { exact: true }),
     ).toBeVisible();

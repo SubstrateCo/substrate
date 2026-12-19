@@ -79,7 +79,10 @@ test("a stale catalog denial preserves the newly verified session and catalog", 
       if (url.includes("get-active-member-role")) return Response.json({ role: "owner" });
       catalogCalls++;
       if (catalogCalls === 1) return oldResponse.promise;
-      return Response.json({ success: true, data: { agents: [], runSettings: [] } });
+      return Response.json({
+        success: true,
+        data: { agents: [], runSettings: [], serverUrl: "https://api.example.test" },
+      });
     },
   });
   let changes = 0;
@@ -161,7 +164,10 @@ test("invalidation rejects an old verification and drops the catalog cache", asy
       }
       if (url.includes("get-active-member-role")) return Response.json({ role: "owner" });
       catalogCalls++;
-      return Response.json({ success: true, data: { agents: [], runSettings: [] } });
+      return Response.json({
+        success: true,
+        data: { agents: [], runSettings: [], serverUrl: "https://api.example.test" },
+      });
     },
   });
   let changes = 0;

@@ -32,6 +32,8 @@ export const authSearch = z.object({
   client_id: textOrAbsent,
   state: textOrAbsent,
   code_challenge: textOrAbsent,
+  /** An assistant's sign-in: the provider's signed request as one opaque string (`signedRequest`). */
+  oauth: textOrAbsent,
 });
 
 export type AuthPath =

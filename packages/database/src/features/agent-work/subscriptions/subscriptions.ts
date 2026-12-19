@@ -15,6 +15,7 @@ import {
   type RecordSubscriptionScope,
   type AgentWorkCaller,
 } from "@substrate/contracts/agent-work";
+import type { AgentKind } from "@substrate/contracts/agents";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
@@ -41,6 +42,15 @@ import { agentSubscriptions } from "./subscriptions.schema";
 import { and, count, eq, isNull, ne, or, sql, inArray } from "drizzle-orm";
 
 export type SubscriptionRow = typeof agentSubscriptions.$inferSelect;
+
+export type SubscribingAgent = AgentRef & { kind: AgentKind };
+
+/** Inbox subscriptions have a sequence instead of a turn destination. */
+export const deliversToInbox = (row: Pick<SubscriptionRow, "destinationConversationId">) =>
+  row.destinationConversationId === null;
+
+const noDestination =
+  "An external agent's subscription has no destination: its events reach its inbox.";
 
 const ownerPauseRefused =
   "Your owner paused this subscription. Only your owner can resume it; ask them in a reply.";
@@ -263,7 +273,7 @@ async function targetOf(
  */
 export async function createSubscription(
   db: DatabaseExecutor,
-  agent: AgentRef,
+  agent: SubscribingAgent,
   input: NewSubscription,
   caller: AgentWorkCaller,
   now = new Date(),
@@ -277,6 +287,8 @@ export async function createSubscription(
   if (input.standing && !input.instructions.trim())
     throw new ValidationError("Supply a standing instruction.");
   const conversation = input.scope === "conversation";
+  const inbox = agent.kind === "external";
+  if (inbox && input.destination) throw new ValidationError(noDestination);
   const target = await targetOf(db, agent, input);
   if (input.taskStatus || input.stopOnCompletion)
     await checkStatusTarget(db, agent.organizationId, input.scope, target.scopeEntityId);
@@ -322,7 +334,13 @@ export async function createSubscription(
     changed(db, promoted);
     return { subscription: promoted, created: false };
   }
-  const destination = await destinationOf(db, agent, input.destination);
+  // The one branch by kind: turns post to a destination, inbox items number themselves.
+  const delivery = inbox
+    ? { itemSequence: 0 }
+    : await destinationOf(db, agent, input.destination).then((place) => ({
+        destinationConversationId: place.conversationId,
+        destinationThreadId: place.threadId,
+      }));
   const [row] = await db
     .insert(agentSubscriptions)
     .values({
@@ -344,8 +362,7 @@ export async function createSubscription(
       status: "active",
       createdBy: caller,
       instructions: input.instructions,
-      destinationConversationId: destination.conversationId,
-      destinationThreadId: destination.threadId,
+      ...delivery,
       createdAt: now,
       updatedAt: now,
     })
@@ -360,30 +377,36 @@ export async function createSubscription(
   return { subscription: row, created: true };
 }
 
+function requireDestination(destination: TurnPlace | undefined) {
+  if (!destination) throw new Error("A harness agent's subscription needs a destination.");
+  return destination;
+}
+
 /**
- * The system subscription to the records the agent is responsible for. It is created on first
- * use, and only when the owner's direct conversation with the agent exists: a record write never
- * opens a conversation.
+ * The system subscription to the records the agent is responsible for, created on first use. A
+ * harness agent's posts to `destination`, the owner's existing direct conversation with it: a
+ * record write never opens a conversation. An external agent's reaches its inbox.
  */
 export async function ensureResponsibleSubscription(
   db: DatabaseExecutor,
-  agent: AgentRef,
-  destination: TurnPlace,
+  agent: SubscribingAgent,
+  destination: TurnPlace | undefined,
   now = new Date(),
 ) {
+  const { kind, ...ref } = agent;
+  const place = kind === "harness" ? requireDestination(destination) : null;
+  const delivery = place
+    ? { destinationConversationId: place.conversationId, destinationThreadId: place.threadId }
+    : { itemSequence: 0 };
   const [created] = await db
     .insert(agentSubscriptions)
     .values({
-      organizationId: agent.organizationId,
-      userAgentId: agent.userAgentId,
-      agentActorEntityId: agent.agentActorEntityId,
-      ownerUserId: agent.ownerUserId,
+      ...ref,
       scope: "responsible",
       groups: [...eventGroups],
       status: "active",
       createdBy: "system",
-      destinationConversationId: destination.conversationId,
-      destinationThreadId: destination.threadId,
+      ...delivery,
       createdAt: now,
       updatedAt: now,
     })
@@ -404,6 +427,7 @@ export async function ensureResponsibleSubscription(
 
 /** Drops the subscription's queued events. */
 async function dropQueued(db: DatabaseExecutor, row: SubscriptionRow, reason: string) {
+  if (deliversToInbox(row)) return;
   // Responsible events can share a task session with an independent assignment.
   const queued = db
     .select({ id: agentWorkItems.id })
@@ -489,6 +513,7 @@ export async function updateSubscription(
   if (fields.changedFields) values.changedFields = [...new Set(fields.changedFields)];
   if (fields.entityTypes) values.entityTypes = [...new Set(fields.entityTypes)];
   if (destination !== undefined) {
+    if (deliversToInbox(row)) throw new ValidationError(noDestination);
     const target = await destinationOf(db, row, destination);
     values.destinationConversationId = target.conversationId;
     values.destinationThreadId = target.threadId;
@@ -560,7 +585,7 @@ export async function updateSubscription(
   if (updated.revision !== row.revision) await dropQueued(db, updated, "subscription_changed");
   else if (rowPolicy.optionalObservation && updated.status === "paused" && row.status === "active")
     await dropQueued(db, updated, "subscription_paused");
-  if (values.destinationConversationId)
+  if (values.destinationConversationId && updated.destinationConversationId)
     await db
       .update(agentSessions)
       .set({
@@ -578,7 +603,10 @@ export async function updateSubscription(
   return updated;
 }
 
-/** Deletes the subscription and drops its queued events. Work it already did stays. */
+/**
+ * Deletes the subscription and drops its queued events. Work it already did stays, and so do the
+ * inbox items it made.
+ */
 export async function deleteSubscription(db: DatabaseExecutor, row: SubscriptionRow) {
   await dropQueued(db, row, "subscription_deleted");
   await db.delete(agentSubscriptions).where(eq(agentSubscriptions.id, row.id));

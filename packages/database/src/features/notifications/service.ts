@@ -5,7 +5,7 @@ import { shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
-import { joinedActorAvatar } from "../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../core/actors/avatar";
 import {
   joinActorProfile,
   joinedActorName,
@@ -111,6 +111,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           actorName: sql<string | null>`${joinedActorName(actor)}`,
           actorImage: joinedActorPicture(actor),
           actorAvatar: joinedActorAvatar(actor),
+          actorProvider: joinedActorProvider(actor),
           activityAction: entityActivity.action,
           accessLevel: sql<string | null>`coalesce(${entityActivity.changes}->'after'->>'level',
             CASE WHEN ${notifications.kind} = 'access_requested' THEN ${accessRequests.level}::text

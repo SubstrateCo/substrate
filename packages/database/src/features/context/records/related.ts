@@ -7,7 +7,7 @@ import type { MessageReferencePurpose } from "@substrate/contracts/messaging/ref
 import type { EntityType } from "@substrate/contracts/records";
 import type { RelationDirection } from "@substrate/contracts/records/relations";
 
-import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
   joinedActorName,
@@ -258,6 +258,7 @@ async function messagePage(
     authorName: joinedActorName(),
     authorImage: joinedActorPicture(),
     authorAvatar: joinedActorAvatar(),
+    authorProvider: joinedActorProvider(),
     authorType: actors.type,
     createdAt: messagingMessages.createdAt,
     at: millis(messagingMessages.createdAt),

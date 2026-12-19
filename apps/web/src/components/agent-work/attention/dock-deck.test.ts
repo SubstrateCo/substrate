@@ -17,7 +17,11 @@ function decision(id: string, agentId: string, name: string): DockEntry {
     subject: id,
     group: "Approvals",
     createdAt: "2026-11-01T10:00:00Z",
-    request: request({ id, userAgentId: agentId, agent: { actorId: agentId, name } }),
+    request: request({
+      id,
+      userAgentId: agentId,
+      agent: { actorId: agentId, name, avatar: "100000", provider: null },
+    }),
   };
 }
 

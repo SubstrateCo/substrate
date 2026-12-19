@@ -32,6 +32,7 @@ const message = (id = "root"): Message => ({
   authorName: "Alice",
   authorImage: null,
   authorAvatar: null,
+  authorProvider: null,
   authorType: "human",
   authorExternal: false,
   authorActorEntityId: "alice",

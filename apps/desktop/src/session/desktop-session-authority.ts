@@ -1,4 +1,8 @@
-import { agentCatalogSchema, type AgentCatalog } from "@substrate/contracts/agents";
+import {
+  agentCatalogSchema,
+  harnessCatalog,
+  type HarnessCatalog,
+} from "@substrate/contracts/agents";
 import { appIds, type AppId } from "@substrate/contracts/apps";
 import { harnessIdSchema } from "@substrate/contracts/harness-runtime";
 
@@ -70,7 +74,7 @@ export class DesktopSessionAuthority {
   private verified: Promise<Authorization> | undefined;
   private verifiedAt = 0;
   private invalidated = false;
-  private cachedCatalog: Promise<AgentCatalog> | undefined;
+  private cachedCatalog: Promise<HarnessCatalog> | undefined;
   private cachedOrganizationNames: Promise<z.output<typeof organizationNamesSchema>> | undefined;
   private cachedApps = new Map<string, Promise<z.output<typeof appSettingsSchema>["data"]>>();
   private listeners = new Set<() => void>();
@@ -240,14 +244,18 @@ export class DesktopSessionAuthority {
   }
 
   /** One organization's agents and their run settings, from the account-wide catalog. */
-  async catalogFor(organizationId: string): Promise<AgentCatalog> {
+  async catalogFor(organizationId: string): Promise<HarnessCatalog> {
     const catalog = await this.catalog();
     const agents = catalog.agents.filter((agent) => agent.organizationId === organizationId);
     const ids = new Set(agents.map((agent) => agent.id));
-    return { agents, runSettings: catalog.runSettings.filter((entry) => ids.has(entry.agentId)) };
+    return {
+      agents,
+      organizations: catalog.organizations.filter((entry) => entry.id === organizationId),
+      runSettings: catalog.runSettings.filter((entry) => ids.has(entry.agentId)),
+    };
   }
 
-  /** Every agent of the account, in all its organizations. */
+  /** Every harness agent of the account, in all its organizations. */
   catalog() {
     if (this.cachedCatalog) return this.cachedCatalog;
     const generation = this.generation;
@@ -276,7 +284,8 @@ export class DesktopSessionAuthority {
     if (!response.ok) throw new Error("Catalog unavailable.");
     const result = catalogSchema.parse(await response.json());
     signal.throwIfAborted();
-    return result.data;
+    // The desktop runs harness agents only; an external agent's provider runs it.
+    return harnessCatalog(result.data);
   }
 }
 

@@ -114,7 +114,12 @@ async function serviceFixture(
   const registeredOrganizations: string[] = [];
   const syncedOrganizations: string[] = [];
   const claims: z.core.util.JSONType[] = [];
-  let catalog: AgentCatalog = { agents: [], runSettings: [] };
+  let catalog: AgentCatalog = {
+    agents: [],
+    organizations: [],
+    runSettings: [],
+    serverUrl: backend,
+  };
   const ok = (data: z.core.util.JSONType) => Response.json({ success: true, data });
   const serviceOptions = {
     backend,
@@ -214,6 +219,7 @@ async function serviceFixture(
     homeAgentsIn(...organizations: string[]) {
       catalog = {
         agents: organizations.map((organization) => ({
+          kind: "harness" as const,
           id: `agent-${organization}`,
           organizationId: organization,
           name: organization,
@@ -227,6 +233,7 @@ async function serviceFixture(
           executionLimits: defaultExecutionLimits,
           avatar: "100000",
         })),
+        organizations: organizations.map((id) => ({ id, name: id })),
         runSettings: organizations.map((organization) => ({
           agentId: `agent-${organization}`,
           homeDevice: {
@@ -238,6 +245,7 @@ async function serviceFixture(
           },
           proactiveEnabled: true,
         })),
+        serverUrl: backend,
       };
     },
     account(id: string) {

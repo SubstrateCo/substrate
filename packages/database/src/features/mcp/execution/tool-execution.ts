@@ -7,11 +7,13 @@ import {
   type ServerToolName,
 } from "@substrate/contracts/agent-tools/tools";
 import { isOptionalApp } from "@substrate/contracts/apps";
+import type { JsonValue } from "@substrate/contracts/json";
 
 import { permissionActorEntityId } from "../../../core/actors/access";
 import { requireAppsEnabled } from "../../../core/apps/access";
 import { effectsFor } from "../../../core/effects";
 import type { DatabaseExecutor } from "../../../core/executor";
+import type { RepositoryContext } from "../../../core/repository-context";
 import {
   claimRequest,
   requestFingerprint,
@@ -19,6 +21,7 @@ import {
   type RequestKey,
 } from "../../../core/requests/once";
 import { idempotentRequests } from "../../../core/requests/schema";
+import type { SessionIdentity } from "../../../core/session/identity";
 import { storedFiles } from "../../../core/storage/schema";
 import {
   AccessDeniedError,
@@ -30,7 +33,7 @@ import { accessRequests } from "../../access-requests/schema";
 import { chargeTool } from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
-import { step, failWork, type WorkFailure } from "../../agent-work/workflow";
+import { step, failWork, runWorkflow, type WorkFailure } from "../../agent-work/workflow";
 import { loadConversation, requireMessage } from "../../messaging/access";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
@@ -60,7 +63,7 @@ type AgentToolExecution = {
 export type PendingToolCall = { tool: ServerToolName; pending: { requestId: string } };
 
 /** The stored result of a call that waits for the owner: a retry returns the same proposal. */
-const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
+export const pendingReceipt = z.strictObject({ approvalPending: z.uuid() });
 
 /** A ledger row whose call still waits for its owner. Retention keeps it. */
 export const pendingProposalReceipt = sql`EXISTS (SELECT 1 FROM ${agentRequests}
@@ -68,15 +71,15 @@ export const pendingProposalReceipt = sql`EXISTS (SELECT 1 FROM ${agentRequests}
     AND ${agentRequests.status} = 'pending')`;
 const json = z.json();
 
-function requestIdOf(input: McpInput<ServerToolName>) {
+export function requestIdOf(input: McpInput<ServerToolName>) {
   return "requestId" in input ? input.requestId : undefined;
 }
 
 /** The stored result of an earlier call with the same request ID, or undefined for a new call. */
-const claimToolCall = Effect.fn("claimToolCall")(function* (
+const claimToolCallEffect = Effect.fn("claimToolCall")(function* (
   tx: DatabaseExecutor,
   key: RequestKey,
-  input: McpInput<ServerToolName>,
+  input: Parameters<typeof requestFingerprint>[0],
 ) {
   const row = yield* step(() => claimRequest(tx, key, requestFingerprint(input)));
   if (!row) return undefined;
@@ -84,6 +87,10 @@ const claimToolCall = Effect.fn("claimToolCall")(function* (
     return yield* failWork(new ConflictError("The request did not finish. Try again."));
   return { result: row.result };
 });
+
+export function claimToolCall(...args: Parameters<typeof claimToolCallEffect>) {
+  return runWorkflow(claimToolCallEffect(...args));
+}
 
 /** Whether a call of `tool` checks optional apps: then the call's identity read reads them too. */
 export function usesOptionalApps(tool: ServerToolName) {
@@ -149,7 +156,6 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     yield* requireTurnPlaces(tx, identity, live);
   }
   const { userAgentId } = live;
-  const crm = () => mcpCrmTools(ctx, identity);
   const handlers = serverToolHandlers(
     ctx,
     identity,
@@ -157,7 +163,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     { kind: "turn", turn: live },
     reader,
   );
-  const existing = key ? yield* claimToolCall(tx, key, input) : undefined;
+  const existing = key ? yield* claimToolCallEffect(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
   if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
   const propose = decision.type === "propose";
@@ -190,69 +196,93 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   const result = definition.output.parse(
     existing ? existing.result : JSON.parse(JSON.stringify(yield* step(() => handler(input)))),
   ) as McpOutput<K>;
-  if (existing) {
-    yield* requireReplayTargets(ctx, identity, tool, input, existing.result);
-    // Checks that the targets metadata cannot state: settings, messages and uploads.
-    if (tool === "update_crm_settings") yield* step(() => crm().requireSettingsAdmin());
-    if (tool === "request_access") {
-      const receipt = mcpTools.request_access.output.parse(result);
-      if (receipt.accessRequestId) {
-        const [request] = yield* step(() =>
-          tx
-            .select({ id: accessRequests.id })
-            .from(accessRequests)
-            .where(
-              and(
-                eq(accessRequests.organizationId, ctx.scope.organizationId),
-                eq(accessRequests.id, receipt.accessRequestId!),
-                eq(accessRequests.requesterActorEntityId, permissionActorEntityId(ctx.scope)),
-              ),
-            ),
-        );
-        if (!request) return yield* failWork(new AccessDeniedError());
-      } else {
-        const requested = mcpTools.request_access.input.parse(input);
-        yield* step(() => ctx.requireAccess(requested.recordId, requested.level));
-      }
-    }
-    if (tool === "reply")
-      yield* step(() =>
-        requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId),
-      );
-    if (tool === "create_channel")
-      yield* step(() =>
-        loadConversation(tx, identity, mcpTools.create_channel.output.parse(result).conversationId),
-      );
-    if (tool === "upload_file") {
-      const uploaded = mcpTools.upload_file.output.parse(result);
-      const [file] = yield* step(() =>
-        tx
-          .select({ id: storedFiles.id })
-          .from(storedFiles)
-          .where(
-            and(
-              eq(storedFiles.id, uploaded.file.fileId),
-              eq(storedFiles.organizationId, identity.organizationId),
-              eq(storedFiles.uploadedByActorEntityId, actor.id),
-            ),
-          ),
-      );
-      if (!file) return yield* failWork(new AccessDeniedError());
-    }
-    if (tool === "reply") {
-      // SAFETY: `result` was parsed with the reply tool's output schema.
-      const reply = result as McpOutput<"reply">;
-      effectsFor(tx).replay(
-        messageChangeHints({
-          conversationId: reply.conversationId,
-          organizationId: identity.organizationId,
-          messageId: reply.messageId,
-          threadId: reply.threadId,
-        }),
-      );
-    }
-  } else if (key)
+  if (existing)
+    yield* requireToolReplayEffect(tx, ctx, identity, actor.id, {
+      tool,
+      input,
+      stored: existing.result,
+      result,
+    });
+  else if (key)
     yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
 });
+
+const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
+  tx: DatabaseExecutor,
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  actorEntityId: string,
+  call: {
+    tool: ServerToolName;
+    input: McpInput<ServerToolName>;
+    stored: JsonValue;
+    result: McpOutput<ServerToolName>;
+  },
+) {
+  const { tool, input, result } = call;
+  yield* requireReplayTargets(ctx, identity, tool, input, call.stored);
+  // Checks that the targets metadata cannot state.
+  if (tool === "update_crm_settings")
+    yield* step(() => mcpCrmTools(ctx, identity).requireSettingsAdmin());
+  if (tool === "request_access") {
+    const { accessRequestId } = mcpTools.request_access.output.parse(result);
+    if (accessRequestId) {
+      const [request] = yield* step(() =>
+        tx
+          .select({ id: accessRequests.id })
+          .from(accessRequests)
+          .where(
+            and(
+              eq(accessRequests.organizationId, ctx.scope.organizationId),
+              eq(accessRequests.id, accessRequestId),
+              eq(accessRequests.requesterActorEntityId, permissionActorEntityId(ctx.scope)),
+            ),
+          ),
+      );
+      if (!request) return yield* failWork(new AccessDeniedError());
+    } else {
+      const requested = mcpTools.request_access.input.parse(input);
+      yield* step(() => ctx.requireAccess(requested.recordId, requested.level));
+    }
+  }
+  if (tool === "reply")
+    yield* step(() => requireMessage(tx, identity, mcpTools.reply.output.parse(result).messageId));
+  if (tool === "create_channel")
+    yield* step(() =>
+      loadConversation(tx, identity, mcpTools.create_channel.output.parse(result).conversationId),
+    );
+  if (tool === "upload_file") {
+    const uploaded = mcpTools.upload_file.output.parse(result);
+    const [file] = yield* step(() =>
+      tx
+        .select({ id: storedFiles.id })
+        .from(storedFiles)
+        .where(
+          and(
+            eq(storedFiles.id, uploaded.file.fileId),
+            eq(storedFiles.organizationId, identity.organizationId),
+            eq(storedFiles.uploadedByActorEntityId, actorEntityId),
+          ),
+        ),
+    );
+    if (!file) return yield* failWork(new AccessDeniedError());
+  }
+  if (tool === "reply") {
+    // SAFETY: `result` was parsed with the reply tool's output schema.
+    const reply = result as McpOutput<"reply">;
+    effectsFor(tx).replay(
+      messageChangeHints({
+        conversationId: reply.conversationId,
+        organizationId: identity.organizationId,
+        messageId: reply.messageId,
+        threadId: reply.threadId,
+      }),
+    );
+  }
+});
+
+export function requireToolReplay(...args: Parameters<typeof requireToolReplayEffect>) {
+  return runWorkflow(requireToolReplayEffect(...args));
+}

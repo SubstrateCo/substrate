@@ -1,5 +1,6 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextSearchBatchKind, ContextSearchKind } from "@substrate/contracts/context/input";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ChannelMembership, ConversationKind } from "@substrate/contracts/messaging/input";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
@@ -71,6 +72,8 @@ interface SearchResult {
   createdAt?: Date;
   agentId?: string;
   avatar?: AgentAvatarCode;
+  /** Set on an agent result: the external assistant's provider, or null for an internal agent. */
+  provider?: ExternalProvider | null;
   private?: boolean;
   membership?: ChannelMembership;
   memberCount?: number;
@@ -500,6 +503,7 @@ export async function contextSearch(
         title: userAgents.name,
         agentId: userAgents.id,
         avatar: userAgents.avatarCode,
+        provider: userAgents.provider,
         rank: rankBy(userAgents.name),
       })
       .from(messagingParticipants)

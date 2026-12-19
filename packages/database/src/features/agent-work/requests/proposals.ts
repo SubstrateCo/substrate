@@ -282,8 +282,8 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   action: ProposalAction,
-  sessionKey: string,
-  turnId: string,
+  sessionKey: string | null,
+  turnId: string | null,
 ): Effect.fn.Return<ProposalTargetBasis, WorkFailure> {
   const tool = proposableTool(action.tool);
   if (!tool) return yield* failWork(new ValidationError("This tool cannot wait for approval."));
@@ -303,23 +303,25 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     ids.add(fixed.conversationId);
     ids.add(fixed.threadId);
   }
-  const session = parseSessionKey(sessionKey);
+  const session = sessionKey ? parseSessionKey(sessionKey) : null;
   if (tool === "subscribe" && (session?.kind !== "dm" || action.input.destination))
     return yield* failWork(new AccessDeniedError());
   if (session?.kind === "task") ids.add(session.id);
-  const [source] = yield* step(() =>
-    ctx.db
-      .select({ id: agentTurnSourceMessages.messageId })
-      .from(agentTurnSourceMessages)
-      .where(
-        and(
-          eq(agentTurnSourceMessages.turnId, turnId),
-          eq(agentTurnSourceMessages.organizationId, identity.organizationId),
-        ),
+  const [source] = turnId
+    ? yield* step(() =>
+        ctx.db
+          .select({ id: agentTurnSourceMessages.messageId })
+          .from(agentTurnSourceMessages)
+          .where(
+            and(
+              eq(agentTurnSourceMessages.turnId, turnId),
+              eq(agentTurnSourceMessages.organizationId, identity.organizationId),
+            ),
+          )
+          .orderBy(desc(agentTurnSourceMessages.messageId))
+          .limit(1),
       )
-      .orderBy(desc(agentTurnSourceMessages.messageId))
-      .limit(1),
-  );
+    : [];
   if (source) ids.add(source.id);
   const basis = yield* namedTargets(ctx, identity, ids, recordTargetIds);
   if (tool === "share_record") {
@@ -360,11 +362,8 @@ export const checkProposalAccess = Effect.fn("checkProposalAccess")(function* (
     if (basis.shareGrants[actorId] === "owner") return yield* failWork(new AccessDeniedError());
   }
   if (tool === "update_subscription" || tool === "unsubscribe") {
-    if (
-      session?.kind !== "dm" ||
-      action.input.threadId !== undefined ||
-      action.input.paused === false
-    )
+    const retargetOrResume = action.input.threadId !== undefined || action.input.paused === false;
+    if (!turnId || session?.kind !== "dm" || retargetOrResume)
       return yield* failWork(new AccessDeniedError());
     const [turn] = yield* step(() =>
       ctx.db
@@ -598,42 +597,69 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: Agent,
-  proposal: { id: string; turnId: string; action: ProposalAction; targetBasis: unknown },
+  proposal: {
+    id: string;
+    userAgentId: string;
+    turnId: string | null;
+    action: ProposalAction;
+    targetBasis: unknown;
+  },
 ) {
   const { action } = proposal;
   const proposed = proposalTargetBasis.safeParse(proposal.targetBasis);
   if (!proposed.success) return yield* failWork(new ConflictError(staleProposalError));
-  const [source] = yield* step(() =>
-    ctx.db
-      .select({
-        revision: agentSessions.sourceRevision,
-        userAgentId: agentTurns.userAgentId,
-        key: agentSessions.key,
-        origin: agentSessions.originConversationId,
-        destination: agentSessions.destinationConversationId,
-      })
-      .from(agentTurns)
-      .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
-      .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
-      .where(
-        and(
-          eq(agentTurns.id, proposal.turnId),
-          eq(agentTurns.organizationId, identity.organizationId),
-          eq(agentTurns.ownerUserId, identity.userId),
-          eq(agentTurns.agentActorEntityId, agent.entityId),
-          eq(agentTurns.resetGeneration, agentSessions.resetGeneration),
-          isNull(agentTurns.interruption),
-          eq(userAgents.enabled, true),
-          liveParent(sql`${agentTurns.sessionId}`),
-          currentTaskScope(agentTurns.sessionId),
+  const { turnId, userAgentId } = proposal;
+  let key: string | null = null;
+  let revision: number | null = null;
+  if (turnId) {
+    const [source] = yield* step(() =>
+      ctx.db
+        .select({
+          revision: agentSessions.sourceRevision,
+          key: agentSessions.key,
+          origin: agentSessions.originConversationId,
+          destination: agentSessions.destinationConversationId,
+        })
+        .from(agentTurns)
+        .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
+        .innerJoin(userAgents, eq(userAgents.id, agentTurns.userAgentId))
+        .where(
+          and(
+            eq(agentTurns.id, turnId),
+            eq(agentTurns.userAgentId, userAgentId),
+            eq(agentTurns.organizationId, identity.organizationId),
+            eq(agentTurns.ownerUserId, identity.userId),
+            eq(agentTurns.agentActorEntityId, agent.entityId),
+            eq(agentTurns.resetGeneration, agentSessions.resetGeneration),
+            isNull(agentTurns.interruption),
+            eq(userAgents.enabled, true),
+            liveParent(sql`${agentTurns.sessionId}`),
+            currentTaskScope(agentTurns.sessionId),
+          ),
         ),
-      ),
-  );
-  if (!source) return yield* failWork(new ConflictError(staleProposalError));
-  for (const conversationId of new Set([source.origin, source.destination]))
-    if (conversationId) yield* step(() => requirePlace(ctx.db, identity, { conversationId }));
-  const current = yield* checkProposalAccess(ctx, identity, action, source.key, proposal.turnId);
-  if (source.revision !== null) current.sourceRevision = source.revision;
+    );
+    if (!source) return yield* failWork(new ConflictError(staleProposalError));
+    for (const conversationId of new Set([source.origin, source.destination]))
+      if (conversationId) yield* step(() => requirePlace(ctx.db, identity, { conversationId }));
+    key = source.key;
+    revision = source.revision;
+  } else {
+    const [external] = yield* step(() =>
+      ctx.db
+        .select({ id: userAgents.id })
+        .from(userAgents)
+        .where(
+          and(
+            eq(userAgents.id, userAgentId),
+            eq(userAgents.kind, "external"),
+            eq(userAgents.enabled, true),
+          ),
+        ),
+    );
+    if (!external) return yield* failWork(new ConflictError(staleProposalError));
+  }
+  const current = yield* checkProposalAccess(ctx, identity, action, key, turnId);
+  if (revision !== null) current.sourceRevision = revision;
   if (canonicalJson(proposed.data) !== canonicalJson(current))
     return yield* failWork(new ConflictError(staleProposalError));
   yield* bindTargets(ctx, proposed.data);
@@ -647,7 +673,7 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
           and(
             eq(agentSubscriptions.id, z.uuid().parse(action.input.subscriptionId)),
             eq(agentSubscriptions.revision, revision),
-            eq(agentSubscriptions.userAgentId, source.userAgentId),
+            eq(agentSubscriptions.userAgentId, userAgentId),
           ),
         )
         .returning({ id: agentSubscriptions.id }),
@@ -663,13 +689,15 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
     ctx,
     identity,
     agent,
-    {
-      kind: "proposal",
-      id: proposal.id,
-      turnId: proposal.turnId,
-      userAgentId: source.userAgentId,
-      agentReview: action.agentReview,
-    },
+    turnId
+      ? {
+          kind: "proposal",
+          id: proposal.id,
+          turnId,
+          userAgentId,
+          agentReview: action.agentReview,
+        }
+      : { kind: "external", userAgentId },
     { bytes: noFileContent, preview: noFileContent },
   );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.

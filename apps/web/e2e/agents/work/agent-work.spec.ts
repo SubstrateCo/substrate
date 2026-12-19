@@ -192,9 +192,9 @@ test("the owner answers an agent's question from another window; members see onl
   await expect(inbox.page.getByRole("link", { name: "Agents", exact: true })).toBeVisible();
 
   await expect(card).toHaveCount(0);
-  await expect(pane.getByText(/Answered:/)).toHaveCount(0);
+  await expect(pane.getByText(/Your answer:/)).toHaveCount(0);
 
-  await expect(memberPane.getByText(/Answered:/)).toHaveCount(0);
+  await expect(memberPane.getByText(/Your answer:/)).toHaveCount(0);
 });
 
 test("an agent's deletion batch leaves both tasks intact until the owner approves it", async ({

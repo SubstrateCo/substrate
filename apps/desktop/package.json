@@ -1,6 +1,6 @@
 {
   "name": "@substrate/desktop",
-  "version": "0.1.83",
+  "version": "0.1.84",
   "private": true,
   "description": "The connected Substrate desktop workspace",
   "author": "Substrate",
@@ -17,7 +17,7 @@
     "test": "bun test src scripts"
   },
   "dependencies": {
-    "@better-auth/core": "1.7.18",
+    "@better-auth/core": "1.7.30",
     "@better-auth/electron": "catalog:auth",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@substrate/agent-host": "workspace:*",

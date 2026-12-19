@@ -38,7 +38,15 @@ test("a summary counts people and agents apart, and an invitation counts as a pe
 test("a recipient shows as its agent or person, and an invitation has no identity", () => {
   expect(
     recipientActor({ agent: { id: "a1", name: "Ada's assistant", avatar: "100000" } }),
-  ).toEqual({ kind: "agent", name: "Ada's assistant", avatar: "100000" });
+  ).toEqual({ kind: "agent", name: "Ada's assistant", avatar: "100000", provider: null });
+  // A picker passes an assistant target, which carries its provider beyond the agent fields.
+  const assistant = { id: "x1", name: "Muse", avatar: "100000", provider: "muse" };
+  expect(recipientActor({ agent: assistant })).toEqual({
+    kind: "agent",
+    name: "Muse",
+    avatar: "100000",
+    provider: "muse",
+  });
   expect(recipientActor({ email: ada.email, person: ada })).toEqual({
     kind: "person",
     name: "Ada Lovelace",

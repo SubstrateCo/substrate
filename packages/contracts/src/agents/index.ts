@@ -6,8 +6,10 @@ export {
   setAgentHomeInput,
   deleteAgentInput,
   saveSkillInput,
-  agentCatalogSchema,
+  agentKinds,
+  agentLimits,
   agentOptionalAppIds,
+  type AgentKind,
   listAgentsInput,
   type AgentOptionalAppId,
   type ListAgentsInput,
@@ -24,12 +26,18 @@ export type {
   SaveAgentValues,
   SaveSkillInput,
   AgentConfiguration,
-  AgentCatalog,
   AgentRunSettings,
 } from "./input.ts";
 export {
-  agentAvatarCode,
-  setAgentAvatarInput,
-  type AgentAvatarCode,
-  type SetAgentAvatarInput,
-} from "./avatar.ts";
+  agentCatalogSchema,
+  agentView,
+  harnessCatalog,
+  type HarnessCatalog,
+  updateAgentInput,
+  type AgentCatalog,
+  type AgentView,
+  type UpdateAgentInput,
+  type AgentAvatarChange,
+  type UpdateAgentValues,
+} from "./catalog.ts";
+export { agentAvatarCode, type AgentAvatarCode } from "./avatar.ts";

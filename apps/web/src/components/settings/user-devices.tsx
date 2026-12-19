@@ -32,7 +32,9 @@ export function UserDevices({
 }) {
   const devices = useQuery(agentDevicesOptions(userId));
   const catalog = useQuery({ ...agentCatalogQueryOptions(userId), enabled: !!organizationId });
-  const agents = catalog.data?.agents.filter((agent) => agent.organizationId === organizationId);
+  const agents = catalog.data?.agents.filter(
+    (agent) => agent.kind === "harness" && agent.organizationId === organizationId,
+  );
   const homes = new Map(
     catalog.data?.runSettings.map((item) => [item.agentId, item.homeDevice?.id]),
   );

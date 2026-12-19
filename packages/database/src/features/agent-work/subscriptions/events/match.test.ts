@@ -14,6 +14,7 @@ import { subscriptionFixture } from "../../../../testing/agent-work/subscription
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { recordActivities } from "../../../activity/activity";
+import { subscribedAssistant } from "../../../external-assistants/subscriptions/test-support";
 import { ensureResponsibleSubscription, updateSubscription } from "../subscriptions";
 import { matchActivities } from "./activity-match";
 import { admitSubscriptionMatches, groupMatches } from "./match";
@@ -171,10 +172,11 @@ test("one source reply advances each responsible task once, even on replay", asy
   const x = await subscriptionFixture(f);
   const other = await x.alice.tasks.create({ projectEntityId: x.project.entityId, title: "Check" });
   const recorded = recordQueries();
-  const subscription = await ensureResponsibleSubscription(recorded.db, x.agentRef, {
-    conversationId: x.dm.id,
-    threadId: null,
-  });
+  const subscription = await ensureResponsibleSubscription(
+    recorded.db,
+    { ...x.agentRef, kind: "harness" },
+    { conversationId: x.dm.id, threadId: null },
+  );
   expect(recorded.queries).toHaveLength(1);
   const messageId = crypto.randomUUID();
   const events = [x.task, other].map(({ entityId }) => ({
@@ -189,6 +191,34 @@ test("one source reply advances each responsible task once, even on replay", asy
   const items = await x.items();
   expect(new Set(items.map((item) => item.sessionId)).size).toBe(2);
   expect((await x.reload(subscription!)).eventsMatched).toBe(2);
+});
+
+test("racing inbox batches keep every event once alongside a harness subscription", async () => {
+  const x = await subscriptionFixture(f);
+  const a = await subscribedAssistant(f);
+  const recordId = x.task.entityId;
+  const harness = await x.subscribe({ scope: "record", recordId, instructions: "Watch it." });
+  const watch = await a.subscribe({ scope: "record", recordId });
+  const subscription = await a.reload(watch.subscriptionId);
+  const events = Array.from({ length: 3 }, () => ({
+    activityId: crypto.randomUUID(),
+    entityId: recordId,
+  }));
+  const deliver = (batch: typeof events) =>
+    x.run((tx) =>
+      admitSubscriptionMatches(tx, f.orgA, [
+        ...batch.map((event) => ({ subscription, events: [event] })),
+        { subscription: harness, events: batch },
+      ]),
+    );
+  await Promise.all([deliver(events.slice(0, 2)), deliver(events.slice(2))]);
+  await deliver(events);
+  const items = await a.items();
+  expect(items).toHaveLength(1);
+  const expected = events.map((event) => event.activityId).sort();
+  expect(items[0]!.sourceRef.activityIds?.toSorted()).toEqual(expected);
+  for (const row of [await a.reload(subscription.id), await x.reload(harness)])
+    expect(row).toMatchObject({ eventsMatched: 3, eventsSkipped: 0 });
 });
 
 test("an unchanged audit, a fieldless update and an unrequested label edit stay quiet", async () => {

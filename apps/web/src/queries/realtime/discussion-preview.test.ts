@@ -22,6 +22,7 @@ const row = (id: string): Message => ({
   authorName: "Alice",
   authorImage: null,
   authorAvatar: null,
+  authorProvider: null,
   authorType: "human",
   authorExternal: false,
   originTurnId: null,

@@ -1,4 +1,5 @@
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { MessageReferencePurpose } from "@substrate/contracts/messaging/references";
 import { recordTypes, type ActorType, type EntityType } from "@substrate/contracts/records";
@@ -47,6 +48,7 @@ type Discussion = {
   authorName: string | null;
   authorImage?: string | null;
   authorAvatar?: AgentAvatarCode | null;
+  authorProvider?: ExternalProvider | null;
   authorType?: ActorType;
   createdAt: string;
   body: string;
@@ -277,6 +279,7 @@ function DiscussionItem({
     name: item.authorName ?? "Unknown author",
     image: item.authorImage,
     avatar: item.authorAvatar,
+    provider: item.authorProvider,
   });
   return (
     <DiscussionItemLayout

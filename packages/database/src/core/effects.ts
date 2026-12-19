@@ -12,6 +12,8 @@ export interface Committed<T> {
   push?: true;
   /** Set when a routine's next run may have moved earlier: the scheduler checks again. */
   routines?: true;
+  /** Set when the work queued wakes for external assistants: the wake worker runs. */
+  wakes?: true;
   attentionDue?: true;
   outbox?: OutboxBatch;
   analytics?: AnalyticsEffect[];
@@ -22,6 +24,7 @@ export class RepositoryEffects {
   private readonly mailKinds = new Set<"sharing">();
   private pushQueued = false;
   private routinesMoved = false;
+  private wakesQueued = false;
   private attentionDue = false;
   private readonly analyticsEvents: AnalyticsEffect[] = [];
 
@@ -65,6 +68,10 @@ export class RepositoryEffects {
     this.routinesMoved = true;
   }
 
+  wakes() {
+    this.wakesQueued = true;
+  }
+
   threadDecisionDue() {
     this.attentionDue = true;
   }
@@ -74,6 +81,7 @@ export class RepositoryEffects {
     for (const kind of effects.mailKinds) this.mail(kind);
     if (effects.pushQueued) this.pushQueued = true;
     if (effects.routinesMoved) this.routinesMoved = true;
+    if (effects.wakesQueued) this.wakesQueued = true;
     if (effects.attentionDue) this.attentionDue = true;
     this.analyticsEvents.push(...effects.analyticsEvents);
   }
@@ -86,6 +94,7 @@ export class RepositoryEffects {
     if (this.mailKinds.size) committed.mail = [...this.mailKinds];
     if (this.pushQueued) committed.push = true;
     if (this.routinesMoved) committed.routines = true;
+    if (this.wakesQueued) committed.wakes = true;
     if (this.attentionDue) committed.attentionDue = true;
     if (this.analyticsEvents.length) committed.analytics = [...this.analyticsEvents];
     return committed;

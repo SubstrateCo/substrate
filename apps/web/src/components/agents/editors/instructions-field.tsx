@@ -1,4 +1,5 @@
 import { startupInstructions } from "@substrate/contracts/agent-tools";
+import { agentLimits } from "@substrate/contracts/agents";
 import { harnessInstructionsFiles, type HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { useId } from "react";
@@ -14,7 +15,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 
-type InstructionsFieldApi = {
+export type InstructionsFieldApi = {
   state: {
     value: string;
     meta: { isValid: boolean; errors: Array<{ message?: string } | undefined> };
@@ -28,6 +29,7 @@ type InstructionsFieldApi = {
 export function InstructionsField({
   field,
   label,
+  hideLabel = false,
   harness,
   name,
   agentId,
@@ -36,7 +38,8 @@ export function InstructionsField({
 }: {
   field: InstructionsFieldApi;
   label: string;
-  harness: HarnessKind;
+  hideLabel?: boolean;
+  harness?: HarnessKind;
   name: string;
   agentId?: string;
   rules: boolean;
@@ -45,7 +48,7 @@ export function InstructionsField({
   const { organizationId } = useWorkspaceScope();
   const titleId = useId();
   const invalid = !field.state.meta.isValid;
-  const startupText = rules
+  const startupText = rules && harness
     ? startupInstructions({
         harness,
         name: name.trim() || "Your agent’s name",
@@ -64,6 +67,7 @@ export function InstructionsField({
     >
       <LabeledField
         label={label}
+        hideLabel={hideLabel}
         invalid={invalid}
         errors={field.state.meta.errors}
         renderControl={({ id, invalid: ariaInvalid, describedBy }) => (
@@ -77,7 +81,7 @@ export function InstructionsField({
             <Textarea
               id={id}
               placeholder="For example: Review releases and summarize risks."
-              maxLength={100000}
+              maxLength={agentLimits.instructionsLength}
               value={field.state.value}
               onBlur={field.handleBlur}
               onChange={(event) => {
@@ -90,7 +94,7 @@ export function InstructionsField({
           </div>
         )}
       />
-      {rules && (
+      {rules && harness && (
         <Collapsible asChild>
           <div
             className={cn(

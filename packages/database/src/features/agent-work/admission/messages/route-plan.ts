@@ -2,7 +2,7 @@ import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 
 import { actors } from "../../../../core/actors/schema";
-import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { liveAgentMember } from "../../../messaging/access";
@@ -61,7 +61,7 @@ const hasLiveAgentInConversation = Effect.fn("hasLiveAgentInConversation")(funct
       .select({ id: userAgents.id })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-      .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
       .where(and(liveAgentMember(conversationId), eq(actors.organizationId, organizationId)))
       .limit(1),
   );
@@ -77,15 +77,20 @@ export const executeMessageRoutePlanEffect = Effect.fn("executeMessageRoutePlanE
   db: DatabaseExecutor,
   plan: MessageRoutePlan,
   at?: Date,
+  deliverExternal?: (agentAddressed: boolean) => Promise<Set<string>>,
 ): Effect.fn.Return<RealtimeHint[], WorkFailure> {
   if (plan.kind === "noop") return [];
 
   if (plan.kind === "defer") {
+    const addressed = new Set<string>(plan.preAddressed);
+    if (deliverExternal) {
+      const assistants = yield* step(() => deliverExternal(addressed.size > 0));
+      for (const id of assistants) addressed.add(id);
+    }
     const now = at ?? new Date(yield* Clock.currentTimeMillis);
     if (yield* workspaceLocks(db, now)(plan.organizationId)) return [];
 
     const hints: RealtimeHint[] = [];
-    const addressed = new Set<string>(plan.preAddressed);
     if (plan.immediateTriggers.length) {
       const admitted = yield* admitEffect(db, plan.immediateTriggers, now);
       hints.push(...admitted.hints);
@@ -122,6 +127,10 @@ export const executeMessageRoutePlanEffect = Effect.fn("executeMessageRoutePlanE
 
   const { hints, suppressFollows: addressed } = yield* admitEffect(db, plan.directTriggers, at);
   for (const agentId of plan.preAddressed ?? []) addressed.add(agentId);
+  if (deliverExternal) {
+    const assistants = yield* step(() => deliverExternal(addressed.size > 0));
+    for (const id of assistants) addressed.add(id);
+  }
 
   const primary = plan.messages[0]!;
   if (plan.subscriptions.discussionComments)

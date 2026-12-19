@@ -9,7 +9,7 @@ import {
 import type { TurnKind } from "@substrate/contracts/harness-runtime";
 
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import { deviceOnline } from "../../../core/devices/repository";
 import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
@@ -183,6 +183,8 @@ export async function statusViews(
         eq(userAgents.userId, identity.userId),
         eq(userAgents.organizationId, identity.organizationId),
         isNull(userAgents.deletedAt),
+        // An external agent has no turns or queue: its settings show its connection instead.
+        harnessAgent,
       ),
     )
     .orderBy(asc(userAgents.name), asc(userAgents.id));
@@ -264,7 +266,7 @@ export async function statusViews(
       return {
         userAgentId,
         agent,
-        harness,
+        harness: harness!,
         state: agentStatusState({
           openRequests,
           needsAttentionTurns,

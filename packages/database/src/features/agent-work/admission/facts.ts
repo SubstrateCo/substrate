@@ -3,7 +3,7 @@ import { liveTurnStatuses, parseSessionKey, sessionKeys } from "@substrate/contr
 import { isDirectConversation } from "@substrate/contracts/messaging/input";
 
 import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { liveAgentMember, visibleConversations } from "../../messaging/access";
 import { messagingConversations, messagingParticipants } from "../../messaging/schema";
@@ -101,7 +101,7 @@ export const messageInputsEffect = Effect.fn("messageInputsEffect")(function* (
       })
       .from(messagingParticipants)
       .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
-      .innerJoin(userAgents, eq(userAgents.id, actors.userAgentId))
+      .innerJoin(userAgents, and(eq(userAgents.id, actors.userAgentId), harnessAgent))
       .where(
         and(
           liveAgentMember(message.conversationId),

@@ -113,7 +113,7 @@ export async function turnAnalytics(db: DatabaseExecutor, turn: TurnRow, model?:
         eq(userAgents.userId, turn.ownerUserId),
       ),
     );
-  if (!agent) throw new Error("Turn agent configuration is missing.");
+  if (!agent?.harness) throw new Error("Turn agent configuration is missing.");
   const properties: TurnAnalyticsProperties = {
     device_id: turn.leaseDeviceId,
     background_concurrency: agent.background,

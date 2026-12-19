@@ -6,7 +6,7 @@ import type {
 import type { WorkspaceIdentity } from "@substrate/contracts/workspace";
 
 import { actors } from "../../core/actors/schema";
-import { userAgents } from "../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
@@ -363,6 +363,7 @@ export const managedMcp = {
         .where(
           and(
             eq(userAgents.id, input.agentId),
+            harnessAgent,
             eq(userAgents.userId, input.userId),
             eq(userAgents.organizationId, input.organizationId),
             isNull(userAgents.deletedAt),

@@ -41,8 +41,9 @@ export type ToolHandlers = {
   [K in ServerToolName]: (input: McpInput<K>) => Promise<ToolPayload>;
 };
 
-/** Who runs the tool: an agent's live turn, an approved proposal, or a person's interface. */
+/** External assistants run with their owner's access and no turn. */
 export type ToolRun =
+  | { kind: "external"; userAgentId: string }
   | { kind: "turn"; turn: ServerTurn }
   | {
       kind: "proposal";
@@ -92,8 +93,7 @@ export function serverToolHandlers(
         run.turn,
       ).reply(input);
     }
-    if (run.kind === "interface" || !input.to || input.ask)
-      throw new ValidationError(needsLiveTurn);
+    if (run.kind !== "proposal" || !input.to || input.ask) throw new ValidationError(needsLiveTurn);
     const target = (await fixedReplyTarget(ctx, identity, input)) ?? {
       conversationId: await replyConversation(ctx, input.to),
       threadId: chosenThread(input.to, input.topLevel ?? false) ?? undefined,
@@ -180,7 +180,7 @@ export function serverToolHandlers(
     list_tasks: (value) => queries.listTasks(value),
     list_conversations: (value) => messaging.listConversations(value),
     create_channel: (value) => {
-      if (run.kind !== "turn") throw new ValidationError(needsLiveTurn);
+      if (run.kind !== "turn" && run.kind !== "external") throw new ValidationError(needsLiveTurn);
       return createChannel(ctx, identity, value);
     },
     update_channel: (value) => renameChannel(ctx, identity, value),

@@ -218,6 +218,32 @@ const open = {
   mcpServers: [],
 };
 
+test("a session's host server names the agent and the workspace from its configuration", async () => {
+  const native = fakeNative();
+  const { provider } = testToolProvider();
+  const created = await createHarnessHost({
+    accountDirectory: root,
+    connect: native.connect,
+    tools: {
+      ...provider,
+      serverFor: ({ agentName, organizationName }) => ({
+        ...provider.server,
+        title: `${agentName} · ${organizationName}`,
+      }),
+    },
+  });
+  try {
+    await created.configure({
+      organizationId: "org-a",
+      agents: [agent({ name: "Scout", organizationName: "Acme" })],
+    });
+    await created.execute(open);
+    expect(native.state.context?.lease?.endpoint?.server.title).toBe("Scout · Acme");
+  } finally {
+    await created.dispose();
+  }
+});
+
 test.each(["opencode", "codex", "claude"] as const)(
   "%s uses the named folder for sessions and local skills, across host restarts",
   async (harness) => {

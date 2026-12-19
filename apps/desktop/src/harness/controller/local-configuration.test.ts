@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const agent: AgentConfiguration = {
+  kind: "harness",
   id: "agent-1",
   name: "Agent",
   instructions: "",
@@ -45,7 +46,9 @@ describe("desktop harness local configuration", () => {
         proactiveEnabled: true,
       }))
       .reverse();
-    expect(homedAgents({ agents, runSettings })).toEqual(agents.filter((_, i) => i % 2 === 0));
+    expect(homedAgents({ agents, organizations: [], runSettings })).toEqual(
+      agents.filter((_, i) => i % 2 === 0),
+    );
     expect(reads).toBeLessThanOrEqual(agents.length);
   });
 

@@ -17,22 +17,28 @@ import { PageBody, WorkConsoleLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { RecordSection } from "@/components/layout/record-section";
+import { ActorKindTag } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { actorIdentity } from "@/lib/actors/identity";
 import {
   attentionAgent,
   attentionEntries,
   type AttentionEntry,
   type AttentionGroup,
 } from "@/lib/agent-work/attention/inbox";
+import { conversationPlace } from "@/lib/agent-work/attention/place";
+import { proposalRecordIds } from "@/lib/agent-work/requests/proposal-target";
+import { requestCannotRun } from "@/lib/agent-work/requests/requests";
 import type { Conversation } from "@/lib/messaging/conversations";
-import { agentLink, messageLink } from "@/lib/navigation/record-links";
+import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
+import { recordLabelsOptions } from "@/queries/context/links";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import {
@@ -55,6 +61,31 @@ const groupMeta: Record<
   Recovery: { icon: RotateCcw, status: "Decision needed", detail: "Needs a decision" },
 };
 
+function assistantOf(entry: AttentionEntry) {
+  return entry.kind === "request" && entry.request.turnId === null
+    ? entry.request.agent
+    : undefined;
+}
+
+function kindTagOf(entry: AttentionEntry, name: string) {
+  return (
+    <ActorKindTag
+      actor={actorIdentity({ type: "agent", name, provider: assistantOf(entry)?.provider })}
+      size="sm"
+    />
+  );
+}
+
+function labelGroup(entry: AttentionEntry): AttentionGroup {
+  return entry.kind === "request" && requestCannotRun(entry.request) ? "Recovery" : entry.group;
+}
+
+function targetOf(entry: AttentionEntry) {
+  const action = entry.kind === "request" ? entry.request.proposal?.action : undefined;
+  const ids = action ? proposalRecordIds(action) : [];
+  return ids.length === 1 ? ids[0] : undefined;
+}
+
 function entrySource(
   entry: AttentionEntry,
   organizationId: string,
@@ -64,9 +95,13 @@ function entrySource(
   if (entry.kind === "request") {
     const { place } = entry.request;
     if (place.access === "hidden") return { label: hiddenConversation, link: undefined };
-    if (place.access === "none") return { label: "Not from a message", link: undefined };
+    if (place.access === "none")
+      return {
+        label: assistantOf(entry) ? "No conversation" : "Not from a message",
+        link: undefined,
+      };
     return {
-      label: place.conversationName,
+      ...conversationPlace(place.conversationKind, place.conversationName),
       link: messageLink(organizationId, place.conversationId, place.anchorMessageId ?? undefined),
     };
   }
@@ -77,13 +112,13 @@ function entrySource(
   const conversation = conversations?.find((conv) => conv.id === place?.conversationId);
   if (!place || !conversation) return { label: hiddenConversation, link: undefined };
   return {
-    label: conversationName(conversation),
+    ...conversationPlace(conversation.kind, conversationName(conversation)),
     link: messageLink(organizationId, place.conversationId, place.threadId ?? undefined),
   };
 }
 
 function entryTurnId(entry: AttentionEntry) {
-  if (entry.kind === "request") return entry.request.turnId;
+  if (entry.kind === "request") return entry.request.turnId ?? undefined;
   if (entry.kind === "turn") return entry.turn.id;
   if (entry.kind === "item") return entry.item.turnId ?? undefined;
   if (entry.kind === "collaboration") return entry.collaboration.id;
@@ -112,7 +147,20 @@ export function NeedsYou({
     useQuery(agentStatusOptions(userId, organizationId, realtimeLive)),
   );
   const entries = attentionEntries(listed, needingAgents);
+  const labels = useQuery(
+    recordLabelsOptions(
+      organizationId,
+      entries.flatMap((entry) => targetOf(entry) ?? []),
+    ),
+  );
+  const subjectOf = (entry: AttentionEntry) => {
+    const id = targetOf(entry);
+    const title = id && labels.data?.find((label) => label.id === id)?.title;
+    return title ? `${entry.subject}: ${title}` : entry.subject;
+  };
   const avatars = new Map(agentAvatars.map((entry) => [entry.id, entry.avatar]));
+  const avatarOf = (entry: AttentionEntry, agentId: string) =>
+    assistantOf(entry)?.avatar ?? avatars.get(agentId) ?? null;
   const agents = [
     ...new Map(
       entries.map((entry) => {
@@ -141,14 +189,13 @@ export function NeedsYou({
           const place = entrySource(entry, organizationId, convData).label;
           return {
             id: entry.id,
-            subject: entry.subject,
-            context: place === agent.name ? "" : place,
-            media: (
-              <AttentionAgentAvatar avatar={avatars.get(agent.id) ?? null} name={agent.name} />
-            ),
+            subject: subjectOf(entry),
+            byline: { name: agent.name, tag: kindTagOf(entry, agent.name) },
+            context: place,
+            media: <AttentionAgentAvatar avatar={avatarOf(entry, agent.id)} name={agent.name} />,
             createdAt: entry.createdAt,
             selected: selected?.id === entry.id,
-            status: { tone: "attention", label: groupMeta[label].status },
+            status: { tone: "attention", label: groupMeta[labelGroup(entry)].status },
           };
         }),
     }),
@@ -157,6 +204,7 @@ export function NeedsYou({
   if (selected) {
     const agent = attentionAgent(selected);
     const place = entrySource(selected, organizationId, convData);
+    const assistant = assistantOf(selected);
     detail = (
       <section
         key={selected.id}
@@ -170,12 +218,14 @@ export function NeedsYou({
           </Button>
           <Button asChild variant="ghost" size="sm" touchTarget="coarse">
             <Link
-              {...agentLink(organizationId, agent.id, {
-                view: "work",
-                turnId: entryTurnId(selected),
-              })}
+              {...(assistant
+                ? assistantLink(organizationId, agent.id)
+                : agentLink(organizationId, agent.id, {
+                    view: "work",
+                    turnId: entryTurnId(selected),
+                  }))}
             >
-              Open agent
+              {assistant ? "Open assistant" : "Open agent"}
               <ArrowRight aria-hidden="true" />
             </Link>
           </Button>
@@ -183,14 +233,15 @@ export function NeedsYou({
         <PageBody width="reading">
           <header className="grid min-w-0 gap-2">
             <Heading level={2} variant="record">
-              {selected.subject}
+              {subjectOf(selected)}
             </Heading>
             <div className="flex flex-wrap items-center gap-2">
               <WorkStatusTag
-                status={{ tone: "attention", label: groupMeta[selected.group].detail }}
+                status={{ tone: "attention", label: groupMeta[labelGroup(selected)].detail }}
               />
-              <AttentionAgentAvatar avatar={avatars.get(agent.id) ?? null} name={agent.name} />
+              <AttentionAgentAvatar avatar={avatarOf(selected, agent.id)} name={agent.name} />
               <span className="text-sm">{agent.name}</span>
+              {kindTagOf(selected, agent.name)}
               <span className="text-xs text-muted-foreground">
                 Waiting <Timestamp value={selected.createdAt} />
               </span>
@@ -202,7 +253,7 @@ export function NeedsYou({
                 {...place.link}
                 className="flex w-fit max-w-full items-center gap-2 text-sm wrap-anywhere text-primary hover:underline [@media(pointer:coarse)]:min-h-11"
               >
-                In {place.label}
+                {place.text}
                 <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
               </Link>
             ) : (

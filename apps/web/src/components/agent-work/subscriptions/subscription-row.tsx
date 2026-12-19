@@ -134,12 +134,21 @@ export function SubscriptionRow({
   const creators = { system: "Built in", owner: "You", agent: agentName };
   const stats: [string, ReactNode, string?][] = [
     ["Added by", creators[subscription.createdBy], "wrap-anywhere"],
-    [
-      "Last run",
-      subscription.lastFiredAt ? <Timestamp value={subscription.lastFiredAt} /> : "Not yet",
-    ],
-    ["Runs (30d)", subscription.figures.turns.toLocaleString(), "tabular-nums"],
   ];
+  if (subscription.destination === null)
+    stats.push([
+      "Matched events",
+      subscription.figures.eventsMatched.toLocaleString(),
+      "tabular-nums",
+    ]);
+  else
+    stats.push(
+      [
+        "Last run",
+        subscription.lastFiredAt ? <Timestamp value={subscription.lastFiredAt} /> : "Not yet",
+      ],
+      ["Runs (30d)", subscription.figures.turns.toLocaleString(), "tabular-nums"],
+    );
   return (
     <Item asChild size="xs">
       <li className="group/row">

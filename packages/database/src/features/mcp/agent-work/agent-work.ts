@@ -25,6 +25,7 @@ import {
   deleteSubscription,
   requireSubscription,
   updateSubscription,
+  type SubscribingAgent,
   type SubscriptionRow,
 } from "../../agent-work/subscriptions/subscriptions";
 import { agentSubscriptions } from "../../agent-work/subscriptions/subscriptions.schema";
@@ -113,6 +114,7 @@ async function subscribe(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   userAgentId: string,
+  kind: SubscribingAgent["kind"],
   input: McpInput<"subscribe">,
 ): Promise<McpOutput<"subscribe">> {
   const { requestId: _, events, ...watch } = input;
@@ -122,6 +124,7 @@ async function subscribe(
       organizationId: identity.organizationId,
       ownerUserId: identity.userId,
       userAgentId,
+      kind,
       agentActorEntityId: ctx.scope.actorEntityId,
     },
     { ...watch, groups: events },
@@ -225,29 +228,32 @@ export function subscriptionTools(
   ctx: RepositoryContext,
   owner: SessionIdentity,
   userAgentId: string,
-  turn?: ServerTurn,
+  source?: ServerTurn | "external",
 ) {
   const { db } = ctx;
+  const external = source === "external";
+  const turn = external ? undefined : source;
+  const review = !external && (!turn || turn.review);
   const ownSubscription = (id: string) => editableSubscription(ctx, owner, userAgentId, id);
   const subscriptionResults = async (rows: SubscriptionRow[]) =>
     (await subscriptionViews(ctx, rows)).map(subscriptionResult);
   return {
     async subscribe(input: McpInput<"subscribe">): Promise<McpOutput<"subscribe">> {
-      if ((!turn || turn.review) && input.destination)
+      if (review && input.destination)
         throw new ValidationError(
           "A review can only create watches that report privately to your owner. Leave destination out.",
         );
       // A subscription made in the owner's direct conversation reports in the thread where the
       // owner asked: its reports continue that request.
       const asked = turn?.sessionKind === "dm" && turn.origin?.threadId ? turn.origin : undefined;
-      return subscribe(ctx, owner, userAgentId, {
+      return subscribe(ctx, owner, userAgentId, external ? "external" : "harness", {
         ...input,
         destination: input.destination ?? asked,
       });
     },
     async updateSubscription(input: McpInput<"update_subscription">) {
       if (
-        (!turn || turn.review) &&
+        review &&
         (input.threadId !== undefined || input.destination !== undefined || input.paused === false)
       )
         throw new ValidationError("A review cannot retarget or resume a subscription.");

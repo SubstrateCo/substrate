@@ -1,4 +1,8 @@
-import { MAX_FILE_BYTES, type CreateUploadInput } from "@substrate/contracts/files/input";
+import {
+  MAX_FILE_BYTES,
+  type CreateUploadInput,
+  type FilePurpose,
+} from "@substrate/contracts/files/input";
 import { newId } from "@substrate/contracts/ids";
 import {
   finalObjectKey,
@@ -13,7 +17,7 @@ import type { ImageCodec } from "./images/codec";
 import { normalizePicture } from "./images/policy";
 import { createHash } from "node:crypto";
 
-const uploadTtlMs = 15 * 60_000;
+export const uploadTtlMs = 15 * 60_000;
 const cleanupRounds = 20;
 
 export interface FileServiceDependencies {
@@ -22,8 +26,69 @@ export interface FileServiceDependencies {
   images: ImageCodec;
 }
 
+export async function storeUploadedObject(
+  { storage, images, repository }: FileServiceDependencies,
+  upload: {
+    id: string;
+    purpose: FilePurpose;
+    organizationId: string | null;
+    ownerUserId: string | null;
+    temporaryKey: string;
+    contentType: string;
+    size: number;
+  },
+) {
+  try {
+    const hash = createHash("sha256");
+    const source = upload.purpose === "file" ? await storage.openUpload(upload.temporaryKey) : null;
+    let size = 0;
+    let contentType = upload.contentType;
+    let picture: Uint8Array | undefined;
+    if (source) {
+      const reader = source.body.getReader();
+      try {
+        for (;;) {
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          size += chunk.value.length;
+          if (size > upload.size) break;
+          hash.update(chunk.value);
+        }
+      } finally {
+        await reader.cancel();
+      }
+    } else {
+      picture = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
+      size = picture.length;
+    }
+    if (size !== upload.size)
+      throw new ServiceError("INVALID_INPUT", "Uploaded size does not match the declared size.");
+    if (picture) {
+      picture = await normalizePicture(images, picture, contentType);
+      if (picture.length > MAX_FILE_BYTES) throw new RangeError();
+      size = picture.length;
+      contentType = "image/webp";
+      hash.update(picture);
+    }
+    const sha256 = hash.digest("hex");
+    const objectKey = finalObjectKey(upload, sha256);
+    await repository.addCandidate(objectKey);
+    if (source) {
+      if (!(await source.copyTo(objectKey, contentType)))
+        throw new ServiceError("CONFLICT", "Upload changed. Try again.");
+    } else await storage.putImmutable(objectKey, picture!, contentType);
+    return { objectKey, contentType, size, sha256 };
+  } catch (error) {
+    if (error instanceof RangeError && upload.purpose !== "file")
+      throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
+    if (error instanceof ObjectNotFoundError)
+      throw new ServiceError("CONFLICT", "Upload has not finished. Try again.");
+    throw error;
+  }
+}
+
 export function createFileService(deps: FileServiceDependencies) {
-  const { repository, storage, images } = deps;
+  const { repository, storage } = deps;
   return {
     createUpload(scope: StorageScope, input: CreateUploadInput) {
       return serviceResult(async () => {
@@ -54,63 +119,9 @@ export function createFileService(deps: FileServiceDependencies) {
         if (completed) return { fileId: completed.id };
         if (upload.expiresAt <= new Date())
           throw new ServiceError("CONFLICT", "Upload expired. Start a new upload.");
-        try {
-          const hash = createHash("sha256");
-          const source =
-            upload.purpose === "file" ? await storage.openUpload(upload.temporaryKey) : null;
-          let size = 0;
-          let contentType = upload.contentType;
-          let picture: Uint8Array | undefined;
-          if (source) {
-            const reader = source.body.getReader();
-            try {
-              for (;;) {
-                const chunk = await reader.read();
-                if (chunk.done) break;
-                size += chunk.value.length;
-                if (size > upload.size) break;
-                hash.update(chunk.value);
-              }
-            } finally {
-              await reader.cancel();
-            }
-          } else {
-            picture = await storage.read(upload.temporaryKey, MAX_FILE_BYTES);
-            size = picture.length;
-          }
-          if (size !== upload.size)
-            throw new ServiceError(
-              "INVALID_INPUT",
-              "Uploaded size does not match the declared size.",
-            );
-          if (picture) {
-            picture = await normalizePicture(images, picture, contentType);
-            if (picture.length > MAX_FILE_BYTES) throw new RangeError();
-            size = picture.length;
-            contentType = "image/webp";
-            hash.update(picture);
-          }
-          const sha256 = hash.digest("hex");
-          const objectKey = finalObjectKey(upload, sha256);
-          await repository.addCandidate(objectKey);
-          if (source) {
-            if (!(await source.copyTo(objectKey, contentType)))
-              throw new ServiceError("CONFLICT", "Upload changed. Try again.");
-          } else await storage.putImmutable(objectKey, picture!, contentType);
-          const file = await repository.complete(scope, id, {
-            objectKey,
-            contentType,
-            size,
-            sha256,
-          });
-          return { fileId: file.id };
-        } catch (error) {
-          if (error instanceof RangeError && upload.purpose !== "file")
-            throw new ServiceError("PAYLOAD_TOO_LARGE", "File exceeds 5 MB.");
-          if (error instanceof ObjectNotFoundError)
-            throw new ServiceError("CONFLICT", "Upload has not finished. Try again.");
-          throw error;
-        }
+        const stored = await storeUploadedObject(deps, upload);
+        const file = await repository.complete(scope, id, stored);
+        return { fileId: file.id };
       });
     },
     content(scope: StorageScope, id: string) {

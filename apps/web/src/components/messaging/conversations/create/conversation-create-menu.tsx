@@ -1,12 +1,9 @@
 import type { StartableConversationKind } from "@substrate/contracts/messaging/input";
-import {
-  matchPeople,
-  type PickerAgent,
-  type PickerPerson,
-} from "@substrate/contracts/people/picker";
+import { matchPeople, type PickerPerson } from "@substrate/contracts/people/picker";
 
 import { useRef, useState } from "react";
 
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { Button } from "@/components/ui/button";
@@ -19,6 +16,7 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { actorIdentity, actorLabel } from "@/lib/actors/identity";
+import { notConnectedYet, type OwnAgentTarget } from "@/lib/agents/own-agent-targets";
 import { cn } from "cn";
 import { Hash, MessageCircle, Plus, Users } from "lucide-react";
 
@@ -26,7 +24,7 @@ type Choice =
   | { kind: "channel" }
   | { kind: "create"; conversation: StartableConversationKind }
   | { kind: "person"; person: PickerPerson }
-  | { kind: "agent"; agent: PickerAgent };
+  | { kind: "agent"; agent: OwnAgentTarget };
 
 export function DirectMessageCreateMenu({
   people = [],
@@ -40,11 +38,11 @@ export function DirectMessageCreateMenu({
 }: {
   loading?: boolean;
   people?: PickerPerson[];
-  agents?: PickerAgent[];
+  agents?: OwnAgentTarget[];
   onCreate: (kind: StartableConversationKind) => void;
   onNewChannel?: () => void;
   onMessagePerson?: (person: PickerPerson) => void;
-  onMessageAgent?: (agent: PickerAgent) => void;
+  onMessageAgent?: (agent: OwnAgentTarget) => void;
   /** Lets the owner load `people` and `agents` only while the menu is open. */
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -57,6 +55,7 @@ export function DirectMessageCreateMenu({
   const agentMatches = onMessageAgent
     ? agents.filter((agent) => !search || agent.name.toLowerCase().includes(search))
     : [];
+  const groups = Object.groupBy(agentMatches, (agent) => agent.kind);
   const names = new Map<string, number>();
   for (const person of people) {
     const key = person.name.toLowerCase();
@@ -149,38 +148,56 @@ export function DirectMessageCreateMenu({
                   </CommandItem>
                 </CommandGroup>
               )}
-              <CommandGroup heading="People">
-                {matches.map((person) => (
-                  <CommandItem
-                    key={person.id}
-                    value={`person-${person.id}`}
-                    onSelect={() => choose({ kind: "person", person })}
-                  >
-                    <ActorAvatar actor={actorIdentity(person)} />
-                    <span className="truncate font-medium">{person.name}</span>
-                    {showEmail(person) && (
-                      <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
-                    )}
-                  </CommandItem>
-                ))}
-                {agentMatches.map((agent) => {
-                  const actor = actorIdentity({ ...agent, type: "agent" });
-                  return (
+              {(matches.length > 0 || !agentMatches.length) && (
+                <CommandGroup heading="People">
+                  {matches.map((person) => (
                     <CommandItem
-                      key={agent.id}
-                      value={`agent-${agent.id}`}
-                      aria-label={actorLabel(actor)}
-                      onSelect={() => choose({ kind: "agent", agent })}
+                      key={person.id}
+                      value={`person-${person.id}`}
+                      onSelect={() => choose({ kind: "person", person })}
                     >
-                      <ActorAvatar actor={actor} />
-                      <span className="truncate font-medium">{agent.name}</span>
+                      <ActorAvatar actor={actorIdentity(person)} />
+                      <span className="truncate font-medium">{person.name}</span>
+                      {showEmail(person) && (
+                        <span className="min-w-0 truncate text-muted-foreground">{person.email}</span>
+                      )}
                     </CommandItem>
-                  );
-                })}
-                {!matches.length && !agentMatches.length && (
-                  <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
-                )}
-              </CommandGroup>
+                  ))}
+                  {!matches.length && (
+                    <p className="px-2 py-2 text-center text-sm text-muted-foreground">{emptyText}</p>
+                  )}
+                </CommandGroup>
+              )}
+              {(["agent", "assistant"] as const).map(
+                (kind) =>
+                  groups[kind] && (
+                    <CommandGroup
+                      key={kind}
+                      heading={kind === "agent" ? "Your agents" : "External assistants"}
+                    >
+                      {groups[kind].map((agent) => {
+                        const actor = actorIdentity({ ...agent, type: "agent" });
+                        return (
+                          <CommandItem
+                            key={agent.id}
+                            value={`agent-${agent.id}`}
+                            aria-label={actorLabel(actor)}
+                            onSelect={() => choose({ kind: "agent", agent })}
+                          >
+                            <ActorAvatar actor={actor} />
+                            <span className="truncate font-medium">{agent.name}</span>
+                            {agent.provider && <ProviderMark provider={agent.provider} size="xs" />}
+                            {!agent.connected && (
+                              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                                {notConnectedYet}
+                              </span>
+                            )}
+                          </CommandItem>
+                        );
+                      })}
+                    </CommandGroup>
+                  ),
+              )}
               <div className="border-t">
                 <CommandGroup>
                   <CommandItem

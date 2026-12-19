@@ -30,7 +30,9 @@ export async function subscriptionFixture(f: Fixture) {
     input: NewSubscription,
     caller: AgentWorkCaller = "owner",
     agent: AgentRef = agentRef,
-  ) => (await x.run((tx) => createSubscription(tx, agent, input, caller))).subscription;
+  ) =>
+    (await x.run((tx) => createSubscription(tx, { ...agent, kind: "harness" }, input, caller)))
+      .subscription;
   const items = () =>
     f.db
       .select()

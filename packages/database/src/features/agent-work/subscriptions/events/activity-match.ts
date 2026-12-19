@@ -71,7 +71,7 @@ export function subscriptionColumns(activity: typeof entityActivity) {
 
 /**
  * The responsible subscription of each agent that an event just made responsible, created on
- * first use. An agent whose owner has no direct conversation with it gets none yet.
+ * first use. Only a harness agent needs an existing direct conversation with its owner.
  */
 const ensureAssigned = Effect.fn("ensureAssigned")(function* (
   db: DatabaseExecutor,
@@ -87,18 +87,22 @@ const ensureAssigned = Effect.fn("ensureAssigned")(function* (
     const agent = responsibleAgent.safeParse(event.responsibleAgent);
     if (!agent.success || seen.has(agent.data.actorId)) continue;
     seen.add(agent.data.actorId);
-    const conversationId = yield* ownerDirectMessageEffect(db, { ...agent.data, organizationId });
-    if (!conversationId) continue;
+    const conversationId =
+      agent.data.kind === "harness"
+        ? yield* ownerDirectMessageEffect(db, { ...agent.data, organizationId })
+        : null;
+    if (agent.data.kind === "harness" && !conversationId) continue;
     const row = yield* step(() =>
       ensureResponsibleSubscription(
         db,
         {
           organizationId,
+          kind: agent.data.kind,
           userAgentId: agent.data.userAgentId,
           agentActorEntityId: agent.data.actorId,
           ownerUserId: agent.data.ownerUserId,
         },
-        { conversationId, threadId: null },
+        conversationId ? { conversationId, threadId: null } : undefined,
       ),
     );
     if (row?.status === "active") added.push(row);

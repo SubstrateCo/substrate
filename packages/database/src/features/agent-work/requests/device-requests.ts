@@ -193,8 +193,8 @@ const requestAnswersForDeviceEffect = Effect.fn("requestAnswersForDeviceEffect")
       )
       .orderBy(asc(agentRequests.resolvedAt), asc(agentRequests.id)),
   );
-  return rows.flatMap(({ response, nativeRequestId, ...row }) =>
-    response && nativeRequestId ? [{ ...row, nativeRequestId, response }] : [],
+  return rows.flatMap(({ response, nativeRequestId, turnId, ...row }) =>
+    response && nativeRequestId && turnId ? [{ ...row, turnId, nativeRequestId, response }] : [],
   );
 });
 

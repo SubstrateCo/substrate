@@ -1,12 +1,15 @@
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
+import { externalAssistants } from "../../core/actors/external-assistants.schema";
+import { userAgents } from "../../core/actors/user-agents.schema";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import type { DatabaseExecutor } from "../../core/executor";
 import { storageCandidates } from "../../core/storage/schema";
+import { endExternalConnection } from "../external-assistants/identity/repository";
 import { claimCall, reconcileCall, revokeMeetingParticipation } from "../meetings/repository";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
-import { and, asc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 /** Relay credentials and media sessions the provider still holds for the purged calls. */
 export interface MeetingRelease {
@@ -414,6 +417,35 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
     for (const [table, where] of leafTables(organizationId))
       await drain(() => count(db, deleteBatch(table, where, batchSize)), batchSize);
   },
+  // Credentials and OAuth grants have no organization key. End them while the agents still exist.
+  async ({ db, organizationId, batchSize }) => {
+    await drain(
+      () =>
+        db.transaction(async (tx) => {
+          const agents = await tx
+            .select({
+              id: userAgents.id,
+              userId: userAgents.userId,
+              organizationId: userAgents.organizationId,
+            })
+            .from(userAgents)
+            .innerJoin(externalAssistants, eq(externalAssistants.userAgentId, userAgents.id))
+            .where(eq(userAgents.organizationId, organizationId))
+            .limit(batchSize);
+          for (const agent of agents) await endExternalConnection(tx, agent);
+          if (agents.length)
+            await tx.delete(externalAssistants).where(
+              inArray(
+                externalAssistants.userAgentId,
+                agents.map((agent) => agent.id),
+              ),
+            );
+          return agents.length;
+        }),
+      batchSize,
+    );
+  },
+  // The organization's own conversations: replies, then roots, then the conversations.
   async ({ db, organizationId, batchSize }) => {
     const ownMessages = (replies: boolean) => sql`
       DELETE FROM messaging_messages WHERE id IN (

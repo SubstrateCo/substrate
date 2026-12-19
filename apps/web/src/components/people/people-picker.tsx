@@ -8,15 +8,18 @@ import {
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { flushSync } from "react-dom";
 
+import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { ActorAvatar, ActorKindSuffix } from "@/components/people/actor-avatar";
 import { FieldDescription, FieldError } from "@/components/ui/field";
 import { Pressable } from "@/components/ui/pressable";
-import { actorLabel } from "@/lib/actors/identity";
+import { actorKindLabel, actorLabel, type ActorIdentity } from "@/lib/actors/identity";
+import { notConnectedYet } from "@/lib/agents/own-agent-targets";
 import {
   addTypedRecipients,
   isEmailAddress,
   limitMessage,
+  pickedNotConnected,
   recipientActor,
   recipientFor,
   recipientKey,
@@ -270,28 +273,7 @@ export function PeoplePicker({
                   onPointerMove={() => setActive(index)}
                   onClick={(event) => choose(option, event.shiftKey)}
                 >
-                  {actor ? (
-                    <>
-                      <ActorAvatar actor={actor} />
-                      <span className="grid min-w-0 flex-1">
-                        <span className="truncate font-medium">{actor.name}</span>
-                        {option.person && (
-                          <span className="truncate text-xs text-muted-foreground">
-                            {option.email}
-                          </span>
-                        )}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                        <Mail aria-hidden="true" className="size-3.5" />
-                      </span>
-                      <span className="truncate">
-                        Invite <span className="font-medium">{option.email}</span>
-                      </span>
-                    </>
-                  )}
+                  <RecipientOption recipient={option} actor={actor} />
                 </div>
               );
             })}
@@ -304,6 +286,49 @@ export function PeoplePicker({
           </FieldDescription>
         ))}
     </div>
+  );
+}
+
+function RecipientOption({
+  recipient,
+  actor,
+}: {
+  recipient: PickedRecipient;
+  actor: ActorIdentity | null;
+}) {
+  if (actor)
+    return (
+      <>
+        <ActorAvatar actor={actor} />
+        <span className="grid min-w-0 flex-1">
+          <span className="truncate font-medium">{actor.name}</span>
+          {actor.kind === "agent" && actor.provider ? (
+            // The option's accessible name already says "Grok Bot assistant"; the mark is visual.
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+              <ProviderMark provider={actor.provider} size="xs" />
+              <span className="truncate">
+                {recipient.agent && pickedNotConnected(recipient.agent)
+                  ? `Your assistant · ${notConnectedYet}`
+                  : "Your assistant"}
+              </span>
+            </span>
+          ) : (
+            <span className="truncate text-xs text-muted-foreground">
+              {recipient.person ? recipient.email : "Your agent"}
+            </span>
+          )}
+        </span>
+      </>
+    );
+  return (
+    <>
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+        <Mail aria-hidden="true" className="size-3.5" />
+      </span>
+      <span className="truncate">
+        Invite <span className="font-medium">{recipient.email}</span>
+      </span>
+    </>
   );
 }
 
@@ -321,7 +346,9 @@ function RecipientChip({
   return (
     <span
       title={
-        actor?.kind === "agent" ? "Agent" : (recipient.person?.email ?? "Gets an email invitation")
+        actor?.kind === "agent"
+          ? actorKindLabel(actor)
+          : (recipient.person?.email ?? "Gets an email invitation")
       }
       className="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md bg-muted pr-0.5 pl-0.5 text-sm"
     >

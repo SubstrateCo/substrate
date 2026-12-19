@@ -20,6 +20,7 @@ function message(n: number): Message {
     authorName: "Alice",
     authorImage: null,
     authorAvatar: null,
+    authorProvider: null,
     authorType: "human",
     authorExternal: false,
     authorActorEntityId: "alice",

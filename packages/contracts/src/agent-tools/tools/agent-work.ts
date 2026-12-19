@@ -119,9 +119,11 @@ const subscription = z.object({
       "Automatic thread follows expire at this time unless a human replies in the thread. Null: a persistent subscription. Pause automatic follows instead of deleting them when your owner asks you to stop following.",
     ),
   instructions: z.string(),
-  destination: conversationPlace.describe(
-    "Where replies without a target go for this subscription.",
-  ),
+  destination: conversationPlace
+    .nullable()
+    .describe(
+      "Where replies without a target go for this subscription. Null for an external assistant: events go to its inbox.",
+    ),
   figures: z
     .object({
       turns: count,

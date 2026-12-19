@@ -7,17 +7,17 @@ import type {
 import type { EntityType } from "@substrate/contracts/records";
 
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import { displayTitle } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { ValidationError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations } from "../../messaging/schema";
 import { createMessagingService } from "../../messaging/service";
-import type { AgentRef } from "../queue/sessions";
 import { unexpiredSubscription } from "../subscriptions/automatic";
 import { subscriptionNextRuns } from "../subscriptions/next-run";
 import { subscriptionFigures } from "../subscriptions/review/figures";
@@ -27,12 +27,13 @@ import {
   deleteSubscription,
   requireSubscription,
   updateSubscription,
+  type SubscribingAgent,
   type SubscriptionChanges,
   type SubscriptionRow,
 } from "../subscriptions/subscriptions";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { requireOwnedAgent } from "./views";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
 /** The figures of a subscription view cover this many days. */
 const subscriptionFiguresDays = 30;
@@ -130,10 +131,9 @@ export async function subscriptionViews(
       expiresAt: iso(row.expiresAt),
       instructions: row.instructions,
       standing: row.standing,
-      destination: {
-        conversationId: row.destinationConversationId,
-        threadId: row.destinationThreadId,
-      },
+      destination: row.destinationConversationId
+        ? { conversationId: row.destinationConversationId, threadId: row.destinationThreadId }
+        : null,
       figures: figures.get(row.id)!,
       lastEventAt: iso(row.lastEventAt),
       lastFiredAt: iso(row.lastFiredAt),
@@ -144,29 +144,55 @@ export async function subscriptionViews(
   });
 }
 
-/** Resolve the workspace actor of the verified owner's agent. */
+/**
+ * The kind of the owner's agent in this workspace: subscriptions are for agents of either kind.
+ * Fails for an agent the caller does not own.
+ */
+async function ownedAgentKind(
+  db: DatabaseExecutor,
+  identity: SessionIdentity,
+  userAgentId: string,
+) {
+  const [agent] = await db
+    .select({ kind: userAgents.kind })
+    .from(userAgents)
+    .where(
+      and(
+        eq(userAgents.id, userAgentId),
+        eq(userAgents.userId, identity.userId),
+        eq(userAgents.organizationId, identity.organizationId),
+        isNull(userAgents.deletedAt),
+      ),
+    );
+  if (!agent) throw new AccessDeniedError();
+  return agent.kind;
+}
+
+/** The owner's agent of either kind as a subscription owner. */
 async function ownedAgentRef(
   db: DatabaseExecutor,
   identity: SessionIdentity,
-  { id: userAgentId }: Awaited<ReturnType<typeof requireOwnedAgent>>,
-): Promise<AgentRef> {
+  userAgentId: string,
+  kind: SubscribingAgent["kind"],
+): Promise<SubscribingAgent> {
   const owner = { organizationId: identity.organizationId, userId: identity.userId };
-  const actor = await userAgentActor(db, { ...owner, userAgentId });
+  const actor = await userAgentActor(db, { ...owner, userAgentId, kind });
   return {
     organizationId: identity.organizationId,
     userAgentId,
     agentActorEntityId: actor.entityId,
     ownerUserId: identity.userId,
+    kind,
   };
 }
 
-/** The agent's subscriptions, newest first. */
+/** The agent's subscriptions, newest first, for an agent of either kind. */
 export async function listOwnerSubscriptions(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   userAgentId: string,
 ) {
-  await requireOwnedAgent(ctx.db, identity, userAgentId);
+  await ownedAgentKind(ctx.db, identity, userAgentId);
   const rows = await ctx.db
     .select()
     .from(agentSubscriptions)
@@ -188,8 +214,8 @@ export async function ownerCreateSubscription(
   identity: SessionIdentity,
   input: Omit<OwnerCreateSubscriptionInput, "organizationId">,
 ) {
-  const owned = await requireOwnedAgent(ctx.db, identity, input.userAgentId);
-  const agent = await ownedAgentRef(ctx.db, identity, owned);
+  const kind = await ownedAgentKind(ctx.db, identity, input.userAgentId);
+  const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId, kind);
   const { subscription } = await createSubscription(
     ctx.db,
     agent,
@@ -254,9 +280,10 @@ export async function requestSubscriptionReview(
   userAgentId: string,
   now = new Date(),
 ) {
+  // A review is a turn: only a harness agent has one.
   const agent = await requireOwnedAgent(db, identity, userAgentId);
   if (!agent.enabled) throw new ValidationError("Turn the agent on first.");
-  const ref = await ownedAgentRef(db, identity, agent);
+  const ref = await ownedAgentRef(db, identity, agent.id, "harness");
   const direct = await createMessagingService(db, identity).createConversation({
     kind: "agent_dm",
     agentIds: [userAgentId],

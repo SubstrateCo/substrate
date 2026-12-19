@@ -128,6 +128,14 @@ export function agentLink(
   });
 }
 
+/** An external assistant's settings in the Agents app. */
+export function assistantLink(organizationId: string, assistantId: string) {
+  return linkOptions({
+    to: "/agents",
+    search: { workspaceId: organizationId, assistantId },
+  });
+}
+
 export function calendarLink(organizationId: string, eventId?: string, date?: string) {
   return linkOptions({
     to: "/calendar",
@@ -155,6 +163,7 @@ export type RecordLink =
   | ReturnType<typeof workLink>
   | ReturnType<typeof messageLink>
   | ReturnType<typeof agentLink>
+  | ReturnType<typeof assistantLink>
   | ReturnType<typeof interactionLink>;
 
 export function interactionLink(organizationId: string, recordId: string) {

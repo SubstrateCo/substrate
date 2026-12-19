@@ -21,16 +21,54 @@ import {
   ConflictError,
   ValidationError,
 } from "../../../errors";
+import { deliverRequestResultToInbox } from "../../external-assistants/inbox/delivery";
 import { admitEffect } from "../admission/admission";
 import { inStates } from "../machine-sql";
+import { declinedOutcome } from "../views";
 import { runWorkflow, step, failWork } from "../workflow";
 import { runProposalAction } from "./proposals";
 import { answerableBy, ownedRequests } from "./request-views";
 import { agentRequests } from "./requests.schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
 
 const closed = "This request was already answered or has closed.";
+
+const deliverResult = Effect.fn("deliverResult")(function* (
+  tx: DatabaseExecutor,
+  request: typeof agentRequests.$inferSelect,
+  source: "answer" | "approval_result",
+) {
+  const { sessionKey, turnId } = request;
+  if (turnId === null) yield* step(() => deliverRequestResultToInbox(tx, request, source));
+  else if (source === "answer" || request.outcome?.status === "executed")
+    yield* admitEffect(tx, [
+      { type: "request", source, request: { ...request, sessionKey: sessionKey!, turnId } },
+    ]);
+});
+
+export async function cancelAgentRequests(
+  db: DatabaseExecutor,
+  agent: { userAgentId: string; userId: string; organizationId: string },
+) {
+  const cancelled = await db
+    .update(agentRequests)
+    .set({ status: requestMachine.events.cancel.to })
+    .where(
+      and(
+        eq(agentRequests.userAgentId, agent.userAgentId),
+        inStates(agentRequests.status, requestMachine.from("cancel")),
+      ),
+    )
+    .returning({ id: agentRequests.id });
+  if (cancelled.length)
+    effectsFor(db).hint({
+      audience: realtimeKeys.user(agent.userId),
+      domain: "agent-work",
+      workOrganizationId: agent.organizationId,
+    });
+}
 
 const requireOwnedRequest = Effect.fn("requireOwnedRequest")(function* (
   db: DatabaseExecutor,
@@ -63,7 +101,7 @@ const decideOwnedProposal = Effect.fn("decideOwnedProposal")(function* (
   identity: SessionIdentity,
   requestId: string,
   event: ProposalDecision,
-  values: Partial<typeof agentRequests.$inferInsert>,
+  values: PgUpdateSetSource<typeof agentRequests>,
 ) {
   const [decided] = yield* step(() =>
     tx
@@ -106,8 +144,7 @@ const respondToRequestInTransactionEffect = Effect.fn("respondToRequestInTransac
         .returning(),
     );
     if (!resolved) return yield* failWork(new ConflictError(closed));
-    if (resolved.mode === "async")
-      yield* admitEffect(tx, [{ type: "request", source: "answer", request: resolved }]);
+    if (resolved.mode === "async") yield* deliverResult(tx, resolved, "answer");
     effectsFor(tx).hint({
       audience: realtimeKeys.user(identity.userId),
       domain: "agent-work",
@@ -125,12 +162,12 @@ export function respondToRequestInTransaction(
 
 const declineProposalInTransactionEffect = Effect.fn("declineProposalInTransactionEffect")(
   function* (tx: DatabaseExecutor, identity: SessionIdentity, requestId: string, now = new Date()) {
-    const outcome: ProposalOutcome = { status: "declined" };
     const resolved = yield* decideOwnedProposal(tx, identity, requestId, "decline", {
-      outcome,
+      outcome: declinedOutcome(agentRequests.targetBasis, agentRequests.organizationId),
       resolvedAt: now,
     });
-    // A decline settles the request. It is not a request to try another action.
+    const outcome = resolved.outcome!;
+    yield* deliverResult(tx, resolved, "approval_result");
     effectsFor(tx).hint({
       audience: realtimeKeys.user(identity.userId),
       domain: "agent-work",
@@ -170,10 +207,16 @@ const executeClaimedProposal = Effect.fn("executeClaimedProposal")(function* (
   };
   const { context, actor, userName } = yield* step(() => workspaceContext(sp, agent));
   return yield* runProposalAction(
-    context.forTurn(claimed.turnId),
+    claimed.turnId ? context.forTurn(claimed.turnId) : context,
     agent,
     { ...actor, userName },
-    { id: claimed.id, turnId: claimed.turnId, action, targetBasis: claimed.targetBasis },
+    {
+      id: claimed.id,
+      userAgentId: claimed.userAgentId,
+      turnId: claimed.turnId,
+      action,
+      targetBasis: claimed.targetBasis,
+    },
   );
 });
 
@@ -218,8 +261,7 @@ const approveProposalInTransactionEffect = Effect.fn("approveProposalInTransacti
         )
         .returning(),
     );
-    if (outcome.status === "executed")
-      yield* admitEffect(tx, [{ type: "request", source: "approval_result", request: finished! }]);
+    yield* deliverResult(tx, finished!, "approval_result");
     effectsFor(tx).hint({
       audience: realtimeKeys.user(identity.userId),
       domain: "agent-work",

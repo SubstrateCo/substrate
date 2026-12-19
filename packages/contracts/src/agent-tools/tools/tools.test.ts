@@ -1,4 +1,15 @@
-import { leaseTools, localToolCall, mcpCall, mcpTools } from "./registry.ts";
+import { localTools } from "./local.ts";
+import {
+  externalDeniedTools,
+  externalDerivedTools,
+  externalServerTools,
+  leaseTools,
+  localToolCall,
+  mcpCall,
+  mcpTools,
+  toolCallPolicy,
+  type McpToolName,
+} from "./registry.ts";
 import { retiredToolHint, retiredTools } from "./retired.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { expect, test } from "bun:test";
@@ -78,6 +89,91 @@ test("only keeper sessions can update memory", () => {
   expect(main).toContain("forget");
   expect(main).not.toContain("update_memory");
   expect(leaseTools("keeper", ["tasks", "crm"])).toEqual(["update_memory"]);
+});
+
+/**
+ * The external policy of every server tool. A new tool fails this test until someone decides how
+ * an assistant gets it: at once, after approval, through a derived direct tool, or denied with a
+ * reason.
+ */
+const externalTable = {
+  approval: ["delete_records", "delete_table_rows"],
+  derived: ["list_subscriptions", "reply", "subscribe", "unsubscribe", "update_subscription"],
+  denied: [
+    "cancel_wake",
+    "create_agent",
+    "create_routine",
+    "delete_routine",
+    "download_file",
+    "get_me",
+    "list_my_work",
+    "list_routines",
+    "list_wakes",
+    "update_routine",
+    "upload_file",
+    "wake_me",
+  ],
+};
+
+/** The external policy that the table above gives a server tool. */
+function tabled(name: string) {
+  if (externalTable.approval.includes(name)) return "approval";
+  if (externalTable.derived.includes(name) || externalTable.denied.includes(name)) return "deny";
+  return "allow";
+}
+
+// SAFETY: Object.keys reads the statically defined registry.
+const allTools = Object.keys(mcpTools) as McpToolName[];
+
+test("every server tool has one decided external policy", () => {
+  const server = allTools.filter((name) => mcpTools[name].scope === "server");
+  const derived: readonly string[] = externalDerivedTools;
+  const denied = Object.keys(externalDeniedTools);
+  const table: typeof externalTable = {
+    approval: server.filter((name) => toolCallPolicy(name, "external") === "approval").toSorted(),
+    derived: server.filter((name) => derived.includes(name)).toSorted(),
+    denied: server.filter((name) => denied.includes(name)).toSorted(),
+  };
+  expect(table).toEqual(externalTable);
+  // Every other server tool runs at once. Derived and denied tools are not reachable by execute.
+  for (const name of server) expect(toolCallPolicy(name, "external")).toBe(tabled(name));
+  // Local tools need the home device.
+  for (const name of allTools.filter((tool) => Object.hasOwn(localTools, tool)))
+    expect(toolCallPolicy(name, "external")).toBe("deny");
+});
+
+test("assistants use agent permissions for every shared operation", () => {
+  for (const tool of [
+    "list_agents",
+    "update_agent",
+    "request_access",
+    "move_messages",
+    "remove_message_attachments",
+    "create_channel",
+    "share_record",
+    "attach_file",
+    "settle_thread",
+    "edit_message",
+    "list_notifications",
+  ] as const)
+    expect(toolCallPolicy(tool, "external")).toBe("allow");
+  for (const name of allTools) {
+    const policy = toolCallPolicy(name, "external");
+    if (policy !== "deny") expect(toolCallPolicy(name, "agent")).toBe(policy);
+  }
+});
+
+test("external server tools follow the policy and leave out tools of disabled apps", () => {
+  const withTasks = externalServerTools(["tasks"]);
+  expect(withTasks).toContain("create_task");
+  expect(withTasks).toContain("search");
+  expect(withTasks).toContain("request_access");
+  expect(withTasks).toContain("list_agents");
+  expect(withTasks).toContain("update_agent");
+  expect(withTasks).not.toContain("create_agent");
+  expect(withTasks).toContain("delete_records");
+  expect(withTasks.filter((name) => toolCallPolicy(name, "external") === "deny")).toEqual([]);
+  expect(externalServerTools([])).not.toContain("create_task");
 });
 
 test("tools reject reversed windows and empty changes", () => {

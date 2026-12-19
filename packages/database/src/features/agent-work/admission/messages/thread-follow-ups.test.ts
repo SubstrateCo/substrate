@@ -7,6 +7,11 @@ import { ownedAgent } from "../../../../testing/agent-work/agents";
 import { hostFixture } from "../../../../testing/agent-work/host";
 import { threadTurn } from "../../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../../testing/database/database";
+import {
+  externalAssistant,
+  inboxOf,
+  joinConversation,
+} from "../../../external-assistants/inbox/test-support";
 import { createMessagingService } from "../../../messaging/service";
 import { reportSteer, steerTurn } from "../../host/steering/steer";
 import { claimThreadReply } from "./decision";
@@ -23,12 +28,11 @@ async function council(size = 2) {
   for (let i = 0; i < size; i++) {
     const agent = i === 0 ? x.agent : await ownedAgent(f, "alice", `Editor ${i}`);
     await x.alice.addAgent(channel.id, agent.agentId);
-    messages.push(
-      await createMessagingService(f.db, {
-        ...x.agentIdentity,
-        actorEntityId: agent.actorId,
-      }).sendMessage(channel.id, "Ready", root.id),
-    );
+    const message = await createMessagingService(f.db, {
+      ...x.agentIdentity,
+      actorEntityId: agent.actorId,
+    }).sendMessage(channel.id, "Ready", root.id);
+    messages.push({ ...message, agentId: agent.agentId });
   }
   return {
     ...x,
@@ -281,8 +285,10 @@ test("a large thread counts authors outside the bounded evidence window", async 
 
 test("blocked participants stay quiet before scheduling and when eligibility changes before claim", async () => {
   const x = await council();
+  await x.turn(threadTurn(x.channel.id, x.root.id));
   const pending = await x.send("Revise");
-  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.agent.agentId));
+  expect(await messageWakes(pending.id)).toEqual([]);
+  await f.db.update(userAgents).set({ enabled: false }).where(eq(userAgents.id, x.target.agentId));
   const claim = await claimThreadReply(f.db);
   expect(claim?.packet).toBeUndefined();
   await claim!.complete(null);
@@ -489,6 +495,29 @@ test("a mixed mention routes directly to the owner's agent and waits for Jev acr
   expect(await messageWakes(message.id)).toContainEqual(
     expect.objectContaining({ source: "subscription_event", userAgentId: other.agentId }),
   );
+});
+
+test("an explicit owner mention reaches an external agent while Jev decides across owners", async () => {
+  const x = await agentWorkFixture(f);
+  const assistant = await externalAssistant(f);
+  const other = await ownedAgent(f, "bob", "Security");
+  const channel = await x.alice.createConversation({ kind: "channel", name: "Council" });
+  await joinConversation(f, channel.id, assistant);
+  await x.bob.addAgent(channel.id, other.agentId);
+  const message = await x.alice.sendMessage(
+    channel.id,
+    `@[agent:${assistant.actorId}] @[agent:${other.actorId}] Review this`,
+  );
+  expect(await inboxOf(f, assistant.id)).toMatchObject([
+    { reason: "mention", sourceRef: { messageId: message.id } },
+  ]);
+  expect(await messageWakes(message.id)).toEqual([]);
+  const decision = await claimThreadReply(f.db);
+  expect(decision?.candidateIds).toEqual([other.actorId]);
+  await decision!.complete("none");
+  expect(await inboxOf(f, assistant.id)).toHaveLength(1);
+  expect(await messageWakes(message.id)).toEqual([]);
+  expect(await f.db.select().from(agentTurns)).toEqual([]);
 });
 
 test("a colleague's request needs proactive assistance at selection and delivery", async () => {

@@ -1,7 +1,7 @@
 import type { FileSource } from "@substrate/contracts/files/attachments";
 import type { ActorType } from "@substrate/contracts/records";
 
-import { joinedActorAvatar } from "../../../core/actors/avatar";
+import { joinedActorAvatar, joinedActorProvider } from "../../../core/actors/avatar";
 import {
   joinActorProfile,
   joinedActorName,
@@ -69,6 +69,7 @@ function messageAuthorColumns(shared?: SQL) {
     authorName: joinedActorName(),
     authorImage: joinedActorPicture(actors, shared),
     authorAvatar: joinedActorAvatar(),
+    authorProvider: joinedActorProvider(),
     authorType: sql<ActorType>`${actors.type}`,
     authorExternal: sql<boolean>`${actors.type} <> 'agent' AND ${member.id} is null`,
   };

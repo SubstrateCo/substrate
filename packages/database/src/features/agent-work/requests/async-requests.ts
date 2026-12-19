@@ -5,6 +5,7 @@ import {
   type ProposalTargetBasis,
 } from "@substrate/contracts/agent-work";
 
+import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { ValidationError } from "../../../errors";
 import type { Place } from "../place";
@@ -19,8 +20,8 @@ export interface AsyncRequestInput {
   userAgentId: string;
   ownerUserId: string;
   agentActorEntityId: string;
-  sessionKey: string;
-  turnId: string;
+  origin: { sessionKey: string; turnId: string } | { itemId: string | null };
+  expiresAt?: Date;
   place: Place;
   request:
     | { kind: "question"; payload: AgentRequestPayload }
@@ -37,9 +38,20 @@ export const createAsyncRequestEffect = Effect.fn("createAsyncRequestEffect")(fu
   db: DatabaseExecutor,
   input: AsyncRequestInput,
 ) {
-  const { request, place, ...scope } = input;
+  const { request, place, origin, ...scope } = input;
   let id: string | undefined;
-  if (request.kind === "proposal") {
+  if ("itemId" in origin) {
+    const [external] = yield* step(() =>
+      db
+        .select({ id: userAgents.id })
+        .from(userAgents)
+        .where(and(eq(userAgents.id, scope.userAgentId), eq(userAgents.kind, "external"))),
+    );
+    if (!external)
+      return yield* failWork(
+        new ValidationError("A harness agent's request needs the turn it comes from."),
+      );
+  } else if (request.kind === "proposal") {
     const [prior] = yield* step(() =>
       db
         .select({
@@ -52,7 +64,7 @@ export const createAsyncRequestEffect = Effect.fn("createAsyncRequestEffect")(fu
           and(
             eq(agentRequests.organizationId, scope.organizationId),
             eq(agentRequests.userAgentId, scope.userAgentId),
-            eq(agentRequests.sessionKey, scope.sessionKey),
+            eq(agentRequests.sessionKey, origin.sessionKey),
             eq(agentRequests.actionHash, request.actionHash),
             eq(agentRequests.targetBasis, request.targetBasis),
           ),
@@ -72,7 +84,7 @@ export const createAsyncRequestEffect = Effect.fn("createAsyncRequestEffect")(fu
         canonicalJson([
           scope.organizationId,
           scope.userAgentId,
-          scope.sessionKey,
+          origin.sessionKey,
           request.actionHash,
           request.targetBasis,
           prior?.id ?? null,
@@ -86,6 +98,7 @@ export const createAsyncRequestEffect = Effect.fn("createAsyncRequestEffect")(fu
       .insert(agentRequests)
       .values({
         ...scope,
+        ...("itemId" in origin ? { sourceItemId: origin.itemId } : origin),
         ...place,
         mode: "async",
         ...(request.kind === "question"
@@ -93,7 +106,7 @@ export const createAsyncRequestEffect = Effect.fn("createAsyncRequestEffect")(fu
           : {
               kind: "proposal",
               id,
-              expiresAt: sql`now() + interval '24 hours'`,
+              expiresAt: scope.expiresAt ?? sql`now() + interval '24 hours'`,
               payload: { type: "proposal", summary: request.summary },
               proposedAction: request.action,
               actionHash: request.actionHash,

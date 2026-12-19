@@ -1,7 +1,7 @@
 import type { TurnPlace } from "@substrate/contracts/agent-tools";
 import type { SubscriptionFigures } from "@substrate/contracts/agent-work";
 
-import { userAgents } from "../../../../core/actors/user-agents.schema";
+import { harnessAgent, userAgents } from "../../../../core/actors/user-agents.schema";
 import { commit, effectsFor, type Committed } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import { admitEffect, type AdmissionTrigger } from "../../admission/admission";
@@ -242,6 +242,7 @@ const queueWeeklyReviews = Effect.fn("queueWeeklyReviews")(function* (
     .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
     .where(
       and(
+        harnessAgent,
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
         isNull(agentSubscriptions.automaticSlot),
@@ -372,6 +373,7 @@ const scheduleReviews = Effect.fn("scheduleReviews")(function* (
       .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
       .where(
         and(
+          harnessAgent,
           eq(userAgents.enabled, true),
           isNull(userAgents.deletedAt),
           isNull(agentSubscriptions.automaticSlot),

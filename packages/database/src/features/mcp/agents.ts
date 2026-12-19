@@ -24,6 +24,7 @@ function owned(identity: SessionIdentity, id?: string) {
   return and(
     eq(userAgents.userId, identity.userId),
     eq(userAgents.organizationId, identity.organizationId),
+    eq(userAgents.kind, "harness"),
     isNull(userAgents.deletedAt),
     id ? eq(userAgents.id, id) : undefined,
   );
@@ -56,7 +57,7 @@ async function creationSettings(
         eq(userAgents.homeDeviceId, home),
       ),
     );
-  if (!source) throw new AccessDeniedError();
+  if (!source?.harness) throw new AccessDeniedError();
   const executionLimits: ExecutionLimits = { ...defaultExecutionLimits };
   // SAFETY: the defaults are a closed literal checked against ExecutionLimits.
   for (const key of Object.keys(defaultExecutionLimits) as (keyof ExecutionLimits)[]) {
@@ -85,6 +86,14 @@ export async function reviewAgentChange(
     ...action.input,
     requestId: crypto.randomUUID(),
   });
+  return reviewUpdate(ctx, identity, input);
+}
+
+async function reviewUpdate(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  input: McpInput<"update_agent">,
+): Promise<Review> {
   const [before] = await ctx.db
     .select({ name: userAgents.name, instructions: userAgents.instructions })
     .from(userAgents)
@@ -173,19 +182,11 @@ export function mcpAgentTools(ctx: RepositoryContext, identity: SessionIdentity,
       );
       return result(agent.id);
     },
-    async update_agent({ agentId, name, instructions }: McpInput<"update_agent">) {
+    async update_agent(input: McpInput<"update_agent">) {
       if (run.kind === "interface") throw new AccessDeniedError();
+      const { agentId, name, instructions } = input;
       const before =
-        run.kind === "turn"
-          ? await reviewAgentChange(ctx, identity, run.turn.userAgentId, {
-              tool: "update_agent",
-              input: {
-                agentId,
-                ...(name !== undefined && { name }),
-                ...(instructions !== undefined && { instructions }),
-              },
-            })
-          : run.agentReview;
+        run.kind === "proposal" ? run.agentReview : await reviewUpdate(ctx, identity, input);
       if (before?.kind !== "update") throw new AccessDeniedError();
       const [updated] = await ctx.db
         .update(userAgents)

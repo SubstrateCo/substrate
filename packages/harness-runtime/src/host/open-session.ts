@@ -86,6 +86,8 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
     ? options.issueLease?.({
         organizationId: command.organizationId,
         agentId: agent.id,
+        agentName: agent.name,
+        organizationName: agent.organizationName,
         sessionId: command.sessionId,
         tools,
         folder,

@@ -23,8 +23,8 @@ export interface AcpToolServer {
 
 export function acpToolServer(endpoint: McpToolEndpoint): AcpToolServer {
   const adapted = fromMcpServer(() => {
-    const { name, version, instructions } = endpoint.server;
-    const server = new McpServer({ name, version }, { instructions });
+    const { instructions, ...info } = endpoint.server;
+    const server = new McpServer(info, { instructions });
     for (const tool of endpoint.tools)
       server.registerTool(tool, endpoint.config(tool), (input: JsonObject) =>
         endpoint.call(tool, input),

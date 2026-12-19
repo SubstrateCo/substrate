@@ -70,8 +70,7 @@ export function publishingTools(
     userAgentId: agent.userAgentId,
     ownerUserId: identity.userId,
     agentActorEntityId: agent.entityId,
-    sessionKey: turn.sessionKey,
-    turnId: turn.turnId,
+    origin: { turnId: turn.turnId, sessionKey: turn.sessionKey },
   };
   /**
    * A background turn or private assignment without a thread: its first reply is a new

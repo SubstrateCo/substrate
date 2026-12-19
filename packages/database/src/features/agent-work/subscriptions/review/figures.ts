@@ -5,18 +5,22 @@ import { agentSessions } from "../../queue/sessions.schema";
 import { agentRequests } from "../../requests/requests.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step } from "../../workflow";
-import type { SubscriptionRow } from "../subscriptions";
+import { deliversToInbox, type SubscriptionRow } from "../subscriptions";
 import { and, eq, gt, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { Effect } from "effect";
 
-type Counted = Pick<SubscriptionRow, "id" | "userAgentId" | "eventsMatched" | "eventsSkipped">;
+type Counted = Pick<
+  SubscriptionRow,
+  "id" | "userAgentId" | "eventsMatched" | "eventsSkipped" | "destinationConversationId"
+>;
 
 const counted = (condition: SQL) =>
   sql<number>`count(*) filter (where ${condition})`.mapWith(Number);
 
 /**
  * What each subscription's turns and proposals did since `since`, derived from the turns and
- * requests of its session. The event counts are the stored totals.
+ * requests of its session. The event counts are the stored totals. An external agent's
+ * subscription has no session, so its figures are its event counts and cost no read.
  */
 export function subscriptionFigures(
   ...args: Parameters<typeof loadSubscriptionFigures>
@@ -44,10 +48,11 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
       },
     ]),
   );
-  if (!rows.length) return figures;
-  const agents = [...new Set(rows.map((row) => row.userAgentId))];
-  const keys = rows.map((row) => sessionKeys.subscription(row.id));
-  const byKey = new Map(rows.map((row) => [sessionKeys.subscription(row.id), row.id]));
+  const sessions = rows.filter((row) => !deliversToInbox(row));
+  if (!sessions.length) return figures;
+  const agents = [...new Set(sessions.map((row) => row.userAgentId))];
+  const keys = sessions.map((row) => sessionKeys.subscription(row.id));
+  const byKey = new Map(sessions.map((row) => [sessionKeys.subscription(row.id), row.id]));
   const turns = yield* step(() =>
     db
       .select({
@@ -98,7 +103,8 @@ export const loadSubscriptionFigures = Effect.fn("loadSubscriptionFigures")(func
       .groupBy(agentRequests.sessionKey),
   );
   for (const row of proposals) {
-    const entry = figures.get(byKey.get(row.key)!);
+    // Selected by session key: each row has one.
+    const entry = row.key ? figures.get(byKey.get(row.key)!) : undefined;
     if (entry) {
       entry.proposalsApproved = row.proposalsApproved;
       entry.proposalsDeclined = row.proposalsDeclined;

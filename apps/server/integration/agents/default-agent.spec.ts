@@ -7,7 +7,7 @@ test("setting a default replaces the prior default and rejects non-boolean value
 }) => {
   const request = actors.owner.request;
   const save = (name: string, isDefault?: boolean | string, id?: string) =>
-    request.post("/api/v1/agents/actors/save", {
+    request.post(id ? "/api/v1/agents/actors/update" : "/api/v1/agents/actors/save", {
       headers: { origin: appOrigin },
       data: { id, name, isDefault, instructions: "Help", harness: "opencode", enabled: true },
     });

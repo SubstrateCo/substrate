@@ -1,4 +1,4 @@
-import type { AgentCatalog, SetAgentAvatarInput } from "@substrate/contracts/agents";
+import type { AgentAvatarChange, AgentCatalog, AgentView } from "@substrate/contracts/agents";
 
 import {
   partialMatchKey,
@@ -9,10 +9,11 @@ import {
 } from "@tanstack/react-query";
 
 import {
+  createExternalAgent,
   deleteAgent,
   saveAgent,
+  updateAgent,
   saveAgentTriggers,
-  setAgentAvatar,
   setAgentHomeDevice,
 } from "@/api/agents/requests";
 import type { SearchInput } from "@/queries/context/search";
@@ -67,6 +68,54 @@ export function invalidateAgents(client: QueryClient, userId: string) {
   return invalidateTargets(client, [{ queryKey: queryKeys.agents(userId) }]);
 }
 
+/** Writes a changed or new agent of either kind into the list, without a read. */
+function patchAgents(
+  client: QueryClient,
+  userId: string,
+  change: (agents: AgentView[]) => AgentView[],
+) {
+  client.setQueryData<AgentCatalog>(
+    queryKeys.agents(userId),
+    (catalog) => catalog && { ...catalog, agents: change(catalog.agents) },
+  );
+}
+
+/**
+ * One change to an agent of either kind. Each settings card uses its own, so errors stay with
+ * their card. The owner's `agents` hint still refreshes the list; a failed write reads it again.
+ */
+export function useUpdateAgent(userId: string, errorMessage?: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: updateAgent,
+    meta: errorMessage ? { errorMessage } : undefined,
+    onSuccess: (saved, input) =>
+      patchAgents(client, userId, (agents) =>
+        agents.map((agent) => {
+          if (agent.id === saved.id) return saved;
+          if (input.isDefault && agent.kind === "harness" && agent.isDefault)
+            return { ...agent, isDefault: false };
+          return agent;
+        }),
+      ),
+    onError: () => void invalidateAgents(client, userId),
+  });
+}
+
+/** Connects another provider's assistant; the list shows it at once. */
+export function useCreateExternalAgent(userId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: createExternalAgent,
+    onSuccess: (saved) =>
+      patchAgents(client, userId, (agents) => [
+        ...agents.filter((agent) => agent.id !== saved.id),
+        saved,
+      ]),
+    onError: () => void invalidateAgents(client, userId),
+  });
+}
+
 export function useAgentMutations(userId: string, errors?: { save?: string }) {
   return {
     save: useInvalidatingMutation(saveAgent, (client) => invalidateAgents(client, userId), {
@@ -96,7 +145,7 @@ export function useAgentRunSettingsMutations(
   };
 }
 
-function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: SetAgentAvatarInput) {
+function withAgentAvatar(catalog: AgentCatalog | undefined, { id, avatar }: AgentAvatarChange) {
   if (!catalog) return catalog;
   return {
     ...catalog,
@@ -108,8 +157,9 @@ export function agentAvatarMutationOptions(client: QueryClient, userId: string) 
   const key = queryKeys.agents(userId);
   return {
     scope: { id: `agent-avatar:${userId}` },
-    mutationFn: setAgentAvatar,
-    onMutate: async (input: SetAgentAvatarInput) => {
+    // The avatar picker's change: the same write as every other setting, shown before it lands.
+    mutationFn: (input: AgentAvatarChange) => updateAgent(input),
+    onMutate: async (input: AgentAvatarChange) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<AgentCatalog>(key);
       client.setQueryData<AgentCatalog>(key, (catalog) => withAgentAvatar(catalog, input));
@@ -117,7 +167,7 @@ export function agentAvatarMutationOptions(client: QueryClient, userId: string) 
     },
     onError: (
       _error: Error,
-      _input: SetAgentAvatarInput,
+      _input: AgentAvatarChange,
       context: { previous?: AgentCatalog } | undefined,
     ) => {
       if (context?.previous) client.setQueryData(key, context.previous);

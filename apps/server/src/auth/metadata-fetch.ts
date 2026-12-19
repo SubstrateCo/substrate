@@ -1,0 +1,105 @@
+import { type PublicTarget, type ResolveAddresses, resolvePublicUrl } from "../v1/links/public-url";
+import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
+import * as http from "node:http";
+import * as https from "node:https";
+
+const maxBytes = 64 * 1024;
+const timeoutMs = 5000;
+const jsonType = /^application\/(?:[-\w.]+\+)?json\s*(?:;|$)/i;
+// The CIMD plugin sends Accept and its revalidation headers; nothing else leaves the server.
+const forwardedHeaders = ["accept", "if-none-match", "if-modified-since"];
+
+/**
+ * Requests a JSON document from the checked address and keeps the original host for HTTP and TLS
+ * verification. A redirect, a JSON response of another type, or a body over the cap rejects.
+ * Other statuses come back without a body, so the caller can tell 304 and 5xx apart.
+ */
+export function requestMetadata(
+  target: PublicTarget,
+  headers: Headers,
+  signal: AbortSignal,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const request = target.url.protocol === "https:" ? https.request : http.request;
+    const outgoing = request(
+      target.url,
+      {
+        method: "GET",
+        agent: false,
+        signal,
+        maxHeaderSize: 16 * 1024,
+        family: target.address.family,
+        lookup: (_hostname, _options, callback) => {
+          callback(null, target.address.address, target.address.family);
+        },
+        headers: {
+          ...Object.fromEntries(
+            forwardedHeaders.flatMap((name) => {
+              const value = headers.get(name);
+              return value === null ? [] : [[name, value]];
+            }),
+          ),
+          "accept-encoding": "identity",
+          "user-agent": "Substrate-OAuth/1.0",
+        },
+      },
+      (response) => {
+        const status = response.statusCode ?? 0;
+        const responseHeaders = new Headers();
+        for (const [name, value] of Object.entries(response.headers))
+          for (const item of [value ?? []].flat()) responseHeaders.append(name, item);
+        const fail = (message: string) => {
+          response.destroy();
+          reject(new TypeError(message));
+        };
+        if (status >= 300 && status < 400 && status !== 304)
+          return fail("Metadata redirects are refused.");
+        if (status !== 200) {
+          response.destroy();
+          resolve(new Response(null, { status, headers: responseHeaders }));
+          return;
+        }
+        if (!jsonType.test(response.headers["content-type"] ?? ""))
+          return fail("Metadata must be JSON.");
+        if (!["", "identity"].includes(response.headers["content-encoding"] ?? ""))
+          return fail("Metadata must not be compressed.");
+        const chunks: Buffer[] = [];
+        let length = 0;
+        response.on("data", (chunk: Buffer) => {
+          length += chunk.length;
+          if (length > maxBytes) return fail("Metadata is too large.");
+          chunks.push(chunk);
+        });
+        response.on("end", () =>
+          resolve(
+            new Response(Buffer.concat(chunks, length), { status, headers: responseHeaders }),
+          ),
+        );
+        response.on("error", reject);
+      },
+    );
+    outgoing.on("error", reject);
+    outgoing.end();
+  });
+}
+
+/**
+ * The fetch transport of the CIMD plugin. It accepts only HTTPS GET requests to a host name whose
+ * every DNS answer is a public address (`isPublicAddress`, which rejects private, loopback,
+ * link-local, CGNAT, metadata, IPv4-mapped and other special ranges), then connects to the
+ * address it checked, so DNS cannot change between the check and the connection.
+ */
+export function createMetadataFetch(resolve?: ResolveAddresses): ClientMetadataResourceFetch {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    if (request.method !== "GET") throw new TypeError("Metadata requests use GET.");
+    if (new URL(request.url).protocol !== "https:")
+      throw new TypeError("Metadata requests use HTTPS.");
+    const target = await resolvePublicUrl(request.url, resolve);
+    if (!target) throw new TypeError("Metadata host is not public.");
+    const signal = init?.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs);
+    return requestMetadata(target, request.headers, signal);
+  };
+}

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { useId, useState, type ComponentProps } from "react";
 
+import { StepList } from "./step-list";
 import { DesktopPicker } from "@/components/agents/device/desktop-picker";
 import { InstructionsField } from "@/components/agents/editors/instructions-field";
 import { HarnessIcon } from "@/components/agents/model-picker/harness-icon";
@@ -23,8 +24,7 @@ import { withSavedModel } from "@/lib/agents/harness/model-choices";
 import { harnessBridge } from "@/lib/desktop/bridges";
 import { agentDevicesOptions } from "@/queries/agents/catalog";
 import { useAgentMutations } from "@/queries/agents/mutations";
-import { cn } from "cn";
-import { ArrowLeft, Check } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 const steps = [
   {
@@ -119,49 +119,7 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
       },
     } satisfies ComponentProps<"form">,
     description: current.description,
-    stepList: (
-      <ol aria-label="Steps" className="flex w-full min-w-0 items-center gap-2 text-sm">
-        {steps.map(({ label: stepLabel }, index) => {
-          const done = index < step;
-          const active = index === step;
-          const last = index === steps.length - 1;
-          return (
-            <li
-              key={stepLabel}
-              aria-current={active ? "step" : undefined}
-              className={cn("flex min-w-0 items-center gap-2", !last && "flex-1")}
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "grid size-5 shrink-0 place-items-center rounded-full border text-xs tabular-nums",
-                  done && "border-primary bg-primary text-primary-foreground",
-                  active && "border-primary text-primary",
-                  !done && !active && "text-muted-foreground",
-                )}
-              >
-                {done ? <Check className="size-3" /> : index + 1}
-              </span>
-              <span
-                className={cn(
-                  "min-w-0 break-words",
-                  active ? "font-medium" : "text-muted-foreground",
-                )}
-              >
-                {stepLabel}
-                {done && <span className="sr-only"> (done)</span>}
-              </span>
-              {!last && (
-                <span
-                  aria-hidden="true"
-                  className={cn("h-px min-w-4 flex-1", done ? "bg-primary" : "bg-border")}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    ),
+    stepList: <StepList steps={steps.map((item) => item.label)} current={step} />,
     fields: (
       <>
         <div className="contents max-md:group-has-[textarea:focus]/dialog-prompt:grid max-md:group-has-[textarea:focus]/dialog-prompt:min-h-0 max-md:group-has-[textarea:focus]/dialog-prompt:flex-1 max-md:group-has-[textarea:focus]/dialog-prompt:grid-rows-1">

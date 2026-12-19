@@ -1,5 +1,6 @@
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import { proposalActionHash, type ProposalAction } from "@substrate/contracts/agent-work";
+import { externalRequestLimits } from "@substrate/contracts/external-assistants";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { recordTypes } from "@substrate/contracts/records";
 
@@ -9,13 +10,16 @@ import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { storedFiles } from "../../../core/storage/schema";
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
+import type { Place } from "../../agent-work/place";
 import { createAsyncRequestEffect } from "../../agent-work/requests/async-requests";
 import { checkProposalAccess } from "../../agent-work/requests/proposals";
+import { answerableBy } from "../../agent-work/requests/request-views";
+import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { failWork, runWorkflow, step } from "../../agent-work/workflow";
 import { reviewAgentChange } from "../agents";
 import { turnPlace, type ServerTurn } from "./turn";
-import { and, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { Effect } from "effect";
 
 /** What a tool call that waits for the owner returns to the agent. */
@@ -26,18 +30,39 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
   ctx: RepositoryContext,
   identity: SessionIdentity,
   agent: { entityId: string; userAgentId: string },
-  turn: ServerTurn,
+  from: ServerTurn | { itemId: string | null; place: Place },
   call: { tool: ServerToolName; input: ProposalAction["input"] },
 ) {
   const action: ProposalAction & { tool: ServerToolName } = { ...call };
+  const turn = "itemId" in from ? null : from;
+  if (!turn) {
+    const [held] = yield* step(() =>
+      ctx.db
+        .select({ count: count() })
+        .from(agentRequests)
+        .where(
+          and(
+            eq(agentRequests.userAgentId, agent.userAgentId),
+            eq(agentRequests.kind, "proposal"),
+            answerableBy("approve"),
+          ),
+        ),
+    );
+    if ((held?.count ?? 0) >= externalRequestLimits.pendingProposals)
+      return yield* failWork(
+        new ValidationError(
+          `${externalRequestLimits.pendingProposals} of your calls already wait for your owner. Tell your owner they wait in Needs you, and propose more after they decide.`,
+        ),
+      );
+  }
   const targetBasis = yield* checkProposalAccess(
     ctx,
     identity,
     action,
-    turn.sessionKey,
-    turn.turnId,
+    turn?.sessionKey ?? null,
+    turn?.turnId ?? null,
   );
-  if (turn.sourceRevision != null) targetBasis.sourceRevision = turn.sourceRevision;
+  if (turn?.sourceRevision != null) targetBasis.sourceRevision = turn.sourceRevision;
   let summary: string = mcpTools[action.tool].title;
   if (action.tool === "create_agent" || action.tool === "update_agent") {
     const review = yield* step(() => reviewAgentChange(ctx, identity, agent.userAgentId, action));
@@ -130,21 +155,27 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
     });
     summary = `Remove ${attachments.length} message attachment${attachments.length === 1 ? "" : "s"}`;
   }
-  const place = turnPlace(turn);
+  const place = turn && turnPlace(turn);
   const actionHash = yield* step(() => proposalActionHash(action));
   const proposalId = yield* createAsyncRequestEffect(ctx.db, {
     organizationId: identity.organizationId,
     userAgentId: agent.userAgentId,
     ownerUserId: identity.userId,
     agentActorEntityId: agent.entityId,
-    sessionKey: turn.sessionKey,
-    turnId: turn.turnId,
-    place: {
-      conversationId: place?.conversationId ?? null,
-      threadId: place?.threadId ?? null,
-      // DM sessions span threads. Route the decision back to the proposing turn's root.
-      anchorMessageId: turn.sessionKind === "dm" ? (place?.threadId ?? null) : null,
-    },
+    origin:
+      "itemId" in from
+        ? { itemId: from.itemId }
+        : { sessionKey: from.sessionKey, turnId: from.turnId },
+    expiresAt: turn ? undefined : new Date(Date.now() + externalRequestLimits.ttlMs),
+    place:
+      "itemId" in from
+        ? from.place
+        : {
+            conversationId: place?.conversationId ?? null,
+            threadId: place?.threadId ?? null,
+            // DM sessions span threads. Route the decision back to the proposing turn's root.
+            anchorMessageId: from.sessionKind === "dm" ? (place?.threadId ?? null) : null,
+          },
     request: {
       kind: "proposal",
       summary,
@@ -158,7 +189,7 @@ export const proposeToolCallEffect = Effect.fn("proposeToolCallEffect")(function
   ctx.effects.hint({
     audience: realtimeKeys.user(identity.userId),
     domain: "agent-work",
-    scope: "host-attention",
+    scope: turn ? "host-attention" : undefined,
     workOrganizationId: identity.organizationId,
   });
   return proposalId;

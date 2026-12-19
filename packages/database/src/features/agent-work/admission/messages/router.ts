@@ -4,6 +4,7 @@ import type { RealtimeHint } from "@substrate/contracts/realtime";
 import { actors } from "../../../../core/actors/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
 import type { SessionIdentity } from "../../../../core/session/identity";
+import { deliverMessageToExternal } from "../../../external-assistants/inbox/delivery";
 import { messagingMessages } from "../../../messaging/schema";
 import { respondToRequestInTransaction } from "../../requests/decisions";
 import { answerableBy, ownedRequests } from "../../requests/request-views";
@@ -175,6 +176,8 @@ function buildMessageRoutePlan(input: {
       : { kind: ambient ? "ambient" : "observe" };
   }
 
+  // Turnless agent messages can join a live thread as context, but cannot start a watch loop.
+  const contextOnly = writer.kind === "agent" && !message.originTurnId;
   return {
     kind: "dispatch",
     organizationId: scope.organizationId,
@@ -184,12 +187,14 @@ function buildMessageRoutePlan(input: {
     senderOwner: scope.userId,
     directTriggers,
     preAddressed,
-    subscriptions: {
-      discussionComments: conversationKind === "discussion",
-      sourceThreadOrganizationId:
-        conversationKind === "channel" ? threadDiscussionOrganizationId : undefined,
-      conversation,
-    },
+    subscriptions: contextOnly
+      ? {}
+      : {
+          discussionComments: conversationKind === "discussion",
+          sourceThreadOrganizationId:
+            conversationKind === "channel" ? threadDiscussionOrganizationId : undefined,
+          conversation,
+        },
   };
 }
 
@@ -240,5 +245,16 @@ const routeMessageEffect = Effect.fn("routeMessageEffect")(function* (
     reply,
     address,
   });
-  return yield* executeMessageRoutePlanEffect(db, plan);
+  const deliverExternal =
+    author.kind === "human" && !reply?.answered
+      ? (agentAddressed: boolean) =>
+          deliverMessageToExternal(
+            db,
+            scope,
+            { ...message, body: addressedText(message.body) },
+            conversationKind,
+            agentAddressed,
+          )
+      : undefined;
+  return yield* executeMessageRoutePlanEffect(db, plan, undefined, deliverExternal);
 });

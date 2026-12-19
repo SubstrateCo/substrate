@@ -1,4 +1,5 @@
 import type { SubscriptionView } from "@substrate/contracts/agent-work";
+import type { AgentKind } from "@substrate/contracts/agents";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -41,12 +42,16 @@ export function Subscriptions({
   agentId,
   name,
   selectedId,
-  homeDevice,
+  homeDevice = null,
+  title = "Listening for changes",
+  kind = "harness",
 }: {
   agentId: string;
   name: string;
   selectedId?: string;
-  homeDevice: { name: string; current: boolean } | null;
+  homeDevice?: { name: string; current: boolean } | null;
+  title?: string;
+  kind?: AgentKind;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
   const subscriptions = useQuery(subscriptionsOptions(userId, organizationId, agentId));
@@ -74,6 +79,7 @@ export function Subscriptions({
     );
   };
   const openEditor = (id: string) => {
+    if (kind === "external") return crud.editor.open(id);
     const subscription = subscriptions.data?.find((row) => row.id === id);
     askAgent(
       {
@@ -100,8 +106,12 @@ export function Subscriptions({
       }
     >
       <SettingsSection
-        title="Listening for changes"
-        description="Matching changes can start work when your settings allow it."
+        title={title}
+        description={
+          kind === "external"
+            ? "Matching changes go to the assistant's inbox."
+            : "Matching changes can start work when your settings allow it."
+        }
         actions={
           selectedId ? (
             <Button asChild size="sm" variant="ghost">
@@ -150,11 +160,13 @@ export function Subscriptions({
               organizationId={organizationId}
               onEdit={openEditor}
               memory={
-                <AgentMemory
-                  agentId={agentId}
-                  homeDevice={homeDevice}
-                  scope={{ kind: "subscription", id: subscription.id }}
-                />
+                kind === "harness" && (
+                  <AgentMemory
+                    agentId={agentId}
+                    homeDevice={homeDevice}
+                    scope={{ kind: "subscription", id: subscription.id }}
+                  />
+                )
               }
               onDelete={(row) => crud.deletion.open(row)}
               togglingId={
