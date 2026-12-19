@@ -215,7 +215,11 @@ function CellEditor({
   if (column.type === "multi_select") {
     const chosen = Array.isArray(value) ? value : [];
     return (
-      <div role="group" aria-label={column.name} className="grid max-h-64 gap-3 overflow-y-auto">
+      <div
+        role="group"
+        aria-label={column.name}
+        className="grid max-h-64 gap-3 overflow-y-auto p-1"
+      >
         {column.options.length === 0 && (
           <p className="text-sm text-muted-foreground">No available choices.</p>
         )}
