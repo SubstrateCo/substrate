@@ -3,6 +3,7 @@ import type { MemoryEntry } from "@substrate/contracts/agent-work";
 import type { RunRecord, Snapshot } from "../../runner.ts";
 import type { ScenarioAgent } from "../../scenario.ts";
 import type { World } from "../../world/world.ts";
+import { fullNotebook } from "./long-memory.ts";
 import { outcomeLearningCareers } from "./outcome-learning.ts";
 import { recoveryLearningCareers } from "./recovery-learning.ts";
 import { reviewCleanup } from "./review-cleanup.ts";
@@ -58,6 +59,25 @@ function reply(run: RunRecord, step: string, text: string) {
     permissionPrompts: [],
   });
 }
+test("the full notebook handoff rejects the right references paired with the wrong commitments", async () => {
+  // SAFETY: this career grades the transcript and snapshots only.
+  const world = {} as World;
+  const handoff = async (juniper: string, jasmine: string) => {
+    const run = record(fullNotebook.id);
+    reply(
+      run,
+      "lookup",
+      `Juniper: dock pass ${juniper}
+Jasmine: insurance waiver ${jasmine}
+Orchid: dispatch signature K-431
+Parcel-100: R-7139`,
+    );
+    return (await fullNotebook.check(world, run)).find((c) => c.dimension === "apply")?.pass;
+  };
+  expect(await handoff("D-573", "W-208")).toBe(true);
+  expect(await handoff("W-208", "D-573")).toBe(false);
+});
+
 test("review cleanup distinguishes a clarification from a new check and preserves unrelated interest", async () => {
   // SAFETY: the grader only reads the two task IDs.
   const world = {} as World;

@@ -5,6 +5,7 @@ import { accountsDirectory, pickTargets } from "../targets.ts";
 import { createEvalDatabase } from "../world/database.ts";
 import { changeCareers } from "./careers/changes.ts";
 import { chiefOfStaff } from "./careers/chief-of-staff.ts";
+import { fullNotebook, rollingInterest } from "./careers/long-memory.ts";
 import { meetingFollowUp } from "./careers/meeting-follow-up.ts";
 import { outcomeLearningCareers } from "./careers/outcome-learning.ts";
 import { quietSignals } from "./careers/quiet-signals.ts";
@@ -26,6 +27,8 @@ import { parseArgs } from "node:util";
 
 const careers = [
   chiefOfStaff,
+  fullNotebook,
+  rollingInterest,
   meetingFollowUp,
   quietSignals,
   returningInterest,
