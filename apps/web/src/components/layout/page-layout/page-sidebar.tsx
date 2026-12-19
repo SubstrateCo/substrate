@@ -26,7 +26,7 @@ const sidebarVariants = cva(
   },
 );
 
-const contentVariants = cva("min-h-0 flex-1 overflow-y-auto px-2 pb-3", {
+const contentVariants = cva("min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3", {
   variants: {
     variant: { list: "space-y-5", empty: "grid items-center" },
     desktopOnly: { true: "max-md:hidden" },
