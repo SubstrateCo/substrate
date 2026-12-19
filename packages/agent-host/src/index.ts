@@ -10,6 +10,7 @@ export { createAgentWorkServer, createServerCall } from "./server/agent-work-ser
 export { createHostApi } from "./server/host-api.ts";
 export { availableLocalTools } from "./tools/available-local-tools.ts";
 export { ownerInputSources } from "./tools/memory-sources.ts";
+export { outputView, toolOutputs } from "./turns/tool-results.ts";
 export {
   createLocalTools,
   type LocalToolContext,

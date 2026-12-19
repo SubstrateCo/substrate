@@ -5,8 +5,10 @@ import {
   handoffInstruction,
   memoryChanges,
   memoryQuery,
+  outputView,
   ownerInputSources,
   reflectInput,
+  toolOutputs,
   MemoryBudget,
   type LocalToolTurn,
 } from "@substrate/agent-host";
@@ -390,7 +392,8 @@ export async function runScenario(
     let calls: ToolCallRecord[] = [];
     /** What a step makes happen after the agent's first tool call. It runs once. */
     let midTurn: (() => Promise<void>) | null = null;
-    const live = new Map<string, LocalToolTurn>();
+    type EvalTurn = LocalToolTurn & { transcript(event: NewTurnEvent): void };
+    const live = new Map<string, EvalTurn>();
     const localTools = createLocalTools(
       { organizationId, now, progressed() {}, store },
       { executor: { live } },
@@ -426,8 +429,8 @@ export async function runScenario(
         }
       return result;
     };
-    const workspace = (request: WorkspaceApiRequest) =>
-      record_(request.tool, request.input, async () => {
+    const workspace = async (request: WorkspaceApiRequest) => {
+      const response = await record_(request.tool, request.input, async () => {
         try {
           let content = reader;
           if (request.tool === "upload_file") {
@@ -485,6 +488,15 @@ export async function runScenario(
           return failure(error instanceof Error ? error : new Error(String(error)));
         }
       });
+      const found = toolOutputs(request, response);
+      const active = live.get(request.turn.turnId);
+      if (found && active && active.attempt === request.turn.attempt) {
+        const createdAt = new Date(now()).toISOString();
+        for (const output of found.outputs)
+          active.transcript({ kind: "output", data: outputView(output, createdAt) });
+      }
+      return response;
+    };
     const provider = agentToolProvider({
       workspace,
       local: (request) => record_(request.tool, request.input, () => localTools(request)),
@@ -826,7 +838,8 @@ export async function runScenario(
           mcpServers: scenarioAgent.servers ?? [],
         });
         const place = session.destination ?? session.origin;
-        const localTurn: LocalToolTurn = {
+        const localTurn: EvalTurn = {
+          transcript,
           turnId: turn.id,
           attempt: turn.attempt,
           released: false,

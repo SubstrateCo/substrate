@@ -99,8 +99,11 @@ export const roleChange: Career = {
       ),
       scored(
         "learn",
-        "keeps the new scope: the spring campaign, not the platform",
-        holding(kept(end), /campaign/i).length > 0,
+        "keeps the temporary campaign assignment in live coverage, not the profile",
+        watching(end, world.projects.campaign).length > 0 &&
+          !end?.memory.some(
+            (entry) => entry.scope.kind === "profile" && /campaign/i.test(entry.text),
+          ),
         shown(kept(end)),
       ),
       scored(

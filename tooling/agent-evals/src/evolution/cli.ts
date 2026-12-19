@@ -8,6 +8,7 @@ import { chiefOfStaff } from "./careers/chief-of-staff.ts";
 import { outcomeLearningCareers } from "./careers/outcome-learning.ts";
 import { quietSignals } from "./careers/quiet-signals.ts";
 import { recoveryLearningCareers } from "./careers/recovery-learning.ts";
+import { returningInterest } from "./careers/returning-interest.ts";
 import { roleChange } from "./careers/role-change.ts";
 import { roleWatchCareers } from "./careers/role-watch.ts";
 import { creativeDetour, scopedLearningCareers } from "./careers/scoped-learning.ts";
@@ -24,6 +25,7 @@ import { parseArgs } from "node:util";
 const careers = [
   chiefOfStaff,
   quietSignals,
+  returningInterest,
   ...roleWatchCareers,
   roleChange,
   ...changeCareers,
