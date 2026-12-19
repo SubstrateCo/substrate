@@ -14,6 +14,13 @@ import { MessageItem } from "../item/message-item";
 import { MessageSkeletons } from "../message-loading";
 import type { HistoryEdge, MessageHistory } from "../use-message-history";
 import { messageArticles, readAnchor, type ReadingAnchor } from "./reading-anchor";
+import {
+  measuredMode,
+  scrollAction,
+  type ScrollEvent,
+  type ScrollMode,
+  type ScrollSnapshot,
+} from "./scroll-machine";
 import type { MessagePageContext } from "@/api/context/links";
 import type { Message } from "@/api/messaging/requests";
 import { usePendingAgentReply } from "@/components/agent-work/conversation/agent-work-context";
@@ -198,14 +205,17 @@ export function MessageList({
   const lastId = messages.at(-1)?.id;
   const container = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const follow = useRef(true);
-  const measuredSize = useRef({ scrollHeight: 0, clientHeight: 0, clientWidth: 0 });
+  const scroll = useRef<ScrollSnapshot>({
+    mode: "opening",
+    top: 0,
+    bottom: 0,
+    height: 0,
+    width: 0,
+    olderPage,
+  });
   const readingAnchor = useRef<ReadingAnchor | null>(null);
-  const positioned = useRef(false);
-  const [away, setAway] = useState(false);
-  const [unseen, setUnseen] = useState(false);
+  const [mode, setMode] = useState<ScrollMode>("opening");
   const [unreadAbove, setUnreadAbove] = useState(false);
-  const showedOlderPage = useRef(olderPage);
   const [openRuns, setOpenRuns] = useState<ReadonlySet<string>>(() => new Set());
   // A unique restoration ID keeps the router from copying another list's scroll offset.
   const [scrollRestorationId] = useState(() => `message-list-${crypto.randomUUID()}`);
@@ -213,37 +223,41 @@ export function MessageList({
   const measure = () => {
     const node = container.current;
     if (!node) return;
-    measuredSize.current = {
-      scrollHeight: node.scrollHeight,
-      clientHeight: node.clientHeight,
-      clientWidth: node.clientWidth,
+    const bottom = node.scrollHeight - node.clientHeight;
+    const below = bottom - node.scrollTop;
+    const next = measuredMode(scroll.current, below, olderPage, lastId);
+    scroll.current = {
+      mode: next,
+      top: node.scrollTop,
+      bottom,
+      height: node.clientHeight,
+      width: node.clientWidth,
+      olderPage,
+      lastId,
     };
-    const below = node.scrollHeight - node.scrollTop - node.clientHeight;
-    follow.current = below < 100 && !olderPage;
-    if (positioned.current) {
-      const reach = node.clientHeight * loadReach;
-      if (older?.status === "more" && node.scrollTop < reach) older.onLoad();
-      if (newer?.status === "more" && below < reach) newer.onLoad();
-    }
+    const reach = node.clientHeight * loadReach;
+    if (older?.status === "more" && node.scrollTop < reach) older.onLoad();
+    if (newer?.status === "more" && below < reach) newer.onLoad();
     const divider = node.querySelector<HTMLElement>("[data-unread-divider]");
     setUnreadAbove(
       !!divider && divider.getBoundingClientRect().bottom < node.getBoundingClientRect().top,
     );
-    readingAnchor.current = follow.current
-      ? null
-      : readAnchor(
-          node.getBoundingClientRect(),
-          () => messageArticles(node),
-          readingAnchor.current,
-          (row) => node.contains(row),
-        );
-    setAway(!follow.current);
-    if (follow.current) setUnseen(false);
-    onLatestVisibleChange?.(follow.current);
+    readingAnchor.current =
+      next === "following"
+        ? null
+        : readAnchor(
+            node.getBoundingClientRect(),
+            () => messageArticles(node),
+            readingAnchor.current,
+            (row) => node.contains(row),
+          );
+    setMode(next);
+    onLatestVisibleChange?.(next === "following");
   };
 
   const scrollToLatest = () => {
     if (container.current) container.current.scrollTop = container.current.scrollHeight;
+    measure();
   };
   const scrollToUnread = () => {
     const node = container.current;
@@ -252,78 +266,50 @@ export function MessageList({
     node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
     measure();
   };
-  const restorePosition = () => {
+  const restorePosition = (event: ScrollEvent) => {
     const node = container.current;
-    if (!node) return;
-    if (follow.current) scrollToLatest();
-    else if (readingAnchor.current && node.contains(readingAnchor.current.node))
+    if (!node || scroll.current.mode === "opening") return;
+    const action = scrollAction(scroll.current, node, event);
+    if (action === "latest") return scrollToLatest();
+    if (action === "anchor" && readingAnchor.current && node.contains(readingAnchor.current.node))
       node.scrollTop +=
         readingAnchor.current.node.getBoundingClientRect().top -
         node.getBoundingClientRect().top -
         readingAnchor.current.top;
-  };
-
-  const onScroll = () => {
-    const node = container.current;
-    if (!node) return;
-    const previous = measuredSize.current;
-    if (
-      previous.scrollHeight !== node.scrollHeight ||
-      previous.clientHeight !== node.clientHeight ||
-      previous.clientWidth !== node.clientWidth
-    )
-      restorePosition();
     measure();
   };
 
-  const position = useEffectEvent((newestId: string | undefined) => {
+  const position = useEffectEvent((tail: string | undefined, historyPage: boolean) => {
     const node = container.current;
     if (!node) return;
-    if (!positioned.current) {
-      positioned.current = true;
+    if (scroll.current.mode === "opening") {
       const divider =
         openingPosition === "unread"
           ? node.querySelector<HTMLElement>("[data-unread-divider]")
           : null;
-      const lastRow = messageArticles(node).at(-1);
+      const lastRow = historyPage && tail ? messageArticles(node).at(-1) : undefined;
       if (divider)
         node.scrollTop += divider.getBoundingClientRect().top - node.getBoundingClientRect().top;
-      else if (olderPage && lastRow)
+      else if (lastRow)
         node.scrollTop +=
           lastRow.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom;
       else node.scrollTop = node.scrollHeight;
-    } else {
-      restorePosition();
-      const liveUpdate = !!newestId && !olderPage && !showedOlderPage.current;
-      if (!follow.current && liveUpdate) setUnseen(true);
-    }
-    measure();
+      measure();
+    } else restorePosition("layout");
   });
 
   useLayoutEffect(() => {
-    if (positionReady) position(lastId);
-  }, [lastId, positionReady]);
-  useLayoutEffect(() => {
-    showedOlderPage.current = olderPage;
-  });
-  const checkEdges = useEffectEvent(() => {
-    if (positioned.current) onScroll();
-  });
+    if (positionReady) position(lastId, olderPage);
+  }, [lastId, positionReady, olderPage]);
+  const checkEdges = useEffectEvent(() => restorePosition("scroll"));
   useLayoutEffect(() => {
     if (older?.status === "more" || newer?.status === "more") checkEdges();
   }, [older?.status, newer?.status]);
-  const followLatest = useEffectEvent(() => {
-    scrollToLatest();
-    measure();
-  });
+  const followLatest = useEffectEvent(scrollToLatest);
   useLayoutEffect(() => {
     if (sending) followLatest();
   }, [sending]);
-  const resize = useEffectEvent(() => {
-    if (!positioned.current) return;
-    restorePosition();
-    measure();
-  });
+  const resize = useEffectEvent(() => restorePosition("layout"));
   useLayoutEffect(() => {
     const node = container.current;
     const body = content.current;
@@ -334,8 +320,10 @@ export function MessageList({
     return () => observer.disconnect();
   }, []);
 
-  const showLatest = away && !olderPage;
-  const showUnread = !away && !olderPage && openingPosition === "latest" && unreadAbove;
+  const unseen = mode === "unseen";
+  const showLatest = (mode === "reading" || unseen) && !olderPage;
+  const showUnread =
+    mode === "following" && !olderPage && openingPosition === "latest" && unreadAbove;
   const groupedRows = useMemo(() => messageRows(messages), [messages]);
   const pinned = (message: Message) =>
     message.hasLiveReplies ||
@@ -384,8 +372,9 @@ export function MessageList({
           role="log"
           aria-label="Messages"
           data-scroll-restoration-id={scrollRestorationId}
-          className="isolate min-h-0 flex-1 overflow-y-auto pt-4 pb-3"
-          onScroll={onScroll}
+          // oxlint-disable-next-line shadcn/no-arbitrary-values -- Browser anchoring would compete with the list's reading anchor.
+          className="isolate min-h-0 flex-1 overflow-y-auto pt-4 pb-3 [overflow-anchor:none]"
+          onScroll={() => restorePosition("scroll")}
         >
           <div ref={content}>
             {header}

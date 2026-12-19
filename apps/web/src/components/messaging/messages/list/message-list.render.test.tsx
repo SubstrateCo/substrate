@@ -125,6 +125,36 @@ function List({
   );
 }
 
+test("an append respects scrolling away and back before the browser delivers scroll events", () => {
+  const view = render(<List messages={history} />);
+  try {
+    const log = view.getByRole("log");
+    let top = 0;
+    Object.defineProperties(log, {
+      clientHeight: { value: 200 },
+      scrollHeight: { get: () => log.querySelectorAll("article").length * 20 },
+      scrollTop: {
+        get: () => top,
+        set: (value: number) => {
+          top = Math.min(value, log.scrollHeight - log.clientHeight);
+        },
+      },
+    });
+    fireEvent.scroll(log);
+    log.scrollTop = 400;
+    const appended = [...history, message(100)];
+    view.rerender(<List messages={appended} />);
+    expect(log.scrollTop).toBe(400);
+    expect(view.getByRole("button", { name: "New messages" })).toBeTruthy();
+
+    log.scrollTop = log.scrollHeight - log.clientHeight;
+    view.rerender(<List messages={[...appended, message(101)]} />);
+    expect(log.scrollTop).toBe(log.scrollHeight - log.clientHeight);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("finishing an older history page restores the anchor before measuring the ready view", () => {
   const view = render(<List messages={history.slice(20, 50)} />);
   try {
