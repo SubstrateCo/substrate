@@ -99,7 +99,6 @@ export const makeRealtimeConnection = Effect.fnUntraced(function* ({
   let activity: "active" | "away" | undefined;
   let actorIds: string[] = [];
   let views: RealtimeView[] = [];
-  let hasConnected = false;
   function send(value: RealtimeClientMessage) {
     if (state !== "connected") return;
     if (!presence && value.type !== "viewing") return;
@@ -188,13 +187,13 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
       sendViews();
     },
     disconnect() {
+      const wasActive = state !== "disconnected" || lifetime !== undefined;
       stop();
-      emit({ type: "status", status: "disconnected" });
+      if (wasActive) emit({ type: "status", status: "disconnected" });
     },
     connect(value: { organizationId: string | null }) {
       const { organizationId } = realtimeConnectInput.strict().parse(value);
-      stop(hasConnected);
-      hasConnected = true;
+      stop(lifetime !== undefined);
       const session = Scope.makeUnsafe();
       lifetime = session;
       const currentSession = () => lifetime === session && session.state._tag !== "Closed";
@@ -234,6 +233,27 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
             later(session, wait, open);
           }
         }
+        let current: RealtimeTransport | undefined;
+        let pendingReady: Extract<RealtimeUpdate, { type: "ready" }> | undefined;
+        function completeReady(
+          event: Extract<RealtimeUpdate, { type: "ready" }>,
+          wasConnected: boolean,
+        ) {
+          if (!wasConnected) {
+            sendActivity();
+            if (actorIds.length > 0) sendWatch();
+            if (views.length > 0) sendViews();
+            if (!live() || state !== "connected" || socket !== current) return;
+          }
+          backoff = runSync(Schedule.toStep(reconnectBackoff));
+          emit(event);
+          if (!live()) return;
+          // Taken only once the event reached the listener, which then holds what came before.
+          if (event.cursor) cursor = event.cursor;
+          if (state === "connected" && socket === current)
+            emit({ type: "status", status: "connected" });
+          if (live()) watchSilence();
+        }
         function message(text: string) {
           if (!live() || !realtimeConnectionMachine.canFire(state, "ready")) return;
           try {
@@ -266,7 +286,7 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
             }
             heardAt = runSync(Clock.currentTimeMillis);
             if (event.type === "heartbeat") {
-              if (event.cursor) cursor = event.cursor;
+              if (state === "connected" && event.cursor) cursor = event.cursor;
               watchSilence();
               return;
             }
@@ -275,30 +295,27 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
               event.organizationId !== organizationId
             )
               return;
-            emit(event);
-            if (!live()) return;
-            // Taken only once the event reached the listener, which then holds what came before.
-            if (event.type !== "presence" && event.cursor) cursor = event.cursor;
             if (event.type === "ready") {
               const wasConnected = state === "connected";
               if (!transition("ready")) return;
               if (timeout) runSync(Fiber.interrupt(timeout));
               timeout = undefined;
-              backoff = runSync(Schedule.toStep(reconnectBackoff));
-              if (!wasConnected) {
-                sendActivity();
-                if (actorIds.length > 0) sendWatch();
-                if (views.length > 0) sendViews();
+              if (!wasConnected && current === undefined) {
+                pendingReady = event;
+                return;
               }
-              if (live() && state === "connected" && socket === current)
-                emit({ type: "status", status: "connected" });
+              completeReady(event, wasConnected);
+              return;
             }
+            emit(event);
+            if (!live()) return;
+            // Taken only once the event reached the listener, which then holds what came before.
+            if (event.type !== "presence" && event.cursor) cursor = event.cursor;
             if (live()) watchSilence();
           } catch {
             /* Ignore malformed wire data. */
           }
         }
-        let current: RealtimeTransport;
         try {
           current = runSync(
             Effect.acquireRelease(
@@ -313,6 +330,11 @@ efresh asks the server to resend every watched state; otherwise it sends what ch
         } catch {
           end();
           return;
+        }
+        if (pendingReady) {
+          const event = pendingReady;
+          pendingReady = undefined;
+          completeReady(event, false);
         }
         if (handshakeTimeout !== undefined && state === "connecting")
           timeout = later(scope, Effect.sleep(handshakeTimeout), () => end());

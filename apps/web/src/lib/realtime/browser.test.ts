@@ -195,3 +195,92 @@ test("when the page shows again after a silent sleep, the socket is replaced", a
   await f.api.disconnect();
   expect(f.watchingWake()).toBe(false);
 });
+
+test("resuming after connecting while incompatible registers page wake liveness checks", async () => {
+  jest.useFakeTimers();
+  const f = fixture();
+  f.compatibility.block({ supportedProtocols: [apiProtocol + 1] });
+  await f.api.connect({ organizationId: "org" });
+  expect(f.sockets).toHaveLength(0);
+  await f.compatibility.check(true);
+  expect(f.sockets).toHaveLength(1);
+  expect(f.watchingWake()).toBe(true);
+  f.message(ready);
+  jest.setSystemTime(Date.now() + realtimeSilenceMs);
+  f.wake();
+  expect(f.sockets[0]!.closed).toBe(true);
+  await f.api.disconnect();
+});
+
+test("disconnect clears paused state so a later compatible policy update does not reconnect a live socket", async () => {
+  const policy = { supportedProtocols: [apiProtocol] };
+  const compatibility = createCompatibilityController(
+    Object.assign(
+      async () => Response.json({ supportedProtocols: [...policy.supportedProtocols] }),
+      {
+        preconnect: globalThis.fetch.preconnect,
+      },
+    ),
+  );
+  const sockets: (BrowserRealtimeSocket & { closed: boolean })[] = [];
+  const api = createBrowserRealtime({
+    compatibilityController: compatibility,
+    watchWake: () => () => {},
+    origin: "https://app.example.test",
+    createSocket: () => {
+      const socket = {
+        onmessage: null,
+        onclose: null,
+        onerror: null,
+        closed: false,
+        send() {},
+        close() {
+          socket.closed = true;
+        },
+      };
+      sockets.push(socket);
+      return socket;
+    },
+  });
+  await compatibility.check();
+  await api.connect({ organizationId: "org" });
+  sockets[0]!.onmessage?.(
+    new MessageEvent("message", {
+      data: JSON.stringify({
+        version: 1,
+        type: "ready",
+        compatibility: { supportedProtocols: [apiProtocol + 1] },
+      }),
+    }),
+  );
+  expect(compatibility.getSnapshot().status).toBe("incompatible");
+  await api.disconnect();
+  await compatibility.check(true);
+  expect(compatibility.getSnapshot().status).toBe("compatible");
+  await api.connect({ organizationId: "org" });
+  expect(sockets).toHaveLength(2);
+  sockets[1]!.onmessage?.(new MessageEvent("message", { data: ready }));
+  policy.supportedProtocols.push(apiProtocol + 1);
+  await compatibility.check();
+  expect(sockets).toHaveLength(2);
+  expect(sockets[1]!.closed).toBe(false);
+  await api.disconnect();
+});
+
+test("an incompatible ready frame emits disconnected once", async () => {
+  const f = fixture();
+  await f.compatibility.check();
+  await f.api.connect({ organizationId: "org" });
+  f.message(
+    JSON.stringify({
+      version: 1,
+      type: "ready",
+      compatibility: { supportedProtocols: [apiProtocol + 1] },
+    }),
+  );
+  expect(f.updates).toEqual([
+    { type: "status", status: "connecting" },
+    { type: "status", status: "disconnected" },
+  ]);
+  await f.api.disconnect();
+});

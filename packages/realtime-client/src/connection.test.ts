@@ -558,3 +558,93 @@ test("views go to every connection, change by change, and again after each recon
   f.sockets[2]!.message(ready);
   expect(f.sockets[2]!.sent).toEqual([]);
 });
+
+test("views and watches configured after disconnect are preserved and replayed on the next connect", () => {
+  const f = fixture({ presence: true });
+  const view = { conversationId: actorA };
+  f.connection.connect({ organizationId: "first" });
+  f.sockets[0]!.message(ready);
+  f.connection.disconnect();
+  f.connection.watchPresence({ actorIds: [actorA] });
+  f.connection.setViewing({ views: [view] });
+  f.connection.connect({ organizationId: "second" });
+  f.sockets[1]!.message(ready);
+  expect(f.sockets[1]!.sent.map((text) => JSON.parse(text))).toEqual([
+    { type: "presence.watch", actorIds: [actorA] },
+    { type: "viewing", views: [view] },
+  ]);
+  f.connection.disconnect();
+});
+
+test("a failed ready replay does not emit ready, advance cursor, or reset reconnect backoff", () => {
+  const f = fixture({ presence: true });
+  const stream = "00000000-0000-4000-8000-0000000000bb.0";
+  f.connection.setPresenceActivity({ activity: "active" });
+  f.connection.connect({ organizationId: "org" });
+  f.sockets[0]!.end();
+  expect(f.retries.map((retry) => retry.delay)).toEqual([500]);
+  f.retries[0]!.callback();
+  f.sockets[1]!.failSend = true;
+  f.sockets[1]!.message(
+    JSON.stringify({
+      version: 1,
+      type: "ready",
+      cursor: `${stream}:5`,
+      compatibility: compatibilityPolicy,
+    }),
+  );
+  expect(f.updates.some((event) => event.type === "ready")).toBe(false);
+  expect(f.updates.at(-1)).toEqual({ type: "status", status: "disconnected" });
+  expect(f.retries.map((retry) => retry.delay)).toEqual([500, 1000]);
+  f.retries[1]!.callback();
+  expect(new URL(f.sockets[2]!.url).searchParams.has("resume")).toBe(false);
+  f.connection.disconnect();
+});
+
+test("a heartbeat received before ready does not advance the resume cursor", () => {
+  const f = fixture();
+  const stream = "00000000-0000-4000-8000-0000000000cc.0";
+  f.connection.connect({ organizationId: "org" });
+  f.sockets[0]!.message(
+    JSON.stringify({
+      version: 1,
+      type: "heartbeat",
+      cursor: `${stream}:9`,
+      compatibility: compatibilityPolicy,
+    }),
+  );
+  f.sockets[0]!.end();
+  f.retries[0]!.callback();
+  expect(new URL(f.sockets[1]!.url).searchParams.has("resume")).toBe(false);
+  f.connection.disconnect();
+});
+
+test("a transport that delivers ready synchronously during open still connects and monitors silence", () => {
+  jest.useFakeTimers();
+  const updates: RealtimeUpdate[] = [];
+  const sent: string[] = [];
+  let closed = false;
+  const connection = createRealtimeConnection({
+    origin: "https://api.example.test",
+    presence: true,
+    emit: (event) => updates.push(event),
+    open(_url, handlers) {
+      handlers.message(ready);
+      return {
+        send: (text) => sent.push(text),
+        close: () => {
+          closed = true;
+        },
+      };
+    },
+  });
+  connection.setPresenceActivity({ activity: "active" });
+  connection.connect({ organizationId: "org" });
+  expect(updates.at(-1)).toEqual({ type: "status", status: "connected" });
+  expect(sent.map((text) => JSON.parse(text))).toEqual([
+    { type: "presence.activity", activity: "active" },
+  ]);
+  jest.advanceTimersByTime(realtimeSilenceMs);
+  expect(closed).toBe(true);
+  connection.disconnect();
+});

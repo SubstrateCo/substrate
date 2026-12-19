@@ -87,6 +87,7 @@ export function createBrowserRealtime({
     },
     async disconnect() {
       input = undefined;
+      paused = false;
       stopCompatibility?.();
       stopCompatibility = undefined;
       stopWake?.();
@@ -105,6 +106,7 @@ export function createBrowserRealtime({
           input
         ) {
           paused = false;
+          stopWake ??= watchWake(() => connection.checkLiveness());
           connection.connect(input);
         }
       });
@@ -112,6 +114,7 @@ export function createBrowserRealtime({
         paused = true;
         return;
       }
+      paused = false;
       // Timers may not run while the page is hidden or the machine sleeps.
       stopWake ??= watchWake(() => connection.checkLiveness());
       connection.connect(next);

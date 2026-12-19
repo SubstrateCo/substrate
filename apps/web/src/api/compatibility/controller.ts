@@ -38,6 +38,8 @@ export function createCompatibilityController(
   };
   const block = (policy: CompatibilityPolicy) => {
     revision++;
+    pending = undefined;
+    pendingExplicit = false;
     publish({ status: "incompatible", policy });
   };
   const check = (explicit = false): Promise<void> => {

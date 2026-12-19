@@ -153,3 +153,25 @@ test("focus, online and resume share an in-flight bootstrap request", async () =
   await Promise.all(checks);
   expect(controller.getSnapshot().status).toBe("compatible");
 });
+
+test("an explicit recovery check after a runtime block does not inherit a stale in-flight explicit check", async () => {
+  const answers: ((response: Response) => void)[] = [];
+  const controller = createCompatibilityController(
+    transport(
+      () =>
+        new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        }),
+    ),
+  );
+  const beforeBlock = controller.check(true);
+  controller.block(outdated);
+  const recovery = controller.check(true);
+  expect(answers).toHaveLength(2);
+  answers[0]!(Response.json(supported));
+  await beforeBlock;
+  expect(controller.getSnapshot()).toEqual({ status: "incompatible", policy: outdated });
+  answers[1]!(Response.json(supported));
+  await recovery;
+  expect(controller.getSnapshot()).toEqual({ status: "compatible", policy: supported });
+});
