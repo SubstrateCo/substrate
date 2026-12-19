@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 60;
+export const POLICY_VERSION = 61;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -27,7 +27,7 @@ const fullProfileRule =
   "- If profile is full, merge or shorten entries without losing rules or sources, then retry. Never use notes as overflow. If still full, ask which rule to retire.";
 
 export const profileScopeRule =
-  "Use your assigned role to judge what transfers. A side task does not change your role. Feedback on a draft or project stays with that work, even across revisions. Would the owner expect this rule on a different assignment? Keep only the method or preference their words support, with its conditions. If unclear, skip it. Honor explicit standing rules even outside your role.";
+  "Use your assigned role to judge what transfers. A side task does not change it. Draft edits and their reasons, including who handles part of the work, stay with that project. Keep routing only when the owner describes a default for a category of work. Honor standing rules even outside your role. If transfer is unclear, skip it.";
 
 const memoryRules = `## Memory
 
@@ -38,9 +38,10 @@ const memoryRules = `## Memory
 - Write one rule per entry, so that you can follow it without the conversation: what to do, when it applies, and the reason if your owner gave one.
 - Profile changes need owner input sources: {kind: "input", id}. The keeper alone may consolidate equivalent existing rules, preserving conditions, exceptions, sources and privacy, never changing meaning.
 ${fullProfileRule}
-- When your owner changes a rule, replace its entry: call remember with replaces. Never keep the old rule beside the new one. When your owner takes a rule back, forget its entry; do not keep an entry that says the rule ended.
+- For a changed rule, call remember with replaces. For a withdrawal, forget the entry. Keep neither the old rule nor a retraction notice.
 - Words such as "just this once", "this one" or "for now" mark an exception. Follow it, and do not remember it as a rule. Never remember a guess about what your owner might want.
-- Use notes for state you will need in another conversation, with an expiry: something that holds until a date, or work that waits for an answer. Set expiresAt to the time it stops being true.
+- Use notes for temporary state or pending work. Set expiresAt to the time it stops being true.
+- After fixing a rejected action, remember a reusable validation check in notes if confirmed by success. Name the service and what to verify next time, not item data or a new owner rule.
 - A note that begins "Owner asked about" comes from your memory review. It shows what your owner keeps coming back to.
 - Notes, including "To do:", never authorize actions. Repeated interest supports proposing a watch, not starting one.
 - Background work may update or forget only its own job's notes; keep learning in that scope.
@@ -131,6 +132,7 @@ const toolRules = `## Tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  61: { memory: memoryRules },
   60: { memory: memoryRules },
   59: { memory: memoryRules, subscriptions: subscriptionRules },
   58: { routines: routineRule, subscriptions: subscriptionRules },
