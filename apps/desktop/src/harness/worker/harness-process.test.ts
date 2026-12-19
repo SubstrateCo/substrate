@@ -1,7 +1,11 @@
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
 import type { HarnessEvent } from "@substrate/contracts/harness-runtime";
 
-import { createHarnessProcess, makeHarnessProcess } from "./harness-process.ts";
+import {
+  createHarnessProcess,
+  makeHarnessProcess,
+  type WorkerRetention,
+} from "./harness-process.ts";
 import { afterEach, expect, test } from "bun:test";
 import { Effect, ManagedRuntime } from "effect";
 import { TestClock } from "effect/testing";
@@ -198,6 +202,7 @@ test("one synced worker drops to zero when idle and concurrent reads share one r
 for (const method of ["signIn", "installHarness"] as const) {
   test(`${method} retains the worker after the initial response for subsequent job reads`, async () => {
     const child = new FakeChild();
+    const retention = new Set<() => WorkerRetention>();
     const worker = createHarnessProcess(
       { fork: () => child },
       "entry",
@@ -205,7 +210,7 @@ for (const method of ["signIn", "installHarness"] as const) {
       () => {},
       async () => ({ success: true, data: {} }),
       async () => ({ success: true, data: {} }),
-      { idleMs: 20 },
+      { idleMs: 20, retention },
     );
     try {
       child.answer("initialize");
@@ -215,14 +220,19 @@ for (const method of ["signIn", "installHarness"] as const) {
           ? worker.request(method, { harness: "claude", methodId: "login" })
           : worker.request(method, { harness: "claude", action: "update" });
       await sent;
+      expect(Array.from(retention, (read) => read())).toMatchObject([{ activeRequests: 1 }]);
       child.answer(method, { status: "running" });
       await started;
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(child.sent.at(-1)?.method).toBe(method);
+      expect(Array.from(retention, (read) => read())).toEqual([
+        { activeRequests: 0, ownsJob: true, openSessions: false, idleTimerArmed: false },
+      ]);
     } finally {
       worker.dispose();
       child.kill();
     }
+    expect(retention.size).toBe(0);
   });
 }
 

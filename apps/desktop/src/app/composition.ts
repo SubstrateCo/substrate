@@ -20,7 +20,7 @@ import {
 import { createAgentWorkService } from "../agents/service.ts";
 import { sessionTokenCookie } from "../auth/auth-client.ts";
 import { createHarnessController } from "../harness/controller/harness-controller.ts";
-import { createHarnessProcess } from "../harness/worker/harness-process.ts";
+import { createHarnessProcess, type WorkerRetention } from "../harness/worker/harness-process.ts";
 import { createMcpConnectionService } from "../mcp/connection-service.ts";
 import { safeStorageCipher } from "../mcp/vault.ts";
 import {
@@ -93,6 +93,7 @@ export function composeDesktop(options: {
     openBrowser: options.openExternal ?? (() => {}),
     onChange: (scope) => harness.resetMcpConnection(scope),
   });
+  const retention = new Set<() => WorkerRetention>();
   const harness = createHarnessController({
     ...options,
     authority,
@@ -118,7 +119,11 @@ export function composeDesktop(options: {
         (event) => agentWork.onHarnessEvent(event),
         proxy,
         localTools,
-        { log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")), gateway },
+        {
+          log: createDiagnosticLog(join(directory, "logs", "harness-worker.log")),
+          gateway,
+          retention,
+        },
         (request) => mcp.credentials(request),
         onAuthChange,
         onStatusChange,
@@ -214,7 +219,16 @@ export function composeDesktop(options: {
       screen?.deactivate();
     },
   });
-  return { harness, agentWork, mcp, realtime, authority, meetingReminders, ...lifecycle };
+  return {
+    harness,
+    workerRetention: () => Array.from(retention, (read) => read()),
+    agentWork,
+    mcp,
+    realtime,
+    authority,
+    meetingReminders,
+    ...lifecycle,
+  };
 }
 import { createDiagnosticLog } from "./diagnostic-log.ts";
 import { join } from "node:path";

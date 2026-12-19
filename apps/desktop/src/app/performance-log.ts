@@ -1,3 +1,5 @@
+import type { WorkerRetention } from "../harness/worker/harness-process.ts";
+import type { sampleRenderer, trackWindowEvents } from "./window-performance.ts";
 import type { ProcessMetric } from "electron";
 import { appendFile, rename, stat } from "node:fs/promises";
 
@@ -10,6 +12,8 @@ function role(metric: ProcessMetric) {
   if (metric.name === "Substrate Harness" || metric.serviceName === "Substrate Harness")
     return "harness";
   if (metric.serviceName === "network.mojom.NetworkService") return "network";
+  if (metric.serviceName === "audio.mojom.AudioService") return "audio";
+  if (metric.serviceName === "video_capture.mojom.VideoCaptureService") return "videoCapture";
   return "other";
 }
 
@@ -55,6 +59,10 @@ export function startPerformanceLog(options: {
   workspace: () => WorkspaceState;
   meetingWindowOpen: () => boolean;
   workspaceCache?: () => Record<string, number> | undefined;
+  windowEvents?: ReturnType<typeof trackWindowEvents>["snapshot"];
+  meetingVisible?: () => boolean;
+  workerRetention?: () => WorkerRetention[] | undefined;
+  renderers?: (at: number) => Promise<Awaited<ReturnType<typeof sampleRenderer>>[]>;
 }) {
   const sample = createPerformanceSampler();
   let writing: Promise<void> | undefined;
@@ -69,8 +77,13 @@ export function startPerformanceLog(options: {
       startedAt: options.startedAt,
       workspaceAtSample: options.workspace(),
       meetingWindowOpen: options.meetingWindowOpen(),
+      meetingVisible: options.meetingVisible?.(),
+      windowEvents: options.windowEvents?.(),
+      workerRetention: options.workerRetention?.(),
+      mainHeapKiB: Math.round(process.memoryUsage().heapUsed / 1024),
       workspaceCache: options.workspaceCache?.(),
       ...sample(options.metrics(), at),
+      renderers: await options.renderers?.(at).catch(() => undefined),
     };
     const file = await stat(options.path).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "ENOENT") throw error;

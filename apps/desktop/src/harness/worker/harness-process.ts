@@ -67,6 +67,13 @@ class WorkerProxyError extends Schema.TaggedError<
   cause: Schema.Defect(),
 }) {}
 
+export type WorkerRetention = {
+  activeRequests: number;
+  ownsJob: boolean;
+  openSessions: boolean;
+  idleTimerArmed: boolean;
+};
+
 export const makeHarnessProcess = Effect.fnUntraced(function* (
   processes: {
     fork: (
@@ -88,6 +95,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     requestMs?: number;
     log?: DiagnosticLog;
     idleMs?: number;
+    retention?: Set<() => WorkerRetention>;
     gateway?: ManagedGatewayPort;
   } = {},
   credentials: (request: McpCredentialRequest) => Promise<McpCredentials> = async () => ({
@@ -162,6 +170,13 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let active = 0;
   let ownsJob = false;
+  const retention = () => ({
+    activeRequests: active,
+    ownsJob,
+    openSessions: !open.empty(),
+    idleTimerArmed: idleTimer !== undefined,
+  });
+  options.retention?.add(retention);
   function scheduleIdle() {
     if (!lifecycle || disposed) return;
     if (active || ownsJob || !open.empty()) return;
@@ -180,6 +195,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   function stopped() {
     if (stoppedOnce) return;
     stoppedOnce = true;
+    options.retention?.delete(retention);
     clearTimeout(idleTimer);
     disposed = true;
     pending.clear();
@@ -405,6 +421,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   return {
     request: async (method, ...[value]) => {
       clearTimeout(idleTimer);
+      idleTimer = undefined;
       active++;
       try {
         await ready;
@@ -422,6 +439,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
     },
     dispose() {
       if (disposed) return;
+      options.retention?.delete(retention);
       clearTimeout(idleTimer);
       const shutdown = send({ method: "dispose" });
       // A failed send can close the scope before the shutdown fiber starts.

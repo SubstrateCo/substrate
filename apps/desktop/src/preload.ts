@@ -23,11 +23,13 @@ import {
 } from "@substrate/contracts/realtime";
 
 import { exposeMediaBridge } from "./media-preload.ts";
+import { observeRenderer } from "./performance-preload.ts";
 import { isTrustedFrame } from "./trusted-frame.ts";
 import { setupRenderer } from "@better-auth/electron/preload";
 import { contextBridge, ipcRenderer } from "electron";
 
 if (isTrustedFrame()) {
+  observeRenderer("workspace");
   setupRenderer();
   const dictation: dictationIPC.DictationAPI = {
     ...exposeBridge(

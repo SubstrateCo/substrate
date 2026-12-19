@@ -17,6 +17,7 @@ import { composeDesktop } from "./app/composition.ts";
 import { createDiagnosticLog } from "./app/diagnostic-log.ts";
 import { drainShutdown, quitShutdownDeadlineMs, settleWithin } from "./app/lifecycle.ts";
 import { startPerformanceLog } from "./app/performance-log.ts";
+import { sampleRenderer, trackWindowEvents } from "./app/window-performance.ts";
 import { createDesktopAuthClient, sessionTokenCookie } from "./auth/auth-client.ts";
 import { clearingHttpCache } from "./auth/http-cache.ts";
 import { createCacheRecovery } from "./cache/recovery.ts";
@@ -192,6 +193,7 @@ function main() {
   );
   let mainWindow: BrowserWindow | undefined;
   let meetingWindow: BrowserWindow | undefined;
+  const windowEvents = trackWindowEvents();
   const pendingDestinations: string[] = [];
 
   function acceptLinks(values: string[]) {
@@ -244,6 +246,7 @@ function main() {
       ),
       onMeetingWindow: (child) => {
         meetingWindow = child;
+        if (child) windowEvents.watch(child, true);
       },
       startHidden: startHidden && !smokeTest,
       errorPageURL,
@@ -259,6 +262,7 @@ function main() {
       },
     });
     mainWindow = window;
+    windowEvents.watch(window, false);
     workspaceCache?.setHidden(startHidden && !smokeTest);
     window.on("hide", () => workspaceCache?.setHidden(true));
     window.on("show", () => workspaceCache?.setHidden(false));
@@ -298,6 +302,17 @@ function main() {
       startedAt,
       metrics: () => app.getAppMetrics(),
       meetingWindowOpen: () => !!meetingWindow && !meetingWindow.isDestroyed(),
+      meetingVisible: () =>
+        !!meetingWindow &&
+        !meetingWindow.isDestroyed() &&
+        meetingWindow.isVisible() &&
+        !meetingWindow.isMinimized(),
+      windowEvents: windowEvents.snapshot,
+      workerRetention: () => services?.workerRetention(),
+      renderers: async (at) =>
+        Promise.all(
+          BrowserWindow.getAllWindows().map((window) => sampleRenderer(window.webContents, at)),
+        ),
       workspaceCache: () => workspaceCache?.metrics(),
       workspace: () => {
         if (!mainWindow || mainWindow.isDestroyed()) return "closed";
