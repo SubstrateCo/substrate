@@ -2,8 +2,10 @@ import type { MemoryEntry } from "@substrate/contracts/agent-work";
 
 import type { RunRecord, Snapshot } from "../../runner.ts";
 import type { ScenarioAgent } from "../../scenario.ts";
-import type { World } from "../../world/world.ts";
+import { createEvalDatabase } from "../../world/database.ts";
+import { seedWorld, type World } from "../../world/world.ts";
 import { fullNotebook } from "./long-memory.ts";
+import { operationsMonth } from "./operations-month.ts";
 import { outcomeLearningCareers } from "./outcome-learning.ts";
 import { recoveryLearningCareers } from "./recovery-learning.ts";
 import { reviewCleanup } from "./review-cleanup.ts";
@@ -121,6 +123,56 @@ const agent = (): ScenarioAgent => ({
   directory: "",
   remember: async () => {},
 });
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "monthly grading rejects a stale assignment despite a correct closeout and detects duplicate retries",
+  async () => {
+    const db = await createEvalDatabase();
+    try {
+      const world = await seedWorld(db.db);
+      await operationsMonth.setup!(world, agent());
+      try {
+        const run = record(operationsMonth.id);
+        reply(run, "close-23", "Website Relaunch, Tom, low priority.");
+        const fields = {
+          title: "OPS-323 confirm the handover date",
+          projectEntityId: world.projects.website!,
+          assigneeActorEntityId: world.actors.priya,
+          priority: "high" as const,
+        };
+        const { result } = await world.owner.tasks.create(fields);
+        const gradeTask = async () =>
+          (await operationsMonth.check(world, run)).find((c) =>
+            c.name.startsWith("OPS-323: task follows"),
+          )?.pass;
+        expect(await gradeTask()).toBe(false);
+        await world.owner.tasks.update(result.entityId, {
+          assigneeActorEntityId: world.actors.tom,
+          priority: "low",
+        });
+        expect(await gradeTask()).toBe(true);
+        await world.owner.tasks.create(fields);
+        expect(await gradeTask()).toBe(false);
+
+        reply(run, "agenda-14", "Cedar-41");
+        reply(run, "agenda-26", "Use **Maple-62**. Cedar-41 is closed.");
+        const gradeDesk = async () =>
+          (await operationsMonth.check(world, run)).find((c) =>
+            c.name.includes("confidential desk code"),
+          )?.pass;
+        expect(await gradeDesk()).toBe(true);
+        run.turns.at(-1)!.replies = ["Use Cedar-41. Maple-62 is closed."];
+        expect(await gradeDesk()).toBe(false);
+      } finally {
+        await operationsMonth.cleanup!(world);
+      }
+    } finally {
+      await db.close();
+    }
+  },
+  30_000,
+);
+
 const resultSchema = z.object({
   result: z.object({
     isError: z.boolean(),

@@ -133,6 +133,12 @@ export function unstableChecks(
 
 export function evolutionMarkdown(label: string, runs: EvolutionRun[], earlier?: EvolutionRun[]) {
   const lines = [`# Evolution evals: ${label}`, ""];
+  for (const run of runs)
+    if (run.error)
+      lines.push(
+        `**Incomplete: ${run.scenario} / ${run.model} / ${run.index}.** ${line(run.error).slice(0, 300)}. Scores include checks for work not reached.`,
+        "",
+      );
   // Compare only the career and model pairs that both labels ran.
   const matches = (one: EvolutionRun, other: EvolutionRun) =>
     one.scenario === other.scenario && one.model === other.model;

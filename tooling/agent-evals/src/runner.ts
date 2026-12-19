@@ -1295,7 +1295,8 @@ export async function runScenario(
       record.turns.push(turnRecord);
       if (turnRecord.attention) {
         if (scenarioAgent.stalled && turnRecord.error === "Turn deadline exceeded") break;
-        record.error = `Needs attention: ${turnRecord.attention}`;
+        const reason = turnRecord.error ?? turnRecord.attention;
+        record.error = `Needs attention at ${turnRecord.step} (day ${turnRecord.day}): ${reason}`;
         break;
       }
       let current = turnRecord;

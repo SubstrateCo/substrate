@@ -7,6 +7,7 @@ import { changeCareers } from "./careers/changes.ts";
 import { chiefOfStaff } from "./careers/chief-of-staff.ts";
 import { fullNotebook, rollingInterest } from "./careers/long-memory.ts";
 import { meetingFollowUp } from "./careers/meeting-follow-up.ts";
+import { operationsMonth } from "./careers/operations-month.ts";
 import { outcomeLearningCareers } from "./careers/outcome-learning.ts";
 import { quietSignals } from "./careers/quiet-signals.ts";
 import { recoveryLearningCareers } from "./careers/recovery-learning.ts";
@@ -30,6 +31,7 @@ const careers = [
   fullNotebook,
   rollingInterest,
   meetingFollowUp,
+  operationsMonth,
   quietSignals,
   returningInterest,
   reviewCleanup,
@@ -66,7 +68,9 @@ if (new Set(picked).size !== picked.length) throw new Error("Choose each model o
 const wanted = values.careers?.split(",").map((id) => id.trim());
 for (const id of wanted ?? [])
   if (!careers.some((entry) => entry.id === id)) throw new Error(`Unknown career ${id}.`);
-const chosen = careers.filter((entry) => !wanted || wanted.includes(entry.id));
+const chosen = careers.filter((entry) =>
+  wanted ? wanted.includes(entry.id) : entry !== operationsMonth,
+);
 
 const accounts = await accountsDirectory(values.label);
 await mkdir(join(out, "runs"), { recursive: true });
