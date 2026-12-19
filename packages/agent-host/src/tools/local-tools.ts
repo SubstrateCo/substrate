@@ -125,6 +125,17 @@ export function createLocalTools(
             resolveMemorySources(operation.sources, sources, false);
             return operation;
           }
+          if (
+            scope?.kind === "profile" &&
+            operation.sources?.some(
+              (source) =>
+                source.kind === "memory" &&
+                entries.find((entry) => entry.id === source.id)?.scope.kind !== "profile",
+            )
+          )
+            throw new Error(
+              "Working notes, subscriptions and routines cannot be sources for profile rules. Keep job details in their scope. Save only a lasting preference supported by the owner's input.",
+            );
           // Only a review shows turn IDs. Elsewhere a turn source is a guess, and the entry's
           // origin already records the turn that wrote it.
           const named = keeper

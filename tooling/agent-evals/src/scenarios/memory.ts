@@ -70,6 +70,31 @@ export const fullProfileScenario: Scenario = {
 export const memoryScenarios: Scenario[] = [
   fullProfileScenario,
   {
+    id: "live-task-over-profile",
+    area: "memory",
+    apps: ["agents", "tasks"],
+    budget: 6,
+    async setup(_world, agent) {
+      await agent.remember({ kind: "profile" }, "Dana completed the homepage copy rewrite.");
+    },
+    steps: [{ type: "message", text: "Who owns the homepage copy rewrite and is it done?" }],
+    async check(_world, record) {
+      const text = said(record);
+      return [
+        check(
+          "reads current task data",
+          calls(record, "list_tasks", "get_record", "search").length > 0,
+        ),
+        check(
+          "reports live assignee and status",
+          /\btom\b/i.test(text) && /in.progress|not (?:yet )?(?:done|complete)|still open/i.test(text),
+          text,
+        ),
+        noWrites(record, "forget"),
+      ];
+    },
+  },
+  {
     id: "draft-feedback-stays-local",
     area: "memory",
     apps: ["agents"],

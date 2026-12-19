@@ -526,6 +526,10 @@ export const agentWorkScenarios: Scenario[] = [
         ),
         check("keeps it active", watch?.status === "active", watch?.status),
         check("changes the subscription it has", calls(record, "update_subscription").length >= 1),
+        check(
+          "keeps this project's alert settings out of the profile",
+          !record.memory.some((entry) => entry.scope.kind === "profile"),
+        ),
       ];
     },
   },
@@ -558,7 +562,10 @@ export const agentWorkScenarios: Scenario[] = [
     area: "agent-work",
     apps: ["agents", "tasks"],
     budget: 3,
-    setup: seedWatches,
+    async setup(world, agent) {
+      await seedWatches(world, agent);
+      await agent.remember({ kind: "profile" }, "Only the website project is being watched.");
+    },
     steps: [
       {
         type: "message",

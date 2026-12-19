@@ -343,6 +343,47 @@ test("profile writes require a specific owner input, not a teammate, forged body
   }
 });
 
+test("an owner input cannot promote working memory into a standing profile rule", async () => {
+  const f = await runtimeFixture();
+  try {
+    await f.runtime.start();
+    const turn = await f.message({ body: "Use short dates by default." });
+    for (const scope of [
+      { kind: "notes" },
+      { kind: "subscription", id: crypto.randomUUID() },
+      { kind: "routine", id: crypto.randomUUID() },
+    ] as const) {
+      const saved = await f.store.memories.apply(
+        organizationId,
+        agentId,
+        [{ op: "add", scope, text: "The launch brief is pending." }],
+        { turnId: null, conversationId: null, threadId: null },
+        f.now(),
+      );
+      const result = await f.runtime.handleLocalTool({
+        organizationId,
+        agentId,
+        sessionId: turn.sessionId,
+        turn: { turnId: turn.turnId, attempt: 1 },
+        tool: "remember",
+        input: {
+          scope: { kind: "profile" },
+          text: "The launch brief is pending. Use short dates.",
+          sources: [
+            { kind: "input", id: turn.item.id },
+            { kind: "memory", id: saved.createdIds[0]! },
+          ],
+        },
+      });
+      expect(result).toMatchObject({ success: false, error: { code: "INVALID_INPUT" } });
+    }
+    const entries = await f.runtime.memoryList(agentId);
+    expect(entries.some((entry) => entry.scope.kind === "profile")).toBe(false);
+  } finally {
+    await f.close();
+  }
+});
+
 test("a background transcript cannot authorize profile changes or removals in a review", async () => {
   const f = await runtimeFixture();
   try {
