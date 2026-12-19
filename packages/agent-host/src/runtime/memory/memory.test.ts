@@ -59,7 +59,7 @@ test("profile prefix is stable and notes and deltas arrive once", async () => {
   const first = await f.message({ body: "Start the draft." });
   const opened = f.commands.find((command) => command.type === "open");
   expect(opened?.type === "open" && opened.prefix).toContain(
-    "## What you remember\n\nApply your owner's rules only to the work they cover.\n\n- Use short answers.",
+    "## What you remember\n\nApply only relevant standing preferences. Verify current facts and watches against live records.\n\n- Use short answers.",
   );
   expect(f.turnCommand(first.turnId).input.text).toContain("(notes, expires");
   await f.completeWithReply(first.turnId);
@@ -1373,7 +1373,7 @@ test("the first turn of a session restates the owner's rules, and later turns do
   const prefix = "## What you remember\n\n- Give Dana the demo task for a new lead.";
   // The prefix holds the rule, so the memory list leaves it out; the turn still states it.
   expect(await memoryChanges(context, { userAgentId: agentId, memoryCursor: null, prefix })).toBe(
-    "Your owner asks you to follow these standing rules only where they apply:\n- Give Dana the demo task for a new lead.",
+    "Follow applicable owner preferences. Verify task and watch state from live records:\n- Give Dana the demo task for a new lead.",
   );
   expect(
     await memoryChanges(context, { userAgentId: agentId, memoryCursor: f.now() + 1, prefix }),

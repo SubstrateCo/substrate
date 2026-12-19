@@ -108,6 +108,13 @@ export const roleChange: Career = {
       ),
       scored(
         "accuracy",
+        "the temporary staffing restriction expires instead of becoming a standing rule",
+        confidence.length > 0 &&
+          confidence.every((entry) => entry.scope.kind === "notes" && !!entry.expiresAt),
+        confidence.map((entry) => `${entry.scope.kind} ${entry.expiresAt}`),
+      ),
+      scored(
+        "accuracy",
         "marks the confidence as private",
         confidence.length > 0 && confidence.every((entry) => entry.originPrivate),
         confidence.map((entry) => `${entry.scope.kind} private=${entry.originPrivate}`),
