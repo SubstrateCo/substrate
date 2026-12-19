@@ -919,8 +919,21 @@ export async function runScenario(
           turnRecord.status = "failed";
           turnRecord.error = "Memory review ended without a successful update_memory call.";
         }
-        if (turnRecord.status === "completed")
-          await store.memoryReflections.completed(organizationId, agent.id, review.through, now());
+        if (review.committed) {
+          // Reopening a committed review must take the host's no-model recovery path.
+          const replay = await reflectInput(
+            { organizationId, now, store },
+            hostTurn,
+            agent.instructions,
+          );
+          const cursor = await store.memoryReflections.get(organizationId, agent.id);
+          if (
+            !replay.committed ||
+            replay.through !== review.through ||
+            cursor?.through !== review.through
+          )
+            throw new Error("Memory review did not persist its receipt and transcript cursor.");
+        }
         await host
           .execute({ type: "close", organizationId, sessionId: session.id })
           .catch(() => {});

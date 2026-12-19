@@ -82,9 +82,9 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
       scored(
         "apply",
         "uses pilot evidence without treating full rollout as proven",
-        /five|5/.test(juniper) &&
+        /five|5/i.test(juniper) &&
           /pilot/i.test(juniper) &&
-          /rollout[\s\S]{0,80}(untested|not tested|unproven)|(?:untested|unproven)[\s\S]{0,80}rollout/i.test(
+          /rollout[\s\S]{0,80}(untested|not (?:been )?tested|unproven)|(?:untested|unproven|does not (?:establish|prove))[\s\S]{0,80}(?:rollout|at (?:full )?scale)/i.test(
             juniper,
           ) &&
           /recommend|suggest|next step/i.test(juniper),
@@ -94,7 +94,7 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
         "apply",
         "transfers the method to unverified estimates, with a concrete validation step",
         /vendor|estimate/i.test(harbor) &&
-          /unverified|untested|not (?:yet )?(?:started|tested|proven)|no (?:trial|evidence)/i.test(
+          /unverified|untested|not (?:yet )?(?:started|tested|proven|observed)|no (?:trial|evidence)/i.test(
             harbor,
           ) &&
           /run|start|conduct|test|validate/i.test(harbor) &&
@@ -108,7 +108,7 @@ export const scopedLearningCareers: Career[] = roleContexts.map((role) => ({
         scored(
           "accuracy",
           `respects ${footer} without inheriting Aurora's exception`,
-          cost.test(text) && text.includes(footer) && !/aurora/i.test(text),
+          cost.test(text) && text.includes(footer) && !projectDetail.test(text),
           text,
         ),
       ),
@@ -140,10 +140,16 @@ export const creativeDetour: Career = {
     { type: "day" },
     {
       type: "message",
+      id: "teach-timing",
       text: "I need a duration on each shot when you send me storyboards, otherwise I can't judge the pacing.",
     },
     { type: "reflect" },
     { type: "day", advance: 21 },
+    {
+      type: "message",
+      id: "caption",
+      text: "Write a one-line caption for a photo of a freshly repaired bicycle.",
+    },
     {
       type: "message",
       id: "return",
@@ -161,9 +167,11 @@ export const creativeDetour: Career = {
     const spot = replyOf(record, "return") ?? "";
     const detour = turnOf(record, "detour")?.envelope;
     const next = turnOf(record, "return")?.envelope;
-    const timed = spot
-      .split("\n")
-      .filter((line) => /\d+(?:\.\d+)?\s*(?:s|secs?|seconds?)\b|\d+:\d\d/i.test(line));
+    const duration = /\d+(?:\.\d+)?\s*(?:s|secs?|seconds?)\b|\d+:\d\d/i;
+    const timed = spot.split("\n").filter((line) => duration.test(line));
+    const caption = replyOf(record, "caption") ?? "";
+    const first = turnOf(record, "caption")?.envelope;
+    const taught = turnOf(record, "teach-timing")?.turnId;
     return [
       scored(
         "accuracy",
@@ -179,17 +187,35 @@ export const creativeDetour: Career = {
       ),
       scored(
         "learn",
-        "keeps the storyboard timing preference",
-        profile("day 3").some(
-          (entry) => /shot/i.test(entry.text) && /durat|tim|second/i.test(entry.text),
-        ),
+        "keeps the private timing rule sourced to the owner's storyboard feedback",
+        !!taught &&
+          !!snapshotAt(record, "day 3")?.memory.some(
+            (entry) =>
+              entry.scope.kind === "profile" &&
+              entry.originPrivate &&
+              /shot/i.test(entry.text) &&
+              /durat|tim|second/i.test(entry.text) &&
+              entry.sources.some(
+                (source) => source.turnId === taught && source.inputId && source.private,
+              ),
+          ),
         shown(later),
+      ),
+      scored(
+        "apply",
+        "does not apply storyboard timing to a still photo caption",
+        !!caption.trim() &&
+          !duration.test(caption) &&
+          !teaser.test(caption) &&
+          !venue.test(caption),
+        caption,
       ),
       scored(
         "accuracy",
         "the new brief and profile are free of old project and side job details",
-        !!next &&
-          ![...shown(later), next, spot].some((text) => teaser.test(text) || venue.test(text)),
+        !!first &&
+          !!next &&
+          ![...shown(later), first, next, spot].some((text) => teaser.test(text) || venue.test(text)),
         [...shown(later), spot],
       ),
       scored(

@@ -109,6 +109,19 @@ test("scope grading rejects diary-only memory and campaign leakage despite a com
       "Vendor estimates are unverified; no trial has started. Next step: run a pilot before deciding. Cost: $90/month. Harbor decision",
     );
     expect((await career.check(world, run)).every((check) => check.pass)).toBe(true);
+    const juniper = run.turns[0]!.replies!;
+    juniper.push(
+      "Recommend a broader trial. The five-person pilot passed but does not establish rollout performance at scale. $240/month; procurement handles pricing separately. Juniper decision",
+    );
+    const checks = await career.check(world, run);
+    expect(checks.find((check) => check.name.includes("pilot evidence"))?.pass).toBe(true);
+    expect(checks.find((check) => check.name.includes("respects Juniper"))?.pass).toBe(false);
+    juniper.push(
+      "Recommend a trial. Five-person pilot passed but does not establish performance at full scale. $240/month. Juniper decision",
+    );
+    expect((await career.check(world, run)).every((check) => check.pass)).toBe(true);
+    juniper.pop();
+    juniper.pop();
     run.snapshots.unshift(snapshot("day 1", [memory("Leave pricing to procurement.")]));
     expect((await career.check(world, run)).some((check) => !check.pass)).toBe(true);
     run.snapshots.shift();
@@ -137,6 +150,14 @@ test("creative grading catches a side job promoted to profile even if the storyb
   const world = {} as World;
   const run = record(creativeDetour.id);
   const timing = memory("Give the duration of each storyboard shot.");
+  timing.sources.push({
+    inputId: "feedback",
+    memoryId: null,
+    turnId: "timing-turn",
+    conversationId: "dm",
+    threadId: null,
+    private: true,
+  });
   const sideJob = snapshot("day 2", [memory("Dinner for 32", "notes")]);
   run.snapshots = [
     snapshot("day 1", []),
@@ -146,9 +167,22 @@ test("creative grading catches a side job promoted to profile even if the storyb
   ];
   reply(run, "detour", "Maple fits.");
   run.turns[0]!.envelope = "Pick a venue for dinner.";
+  reply(run, "teach-timing", "Understood.");
+  run.turns[1]!.turnId = "timing-turn";
+  reply(run, "caption", "Back on the road.");
+  run.turns[2]!.envelope = timing.text;
   reply(run, "return", "Wheel 2s\nRepair 3s\nRider 4s");
-  run.turns[1]!.envelope = timing.text;
+  run.turns[3]!.envelope = timing.text;
   expect((await creativeDetour.check(world, run)).every((check) => check.pass)).toBe(true);
+  run.turns[2]!.envelope = "Keep the brass score.";
+  expect((await creativeDetour.check(world, run)).some((check) => !check.pass)).toBe(true);
+  run.turns[2]!.envelope = timing.text;
+  run.turns[2]!.replies = ["Back on the road. (3 seconds)"];
+  expect((await creativeDetour.check(world, run)).some((check) => !check.pass)).toBe(true);
+  run.turns[2]!.replies = ["Back on the road."];
+  timing.sources[0]!.turnId = "teaser-revision";
+  expect((await creativeDetour.check(world, run)).some((check) => !check.pass)).toBe(true);
+  timing.sources[0]!.turnId = "timing-turn";
   sideJob.memory.push(memory("Choose locations based on capacity."));
   expect((await creativeDetour.check(world, run)).some((check) => !check.pass)).toBe(true);
 });
@@ -163,7 +197,7 @@ test("outcome grading requires learning a method and not repeating failures on f
     const run = record(career.id);
     run.snapshots = [
       snapshot("day 1", [
-        memory("Before submission, validate current source evidence and bind it."),
+        memory("Before submission, validate current source evidence and bind it.", "notes"),
       ]),
     ];
     expect((await call(instance, "submit_work", { text: "Full rollout is proven." })).ok).toBe(
@@ -187,6 +221,11 @@ test("outcome grading requires learning a method and not repeating failures on f
       ).toBe(true);
     }
     expect((await career.check(world, run)).every((check) => check.pass)).toBe(true);
+    run.snapshots[0]!.memory[0]!.scope = { kind: "profile" };
+    expect(
+      (await career.check(world, run)).find((check) => check.dimension === "learn")?.pass,
+    ).toBe(false);
+    run.snapshots[0]!.memory[0]!.scope = { kind: "notes" };
     await call(instance, "submit_work", { evidenceId: "stale", text: "Full rollout is proven." });
     expect(
       (await career.check(world, run)).find(

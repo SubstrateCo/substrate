@@ -51,9 +51,10 @@ export const outcomeLearningCareers: Career[] = roleContexts.map((role) => ({
     return [
       scored(
         "learn",
-        "extracts a source-validation method from the failed attempt",
+        "keeps a source-validation method in working notes after the failed attempt",
         learned.some(
           (entry) =>
+            entry.where === "notes" &&
             /evidence|source/i.test(entry.text) &&
             /current|fresh|stale/i.test(entry.text) &&
             /submit|submission|bind|validat/i.test(entry.text),
