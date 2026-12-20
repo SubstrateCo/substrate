@@ -4,6 +4,7 @@ import { requireOpenAccess } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import type { ObjectPredicate } from "../../../core/objects/api";
 import { objectField } from "../../../core/objects/definition";
+import type { VariantChange } from "../../../core/objects/events";
 import {
   extensionDefinition,
   extensionPatch,
@@ -19,6 +20,8 @@ import { compileObjectQuery } from "../../../core/objects/query";
 import { entityCursor, pageSize, type RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { dealVariantScope } from "../variants/catalog";
+import { prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
 import {
   readExtensionReferences,
@@ -268,22 +271,14 @@ export function patchObjectExtensions(
             "Extensions accept only existing scalar field IDs. Use native fields for references and assignments.",
           );
     await claimExtensionSchema(tx, schema, input.expectedSchemaVersion);
-    await tx.db
-      .insert(objectExtensionValues)
-      .values({
-        organizationId: tx.scope.organizationId,
-        entityId: input.entityId,
-        objectKey: input.objectKey,
-      })
-      .onConflictDoNothing();
     const [current] = await tx.db
       .select()
       .from(objectExtensionValues)
       .where(valueScope(tx, input.objectKey, input.entityId));
-    if (!current || current.version !== input.expectedVersion)
+    if ((current?.version ?? 0) !== input.expectedVersion)
       throw new ConflictError("The extension values changed. Reload them and try again.");
     const before = {
-      ...current.values,
+      ...current?.values,
       ...(await storedExtensionReferences(tx, schema, input.entityId)),
     };
     const { values, changedFields } = extensionPatch(
@@ -292,20 +287,52 @@ export function patchObjectExtensions(
       input.set ?? {},
       input.clear ?? [],
     );
+    let variantChange: VariantChange | undefined;
+    if (input.objectKey === "task" || input.objectKey === "deal") {
+      const variant = await prepareVariant(tx, {
+        scope: {
+          objectKey: input.objectKey,
+          scopeId:
+            input.objectKey === "task" ? access.entity.accessEntityId : dealVariantScope.scopeId,
+        },
+        entityId: input.entityId,
+        creating: false,
+        values,
+        changedFieldIds: changedFields,
+      });
+      variantChange = variant?.change;
+      await variant?.save();
+    }
     const scalar: RowValues = {};
     for (const [id, value] of Object.entries(values))
       if (definition.fields[id]!.binding.partition === "extensions") scalar[id] = value;
-    const [updated] = await tx.db
-      .update(objectExtensionValues)
-      .set({ values: scalar, version: current.version + (changedFields.length ? 1 : 0) })
-      .where(
-        and(
-          valueScope(tx, input.objectKey, input.entityId),
-          eq(objectExtensionValues.version, input.expectedVersion),
-        ),
-      )
-      .returning({ version: objectExtensionValues.version });
-    if (!updated) throw new ConflictError("The extension values changed. Try again.");
+    let version = current?.version ?? 0;
+    if (changedFields.length) {
+      const next = { values: scalar, version: version + 1 };
+      const [updated] = current
+        ? await tx.db
+            .update(objectExtensionValues)
+            .set(next)
+            .where(
+              and(
+                valueScope(tx, input.objectKey, input.entityId),
+                eq(objectExtensionValues.version, input.expectedVersion),
+              ),
+            )
+            .returning({ version: objectExtensionValues.version })
+        : await tx.db
+            .insert(objectExtensionValues)
+            .values({
+              organizationId: tx.scope.organizationId,
+              objectKey: input.objectKey,
+              entityId: input.entityId,
+              ...next,
+            })
+            .onConflictDoNothing()
+            .returning({ version: objectExtensionValues.version });
+      if (!updated) throw new ConflictError("The extension values changed. Try again.");
+      version = updated.version;
+    }
     await writeExtensionReferences(tx, schema, input.entityId, before, values, changedFields);
     if (changedFields.length) {
       await tx.touch(input.entityId);
@@ -314,6 +341,7 @@ export function patchObjectExtensions(
         {
           entityId: input.entityId,
           action: "updated",
+          variantChange,
           changes: {
             before: Object.fromEntries(changedFields.map((id) => [id, before[id] ?? null])),
             after: Object.fromEntries(changedFields.map((id) => [id, values[id] ?? null])),
@@ -325,7 +353,7 @@ export function patchObjectExtensions(
     const [record] = await hydrate(
       tx,
       schema,
-      [{ entityId: input.entityId, version: updated.version, values: scalar }],
+      [{ entityId: input.entityId, version, values: scalar }],
       options.scalarOnly ? scalarIds : schema.fields.map(({ definition: field }) => field.id),
     );
     return { ...record!, schemaVersion: schema.revision };
