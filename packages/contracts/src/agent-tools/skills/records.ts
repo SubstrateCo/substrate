@@ -16,6 +16,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 ## Reading and finding context
 
 - Use \`get_record { recordId }\` to open any record. It returns the common header and the type's full payload in \`detail\`.
+- Add \`includeMetadata: true\` only when you need field definitions, extension fields or revisions. \`metadata.objects\` comes from shared authorized definitions; its operations are schema capabilities, not access grants or extra inputs for a write tool. \`metadata.extensions\` has scalar field definitions, current \`schemaVersion\`, record \`version\` and \`values\`. Use only inputs the chosen write tool accepts. Ordinary reads and writes need no metadata call.
 - \`search { query, type? }\` covers record titles and content plus messages in every enabled app. Add \`match: "name"\` only to find part of a name, such as a channel. One search is enough for the same words.
 - Use \`list_related { recordId, group?, cursor? }\` for structure, contextual links and every linked message. Each group has its own cursor: name the group when paging.
 - Use \`list_activity { recordId, cursor? }\` for change history, not communications.

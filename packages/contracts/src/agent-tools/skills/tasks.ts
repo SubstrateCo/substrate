@@ -57,6 +57,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - \`attach_file\` with the task ID shares a message's file with everyone who can open the task. Use it only when your owner asks to attach the file to the task, in either work mode.
 - Customer follow-up: use \`sourceRecordId\` (contact, company, deal or interaction), never just text or \`sourceMessageId\`. If logging the call or updating the deal is pending, create the task next turn from the receipt.
 - Set \`parentTaskId\` and use its project. Create siblings sequentially: each creation can change the parent.
+- Only for requested custom fields, read the project with \`get_record { recordId: projectId, includeMetadata: true }\`. \`metadata.project\` gives this project's \`taskLabels\` and \`taskExtensions\` (scalar definitions and \`schemaVersion\`); \`metadata.objects\` includes the shared task definition. For \`create_task.extensions\`, use that schemaVersion as \`expectedSchemaVersion\`, \`expectedVersion: 0\`, and \`set\` keyed by extension field IDs. Select values use option IDs, not names. Never send actor or record extension fields. Ordinary tasks need no metadata read.
 - Search once for duplicates with \`type: "task"\` and a distinctive word. Match the actual deliverable: a draft and a revised copy are separate work. Report exact matches without editing them. Skip the search for a new project or subtasks of a task you read.
 
 ## Updating tasks
@@ -65,6 +66,7 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - For several tasks, use \`update_tasks { requestId, updates: [{ taskId, changes }] }\` instead of one call per task. Select explicit IDs with search or list_tasks first, including all pages needed. Each task takes the same changes as update_task; for example, give each selected task \`changes: { dueDate: "2026-12-11", assigneeActorId: "owner" }\`.
 - A batch takes 1 to 100 distinct task IDs and succeeds completely or changes nothing. Patches run in input order; the result's \`tasks\` contains final details in that order. Reuse requestId only for identical input; after correcting a failed batch, use a new requestId. More than 100 tasks need separate batches, which are not atomic together.
 - Null removes the assignee or the due date.
+- For requested custom-field changes, read the task with \`includeMetadata: true\`. Use \`metadata.extensions.schemaVersion\` and \`version\` as \`changes.extensions.expectedSchemaVersion\` and \`expectedVersion\`, with \`set\` for supplied scalar fields and \`clear\` for removed field IDs. The same optional patch goes in each \`update_tasks\` entry's \`changes.extensions\`. On a version conflict, reload and compare before retrying; do not guess revisions.
 - \`labelIds\` replaces a task's selected labels; \`[]\` clears them. Read the project's \`taskLabels\` for valid IDs. Changing project clears labels on the task and all subtasks; supplied \`labelIds\` apply to the root in the destination.
 - To move a task, set \`changes.projectId\`, \`changes.parentTaskId\` or both in \`update_task\`. Its subtasks move with it. A task moved to another project without a parent becomes a top-level task there; \`parentTaskId: null\` makes a subtask top level.
 - To add information, use the task's shared discussion. Change the description only to correct it, because \`update_task\` replaces the whole description.
@@ -120,6 +122,7 @@ export const tasksGuide: AppGuide = {
   inputs: [
     "list_tasks { projectId?, archived?, assigneeActorId?, statuses?, priorities?, dueFrom?, dueBefore?, updatedSince?, sourceRecordId? }",
     "list_assignees { projectId, query? }",
+    "get_record { recordId, includeMetadata: true } for custom fields",
     "create_task { requestId, projectId, title, description?, assigneeActorId?, dueDate?, priority?, labelIds?, parentTaskId?, sourceMessageId?, useSourceThreadAsDiscussion?, sourceRecordId? }",
     "update_task { requestId, taskId, changes: { title?, status?, priority?, assigneeActorId?, dueDate?, description?, labelIds?, projectId?, parentTaskId? } }",
     "update_tasks { requestId, updates: [{ taskId, changes }] } as in update_task",

@@ -1,4 +1,4 @@
-import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -6,6 +6,7 @@ import { ValidationError } from "../../../errors";
 import { agentActions } from "../../agent-work/actions";
 import { resolveActor } from "../../agent-work/actor-alias";
 import { crmRepository } from "../../crm/repository";
+import { writeTaskExtensions } from "./task-extensions";
 import { mcpTaskQueries } from "./tasks";
 
 export function agentWrites(
@@ -15,34 +16,68 @@ export function agentWrites(
 ) {
   const actions = agentActions(ctx, identity, agent);
   const queries = mcpTaskQueries(ctx, identity);
+  async function updateTask(
+    tx: RepositoryContext,
+    input: Pick<McpInput<"update_task">, "taskId" | "changes">,
+  ) {
+    const { extensions, ...changes } = input.changes;
+    if (Object.keys(changes).length)
+      await agentActions(tx, identity, agent).updateTask({ taskId: input.taskId, changes });
+    return extensions ? writeTaskExtensions(tx, input.taskId, extensions) : undefined;
+  }
   return {
     async createTask(input: McpInput<"create_task">) {
-      if (!input.sourceRecordId) return queries.getTask((await actions.createTask(input)).entityId);
-      if (input.sourceMessageId || input.parentTaskId || input.useSourceThreadAsDiscussion)
-        throw new ValidationError(
-          "A follow-up task takes sourceRecordId alone: leave out sourceMessageId and parentTaskId.",
+      return ctx.transaction(async (tx) => {
+        const { extensions, ...native } = input;
+        let task;
+        if (!native.sourceRecordId) {
+          task = await agentActions(tx, identity, agent).createTask(native);
+        } else {
+          if (native.sourceMessageId || native.parentTaskId || native.useSourceThreadAsDiscussion)
+            throw new ValidationError(
+              "A follow-up task takes sourceRecordId alone: leave out sourceMessageId and parentTaskId.",
+            );
+          const { sourceRecordId, projectId, assigneeActorId, ...fields } = native;
+          // Asking for the follow-up is the owner's approval of its text for the project's readers.
+          task = await crmRepository(tx).createFollowUp({
+            ...fields,
+            entityId: sourceRecordId,
+            projectEntityId: projectId,
+            assigneeActorEntityId: await resolveActor(tx, identity, assigneeActorId),
+            consentToTaskAudience: true,
+          });
+        }
+        const extensionResult = extensions
+          ? await writeTaskExtensions(tx, task.entityId, extensions)
+          : undefined;
+        const result: McpOutput<"create_task"> = await mcpTaskQueries(tx, identity).getTask(
+          task.entityId,
         );
-      const { sourceRecordId, projectId, assigneeActorId, ...fields } = input;
-      // Asking for the follow-up is the owner's approval of its text for the project's readers.
-      const task = await crmRepository(ctx).createFollowUp({
-        ...fields,
-        entityId: sourceRecordId,
-        projectEntityId: projectId,
-        assigneeActorEntityId: await resolveActor(ctx, identity, assigneeActorId),
-        consentToTaskAudience: true,
+        if (extensionResult) result.extensions = extensionResult;
+        return result;
       });
-      return queries.getTask(task.entityId);
     },
     async updateTask(input: Parameters<typeof actions.updateTask>[0]) {
-      return queries.getTask((await actions.updateTask(input)).entityId);
+      return ctx.transaction(async (tx) => {
+        const extensions = await updateTask(tx, input);
+        const result: McpOutput<"update_task"> = await mcpTaskQueries(tx, identity).getTask(
+          input.taskId,
+        );
+        if (extensions) result.extensions = extensions;
+        return result;
+      });
     },
     async updateTasks({ updates }: McpInput<"update_tasks">) {
       return ctx.transaction(async (tx) => {
-        const actions = agentActions(tx, identity, agent);
-        for (const update of updates) await actions.updateTask(update);
+        const extensions = [];
+        for (const update of updates) extensions.push(await updateTask(tx, update));
         const queries = mcpTaskQueries(tx, identity);
         const tasks = [];
-        for (const update of updates) tasks.push(await queries.getTask(update.taskId));
+        for (const [index, update] of updates.entries()) {
+          const task: McpOutput<"update_task"> = await queries.getTask(update.taskId);
+          if (extensions[index]) task.extensions = extensions[index];
+          tasks.push(task);
+        }
         return { tasks };
       });
     },
