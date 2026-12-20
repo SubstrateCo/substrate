@@ -15,6 +15,8 @@ import { recordActivities, recordActivity } from "../activity/activity";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
 import { notifyRecordUpdate, readAssignmentAlerts } from "../notifications/effects";
+import { prepareVariant } from "../objects/variants/records";
+import { objectVariantCatalogs } from "../objects/variants/schema";
 import { archivedProjectMessage, inArchivedProject } from "../projects/archive";
 import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
@@ -30,7 +32,71 @@ import { assignedTasks } from "./queries/attention";
 import { queryTasks } from "./queries/queries";
 import { taskHeader, taskHeaderOn, type TaskRow } from "./record";
 import { tasks } from "./tasks.schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
+
+const hasVariantCatalog = (
+  organizationId: string,
+  projectId: string | typeof tasks.projectEntityId,
+) =>
+  sql<boolean>`EXISTS (SELECT 1 FROM ${objectVariantCatalogs}
+      WHERE ${objectVariantCatalogs.organizationId} = ${organizationId}
+        AND ${objectVariantCatalogs.objectKey} = 'task'
+        AND ${objectVariantCatalogs.scopeId} = ${projectId})`;
+
+interface TaskWriteProbe {
+  task: Authorized<TaskRow, "edit">;
+  hasVariantCatalog?: boolean;
+}
+
+/** The task and write metadata stay separate so no probe flags enter record DTOs. */
+export async function requireTaskWrite(
+  ctx: RepositoryContext,
+  entityId: string,
+): Promise<TaskWriteProbe> {
+  const row = await readTask(ctx, entityId, "edit", true);
+  if (row.archived) throw new ValidationError(archivedProjectMessage);
+  requireUnarchived(row, archivedTaskMessage);
+  return {
+    // SAFETY: readTask checked edit access on this task in the caller's write transaction.
+    task: row.task as Authorized<TaskRow, "edit">,
+    hasVariantCatalog: row.hasVariantCatalog,
+  };
+}
+
+async function readTask(
+  context: RepositoryContext,
+  entityId: string,
+  level: PermissionLevel,
+  variantProbe = false,
+) {
+  const { db, scope } = context;
+  const [row] = await db
+    .select({
+      task: taskProjection(scope.organizationId),
+      archived: sql<boolean>`${inArchivedProject(scope.organizationId, tasks.entityId)}`,
+      archivedAt: taskHeader.archivedAt,
+      hasVariantCatalog: variantProbe
+        ? hasVariantCatalog(scope.organizationId, tasks.projectEntityId)
+        : sql<boolean>`false`,
+    })
+    .from(tasks)
+    .innerJoin(taskHeader, taskHeaderOn)
+    .where(
+      and(
+        eq(tasks.organizationId, scope.organizationId),
+        eq(tasks.entityId, entityId),
+        context.readable(tasks.entityId, level, "task"),
+      ),
+    );
+  if (!row) return context.deny(entityId, level, { type: "task" });
+  return row;
+}
+
+function variantTaskStatus(category: string) {
+  const status = taskStatusValues.find((value) => value === category);
+  if (!status) throw new ValidationError("Select a standard task status category.");
+  return status;
+}
 
 async function validate(
   ctx: RepositoryContext,
@@ -81,7 +147,7 @@ export async function createTaskInProject(
     title,
     responsibleActorEntityId: assigneeActorEntityId,
   });
-  const [row] = await ctx.db
+  const [inserted] = await ctx.db
     .insert(tasks)
     .values({
       organizationId: ctx.scope.organizationId,
@@ -94,9 +160,44 @@ export async function createTaskInProject(
       dueDate: fields.dueDate,
       labelIds: input.labelIds,
     })
-    .returning();
-  const task: TaskRow | undefined = row && { ...row, title, assigneeActorEntityId };
-  await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
+    .returning({
+      ...getTableColumns(tasks),
+      hasVariantCatalog: hasVariantCatalog(ctx.scope.organizationId, input.projectEntityId),
+    });
+  const { hasVariantCatalog: configured, ...row } = inserted!;
+  const prepared =
+    configured || input.variant !== undefined || input.variantExtensions !== undefined
+      ? await prepareVariant(ctx, {
+          scope: { objectKey: "task", scopeId: input.projectEntityId },
+          entityId: entity.entityId,
+          creating: true,
+          write: input.variant,
+          extensions: input.variantExtensions,
+        })
+      : undefined;
+  if (prepared?.category) {
+    if (input.status !== undefined && input.status !== prepared.category)
+      throw new ValidationError("Task status must match the variant state category.");
+    if (row.status !== prepared.category) {
+      row.status = variantTaskStatus(prepared.category);
+      await ctx.db
+        .update(tasks)
+        .set({ status: row.status })
+        .where(
+          and(
+            eq(tasks.organizationId, ctx.scope.organizationId),
+            eq(tasks.entityId, entity.entityId),
+          ),
+        );
+    }
+  }
+  const task: TaskRow = { ...row, title, assigneeActorEntityId };
+  await prepared?.save();
+  await recordActivity(
+    ctx,
+    { entityId: entity.entityId, action: "created", variantChange: prepared?.change },
+    entity,
+  );
   const fileIds = input.attachmentFileIds ?? [];
   if (fileIds.length) {
     await publishFiles(ctx, project, fileIds);
@@ -104,23 +205,38 @@ export async function createTaskInProject(
       ctx.db,
       {
         organizationId: ctx.scope.organizationId,
-        entityId: task!.entityId,
+        entityId: task.entityId,
         addedByActorEntityId: ctx.scope.actorEntityId,
       },
       fileIds,
     );
   }
-  return task!;
+  return task;
 }
 
 /** Uses an editable task read in the caller's current write transaction. */
 export async function updateTaskFields(
   ctx: RepositoryContext,
-  task: Authorized<TaskRow, "edit">,
+  { task, hasVariantCatalog: configured }: TaskWriteProbe,
   input: Partial<TaskFields>,
 ) {
   const { scope, db: tx } = ctx;
   const entityId = task.entityId;
+  const prepared =
+    configured !== false || input.variant !== undefined || input.variantExtensions !== undefined
+      ? await prepareVariant(ctx, {
+          scope: { objectKey: "task", scopeId: task.projectEntityId },
+          entityId,
+          creating: false,
+          write: input.variant,
+          extensions: input.variantExtensions,
+        })
+      : undefined;
+  if (prepared?.category) {
+    if (input.status !== undefined && input.status !== prepared.category)
+      throw new ValidationError("Task status must match the variant state category.");
+    input = { ...input, status: variantTaskStatus(prepared.category) };
+  }
   const plan = prepareObjectPatch(
     taskObject(scope.organizationId),
     {
@@ -139,7 +255,10 @@ export async function updateTaskFields(
   input = { ...input, ...plan.normalized };
   await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
   const changes = taskChanges(task, input, plan.changes);
-  if (!changes.length) return task;
+  if (!changes.length && !prepared?.change) {
+    await prepared?.save();
+    return task;
+  }
   const completion =
     input.status === "completed" && task.status !== "completed"
       ? await prepareTaskThreadCompletion(ctx, task)
@@ -179,19 +298,41 @@ export async function updateTaskFields(
         ? task.assigneeActorEntityId
         : input.assigneeActorEntityId,
   };
+  await prepared?.save();
   const objectPatches = taskObjectChanges(task, input, plan.changes);
+  const selectionChange = prepared?.change ?? prepared?.selectionChange;
+  const variantChange = selectionChange && {
+    ...selectionChange,
+    patch: {
+      before: {
+        ...selectionChange.patch?.before,
+        ...Object.fromEntries(objectPatches.map((patch) => [patch.fieldId, patch.before])),
+      },
+      after: {
+        ...selectionChange.patch?.after,
+        ...Object.fromEntries(objectPatches.map((patch) => [patch.fieldId, patch.after])),
+      },
+    },
+  };
   const patchesByAction = new Map(
     Object.entries(taskActivityActionFields).map(([action, fieldId]) => [
       action,
       objectPatches.filter((patch) => patch.fieldId === fieldId),
     ]),
   );
+  const lifecycleAction = changes.includes("status_changed") ? "status_changed" : "updated";
+  const variantAction = prepared?.change ? lifecycleAction : changes[0];
   const events = await recordActivities(
     ctx,
-    changes.map((action) => ({
+    [
+      ...changes,
+      ...(prepared?.change && !changes.includes("status_changed") ? ["updated" as const] : []),
+    ].map((action) => ({
       entityId,
       action,
       objectChanges: patchesByAction.get(action),
+      variantChange: action === variantAction ? variantChange : undefined,
+      objectOnly: action === "updated" || undefined,
     })),
     [{ entityId, entityType: "task", accessEntityId: task.projectEntityId }],
   );
@@ -217,27 +358,12 @@ export function taskRepository(context: RepositoryContext) {
   const taskWhere = (id: string) =>
     and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, id));
 
-  /** The task readable at `level`, whether its project is archived, and when it was archived. */
-  async function readTask(entityId: string, level: PermissionLevel) {
-    const [row] = await db
-      .select({
-        task: taskProjection(scope.organizationId),
-        archived: sql<boolean>`${inArchivedProject(scope.organizationId, tasks.entityId)}`,
-        archivedAt: taskHeader.archivedAt,
-      })
-      .from(tasks)
-      .innerJoin(taskHeader, taskHeaderOn)
-      .where(and(taskWhere(entityId), context.readable(tasks.entityId, level, "task")));
-    if (!row) return context.deny(entityId, level, { type: "task" });
-    return row;
-  }
-
   async function requireTask<Level extends PermissionLevel = "view">(
     entityId: string,
     // SAFETY: Level defaults to "view", so the omitted argument is "view".
     level: Level = "view" as Level,
   ): Promise<Authorized<TaskRow, Level>> {
-    const row = await readTask(entityId, level);
+    const row = await readTask(context, entityId, level);
     if (level !== "view" && row.archived) throw new ValidationError(archivedProjectMessage);
     if (level !== "view") requireUnarchived(row, archivedTaskMessage);
     // SAFETY: the task is readable at `level`, which is what Authorized records.
@@ -258,7 +384,10 @@ export function taskRepository(context: RepositoryContext) {
       return row;
     },
     /** A readable task with its archive state, for writes that check it in their own order. */
-    getWithArchiveState: (entityId: string) => readTask(entityId, "view"),
+    async getWithArchiveState(entityId: string) {
+      const { task, archived, archivedAt } = await readTask(context, entityId, "view");
+      return { task, archived, archivedAt };
+    },
     async exportPage(projectEntityId: string, afterEntityId?: string) {
       return queryTasks(context, {
         projectEntityId,
@@ -285,10 +414,10 @@ export function taskRepository(context: RepositoryContext) {
       expectedProjectEntityId?: string,
     ): Promise<TaskRow> {
       return context.transaction(async (ctx) => {
-        const task = await taskRepository(ctx).get(entityId, "edit");
-        if (expectedProjectEntityId && task.projectEntityId !== expectedProjectEntityId)
+        const probe = await requireTaskWrite(ctx, entityId);
+        if (expectedProjectEntityId && probe.task.projectEntityId !== expectedProjectEntityId)
           throw new AccessDeniedError();
-        return updateTaskFields(ctx, task, input);
+        return updateTaskFields(ctx, probe, input);
       });
     },
     ensureDiscussion: (entityId: string, expectedProjectEntityId?: string) =>

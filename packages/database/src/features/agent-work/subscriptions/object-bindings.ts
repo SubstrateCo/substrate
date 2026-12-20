@@ -1,3 +1,5 @@
+import { variantObjectKeys } from "@substrate/contracts/records";
+
 import type { DatabaseExecutor } from "../../../core/executor";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -10,6 +12,7 @@ import {
   objectDefinition,
 } from "./object-definitions";
 import { agentSubscriptions } from "./subscriptions.schema";
+import { makeVariantWatch, validateVariantWatch } from "./variant-watch";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { z } from "zod";
 
@@ -73,13 +76,35 @@ export async function bindObjectFields(
       await ctx.requireAccess(definition.entityId, "view");
       await reader.requireAccess(definition.entityId, "view");
     }
+    let variant = parsed.data.variant && makeVariantWatch(parsed.data.variant);
+    if (variant) {
+      if (
+        !variantObjectKeys.some(
+          (key) => key === definition.id || (key === "table_row" && !!definition.entityId),
+        )
+      )
+        throw new ValidationError("This definition does not support variants.");
+      variant = (await validateVariantWatch(ctx, definition.id, variant, true)).watch;
+      await validateVariantWatch(reader, definition.id, variant);
+      if (subscription.scopeEntityId && definition.id === "task") {
+        const target = await ctx.requireAccess(subscription.scopeEntityId, "view");
+        if (target.entity.accessEntityId !== variant.scopeId)
+          throw new ValidationError("The variant is outside the authorized subscription scope.");
+      }
+    }
     const conditions = parsed.data.conditions.map((condition) => {
       const field = parsed.data.fields.find((field) => field.id === condition.fieldId);
       if (!field) throw new ValidationError("Conditions must use authorized watched fields.");
       return normalizeWorkflowCondition(definition, condition);
     });
     const readerDefinition = await objectDefinition(reader, parsed.data.definitionId);
-    if (!readerDefinition || !compatibleBinding(parsed.data.fields, conditions, readerDefinition))
+    const fields = [
+      ...parsed.data.fields.map((field) =>
+        definition.fields.find((current) => current.id === field.id)!,
+      ),
+      ...(variant ? [variant] : []),
+    ];
+    if (!readerDefinition || !compatibleBinding(fields, conditions, readerDefinition))
       throw new AccessDeniedError();
     const [existing] = await ctx.db
       .select()
@@ -116,9 +141,7 @@ export async function bindObjectFields(
       definitionId: definition.id,
       definitionOrganizationId: definition.entityId ? ctx.scope.organizationId : null,
       definitionEntityId: definition.entityId,
-      fields: parsed.data.fields.map((field) =>
-        definition.fields.find((current) => current.id === field.id)!,
-      ),
+      fields,
       conditions,
       disabledReason: null,
     };

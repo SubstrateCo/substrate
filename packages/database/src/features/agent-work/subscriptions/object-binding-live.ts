@@ -1,7 +1,9 @@
 import { appIds } from "@substrate/contracts/apps";
+import { variantObjectKeys } from "@substrate/contracts/records";
 
 import { permissionActorEntityId } from "../../../core/actors/access";
 import { userAgents } from "../../../core/actors/user-agents.schema";
+import { entities } from "../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import { nativeScalarField } from "../../../core/objects/events";
 import { objectExtensionFields } from "../../../core/objects/extensions/schema";
@@ -10,9 +12,11 @@ import { activeScopeActorCondition, entityReaders } from "../../../core/permissi
 import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { entityActivity } from "../../activity/schema";
 import { nativeObjectDefinitions } from "../../objects/native";
+import { objectVariantCatalogs } from "../../objects/variants/schema";
 import { tableColumns, tableRows } from "../../tables/schema";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentObjectBindings } from "./object-bindings.schema";
+import { variantWatchId } from "./object-conditions";
 import { workflowDefinition } from "./object-definitions";
 import { agentSubscriptions } from "./subscriptions.schema";
 import { and, eq, isNull, sql, type SQLWrapper } from "drizzle-orm";
@@ -60,17 +64,49 @@ function objectBindingPredicate(
         b.disabled_reason is not null
         or b.subscription_revision <> (${sourceRef}->>'revision')::integer
         or not (${activeScopeActorCondition(scope)})
+        or exists (
+          select 1 from jsonb_array_elements(b.fields) vf
+          where vf->>'type'='variant' and (
+            vf->>'id' is distinct from ${variantWatchId}
+            or not exists (
+              select 1 from ${objectVariantCatalogs} vc
+              cross join lateral jsonb_array_elements(vc.catalog->'variants') v
+              where vc.organization_id=b.organization_id
+                and ${JSON.stringify(variantObjectKeys)}::jsonb ? vc.object_key::text
+                and vc.object_key::text=case when b.definition_entity_id is null
+                  then b.definition_id else 'table_row' end
+                and vc.scope_id::text=vf->>'scopeId'
+                and v->>'id'=vf->>'variantId'
+                and v->>'lifecycleId' is not distinct from vf->>'lifecycleId'
+                and (v->>'lifecycleId' is null or exists (
+                  select 1 from jsonb_array_elements(vc.catalog->'lifecycles') lc
+                  where lc->>'id'=v->>'lifecycleId'
+                ))
+                and coalesce(v->>'retired','false')='false'
+                and (vc.object_key='deal' or ${readable(sql`vc.scope_id`)})
+                and not exists (
+                  select 1 from (values (vf->>'fromStateId'), (vf->>'toStateId')) requested(id)
+                  where requested.id is not null and not exists (
+                    select 1 from jsonb_array_elements(vc.catalog->'lifecycles') lc
+                    cross join lateral jsonb_array_elements(lc->'states') state
+                    where lc->>'id'=v->>'lifecycleId' and state->>'id'=requested.id
+                      and coalesce(state->>'retired','false')='false'
+                  )
+                )
+            )
+          )
+        )
         or (b.definition_entity_id is not null and not (${readable(sql`b.definition_entity_id`)}))
         or (b.definition_entity_id is not null and exists (
           select 1 from jsonb_array_elements(b.fields) f
           left join ${tableColumns} c on c.organization_id=b.organization_id
             and c.table_entity_id=b.definition_entity_id and c.id::text=f->>'id'
-          where c.id is null or c.definition->>'type' is distinct from f->>'type'
-            or c.definition->'multiple' is distinct from f->'multiple'
-            or b.organization_id is distinct from f->>'owner'
+           where f->>'type'<>'variant' and (c.id is null or c.definition->>'type' is distinct from f->>'type'
+             or c.definition->'multiple' is distinct from f->'multiple'
+             or b.organization_id is distinct from f->>'owner')
         ))
         or (b.definition_entity_id is null and exists (
-          select 1 from jsonb_array_elements(b.fields) f where
+           select 1 from jsonb_array_elements(b.fields) f where f->>'type'<>'variant' and
             not exists (select 1 from jsonb_array_elements(${JSON.stringify(nativeFields)}::jsonb) n
               where n->>'definitionId'=b.definition_id and n->>'id'=f->>'id' and n->>'type'=f->>'type'
                  and n->>'owner'=f->>'owner'
@@ -114,7 +150,16 @@ function objectBindingPredicate(
         or exists (
           select 1 from jsonb_array_elements_text(${sourceRef}->'activityIds') ids
           left join ${entityActivity} a on a.organization_id=b.organization_id and a.id::text=ids.value
-          where a.id is null or a.created_at < b.activated_at
+           where a.id is null or a.created_at < b.activated_at
+             or exists (
+               select 1 from jsonb_array_elements(b.fields) vf
+               where vf->>'type'='variant' and b.definition_id='task' and not exists (
+                  select 1 from ${entities} variant_subject
+                 where variant_subject.organization_id=b.organization_id
+                   and variant_subject.entity_id=a.entity_id
+                   and variant_subject.access_entity_id::text=vf->>'scopeId'
+               )
+             )
             or not (${entityAppsEnabled(organizationId, sql`a.entity_type`)})
             or not coalesce((
             (b.definition_entity_id is null and b.definition_id=a.entity_type::text

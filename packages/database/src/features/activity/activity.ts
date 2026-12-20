@@ -18,7 +18,12 @@ import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
-import { objectChange, objectChanges, type ObjectChange } from "../../core/objects/events";
+import {
+  objectChange,
+  objectChanges,
+  type ObjectChange,
+  type VariantChange,
+} from "../../core/objects/events";
 import { member } from "../../core/organizations/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -52,6 +57,7 @@ export type CheckedEntity = {
 /** Internal writer data; the public activity codec deliberately strips these properties. */
 type NativeActivityInput = ActivityInput & {
   objectChanges?: ObjectChange[];
+  variantChange?: VariantChange;
   objectOnly?: boolean;
 };
 
@@ -104,11 +110,13 @@ export async function recordActivities(
    */
   aspects: (entityId: string) => RecordAspect[] | undefined = () => undefined,
 ) {
-  const values = inputs.map(({ objectChanges: _changes, objectOnly: _only, ...input }) => {
-    const parsed = activityInput.safeParse(input);
-    if (!parsed.success) throw new ValidationError("Invalid activity.");
-    return parsed.data;
-  });
+  const values = inputs.map(
+    ({ objectChanges: _changes, variantChange: _variant, objectOnly: _only, ...input }) => {
+      const parsed = activityInput.safeParse(input);
+      if (!parsed.success) throw new ValidationError("Invalid activity.");
+      return parsed.data;
+    },
+  );
   if (!values.length) return [];
   const known = checked.map((item) => ("entity" in item ? item.entity : item));
   const types = new Map(known.map((entity) => [entity.entityId, entity.entityType] as const));
@@ -171,7 +179,11 @@ export async function recordActivities(
   const privateChanges = new Map(
     rows.map((row, index) => [
       row.id,
-      { objectOnly: inputs[index]?.objectOnly, objectChanges: patches[index] },
+      {
+        objectOnly: inputs[index]?.objectOnly,
+        objectChanges: patches[index],
+        variantChange: inputs[index]?.variantChange,
+      },
     ]),
   );
   const inserted = await ctx.db

@@ -56,14 +56,16 @@ export function compatibleFields(
   fields: readonly FieldWatch[],
   definition: ReturnType<typeof workflowDefinition>,
 ) {
-  return fields.every((field) =>
-    definition.fields.some(
-      (current) =>
-        current.id === field.id &&
-        current.type === field.type &&
-        current.multiple === field.multiple &&
-        (field.owner === undefined || current.owner === field.owner),
-    ),
+  return fields.every(
+    (field) =>
+      field.type === "variant" ||
+      definition.fields.some(
+        (current) =>
+          current.id === field.id &&
+          current.type === field.type &&
+          current.multiple === field.multiple &&
+          (field.owner === undefined || current.owner === field.owner),
+      ),
   );
 }
 
@@ -86,6 +88,7 @@ export function normalizeWorkflowCondition(
   objectField(definition.object, condition.fieldId, "filter");
   const operators = {
     equals: "eq",
+    current_equals: "eq",
     not_equals: "neq",
     gt: "gt",
     gte: "gte",
@@ -94,7 +97,10 @@ export function normalizeWorkflowCondition(
   } as const;
   let operation: FieldOperator = operators[condition.operator];
   if (condition.value === null)
-    operation = condition.operator === "equals" ? "is_empty" : "is_not_empty";
+    operation =
+      condition.operator === "equals" || condition.operator === "current_equals"
+        ? "is_empty"
+        : "is_not_empty";
   if (field.operators && !field.operators.includes(operation))
     throw new ValidationError("This field does not permit that condition.");
   if (!field.binding.predicate) throw new ValidationError("This field has no condition binding.");
@@ -114,6 +120,11 @@ export function compatibleBinding(
   if (!compatibleFields(fields, definition)) return false;
   try {
     for (const condition of conditions) {
+      if (
+        condition.operator === "current_equals" &&
+        !fields.some((field) => field.type === "variant")
+      )
+        return false;
       if (!fields.some((field) => field.id === condition.fieldId)) return false;
       normalizeWorkflowCondition(definition, condition);
     }
@@ -133,6 +144,7 @@ export function matchesDefinedChange(
   const normalize = (patch: ObjectValues) => {
     const values: ObjectValues = {};
     for (const field of fields) {
+      if (field.type === "variant") continue;
       if (!Object.hasOwn(patch, field.id)) continue;
       const value = patch[field.id];
       values[field.id] =

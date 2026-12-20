@@ -19,6 +19,7 @@ export const taskRecordTypes = {
   },
   task: {
     extensions: true,
+    variants: true,
     label: "Task",
     plural: "Tasks",
     apps: ["tasks"],

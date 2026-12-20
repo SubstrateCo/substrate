@@ -1,6 +1,6 @@
 import type { RepositoryContext } from "../../core/repository-context";
 import type { TaskFields } from "./contracts";
-import { taskRepository, updateTaskFields } from "./repository";
+import { requireTaskWrite, taskRepository, updateTaskFields } from "./repository";
 
 /** Fields precede a move; labels always belong to the destination project. */
 export function updateTask(
@@ -11,9 +11,10 @@ export function updateTask(
   return context.transaction(async (ctx) => {
     const tasks = taskRepository(ctx);
     const { projectId, parentTaskId, labelIds, ...fields } = changes;
-    let task = await tasks.get(taskId, "edit");
+    const probe = await requireTaskWrite(ctx, taskId);
+    let task = probe.task;
     const moving = projectId !== undefined || parentTaskId !== undefined;
-    task = await updateTaskFields(ctx, task, moving ? fields : { ...fields, labelIds });
+    task = await updateTaskFields(ctx, probe, moving ? fields : { ...fields, labelIds });
     if (!moving) return task;
     const destination = projectId ?? task.projectEntityId;
     let parent = parentTaskId;
@@ -22,6 +23,16 @@ export function updateTask(
     // move claims both containers and checks the task again after those claims.
     const moved = await tasks.move(taskId, task.projectEntityId, destination, parent);
     task = { ...task, ...moved };
-    return labelIds === undefined ? task : updateTaskFields(ctx, task, { labelIds });
+    return labelIds === undefined
+      ? task
+      : updateTaskFields(
+          ctx,
+          {
+            task,
+            hasVariantCatalog:
+              destination === probe.task.projectEntityId ? probe.hasVariantCatalog : undefined,
+          },
+          { labelIds },
+        );
   });
 }

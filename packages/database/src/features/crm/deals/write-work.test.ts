@@ -1,4 +1,6 @@
 import { entities } from "../../../core/entities/schema";
+import { requestFingerprint } from "../../../core/requests/once";
+import { idempotentRequests } from "../../../core/requests/schema";
 import { ActorRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
@@ -7,6 +9,42 @@ import { expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("deal transitions replay receipts written before variant inputs existed", async () => {
+  const a = f.forActor(f.alice);
+  const company = await a.companies.createCompany({ name: "Customer" });
+  const [stage] = await a.crm.ensurePipeline();
+  const deal = await a.crm.createDeal({
+    title: "Existing sale",
+    companyEntityId: company.entityId,
+    stageId: stage!.id,
+  });
+  const input = {
+    expectedVersion: 1,
+    stageId: stage!.id,
+    outcome: "open" as const,
+    lostReason: null,
+    requestId: crypto.randomUUID(),
+  };
+  await f.db.insert(idempotentRequests).values({
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+    operation: "deal_transition",
+    requestId: input.requestId,
+    entityId: deal.entityId,
+    fingerprint: requestFingerprint([deal.entityId, 1, stage!.id, "open", null]),
+  });
+  expect(await a.crm.transitionDeal(deal.entityId, input)).toMatchObject({
+    entityId: deal.entityId,
+    version: 1,
+  });
+  expect((await a.activity.list(deal.entityId)).items.map(({ action }) => action)).toEqual([
+    "created",
+  ]);
+  expect(
+    await rejection(a.crm.transitionDeal(deal.entityId, { ...input, outcome: "won" })),
+  ).toMatchObject({ name: "ConflictError" });
+});
 
 test("deal update work budgets", async () => {
   const a = f.forActor(f.alice);

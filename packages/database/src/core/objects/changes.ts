@@ -52,7 +52,7 @@ export function detectObjectChanges(
   return changes;
 }
 
-export function partitionObjectChanges(changes: readonly ObjectChange[]) {
+function partitionObjectChanges(changes: readonly ObjectChange[]) {
   const partitions = new Map<string, ObjectRecord>();
   for (const change of changes) {
     let values = partitions.get(change.partition);

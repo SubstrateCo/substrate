@@ -1,6 +1,7 @@
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { objectExtensionReferences } from "../../core/objects/extensions/schema";
+import { objectVariantCatalogs } from "../objects/variants/schema";
 import { dataTables, tableRowReferences } from "./schema";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -33,6 +34,16 @@ export async function deleteTableDefinition(
       and(
         eq(objectExtensionReferences.organizationId, organizationId),
         inArray(objectExtensionReferences.referencedEntityId, owned),
+      ),
+    );
+  // Catalog removal also removes variant records for live and tombstoned rows.
+  await db
+    .delete(objectVariantCatalogs)
+    .where(
+      and(
+        eq(objectVariantCatalogs.organizationId, organizationId),
+        eq(objectVariantCatalogs.objectKey, "table_row"),
+        eq(objectVariantCatalogs.scopeId, tableId),
       ),
     );
   // Columns, row values, actor cells and outgoing record cells are definition-owned cascades.

@@ -5,7 +5,8 @@ import {
   type ActivityField,
   type EventGroup,
 } from "@substrate/contracts/activity";
-import type { EntityType } from "@substrate/contracts/records";
+import type { VariantSelection } from "@substrate/contracts/objects/variants";
+import type { EntityType, VariantObjectKey } from "@substrate/contracts/records";
 
 import { ValidationError } from "../../errors";
 import type { ObjectChange as FieldChange, ObjectDefinition, ObjectRecord } from "./api";
@@ -19,6 +20,15 @@ export const objectChange = z.strictObject({
   after: objectScalar,
 });
 export type ObjectChange = Omit<FieldChange<z.infer<typeof objectScalar>>, "partition">;
+
+export type VariantChange = {
+  objectKey: VariantObjectKey;
+  scopeId: string;
+  revision: number;
+  before?: VariantSelection;
+  after: VariantSelection;
+  patch?: { before: ObjectEventValues; after: ObjectEventValues };
+};
 
 export function nativeScalarField(definition: ObjectDefinition, fieldId: string) {
   const field = definition.fields[fieldId];
@@ -73,6 +83,7 @@ export type ObjectActivity = ObjectEventTarget & {
   schemaRevision?: number | null;
   /** Private, transaction-local patches. Never persist or expose these with the audit. */
   objectChanges?: ObjectChange[];
+  variantChange?: VariantChange;
   /** New native audit coverage must not broaden ordinary subscription matching. */
   objectOnly?: boolean;
 };
@@ -91,6 +102,7 @@ export type ObjectEvent = ObjectEventTarget & {
   changedFieldIds: string[];
   before: ObjectEventValues;
   after: ObjectEventValues;
+  variantChange?: VariantChange;
   /** Audit names stay separate from stable object field IDs. */
   historical: {
     action: ActivityAction;

@@ -1,4 +1,6 @@
+import type { ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
 import type { dealFields } from "@substrate/contracts/crm/input";
+import type { VariantWrite } from "@substrate/contracts/objects/variants";
 import { recordHint } from "@substrate/contracts/realtime";
 
 import { parseInput } from "../../../core/contacts/inputs";
@@ -6,7 +8,10 @@ import type { RepositoryContext } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { z } from "zod";
 
-type CreatePayload = z.output<typeof dealFields>;
+type CreatePayload = z.output<typeof dealFields> & {
+  variant?: VariantWrite;
+  variantExtensions?: ScalarExtensionWrite;
+};
 
 export async function createOnce<T extends { entityId: string }>(
   context: RepositoryContext,

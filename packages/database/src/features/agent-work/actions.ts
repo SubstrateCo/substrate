@@ -1,4 +1,4 @@
-import type { McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { McpInput, ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
 import type { FileSource } from "@substrate/contracts/files/attachments";
 import type { ActorType } from "@substrate/contracts/records";
 
@@ -22,7 +22,7 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       sourceMessageId,
       useSourceThreadAsDiscussion,
       ...value
-    }: Omit<McpInput<"create_task">, "requestId">) {
+    }: Omit<McpInput<"create_task">, "requestId"> & { variantExtensions?: ScalarExtensionWrite }) {
       if (useSourceThreadAsDiscussion && !sourceMessageId)
         throw new ValidationError(
           "Set sourceMessageId to a channel message when useSourceThreadAsDiscussion is true.",
@@ -56,7 +56,13 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       });
     },
     /** Changes the supplied fields first, then moves the task when projectId or parentTaskId is set. */
-    async updateTask({ taskId, changes }: Pick<McpInput<"update_task">, "taskId" | "changes">) {
+    async updateTask({
+      taskId,
+      changes,
+    }: {
+      taskId: string;
+      changes: McpInput<"update_task">["changes"] & { variantExtensions?: ScalarExtensionWrite };
+    }) {
       return ctx.transaction(async (tx) => {
         const { assigneeActorId, ...fields } = changes;
         return updateTask(tx, taskId, {

@@ -164,3 +164,64 @@ test("private native scalar patches preserve aliases, revisions and historical n
     ),
   ).toBeNull();
 });
+
+test("only explicit private variants normalize empty updates, creation and progress with their original identity", () => {
+  const scopeId = crypto.randomUUID();
+  const variantId = crypto.randomUUID();
+  const stateId = crypto.randomUUID();
+  for (const action of ["created", "updated", "status_changed"] as const) {
+    const event = activity({
+      action,
+      accessEntityId: scopeId,
+      objectOnly: true,
+      variantChange: {
+        objectKey: "task",
+        scopeId,
+        revision: 2,
+        after: { variantId, stateId, revision: 2, version: 0 },
+      },
+    });
+    expect(objectCandidate(event)).toMatchObject({
+      activityId: event.id,
+      entityId: event.entityId,
+      variantChange: event.variantChange,
+      historical: { action },
+    });
+    expect(event.changes).toBeUndefined();
+  }
+});
+
+test("variant-only table edits keep the canonical table audit and do not duplicate the row lifecycle audit", () => {
+  const scopeId = crypto.randomUUID();
+  const row = crypto.randomUUID();
+  const event = activity({
+    entityType: "table",
+    entityId: scopeId,
+    relatedEntityId: row,
+    action: "row_updated",
+    schemaRevision: 3,
+    changes: { before: {}, after: {} },
+    variantChange: {
+      objectKey: "table_row",
+      scopeId,
+      revision: 1,
+      after: {
+        variantId: crypto.randomUUID(),
+        stateId: crypto.randomUUID(),
+        revision: 1,
+        version: 1,
+      },
+    },
+  });
+  expect(objectCandidate(event)).toMatchObject({
+    activityId: event.id,
+    definitionId: scopeId,
+    entityId: row,
+    entityType: "table_row",
+    changedFieldIds: [],
+    variantChange: event.variantChange,
+  });
+  expect(
+    objectCandidate({ ...event, entityType: "table_row", entityId: row, action: "created" }),
+  ).toBeNull();
+});

@@ -120,6 +120,8 @@ const nonEntityOrgTables = {
   object_extension_fields: "join_or_child_attribute",
   object_extension_values: "join_or_child_attribute",
   object_extension_references: "join_or_child_attribute",
+  object_variant_catalogs: "integration_or_setting",
+  object_variant_records: "join_or_child_attribute",
   // Messaging primitives (high volume / cross-org boundary)
   messaging_connections: "messaging_primitive",
   messaging_conversations: "messaging_primitive",

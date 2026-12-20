@@ -4,7 +4,12 @@ import {
   referenceKindOf,
   referenceTokenPattern,
 } from "../messaging/references.ts";
-import { attachmentTypes, containerSharing, discussionTypes } from "./registry.ts";
+import {
+  attachmentTypes,
+  containerSharing,
+  discussionTypes,
+  variantObjectKeys,
+} from "./registry.ts";
 import { expect, test } from "bun:test";
 
 test("records with a discussion or attachments are linkable, so every client can open them", () => {
@@ -38,4 +43,8 @@ test("nested and root folders use explicit grants without following their own pa
 test("every linkable record type can be found by search, which the link dialog uses", () => {
   const kinds: readonly string[] = contextSearchKinds;
   expect(contextEntityTypes.filter((type) => !kinds.includes(type))).toEqual([]);
+});
+
+test("only tasks, deals and table rows opt into variants, in registry order", () => {
+  expect(variantObjectKeys).toEqual(["task", "deal", "table_row"]);
 });

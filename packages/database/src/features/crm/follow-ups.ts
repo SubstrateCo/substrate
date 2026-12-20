@@ -1,4 +1,6 @@
+import type { ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
 import type { CrmWrite } from "@substrate/contracts/crm/input";
+import type { VariantWrite } from "@substrate/contracts/objects/variants";
 
 import { requireAppsEnabled } from "../../core/apps/access";
 import { requireUnarchived } from "../../core/entities/archive";
@@ -18,6 +20,8 @@ export async function createFollowUp(
   context: RepositoryContext,
   input: Omit<Input, "action" | "organizationId" | "consentToTaskAudience"> & {
     consentToTaskAudience: boolean;
+    variant?: VariantWrite;
+    variantExtensions?: ScalarExtensionWrite;
   },
 ) {
   if (input.consentToTaskAudience !== true)
@@ -34,6 +38,8 @@ export async function createFollowUp(
       status: input.status ?? "not_started",
       priority: input.priority ?? "none",
       labelIds: input.labelIds,
+      ...(input.variant !== undefined && { variant: input.variant }),
+      ...(input.variantExtensions !== undefined && { variantExtensions: input.variantExtensions }),
     });
     const previous = await previousRequest(ctx, "crm_follow_up", input.requestId, fingerprint);
     const { entity } = await ctx.requireAccess(input.entityId, "edit");

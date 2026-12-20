@@ -63,11 +63,11 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
     )
       return null;
     const values = objectEventAudit.safeParse(event.changes);
-    if (!values.success) return null;
-    const before = values.data.before ?? {};
-    const after = values.data.after ?? {};
+    if (!values.success && !event.variantChange) return null;
+    const before = values.success ? (values.data.before ?? {}) : {};
+    const after = values.success ? (values.data.after ?? {}) : {};
     const changedFieldIds = changedObjectEventFields(before, after);
-    if (!changedFieldIds.length) return null;
+    if (!changedFieldIds.length && !event.variantChange) return null;
     return {
       activityId: event.id,
       definitionId: event.entityId,
@@ -80,6 +80,7 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
       before,
       after,
       historical,
+      variantChange: event.variantChange,
     };
   }
   // A row's overlapping lifecycle audit must not create a second object event.
@@ -99,7 +100,7 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
       ...(named ? [named] : []),
     ]),
   ];
-  if (!changedFieldIds.length) return null;
+  if (!changedFieldIds.length && !event.variantChange) return null;
   return {
     entityId: event.entityId,
     entityType: event.entityType,
@@ -112,11 +113,17 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
     before,
     after,
     historical,
+    variantChange: event.variantChange,
   };
 }
 
 /** Existing object bindings authorize content only; normalization does not expand that coverage. */
 export function objectCandidate(event: ObjectActivity) {
-  if (event.entityType !== "table" && objectActivityHistory(event).group !== "content") return null;
+  if (
+    !event.variantChange &&
+    event.entityType !== "table" &&
+    objectActivityHistory(event).group !== "content"
+  )
+    return null;
   return normalizeObjectEvent(event);
 }

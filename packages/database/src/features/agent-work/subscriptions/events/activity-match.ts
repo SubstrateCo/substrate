@@ -144,7 +144,7 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
   const now = at ?? (yield* DateTime.nowAsDate);
   const events = written.filter(
     (event) =>
-      !event.unchanged &&
+      (!event.unchanged || !!event.variantChange) &&
       objectActivityHistory(event).group !== null &&
       (event.action !== "updated" ||
         event.changedFields.length > 0 ||

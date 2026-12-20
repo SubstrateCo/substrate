@@ -13,7 +13,7 @@ import { crmRepository } from "../../crm/repository";
 import { requireCrmAdmin } from "../../crm/settings/settings";
 import { supplied } from "../formatting";
 import { afterEntityCursor, pageAfterEntity } from "../pagination";
-import { withRecordExtensions } from "../record-extensions";
+import { readScalarExtensions, withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
 import { form } from "./contacts";
 
@@ -115,29 +115,44 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
       const record = await readDeal(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
-    createDeal: withRecordExtensions(
-      context,
-      "deal",
-      async ({ sourceMessageId, associate, ...input }: McpInput<"create_crm_deal">) => {
-        if (!sourceMessageId) return { record: await crm.createDeal(input) };
-        const { requestId, ...fields } = input;
-        const { entityId } = await createCrmFromMessageInContext(
-          context,
-          identity,
-          form(crmFromMessage, {
-            organizationId: context.scope.organizationId,
-            kind: "deal",
-            messageId: sourceMessageId,
-            requestId,
-            associate,
-            // Asking for this deal is the owner's approval of its fields for the deal's readers.
-            consentToRecordAudience: true,
-            fields,
+    async createDeal({
+      sourceMessageId,
+      associate,
+      extensions,
+      ...input
+    }: McpInput<"create_crm_deal">) {
+      return context.transaction(async (tx) => {
+        const crm = crmRepository(tx);
+        let record;
+        if (!sourceMessageId)
+          record = await crm.createDeal({ ...input, variantExtensions: extensions });
+        else {
+          const { requestId, ...fields } = input;
+          const { entityId } = await createCrmFromMessageInContext(
+            tx,
+            identity,
+            form(crmFromMessage, {
+              organizationId: context.scope.organizationId,
+              kind: "deal",
+              messageId: sourceMessageId,
+              requestId,
+              associate,
+              // Asking for this deal is the owner's approval of its fields for the deal's readers.
+              consentToRecordAudience: true,
+              fields,
+            }),
+            { variantExtensions: extensions },
+          );
+          record = (await crm.getDeal(entityId)).deal;
+        }
+        return {
+          record,
+          ...(extensions && {
+            extensions: await readScalarExtensions(tx, "deal", record.entityId),
           }),
-        );
-        return { record: (await crm.getDeal(entityId)).deal };
-      },
-    ),
+        };
+      });
+    },
     updateDeal: withRecordExtensions(
       context,
       "deal",
