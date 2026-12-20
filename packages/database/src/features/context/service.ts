@@ -233,6 +233,8 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
           dueDate: input.dueDate ?? null,
           parentTaskEntityId: input.parentTaskEntityId ?? null,
           useSourceThreadAsDiscussion: input.useSourceThreadAsDiscussion,
+          variant: input.variant,
+          variantExtensions: input.variantExtensions,
         });
         const existing = await previousRequest(
           ctx,

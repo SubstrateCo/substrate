@@ -5,6 +5,7 @@ import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { objectVariantRecords } from "../../objects/variants/schema";
 import { requireUnarchived } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
 import { releaseDeletedRecords } from "../../resources/deleted-records";
@@ -13,8 +14,13 @@ import { taskHeader, taskHeaderOn } from "../record";
 import { tasks } from "../tasks.schema";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
-async function taskSubtree(ctx: RepositoryContext, projectId: string, taskId: string) {
-  return ctx.db.execute<{ entityId: string }>(sql`
+async function taskSubtree(
+  ctx: RepositoryContext,
+  projectId: string,
+  taskId: string,
+  checkVariants = false,
+) {
+  return ctx.db.execute<{ entityId: string; hasVariant: boolean }>(sql`
     WITH RECURSIVE subtree AS (
       SELECT entity_id FROM ${tasks}
       WHERE organization_id = ${ctx.scope.organizationId} AND project_entity_id = ${projectId}
@@ -23,7 +29,16 @@ async function taskSubtree(ctx: RepositoryContext, projectId: string, taskId: st
       SELECT child.entity_id FROM ${tasks} child
       JOIN subtree parent ON child.parent_task_entity_id = parent.entity_id
       WHERE child.organization_id = ${ctx.scope.organizationId} AND child.project_entity_id = ${projectId}
-    ) SELECT entity_id AS "entityId" FROM subtree
+    ) SELECT entity_id AS "entityId", ${
+      checkVariants
+        ? sql`EXISTS (
+      SELECT 1 FROM ${objectVariantRecords} membership
+      WHERE membership.organization_id = ${ctx.scope.organizationId}
+        AND membership.entity_id = subtree.entity_id
+        AND membership.object_key = 'task'
+    )`
+        : sql`false`
+    } AS "hasVariant" FROM subtree
   `);
 }
 
@@ -115,8 +130,17 @@ export function taskLifecycle(context: RepositoryContext) {
         const task = await requireTask(ctx, taskId, projectId);
         await requireUnarchived(ctx, projectIds);
         await requireUnarchivedId(ctx, taskId, archivedTaskMessage);
-        const subtree = await taskSubtree(ctx, projectId, taskId);
+        const subtree = await taskSubtree(
+          ctx,
+          projectId,
+          taskId,
+          projectId !== destinationProjectId,
+        );
         const ids = subtree.map((row) => row.entityId);
+        if (projectId !== destinationProjectId && subtree.some((row) => row.hasVariant))
+          throw new ValidationError(
+            "Remap task variants before moving this task or its subtasks to another project.",
+          );
         if (parentTaskId) {
           if (ids.includes(parentTaskId))
             throw new ValidationError(

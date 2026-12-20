@@ -1,5 +1,6 @@
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
+import { requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import {
   entityGrants,
@@ -74,12 +75,46 @@ test("source creation is atomic, concurrent-idempotent, and preserves the exact 
     { entityId: a.entityId, title: "Ship request", status: "in_review", statusName: "In review" },
   ]);
   expect(await f.db.select().from(entityGrants)).toEqual(before);
-  expect(await f.db.select().from(idempotentRequests)).toHaveLength(1);
+  const requests = await f.db.select().from(idempotentRequests);
+  expect(requests).toHaveLength(1);
+  expect(requests[0]!.fingerprint).toBe(
+    requestFingerprint({
+      messageId: input.messageId,
+      projectEntityId: input.projectEntityId,
+      title: input.title,
+      description: "",
+      status: input.status,
+      priority: "none",
+      assigneeActorEntityId: null,
+      dueDate: null,
+      parentTaskEntityId: null,
+    }),
+  );
   expect(
     await rejection(context().createTaskFromMessage({ ...input, title: "Different" })),
   ).toBeInstanceOf(ConflictError);
   expect(
     await rejection(context().createTaskFromMessage({ ...input, status: "completed" })),
+  ).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(
+      context().createTaskFromMessage({
+        ...input,
+        variant: { variantId: crypto.randomUUID(), expectedRevision: 1, expectedVersion: 0 },
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(
+      context().createTaskFromMessage({
+        ...input,
+        variantExtensions: {
+          expectedSchemaVersion: 1,
+          expectedVersion: 0,
+          set: { [crypto.randomUUID()]: "Changed retry" },
+        },
+      }),
+    ),
   ).toBeInstanceOf(ConflictError);
   const { db, queries } = recordQueries();
   await createContextService(db, { userId: "alice", organizationId: f.orgA }).createTaskFromMessage(
