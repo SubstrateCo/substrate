@@ -24,6 +24,7 @@ import {
   type SidebarGroup,
 } from "./sidebar-groups";
 import { WorkIndicator } from "@/components/agent-work/work-ui";
+import { AgentName } from "@/components/agents/agent-name";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { CountBadge } from "@/components/feedback/badges/count-badge";
@@ -643,6 +644,14 @@ function conversationListDescription(c: Conversation) {
 function ConversationItemContent({ conversation, viewerId, mobile }: ConversationItemProps) {
   const actorId = conversationPresenceActor(conversation.kind, conversation.members, viewerId);
   const description = mobile ? conversationListDescription(conversation) : undefined;
+  const agent =
+    conversation.kind === "agent_dm"
+      ? conversation.members.find((member) => member.type === "agent")
+      : undefined;
+  const titleClassName = cn(
+    description && "font-medium text-foreground",
+    !!conversation.unreadCount && rowTitleVariants({ state: "unread" }),
+  );
   return (
     <>
       <ConversationSidebarIcon
@@ -652,15 +661,17 @@ function ConversationItemContent({ conversation, viewerId, mobile }: Conversatio
         mobile={mobile}
       />
       <span className="min-w-0 flex-1">
-        <span
-          className={cn(
-            "block truncate",
-            description && "font-medium text-foreground",
-            !!conversation.unreadCount && rowTitleVariants({ state: "unread" }),
-          )}
-        >
-          {conversationName(conversation)}
-        </span>
+        {agent ? (
+          <AgentName
+            name={conversationName(conversation)}
+            provider={agent.provider}
+            className={titleClassName}
+          />
+        ) : (
+          <span className={cn("block truncate", titleClassName)}>
+            {conversationName(conversation)}
+          </span>
+        )}
         {description && (
           <span className="block truncate text-xs text-muted-foreground">{description}</span>
         )}

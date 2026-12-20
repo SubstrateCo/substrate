@@ -3,7 +3,7 @@ import type { ExternalAssistantConfiguration } from "@substrate/contracts/extern
 import { Link } from "@tanstack/react-router";
 
 import { AssistantStatusIcon } from "./assistant-status";
-import { ProviderMark } from "@/components/agents/provider-mark/provider-mark";
+import { AgentName } from "@/components/agents/agent-name";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
 import { ErrorState } from "@/components/feedback/states/error-state";
@@ -75,11 +75,8 @@ export function AssistantSidebarGroup({
             >
               <Link {...assistantLink(organizationId, assistant.id)}>
                 <ActorAvatar actor={assistantActor(assistant)} />
-                <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                  <span className="min-w-0 truncate text-left">{assistant.name}</span>
-                  <ProviderMark provider={assistant.provider} size="xs" />
-                  <span className="sr-only">, {assistantSource(assistant)}</span>
-                </span>
+                <AgentName name={assistant.name} provider={assistant.provider} className="flex-1" />
+                <span className="sr-only">, {assistantSource(assistant)}</span>
                 <AssistantStatusIcon assistant={assistant} />
               </Link>
             </Button>
