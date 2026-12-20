@@ -23,7 +23,7 @@ import { actorDisplayName } from "../../core/actors/display-name";
 import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
-import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
+import { displayTitle, displayTitleOf, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { objectTitle } from "../../core/objects";
 import { optionNames, primaryColumn } from "../../core/objects/dynamic/titles";
@@ -330,9 +330,12 @@ function tableOperations(ctx: RepositoryContext) {
       schemaVersion: table.schemaVersion,
     };
   }
-  /** A row of a table, after the caller checked view access to the row. */
-  async function readRow(tableId: string, rowId: string) {
-    const rows = await db
+  /** Both row entry points use the row's checked access container and header. */
+  async function readRow(rowId: string, expectedTableId?: string) {
+    const access = await ctx.requireAccess(rowId, "view", { type: "table_row" });
+    const tableId = access.entity.accessEntityId;
+    if (expectedTableId !== undefined && expectedTableId !== tableId) throw new AccessDeniedError();
+    const [stored] = await db
       .select({
         row: getTableColumns(tableRows),
         schemaVersion: dataTables.schemaVersion,
@@ -347,31 +350,30 @@ function tableOperations(ctx: RepositoryContext) {
         ),
       )
       .where(rowWhere(tableId, rowId));
-    if (!rows.length) throw new AccessDeniedError();
+    if (!stored) throw new AccessDeniedError();
     const { columns, referenceTargets } = await catalogOf(tableId);
     resolveDefinition(
       columns,
-      rows[0]!.schemaVersion,
+      stored.schemaVersion,
       scope,
       tableId,
-      rows[0]!.primaryColumnId,
+      stored.primaryColumnId,
       referenceTargets,
     );
     const [row] = await hydrate(
-      rows.map((item) => item.row),
+      [stored.row],
       columns,
+      undefined,
+      new Map([[rowId, displayTitleOf(access.entity)]]),
     );
-    if (!row) throw new AccessDeniedError();
-    return row;
+    return row!;
   }
   async function getRow(tableId: string, rowId: string) {
-    await ctx.requireAccess(rowId, "view", { type: "table_row" });
-    return readRow(tableId, rowId);
+    return readRow(rowId, tableId);
   }
   /** A row by its ID alone. Its access container is its table. */
   async function row(rowId: string) {
-    const access = await ctx.requireAccess(rowId, "view", { type: "table_row" });
-    return readRow(access.entity.accessEntityId, rowId);
+    return readRow(rowId);
   }
   async function share(raw: ShareTable) {
     const input = shareTable.parse(raw);
@@ -870,7 +872,6 @@ function tableOperations(ctx: RepositoryContext) {
             )
             .returning()
         : [];
-      const createdById = new Map(createdRows.map((row) => [row.entityId, row]));
       const deletedRowIds = deletes.map((item) => item.rowId);
       await changeRows(deletes);
       if (deletedRowIds.length) {
@@ -939,13 +940,11 @@ function tableOperations(ctx: RepositoryContext) {
           if (retitled.has(record.entityId))
             tx.effects.hint(recordHint(scope.organizationId, record, ["detail"]));
       }
-      const recordColumns = table.columns.filter((column) => column.type === "record");
-      const referencesAfter = recordColumns.length
-        ? await readReferences(
-            tx,
-            updates.map((item) => item.rowId),
-          )
-        : new Map<string, Record<string, RecordReference[]>>();
+      const afterRows = new Map(
+        (await repo.hydrate([...createdRows, ...updatedById.values()], table.columns)).map(
+          (row) => [row.entityId, row],
+        ),
+      );
       const audits = new Map<string, ActivityInput>();
       for (const { rowId, before } of deletes)
         audits.set(
@@ -959,21 +958,12 @@ function tableOperations(ctx: RepositoryContext) {
             rowId,
           ),
         );
-      for (const { rowId, set, clear, before } of updates) {
-        const after = storedValues(before);
-        for (const id of clear) delete after[id];
-        Object.assign(after, set);
-        for (const column of table.columns) {
-          if (column.type !== "actor" || !Object.hasOwn(set, column.id)) continue;
-          const ids = set[column.id];
-          if (Array.isArray(ids) && ids.length) after[column.id] = [...ids].sort();
-          else delete after[column.id];
-        }
-        if (recordColumns.length) {
-          for (const column of recordColumns) delete after[column.id];
-          Object.assign(after, storedValues(referencesAfter.get(rowId) ?? {}));
-        }
-        const diff = changedCells(definition, storedValues(before), after);
+      for (const { rowId, before } of updates) {
+        const diff = changedCells(
+          definition,
+          storedValues(before),
+          storedValues(afterRows.get(rowId)!.values),
+        );
         audits.set(
           rowId,
           repo.auditInput(
@@ -987,7 +977,7 @@ function tableOperations(ctx: RepositoryContext) {
         );
       }
       const activities: ActivityInput[] = [];
-      const resultRows: (typeof tableRows.$inferSelect)[] = [];
+      const resultRows: Awaited<ReturnType<typeof hydrate>> = [];
       let created = 0;
       for (const mutation of input.mutations) {
         if (mutation.action === "create") {
@@ -1004,11 +994,11 @@ function tableOperations(ctx: RepositoryContext) {
               entity.entityId,
             ),
           );
-          resultRows.push(createdById.get(entity.entityId)!);
+          resultRows.push(afterRows.get(entity.entityId)!);
           continue;
         }
         activities.push(audits.get(mutation.rowId)!);
-        const updated = updatedById.get(mutation.rowId);
+        const updated = afterRows.get(mutation.rowId);
         if (updated) resultRows.push(updated);
       }
       const tableAspects: RecordAspect[] =
@@ -1063,7 +1053,7 @@ function tableOperations(ctx: RepositoryContext) {
       return {
         tableId: input.tableId,
         schemaVersion: table.schemaVersion,
-        rows: await repo.hydrate(resultRows, table.columns),
+        rows: resultRows,
         deletedRowIds,
       };
     });

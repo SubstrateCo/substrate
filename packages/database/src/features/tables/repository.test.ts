@@ -502,6 +502,42 @@ test("views and rows inherit table permissions; revoked request replays do not l
   expect(await rejection(bob.mutate(write))).toBeInstanceOf(AccessDeniedError);
 });
 
+test("both row loaders preserve mismatch denial, archived reads and inherited access", async () => {
+  const { table } = await setup();
+  const other = await repo().create(createTable.parse({ requestId: requestId(), name: "Other" }));
+  const { rows } = await repo().mutate(mutations(table.entityId, [{ action: "create" }]));
+  const id = rows[0]!.entityId;
+  const bob = tablesRepository(
+    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
+  );
+  const outsider = tablesRepository(
+    new RepositoryContext(f.db, { organizationId: f.orgB, actorEntityId: f.outsider }),
+  );
+  const read = (reader: ReturnType<typeof repo>) => [
+    () => reader.row(id),
+    () => reader.getRow(table.entityId, id),
+  ];
+  expect(await rejection(repo().getRow(other.entityId, id))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(repo().getRow(crypto.randomUUID(), id))).toBeInstanceOf(AccessDeniedError);
+  for (const reader of [bob, outsider])
+    for (const load of read(reader))
+      expect(await rejection(load())).toBeInstanceOf(AccessDeniedError);
+  await f
+    .forActor(f.alice)
+    .permissions.grant({ entityId: table.entityId, actorEntityId: f.bob, level: "view" });
+  await f.db
+    .update(entities)
+    .set({ archivedAt: new Date() })
+    .where(eq(entities.entityId, table.entityId));
+  for (const load of read(bob))
+    expect(await load()).toMatchObject({ entityId: id, title: "Untitled row", values: {} });
+  await f.forActor(f.alice).permissions.revoke({ entityId: table.entityId, actorEntityId: f.bob });
+  for (const load of read(bob)) expect(await rejection(load())).toBeInstanceOf(AccessDeniedError);
+  await f.db.update(entities).set({ deletedAt: new Date() }).where(eq(entities.entityId, id));
+  for (const load of read(repo()))
+    expect(await rejection(load())).toBeInstanceOf(AccessDeniedError);
+});
+
 test("concurrent row changes have one winner and concurrent creates keep exact counts", async () => {
   const { table, text } = await setup();
   const { rows } = await repo().mutate(mutations(table.entityId, [{ action: "create" }]));

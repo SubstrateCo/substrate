@@ -12,12 +12,102 @@ import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { explainAnalyze } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
+import { recordFixtures } from "../../testing/records";
 import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "./repository";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("row audits and mutation results share one post-write reference hydration", async () => {
+  await f.db.insert(organizationApps).values({
+    organizationId: f.orgA,
+    appId: "tables",
+    enabled: true,
+  });
+  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
+  const repository = tablesRepository(ctx);
+  const project = await recordFixtures.project(ctx);
+  const name = { id: crypto.randomUUID(), name: "Name", type: "text" as const };
+  const owner = { id: crypto.randomUUID(), name: "Owner", type: "actor", multiple: true };
+  const reference = {
+    id: crypto.randomUUID(),
+    name: "Project",
+    type: "record",
+    types: ["project"],
+  };
+  const table = await repository.create(
+    createTable.parse({
+      requestId: crypto.randomUUID(),
+      name: "Audited references",
+      columns: [name, owner, reference],
+    }),
+  );
+  for (const size of [1, 10]) {
+    const created = await repository.mutate(
+      mutateRows.parse({
+        requestId: crypto.randomUUID(),
+        tableId: table.entityId,
+        expectedSchemaVersion: 1,
+        mutations: Array.from({ length: size }, () => ({
+          action: "create",
+          values: {
+            [name.id]: "Before",
+            [owner.id]: [f.alice],
+            [reference.id]: [project.entityId],
+          },
+        })),
+      }),
+    );
+    const recorded = recordQueries();
+    const input = mutateRows.parse({
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: created.rows.map((row) => ({
+        action: "update",
+        rowId: row.entityId,
+        expectedVersion: 1,
+        set: { [name.id]: "After", [owner.id]: [f.bob, f.alice] },
+      })),
+    });
+    const result = await tablesRepository(new RepositoryContext(recorded.db, ctx.scope)).mutate(
+      input,
+    );
+    expect(result.rows.map((row) => row.entityId)).toEqual(created.rows.map((row) => row.entityId));
+    for (const row of result.rows) {
+      expect(row).toMatchObject({
+        title: "After",
+        version: 2,
+        values: {
+          [name.id]: "After",
+          [owner.id]: [f.alice, f.bob].sort(),
+          [reference.id]: [
+            { entityId: project.entityId, entityType: "project", title: project.title },
+          ],
+        },
+      });
+    }
+    const audits = await f.db
+      .select({ changes: entityActivity.changes })
+      .from(entityActivity)
+      .where(eq(entityActivity.requestId, input.requestId));
+    expect(audits).toHaveLength(size);
+    for (const audit of audits)
+      expect(audit.changes).toEqual({
+        before: { [name.id]: "Before", [owner.id]: [f.alice] },
+        after: { [name.id]: "After", [owner.id]: [f.alice, f.bob].sort() },
+      });
+    // Read references before and after the write, not again for the response.
+    expect(
+      recorded.queries.filter(
+        (query) => /^\s*select/i.test(query) && /from "table_row_references"/.test(query),
+      ),
+    ).toHaveLength(2);
+    expect(await repository.mutate(input)).toEqual(result);
+  }
+});
 
 test("table batch writes run the same statements for 1 row and for 10 rows", async () => {
   await f.db.insert(organizationApps).values({
