@@ -12,6 +12,7 @@ import { fileTools } from "./files.ts";
 import { interfaceTools } from "./interfaces.ts";
 import { localTools } from "./local.ts";
 import { messagingTools } from "./messaging.ts";
+import { objectConfigurationTools } from "./object-configuration.ts";
 import { recordTools } from "./records.ts";
 import type { ToolDefinition } from "./shared.ts";
 import { tableTools } from "./tables.ts";
@@ -27,6 +28,7 @@ const serverTools = {
   ...companyTools,
   ...contextTools,
   ...recordTools,
+  ...objectConfigurationTools,
   ...required(taskTools, ["tasks"]),
   ...required(tableTools, ["tables"]),
   ...required(interfaceTools, ["interfaces"]),
@@ -125,7 +127,8 @@ export function toolCallPolicy(
     return "deny";
   if (caller === "interface" && (tool.scope !== "server" || tool.agentOnly || tool.ownWork))
     return "deny";
-  if (!tool.ownWork && tool.approval === "owner") return caller === "interface" ? "deny" : "approval";
+  if (!tool.ownWork && tool.approval === "owner")
+    return caller === "interface" ? "deny" : "approval";
   return "allow";
 }
 

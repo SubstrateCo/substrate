@@ -1,6 +1,7 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { entityTypes } from "@substrate/contracts/records";
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
@@ -11,6 +12,12 @@ import {
   memberFlags,
   flagAudit,
 } from "../core/feature-flags/schema";
+import {
+  objectExtensionSchemas,
+  objectExtensionFields,
+  objectExtensionValues,
+  objectExtensionReferences,
+} from "../core/objects/extensions/schema";
 import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
@@ -28,6 +35,7 @@ import {
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
 import { notifications } from "../features/notifications/schema";
+import { objectVariantCatalogs, objectVariantRecords } from "../features/objects/variants/schema";
 import { projects } from "../features/projects/schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
@@ -94,10 +102,72 @@ async function fillRecordDetails(
     await first("project"),
     await first("task"),
   ];
+  const extensionFieldId = crypto.randomUUID();
+  await db.insert(objectExtensionSchemas).values({ organizationId: org, objectKey: "company" });
+  await db.insert(objectExtensionFields).values({
+    organizationId: org,
+    objectKey: "company",
+    fieldId: extensionFieldId,
+    owner: "purge-fixture",
+    definition: {
+      id: extensionFieldId,
+      name: "Contact",
+      type: "record",
+      types: ["contact"],
+      multiple: false,
+    },
+  });
+  await db.insert(objectExtensionValues).values({
+    organizationId: org,
+    objectKey: "company",
+    entityId: company,
+  });
+  await db.insert(objectExtensionReferences).values({
+    organizationId: org,
+    objectKey: "company",
+    entityId: company,
+    fieldId: extensionFieldId,
+    referencedEntityId: contact,
+    position: 0,
+  });
   const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
      WHERE r.organization_id = ${org} LIMIT 1`);
+  const [taskScope] = await db.execute<{ id: string }>(sql`
+    SELECT access_entity_id AS id FROM entities
+    WHERE organization_id = ${org} AND entity_id = ${task}`);
+  // Include workspace and container scopes in the purge fixture.
+  for (const [objectKey, scopeId, entityId] of [
+    ["task", taskScope!.id, task],
+    ["deal", "00000000-0000-0000-0000-000000000000", deal],
+    ["table_row", cell!.table, cell!.row],
+  ] as const) {
+    const variantId = crypto.randomUUID();
+    await db
+      .insert(objectVariantCatalogs)
+      .values({
+        organizationId: org,
+        objectKey,
+        scopeId,
+        catalog: {
+          variants: [{ id: variantId, name: "Purge variant", fields: [] }],
+          lifecycles: [],
+        },
+      })
+      .onConflictDoNothing();
+    await db
+      .insert(objectVariantRecords)
+      .values({
+        organizationId: org,
+        objectKey,
+        scopeId,
+        entityId,
+        variantId,
+        revision: 1,
+      })
+      .onConflictDoNothing();
+  }
   await db.insert(accessRequests).values({
     organizationId: org,
     resourceEntityId: project,
@@ -213,6 +283,17 @@ async function fillRecordDetails(
         destination_conversation_id)
       VALUES (${org}, ${agentId}, ${actorId}, 'alice', 'conversation', ${x.hostedByA},
         '["messages"]', 'active', 'owner', ${x.hostedByA})
+    ), object_subscription AS (
+      INSERT INTO agent_subscriptions (organization_id, user_agent_id, agent_actor_entity_id,
+        owner_user_id, scope, entity_types, groups, status, created_by, destination_conversation_id)
+      VALUES (${org}, ${agentId}, ${actorId}, 'alice', 'type', '["company"]', '["content"]',
+        'active', 'owner', ${x.hostedByA})
+      RETURNING organization_id, id
+    ), object_binding AS (
+      INSERT INTO agent_object_bindings (organization_id, subscription_id, revision,
+        subscription_revision, definition_id, fields, conditions)
+      SELECT organization_id, id, 1, 1, 'company', '[{"id":"domain","type":"text"}]', '[]'
+      FROM object_subscription
     ), automatic_follow AS (
       INSERT INTO agent_subscriptions (organization_id, user_agent_id, agent_actor_entity_id,
         owner_user_id, scope, scope_conversation_id, scope_thread_id, groups, status, created_by,
@@ -379,10 +460,17 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   // A project with an icon, and a task with a subtask.
   const project = await alice.projects.create({ name: "Icons" });
+  const configuration = standardTaskConfiguration(project.entityId);
   await db
     .update(projects)
     .set({
       image: `/api/v1/files/pictures/project-icon/${project.entityId}?v=${crypto.randomUUID()}`,
+      taskConfiguration: {
+        layouts: configuration.layouts,
+        layoutByVariant: configuration.layoutByVariant,
+        positions: { [configuration.layouts[0]!.id]: { x: 25, y: 40 } },
+      },
+      taskConfigurationRevision: 1,
     })
     .where(eq(projects.entityId, project.entityId));
   const parent = await alice.tasks.create({ projectEntityId: project.entityId, title: "Parent" });

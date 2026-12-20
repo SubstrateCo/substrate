@@ -9,6 +9,7 @@ import { setupDatabase } from "../../testing/database/database";
 import { organizationPurgeFixture } from "../../testing/organization-purge";
 import { meetingCalls, meetingEndpoints } from "../meetings/schema";
 import { messagingMessages } from "../messaging/schema";
+import { objectVariantCatalogs, objectVariantRecords } from "../objects/variants/schema";
 import { endOrganizationMeetings, purgeOrganization, purgeSteps } from "./purge";
 import { expect, test } from "bun:test";
 import { and, eq, isNull, or, sql } from "drizzle-orm";
@@ -19,6 +20,53 @@ const f = setupDatabase();
  * the objects left to delete; the test checks them below.
  */
 const exempt = new Set(["realtime_outbox", "storage_candidates"]);
+
+test("purging scoped variant catalogs removes their records and keeps another workspace's catalog", async () => {
+  const project = crypto.randomUUID();
+  const task = crypto.randomUUID();
+  const table = crypto.randomUUID();
+  const row = crypto.randomUUID();
+  const deal = crypto.randomUUID();
+  const zero = "00000000-0000-0000-0000-000000000000";
+  for (const [id, type, container] of [
+    [project, "project", project],
+    [task, "task", project],
+    [table, "table", table],
+    [row, "table_row", table],
+    [deal, "deal", deal],
+  ] as const)
+    await f.db.execute(sql`INSERT INTO entities
+      (organization_id, entity_id, entity_type, access_entity_id)
+      VALUES (${f.orgA}, ${id}, ${type}, ${container})`);
+  for (const [objectKey, scopeId, entityId] of [
+    ["task", project, task],
+    ["table_row", table, row],
+    ["deal", zero, deal],
+  ] as const) {
+    await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
+      (organization_id, object_key, scope_id, catalog)
+      VALUES (${f.orgA}, ${objectKey}, ${scopeId}, '{"variants":[]}')`);
+    await f.db.insert(objectVariantRecords).values({
+      organizationId: f.orgA,
+      objectKey,
+      scopeId,
+      entityId,
+      variantId: crypto.randomUUID(),
+      revision: 1,
+    });
+  }
+  await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
+    (organization_id, object_key, scope_id, catalog)
+    VALUES (${f.orgB}, 'deal', ${zero}, '{"variants":[]}')`);
+  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(3);
+  const kept = await f.db
+    .select()
+    .from(objectVariantCatalogs)
+    .where(eq(objectVariantCatalogs.organizationId, f.orgB));
+  await purgeOrganization(f.db, f.orgA);
+  expect(await f.db.select().from(objectVariantRecords)).toEqual([]);
+  expect(await f.db.select().from(objectVariantCatalogs)).toEqual(kept);
+});
 
 /** Every row of every table, as JSON text, so a table added later is covered without a change. */
 async function allRows() {

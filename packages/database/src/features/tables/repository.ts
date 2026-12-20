@@ -5,17 +5,14 @@ import {
   type RecordReference,
   createTable,
   updateTable,
-  mutateRows,
   queryRows,
   shareTable,
-  validateCellValue,
   type RowCells,
   type RowValues,
   type TableColumn,
   type TableView,
   type CreateTable,
   type UpdateTable,
-  type MutateRows,
   type QueryRows,
   type ShareTable,
 } from "@substrate/contracts/tables/input";
@@ -24,8 +21,15 @@ import { actorDisplayName } from "../../core/actors/display-name";
 import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
-import { displayTitle, headerAlias, headerOn } from "../../core/entities/header";
+import { displayTitle, displayTitleOf, headerAlias, headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
+import { objectTitle } from "../../core/objects";
+import { optionNames, primaryColumn } from "../../core/objects/dynamic/titles";
+import {
+  changedCells,
+  validateColumnChanges,
+  validateValues,
+} from "../../core/objects/dynamic/values";
 import { containerGrants } from "../../core/permissions/repository";
 import {
   RepositoryContext,
@@ -38,8 +42,12 @@ import { recordActivity, recordActivities, type CheckedEntity } from "../activit
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
 import { changeResourceAccess } from "../notifications/access-changes";
+import { prepareVariant } from "../objects/variants/records";
+import { objectVariantRecords } from "../objects/variants/schema";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
-import { compileQuery } from "./query/query";
+import { deleteTableDefinition } from "./deletion";
+import { compileQuery, resolveDefinition } from "./query/query";
+import { validateReferenceColumnChanges } from "./reference-definitions";
 import {
   cellPairs,
   readReferences,
@@ -48,7 +56,13 @@ import {
   type CellWrite,
 } from "./references";
 import { dataTables, tableColumns, tableRowActors, tableRows } from "./schema";
-import { primaryColumn, retitleRows, rowTitle } from "./titles";
+import { retitleRows } from "./titles";
+import {
+  parseVariantRows,
+  tableVariantCatalog,
+  validateVariantColumns,
+  type VariantRowsWrite,
+} from "./variants";
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 type TableChange =
@@ -59,29 +73,6 @@ type TableChange =
   | null;
 
 const tableHeader = headerAlias("table_header");
-/** A select column's options as text, to see whether a rename changes row titles. */
-const optionNames = (column: TableColumn | undefined) =>
-  column?.type === "select"
-    ? column.options.map((option) => `${option.id}:${option.name}`).join("\n")
-    : "";
-/**
- * The cells whose values differ, with each value before and after. A cell that is empty on one
- * side is absent from that side.
- */
-function changedCells(before: RowValues, after: RowValues) {
-  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-    (id) => JSON.stringify(before[id]) !== JSON.stringify(after[id]),
-  );
-  const side = (values: RowValues) => {
-    const kept: RowValues = {};
-    for (const id of changed) {
-      const value = values[id];
-      if (value !== undefined) kept[id] = value;
-    }
-    return kept;
-  };
-  return { before: side(before), after: side(after) };
-}
 type TableAuditAction = Extract<
   ActivityAction,
   "created" | "updated" | "shared" | "unshared" | TableActivityAction
@@ -97,9 +88,12 @@ function tableOperations(ctx: RepositoryContext) {
       eq(tableRows.tableEntityId, tableId),
       eq(tableRows.entityId, id),
     );
-  async function columnsOf(tableId: string) {
+  async function catalogOf(tableId: string) {
     const columns = await db
-      .select({ definition: tableColumns.definition })
+      .select({
+        definition: tableColumns.definition,
+        referenceTargetTableId: tableColumns.referenceTargetTableId,
+      })
       .from(tableColumns)
       .where(
         and(
@@ -108,7 +102,15 @@ function tableOperations(ctx: RepositoryContext) {
         ),
       )
       .orderBy(asc(tableColumns.position));
-    return columns.map((column) => column.definition);
+    return {
+      columns: columns.map((column) => column.definition),
+      referenceTargets: new Map(
+        columns.map((column) => [column.definition.id, column.referenceTargetTableId]),
+      ),
+    };
+  }
+  async function columnsOf(tableId: string) {
+    return (await catalogOf(tableId)).columns;
   }
   /** The columns of each table, in one statement. Callers pass tables the reader can view. */
   async function columnsOfTables(tableIds: string[]) {
@@ -131,13 +133,28 @@ function tableOperations(ctx: RepositoryContext) {
   async function describe(
     table: typeof dataTables.$inferSelect,
     access: { entity: { title: string }; level: PermissionLevel },
+    catalog?: Awaited<ReturnType<typeof catalogOf>>,
   ) {
-    const [columns, members] = await Promise.all([
-      columnsOf(table.entityId),
+    const [{ columns, referenceTargets }, members] = await Promise.all([
+      catalog ?? catalogOf(table.entityId),
       containerGrants(db, scope.organizationId, table.entityId),
     ]);
+    resolveDefinition(
+      columns,
+      table.schemaVersion,
+      scope,
+      table.entityId,
+      table.primaryColumnId,
+      referenceTargets,
+    );
     return {
-      ...table,
+      entityId: table.entityId,
+      organizationId: table.organizationId,
+      entityType: table.entityType,
+      schemaVersion: table.schemaVersion,
+      rowCount: table.rowCount,
+      views: table.views,
+      primaryColumnId: table.primaryColumnId,
       name: access.entity.title,
       columns,
       members,
@@ -254,20 +271,26 @@ function tableOperations(ctx: RepositoryContext) {
   /** The schema of a table the reader can view, without its members. */
   async function structure(tableId: string) {
     await ctx.requireAccess(tableId, "view", { type: "table" });
-    const [[table], columns] = await Promise.all([
+    const [[table], catalog] = await Promise.all([
       db
         .select({ schemaVersion: dataTables.schemaVersion })
         .from(dataTables)
         .where(tableWhere(tableId)),
-      columnsOf(tableId),
+      catalogOf(tableId),
     ]);
     if (!table) throw new AccessDeniedError();
-    return { ...table, columns };
+    return { ...table, ...catalog };
   }
   async function query(input: QueryRows) {
     input = queryRows.parse(input);
     const table = await structure(input.tableId);
-    const compiled = compileQuery(table.columns, table.schemaVersion, scope, input);
+    const compiled = compileQuery(
+      table.columns,
+      table.schemaVersion,
+      scope,
+      input,
+      table.referenceTargets,
+    );
     // Every row's access_entity_id is table_entity_id (enforced by composite FK), so one
     // InitPlan table readability check + live row entity join replaces per-row readable() checks
     // and enables index-ordered keyset pagination on table_rows_organization_table_entity_unique.
@@ -313,21 +336,50 @@ function tableOperations(ctx: RepositoryContext) {
       schemaVersion: table.schemaVersion,
     };
   }
-  /** A row of a table, after the caller checked view access to the row. */
-  async function readRow(tableId: string, rowId: string) {
-    const rows = await db.select().from(tableRows).where(rowWhere(tableId, rowId));
-    const [row] = await hydrate(rows, await columnsOf(tableId));
-    if (!row) throw new AccessDeniedError();
-    return row;
+  /** Both row entry points use the row's checked access container and header. */
+  async function readRow(rowId: string, expectedTableId?: string) {
+    const access = await ctx.requireAccess(rowId, "view", { type: "table_row" });
+    const tableId = access.entity.accessEntityId;
+    if (expectedTableId !== undefined && expectedTableId !== tableId) throw new AccessDeniedError();
+    const [stored] = await db
+      .select({
+        row: getTableColumns(tableRows),
+        schemaVersion: dataTables.schemaVersion,
+        primaryColumnId: dataTables.primaryColumnId,
+      })
+      .from(tableRows)
+      .innerJoin(
+        dataTables,
+        and(
+          eq(dataTables.organizationId, tableRows.organizationId),
+          eq(dataTables.entityId, tableRows.tableEntityId),
+        ),
+      )
+      .where(rowWhere(tableId, rowId));
+    if (!stored) throw new AccessDeniedError();
+    const { columns, referenceTargets } = await catalogOf(tableId);
+    resolveDefinition(
+      columns,
+      stored.schemaVersion,
+      scope,
+      tableId,
+      stored.primaryColumnId,
+      referenceTargets,
+    );
+    const [row] = await hydrate(
+      [stored.row],
+      columns,
+      undefined,
+      new Map([[rowId, displayTitleOf(access.entity)]]),
+    );
+    return row!;
   }
   async function getRow(tableId: string, rowId: string) {
-    await ctx.requireAccess(rowId, "view", { type: "table_row" });
-    return readRow(tableId, rowId);
+    return readRow(rowId, tableId);
   }
   /** A row by its ID alone. Its access container is its table. */
   async function row(rowId: string) {
-    const access = await ctx.requireAccess(rowId, "view", { type: "table_row" });
-    return readRow(access.entity.accessEntityId, rowId);
+    return readRow(rowId);
   }
   async function share(raw: ShareTable) {
     const input = shareTable.parse(raw);
@@ -370,6 +422,7 @@ function tableOperations(ctx: RepositoryContext) {
     return ctx.transaction(async (tx) => {
       await tx.requireStructuralAccess(tableId, "owner", { type: "table" });
       await deleteOwnedContainer(tx, tableId);
+      await deleteTableDefinition(tx.db, scope.organizationId, tableId);
       return { tableId };
     });
   }
@@ -421,7 +474,13 @@ function tableOperations(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
+      const primaryColumnId =
+        input.primaryColumnId === undefined
+          ? (input.columns.find((column) => column.type === "text")?.id ?? null)
+          : input.primaryColumnId;
       const entity = await tx.createEntity("table", { title: input.name });
+      // Compile before writing the catalog. An invalid definition also rolls back its header.
+      resolveDefinition(input.columns, 1, scope, entity.entityId, primaryColumnId);
       await tx.db.insert(dataTables).values({
         organizationId: scope.organizationId,
         entityId: entity.entityId,
@@ -436,11 +495,6 @@ function tableOperations(ctx: RepositoryContext) {
             position,
           })),
         );
-      const primaryColumnId =
-        input.primaryColumnId === undefined
-          ? (input.columns.find((column) => column.type === "text")?.id ?? null)
-          : input.primaryColumnId;
-      primaryColumn(input.columns, primaryColumnId);
       // Set after the columns exist: the primary column references one of them.
       if (primaryColumnId)
         await tx.db.update(dataTables).set({ primaryColumnId }).where(tableWhere(entity.entityId));
@@ -468,13 +522,16 @@ function tableOperations(ctx: RepositoryContext) {
         and(
           tableWhere(tableId),
           eq(dataTables.schemaVersion, expectedSchemaVersion),
-          sql`${dataTables.rowCount} + ${countDelta} BETWEEN 0 AND 10000`,
+          sql`${dataTables.rowCount} + ${countDelta} >= 0`,
         ),
       )
-      .returning();
+      .returning({
+        ...getTableColumns(dataTables),
+        variantCatalog: tableVariantCatalog(scope.organizationId, tableId),
+      });
     if (!table)
       throw new ConflictError(
-        "The table schema changed or its 10,000-row limit was reached. Reload the table before retrying.",
+        "The table schema or row count changed. Reload the table before retrying.",
       );
     return table;
   }
@@ -490,36 +547,23 @@ function tableOperations(ctx: RepositoryContext) {
         requestFingerprint(input),
       );
       if (previous) return repo.get(previous);
-      const claimed = await repo.claim(access, input.expectedSchemaVersion);
-      const before = await repo.describe(claimed, access);
+      const { variantCatalog, ...claimed } = await repo.claim(access, input.expectedSchemaVersion);
+      const catalog = await repo.catalogOf(input.tableId);
+      const before = await repo.describe(claimed, access, catalog);
       const columns = input.columns ?? before.columns;
-      const byId = new Map(columns.map((column) => [column.id, column]));
-      for (const old of before.columns) {
-        const next = byId.get(old.id);
-        if (!next || next.type !== old.type)
-          throw new ValidationError(
-            "Existing columns cannot be removed or change type. Add a new column instead.",
-          );
-        const oldOptions = old.type === "select" || old.type === "multi_select" ? old.options : [];
-        const nextOptions =
-          next.type === "select" || next.type === "multi_select" ? next.options : [];
-        if (oldOptions.some((option) => !nextOptions.some((item) => item.id === option.id)))
-          throw new ValidationError(
-            "Existing options cannot be removed. Rename them or add new options.",
-          );
-        const actorColumns = old.type === "actor" && next.type === "actor";
-        if (actorColumns && old.multiple && !next.multiple)
-          throw new ValidationError(
-            "A multiple-assignee column cannot be narrowed to a single assignee.",
-          );
-        const recordColumns = old.type === "record" && next.type === "record";
-        if (recordColumns && old.multiple && !next.multiple)
-          throw new ValidationError(
-            "A multiple-record column cannot be narrowed to a single record.",
-          );
-      }
+      validateColumnChanges(before.columns, columns);
+      await validateReferenceColumnChanges(tx, input.tableId, before.columns, columns);
       const primaryColumnId =
         input.primaryColumnId === undefined ? before.primaryColumnId : input.primaryColumnId;
+      const definition = resolveDefinition(
+        columns,
+        before.schemaVersion + 1,
+        scope,
+        input.tableId,
+        primaryColumnId,
+        catalog.referenceTargets,
+      );
+      validateVariantColumns(variantCatalog, definition);
       const primary = primaryColumn(columns, primaryColumnId);
       const previousPrimary = before.columns.find((column) => column.id === before.primaryColumnId);
       const retitle =
@@ -529,13 +573,19 @@ function tableOperations(ctx: RepositoryContext) {
       if (new Set(views.map((view) => view.id)).size !== views.length)
         throw new ValidationError("Use each view ID once.");
       for (const view of views)
-        compileQuery(columns, before.schemaVersion, scope, {
-          tableId: input.tableId,
-          filters: view.filters,
-          sort: view.sort,
-          columnIds: view.visibleColumnIds,
-          limit: 50,
-        });
+        compileQuery(
+          columns,
+          before.schemaVersion,
+          scope,
+          {
+            tableId: input.tableId,
+            filters: view.filters,
+            sort: view.sort,
+            columnIds: view.visibleColumnIds,
+            limit: 50,
+          },
+          catalog.referenceTargets,
+        );
       await tx.db
         .update(dataTables)
         .set({
@@ -596,23 +646,6 @@ function tableOperations(ctx: RepositoryContext) {
       await recordRequest(tx, "update_table", input.requestId, input.tableId);
       return after;
     });
-  }
-  function validateValues(columns: TableColumn[], values: RowValues) {
-    const byId = new Map(columns.map((column) => [column.id, column]));
-    const normalized: RowValues = {};
-    for (const [id, value] of Object.entries(values)) {
-      const column = byId.get(id);
-      if (!column)
-        throw new ValidationError(`Column ${id} is not in this table. Reload its schema.`);
-      try {
-        normalized[id] = validateCellValue(column, value);
-      } catch {
-        throw new ValidationError(
-          `Invalid value for "${column.name}" (${column.type}). Read the column definition and correct this cell.`,
-        );
-      }
-    }
-    return normalized;
   }
   /** Replaces the actor cells that each write sets or clears, for all rows in one set of statements. */
   async function writeActors(tableId: string, columns: TableColumn[], writes: CellWrite[]) {
@@ -696,8 +729,8 @@ function tableOperations(ctx: RepositoryContext) {
       ),
     };
   }
-  async function mutate(raw: MutateRows) {
-    const input = mutateRows.parse(raw);
+  async function mutate(raw: VariantRowsWrite) {
+    const input = parseVariantRows(raw);
     const changedIds = input.mutations.flatMap((mutation) =>
       mutation.action === "create" ? [] : [mutation.rowId],
     );
@@ -717,7 +750,17 @@ function tableOperations(ctx: RepositoryContext) {
         input.mutations.filter((mutation) => mutation.action === "create").length -
         input.mutations.filter((mutation) => mutation.action === "delete").length;
       const claimed = await repo.claim(parent, input.expectedSchemaVersion, delta);
-      const table = { ...claimed, columns: await repo.columnsOf(input.tableId) };
+      const table = { ...claimed, ...(await repo.catalogOf(input.tableId)) };
+      if (!table.variantCatalog && input.mutations.some((row) => row.variant))
+        throw new ValidationError("This scope has no variant catalog.");
+      const definition = resolveDefinition(
+        table.columns,
+        table.schemaVersion,
+        scope,
+        input.tableId,
+        table.primaryColumnId,
+        table.referenceTargets,
+      );
       const existing = changedIds.length
         ? await tx.db
             .select()
@@ -743,7 +786,18 @@ function tableOperations(ctx: RepositoryContext) {
         Object.fromEntries(Object.entries(values).filter(([id]) => !structuralColumns.has(id)));
       const columnIds = new Set(table.columns.map((column) => column.id));
       const primary = table.columns.find((column) => column.id === table.primaryColumnId);
-      const creates: { mutation: MutateRows["mutations"][number]; set: RowValues }[] = [];
+      type Prepared = Awaited<ReturnType<typeof prepareVariant>>;
+      const preparedById = new Map<string, Prepared>();
+      // Configured rows need their identities before defaults can be prepared. Their titles
+      // are set below, only after the defaulted values pass the normal Tables validator.
+      const variantEntities = table.variantCatalog
+        ? await tx.createChildEntities(
+            "table_row",
+            parent,
+            input.mutations.filter((row) => row.action === "create").map(() => ({})),
+          )
+        : undefined;
+      const creates: { mutation: VariantRowsWrite["mutations"][number]; set: RowValues }[] = [];
       const deletes: { rowId: string; expectedVersion: number; before: RowCells }[] = [];
       const updates: {
         rowId: string;
@@ -754,7 +808,22 @@ function tableOperations(ctx: RepositoryContext) {
       }[] = [];
       for (const mutation of input.mutations) {
         if (mutation.action === "create") {
-          creates.push({ mutation, set: validateValues(table.columns, mutation.values) });
+          const entity = variantEntities?.[creates.length];
+          const prepared = table.variantCatalog
+            ? await prepareVariant(tx, {
+                scope: { objectKey: "table_row", scopeId: input.tableId },
+                entityId: entity!.entityId,
+                creating: true,
+                write: mutation.variant,
+                values: mutation.values,
+                changedFieldIds: Object.keys(mutation.values),
+              })
+            : undefined;
+          if (entity) preparedById.set(entity.entityId, prepared);
+          creates.push({
+            mutation,
+            set: validateValues(definition, { ...prepared?.defaults, ...mutation.values }),
+          });
           continue;
         }
         const before = beforeRows.get(mutation.rowId)?.values;
@@ -767,11 +836,34 @@ function tableOperations(ctx: RepositoryContext) {
           });
           continue;
         }
-        const set = validateValues(table.columns, mutation.set);
-        if (mutation.clear.some((id) => !columnIds.has(id) || Object.hasOwn(set, id)))
+        const supplied = validateValues(definition, mutation.set);
+        if (mutation.clear.some((id) => !columnIds.has(id) || Object.hasOwn(supplied, id)))
           throw new ValidationError(
             "Clear only existing columns, and do not also set the same cell.",
           );
+        const previousValues = storedValues(before);
+        const finalValues = { ...previousValues, ...supplied };
+        for (const id of mutation.clear) delete finalValues[id];
+        const diff = table.variantCatalog
+          ? changedCells(definition, previousValues, finalValues)
+          : undefined;
+        const prepared = table.variantCatalog
+          ? await prepareVariant(tx, {
+              scope: { objectKey: "table_row", scopeId: input.tableId },
+              entityId: mutation.rowId,
+              creating: false,
+              write: mutation.variant,
+              values: finalValues,
+              changedFieldIds: [
+                ...new Set([...Object.keys(diff!.before), ...Object.keys(diff!.after)]),
+              ],
+            })
+          : undefined;
+        preparedById.set(mutation.rowId, prepared);
+        const set =
+          prepared && Object.keys(prepared.defaults).length
+            ? validateValues(definition, { ...prepared.defaults, ...supplied })
+            : supplied;
         updates.push({
           rowId: mutation.rowId,
           expectedVersion: mutation.expectedVersion,
@@ -823,11 +915,13 @@ function tableOperations(ctx: RepositoryContext) {
         if (stale) throw conflict(stale.rowId);
         return byId;
       };
-      const createdEntities = await tx.createChildEntities(
-        "table_row",
-        parent,
-        creates.map(({ set }) => ({ title: rowTitle(primary, primary && set[primary.id]) })),
-      );
+      const createdEntities =
+        variantEntities ??
+        (await tx.createChildEntities(
+          "table_row",
+          parent,
+          creates.map(({ set }) => ({ title: objectTitle(definition, set) })),
+        ));
       const createdRows = createdEntities.length
         ? await tx.db
             .insert(tableRows)
@@ -841,7 +935,6 @@ function tableOperations(ctx: RepositoryContext) {
             )
             .returning()
         : [];
-      const createdById = new Map(createdRows.map((row) => [row.entityId, row]));
       const deletedRowIds = deletes.map((item) => item.rowId);
       await changeRows(deletes);
       if (deletedRowIds.length) {
@@ -855,6 +948,17 @@ function tableOperations(ctx: RepositoryContext) {
             ),
           );
         await releaseDeletedRecords(tx, deletedRowIds);
+        if (table.variantCatalog)
+          await tx.db
+            .delete(objectVariantRecords)
+            .where(
+              and(
+                eq(objectVariantRecords.organizationId, scope.organizationId),
+                eq(objectVariantRecords.objectKey, "table_row"),
+                eq(objectVariantRecords.scopeId, input.tableId),
+                inArray(objectVariantRecords.entityId, deletedRowIds),
+              ),
+            );
       }
       const updatedById = await changeRows(
         updates.map((item) => ({
@@ -874,14 +978,23 @@ function tableOperations(ctx: RepositoryContext) {
       ];
       await repo.writeActors(input.tableId, table.columns, cellWrites);
       await writeReferences(tx, input.tableId, table.columns, cellWrites);
-      if (updates.length) {
-        const titles = updates.map(({ rowId, set, clear }) => ({
-          entity_id: rowId,
-          title:
-            primary && (Object.hasOwn(set, primary.id) || clear.includes(primary.id))
-              ? rowTitle(primary, set[primary.id])
-              : null,
-        }));
+      for (const prepared of preparedById.values()) await prepared?.save();
+      if (updates.length || variantEntities?.length) {
+        const titles = [
+          ...updates.map(({ rowId, set, clear }) => ({
+            entity_id: rowId,
+            title:
+              primary && (Object.hasOwn(set, primary.id) || clear.includes(primary.id))
+                ? objectTitle(definition, set)
+                : null,
+          })),
+          ...(variantEntities
+            ? creates.map(({ set }, index) => ({
+                entity_id: variantEntities[index]!.entityId,
+                title: objectTitle(definition, set),
+              }))
+            : []),
+        ];
         const retitled = new Set(
           titles.flatMap((row) => (row.title === null ? [] : [row.entity_id])),
         );
@@ -910,14 +1023,13 @@ function tableOperations(ctx: RepositoryContext) {
           if (retitled.has(record.entityId))
             tx.effects.hint(recordHint(scope.organizationId, record, ["detail"]));
       }
-      const recordColumns = table.columns.filter((column) => column.type === "record");
-      const referencesAfter = recordColumns.length
-        ? await readReferences(
-            tx,
-            updates.map((item) => item.rowId),
-          )
-        : new Map<string, Record<string, RecordReference[]>>();
+      const afterRows = new Map(
+        (await repo.hydrate([...createdRows, ...updatedById.values()], table.columns)).map(
+          (row) => [row.entityId, row],
+        ),
+      );
       const audits = new Map<string, ActivityInput>();
+      const variantOnlyRows = new Set<string>();
       for (const { rowId, before } of deletes)
         audits.set(
           rowId,
@@ -930,21 +1042,14 @@ function tableOperations(ctx: RepositoryContext) {
             rowId,
           ),
         );
-      for (const { rowId, set, clear, before } of updates) {
-        const after = storedValues(before);
-        for (const id of clear) delete after[id];
-        Object.assign(after, set);
-        for (const column of table.columns) {
-          if (column.type !== "actor" || !Object.hasOwn(set, column.id)) continue;
-          const ids = set[column.id];
-          if (Array.isArray(ids) && ids.length) after[column.id] = [...ids].sort();
-          else delete after[column.id];
-        }
-        if (recordColumns.length) {
-          for (const column of recordColumns) delete after[column.id];
-          Object.assign(after, storedValues(referencesAfter.get(rowId) ?? {}));
-        }
-        const diff = changedCells(storedValues(before), after);
+      for (const { rowId, before } of updates) {
+        const diff = changedCells(
+          definition,
+          storedValues(before),
+          storedValues(afterRows.get(rowId)!.values),
+        );
+        if (!Object.keys(diff.before).length && !Object.keys(diff.after).length)
+          variantOnlyRows.add(rowId);
         audits.set(
           rowId,
           repo.auditInput(
@@ -957,8 +1062,8 @@ function tableOperations(ctx: RepositoryContext) {
           ),
         );
       }
-      const activities: ActivityInput[] = [];
-      const resultRows: (typeof tableRows.$inferSelect)[] = [];
+      const activities: Parameters<typeof recordActivities>[1] = [];
+      const resultRows: Awaited<ReturnType<typeof hydrate>> = [];
       let created = 0;
       for (const mutation of input.mutations) {
         if (mutation.action === "create") {
@@ -966,20 +1071,30 @@ function tableOperations(ctx: RepositoryContext) {
           const entity = createdEntities[created++]!;
           activities.push(
             { entityId: entity.entityId, action: "created" },
-            repo.auditInput(
-              input.tableId,
-              input.requestId,
-              "row_created",
-              null,
-              set,
-              entity.entityId,
-            ),
+            {
+              ...repo.auditInput(
+                input.tableId,
+                input.requestId,
+                "row_created",
+                null,
+                set,
+                entity.entityId,
+              ),
+              variantChange: preparedById.get(entity.entityId)?.change,
+            },
           );
-          resultRows.push(createdById.get(entity.entityId)!);
+          resultRows.push(afterRows.get(entity.entityId)!);
           continue;
         }
-        activities.push(audits.get(mutation.rowId)!);
-        const updated = updatedById.get(mutation.rowId);
+        const activity = audits.get(mutation.rowId)!;
+        const prepared = preparedById.get(mutation.rowId);
+        const variantActivity: (typeof activities)[number] = {
+          ...activity,
+          variantChange: prepared?.change,
+        };
+        if (prepared && variantOnlyRows.has(mutation.rowId)) variantActivity.objectOnly = true;
+        activities.push(variantActivity);
+        const updated = afterRows.get(mutation.rowId);
         if (updated) resultRows.push(updated);
       }
       const tableAspects: RecordAspect[] =
@@ -1034,7 +1149,7 @@ function tableOperations(ctx: RepositoryContext) {
       return {
         tableId: input.tableId,
         schemaVersion: table.schemaVersion,
-        rows: await repo.hydrate(resultRows, table.columns),
+        rows: resultRows,
         deletedRowIds,
       };
     });
@@ -1056,6 +1171,7 @@ function tableOperations(ctx: RepositoryContext) {
     auditInput,
     claim,
     columnsOf,
+    catalogOf,
     columnsOfTables,
     describe,
     writeActors,

@@ -1,0 +1,95 @@
+import { columnDefinition } from "@substrate/contracts/tables/input";
+
+import { ValidationError } from "../../../errors";
+import {
+  extensionDefinition,
+  extensionPatch,
+  parseExtensionFields,
+  validateExtensionRefresh,
+} from "./definition";
+import { expect, test } from "bun:test";
+
+const text = columnDefinition.parse({ id: crypto.randomUUID(), name: "Region", type: "text" });
+const number = columnDefinition.parse({ id: crypto.randomUUID(), name: "Score", type: "number" });
+const definition = extensionDefinition("org", {
+  organizationId: "org",
+  objectKey: "company",
+  revision: 1,
+  writeRevision: 0,
+  fields: [
+    { owner: "workspace", definition: text },
+    { owner: "workspace", definition: number },
+  ],
+});
+
+test("sparse patches use shared codecs and diffs without dropping omitted values", () => {
+  const before = { [text.id]: "North", [number.id]: 0 };
+  expect(extensionPatch(definition, before, { [text.id]: "South" }, [])).toEqual({
+    values: { [text.id]: "South", [number.id]: 0 },
+    changedFields: [text.id],
+  });
+  expect(extensionPatch(definition, before, { [number.id]: 0 }, []).changedFields).toEqual([]);
+  expect(extensionPatch(definition, before, {}, [text.id]).values).toEqual({ [number.id]: 0 });
+  expect(() => extensionPatch(definition, before, { [number.id]: "bad" }, [])).toThrow(
+    ValidationError,
+  );
+});
+
+test("extensions cannot write native fields or claim another owner's field", () => {
+  expect(() => extensionPatch(definition, {}, { title: "Bypass" }, [])).toThrow(ValidationError);
+  expect(() =>
+    validateExtensionRefresh([{ owner: "other", definition: text }], "workspace", [text]),
+  ).toThrow(ValidationError);
+  expect(() =>
+    validateExtensionRefresh([{ owner: "workspace", definition: text }], "workspace", []),
+  ).toThrow(ValidationError);
+  expect(() =>
+    validateExtensionRefresh([{ owner: "workspace", definition: text }], "workspace", [
+      { ...text, name: "Area" },
+    ]),
+  ).not.toThrow();
+});
+
+test("record extensions emit broad target and inverse metadata and reject mismatched precise targets", () => {
+  const record = columnDefinition.parse({
+    id: crypto.randomUUID(),
+    name: "Company",
+    type: "record",
+    types: ["company"],
+    multiple: true,
+  });
+  const schema = {
+    organizationId: "org",
+    objectKey: "company" as const,
+    revision: 1,
+    writeRevision: 0,
+    fields: [{ owner: "workspace", definition: record }],
+  };
+  expect(extensionDefinition("org", schema).fields[record.id]!.reference).toEqual({
+    target: { type: "entities", types: ["company"] },
+    inverse: "referenced_by_extension",
+  });
+  expect(extensionDefinition("org", schema).fields[record.id]!.cardinality).toBe("many");
+  expect(() =>
+    parseExtensionFields([
+      {
+        ...record,
+        reference: {
+          target: { type: "table", tableId: crypto.randomUUID() },
+          inverse: "referenced_by_extension",
+        },
+      },
+    ]),
+  ).toThrow(ValidationError);
+  expect(() =>
+    parseExtensionFields([
+      {
+        ...record,
+        reference: {
+          target: { type: "entities", types: ["deal"] },
+          inverse: "referenced_by_extension",
+        },
+      },
+    ]),
+  ).toThrow(ValidationError);
+});

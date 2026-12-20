@@ -2,6 +2,7 @@ import type { RecordTypes } from "../records/registry.ts";
 
 export const contactRecordTypes = {
   contact: {
+    extensions: true,
     label: "Contact",
     plural: "Contacts",
     apps: [],
@@ -18,6 +19,7 @@ export const contactRecordTypes = {
   },
   /** A customer business that contacts work at. Workspace-wide like contacts, and core. */
   company: {
+    extensions: true,
     label: "Company",
     plural: "Companies",
     apps: [],
@@ -34,6 +36,7 @@ export const contactRecordTypes = {
   },
   /** A call, meeting or message with one or more contacts. Workspace-wide like contacts. */
   contact_interaction: {
+    extensions: true,
     label: "Interaction",
     plural: "Interactions",
     apps: [],

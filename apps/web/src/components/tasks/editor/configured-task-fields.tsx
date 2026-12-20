@@ -1,0 +1,105 @@
+import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
+import { orderedTaskFields } from "../configured/field-order";
+import type { useConfiguredTaskDraft } from "./use-configured-task-draft";
+import { SelectField } from "@/components/forms/select-field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldContent, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+
+export function ConfiguredTaskFields({
+  configuration,
+  draft,
+  disabled,
+}: {
+  configuration: ProjectTaskConfiguration;
+  draft: ReturnType<typeof useConfiguredTaskDraft>;
+  disabled: boolean;
+}) {
+  const fieldIds = new Set([
+    ...(draft.variant?.fields.map((field) => field.fieldId) ?? []),
+    ...(draft.lifecycle?.states.find((state) => state.id === draft.stateId)?.requiredFieldIds ??
+      []),
+  ]);
+  return (
+    <fieldset disabled={disabled} className="grid min-w-0 gap-4 @sm:grid-cols-2">
+      {draft.variants.length > 1 && (
+        <SelectField
+          label="Type"
+          value={draft.variant?.id ?? ""}
+          onChange={draft.selectVariant}
+          options={draft.variants.map((variant) => ({ value: variant.id, label: variant.name }))}
+        />
+      )}
+      {draft.lifecycle && (
+        <SelectField
+          label="Status"
+          value={draft.stateId ?? ""}
+          onChange={draft.selectState}
+          options={draft.states.map((state) => ({ value: state.id, label: state.name }))}
+        />
+      )}
+      {orderedTaskFields(configuration.fields, draft.variant?.fields)
+        .filter((field) => fieldIds.has(field.id))
+        .map((field) => {
+          const id = `task-field-${field.id}`;
+          const required =
+            draft.variant?.fields.some((entry) => entry.fieldId === field.id && entry.required) ||
+            draft.lifecycle?.states
+              .find((state) => state.id === draft.stateId)
+              ?.requiredFieldIds?.includes(field.id);
+          const invalid = draft.invalid.includes(field.id);
+          if (field.type === "boolean") {
+            return (
+              <Field key={field.id} orientation="horizontal" data-invalid={invalid || undefined}>
+                <Checkbox
+                  id={id}
+                  checked={draft.values[field.id] === true}
+                  aria-required={required}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? `${id}-error` : undefined}
+                  onCheckedChange={(value) => draft.setValue(field.id, value === true)}
+                />
+                <FieldContent>
+                  <FieldLabel htmlFor={id}>
+                    {field.name}
+                    {required ? " (required)" : ""}
+                  </FieldLabel>
+                  {invalid && (
+                    <FieldError id={`${id}-error`}>
+                      Enter {field.name.toLocaleLowerCase()}.
+                    </FieldError>
+                  )}
+                </FieldContent>
+              </Field>
+            );
+          }
+          return (
+            <Field key={field.id} data-invalid={invalid || undefined}>
+              <FieldLabel htmlFor={id}>
+                {field.name}
+                {required ? " (required)" : ""}
+              </FieldLabel>
+              <Input
+                id={id}
+                type={field.type === "number" ? "number" : "text"}
+                step={field.type === "number" ? "any" : undefined}
+                value={String(draft.values[field.id] ?? "")}
+                aria-required={required}
+                aria-invalid={invalid}
+                onChange={(event) => {
+                  if (field.type === "number") {
+                    draft.setValue(
+                      field.id,
+                      event.target.value === "" ? undefined : event.target.valueAsNumber,
+                    );
+                  } else draft.setValue(field.id, event.target.value);
+                }}
+              />
+              {invalid && <FieldError>Enter {field.name.toLocaleLowerCase()}.</FieldError>}
+            </Field>
+          );
+        })}
+    </fieldset>
+  );
+}

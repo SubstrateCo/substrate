@@ -3,18 +3,27 @@ import { taskCapabilities } from "@substrate/contracts/access/capabilities";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useId, useState, type ReactNode } from "react";
 
 import { archivedByName, useTaskArchive } from "../archive/archive-actions";
 import { ArchivedNotice } from "../archive/archived-task-list";
+import { orderedTaskFields } from "../configured/field-order";
 import { TaskEditForm } from "../editor/task-form";
 import { TaskLinks } from "../links/task-links";
 import { ProjectIcon } from "../projects/project-icon";
-import type { ProjectDetail, TaskDraft } from "../types";
+import type { ProjectDetail } from "../types";
 import { TaskActions } from "./actions/task-actions";
 import { TaskBlockers } from "./task-blockers";
+import {
+  TaskCustomField,
+  TaskTypeProperty,
+  TaskWorkflowProperty,
+  type TaskConfigurationMetadata,
+  type TaskConfigurationPatch,
+} from "./task-configuration-properties";
 import { TaskContext } from "./task-context";
 import { TaskDescription } from "./task-description";
+import { TaskConfiguredLayout } from "./task-layout";
 import { TaskProperties } from "./task-properties";
 import { TaskSubtasks } from "./task-subtasks";
 import {
@@ -54,9 +63,11 @@ import { useRecordSectionsPending } from "@/queries/records/detail-readiness";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
 import { projectTaskOptions, taskQueryOptions } from "@/queries/tasks/options";
 import { useLoadedProject } from "@/queries/tasks/use-project";
+import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { ChevronRight, Pencil, Share2 } from "lucide-react";
 
 const TaskInspectorActive = createContext(true);
+const taskPropertyItems = ["status", "assignee", "dueDate", "priority", "labels"];
 
 export function TaskSheet({
   open,
@@ -126,6 +137,7 @@ export function TaskDetailContent({
   task: ProjectDetail["tasks"][number];
 }) {
   const { organizationId } = useWorkspaceScope();
+  const configuration = useTaskConfiguration(organizationId, projectEntityId).data;
   const archive = useTaskArchive(organizationId);
   const shareLink = useShareLink();
   const parentId = task.parentTaskEntityId;
@@ -167,7 +179,7 @@ export function TaskDetailContent({
     projectArchived: !!detail.project.archivedAt,
   });
   const archivePending = archive.pendingId === task.entityId;
-  const updateTask = (patch: Partial<TaskDraft>) =>
+  const updateTask = (patch: TaskConfigurationPatch) =>
     update.mutate({ taskEntityId: task.entityId, ...patch });
   const stopEditing = () => {
     setEditDirty(false);
@@ -183,6 +195,138 @@ export function TaskDetailContent({
   const startEditing = canEdit && description !== undefined ? () => setEditing(true) : undefined;
   const subtasks = detail.tasks.filter(
     (candidate) => candidate.parentTaskEntityId === task.entityId,
+  );
+  const configuredTask: typeof task & TaskConfigurationMetadata = { ...task, ...taskRead.data };
+  const selectedVariant =
+    configuredTask.variants?.selection?.variantId ?? configuration?.catalog.defaultVariantId;
+  const layoutId = selectedVariant ? configuration?.layoutByVariant[selectedVariant] : undefined;
+  // Revision zero is the implicit standard setup, not a customized sheet.
+  const layout =
+    configuration && configuration.revision > 0
+      ? configuration.layouts.find((candidate) => candidate.id === layoutId)
+      : undefined;
+  const propertiesConfiguration =
+    configuration ??
+    (configuredTask.variants
+      ? { catalog: configuredTask.variants.catalog, fields: [] }
+      : undefined);
+  const configurationProps = propertiesConfiguration
+    ? {
+        task: configuredTask,
+        configuration: propertiesConfiguration,
+        canEdit,
+        pending: update.isPending,
+        onChange: updateTask,
+      }
+    : undefined;
+  const catalog = configuredTask.variants?.catalog ?? configuration?.catalog;
+  const selection = configuredTask.variants?.selection;
+  const currentVariant = catalog?.variants.find(
+    (candidate) => candidate.id === selection?.variantId,
+  );
+  const currentLifecycle = catalog?.lifecycles.find(
+    (candidate) => candidate.id === currentVariant?.lifecycleId,
+  );
+  const hasWorkflowState = currentLifecycle?.states.some(
+    (state) => state.id === selection?.stateId,
+  );
+  const workflow =
+    configuredTask.variants &&
+    configuredTask.variants.revision > 0 &&
+    hasWorkflowState &&
+    configurationProps ? (
+      <TaskWorkflowProperty {...configurationProps} />
+    ) : undefined;
+  const properties = (items?: readonly string[]) => (
+    <TaskProperties
+      task={task}
+      detail={detail}
+      canEdit={canEdit}
+      pending={update.isPending}
+      onChange={updateTask}
+      items={items}
+      status={workflow}
+      currentActor={detail.actors.find((actor) => actor.entityId === detail.currentActorEntityId)}
+    />
+  );
+  const sections = {
+    blockers: (
+      <TaskBlockers links={detail.links} taskId={task.entityId} organizationId={organizationId} />
+    ),
+    description:
+      !editing &&
+      (taskRead.isError ? (
+        <ContentNotice variant="inline" title="Couldn't load the description" />
+      ) : (
+        <TaskDescription description={description} onEdit={startEditing} />
+      )),
+    subtasks: (
+      <TaskSubtasks
+        key={task.entityId}
+        tasks={subtasks}
+        onSelect={onSelectTask}
+        onAdd={canEdit ? onSubtask : undefined}
+      />
+    ),
+    links: <TaskLinks task={task} detail={detail} />,
+    attachments: (
+      <RecordAttachments
+        key={`${organizationId}:${task.entityId}`}
+        entityType="task"
+        entityId={task.entityId}
+        canEdit={canEdit}
+        visible={visible}
+      />
+    ),
+    sourceAttachments: (
+      <TaskSourceAttachments
+        key={`${organizationId}:${task.entityId}:source`}
+        target={{
+          organizationId,
+          projectEntityId: detail.project.entityId,
+          taskEntityId: task.entityId,
+        }}
+        visible={visible}
+      />
+    ),
+    discussion: (
+      <RecordDiscussion
+        visible={visible}
+        entityId={task.entityId}
+        archived={!!detail.project.archivedAt || archived}
+      />
+    ),
+    context: (
+      <TaskContext visible={visible} taskEntityId={task.entityId}>
+        <RelatedPanel
+          entityId={task.entityId}
+          canEdit={canEdit}
+          show="links"
+          excludeRelations={["blocks", "duplicates"]}
+        />
+      </TaskContext>
+    ),
+  };
+  const mentionedFields = new Set(
+    catalog?.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
+  );
+  const customFields = Object.fromEntries(
+    orderedTaskFields(configuration?.fields ?? [], currentVariant?.fields)
+      .filter(
+        (field) =>
+          !mentionedFields.has(field.id) ||
+          currentVariant?.fields.some((candidate) => candidate.fieldId === field.id),
+      )
+      .map((field) => [
+        field.id,
+        configurationProps && (
+          <TaskCustomField
+            key={`${task.entityId}:${field.id}`}
+            {...configurationProps}
+            field={field}
+          />
+        ),
+      ]),
   );
   return (
     <>
@@ -305,65 +449,26 @@ export function TaskDetailContent({
             )
           }
           properties={
-            <TaskProperties
-              task={task}
-              detail={detail}
-              canEdit={canEdit}
-              pending={update.isPending}
-              onChange={updateTask}
-              currentActor={detail.actors.find(
-                (actor) => actor.entityId === detail.currentActorEntityId,
-              )}
-            />
+            <>
+              {configurationProps && <TaskTypeProperty {...configurationProps} />}
+              {!layout && properties()}
+              {!layout && Object.values(customFields)}
+            </>
           }
         >
-          <TaskBlockers
-            links={detail.links}
-            taskId={task.entityId}
-            organizationId={organizationId}
-          />
-          {!editing &&
-            (taskRead.isError ? (
-              <ContentNotice variant="inline" title="Couldn't load the description" />
-            ) : (
-              <TaskDescription description={description} onEdit={startEditing} />
-            ))}
-          <TaskSubtasks
-            key={task.entityId}
-            tasks={subtasks}
-            onSelect={onSelectTask}
-            onAdd={canEdit ? onSubtask : undefined}
-          />
-          <TaskLinks task={task} detail={detail} />
-          <RecordAttachments
-            key={`${organizationId}:${task.entityId}`}
-            entityType="task"
-            entityId={task.entityId}
-            canEdit={canEdit}
-            visible={visible}
-          />
-          <TaskSourceAttachments
-            key={`${organizationId}:${task.entityId}:source`}
-            target={{
-              organizationId,
-              projectEntityId: detail.project.entityId,
-              taskEntityId: task.entityId,
-            }}
-            visible={visible}
-          />
-          <RecordDiscussion
-            visible={visible}
-            entityId={task.entityId}
-            archived={!!detail.project.archivedAt || archived}
-          />
-          <TaskContext visible={visible} taskEntityId={task.entityId}>
-            <RelatedPanel
-              entityId={task.entityId}
-              canEdit={canEdit}
-              show="links"
-              excludeRelations={["blocks", "duplicates"]}
+          {layout ? (
+            <TaskConfiguredLayout
+              key={`${task.entityId}:${layout.id}`}
+              layout={layout}
+              items={{
+                ...Object.fromEntries(taskPropertyItems.map((id) => [id, properties([id])])),
+                ...customFields,
+                ...sections,
+              }}
             />
-          </TaskContext>
+          ) : (
+            Object.entries(sections).map(([id, section]) => <Fragment key={id}>{section}</Fragment>)
+          )}
         </RecordDetailLayout>
       </section>
     </>

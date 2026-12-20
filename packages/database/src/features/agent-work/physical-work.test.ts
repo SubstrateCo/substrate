@@ -10,7 +10,7 @@ import { subscriptionFixture } from "../../testing/agent-work/subscriptions";
 import { insertTurn, threadTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
 import { backendOf, untilBlockedBy } from "../../testing/locks";
-import { recordQueries } from "../../testing/queries";
+import { queryWrites, recordQueries } from "../../testing/queries";
 import { reconcileHost } from "./host/claims/reconcile";
 import { createHostRepository } from "./host/repository";
 import { agentActivity, conversationWork } from "./owner/views";
@@ -35,7 +35,7 @@ test("idle reconciliation is one read-only probe", async () => {
   });
   expect(measured.statements).toBe(1);
   expect(recorded.queries).toHaveLength(1);
-  expect(recorded.queries[0]!.toLowerCase()).not.toContain("update");
+  expect(queryWrites(recorded.queries[0]!)).toEqual([]);
 });
 
 test("a probed reconciliation still claims, adopts, sweeps and returns leased work", async () => {

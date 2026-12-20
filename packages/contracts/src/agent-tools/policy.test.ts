@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 63,
-    hash: "b622439b20112d86b076f3f5a1e313e5c5f12405d67ac0ca47f924cd42268195",
+    version: 64,
+    hash: "d58a855c140757da312f2253ceaab0c46b7660bde8d2577cc8ab7b15c37dd243",
   });
 });
 
@@ -58,8 +58,8 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("## Memory");
-  expect(latest).toContain("## Subscriptions");
+  expect(latest).toContain("only server-classified destructive changes need approval.");
+  expect(latest).toContain("Publish shared variants/workflows directly");
   expect(latest).not.toContain("## Tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });

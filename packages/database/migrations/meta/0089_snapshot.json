@@ -1,5 +1,5 @@
 {
-  "id": "8d2d911a-dfd7-4e43-bd29-0ee96729adf4",
+  "id": "5f6f231e-abd6-49fb-bd97-87d6624ba004",
   "prevId": "147deee3-4e9d-422b-bfcc-757bdcf936a9",
   "version": "7",
   "dialect": "postgresql",
@@ -3507,6 +3507,527 @@
       },
       "isRLSEnabled": false
     },
+    "public.object_extension_fields": {
+      "name": "object_extension_fields",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "field_id": {
+          "name": "field_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "definition": {
+          "name": "definition",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "CASE\n      WHEN definition->>'type' = 'record'\n        AND definition->'reference'->'target'->>'type' = 'table'\n      THEN 'record:' || (definition->'reference'->'target'->>'tableId')\n      ELSE definition->>'type' END",
+            "type": "stored"
+          }
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "obj_ext_fields_schema_fk": {
+          "name": "obj_ext_fields_schema_fk",
+          "tableFrom": "object_extension_fields",
+          "tableTo": "object_extension_schemas",
+          "columnsFrom": [
+            "organization_id",
+            "object_key"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "object_key"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "obj_ext_fields_pk": {
+          "name": "obj_ext_fields_pk",
+          "columns": [
+            "organization_id",
+            "object_key",
+            "field_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "object_extension_fields_kind_unique": {
+          "name": "object_extension_fields_kind_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "object_key",
+            "field_id",
+            "kind"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "object_extension_fields_id_check": {
+          "name": "object_extension_fields_id_check",
+          "value": "\"object_extension_fields\".\"definition\"->>'id' = \"object_extension_fields\".\"field_id\"::text"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.object_extension_references": {
+      "name": "object_extension_references",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "field_id": {
+          "name": "field_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'record'"
+        },
+        "referenced_entity_id": {
+          "name": "referenced_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "referenced_table_entity_id": {
+          "name": "referenced_table_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "CASE\n      WHEN kind = 'record' THEN NULL ELSE substring(kind from 8)::uuid END",
+            "type": "stored"
+          }
+        },
+        "referenced_entity_type": {
+          "name": "referenced_entity_type",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "CASE\n      WHEN kind = 'record' THEN NULL::entity_type ELSE 'table_row'::entity_type END",
+            "type": "stored"
+          }
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "object_extension_references_field_idx": {
+          "name": "object_extension_references_field_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "object_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "field_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "object_extension_references_target_idx": {
+          "name": "object_extension_references_target_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "referenced_entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "obj_ext_refs_source_fk": {
+          "name": "obj_ext_refs_source_fk",
+          "tableFrom": "object_extension_references",
+          "tableTo": "object_extension_values",
+          "columnsFrom": [
+            "organization_id",
+            "object_key",
+            "entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "object_key",
+            "entity_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_ext_refs_field_fk": {
+          "name": "obj_ext_refs_field_fk",
+          "tableFrom": "object_extension_references",
+          "tableTo": "object_extension_fields",
+          "columnsFrom": [
+            "organization_id",
+            "object_key",
+            "field_id",
+            "kind"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "object_key",
+            "field_id",
+            "kind"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_ext_refs_target_fk": {
+          "name": "obj_ext_refs_target_fk",
+          "tableFrom": "object_extension_references",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "referenced_entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_ext_refs_target_container_fk": {
+          "name": "obj_ext_refs_target_container_fk",
+          "tableFrom": "object_extension_references",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "referenced_entity_id",
+            "referenced_table_entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "access_entity_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "obj_ext_refs_target_type_fk": {
+          "name": "obj_ext_refs_target_type_fk",
+          "tableFrom": "object_extension_references",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "referenced_entity_id",
+            "referenced_entity_type"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "entity_type"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "obj_ext_refs_pk": {
+          "name": "obj_ext_refs_pk",
+          "columns": [
+            "organization_id",
+            "object_key",
+            "entity_id",
+            "field_id",
+            "referenced_entity_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "object_extension_references_kind_check": {
+          "name": "object_extension_references_kind_check",
+          "value": "\"object_extension_references\".\"kind\" = 'record' OR\n      \"object_extension_references\".\"kind\" ~ '^record:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'"
+        },
+        "object_extension_references_position_check": {
+          "name": "object_extension_references_position_check",
+          "value": "\"object_extension_references\".\"position\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.object_extension_schemas": {
+      "name": "object_extension_schemas",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "write_revision": {
+          "name": "write_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "obj_ext_schemas_org_fk": {
+          "name": "obj_ext_schemas_org_fk",
+          "tableFrom": "object_extension_schemas",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "obj_ext_schemas_pk": {
+          "name": "obj_ext_schemas_pk",
+          "columns": [
+            "organization_id",
+            "object_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "object_extension_schemas_revision_check": {
+          "name": "object_extension_schemas_revision_check",
+          "value": "\"object_extension_schemas\".\"revision\" > 0 AND \"object_extension_schemas\".\"write_revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.object_extension_values": {
+      "name": "object_extension_values",
+      "schema": "",
+      "columns": {
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "values": {
+          "name": "values",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "object_extension_values_entity_idx": {
+          "name": "object_extension_values_entity_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "obj_ext_values_entity_fk": {
+          "name": "obj_ext_values_entity_fk",
+          "tableFrom": "object_extension_values",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "entity_id",
+            "object_key"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "entity_type"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_ext_values_schema_fk": {
+          "name": "obj_ext_values_schema_fk",
+          "tableFrom": "object_extension_values",
+          "tableTo": "object_extension_schemas",
+          "columnsFrom": [
+            "organization_id",
+            "object_key"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "object_key"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "object_extension_values_object_entity_unique": {
+          "name": "object_extension_values_object_entity_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "object_key",
+            "entity_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "object_extension_values_object_check": {
+          "name": "object_extension_values_object_check",
+          "value": "jsonb_typeof(\"object_extension_values\".\"values\") = 'object'"
+        },
+        "object_extension_values_version_check": {
+          "name": "object_extension_values_version_check",
+          "value": "\"object_extension_values\".\"version\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.actors": {
       "name": "actors",
       "schema": "",
@@ -6521,18 +7042,6 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
-        },
-        "transcription": {
-          "name": "transcription",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "transcription_user_id": {
-          "name": "transcription_user_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -6571,38 +7080,9 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "message_attachment_transcription_user_idx": {
-          "name": "message_attachment_transcription_user_idx",
-          "columns": [
-            {
-              "expression": "transcription_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"message_attachments\".\"transcription_user_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
-        "message_attachments_transcription_user_id_user_id_fk": {
-          "name": "message_attachments_transcription_user_id_user_id_fk",
-          "tableFrom": "message_attachments",
-          "tableTo": "user",
-          "columnsFrom": [
-            "transcription_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "message_attachment_author_fk": {
           "name": "message_attachment_author_fk",
           "tableFrom": "message_attachments",
@@ -14425,7 +14905,16 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "agent_subscriptions_organization_id_unique": {
+          "name": "agent_subscriptions_organization_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
         "agent_subscriptions_target_check": {
@@ -16294,7 +16783,7 @@
       "checkConstraints": {
         "data_tables_row_count_check": {
           "name": "data_tables_row_count_check",
-          "value": "\"data_tables\".\"row_count\" BETWEEN 0 AND 10000"
+          "value": "\"data_tables\".\"row_count\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -16332,6 +16821,32 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
+        },
+        "reference_target_table_id": {
+          "name": "reference_target_table_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_target_key": {
+          "name": "reference_target_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce(reference_target_table_id, '00000000-0000-0000-0000-000000000000'::uuid)",
+            "type": "stored"
+          }
+        },
+        "reference_multiple": {
+          "name": "reference_multiple",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "generated": {
+            "as": "coalesce((definition->>'multiple')::boolean, false)",
+            "type": "stored"
+          }
         }
       },
       "indexes": {},
@@ -16362,10 +16877,26 @@
             "table_entity_id",
             "id"
           ]
+        },
+        "table_columns_reference_binding_unique": {
+          "name": "table_columns_reference_binding_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "table_entity_id",
+            "id",
+            "reference_target_key",
+            "reference_multiple"
+          ]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "table_columns_reference_target_check": {
+          "name": "table_columns_reference_target_check",
+          "value": "\"table_columns\".\"reference_target_table_id\" IS NULL OR\n        (\"table_columns\".\"reference_target_table_id\" <> '00000000-0000-0000-0000-000000000000'::uuid\n          AND \"table_columns\".\"definition\"->>'type' = 'record'\n          AND \"table_columns\".\"definition\"->'types' = '[\"table_row\"]'::jsonb)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.table_row_actors": {
@@ -16505,6 +17036,26 @@
           "primaryKey": false,
           "notNull": true
         },
+        "referenced_table_entity_id": {
+          "name": "referenced_table_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reference_target_key": {
+          "name": "reference_target_key",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'00000000-0000-0000-0000-000000000000'"
+        },
+        "reference_multiple": {
+          "name": "reference_multiple",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -16570,6 +17121,44 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
+        "table_row_references_binding_fk": {
+          "name": "table_row_references_binding_fk",
+          "tableFrom": "table_row_references",
+          "tableTo": "table_columns",
+          "columnsFrom": [
+            "organization_id",
+            "table_entity_id",
+            "column_id",
+            "reference_target_key",
+            "reference_multiple"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "table_entity_id",
+            "id",
+            "reference_target_key",
+            "reference_multiple"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "cascade"
+        },
+        "table_row_references_target_row_fk": {
+          "name": "table_row_references_target_row_fk",
+          "tableFrom": "table_row_references",
+          "tableTo": "table_rows",
+          "columnsFrom": [
+            "organization_id",
+            "referenced_table_entity_id",
+            "referenced_entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "table_entity_id",
+            "entity_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "table_row_references_organization_id_referenced_entity_id_entities_organization_id_entity_id_fk": {
           "name": "table_row_references_organization_id_referenced_entity_id_entities_organization_id_entity_id_fk",
           "tableFrom": "table_row_references",
@@ -16597,9 +17186,28 @@
           ]
         }
       },
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "table_row_references_cell_position_unique": {
+          "name": "table_row_references_cell_position_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "organization_id",
+            "row_entity_id",
+            "column_id",
+            "position"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {
+        "table_row_references_target_check": {
+          "name": "table_row_references_target_check",
+          "value": "(\"table_row_references\".\"reference_target_key\" = '00000000-0000-0000-0000-000000000000'::uuid\n        AND \"table_row_references\".\"referenced_table_entity_id\" IS NULL)\n        OR (\"table_row_references\".\"referenced_table_entity_id\" IS NOT NULL\n          AND \"table_row_references\".\"reference_target_key\" = \"table_row_references\".\"referenced_table_entity_id\")"
+        },
+        "table_row_references_cardinality_check": {
+          "name": "table_row_references_cardinality_check",
+          "value": "\"table_row_references\".\"reference_multiple\" OR \"table_row_references\".\"position\" = 0"
+        },
         "table_row_references_position_check": {
           "name": "table_row_references_position_check",
           "value": "\"table_row_references\".\"position\" >= 0"
@@ -16724,6 +17332,495 @@
         "table_rows_values_object_check": {
           "name": "table_rows_values_object_check",
           "value": "jsonb_typeof(\"table_rows\".\"values\") = 'object'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.object_variant_catalogs": {
+      "name": "object_variant_catalogs",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope_id": {
+          "name": "scope_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "write_revision": {
+          "name": "write_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "catalog": {
+          "name": "catalog",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope_entity_id": {
+          "name": "scope_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "CASE\n      WHEN object_key = 'deal' THEN NULL::uuid ELSE scope_id END",
+            "type": "stored"
+          }
+        },
+        "scope_entity_type": {
+          "name": "scope_entity_type",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "CASE\n      WHEN object_key = 'task' THEN 'project'::entity_type\n      WHEN object_key = 'table_row' THEN 'table'::entity_type ELSE NULL::entity_type END",
+            "type": "stored"
+          }
+        }
+      },
+      "indexes": {
+        "object_variant_catalogs_scope_idx": {
+          "name": "object_variant_catalogs_scope_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scope_entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "obj_variant_catalogs_org_fk": {
+          "name": "obj_variant_catalogs_org_fk",
+          "tableFrom": "object_variant_catalogs",
+          "tableTo": "organization",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_variant_catalogs_scope_fk": {
+          "name": "obj_variant_catalogs_scope_fk",
+          "tableFrom": "object_variant_catalogs",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "scope_entity_id",
+            "scope_entity_type"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "entity_type"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "obj_variant_catalogs_pk": {
+          "name": "obj_variant_catalogs_pk",
+          "columns": [
+            "organization_id",
+            "object_key",
+            "scope_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "object_variant_catalogs_scope_check": {
+          "name": "object_variant_catalogs_scope_check",
+          "value": "(\"object_variant_catalogs\".\"object_key\" = 'deal' AND \"object_variant_catalogs\".\"scope_id\" = '00000000-0000-0000-0000-000000000000'::uuid)\n        OR (\"object_variant_catalogs\".\"scope_entity_type\" IS NOT NULL AND \"object_variant_catalogs\".\"scope_id\" <> '00000000-0000-0000-0000-000000000000'::uuid)"
+        },
+        "object_variant_catalogs_revision_check": {
+          "name": "object_variant_catalogs_revision_check",
+          "value": "\"object_variant_catalogs\".\"revision\" > 0 AND \"object_variant_catalogs\".\"write_revision\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.object_variant_records": {
+      "name": "object_variant_records",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "object_key": {
+          "name": "object_key",
+          "type": "entity_type",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope_id": {
+          "name": "scope_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "variant_id": {
+          "name": "variant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "state_id": {
+          "name": "state_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "access_entity_id": {
+          "name": "access_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "CASE\n      WHEN object_key = 'deal' THEN entity_id ELSE scope_id END",
+            "type": "stored"
+          }
+        }
+      },
+      "indexes": {
+        "object_variant_records_catalog_idx": {
+          "name": "object_variant_records_catalog_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "object_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "scope_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "variant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "state_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "object_variant_records_entity_idx": {
+          "name": "object_variant_records_entity_idx",
+          "columns": [
+            {
+              "expression": "organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "obj_variant_records_catalog_fk": {
+          "name": "obj_variant_records_catalog_fk",
+          "tableFrom": "object_variant_records",
+          "tableTo": "object_variant_catalogs",
+          "columnsFrom": [
+            "organization_id",
+            "object_key",
+            "scope_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "object_key",
+            "scope_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_variant_records_entity_fk": {
+          "name": "obj_variant_records_entity_fk",
+          "tableFrom": "object_variant_records",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "entity_id",
+            "object_key"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "entity_type"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "obj_variant_records_scope_fk": {
+          "name": "obj_variant_records_scope_fk",
+          "tableFrom": "object_variant_records",
+          "tableTo": "entities",
+          "columnsFrom": [
+            "organization_id",
+            "entity_id",
+            "access_entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id",
+            "access_entity_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "object_variant_records_revision_check": {
+          "name": "object_variant_records_revision_check",
+          "value": "\"object_variant_records\".\"revision\" > 0 AND \"object_variant_records\".\"version\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.agent_object_bindings": {
+      "name": "agent_object_bindings",
+      "schema": "",
+      "columns": {
+        "subscription_id": {
+          "name": "subscription_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subscription_revision": {
+          "name": "subscription_revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "activated_at": {
+          "name": "activated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "definition_id": {
+          "name": "definition_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "definition_organization_id": {
+          "name": "definition_organization_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "definition_entity_id": {
+          "name": "definition_entity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fields": {
+          "name": "fields",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conditions": {
+          "name": "conditions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "disabled_reason": {
+          "name": "disabled_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "agent_object_bindings_definition_idx": {
+          "name": "agent_object_bindings_definition_idx",
+          "columns": [
+            {
+              "expression": "definition_organization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "definition_entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agent_object_bindings_organization_id_subscription_id_agent_subscriptions_organization_id_id_fk": {
+          "name": "agent_object_bindings_organization_id_subscription_id_agent_subscriptions_organization_id_id_fk",
+          "tableFrom": "agent_object_bindings",
+          "tableTo": "agent_subscriptions",
+          "columnsFrom": [
+            "organization_id",
+            "subscription_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "agent_object_bindings_definition_organization_id_definition_entity_id_data_tables_organization_id_entity_id_fk": {
+          "name": "agent_object_bindings_definition_organization_id_definition_entity_id_data_tables_organization_id_entity_id_fk",
+          "tableFrom": "agent_object_bindings",
+          "tableTo": "data_tables",
+          "columnsFrom": [
+            "definition_organization_id",
+            "definition_entity_id"
+          ],
+          "columnsTo": [
+            "organization_id",
+            "entity_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "agent_object_bindings_organization_id_subscription_id_pk": {
+          "name": "agent_object_bindings_organization_id_subscription_id_pk",
+          "columns": [
+            "organization_id",
+            "subscription_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "agent_object_bindings_revision_check": {
+          "name": "agent_object_bindings_revision_check",
+          "value": "\"agent_object_bindings\".\"revision\" > 0 AND \"agent_object_bindings\".\"subscription_revision\" > 0"
+        },
+        "agent_object_bindings_fields_check": {
+          "name": "agent_object_bindings_fields_check",
+          "value": "jsonb_array_length(\"agent_object_bindings\".\"fields\") > 0"
+        },
+        "agent_object_bindings_definition_check": {
+          "name": "agent_object_bindings_definition_check",
+          "value": "(\"agent_object_bindings\".\"definition_organization_id\" is null) = (\"agent_object_bindings\".\"definition_entity_id\" is null)\n        and (\"agent_object_bindings\".\"definition_entity_id\" is null or (\n          \"agent_object_bindings\".\"definition_organization_id\" = \"agent_object_bindings\".\"organization_id\"\n          and \"agent_object_bindings\".\"definition_id\" = \"agent_object_bindings\".\"definition_entity_id\"::text\n        ))"
         }
       },
       "isRLSEnabled": false

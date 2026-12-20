@@ -1,0 +1,96 @@
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
+import type { Task } from "../types";
+import {
+  configuredTaskGroups,
+  missingTaskFields,
+  quickCompletion,
+  taskStateWrite,
+  variantDefaults,
+} from "./task-runtime";
+import { expect, test } from "bun:test";
+
+const projectId = "00000000-0000-4000-8000-000000000010";
+
+function fixture() {
+  const configuration = standardTaskConfiguration(projectId);
+  configuration.revision = 3;
+  configuration.catalogRevision = 3;
+  const lifecycle = configuration.catalog.lifecycles[0]!;
+  const variant = configuration.catalog.variants[0]!;
+  const initial = lifecycle.states[0]!;
+  const completed = lifecycle.states.find((state) => state.category === "completed")!;
+  const task: Task = {
+    entityId: "task",
+    projectEntityId: projectId,
+    parentTaskEntityId: null,
+    title: "Task",
+    status: "not_started",
+    priority: "none",
+    assigneeActorEntityId: null,
+    dueDate: null,
+    variants: {
+      catalog: configuration.catalog,
+      revision: 3,
+      selection: { variantId: variant.id, stateId: initial.id, revision: 3, version: 8 },
+      availableStateIds: [initial.id, completed.id],
+    },
+    extensions: { schemaVersion: 2, version: 1, values: {} },
+  };
+  return { configuration, lifecycle, variant, initial, completed, task };
+}
+
+test("configured task transitions use record versions and reject unavailable and retired states", () => {
+  const { task, completed, lifecycle } = fixture();
+  expect(taskStateWrite(task, completed.id)).toEqual({
+    stateId: completed.id,
+    expectedRevision: 3,
+    expectedVersion: 8,
+  });
+  expect(taskStateWrite(task, lifecycle.states[1]!.id)).toBeUndefined();
+  completed.retired = true;
+  expect(taskStateWrite(task, completed.id)).toBeUndefined();
+});
+
+test("configured task completion and drag require state and transition fields without rejecting false or zero", () => {
+  const { task, completed, initial, lifecycle } = fixture();
+  completed.requiredFieldIds = ["estimate"];
+  lifecycle.transitions = [{ from: initial.id, to: completed.id, requiredFieldIds: ["reviewed"] }];
+  expect(quickCompletion(task)).toBeUndefined();
+  task.extensions!.values.estimate = 0;
+  expect(taskStateWrite(task, completed.id)).toBeUndefined();
+  task.extensions!.values.reviewed = false;
+  expect(quickCompletion(task)?.id).toBe(completed.id);
+});
+
+test("configured task defaults satisfy required scalar fields and selected state requirements", () => {
+  const { variant, lifecycle, initial } = fixture();
+  variant.fields = [
+    { fieldId: "estimate", defaultValue: 0, required: true },
+    { fieldId: "reviewed", defaultValue: false, required: true },
+    { fieldId: "summary", required: true },
+  ];
+  initial.requiredFieldIds = ["notes"];
+  const defaults = variantDefaults(variant);
+  expect(defaults).toEqual({ estimate: 0, reviewed: false });
+  expect(missingTaskFields(variant, lifecycle, initial.id, defaults)).toEqual(["summary", "notes"]);
+  expect(
+    missingTaskFields(variant, lifecycle, initial.id, {
+      ...defaults,
+      summary: "Ready",
+      notes: "Done",
+    }),
+  ).toEqual([]);
+});
+
+test("configured task groups use state identity rather than native category and keep retired occupied states", () => {
+  const { configuration, task, initial, lifecycle } = fixture();
+  const second = { ...initial, id: "00000000-0000-4000-8000-000000000090", name: "Ready" };
+  lifecycle.states.push(second);
+  initial.retired = true;
+  const groups = configuredTaskGroups(configuration, [task]);
+  expect(
+    groups.find((group) => group.id === initial.id)?.tasks.map((task) => task.entityId),
+  ).toEqual(["task"]);
+  expect(groups.find((group) => group.id === second.id)?.tasks).toEqual([]);
+});

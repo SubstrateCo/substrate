@@ -112,14 +112,16 @@ export function RecordSectionAction({
 }
 
 export function PropertyList(props: Omit<ComponentProps<"dl">, "className" | "style">) {
-  return <dl {...props} className="grid" style={undefined} />;
+  return <dl {...props} className="grid min-w-0" style={undefined} />;
 }
 
 export function Property({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-8 min-w-0 items-center gap-2">
-      <dt className="w-28 shrink-0 text-xs text-muted-foreground">{label}</dt>
-      <dd className="flex min-w-0 flex-1 items-center text-sm wrap-anywhere [&>*]:max-w-full [&>*]:min-w-0">
+    <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2">
+      <dt className="w-28 max-w-full shrink-0 text-xs wrap-anywhere text-muted-foreground">
+        {label}
+      </dt>
+      <dd className="flex min-w-0 flex-1 basis-32 items-center text-sm wrap-anywhere [&>*]:max-w-full [&>*]:min-w-0">
         {children}
       </dd>
     </div>

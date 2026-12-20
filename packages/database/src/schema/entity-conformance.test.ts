@@ -43,6 +43,8 @@ const childKeys = {
 
 /** `*_entity_id` columns whose organization column has another name. Each entry gives the reason. */
 const otherOrganizationColumns = {
+  "agent_object_bindings.definition_entity_id":
+    "The checked, nullable definition_organization_id preserves a fail-closed binding after definition deletion.",
   "entity_attachments.added_by_actor_entity_id":
     "The file's organization (file_organization_id) binds the actor who attached it.",
   "meeting_calls.host_actor_entity_id":
@@ -114,6 +116,12 @@ const nonEntityOrgTables = {
   table_columns: "join_or_child_attribute",
   table_row_actors: "join_or_child_attribute",
   table_row_references: "join_or_child_attribute",
+  object_extension_schemas: "integration_or_setting",
+  object_extension_fields: "join_or_child_attribute",
+  object_extension_values: "join_or_child_attribute",
+  object_extension_references: "join_or_child_attribute",
+  object_variant_catalogs: "integration_or_setting",
+  object_variant_records: "join_or_child_attribute",
   // Messaging primitives (high volume / cross-org boundary)
   messaging_connections: "messaging_primitive",
   messaging_conversations: "messaging_primitive",
@@ -129,9 +137,11 @@ const nonEntityOrgTables = {
   agent_routines: "agent_runtime",
   agent_sessions: "agent_runtime",
   agent_subscriptions: "agent_runtime",
+  agent_object_bindings: "agent_runtime",
   agent_turn_source_messages: "agent_runtime",
   agent_turns: "agent_runtime",
   agent_work_items: "agent_runtime",
+  external_inbox_items: "agent_runtime",
   user_agents: "agent_runtime",
   // Ephemeral WebRTC meeting & usage state
   meeting_calls: "meeting_webrtc",

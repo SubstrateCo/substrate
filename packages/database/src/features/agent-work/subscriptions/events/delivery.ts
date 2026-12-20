@@ -11,9 +11,10 @@ import { visibleConversationIds } from "../../../messaging/access";
 import { messagingConversations, messagingMessages } from "../../../messaging/schema";
 import type { ItemRow } from "../../queue/items";
 import { runWorkflow, step } from "../../workflow";
+import { objectBindingLive } from "../object-binding-live";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 type EventRef = Extract<InboxSourceRef, { source: "subscription_event" }>;
@@ -58,6 +59,7 @@ export async function activityRows(
       entityType: entityActivity.entityType,
       action: entityActivity.action,
       changedFields: entityActivity.changedFields,
+      relatedEntityId: entityActivity.relatedEntityId,
       createdAt: entityActivity.createdAt,
       actorId: actors.entityId,
       actorType: actors.type,
@@ -190,13 +192,28 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
   if (!refs.length) return bodies;
   const rows = yield* step(() =>
     db
-      .select()
+      .select({
+        ...getTableColumns(agentSubscriptions),
+        liveItemIds: sql<string[]>`coalesce(jsonb_agg(i.id) filter (
+          where ${objectBindingLive(sql`i."organizationId"`, sql`i."actorEntityId"`, sql`i.ref`)}
+        ), '[]'::jsonb)`,
+      })
       .from(agentSubscriptions)
-      .where(
-        inArray(agentSubscriptions.id, [...new Set(refs.map(({ ref }) => ref.subscriptionId))]),
-      ),
+      .innerJoin(
+        sql`jsonb_to_recordset(${JSON.stringify(
+          refs.map(({ item, ref }) => ({
+            id: item.id,
+            organizationId: item.organizationId,
+            actorEntityId: item.agentActorEntityId,
+            ref,
+          })),
+        )}::jsonb) as i(id text, "organizationId" text, "actorEntityId" uuid, ref jsonb)`,
+        sql`i.ref->>'subscriptionId'=${agentSubscriptions.id}::text`,
+      )
+      .groupBy(agentSubscriptions.id),
   );
   const subscriptions = new Map(rows.map((row) => [row.id, row]));
+  const liveIds = new Set(rows.flatMap((row) => row.liveItemIds));
   const groups = new Map<
     string,
     { item: ItemRow; ref: EventRef; subscription: SubscriptionRow }[]
@@ -205,6 +222,17 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
     const subscription = subscriptions.get(ref.subscriptionId);
     if (!subscription || subscription.userAgentId !== item.userAgentId) {
       bodies.set(item.id, "This subscription no longer exists. End the turn without a reply.");
+      continue;
+    }
+    if (
+      subscription.revision !== ref.revision ||
+      subscription.status !== "active" ||
+      !liveIds.has(item.id)
+    ) {
+      bodies.set(
+        item.id,
+        "This subscription is no longer authorized. End the turn without a reply.",
+      );
       continue;
     }
     const key = `${subscription.organizationId}:${subscription.ownerUserId}`;
@@ -218,7 +246,12 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
       activityRows(db, subscription, [...new Set(group.flatMap(({ ref }) => ref.activityIds))]),
     );
     const messages = yield* step(() =>
-      messageRows(db, subscription, [...new Set(group.flatMap(({ ref }) => ref.messageIds))], false),
+      messageRows(
+        db,
+        subscription,
+        [...new Set(group.flatMap(({ ref }) => ref.messageIds))],
+        false,
+      ),
     );
     const activitiesFor = inReferenceOrder(activities);
     const messagesFor = inReferenceOrder(messages);
@@ -234,6 +267,13 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
           : [{ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }],
       ),
     );
+    for (const { activities, subscription } of batches)
+      for (const activity of activities)
+        if (activity.relatedEntityId)
+          pairs.push({
+            actorEntityId: subscription.agentActorEntityId,
+            entityId: activity.relatedEntityId,
+          });
     const readable = yield* step(() => readablePairs(db, subscription.organizationId, pairs));
     for (const { item, ref, subscription, activities, messages } of batches) {
       const visible = (row: { entityId: string | null }) =>
@@ -242,13 +282,19 @@ const subscriptionEventBodiesEffect = Effect.fn("subscriptionEventBodiesEffect")
           pairKey({ actorEntityId: subscription.agentActorEntityId, entityId: row.entityId }),
         );
       const lines = [
-        ...activities.filter(visible).map((row) => {
-          const fields = row.changedFields.length
-            ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
-            : "";
-          const label = activityLabel(row.entityType, row.action, row.changedFields);
-          return `- ${row.entityType} ${row.entityId}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
-        }),
+        ...activities
+          .filter(
+            (row) =>
+              visible(row) && (!row.relatedEntityId || visible({ entityId: row.relatedEntityId })),
+          )
+          .map((row) => {
+            const fields = row.changedFields.length
+              ? ` (${row.changedFields.map((field) => activityFieldLabels[field]).join(", ")})`
+              : "";
+            const label = activityLabel(row.entityType, row.action, row.changedFields);
+            const related = row.relatedEntityId ? ` (related record ${row.relatedEntityId})` : "";
+            return `- ${row.entityType} ${row.entityId}${related}: ${label}${fields} by ${row.actorKind} ${JSON.stringify(row.actorName)}, ${row.createdAt.toISOString()}`;
+          }),
         ...messages
           .filter(
             (row) =>

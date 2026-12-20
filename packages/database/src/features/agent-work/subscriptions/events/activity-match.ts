@@ -1,9 +1,4 @@
-import {
-  activityEventGroup,
-  eventChangedFields,
-  type ActivityAction,
-  type ActivityField,
-} from "@substrate/contracts/activity";
+import { type ActivityAction, type ActivityField } from "@substrate/contracts/activity";
 import { policyForSubscription } from "@substrate/contracts/agent-work";
 import type { RealtimeHint } from "@substrate/contracts/realtime";
 import type { TaskStatus } from "@substrate/contracts/tasks";
@@ -11,11 +6,14 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import { actors } from "../../../../core/actors/schema";
 import { entities } from "../../../../core/entities/schema";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { objectActivityHistory, type ObjectActivity } from "../../../../core/objects/events";
 import type { entityActivity } from "../../../activity/schema";
+import { objectCandidate } from "../../../objects/events/normalize";
 import { tasks } from "../../../tasks/tasks.schema";
 import { ownerDirectMessageEffect } from "../../admission/facts";
 import { responsibleAgent } from "../../admission/record-events";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
+import { agentObjectBindings } from "../object-bindings.schema";
 import { ensureResponsibleSubscription, type SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import {
@@ -25,15 +23,15 @@ import {
   groupMatches,
   subscriptionCovers,
   writerHeard,
-  type EventTarget,
   type EventWriter,
   type SubscriptionMatch,
 } from "./match";
+import { boundObjectEvents } from "./object-match";
 import { and, eq, getTableName, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 /** A written activity event, as the activity writer returns it. */
-type MatchedActivity = EventTarget & {
+type MatchedActivity = ObjectActivity & {
   id: string;
   action: ActivityAction;
   changedFields: ActivityField[];
@@ -53,6 +51,10 @@ export function subscriptionColumns(activity: typeof entityActivity) {
   // Drizzle leaves column references unqualified in an insert's RETURNING; see responsibleColumns.
   const row = (column: string) => sql.raw(`"${getTableName(activity)}"."${column}"`);
   return {
+    objectDefinitionBound: sql<boolean>`${row("entity_type")} = 'table' and ${row("action")} = 'updated' and exists (
+      select 1 from ${agentObjectBindings} b where b.definition_organization_id = ${row("organization_id")}
+        and b.definition_entity_id = ${row("entity_id")} and b.disabled_reason is null
+    )`,
     taskStatus: sql<TaskStatus | null>`case when ${row("action")} = 'status_changed' and ${row("entity_type")} = 'task' then (
       select t.status from ${tasks} t where t.organization_id = ${row("organization_id")} and t.entity_id = ${row("entity_id")}
     ) end`,
@@ -64,7 +66,7 @@ export function subscriptionColumns(activity: typeof entityActivity) {
           OR (sub.scope = 'type' AND sub.entity_types ? se.entity_type::text)
           OR (sub.scope = 'responsible'
             AND sub.agent_actor_entity_id = se.responsible_actor_entity_id))
-      WHERE se.organization_id = ${row("organization_id")} AND se.entity_id = ${row("entity_id")}
+       WHERE se.organization_id = ${row("organization_id")} AND se.entity_id IN (${row("entity_id")}, ${row("related_entity_id")})
     )`,
   };
 }
@@ -142,16 +144,25 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
   const now = at ?? (yield* DateTime.nowAsDate);
   const events = written.filter(
     (event) =>
-      !event.unchanged &&
-      activityEventGroup[event.action] !== null &&
-      (event.action !== "updated" || event.changedFields.length > 0),
+      (!event.unchanged || !!event.variantChange) &&
+      objectActivityHistory(event).group !== null &&
+      (event.action !== "updated" ||
+        event.changedFields.length > 0 ||
+        objectCandidate(event) !== null),
   );
   const assigned = events.some(
     (event) => responsibleAgent.safeParse(event.responsibleAgent).success,
   );
   if (!assigned && !events.some((event) => event.subscribed)) return [];
   const found: SubscriptionMatch["subscription"][] = yield* step(() =>
-    candidates(db, organizationId, events),
+    candidates(
+      db,
+      organizationId,
+      events.flatMap((event) => {
+        const candidate = objectCandidate(event);
+        return candidate ? [event, candidate] : [event];
+      }),
+    ),
   );
   found.push(...(yield* ensureAssigned(db, organizationId, events, found)));
   if (!found.length) return [];
@@ -160,9 +171,17 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
   const matches: SubscriptionMatch[] = [];
   for (const subscription of found) {
     if (!writerHeard(subscription, writer)) continue;
+    const binding = subscription.objectBinding;
+    if (binding) {
+      const hits = yield* step(() => boundObjectEvents(db, subscription, binding, events, wakes));
+      if (hits.length) matches.push({ subscription, events: hits });
+      continue;
+    }
     const policy = policyForSubscription(subscription);
     const hits = events.filter(
       (event) =>
+        !event.objectOnly &&
+        (event.action !== "updated" || event.changedFields.length > 0) &&
         (!policy.suppressWhenAddressed || !wakes.has(`${subscription.userAgentId}:${event.id}`)) &&
         (subscription.taskStatus === null ||
           (event.entityType === "task" &&
@@ -171,8 +190,8 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
         subscriptionCovers(subscription, event) &&
         groupMatches(
           subscription,
-          activityEventGroup[event.action],
-          eventChangedFields(event.action, event.changedFields),
+          objectActivityHistory(event).group,
+          objectActivityHistory(event).changedFields,
         ),
     );
     if (hits.length)

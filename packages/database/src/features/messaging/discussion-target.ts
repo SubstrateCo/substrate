@@ -4,6 +4,7 @@ import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { messageEntityReferences } from "../context/schema";
+import type { ReadMessage } from "../context/source";
 import { tasks } from "../tasks/tasks.schema";
 import { requireMessage, visibleConversationIds } from "./access";
 import { requireActiveChannel } from "./channel-record";
@@ -55,8 +56,12 @@ export async function bindSourceThread(
   identity: SessionIdentity,
   taskId: string,
   sourceMessageId: string,
+  /** Already authorized for this reader in the current creation transaction. */
+  readSource?: ReadMessage,
 ) {
-  const { message, conversation } = await requireMessage(ctx.db, identity, sourceMessageId);
+  const { message, conversation } =
+    readSource ?? (await requireMessage(ctx.db, identity, sourceMessageId));
+  if (message.id !== sourceMessageId) throw new AccessDeniedError();
   if (conversation.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
   if (conversation.kind !== "channel")
     throw new ValidationError(
@@ -65,7 +70,8 @@ export async function bindSourceThread(
   if (message.deletedAt) throw new AccessDeniedError();
   await requireActiveChannel(ctx.db, conversation);
   const rootId = message.threadId ?? message.id;
-  const { message: root } = await requireMessage(ctx.db, identity, rootId);
+  const { message: root } =
+    rootId === message.id ? { message } : await requireMessage(ctx.db, identity, rootId);
   if (root.deletedAt || root.threadId || root.conversationId !== conversation.id)
     throw new ValidationError(
       "The source thread is no longer available. Choose a live channel message.",

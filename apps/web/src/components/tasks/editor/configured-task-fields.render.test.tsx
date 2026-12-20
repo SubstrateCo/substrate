@@ -1,0 +1,142 @@
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
+import "@/components/test-support";
+import { act, fireEvent, render, renderHook } from "@testing-library/react";
+import { expect, test } from "bun:test";
+const { ConfiguredTaskFields } = await import("./configured-task-fields");
+const { useConfiguredTaskDraft } = await import("./use-configured-task-draft");
+
+function fixture() {
+  const configuration = {
+    ...standardTaskConfiguration("00000000-0000-4000-8000-000000000010"),
+    revision: 4,
+    catalogRevision: 2,
+    extensionSchemaVersion: 9,
+  };
+  configuration.fields = [{ id: "estimate", name: "Estimate", type: "number" }];
+  configuration.catalog.variants[0]!.fields = [
+    { fieldId: "estimate", required: true, defaultValue: 0 },
+  ];
+  return configuration;
+}
+
+test("configured task creation uses extension schema version independently of configuration revision", () => {
+  const configuration = fixture();
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration));
+  let write: ReturnType<typeof hook.result.current.write>;
+  act(() => {
+    write = hook.result.current.write();
+  });
+  expect(write!.variant?.expectedRevision).toBe(2);
+  expect(write!.extensions).toEqual({
+    expectedSchemaVersion: 9,
+    expectedVersion: 0,
+    set: { estimate: 0 },
+  });
+  act(() => hook.result.current.setValue("estimate", undefined));
+  act(() => {
+    write = hook.result.current.write();
+  });
+  expect(write).toBeUndefined();
+  expect(hook.result.current.invalid).toEqual(["estimate"]);
+  hook.unmount();
+});
+
+test("layout-only task configuration keeps native creation without a variant write", () => {
+  const configuration = { ...fixture(), catalogRevision: 0, fields: [] };
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration));
+  expect(hook.result.current.enabled).toBe(false);
+  let write: ReturnType<typeof hook.result.current.write>;
+  act(() => {
+    write = hook.result.current.write();
+  });
+  expect(write).toEqual({});
+  hook.unmount();
+});
+
+test("configured task creation cannot start in a restricted workflow's later state", () => {
+  const configuration = fixture();
+  const lifecycle = configuration.catalog.lifecycles[0]!;
+  lifecycle.transitions = [];
+  const hook = renderHook(() => useConfiguredTaskDraft(configuration, lifecycle.states[1]!.id));
+  expect(hook.result.current.stateId).toBe(lifecycle.initialStateId);
+  expect(hook.result.current.states.map((state) => state.id)).toEqual([lifecycle.initialStateId]);
+  hook.unmount();
+});
+
+test("configured task creation hides a single type and shows the scalar default", () => {
+  const configuration = fixture();
+  function Fields() {
+    const draft = useConfiguredTaskDraft(configuration);
+    return <ConfiguredTaskFields configuration={configuration} draft={draft} disabled={false} />;
+  }
+  const view = render(<Fields />);
+  expect(view.queryByLabelText("Type")).toBeNull();
+  const input = view.getByLabelText("Estimate (required)");
+  if (!(input instanceof HTMLInputElement)) throw new Error("Expected a scalar input");
+  expect(input.value).toBe("0");
+  view.unmount();
+});
+
+test("configured task checkbox labels toggle boolean drafts without changing scalar defaults", () => {
+  const configuration = fixture();
+  configuration.fields.push({ id: "review", name: "Review complete", type: "boolean" });
+  configuration.catalog.variants[0]!.fields.push({
+    fieldId: "review",
+    required: true,
+    defaultValue: false,
+  });
+  function Fields() {
+    const draft = useConfiguredTaskDraft(configuration);
+    return <ConfiguredTaskFields configuration={configuration} draft={draft} disabled={false} />;
+  }
+  const view = render(<Fields />);
+  try {
+    const checkbox = view.getByRole("checkbox", { name: "Review complete (required)" });
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(view.getByText("Review complete (required)"));
+    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(view.getByText("Review complete (required)"));
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    const estimate = view.getByLabelText("Estimate (required)");
+    if (!(estimate instanceof HTMLInputElement)) throw new Error("Expected a scalar input");
+    expect(estimate.value).toBe("0");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("configured task creation orders variant fields before name-sorted state-only fields after reload", () => {
+  const configuration = fixture();
+  configuration.fields = [
+    { id: "brief", name: "Brief", type: "text" },
+    { id: "zebra", name: "Zebra", type: "text" },
+    { id: "estimate", name: "Estimate", type: "number" },
+    { id: "alpha", name: "Alpha", type: "text" },
+  ];
+  configuration.catalog.variants[0]!.fields = [{ fieldId: "estimate" }, { fieldId: "brief" }];
+  configuration.catalog.lifecycles[0]!.states[0]!.requiredFieldIds = ["zebra", "alpha"];
+  function Fields() {
+    const draft = useConfiguredTaskDraft(configuration);
+    return <ConfiguredTaskFields configuration={configuration} draft={draft} disabled={false} />;
+  }
+  const view = render(<Fields />);
+  const order = () =>
+    Array.from(view.container.querySelectorAll("input[id^='task-field-']")).map(
+      (input) => input.id,
+    );
+  try {
+    const expected = [
+      "task-field-estimate",
+      "task-field-brief",
+      "task-field-alpha",
+      "task-field-zebra",
+    ];
+    expect(order()).toEqual(expected);
+    configuration.fields = configuration.fields.toReversed();
+    view.rerender(<Fields />);
+    expect(order()).toEqual(expected);
+  } finally {
+    view.unmount();
+  }
+});

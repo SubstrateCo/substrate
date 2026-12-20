@@ -16,6 +16,51 @@ import { drizzle } from "drizzle-orm/postgres-js";
 const fixture = setupDatabase();
 
 describe("projects and tasks", () => {
+  test("shared descriptive writes keep list/detail shapes and one native assignment event", async () => {
+    const alice = fixture.forActor(fixture.alice);
+    const project = await alice.projects.create({ name: " Launch ", description: "Project notes" });
+    const task = await alice.tasks.create({
+      projectEntityId: project.entityId,
+      title: " Ship ",
+      description: "Task notes",
+      dueDate: "2028-02-29",
+    });
+    await alice.permissions.grant({
+      entityId: project.entityId,
+      actorEntityId: fixture.bob,
+      level: "view",
+    });
+    const updated = await alice.tasks.update(task.entityId, {
+      title: " Release ",
+      description: "",
+      dueDate: null,
+      priority: "high",
+      assigneeActorEntityId: fixture.bob,
+    });
+    expect(updated).toMatchObject({
+      title: "Release",
+      description: "",
+      dueDate: null,
+      priority: "high",
+      assigneeActorEntityId: fixture.bob,
+    });
+    expect(updated).toEqual(await alice.tasks.get(task.entityId));
+    expect(await alice.tasks.list(project.entityId)).toEqual([updated]);
+    expect(Object.keys(updated).sort()).toEqual(Object.keys(task).sort());
+    expect(await alice.projects.get(project.entityId)).toEqual(project);
+    expect(await alice.projects.list()).toEqual([project]);
+    const actions = (await alice.activity.list(task.entityId)).items.map((item) => item.action);
+    expect(actions.filter((action) => action === "assignee_changed")).toHaveLength(1);
+    expect(actions.filter((action) => action === "title_changed")).toHaveLength(1);
+    const noChange = await alice.transaction((tx) =>
+      tx.tasks.update(task.entityId, { title: " Release ", assigneeActorEntityId: fixture.bob }),
+    );
+    expect(noChange.hints).toEqual([]);
+    expect((await alice.activity.list(task.entityId)).items.map((item) => item.action)).toEqual(
+      actions,
+    );
+  });
+
   test("tasks default to not started and reject statuses outside the standard set", async () => {
     const alice = fixture.forActor(fixture.alice);
     const project = await alice.projects.create({ name: "One" });

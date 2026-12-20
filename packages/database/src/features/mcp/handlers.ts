@@ -11,6 +11,10 @@ import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
 import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
+import {
+  publishAgentObjectConfiguration,
+  readAgentObjectConfiguration,
+} from "../objects/variants/agent-configuration";
 import { mcpAgentWorkTools, subscriptionTools } from "./agent-work/agent-work";
 import { mcpAgentTools } from "./agents";
 import { mcpCalendarTools } from "./calendar";
@@ -29,6 +33,7 @@ import { mcpSidebarTools } from "./messaging/sidebar";
 import { mcpNotificationTools } from "./notifications";
 import { mcpTaskQueries } from "./projects/tasks";
 import { agentWrites } from "./projects/writes";
+import { creationMetadata } from "./records/metadata";
 import { mcpRecordTools } from "./records/records";
 import { mcpSearchQueries } from "./records/search";
 import { mcpInterfaceTools } from "./tables/interfaces";
@@ -43,7 +48,7 @@ export type ToolHandlers = {
 
 /** External assistants run with their owner's access and no turn. */
 export type ToolRun =
-  | { kind: "external"; userAgentId: string }
+  | { kind: "external"; userAgentId: string; approvedProposalId?: string }
   | { kind: "turn"; turn: ServerTurn }
   | {
       kind: "proposal";
@@ -115,6 +120,20 @@ export function serverToolHandlers(
     };
   }
   return {
+    read_object_configuration: async (input) => ({
+      objectKey: input.objectKey,
+      scopeId: input.scopeId,
+      configuration: await readAgentObjectConfiguration(ctx, input),
+    }),
+    publish_object_configuration: async (input) => ({
+      objectKey: input.objectKey,
+      scopeId: input.scopeId,
+      configuration: await publishAgentObjectConfiguration(
+        ctx,
+        input,
+        run.kind === "proposal" || (run.kind === "external" && !!run.approvedProposalId),
+      ),
+    }),
     request_access: (input) => accessRequestRepository(ctx).request(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);
@@ -155,12 +174,18 @@ export function serverToolHandlers(
     list_calendars: () => calendar.list(),
     list_calendar_events: (value) => calendar.events(value),
     list_activity: (value) => records.activity(value),
-    get_crm_setup: async () => crm().setup(),
+    get_crm_setup: async ({ includeMetadata }) => ({
+      ...(await crm().setup()),
+      ...(includeMetadata && { metadata: await creationMetadata(ctx, "deal") }),
+    }),
     update_crm_settings: async (value) => crm().updateSettings(value),
     list_crm_records: async (value) => crm().list(value),
     create_crm_deal: async (value) => crm().createDeal(value),
     update_crm_deal: async (value) => crm().updateDeal(value),
-    list_contacts: async (value) => contacts().list(value),
+    list_contacts: async ({ includeMetadata, ...value }) => ({
+      ...(await contacts().list(value)),
+      ...(includeMetadata && { metadata: await creationMetadata(ctx, "contact") }),
+    }),
     create_contact: async (value) => contacts().create(value),
     update_contact: async (value) => contacts().update(value),
     change_contact_detail: async (value) => contacts().changeDetail(value),
@@ -168,7 +193,10 @@ export function serverToolHandlers(
     create_interaction: async (value) => contacts().createInteraction(value),
     update_interaction: async (value) => contacts().updateInteraction(value),
     list_notifications: (value) => mcpNotificationTools(ctx, identity).list(value),
-    list_companies: async (value) => companies().list(value),
+    list_companies: async ({ includeMetadata, ...value }) => ({
+      ...(await companies().list(value)),
+      ...(includeMetadata && { metadata: await creationMetadata(ctx, "company") }),
+    }),
     create_company: async (value) => companies().create(value),
     update_company: async (value) => companies().update(value),
     set_contact_affiliation: async (value) => companies().setAffiliation(value),

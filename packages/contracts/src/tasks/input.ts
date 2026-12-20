@@ -1,6 +1,8 @@
 import { permissionLevels } from "../access/levels.ts";
+import { scalarExtensionWrite } from "../agent-tools/tools/extensions.ts";
 import { attachmentFileIds } from "../files/attachments.ts";
 import { projectIcon } from "../files/pictures.ts";
+import { variantWrite } from "../objects/variants.ts";
 import { exportFormat, recordListFields, workspaceInput } from "../workspace.ts";
 import { newProjectLabel, taskLabelChanges, taskLabelIds } from "./labels.ts";
 import { taskLinkRelations } from "./links.ts";
@@ -33,6 +35,8 @@ export const taskFields = z.object({
   assigneeActorEntityId: z.uuid().nullable(),
   dueDate: z.iso.date().nullable(),
   labelIds: taskLabelIds.optional(),
+  variant: variantWrite.optional(),
+  extensions: scalarExtensionWrite.optional(),
 });
 export const createTaskFields = taskFields.partial().extend({ title });
 

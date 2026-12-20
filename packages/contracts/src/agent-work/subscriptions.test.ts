@@ -1,10 +1,12 @@
 import { eventGroups } from "../activity/groups.ts";
 import {
   ownerCreateSubscriptionInput,
+  ownerUpdateSubscriptionInput,
   policyForSubscription,
   subscriptionKindOf,
   subscriptionTargetIssues,
   type OwnerCreateSubscriptionInput,
+  type OwnerUpdateSubscriptionInput,
 } from "./subscriptions.ts";
 import { expect, test } from "bun:test";
 
@@ -14,6 +16,49 @@ const input = {
   instructions: "Summarize the update.",
   standing: true,
 };
+
+test("owner workflow conditions stay scoped to project content without standard status filters", () => {
+  const value = {
+    ...input,
+    scope: "container",
+    recordId: crypto.randomUUID(),
+    standing: false,
+    events: ["content"],
+    taskStatus: null,
+    taskVariant: {
+      variantId: crypto.randomUUID(),
+      expectedRevision: 3,
+      fromStateId: crypto.randomUUID(),
+      toStateId: crypto.randomUUID(),
+    },
+  };
+  expect(ownerCreateSubscriptionInput.safeParse(value).success).toBe(true);
+  for (const invalid of [
+    { scope: "record" },
+    { events: ["progress"] },
+    { events: ["content", "progress"] },
+    { taskStatus: "completed" },
+    { changedFields: ["title"] },
+    { taskVariant: { ...value.taskVariant, expectedRevision: 0 } },
+  ])
+    expect(ownerCreateSubscriptionInput.safeParse({ ...value, ...invalid }).success).toBe(false);
+  expect(
+    ownerCreateSubscriptionInput.safeParse({
+      ...value,
+      taskVariant: { variantId: value.taskVariant.variantId, expectedRevision: 3, changedTo: true },
+    }).success,
+  ).toBe(true);
+});
+
+test("workflow updates support explicit removal and validate supplied condition combinations", () => {
+  const update = (changes: OwnerUpdateSubscriptionInput["changes"]) =>
+    ownerUpdateSubscriptionInput.safeParse({ organizationId: "workspace", changes }).success;
+  const taskVariant = { variantId: crypto.randomUUID(), expectedRevision: 1 };
+  expect(update({ taskVariant })).toBe(true);
+  expect(update({ taskVariant: null, events: ["progress"], taskStatus: "completed" })).toBe(true);
+  expect(update({ taskVariant, events: ["progress"] })).toBe(false);
+  expect(update({ taskVariant, taskStatus: "completed" })).toBe(false);
+});
 
 test("standing records need a specific trigger", () => {
   const record = { ...input, scope: "record", recordId: crypto.randomUUID() };

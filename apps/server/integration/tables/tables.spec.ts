@@ -141,5 +141,31 @@ test("Tables enforces app, origin, inherited access and versioned HTTP mutations
   await concurrently(
     async () => rejected(await read(owner, created.entityId), ["Private budget"]),
     async () => rejected(await write(owner, add)),
+    async () =>
+      rejected(
+        await owner.request.get("/api/v1/tables", {
+          params: { organizationId: owner.organizationId },
+        }),
+        ["Private budget"],
+      ),
+    async () =>
+      rejected(
+        await owner.request.get("/api/v1/tables/row", {
+          params: { organizationId: owner.organizationId, rowId: row.entityId },
+        }),
+      ),
+    async () =>
+      rejected(
+        await owner.request.get("/api/v1/tables/people", {
+          params: { organizationId: owner.organizationId, tableEntityId: created.entityId },
+        }),
+      ),
+    async () =>
+      rejected(
+        await owner.request.post("/api/v1/tables/query", {
+          headers: { origin: appOrigin },
+          data: { organizationId: owner.organizationId, tableId: created.entityId },
+        }),
+      ),
   );
 });

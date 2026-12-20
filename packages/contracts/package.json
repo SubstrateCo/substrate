@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./objects/variants": "./src/objects/variants.ts",
     "./compatibility": "./src/compatibility.ts",
     "./workspace-cache": "./src/workspace-cache.ts",
     "./desktop/compatibility-ipc": "./src/desktop/compatibility-ipc.ts",
@@ -81,6 +82,8 @@
     "./interfaces/runtime": "./src/interfaces/runtime.ts",
     "./interfaces/validate": "./src/interfaces/validate.ts",
     "./tasks/input": "./src/tasks/input.ts",
+    "./tasks/configuration": "./src/tasks/configuration.ts",
+    "./tasks/layouts": "./src/tasks/layouts.ts",
     "./tasks/records": "./src/tasks/records.ts",
     "./tasks/labels": "./src/tasks/labels.ts",
     "./tasks/forms": "./src/tasks/forms.ts",

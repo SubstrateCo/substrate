@@ -16,6 +16,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 ## Reading and finding context
 
 - Use \`get_record { recordId }\` to open any record. It returns the common header and the type's full payload in \`detail\`.
+- Add \`includeMetadata: true\` only when you need field definitions, extension fields or revisions. \`metadata.objects\` comes from shared authorized definitions; its operations are schema capabilities, not access grants or extra inputs for a write tool. \`metadata.extensions\` has scalar field definitions, current \`schemaVersion\`, record \`version\` and \`values\`. Use only inputs the chosen write tool accepts. Ordinary reads and writes need no metadata call.
 - \`search { query, type? }\` covers record titles and content plus messages in every enabled app. Add \`match: "name"\` only to find part of a name, such as a channel. One search is enough for the same words.
 - Use \`list_related { recordId, group?, cursor? }\` for structure, contextual links and every linked message. Each group has its own cursor: name the group when paging.
 - Use \`list_activity { recordId, cursor? }\` for change history, not communications.
@@ -29,6 +30,13 @@ Each app's skill says what its records mean. These rules hold for every record.
 - Ask first only when a real choice is open: several records match, a required fact is missing, or you would record something your owner did not ask for, such as text from a private conversation they did not point to.
 - A question costs your owner a full extra turn. If a small detail is open and easy to change later, choose the closest fit, do the work, and say what you chose.
 - For record_event, read the assigned record and relevant accessible context. Stay within the assignment, preserve others' edits and report results or blockers privately by default.
+
+## Shared object configuration
+
+- Use \`read_object_configuration { objectKey, scopeId }\` to read shared variants and lifecycle workflows before editing them. This is not an individual record update.
+- Use \`publish_object_configuration { requestId, objectKey, scopeId, configuration }\` with the current expectedRevision and the full configuration. Preserve unchanged IDs, fields and workflows. The app's skill names its scope and configuration shape.
+- Create variants and workflows directly within the owner's request. Safe changes need no extra approval. The server compares the old and new configuration and holds destructive changes for owner approval; callers cannot declare a change safe or bypass configuration permissions.
+- Pending approval means no configuration was published. Wait for its receipt. After a revision conflict, read again and reconcile other people's edits.
 
 ## Retries
 

@@ -17,6 +17,7 @@ export const calendarRecordTypes = {
     delete: false,
   },
   calendar_event: {
+    extensions: true,
     label: "Event",
     plural: "Events",
     apps: ["calendar"],

@@ -135,7 +135,7 @@ test("task lists join current assignee names without per-task identity subplans"
   expect(serializedPlan).not.toContain('"Alias":"dn_agent"');
 });
 
-test("task detail loads structural discussion, counts and first visible source in one statement", async () => {
+test("task detail loads structural context once and batches task configuration metadata", async () => {
   await f.verifyEmails();
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Detail" });
@@ -204,7 +204,7 @@ test("task detail loads structural discussion, counts and first visible source i
     },
     source: { id: first.id, conversationId: visible.id, threadId: null },
   });
-  expect(queries).toHaveLength(1);
+  expect(queries).toHaveLength(4);
   queries.length = 0;
   expect(await queryTaskDetail(ctx, identity, liveChild)).toMatchObject({
     detail: {
@@ -214,5 +214,5 @@ test("task detail loads structural discussion, counts and first visible source i
     },
     source: undefined,
   });
-  expect(queries).toHaveLength(1);
+  expect(queries).toHaveLength(4);
 });

@@ -7,9 +7,10 @@ import { deletableAuthors, requireInteraction } from "../access";
 import { parseInput } from "../inputs";
 import { interactionWorkspaceRepository } from "./interaction-workspace.repository";
 import { contactInteractions, interactionParticipants } from "./interactions.schema";
+import { interactionRecordProjection } from "./objects";
 import { moveParticipants, participantIds } from "./participants";
 import { interactionTitle } from "./title";
-import { and, desc, eq, getTableColumns, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
 const interactionChanges = z.object({
@@ -45,7 +46,7 @@ export function contactInteractionRepository(context: RepositoryContext) {
         await context.requireAccess(contactEntityId, "view", { type: "contact" });
       const cursor = options.before ? parseInput(timelineCursor, options.before) : undefined;
       return db
-        .select(getTableColumns(contactInteractions))
+        .select(interactionRecordProjection(scope.organizationId))
         .from(interactionParticipants)
         .innerJoin(
           contactInteractions,

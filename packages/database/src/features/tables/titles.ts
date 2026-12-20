@@ -1,44 +1,9 @@
-import {
-  canTitleRows,
-  primaryColumnTypes,
-  type CellValue,
-  type TableColumn,
-} from "@substrate/contracts/tables/input";
+import type { TableColumn } from "@substrate/contracts/tables/input";
 
+import { rowTitle } from "../../core/objects/dynamic/titles";
 import type { RepositoryContext } from "../../core/repository-context";
-import { ValidationError } from "../../errors";
 import { tableRows } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
-
-/** `entities.title` holds at most this many characters. */
-const titleLength = 500;
-
-/**
- * A row's title: its primary cell as trimmed text, or "" when the table has no primary column or
- * the cell is empty. A select cell titles the row with its option's name.
- */
-export function rowTitle(primary: TableColumn | undefined, value: CellValue | undefined) {
-  if (!primary || value === undefined || !canTitleRows(primary)) return "";
-  const text =
-    primary.type === "select"
-      ? (primary.options.find((option) => option.id === value)?.name ?? "")
-      : String(value);
-  // PostgreSQL counts code points.
-  return Array.from(text.trim()).slice(0, titleLength).join("");
-}
-
-/** The table's primary column, after checking that it can title rows. */
-export function primaryColumn(columns: TableColumn[], primaryColumnId: string | null) {
-  if (primaryColumnId === null) return undefined;
-  const column = columns.find((item) => item.id === primaryColumnId);
-  if (!column)
-    throw new ValidationError(`Column ${primaryColumnId} is not in this table. Reload its schema.`);
-  if (!canTitleRows(column))
-    throw new ValidationError(
-      `A ${column.type} column cannot title rows. Choose a ${primaryColumnTypes.join(", ")} column.`,
-    );
-  return column;
-}
 
 /**
  * Sets every row's title from its primary cell, after the primary column or its option names

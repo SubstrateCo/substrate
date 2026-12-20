@@ -1,4 +1,6 @@
 import { contextEntityTypes, discussionTarget } from "../../context/input.ts";
+import { variantWrite } from "../../objects/variants.ts";
+import { rowValues } from "../../tables/input.ts";
 import {
   newProjectLabel,
   projectLabel,
@@ -9,6 +11,7 @@ import {
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { recordListFields } from "../../workspace.ts";
+import { scalarExtensionWrite } from "./extensions.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
 import { actor, id, level, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
@@ -40,6 +43,10 @@ const taskFields = {
 const taskChanges = z
   .object({
     ...taskFields,
+    extensions: scalarExtensionWrite,
+    variant: variantWrite.describe(
+      "Variant or lifecycle selection. Use metadata.variants from get_record(includeMetadata:true); send its current revision and selection version (0 before selection).",
+    ),
     projectId: id.describe("Move the task to this project."),
     parentTaskId: id
       .nullable()
@@ -121,6 +128,18 @@ export const taskResult = z.object({
   ),
   createdAt: timestamp,
   updatedAt: timestamp,
+});
+const taskWriteResult = taskResult.extend({
+  extensions: z
+    .object({
+      schemaVersion: z.number().int().nonnegative(),
+      version: z.number().int().nonnegative(),
+      values: rowValues,
+    })
+    .optional()
+    .describe(
+      "Current scalar extension values and versions. Present only when extensions was supplied.",
+    ),
 });
 const taskCounts = z
   .record(z.enum(taskStatusValues), z.number().int())
@@ -276,6 +295,12 @@ export const taskTools = {
         projectId: id,
         ...z.object(taskFields).partial().shape,
         title: taskFields.title,
+        extensions: scalarExtensionWrite.optional(),
+        variant: variantWrite
+          .optional()
+          .describe(
+            "Variant and initial lifecycle state from the project's metadata.variants. Use expectedVersion 0.",
+          ),
         parentTaskId: id.optional().describe("Create the task as a subtask of this task."),
         sourceMessageId: id
           .optional()
@@ -295,7 +320,7 @@ export const taskTools = {
           ),
       })
       .strict(),
-    output: taskResult,
+    output: taskWriteResult,
   },
   update_task: {
     targets: [
@@ -317,7 +342,7 @@ export const taskTools = {
         changes: taskChanges,
       })
       .strict(),
-    output: taskResult,
+    output: taskWriteResult,
   },
   update_tasks: {
     targets: [
@@ -343,6 +368,6 @@ export const taskTools = {
           "Supply each task ID only once.",
         ),
     }),
-    output: z.object({ tasks: z.array(taskResult) }),
+    output: z.object({ tasks: z.array(taskWriteResult) }),
   },
 } as const;

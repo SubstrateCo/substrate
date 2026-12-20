@@ -80,10 +80,10 @@ export async function changeTaskLabels(
   ctx: RepositoryContext,
   project: AuthorizedAccess<"edit">,
   input: TaskLabelChanges,
+  current: ProjectLabel[],
 ) {
   const projectId = project.entity.entityId;
   const changes = parse(taskLabelChanges, input);
-  const current = await readCatalog(ctx, projectId);
   const changedIds = [
     ...(changes.update ?? []).map((label) => label.id),
     ...(changes.remove ?? []),
@@ -98,15 +98,19 @@ export async function changeTaskLabels(
     );
   const removed = changes.remove ?? [];
   const next = validateCatalog([
-    ...current
-      .filter((label) => !removed.includes(label.id))
-      .map((label) => ({
-        ...label,
-        ...changes.update?.find((change) => change.id === label.id),
-      })),
+    ...current.flatMap((label) =>
+      removed.includes(label.id)
+        ? []
+        : [
+            {
+              ...label,
+              ...changes.update?.find((change) => change.id === label.id),
+            },
+          ],
+    ),
     ...initialTaskLabels(changes.add),
   ]);
-  if (JSON.stringify(next) === JSON.stringify(current)) return;
+  if (JSON.stringify(next) === JSON.stringify(current)) return current;
   await ctx.db
     .update(projects)
     .set({ taskLabels: next })
@@ -159,4 +163,5 @@ export async function changeTaskLabels(
   await ctx.touch(projectId);
   await recordActivity(ctx, { entityId: projectId, action: "labels_changed" });
   ctx.effects.hint(workHint(ctx.scope.organizationId, projectId));
+  return next;
 }

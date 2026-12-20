@@ -10,8 +10,10 @@ import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
 import type { ProjectDetail, Task, TaskDraft } from "../types";
+import { ConfiguredTaskFields } from "./configured-task-fields";
 import { TaskDiscussionPicker } from "./task-discussion-picker";
 import { changedTaskFields } from "./task-patch";
+import { useConfiguredTaskDraft } from "./use-configured-task-draft";
 import { AttachFilesButton, AttachmentDraftList } from "@/components/attachments/attachment-picker";
 import { FileDropZone } from "@/components/attachments/file-drop-zone";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
@@ -32,6 +34,7 @@ import { changeField } from "@/lib/forms/change-field";
 import { hiddenTaskInline } from "@/lib/tasks/task-status";
 import { useAttachmentUploads, useUploadLimit } from "@/queries/files/use-attachment-uploads";
 import { useTasksMutation } from "@/queries/tasks/mutations";
+import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 
 type DescribedTask = Task & Pick<TaskDraft, "description">;
 
@@ -159,6 +162,8 @@ export function TaskCreateForm({
   detail,
   parentTaskEntityId,
   initialStatus,
+  initialStateId,
+  initialVariantId,
   onSaved,
   onCancel,
   onRestoreFocus,
@@ -166,12 +171,20 @@ export function TaskCreateForm({
   detail: ProjectDetail;
   parentTaskEntityId?: string;
   initialStatus?: Task["status"];
+  initialStateId?: string;
+  initialVariantId?: string;
   onSaved: (id: string) => void;
   onCancel: () => void;
   onRestoreFocus: () => void;
 }) {
   const id = useId();
   const { organizationId, save, mutate } = useTaskSave(onSaved);
+  const configuration = useTaskConfiguration(organizationId, detail.project.entityId);
+  const configuredDraft = useConfiguredTaskDraft(
+    configuration.data,
+    initialStateId,
+    initialVariantId,
+  );
   const uploads = useAttachmentUploads(useUploadLimit(organizationId));
   const requestId = useRef(crypto.randomUUID());
   const [discussionSource, setDiscussionSource] =
@@ -181,20 +194,26 @@ export function TaskCreateForm({
   const assignees = assignableActors(detail);
   const { form, submit, onKeyDown } = useTaskForm({
     assignees,
-    pending: pending || !attachmentsReady,
+    pending: pending || !attachmentsReady || !configuration.data,
     initialStatus,
-    onSubmit: (draft) =>
+    onSubmit: (draft) => {
+      const configured = configuredDraft.write();
+      if (!configured) return;
+      const { status, ...fields } = draft;
       mutate({
         action: "createTask",
         organizationId,
         projectEntityId: detail.project.entityId,
-        ...draft,
+        ...fields,
+        status: configuredDraft.enabled ? undefined : status,
+        ...configured,
         parentTaskEntityId,
         attachmentFileIds: uploads.fileIds,
         requestId: requestId.current,
         sourceMessageId: discussionSource?.id,
         useSourceThreadAsDiscussion: !!discussionSource,
-      }),
+      });
+    },
   });
   const parentTitle = detail.tasks.find((task) => task.entityId === parentTaskEntityId)?.title;
   const creationPlace = parentTaskEntityId
@@ -204,8 +223,8 @@ export function TaskCreateForm({
     <FormDialog
       onKeyDown={onKeyDown}
       pending={pending}
-      disabled={!attachmentsReady}
-      error={save.error}
+      disabled={!attachmentsReady || !configuration.data}
+      error={save.error ?? configuration.error ?? configuredDraft.error}
       errorDescription={errorDescription}
       onSubmit={submit}
       title={parentTaskEntityId ? "New subtask" : "New task"}
@@ -217,24 +236,33 @@ export function TaskCreateForm({
     >
       <div className="@container min-w-0 space-y-4">
         <TaskTextFields form={form} />
+        {configuredDraft.enabled && configuration.data && (
+          <ConfiguredTaskFields
+            configuration={configuration.data}
+            draft={configuredDraft}
+            disabled={pending}
+          />
+        )}
         <TaskDiscussionPicker
           value={discussionSource}
           onChange={setDiscussionSource}
           disabled={pending}
         />
         <div className="grid min-w-0 gap-4 @sm:grid-cols-2">
-          <form.Field name="status">
-            {(field) => (
-              <SelectField
-                label="Status"
-                value={field.state.value}
-                onChange={(value) => changeField(field, value)}
-                onBlur={field.handleBlur}
-                errors={field.state.meta.errors}
-                options={taskStatusOptions}
-              />
-            )}
-          </form.Field>
+          {!configuredDraft.enabled && (
+            <form.Field name="status">
+              {(field) => (
+                <SelectField
+                  label="Status"
+                  value={field.state.value}
+                  onChange={(value) => changeField(field, value)}
+                  onBlur={field.handleBlur}
+                  errors={field.state.meta.errors}
+                  options={taskStatusOptions}
+                />
+              )}
+            </form.Field>
+          )}
           <form.Field name="priority">
             {(field) => (
               <SelectField

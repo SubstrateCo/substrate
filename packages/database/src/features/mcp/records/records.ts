@@ -42,6 +42,7 @@ import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
 import { mcpInterfaceTools } from "../tables/interfaces";
 import { mcpTableTools } from "../tables/tables";
+import { recordMetadata } from "./metadata";
 import { and, eq } from "drizzle-orm";
 
 /** The other end of a link: exactly one of a record and a message. */
@@ -80,7 +81,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         );
   }
   return {
-    async get({ recordId }: McpInput<"get_record">) {
+    async get({ recordId, includeMetadata }: McpInput<"get_record">) {
       // One authorized entity probe selects exactly one domain reader.
       const { entity } = await ctx.requireAccess(recordId, "view");
       const loaders = {
@@ -147,6 +148,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         createdAt: iso(entity.createdAt),
         attachments,
         detail,
+        ...(includeMetadata && { metadata: await recordMetadata(ctx, entity) }),
       };
     },
     async related({ recordId, ...options }: McpInput<"list_related">) {

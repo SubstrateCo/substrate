@@ -9,6 +9,7 @@ import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
 import { channelRecordDetail } from "./messaging.ts";
+import { recordMetadata } from "./object-metadata.ts";
 import { actorType, id, jsonRecord, level, page, requestId, timestamp } from "./shared.ts";
 import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
@@ -34,6 +35,7 @@ export type RecordDetail<Type extends keyof typeof recordDetails> = z.output<
   (typeof recordDetails)[Type]
 >;
 const header = {
+  metadata: recordMetadata.optional(),
   attachments: fileRefsOmittedByOlderServers,
   recordId: id,
   title: z.string(),
@@ -105,9 +107,9 @@ export const recordTools = {
   get_record: {
     title: "Read a record",
     description:
-      "Open a record by its ID. Returns a common header and the type's full payload in detail. Links in the detail are previews; page the rest with list_related.",
+      "Open a record by its ID. Returns a common header and the type's full payload in detail. Links in the detail are previews; page the rest with list_related. Set includeMetadata only when you need shared field definitions and schema revisions. Metadata describes schema capabilities, not access grants or extra write-tool inputs; use only fields accepted by the chosen write tool.",
     readOnly: true,
-    input: z.strictObject({ recordId: id }),
+    input: z.strictObject({ recordId: id, includeMetadata: z.boolean().optional() }),
     output: z.discriminatedUnion("type", [
       record("channel", channelRecordDetail),
       record("task", recordDetails.task),

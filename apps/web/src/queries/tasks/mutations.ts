@@ -152,7 +152,9 @@ export function taskUpdateOptions(
       if (!edits) return;
       // Single live writes are already visible and their hints refresh them. Overlapping
       // writes need a final server read: acknowledgement order need not match commit order.
-      if (edits.length === 1 && !error && realtimeHealth.isLive(organizationId)) return;
+      const serverDerived = edits.some((edit) => edit.variant || edit.extensions);
+      const settledLive = !error && realtimeHealth.isLive(organizationId);
+      if (edits.length === 1 && !serverDerived && settledLive) return;
       return invalidateTargets(
         client,
         edits.flatMap((edit) => tasksWriteTargets(client, edit, edit.taskEntityId)),
@@ -184,8 +186,10 @@ export function invalidateTasksWrite(
 ) {
   const organizationId = input.organizationId;
   if (input.action === "updateTask" && live) {
-    showTaskUpdate(client, input);
-    return Promise.resolve();
+    if (!input.variant && !input.extensions) {
+      showTaskUpdate(client, input);
+      return Promise.resolve();
+    }
   }
   if (input.action === "archiveTask" || input.action === "restoreTask") {
     const archived = input.action === "archiveTask";

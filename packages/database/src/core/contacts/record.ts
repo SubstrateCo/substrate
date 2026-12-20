@@ -18,8 +18,16 @@ export const companyHeaderOn = headerOn(companyHeader, companies);
 
 /** A company with its header fields under their API names. Join `companyHeader` to read it. */
 export const companyRecord = {
-  ...getTableColumns(companies),
+  entityId: companies.entityId,
+  organizationId: companies.organizationId,
+  entityType: companies.entityType,
+  website: companies.website,
+  domain: companies.domain,
+  summary: companies.summary,
   name: companyHeader.title,
   archivedAt: companyHeader.archivedAt,
 };
-export type CompanyRow = typeof companies.$inferSelect & { name: string; archivedAt: Date | null };
+export type CompanyRow = Pick<
+  typeof companies.$inferSelect,
+  "entityId" | "organizationId" | "entityType" | "website" | "domain" | "summary"
+> & { name: string; archivedAt: Date | null };

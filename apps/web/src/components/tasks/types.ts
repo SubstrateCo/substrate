@@ -1,5 +1,6 @@
 import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
+import type { VariantMetadata } from "@substrate/contracts/objects/variants";
 import type { ActorType } from "@substrate/contracts/records";
 import type { taskFields } from "@substrate/contracts/tasks/input";
 import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
@@ -31,9 +32,23 @@ export interface Project {
   archivedByActorEntityId?: string | null;
   level?: PermissionLevel;
 }
-export type TaskDraft = z.output<typeof taskFields>;
+type TaskFields = z.output<typeof taskFields>;
+export type TaskDraft = Omit<TaskFields, "extensions"> & {
+  extensions?: Omit<NonNullable<TaskFields["extensions"]>, "set"> & {
+    set?: Record<string, string | number | boolean>;
+  };
+};
 /** A project's task item. Its description loads with the task's own read. */
-export interface Task extends Omit<TaskDraft, "description" | "labelIds"> {
+export interface Task extends Omit<
+  TaskDraft,
+  "description" | "labelIds" | "variant" | "extensions"
+> {
+  variants?: VariantMetadata;
+  extensions?: {
+    schemaVersion: number;
+    version: number;
+    values: NonNullable<NonNullable<TaskFields["extensions"]>["set"]>;
+  };
   labelIds?: string[];
   entityId: string;
   projectEntityId: string;

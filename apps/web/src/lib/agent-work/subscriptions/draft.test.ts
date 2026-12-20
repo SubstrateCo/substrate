@@ -1,3 +1,5 @@
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
 import { subscription } from "../test-support";
 import {
   blankSubscriptionDraft,
@@ -5,8 +7,65 @@ import {
   subscriptionCreateFields,
   subscriptionDraft,
   subscriptionDraftErrors,
+  taskVariantDraftError,
 } from "./draft";
 import { expect, test } from "bun:test";
+
+test("project task workflow filters survive readback and require explicit removal", () => {
+  const taskVariant = {
+    variantId: "type",
+    expectedRevision: 3,
+    fromStateId: "draft",
+    toStateId: "review",
+    changedTo: true as const,
+  };
+  const current = subscription({
+    scope: "container",
+    scopeRecord: { id: "project", entityType: "project", title: "Project" },
+    groups: ["content"],
+    taskVariant,
+  });
+  const draft = subscriptionDraft(current);
+  expect(subscriptionDraftErrors(draft, current)).toEqual({});
+  const created = subscriptionCreateFields(draft);
+  expect(created).toMatchObject({ taskVariant, events: ["content"] });
+  expect(created).not.toHaveProperty("taskStatus");
+  expect(subscriptionChanges(current, draft)).toEqual({});
+  expect(subscriptionChanges(current, { ...draft, instructions: "Report it." })).toEqual({
+    instructions: "Report it.",
+  });
+  expect(subscriptionChanges(current, { ...draft, taskVariant: null })).toEqual({
+    taskVariant: null,
+  });
+  expect(subscriptionDraftErrors({ ...draft, events: ["progress"] }, current)).toHaveProperty(
+    "taskVariant",
+  );
+  expect(subscriptionDraftErrors({ ...draft, taskStatus: "completed" }, current)).toHaveProperty(
+    "taskVariant",
+  );
+});
+
+test("task workflow validation uses catalog revision and never repairs stale selections", () => {
+  const configuration = {
+    ...standardTaskConfiguration("00000000-0000-4000-8000-000000000010"),
+    revision: 9,
+    catalogRevision: 3,
+  };
+  const selection = {
+    variantId: configuration.catalog.variants[0]!.id,
+    expectedRevision: 3,
+    toStateId: configuration.catalog.lifecycles[0]!.states[1]!.id,
+  };
+  expect(taskVariantDraftError(selection, configuration)).toBeUndefined();
+  expect(taskVariantDraftError(selection)).toBeDefined();
+  expect(taskVariantDraftError({ ...selection, expectedRevision: 9 }, configuration)).toBeDefined();
+  expect(
+    taskVariantDraftError({ ...selection, toStateId: "missing" }, configuration),
+  ).toBeDefined();
+  configuration.catalog.variants[0]!.retired = true;
+  expect(taskVariantDraftError(selection, configuration)).toBeDefined();
+  expect(selection.expectedRevision).toBe(3);
+});
 
 test("a task status survives edits and clearing it sends an explicit null", () => {
   const current = subscription({ standing: true, groups: ["progress"], taskStatus: "completed" });

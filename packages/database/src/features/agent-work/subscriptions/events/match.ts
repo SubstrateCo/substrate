@@ -12,7 +12,8 @@ import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../../core/devices/schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
-import { pairKey, readablePairs, type ReadPair } from "../../../../core/permissions/readable-pairs";
+import { objectActivitySubjectSql, type ObjectEventTarget } from "../../../../core/objects/events";
+import { pairKey } from "../../../../core/permissions/readable-pairs";
 import { claimReceipts } from "../../../../core/requests/once";
 import { entityActivity } from "../../../activity/schema";
 import {
@@ -25,22 +26,16 @@ import { hintQueuedConversation } from "../../presence/queued-presence";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step, type WorkFailure } from "../../workflow";
-import { conversationPairKey, visibleConversationPairs, type ConversationPair } from "../access";
+import { conversationPairKey } from "../access";
 import { renewThreadFollows, unexpiredSubscription } from "../automatic";
+import { agentObjectBindings } from "../object-bindings.schema";
 import type { SubscriptionRow } from "../subscriptions";
 import { agentSubscriptions } from "../subscriptions.schema";
 import { subscriptionReceipt } from "./event-receipts";
+import { matchVisibility } from "./match-visibility";
 import { resolveOverlaps } from "./overlap";
 import { and, eq, getTableName, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
-
-/** The record an event is about, with what decides which subscriptions cover it. */
-export type EventTarget = {
-  entityId: string;
-  entityType: EntityType;
-  accessEntityId: string | null;
-  responsibleActorEntityId: string | null;
-};
 
 /** Who made the change. */
 export type EventWriter = { actorEntityId: string; kind: ActorType };
@@ -50,7 +45,7 @@ type Subscription = Pick<
   "scope" | "scopeEntityId" | "entityTypes" | "agentActorEntityId" | "groups" | "changedFields"
 >;
 
-export function subscriptionCovers(subscription: Subscription, target: EventTarget) {
+export function subscriptionCovers(subscription: Subscription, target: ObjectEventTarget) {
   switch (subscription.scope) {
     case "record":
       return subscription.scopeEntityId === target.entityId;
@@ -109,10 +104,18 @@ function subscriptionsWithActivity(db: DatabaseExecutor) {
     .select({
       ...getTableColumns(agentSubscriptions),
       observationSuppressed: sql<boolean>`coalesce(${desktopDevices.backgroundPaused}, false)`,
+      objectBinding: agentObjectBindings,
     })
     .from(agentSubscriptions)
     .innerJoin(userAgents, eq(userAgents.id, agentSubscriptions.userAgentId))
-    .leftJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId));
+    .leftJoin(desktopDevices, eq(desktopDevices.id, userAgents.homeDeviceId))
+    .leftJoin(
+      agentObjectBindings,
+      and(
+        eq(agentObjectBindings.organizationId, agentSubscriptions.organizationId),
+        eq(agentObjectBindings.subscriptionId, agentSubscriptions.id),
+      ),
+    );
 }
 
 /** Active subscriptions to the conversation. One indexed query, run only when one exists. */
@@ -135,7 +138,7 @@ export function conversationCandidates(
 export async function candidates(
   db: DatabaseExecutor,
   organizationId: string,
-  targets: EventTarget[],
+  targets: ObjectEventTarget[],
 ) {
   const ids = [
     ...new Set(targets.flatMap((target) => [target.entityId, target.accessEntityId ?? []].flat())),
@@ -204,8 +207,17 @@ export const eventAgentHopsEffect = Effect.fn("eventAgentHopsEffect")(function* 
         join ${messagingMessages} m on m.id = ids.value::uuid
         join ${messagingConversations} c on c.id = m.conversation_id
         union
-        select a.actor_entity_id || ':' || a.entity_id from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'activityIds') ids
-        join ${entityActivity} a on a.id = ids.value::uuid and a.organization_id = ${agentWorkItems.organizationId}
+         select a.actor_entity_id || ':' || lineage.entity_id
+         from jsonb_array_elements_text(${agentWorkItems.sourceRef}->'activityIds') ids
+         join ${entityActivity} a on a.id = ids.value::uuid and a.organization_id = ${agentWorkItems.organizationId}
+         -- Legacy watches match the audit's table; bound watches match its row.
+         -- Retain both subjects even when the input used the other subscription path.
+         cross join lateral (values (a.entity_id), (${objectActivitySubjectSql({
+           entityType: sql`a.entity_type`,
+           action: sql`a.action`,
+           relatedEntityId: sql`a.related_entity_id`,
+           entityId: sql`a.entity_id`,
+         })})) lineage(entity_id)
       ))`,
       })
       .from(agentTurns)
@@ -240,7 +252,10 @@ type MatchedEvent = {
 );
 
 export type SubscriptionMatch = {
-  subscription: SubscriptionRow & { observationSuppressed?: boolean };
+  subscription: SubscriptionRow & {
+    observationSuppressed?: boolean;
+    objectBinding?: typeof agentObjectBindings.$inferSelect | null;
+  };
   /** The matched events and messages, each with the record or conversation it is about. */
   events: MatchedEvent[];
 };
@@ -262,27 +277,6 @@ type MatchOptions = {
   newRequest?: boolean;
   renewAutomatic?: boolean;
 };
-
-const loadMatchVisibility = Effect.fn("loadMatchVisibility")(function* (
-  db: DatabaseExecutor,
-  organizationId: string,
-  matches: SubscriptionMatch[],
-) {
-  const records: ReadPair[] = [];
-  const conversations: ConversationPair[] = [];
-  for (const { subscription, events } of matches) {
-    const { agentActorEntityId: actorEntityId, ownerUserId } = subscription;
-    for (const event of events) {
-      if (event.entityId !== undefined) records.push({ actorEntityId, entityId: event.entityId });
-      else conversations.push({ actorEntityId, ownerUserId, conversationId: event.conversationId });
-    }
-  }
-  const readable = yield* step(() => readablePairs(db, organizationId, records));
-  const visibleConversations = yield* step(() =>
-    visibleConversationPairs(db, organizationId, conversations),
-  );
-  return { readable, visibleConversations };
-});
 
 function eligibleMatches(
   matches: SubscriptionMatch[],
@@ -492,8 +486,8 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
   ): Effect.fn.Return<RealtimeHint[], WorkFailure> {
     if (origin.agentHops && !origin.originTurnId) return [];
     const now = at ?? (yield* DateTime.nowAsDate);
-    const visibility = yield* loadMatchVisibility(db, organizationId, matches);
-    const { eligible, renew } = eligibleMatches(matches, visibility, origin, options);
+    const visibility = yield* step(() => matchVisibility(db, organizationId, matches));
+    const { eligible, renew } = eligibleMatches(visibility.current, visibility, origin, options);
     const deliveries = yield* claimDeliveries(db, eligible, now);
     yield* step(() => renewThreadFollows(db, renew, now));
     if (!deliveries.length) return [];
