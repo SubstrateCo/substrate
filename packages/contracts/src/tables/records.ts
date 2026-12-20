@@ -17,6 +17,7 @@ export const tableRecordTypes = {
     delete: true,
   },
   table_row: {
+    variants: true,
     label: "Table row",
     plural: "Table rows",
     apps: ["tables"],

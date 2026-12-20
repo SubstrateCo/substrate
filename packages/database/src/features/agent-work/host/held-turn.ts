@@ -5,6 +5,7 @@ import type { ResolvedDeviceIdentity } from "../../../core/session/device";
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { homedAgentIds } from "../device/device";
 import { agentSessions } from "../queue/sessions.schema";
+import { hasObjectWorkBindings } from "../subscriptions/object-binding-work";
 import { agentTurns } from "../turns/turns.schema";
 import { and, eq, gt, inArray, type SQL } from "drizzle-orm";
 
@@ -102,7 +103,11 @@ export async function requireHeldTurnWithSession(
   now = new Date(),
 ) {
   const [row] = await db
-    .select({ turn: agentTurns, session: agentSessions })
+    .select({
+      turn: agentTurns,
+      session: agentSessions,
+      hasObjectBindings: hasObjectWorkBindings(identity),
+    })
     .from(agentTurns)
     .leftJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
     .where(homedTurn(db, identity, eq(agentTurns.id, turnId)));

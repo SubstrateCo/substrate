@@ -1,5 +1,6 @@
 import {
   calendarProviders,
+  calendarEventActivityFields,
   calendarSyncIntervalMs,
   type CalendarProvider,
   type ProviderCalendarAttendee,
@@ -16,11 +17,14 @@ import { normalizeEmail } from "../../core/contacts/email";
 import { commit, effectsFor, type Committed } from "../../core/effects";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { readObjectValues } from "../../core/objects";
 import { appEnabledCondition } from "../../core/permissions/app-visibility";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
 import { recordActivities } from "../activity/activity";
 import { completionGates } from "./completion/queries";
+import { calendarEventObject } from "./objects";
+import { eventHeader, eventHeaderOn } from "./record";
 import { calendarEventAttendees, calendarEvents, calendars } from "./schema";
 import { hasCalendarScope } from "./scope";
 import {
@@ -37,6 +41,7 @@ import {
   or,
   sql,
   type AnyColumn,
+  type SQL,
 } from "drizzle-orm";
 import { alias, type PgSelect } from "drizzle-orm/pg-core";
 
@@ -378,16 +383,55 @@ async function writeCalendarSync(
   );
 
   const incoming = new Map(result.events.map((event) => [event.providerEventId, event]));
+  const definition = calendarEventObject(organizationId);
+  type EventField = (typeof calendarEventActivityFields)[number];
+  const eventChanges = new Map<string, { fields: Set<EventField>; previousStatus: string }>();
   const existing = new Map<string, string>();
   for (const ids of chunks([...incoming.keys()])) {
+    const values = ids.map((id) => {
+      const event = incoming.get(id)!;
+      return {
+        providerEventId: id,
+        ...readObjectValues(
+          definition,
+          { ...eventValues(claim, "", event, generation), title: eventTitle(event) },
+          calendarEventActivityFields,
+        ),
+      };
+    });
+    // Compare in PostgreSQL: the worker needs field names, not copies of old provider content.
+    const changedFields = sql<EventField[]>`array_remove(ARRAY[${sql.join(
+      calendarEventActivityFields.map((fieldId) => {
+        const column = definition.fields[fieldId].binding.select;
+        const value = sql`incoming_event.value ->> ${fieldId}`;
+        let typed = value;
+        if (fieldId === "startsAt" || fieldId === "endsAt") typed = sql`(${value})::timestamptz`;
+        else if (fieldId === "allDay") typed = sql`(${value})::boolean`;
+        return sql`CASE WHEN ${column} IS DISTINCT FROM ${typed} THEN ${fieldId}::text END`;
+      }),
+      sql`, `,
+    )}], NULL)`;
     const rows = await db
       .select({
         providerEventId: calendarEvents.providerEventId,
         entityId: calendarEvents.entityId,
+        previousStatus: calendarEvents.status,
+        changedFields,
       })
       .from(calendarEvents)
-      .where(and(ofCalendar, inArray(calendarEvents.providerEventId, ids)));
-    for (const row of rows) existing.set(row.providerEventId, row.entityId);
+      .innerJoin(eventHeader, eventHeaderOn)
+      .innerJoin(
+        sql`jsonb_array_elements(${JSON.stringify(values)}::jsonb) AS incoming_event(value)`,
+        sql`${calendarEvents.providerEventId} = incoming_event.value ->> 'providerEventId'`,
+      )
+      .where(ofCalendar);
+    for (const row of rows) {
+      existing.set(row.providerEventId, row.entityId);
+      eventChanges.set(row.entityId, {
+        fields: new Set(row.changedFields),
+        previousStatus: row.previousStatus,
+      });
+    }
   }
   const created = [...incoming.keys()].flatMap((id) =>
     existing.has(id) ? [] : [[id, newId()] as const],
@@ -504,21 +548,63 @@ async function writeCalendarSync(
   }
 
   const notCancelled = ne(calendarEvents.status, "cancelled");
-  for (const ids of chunks([...new Set(result.cancelledEventIds)])) {
+  async function cancelEvents(where: SQL | undefined) {
+    const candidates = db.$with("cancelled_events").as(
+      db
+        .select({
+          entityId: calendarEvents.entityId,
+          status: calendarEvents.status,
+        })
+        .from(calendarEvents)
+        .where(and(ofCalendar, where, notCancelled)),
+    );
     const cancelled = await db
+      .with(candidates)
       .update(calendarEvents)
       .set({ status: "cancelled", syncGeneration: generation })
-      .where(and(ofCalendar, inArray(calendarEvents.providerEventId, ids), notCancelled))
-      .returning({ entityId: calendarEvents.entityId });
+      .from(candidates)
+      .where(and(ofCalendar, eq(calendarEvents.entityId, candidates.entityId), notCancelled))
+      .returning({
+        entityId: calendarEvents.entityId,
+        previousStatus: candidates.status,
+      });
+    for (const row of cancelled) {
+      const change = eventChanges.get(row.entityId);
+      if (change) {
+        if (change.previousStatus === "cancelled") change.fields.delete("status");
+        else change.fields.add("status");
+      } else
+        eventChanges.set(row.entityId, {
+          fields: new Set(["status"]),
+          previousStatus: row.previousStatus,
+        });
+    }
     changed ||= cancelled.length > 0;
+  }
+  for (const ids of chunks([...new Set(result.cancelledEventIds)])) {
+    await cancelEvents(inArray(calendarEvents.providerEventId, ids));
   }
 
   // A full sync omits cancelled and deleted events.
-  if (result.fullSync)
-    await db
-      .update(calendarEvents)
-      .set({ status: "cancelled", syncGeneration: generation })
-      .where(and(ofCalendar, lt(calendarEvents.syncGeneration, generation), notCancelled));
+  if (result.fullSync) await cancelEvents(lt(calendarEvents.syncGeneration, generation));
+
+  const updates = [...eventChanges].flatMap(([entityId, { fields }]) => {
+    const changedFields = [...fields];
+    return changedFields.length
+      ? [{ entityId, action: "updated" as const, changedFields, objectOnly: true }]
+      : [];
+  });
+  for (const rows of chunks(updates))
+    await recordActivities(
+      owner,
+      rows,
+      rows.map(({ entityId }) => ({
+        entityId,
+        entityType: "calendar_event" as const,
+        accessEntityId: calendarEntityId,
+      })),
+      () => [],
+    );
 
   if (!claim.scheduled || result.fullSync || changed)
     calendarChanged(db, organizationId, calendarEntityId);

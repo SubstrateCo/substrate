@@ -1,5 +1,7 @@
 # Server application
 
+See [Data access and new systems](../../docs/data-layer.md) for authorized HTTP/MCP paths and new-domain integration. Keep services on scoped repositories and publish only committed effects.
+
 - Run on Bun with Hono. Prefer Hono APIs and official middleware over custom HTTP infrastructure.
 - Put versioned application APIs in `src/v1/<domain>/`. Add `src/v2/<domain>/` only when a breaking contract requires it, not for each release.
 - Each domain owns separate `routes.ts` and `service.ts` files. Split larger domains by responsibility.

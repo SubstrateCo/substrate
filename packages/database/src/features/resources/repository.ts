@@ -13,6 +13,7 @@ import { archiveDeal } from "../crm/deals/lifecycle";
 import { archiveChannel, deleteChannel } from "../messaging/channels";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
 import { readerHints } from "../realtime/routing";
+import { deleteTableDefinition } from "../tables/deletion";
 import { deleteContainerRecords } from "./deleted-records";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -78,6 +79,8 @@ export function resourceRepository(context: RepositoryContext) {
             if (input.action !== "delete")
               throw new ValidationError("This resource does not support archiving.");
             await deleteContainerRecords(ctx, input.entityId);
+            if (input.type === "table")
+              await deleteTableDefinition(ctx.db, organizationId, input.entityId);
             break;
           }
         }

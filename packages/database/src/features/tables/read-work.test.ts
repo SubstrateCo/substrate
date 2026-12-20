@@ -69,9 +69,8 @@ test("a rows page and a row read only the cells their columns can hold", async (
     title: "Ada",
     values: { [name.id]: "Ada", [owner.id]: [f.alice] },
   });
-  // Row access, columns, row, actor cells and title. Before: 9, with the table's access,
-  // members and record cells.
-  expect(row.statements).toBeLessThanOrEqual(5);
+  // Row access, columns, row and actor cells. Reuse the checked header instead of reading its title.
+  expect(row.statements).toBeLessThanOrEqual(4);
 
   // Opening a row by its ID alone checks the row once. Before: a location check, then getRow.
   const opened = await measureDatabaseWork(() => repository.row(rows[0]!.entityId));

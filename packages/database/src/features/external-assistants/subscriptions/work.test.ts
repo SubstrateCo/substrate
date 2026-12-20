@@ -1,7 +1,7 @@
 import { RepositoryContext } from "../../../core/repository-context";
 import { conversationSubscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
-import { recordQueries } from "../../../testing/queries";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordActivities } from "../../activity/activity";
 import { createMessagingService } from "../../messaging/service";
 import { joinConversation } from "../inbox/test-support";
@@ -12,9 +12,7 @@ const f = setupDatabase();
 
 /** Statements of their own that read subscriptions. The probes are parts of others. */
 const candidateReads = (queries: string[]) =>
-  queries.filter(
-    (query) => query.startsWith("select") && query.includes('from "agent_subscriptions"'),
-  );
+  queries.filter((query) => selectsFrom(query, "agent_subscriptions"));
 const itemWrites = (queries: string[]) =>
   queries.filter((query) => query.includes('"external_inbox_items"'));
 

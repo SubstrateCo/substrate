@@ -3,6 +3,7 @@ import { recordHint } from "@substrate/contracts/realtime";
 import { AccessDeniedError } from "../../errors";
 import { requireUnarchived } from "../entities/archive";
 import { entities } from "../entities/schema";
+import { normalizeObjectPatch } from "../objects";
 import {
   RepositoryContext,
   entityCursor,
@@ -12,19 +13,25 @@ import {
 import { contactDetailsRepository } from "./details/details.repository";
 import { readContactProfile } from "./details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "./inputs";
-import { contactHeader, contactHeaderOn, contactRecord } from "./record";
+import { contactObject, contactProjections } from "./objects";
+import { contactHeader, contactHeaderOn } from "./record";
 import { contacts } from "./schema";
 import { and, asc, eq, gt, or, sql } from "drizzle-orm";
 
 export function contactRepository(context: RepositoryContext, checked?: AuthorizedAccess<"edit">) {
   const { db, scope } = context;
+  const definition = contactObject(scope.organizationId);
+  const projection = contactProjections(scope.organizationId);
   async function write(
     entityId: string,
     input: Partial<ContactInput>,
     changedOnly = false,
     previous?: Awaited<ReturnType<typeof readContactProfile>>,
   ) {
-    const { displayName, ...value } = parseInput(contactProfileInput.partial(), input);
+    const { displayName, ...value } = normalizeObjectPatch(
+      definition,
+      parseInput(contactProfileInput.partial(), input),
+    );
     const run = async (ctx: RepositoryContext) => {
       const tx = ctx.db;
       if (checked?.entity.entityId !== entityId)
@@ -90,7 +97,8 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
   return {
     ...contactDetailsRepository(context, checked),
     async create(input: ContactInput) {
-      const value = parseInput(contactProfileInput, input);
+      const parsed = parseInput(contactProfileInput, input);
+      const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
       // The caller's transaction, when there is one, so the create needs no savepoint.
       return context.transaction(async (ctx) => {
         const { displayName, ...profile } = value;
@@ -114,7 +122,7 @@ export function contactRepository(context: RepositoryContext, checked?: Authoriz
     async list(options: { limit?: number; afterEntityId?: string } = {}) {
       const afterEntityId = entityCursor(options.afterEntityId);
       return db
-        .select(contactRecord)
+        .select(projection.full)
         .from(contacts)
         .innerJoin(contactHeader, contactHeaderOn)
         .where(

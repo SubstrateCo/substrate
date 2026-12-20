@@ -239,3 +239,4 @@ export interface CalendarEventDetail extends CalendarEventSummary {
 
 /** The meeting an interaction came from, shown only to readers of the event. */
 export type InteractionSourceEvent = Pick<CalendarEventSummary, "entityId" | "title" | "startsAt">;
+export { calendarEventActivityFields } from "./activity.ts";

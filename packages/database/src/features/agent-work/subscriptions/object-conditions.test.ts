@@ -1,0 +1,192 @@
+import type { TableColumn } from "@substrate/contracts/tables/input";
+
+import { objectCandidate } from "../../objects/events/normalize";
+import { resolveDefinition } from "../../tables/query/query";
+import { matchesObjectChange, validCondition, type FieldWatch } from "./object-conditions";
+import {
+  compatibleBinding,
+  matchesDefinedChange,
+  normalizeWorkflowCondition,
+  workflowDefinition,
+} from "./object-definitions";
+import { expect, test } from "bun:test";
+
+const stage: FieldWatch = { id: "stage-id", type: "select" };
+const condition = { fieldId: stage.id, operator: "equals", value: "review-id" } as const;
+const definitionFor = (columns: TableColumn[]) =>
+  workflowDefinition(
+    resolveDefinition(columns, 8, { organizationId: "org", actorEntityId: "actor" }, "table-id"),
+  );
+
+test("a stable field and option ID matches a transition, not another field or an empty diff", () => {
+  expect(
+    matchesObjectChange(
+      [stage],
+      [condition],
+      { [stage.id]: "draft-id" },
+      { [stage.id]: "review-id" },
+    ),
+  ).toBe(true);
+  expect(
+    matchesObjectChange([stage], [condition], { due: "2026-01-01" }, { due: "2026-02-01" }),
+  ).toBe(false);
+  expect(
+    matchesObjectChange(
+      [stage],
+      [condition],
+      { [stage.id]: "review-id" },
+      { [stage.id]: "review-id" },
+    ),
+  ).toBe(false);
+  expect(
+    matchesObjectChange([stage], [condition], { [stage.id]: "draft-id" }, { [stage.id]: "Review" }),
+  ).toBe(false);
+});
+
+test("clears are null; predicates never substitute current values for absent audit fields", () => {
+  expect(
+    matchesObjectChange([stage], [{ ...condition, value: null }], { [stage.id]: "draft-id" }, {}),
+  ).toBe(true);
+  expect(
+    matchesObjectChange(
+      [stage, { id: "due", type: "date" }],
+      [condition],
+      { due: "2026-01-01" },
+      { due: "2026-02-01" },
+    ),
+  ).toBe(false);
+});
+
+test("typed conditions reject coercion and ordering on text", () => {
+  expect(
+    validCondition(
+      { id: "amount", type: "number" },
+      { fieldId: "amount", operator: "equals", value: "42" },
+    ),
+  ).toBe(false);
+  expect(validCondition(stage, { fieldId: stage.id, operator: "gt", value: 1 })).toBe(false);
+  expect(
+    validCondition(
+      { id: "due", type: "date" },
+      { fieldId: "due", operator: "equals", value: "not a date" },
+    ),
+  ).toBe(false);
+  expect(
+    matchesObjectChange(
+      [{ id: "amount", type: "number" }],
+      [{ fieldId: "amount", operator: "gte", value: 42 }],
+      { amount: 41 },
+      { amount: 42 },
+    ),
+  ).toBe(true);
+});
+
+test("reference watches detect ID changes without evaluating unread target values", () => {
+  const field: FieldWatch = { id: "company-link", type: "record", multiple: false };
+  expect(
+    matchesObjectChange(
+      [field],
+      [],
+      { [field.id]: ["old-target"] },
+      { [field.id]: ["new-target"] },
+    ),
+  ).toBe(true);
+  expect(
+    validCondition(field, { fieldId: field.id, operator: "equals", value: "new-target" }),
+  ).toBe(false);
+  expect(
+    compatibleBinding(
+      [field],
+      [],
+      definitionFor([
+        {
+          id: field.id,
+          name: "Company",
+          type: "record",
+          types: ["company"],
+          multiple: true,
+        },
+      ]),
+    ),
+  ).toBe(false);
+});
+
+test("the table audit produces one row candidate with the original activity and union of cell keys", () => {
+  const event = {
+    id: "activity-id",
+    entityId: "table-id",
+    entityType: "table" as const,
+    action: "row_updated" as const,
+    relatedEntityId: "row-id",
+    schemaRevision: 7,
+    accessEntityId: "table-id",
+    responsibleActorEntityId: null,
+    changedFields: [],
+    changes: { before: { cleared: 2, stage: "draft" }, after: { stage: "review" } },
+  };
+  expect(objectCandidate(event)).toMatchObject({
+    activityId: "activity-id",
+    definitionId: "table-id",
+    entityId: "row-id",
+    entityType: "table_row",
+    schemaRevision: 7,
+    changedFieldIds: ["cleared", "stage"],
+  });
+  expect(objectCandidate({ ...event, changes: { before: {}, after: {} } })).toBeNull();
+  expect(objectCandidate({ ...event, entityType: "table_row", action: "created" })).toBeNull();
+});
+
+test("renaming a field preserves watches; retyping and removing a watched option invalidate them", () => {
+  const column: TableColumn = {
+    id: stage.id,
+    name: "Status",
+    type: "select" as const,
+    options: [
+      { id: "draft-id", name: "Draft" },
+      { id: "review-id", name: "Ready" },
+    ],
+  };
+  const definition = definitionFor([column]);
+  expect(compatibleBinding([stage], [condition], definition)).toBe(true);
+  expect(
+    compatibleBinding(
+      [stage],
+      [condition],
+      definitionFor([
+        {
+          id: stage.id,
+          name: "Status",
+          type: "text",
+          multiline: false,
+        },
+      ]),
+    ),
+  ).toBe(false);
+  expect(compatibleBinding([stage], [condition], definitionFor([{ ...column, options: [] }]))).toBe(
+    false,
+  );
+});
+
+test("shared codecs normalize typed conditions and audit values; filter-denied fields cannot be bound", () => {
+  const definition = definitionFor([{ id: "when", name: "When", type: "datetime" }]);
+  const condition = normalizeWorkflowCondition(definition, {
+    fieldId: "when",
+    operator: "equals",
+    value: "2026-12-20T14:00:00+02:00",
+  });
+  expect(condition.value).toBe("2026-12-20T12:00:00.000Z");
+  expect(
+    matchesDefinedChange(
+      definition,
+      definition.fields,
+      [condition],
+      { when: "2026-12-19T12:00:00.000Z" },
+      { when: "2026-12-20T14:00:00+02:00" },
+    ),
+  ).toBe(true);
+  const readOnly = workflowDefinition({
+    ...definition.object,
+    fields: { when: { ...definition.object.fields.when!, operations: ["read"] } },
+  });
+  expect(compatibleBinding(readOnly.fields, [condition], readOnly)).toBe(false);
+});

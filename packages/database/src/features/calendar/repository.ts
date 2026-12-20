@@ -35,10 +35,12 @@ import { headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { createdFromLink } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
+import { objectProjection } from "../../core/objects";
 import type { RepositoryContext } from "../../core/repository-context";
 import { containsText } from "../../core/search/matching";
 import { AccessDeniedError, ConflictError, mapPostgresError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
+import { calendarEventObject, calendarObject, eventSummaryProjection } from "./objects";
 import { belongsToAnotherMember, eventAttendees, isOwnerAttendee } from "./ownership";
 import {
   calendarHeader,
@@ -123,6 +125,28 @@ function selfResponseStatus() {
 export function calendarRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const calendarSelection = {
+    ...calendarRecord,
+    ...objectProjection(calendarObject(org), [
+      "name",
+      "color",
+      "timeZone",
+      "recordsInteractions",
+      "syncStatus",
+      "ownerActorEntityId",
+    ]),
+  };
+  const eventSelection = {
+    ...eventRecord,
+    ...eventSummaryProjection(org),
+    ...objectProjection(calendarEventObject(org), [
+      "description",
+      "htmlLink",
+      "visibility",
+      "timeZone",
+      "recurringEventId",
+    ]),
+  };
 
   function changed(ctx: RepositoryContext, calendarEntityId: string) {
     ctx.effects.hint(
@@ -142,7 +166,7 @@ export function calendarRepository(context: RepositoryContext) {
     await requireOwner(ctx);
     await ctx.requireAccess(calendarEntityId, "owner", { type: "calendar" });
     const [row] = await ctx.db
-      .select(calendarRecord)
+      .select(calendarSelection)
       .from(calendars)
       .innerJoin(calendarHeader, calendarHeaderOn)
       .where(and(eq(calendars.organizationId, org), eq(calendars.entityId, calendarEntityId)));
@@ -219,19 +243,7 @@ export function calendarRepository(context: RepositoryContext) {
   async function summaries(where: SQL | undefined, order: SQL[], limit?: number) {
     const query = db
       .select({
-        event: {
-          entityId: calendarEvents.entityId,
-          calendarEntityId: calendarEvents.calendarEntityId,
-          title: eventHeader.title,
-          startsAt: calendarEvents.startsAt,
-          endsAt: calendarEvents.endsAt,
-          allDay: calendarEvents.allDay,
-          status: calendarEvents.status,
-          kind: calendarEvents.kind,
-          location: calendarEvents.location,
-          conferenceUrl: calendarEvents.conferenceUrl,
-          icalUid: calendarEvents.icalUid,
-        },
+        event: eventSummaryProjection(org),
         calendar: { name: calendarHeader.title, color: calendars.color },
         attendeeCount: attendeeCount(),
         selfResponseStatus: selfResponseStatus(),
@@ -273,7 +285,7 @@ export function calendarRepository(context: RepositoryContext) {
         )
         .orderBy(asc(account.createdAt), asc(account.id));
       const owned = await db
-        .select({ calendar: calendarRecord })
+        .select({ calendar: calendarSelection })
         .from(calendars)
         .innerJoin(calendarHeader, calendarHeaderOn)
         .innerJoin(
@@ -331,7 +343,7 @@ export function calendarRepository(context: RepositoryContext) {
         const existing = new Map(
           (
             await ctx.db
-              .select(calendarRecord)
+              .select(calendarSelection)
               .from(calendars)
               .innerJoin(calendarHeader, calendarHeaderOn)
               .where(
@@ -462,7 +474,7 @@ export function calendarRepository(context: RepositoryContext) {
     /** Readable calendars of every owner, for agents and other non-owner readers. */
     async list(): Promise<CalendarView[]> {
       const rows = await db
-        .select({ calendar: calendarRecord })
+        .select({ calendar: calendarSelection })
         .from(calendars)
         .innerJoin(calendarHeader, calendarHeaderOn)
         .where(
@@ -534,8 +546,8 @@ export function calendarRepository(context: RepositoryContext) {
       const { level } = await context.requireAccess(entityId, "view");
       const [row] = await db
         .select({
-          event: eventRecord,
-          calendar: calendarRecord,
+          event: eventSelection,
+          calendar: calendarSelection,
           belongsToAnotherMember: belongsToAnotherMember(),
           attendeeCount: attendeeCount(),
         })
@@ -719,6 +731,7 @@ export function calendarRepository(context: RepositoryContext) {
             // An interaction recorded from a meeting is created from each copy of its event.
             eq(entityLinks.relationType, "created_from"),
             inArray(entityLinks.sourceEntityId, ids),
+            context.readable(entityLinks.sourceEntityId, "view", "contact_interaction"),
             context.readable(calendarEvents.entityId),
           ),
         )

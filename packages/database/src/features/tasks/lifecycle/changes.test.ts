@@ -1,5 +1,5 @@
 import type { TaskRow } from "../record";
-import { taskChanges } from "./changes";
+import { taskChanges, taskObjectChanges } from "./changes";
 import { expect, test } from "bun:test";
 
 const task: TaskRow = {
@@ -46,4 +46,26 @@ test("unchanged, omitted and whitespace-only title edits record nothing", () => 
   expect(
     taskChanges({ ...task, assigneeActorEntityId: "bob" }, { assigneeActorEntityId: null }),
   ).toEqual(["assignee_changed"]);
+});
+
+test("task object patches normalize titles, retain clears and omit native command fields", () => {
+  expect(
+    taskObjectChanges(
+      { ...task, dueDate: "2026-12-01", description: "Original" },
+      {
+        title: "  Ship  ",
+        description: "",
+        dueDate: null,
+        status: "in_progress",
+        assigneeActorEntityId: "bob",
+      },
+    ),
+  ).toEqual([
+    { fieldId: "description", before: "Original", after: "" },
+    { fieldId: "dueDate", before: "2026-12-01", after: null },
+  ]);
+  expect(taskObjectChanges(task, { title: "  Ship it  " })).toEqual([
+    { fieldId: "title", before: "Ship", after: "Ship it" },
+  ]);
+  expect(taskObjectChanges(task, {})).toEqual([]);
 });

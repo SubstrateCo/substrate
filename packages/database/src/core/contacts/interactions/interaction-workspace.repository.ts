@@ -11,19 +11,8 @@ import type { RepositoryContext } from "../../repository-context";
 import { parseInput } from "../inputs";
 import { contactHeader } from "../record";
 import { contactInteractions, interactionParticipants } from "./interactions.schema";
-import {
-  and,
-  desc,
-  eq,
-  exists,
-  getTableColumns,
-  gte,
-  ilike,
-  lt,
-  or,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { interactionActivityProjection, interactionRecordProjection } from "./objects";
+import { and, desc, eq, exists, gte, ilike, lt, or, sql, type SQL } from "drizzle-orm";
 
 /** Joins an interaction to its participants. */
 const participantOf = (interaction: typeof contactInteractions) =>
@@ -74,19 +63,14 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
     async workspaceActivity(input: InteractionPeriod, extraCondition?: SQL) {
       const value = parseInput(interactionPeriod, input);
       const condition = and(readableInteractionPeriod(context, value), extraCondition);
-      const period = db.$with("period_interactions").as(
-        db
-          .select({
-            organizationId: contactInteractions.organizationId,
-            entityId: contactInteractions.entityId,
-            kind: contactInteractions.kind,
-            origin: contactInteractions.origin,
-            occurredAt: contactInteractions.occurredAt,
-            endedAt: contactInteractions.endedAt,
-          })
-          .from(contactInteractions)
-          .where(condition),
-      );
+      const period = db
+        .$with("period_interactions")
+        .as(
+          db
+            .select(interactionActivityProjection(context.scope.organizationId))
+            .from(contactInteractions)
+            .where(condition),
+        );
       const day = sql`to_char(period_day.occurred_at at time zone ${value.timeZone}, 'YYYY-MM-DD')`;
       const [row] = await db
         .with(period)
@@ -122,7 +106,7 @@ export function interactionWorkspaceRepository(context: RepositoryContext) {
       const value = parseInput(interactionTimeline, input);
       const pattern = value.search ? `%${value.search.replace(/[\\%_]/g, "\\$&")}%` : undefined;
       const rows = await db
-        .select(getTableColumns(contactInteractions))
+        .select(interactionRecordProjection(context.scope.organizationId))
         .from(contactInteractions)
         .where(
           and(

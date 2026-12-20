@@ -7,7 +7,9 @@ import {
   type ActivityPage,
   type ActivityPageOptions,
 } from "@substrate/contracts/activity";
+import { appIds } from "@substrate/contracts/apps";
 import { managedPicture } from "@substrate/contracts/files/pictures";
+import { newId } from "@substrate/contracts/ids";
 import { attentionHint, recordHint, type RecordAspect } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
 import { recordTypes, type RecordType } from "@substrate/contracts/records";
@@ -16,6 +18,12 @@ import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
+import {
+  objectChange,
+  objectChanges,
+  type ObjectChange,
+  type VariantChange,
+} from "../../core/objects/events";
 import { member } from "../../core/organizations/schema";
 import { entityCursor, type RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
@@ -25,10 +33,13 @@ import {
   matchActivities,
   subscriptionColumns,
 } from "../agent-work/subscriptions/events/activity-match";
+import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
+import { objectEventColumns } from "../objects/events/columns";
+import { nativeObjectDefinition } from "../objects/native";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { notifyAssignment } from "./events";
 import { entityActivity } from "./schema";
@@ -41,6 +52,13 @@ export type CheckedEntity = {
   entityType: EntityType;
   /** The record's access container, when the caller knows it. A task's is its project. */
   accessEntityId?: string;
+};
+
+/** Internal writer data; the public activity codec deliberately strips these properties. */
+type NativeActivityInput = ActivityInput & {
+  objectChanges?: ObjectChange[];
+  variantChange?: VariantChange;
+  objectOnly?: boolean;
 };
 
 /** Actions that can move a task or deal into or out of its responsible person's Focus. */
@@ -70,7 +88,7 @@ function changesFocus(event: {
 /** Records one change by the scope's actor. See `recordActivities`. */
 export async function recordActivity(
   ctx: RepositoryContext,
-  input: ActivityInput,
+  input: NativeActivityInput,
   checked?: CheckedEntity | { entity: CheckedEntity },
 ) {
   const [event] = await recordActivities(ctx, [input], checked ? [checked] : []);
@@ -83,7 +101,7 @@ export async function recordActivity(
  */
 export async function recordActivities(
   ctx: RepositoryContext,
-  inputs: ActivityInput[],
+  inputs: NativeActivityInput[],
   checked: (CheckedEntity | { entity: CheckedEntity })[] = [],
   /**
    * The aspects each record's hint names, when the caller knows the change is narrower than a
@@ -92,11 +110,13 @@ export async function recordActivities(
    */
   aspects: (entityId: string) => RecordAspect[] | undefined = () => undefined,
 ) {
-  const values = inputs.map((input) => {
-    const parsed = activityInput.safeParse(input);
-    if (!parsed.success) throw new ValidationError("Invalid activity.");
-    return parsed.data;
-  });
+  const values = inputs.map(
+    ({ objectChanges: _changes, variantChange: _variant, objectOnly: _only, ...input }) => {
+      const parsed = activityInput.safeParse(input);
+      if (!parsed.success) throw new ValidationError("Invalid activity.");
+      return parsed.data;
+    },
+  );
   if (!values.length) return [];
   const known = checked.map((item) => ("entity" in item ? item.entity : item));
   const types = new Map(known.map((entity) => [entity.entityId, entity.entityType] as const));
@@ -116,12 +136,32 @@ export async function recordActivities(
     types.set(entity.entityId, entity.entityType);
     containers.set(entity.entityId, entity.accessEntityId);
   }
+  const patches = inputs.map((input) => {
+    if (!input.objectChanges?.length) return undefined;
+    const type = types.get(input.entityId);
+    const definition = type && nativeObjectDefinition(ctx.scope.organizationId, type, appIds);
+    if (!definition) throw new ValidationError("Unknown native object change.");
+    const parsed = objectChange.array().safeParse(input.objectChanges);
+    if (
+      !parsed.success ||
+      new Set(parsed.data.map((patch) => patch.fieldId)).size !== input.objectChanges.length
+    )
+      throw new ValidationError("Invalid native object changes.");
+    return objectChanges(
+      definition,
+      Object.fromEntries(parsed.data.map((patch) => [patch.fieldId, patch.before])),
+      Object.fromEntries(parsed.data.map((patch) => [patch.fieldId, patch.after])),
+    );
+  });
   const rows = values.map((value) => {
     const entityType = types.get(value.entityId);
     if (!entityType) throw new AccessDeniedError();
     if (value.relatedEntityId && !types.has(value.relatedEntityId)) throw new AccessDeniedError();
     return {
+      id: newId(),
       organizationId: ctx.scope.organizationId,
+      // Rule activation and audit delivery use statement time, not the enclosing transaction's start.
+      createdAt: sql`statement_timestamp()`,
       entityId: value.entityId,
       entityType,
       actorEntityId: ctx.scope.actorEntityId,
@@ -136,6 +176,16 @@ export async function recordActivities(
       changes: value.changes && { before: value.changes.before, after: value.changes.after },
     };
   });
+  const privateChanges = new Map(
+    rows.map((row, index) => [
+      row.id,
+      {
+        objectOnly: inputs[index]?.objectOnly,
+        objectChanges: patches[index],
+        variantChange: inputs[index]?.variantChange,
+      },
+    ]),
+  );
   const inserted = await ctx.db
     .insert(entityActivity)
     .values(rows)
@@ -164,14 +214,24 @@ export async function recordActivities(
           AND re.entity_id = entity_activity.entity_id
       )`,
       ...responsibleColumns(entityActivity),
+      ...objectEventColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
     });
-  const written = inserted.map(({ header, ...row }) => ({
-    ...row,
-    responsibleActorEntityId: header?.responsibleActorEntityId ?? null,
-    accessEntityId: header?.accessEntityId ?? null,
-    responsibleUserId: header?.responsibleUserId ?? null,
-  }));
+  const insertedById = new Map(inserted.map((row) => [row.id, row]));
+  const written = rows.map(({ id }) => {
+    const { header, ...row } = insertedById.get(id)!;
+    return {
+      ...row,
+      responsibleActorEntityId: header?.responsibleActorEntityId ?? null,
+      accessEntityId: header?.accessEntityId ?? null,
+      responsibleUserId: header?.responsibleUserId ?? null,
+      ...privateChanges.get(id),
+    };
+  });
+  await revalidateObjectDefinitions(
+    ctx,
+    written.flatMap((event) => (event.objectDefinitionBound ? [event.entityId] : [])),
+  );
   for (const event of written)
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);
@@ -182,11 +242,15 @@ export async function recordActivities(
     ctx.scope.actorEntityId,
     written,
     new Set([
-      ...woken.flatMap((item) =>
-        item.sourceRef.source === "record_event"
-          ? [`${item.userAgentId}:${item.sourceRef.activityId}`]
-          : [],
-      ),
+      ...woken.flatMap((item) => {
+        const ref = item.sourceRef;
+        return ref.source === "record_event"
+          ? [
+              `${item.userAgentId}:${ref.activityId}`,
+              `${item.userAgentId}:record:${written.find((event) => event.id === ref.activityId)?.entityId}`,
+            ]
+          : [];
+      }),
       // An external agent made responsible got the event as a record_responsible item.
       ...delivered.map(
         (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,

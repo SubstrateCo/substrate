@@ -1,5 +1,7 @@
 # Agent tools and policy
 
+See [Data access and new systems](../../../../docs/data-layer.md) before adding data tools or a domain. It distinguishes public tool contracts from internal object APIs and lists the shared registration and replay boundaries.
+
 - Load `mcp-tool-design` before changing tools, descriptions, skills, app guides, agent instructions, or policy.
 - Agents publish only through `reply`. Assistant text outside tools is the owner-only transcript; a turn with nothing useful to publish ends quietly.
 - Tools with `approval: "owner"` produce a stored proposal and `APPROVAL_PENDING`, not immediate execution.

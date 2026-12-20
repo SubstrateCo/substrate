@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./objects/variants": "./src/objects/variants.ts",
     "./compatibility": "./src/compatibility.ts",
     "./workspace-cache": "./src/workspace-cache.ts",
     "./desktop/compatibility-ipc": "./src/desktop/compatibility-ipc.ts",

@@ -26,6 +26,7 @@ import { setItemStatusEffect } from "../../queue/items";
 import { setSessionStatus, type AgentOwner } from "../../queue/sessions";
 import { agentWorkItems } from "../../queue/work-items.schema";
 import { recordRoutineStart } from "../../routines/limits";
+import { retireInvalidObjectWorkBindings } from "../../subscriptions/object-binding-live";
 import { currentWeeklyBodyEffect } from "../../subscriptions/review/review";
 import { recordTurnSources } from "../../turns/turn-sources";
 import { agentTurns } from "../../turns/turns.schema";
@@ -150,9 +151,10 @@ const startTurnEffect = Effect.fn("AgentWork.startTurn")(function* (
   at?: Date,
 ) {
   const now = at ?? DateTime.toDateUtc(yield* DateTime.now);
-  const { turn, session } = yield* step(() =>
+  const { turn, session, hasObjectBindings } = yield* step(() =>
     requireHeldTurnWithSession(db, identity, turnId, input.attempt, now),
   );
+  if (hasObjectBindings) yield* step(() => retireInvalidObjectWorkBindings(db, identity));
   if (input.droppedItemIds.length) {
     const owned = yield* step(() =>
       db

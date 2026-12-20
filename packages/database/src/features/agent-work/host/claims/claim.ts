@@ -26,6 +26,8 @@ import {
 import { folderKey, setSessionStatus } from "../../queue/sessions";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
+import { retireInvalidObjectWorkBindings } from "../../subscriptions/object-binding-live";
+import { hasObjectWorkBindings } from "../../subscriptions/object-binding-work";
 import { agentSubscriptions } from "../../subscriptions/subscriptions.schema";
 import { agentTurns } from "../../turns/turns.schema";
 import { runWorkflow, step } from "../../workflow";
@@ -237,20 +239,31 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
   yield* sweepExpiredLeasesEffect(db, now, { ownerUserId: identity.userId });
   yield* adoptHomeless(db, identity, now);
   // The unique agent slot index arbitrates concurrent claims.
-  const live = yield* step(() =>
+  const [occupancy] = yield* step(() =>
     db
       .select({
-        sessionId: agentTurns.sessionId,
-        leaseDeviceId: agentTurns.leaseDeviceId,
-        organizationId: agentTurns.organizationId,
-        userAgentId: agentTurns.userAgentId,
-        executionSlot: agentTurns.executionSlot,
+        turns: sql<
+          Pick<
+            typeof agentTurns.$inferSelect,
+            "sessionId" | "leaseDeviceId" | "organizationId" | "userAgentId" | "executionSlot"
+          >[]
+        >`coalesce(jsonb_agg(jsonb_build_object(
+          'sessionId', ${agentTurns.sessionId},
+          'leaseDeviceId', ${agentTurns.leaseDeviceId},
+          'organizationId', ${agentTurns.organizationId},
+          'userAgentId', ${agentTurns.userAgentId},
+          'executionSlot', ${agentTurns.executionSlot}
+        )), '[]'::jsonb)`,
+        hasObjectBindings: hasObjectWorkBindings(identity),
       })
       .from(agentTurns)
       .where(
         and(eq(agentTurns.ownerUserId, identity.userId), inArray(agentTurns.status, liveStatuses)),
       ),
   );
+  if (occupancy!.hasObjectBindings)
+    yield* step(() => retireInvalidObjectWorkBindings(db, identity));
+  const live = occupancy!.turns;
   const claimed: string[] = [];
   const done = () => ({
     claimed,

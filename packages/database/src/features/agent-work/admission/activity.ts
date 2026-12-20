@@ -9,6 +9,7 @@ import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
 import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
+import { objectBindingLive } from "../subscriptions/object-binding-live";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
 import { runWorkflow, step } from "../workflow";
@@ -186,6 +187,11 @@ function subscriptionWatchLivePredicate(db: DatabaseExecutor, phase: DeliveryPha
     eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
   );
   return and(
+    objectBindingLive(
+      agentWorkItems.organizationId,
+      agentWorkItems.agentActorEntityId,
+      agentWorkItems.sourceRef,
+    ),
     notExists(
       db
         .select({ id: agentSubscriptions.id })

@@ -4,6 +4,7 @@ import { rejection } from "../../../testing/rejection";
 import { entities } from "../../entities/schema";
 import { RepositoryContext } from "../../repository-context";
 import { requireInteraction } from "../access";
+import { contactInteractionRepository } from "./interactions.repository";
 import { contactInteractions } from "./interactions.schema";
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -11,6 +12,51 @@ import { eq } from "drizzle-orm";
 const f = setupDatabase();
 
 describe("contact interactions", () => {
+  test("detail and both timelines retain the same native values through shared projections", async () => {
+    const member = f.forActor(f.bob);
+    const contact = await member.contacts.create({ displayName: "Jane" });
+    const occurredAt = new Date("2026-11-10T10:00:00Z");
+    const endedAt = new Date("2026-11-10T10:30:00Z");
+    const created = await member.contactInteractions.createInteraction({
+      participants: [contact.entityId],
+      kind: "meeting",
+      occurredAt,
+      endedAt,
+      summary: "Discussed the proposal",
+    });
+    const repo = contactInteractionRepository(
+      new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.bob }),
+    );
+    const expected: typeof contactInteractions.$inferSelect = {
+      entityId: created.entityId,
+      organizationId: f.orgA,
+      entityType: "contact_interaction",
+      kind: "meeting",
+      occurredAt,
+      endedAt,
+      summary: "Discussed the proposal",
+      origin: "manual",
+      sourceKey: null,
+      createdByActorEntityId: f.bob,
+    };
+    expect(await repo.get(created.entityId)).toEqual(expected);
+    expect(await repo.listForContact(contact.entityId)).toEqual([expected]);
+    const period = {
+      organizationId: f.orgA,
+      from: "2026-11-01T00:00:00.000Z",
+      until: "2026-12-01T00:00:00.000Z",
+      timeZone: "UTC",
+    };
+    expect((await repo.workspaceTimeline(period)).items).toEqual([expected]);
+    expect((await repo.workspaceActivity(period)).summary).toEqual({
+      total: 1,
+      contacts: 1,
+      meetingsAndCalls: 1,
+      recordedMinutes: 30,
+      published: 0,
+    });
+  });
+
   test("shares an interaction with every member, and keeps it when a participant is deleted", async () => {
     const repo = f.forActor(f.bob);
     const admin = f.forActor(f.alice);

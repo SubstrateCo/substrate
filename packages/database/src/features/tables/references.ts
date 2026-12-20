@@ -14,7 +14,7 @@ import { entityAppsEnabled } from "../../core/permissions/app-visibility";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
-import { tableRowReferences } from "./schema";
+import { tableColumns, tableRowReferences, tableRows } from "./schema";
 import { and, asc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -148,6 +148,29 @@ export async function writeReferences(
     ),
   );
   if (!cells.length) return;
+  const bindings = await ctx.db
+    .select({
+      columnId: tableColumns.id,
+      targetTableId: tableColumns.referenceTargetTableId,
+      targetKey: tableColumns.referenceTargetKey,
+      multiple: tableColumns.referenceMultiple,
+    })
+    .from(tableColumns)
+    .where(
+      and(
+        eq(tableColumns.organizationId, ctx.scope.organizationId),
+        eq(tableColumns.tableEntityId, tableId),
+        inArray(tableColumns.id, [...new Set(cells.map((cell) => cell.columnId))]),
+      ),
+    );
+  const bindingById = new Map(bindings.map((binding) => [binding.columnId, binding]));
+  for (const cell of cells) {
+    const binding = bindingById.get(cell.columnId);
+    if (!binding) throw new ValidationError("The reference field no longer exists.");
+    const value = cell.write.set[cell.columnId];
+    if (Array.isArray(value) && !binding.multiple && value.length > 1)
+      throw new ValidationError("A single-record field accepts only one record.");
+  }
   const chosen = ({ write, column }: (typeof cells)[number]) => {
     const value = write.set[column.id];
     return Array.isArray(value) ? value : [];
@@ -189,6 +212,28 @@ export async function writeReferences(
       requireOpenAccess(access, "An archived record cannot be added to a cell. Restore it first.");
     }
   }
+  const constrained = cells.filter(
+    (cell) => bindingById.get(cell.columnId)!.targetTableId !== null,
+  );
+  const targetIds = [...new Set(constrained.flatMap(chosen))];
+  const targets = targetIds.length
+    ? await ctx.db
+        .select({ entityId: tableRows.entityId, tableId: tableRows.tableEntityId })
+        .from(tableRows)
+        .where(
+          and(
+            eq(tableRows.organizationId, ctx.scope.organizationId),
+            inArray(tableRows.entityId, targetIds),
+          ),
+        )
+    : [];
+  const targetById = new Map(targets.map((target) => [target.entityId, target.tableId]));
+  for (const cell of constrained)
+    for (const entityId of chosen(cell))
+      if (targetById.get(entityId) !== bindingById.get(cell.columnId)!.targetTableId)
+        throw new ValidationError(
+          `"${cell.column.name}" references rows of its configured table only.`,
+        );
   if (replacedCells) await ctx.db.delete(tableRowReferences).where(replacedCells);
   const rows = cells.flatMap((cell) =>
     chosen(cell).map((referencedEntityId, position) => ({
@@ -197,6 +242,9 @@ export async function writeReferences(
       rowEntityId: cell.rowId,
       columnId: cell.columnId,
       referencedEntityId,
+      referencedTableEntityId: bindingById.get(cell.columnId)!.targetTableId,
+      referenceTargetKey: bindingById.get(cell.columnId)!.targetKey,
+      referenceMultiple: bindingById.get(cell.columnId)!.multiple,
       position,
     })),
   );

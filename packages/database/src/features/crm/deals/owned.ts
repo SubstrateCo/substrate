@@ -4,6 +4,7 @@ import { companyHeader, companyHeaderOn } from "../../../core/contacts/record";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { crmDeals, crmStages } from "../schema";
+import { dealProjection } from "./object";
 import { dealHeader, dealHeaderOn } from "./record";
 import { and, asc, eq, isNull, lt, type SQL } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
@@ -52,12 +53,8 @@ export async function ownedDeals(ctx: RepositoryContext) {
   await requireAppEnabled(ctx, "crm");
   const rows = await ctx.db
     .select({
-      entityId: crmDeals.entityId,
-      title: dealHeader.title,
+      ...dealProjection(ctx.scope.organizationId, "owned"),
       stageName: crmStages.name,
-      amount: crmDeals.amount,
-      currency: crmDeals.currency,
-      expectedCloseDate: crmDeals.expectedCloseDate,
       companyName: companyHeader.title,
     })
     .from(crmDeals)

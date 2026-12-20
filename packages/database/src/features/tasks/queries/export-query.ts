@@ -5,6 +5,7 @@ import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { liveProjectTasks } from "../access";
+import { taskProjection } from "../object";
 import type { TaskRow } from "../record";
 import { tasks } from "../tasks.schema";
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -29,6 +30,7 @@ export interface TaskExportRow {
 
 export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: string) {
   const assignee = alias(actors, "export_assignee");
+  const fields = taskProjection(ctx.scope.organizationId, entities);
   const page = joinActorAccount(
     ctx.db
       .select({
@@ -38,12 +40,12 @@ export function firstTaskExportPage(ctx: RepositoryContext, projectEntityId: str
             'entityId', ${tasks.entityId},
             'projectEntityId', ${tasks.projectEntityId},
             'parentTaskEntityId', ${tasks.parentTaskEntityId},
-            'title', ${entities.title},
-            'description', ${tasks.description},
-            'status', ${tasks.status},
-            'priority', ${tasks.priority},
-            'assigneeActorEntityId', ${entities.responsibleActorEntityId},
-            'dueDate', ${tasks.dueDate}),
+            'title', ${fields.title},
+            'description', ${fields.description},
+            'status', ${fields.status},
+            'priority', ${fields.priority},
+            'assigneeActorEntityId', ${fields.assigneeActorEntityId},
+            'dueDate', ${fields.dueDate}),
           'assignee', case when ${assignee.entityId} is null then null else
             json_build_object('id', ${assignee.entityId},
               'name', ${joinedActorName(assignee)}, 'type', ${assignee.type}) end,

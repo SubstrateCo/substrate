@@ -14,7 +14,8 @@ import { actorDisplayName } from "../../core/actors/display-name";
 import { workspacePeople } from "../../core/actors/people";
 import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
-import { headerAlias, headerOn } from "../../core/entities/header";
+import { headerOn } from "../../core/entities/header";
+import { objectChanges } from "../../core/objects/events";
 import { containerGrants } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
@@ -23,6 +24,7 @@ import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
 import { changeResourceAccess } from "../notifications/access-changes";
 import { deleteOwnedContainer } from "../resources/deleted-records";
+import { interfaceHeader, interfaceObject } from "./object";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq } from "drizzle-orm";
 
@@ -40,8 +42,6 @@ function changed(ctx: RepositoryContext, interfaceId: string) {
     entityId: interfaceId,
   });
 }
-
-const interfaceHeader = headerAlias("interface_header");
 
 const current = and(
   eq(interfaceVersions.organizationId, interfaces.organizationId),
@@ -227,7 +227,17 @@ export function interfacesRepository(ctx: RepositoryContext) {
       ];
       await recordActivity(
         tx,
-        { entityId: input.interfaceId, action: "updated", changedFields },
+        {
+          entityId: input.interfaceId,
+          action: "updated",
+          changedFields,
+          objectOnly: !changedFields.length,
+          objectChanges: objectChanges(
+            interfaceObject(scope.organizationId),
+            { version: before.version },
+            { version },
+          ),
+        },
         access,
       );
       await recordRequest(tx, "update_interface", input.requestId, input.interfaceId);

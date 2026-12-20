@@ -5,6 +5,7 @@ import {
   calendarEvents,
   calendars,
   contactIdentifiers,
+  entities,
   entityLinks,
   organizationApps,
 } from "../../schema";
@@ -563,6 +564,12 @@ test("event outcome follows qualification, then the recorded interactions", asyn
   expect(
     await (await session("bob")).calendar.interactionSourceEvents([interaction.entityId]),
   ).toEqual({});
+  await f.db
+    .update(entities)
+    .set({ deletedAt: new Date() })
+    .where(eq(entities.entityId, interaction.entityId));
+  expect((await alice.calendar.event(past)).entityId).toBe(past);
+  expect(await alice.calendar.interactionSourceEvents([interaction.entityId])).toEqual({});
 });
 
 test("contact meetings match the contact's emails in readable calendars, newest first", async () => {

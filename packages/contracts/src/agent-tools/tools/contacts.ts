@@ -10,6 +10,8 @@ import {
   contactProfile,
   createdContact,
 } from "./customer-results.ts";
+import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
+import { creationMetadata } from "./object-metadata.ts";
 import {
   byAction,
   id,
@@ -64,7 +66,7 @@ export const contactTools = {
   list_contacts: {
     title: "List and search contacts",
     description:
-      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. With email or phone, items carry only contact.entityId and contact.displayName, on one page.",
+      "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. With email or phone, items carry only contact.entityId and contact.displayName, on one page. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
     readOnly: true,
     input: contactsList
       .omit({ organizationId: true, afterEntityId: true })
@@ -75,9 +77,10 @@ export const contactTools = {
           "Two letters, such as US, for a phone number without a + prefix.",
         ),
         cursor: pageInput.cursor,
+        includeMetadata: z.boolean().optional(),
       })
       .strict(),
-    output: page(contactListItem),
+    output: page(contactListItem).extend({ metadata: creationMetadata.optional() }),
   },
   create_contact: {
     targets: [
@@ -95,6 +98,7 @@ export const contactTools = {
       .extend({
         requestId,
         ...contactCreateExtras,
+        extensions: scalarExtensionWrite.optional(),
         sourceMessageId: id.optional().describe("The message the contact comes from."),
         associate: z
           .boolean()
@@ -102,7 +106,7 @@ export const contactTools = {
           .describe("With sourceMessageId: also link the message's discussion to the contact."),
       })
       .strict(),
-    output: z.object({ record: createdContact }),
+    output: z.object({ record: createdContact, extensions: scalarExtensionResult.optional() }),
   },
   update_contact: {
     targets: [{ field: "entityId", access: "edit", type: "contact" }],
@@ -114,9 +118,9 @@ export const contactTools = {
     destructive: true,
     input: mutations.updateContact
       .omit({ organizationId: true, action: true })
-      .extend({ requestId })
+      .extend({ requestId, extensions: scalarExtensionWrite.optional() })
       .strict(),
-    output: z.object({ record: contactProfile }),
+    output: z.object({ record: contactProfile, extensions: scalarExtensionResult.optional() }),
   },
   change_contact_detail: {
     targets: [{ field: "contactEntityId", access: "edit", type: "contact" }],

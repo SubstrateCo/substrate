@@ -16,6 +16,7 @@ import { reviewCleanup } from "./careers/review-cleanup.ts";
 import { roleChange } from "./careers/role-change.ts";
 import { roleWatchCareers } from "./careers/role-watch.ts";
 import { creativeDetour, scopedLearningCareers } from "./careers/scoped-learning.ts";
+import { taskVariantWatch } from "./careers/task-variant-watch.ts";
 import {
   evolutionMarkdown,
   gradeEvolution,
@@ -42,6 +43,7 @@ const careers = [
   creativeDetour,
   ...outcomeLearningCareers,
   ...recoveryLearningCareers,
+  taskVariantWatch,
 ];
 
 const { values } = parseArgs({

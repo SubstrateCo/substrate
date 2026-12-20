@@ -2,6 +2,8 @@ import { crmList, crmWrite } from "../../crm/input.ts";
 import { crmRecordKinds } from "../../crm/records.ts";
 import { currencyCode } from "../../crm/report-input.ts";
 import { companyRecord, contactListItem, dealRecord } from "./customer-results.ts";
+import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
+import { creationMetadata } from "./object-metadata.ts";
 import { byAction, id, jsonRecord, page, pageInput, requestId, type ToolTarget } from "./shared.ts";
 import { z } from "zod";
 
@@ -21,10 +23,14 @@ export const crmTools = {
   get_crm_setup: {
     title: "Read CRM pipeline and defaults",
     description:
-      "Read the pipeline's stages with their stable IDs, and the organization's CRM defaults. Outcomes open, won and lost are separate from stages. defaultCurrency null means unset, not USD; use a configured currency only for a new deal with an amount and no stated currency.",
+      "Read the pipeline's stages with their stable IDs, and the organization's CRM defaults. Outcomes open, won and lost are separate from stages. defaultCurrency null means unset, not USD; use a configured currency only for a new deal with an amount and no stated currency. Set includeMetadata only for shared deal fields and scalar extension schema before creation.",
     readOnly: true,
-    input: z.object({}).strict(),
-    output: z.object({ stages: z.array(jsonRecord), settings }),
+    input: z.strictObject({ includeMetadata: z.boolean().optional() }),
+    output: z.object({
+      stages: z.array(jsonRecord),
+      settings,
+      metadata: creationMetadata.optional(),
+    }),
   },
   update_crm_settings: {
     title: "Update organization CRM defaults",
@@ -85,13 +91,14 @@ export const crmTools = {
       .extend({
         requestId,
         sourceMessageId: id.optional().describe("The message the deal comes from."),
+        extensions: scalarExtensionWrite.optional(),
         associate: z
           .boolean()
           .default(false)
           .describe("With sourceMessageId: also link the message's discussion to the deal."),
       })
       .strict(),
-    output: z.object({ record: dealRecord }),
+    output: z.object({ record: dealRecord, extensions: scalarExtensionResult.optional() }),
   },
   update_crm_deal: {
     targets: [{ field: "entityId", access: "edit", type: "deal" }, ...dealRelations],
@@ -107,6 +114,7 @@ export const crmTools = {
         requestId,
         entityId: id,
         expectedVersion: z.number().int().min(1),
+        extensions: scalarExtensionWrite.optional(),
         title: z.string().trim().min(1).max(300).optional(),
         companyEntityId: id.nullable().optional(),
         contactEntityIds: z
@@ -136,7 +144,7 @@ export const crmTools = {
           .describe("Why a lost deal was lost, when someone said."),
       })
       .strict(),
-    output: z.object({ record: dealRecord }),
+    output: z.object({ record: dealRecord, extensions: scalarExtensionResult.optional() }),
   },
   assign_crm_owner: {
     targets: [{ field: "entityId", access: "edit", type: "deal", replay: false }],

@@ -13,13 +13,22 @@ export async function readablePairs(
   pairs: readonly ReadPair[],
 ): Promise<Set<string>> {
   if (!pairs.length) return new Set();
+  const rows = await readablePairsQuery(db, organizationId, pairs);
+  return new Set(rows.map(pairKey));
+}
+
+/** Composable form for batching source visibility with other authorization reads. */
+export function readablePairsQuery(
+  db: DatabaseExecutor,
+  organizationId: string,
+  pairs: readonly ReadPair[],
+) {
   const unique = new Map(pairs.map((pair) => [pairKey(pair), pair]));
   const actorEntityId = sql<string>`p."actorEntityId"`;
   const entityId = sql<string>`p."entityId"`;
-  const rows = await db
+  return db
     .select({ actorEntityId, entityId })
     .from(sql`jsonb_to_recordset(${JSON.stringify([...unique.values()])}::jsonb)
       as p("actorEntityId" uuid, "entityId" uuid)`)
     .where(readableCondition({ organizationId, actorEntityId }, entityId));
-  return new Set(rows.map(pairKey));
 }
