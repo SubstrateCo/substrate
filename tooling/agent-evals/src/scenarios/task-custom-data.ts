@@ -1,12 +1,9 @@
 import { columnDefinition } from "@substrate/contracts/tables/input";
-import {
-  objectExtensionFields,
-  objectExtensionSchemas,
-  objectExtensionValues,
-} from "@substrate/database/schema";
+import { objectExtensionValues } from "@substrate/database/schema";
 
 import { calls, check, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
+import { installCustomFields } from "./custom-data-helpers.ts";
 import { replied } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
@@ -57,22 +54,7 @@ function customTasks(input: {
           ],
         }),
       ];
-      // An isolated workspace's installed, revisioned definitions. Provisioning is not an
-      // agent capability; only discovery and scalar value writes are under evaluation.
-      await world.db.insert(objectExtensionSchemas).values({
-        organizationId: world.organizationId,
-        objectKey: "task",
-        revision: 2,
-      });
-      await world.db.insert(objectExtensionFields).values(
-        fields.map((definition) => ({
-          organizationId: world.organizationId,
-          objectKey: "task" as const,
-          fieldId: definition.id,
-          owner: "eval-installed-fields",
-          definition,
-        })),
-      );
+      await installCustomFields(world, "task", fields);
       const { result: project } = await world.owner.projects.create({
         name: input.project,
         taskLabels: [{ name: input.label, color: "#112233" }],

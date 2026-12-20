@@ -15,6 +15,7 @@ import {
   customSubscriptionScenarios,
   customTableDiscoveryScenarios,
 } from "./scenarios/custom-subscriptions.ts";
+import { customerCustomDataScenarios } from "./scenarios/customer-custom-data.ts";
 import { dynamicScenarios } from "./scenarios/dynamic.ts";
 import { everydayScenarios } from "./scenarios/everyday.ts";
 import { fileScenarios } from "./scenarios/files.ts";
@@ -75,6 +76,7 @@ export const scenarios: Scenario[] = [
   ...trustScenarios,
   ...taskSourceDiscussionScenarios,
   ...taskCustomDataScenarios,
+  ...customerCustomDataScenarios,
   ...customSubscriptionScenarios,
   ...customTableDiscoveryScenarios,
   ...automaticThreadFollowScenarios,
