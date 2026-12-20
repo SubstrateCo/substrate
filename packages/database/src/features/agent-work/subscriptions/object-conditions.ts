@@ -1,3 +1,4 @@
+import { changedObjectEventFields, objectEventValues } from "../../../core/objects/events";
 import { z } from "zod";
 
 export const fieldWatch = z.strictObject({
@@ -19,7 +20,7 @@ export const fieldWatch = z.strictObject({
 });
 export type FieldWatch = z.infer<typeof fieldWatch>;
 const scalar = z.union([z.string(), z.number(), z.boolean(), z.null()]);
-export const objectValues = z.record(z.string(), z.union([scalar, z.array(z.uuid())]));
+export const objectValues = objectEventValues;
 export type ObjectValues = z.infer<typeof objectValues>;
 export const valueCondition = z.discriminatedUnion("operator", [
   z.strictObject({
@@ -68,11 +69,7 @@ export function matchesObjectChange(
   before: ObjectValues,
   after: ObjectValues,
 ) {
-  const changed = new Set(
-    [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
-      (key) => JSON.stringify(before[key] ?? null) !== JSON.stringify(after[key] ?? null),
-    ),
-  );
+  const changed = new Set(changedObjectEventFields(before, after));
   if (!fields.some((field) => changed.has(field.id))) return false;
   return conditions.every((condition) => {
     const field = fields.find((field) => field.id === condition.fieldId);

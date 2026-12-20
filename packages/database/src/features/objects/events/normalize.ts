@@ -87,6 +87,10 @@ export function normalizeObjectEvent(event: ObjectActivity): ObjectEvent | null 
   const values = objectEventAudit.safeParse(event.changes);
   const before = normalizeValues(event, values.success ? (values.data.before ?? {}) : {});
   const after = normalizeValues(event, values.success ? (values.data.after ?? {}) : {});
+  for (const change of event.objectChanges ?? []) {
+    before[change.fieldId] = change.before;
+    after[change.fieldId] = change.after;
+  }
   const named = nativeActionField(event);
   const changedFieldIds = [
     ...new Set([

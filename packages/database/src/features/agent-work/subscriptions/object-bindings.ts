@@ -76,12 +76,6 @@ export async function bindObjectFields(
     const conditions = parsed.data.conditions.map((condition) => {
       const field = parsed.data.fields.find((field) => field.id === condition.fieldId);
       if (!field) throw new ValidationError("Conditions must use authorized watched fields.");
-      // Native company commands have named diffs; extension writers also record scalar values.
-      if (
-        !definition.entityId &&
-        definition.object.fields[field.id]?.binding.partition !== "extensions"
-      )
-        throw new ValidationError("This native field does not yet record value patches.");
       return normalizeWorkflowCondition(definition, condition);
     });
     const readerDefinition = await objectDefinition(reader, parsed.data.definitionId);

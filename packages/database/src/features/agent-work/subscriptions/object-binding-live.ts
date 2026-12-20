@@ -3,6 +3,7 @@ import { appIds } from "@substrate/contracts/apps";
 import { permissionActorEntityId } from "../../../core/actors/access";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import type { DatabaseExecutor } from "../../../core/executor";
+import { nativeScalarField } from "../../../core/objects/events";
 import { objectExtensionFields } from "../../../core/objects/extensions/schema";
 import { entityAppsEnabled } from "../../../core/permissions/app-visibility";
 import { activeScopeActorCondition, entityReaders } from "../../../core/permissions/visibility";
@@ -42,6 +43,7 @@ function objectBindingPredicate(
     workflowDefinition(object).fields.map((field) => ({
       ...field,
       definitionId: object.identity.key,
+      valueConditions: nativeScalarField(object, field.id),
     })),
   );
   const readable = (entityId: SQLWrapper) => sql`(${activeScopeActorCondition(scope)} and exists (
@@ -88,6 +90,19 @@ function objectBindingPredicate(
               where opt->>'id'=cond->>'value')
         ))
         or jsonb_array_length(coalesce(${sourceRef}->'activityIds','[]'::jsonb))=0
+        or (b.definition_entity_id is null and exists (
+          select 1 from jsonb_array_elements(b.conditions) cond
+          where not exists (
+            select 1 from jsonb_array_elements(${JSON.stringify(nativeFields)}::jsonb) n
+            where n->>'definitionId'=b.definition_id and n->>'id'=cond->>'fieldId'
+              and n->'valueConditions'='true'::jsonb
+          ) and not exists (
+            select 1 from ${objectExtensionFields} e
+            where e.organization_id=b.organization_id and e.object_key::text=b.definition_id
+              and e.field_id::text=cond->>'fieldId'
+              and e.definition->>'type' in ('text','url','number','checkbox','date','datetime','select')
+          )
+        ))
         or (b.definition_entity_id is null and exists (
           select 1 from jsonb_array_elements(b.conditions) cond
           join ${objectExtensionFields} e on e.organization_id=b.organization_id

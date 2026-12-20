@@ -180,6 +180,7 @@ const matchWrittenActivities = Effect.fn("matchWrittenActivities")(function* (
     const policy = policyForSubscription(subscription);
     const hits = events.filter(
       (event) =>
+        !event.objectOnly &&
         (event.action !== "updated" || event.changedFields.length > 0) &&
         (!policy.suppressWhenAddressed || !wakes.has(`${subscription.userAgentId}:${event.id}`)) &&
         (subscription.taskStatus === null ||

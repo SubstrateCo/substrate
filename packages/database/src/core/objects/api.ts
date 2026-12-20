@@ -35,6 +35,8 @@ export interface FieldBinding<
 > {
   readonly key: string;
   readonly partition: string;
+  /** Native producers publish either private scalar patches or field names only. */
+  readonly events?: "scalar" | "changed";
   readonly select: Selection;
   // eslint-disable-next-line deslop/no-unsafe-dictionary-type -- A native binding resolves and decodes its own storage key.
   readonly read: (record: Readonly<ObjectRecord>) => Value;
@@ -93,9 +95,9 @@ export interface ObjectPredicate {
   readonly value?: unknown;
 }
 
-export interface ObjectChange {
+export interface ObjectChange<Value = unknown> {
   readonly fieldId: string;
   readonly partition: string;
-  readonly before: unknown;
-  readonly after: unknown;
+  readonly before: Value;
+  readonly after: Value;
 }

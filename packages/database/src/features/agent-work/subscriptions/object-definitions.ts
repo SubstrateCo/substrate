@@ -1,4 +1,5 @@
 import { objectField, type FieldOperator, type ObjectDefinition } from "../../../core/objects";
+import { nativeScalarField } from "../../../core/objects/events";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
 import { authorizedObjectDefinition } from "../../objects/definitions";
@@ -19,7 +20,7 @@ const tableId = z.uuid();
 export function workflowDefinition(object: ObjectDefinition) {
   const fields: FieldWatch[] = [];
   for (const [id, field] of Object.entries(object.fields)) {
-    if (field.protected || !field.operations.includes("read")) continue;
+    if ((field.protected && !field.binding.events) || !field.operations.includes("read")) continue;
     const parsed = fieldWatch.safeParse({ id, type: field.type, owner: field.owner });
     if (!parsed.success) continue;
     const watch = parsed.data;
@@ -70,10 +71,19 @@ export function normalizeWorkflowCondition(
   definition: ReturnType<typeof workflowDefinition>,
   condition: ValueCondition,
 ) {
-  const field = objectField(definition.object, condition.fieldId, "filter");
+  const field = objectField(definition.object, condition.fieldId, "read");
   const watch = definition.fields.find((field) => field.id === condition.fieldId);
   if (!watch || !validCondition(watch, condition))
     throw new ValidationError("Incompatible field condition.");
+  if (definition.object.identity.kind === "builtin" && field.binding.partition !== "extensions") {
+    if (!nativeScalarField(definition.object, condition.fieldId))
+      throw new ValidationError("This native field does not record scalar patches.");
+    return valueCondition.parse({
+      ...condition,
+      value: condition.value === null ? null : field.codec.parse(condition.value),
+    });
+  }
+  objectField(definition.object, condition.fieldId, "filter");
   const operators = {
     equals: "eq",
     not_equals: "neq",
