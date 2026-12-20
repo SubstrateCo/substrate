@@ -11,6 +11,10 @@ import { codeStockScenarios } from "./scenarios/code-stock.ts";
 import { codeScenarios } from "./scenarios/code.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
 import { crmScenarios } from "./scenarios/crm.ts";
+import {
+  customSubscriptionScenarios,
+  customTableDiscoveryScenarios,
+} from "./scenarios/custom-subscriptions.ts";
 import { dynamicScenarios } from "./scenarios/dynamic.ts";
 import { everydayScenarios } from "./scenarios/everyday.ts";
 import { fileScenarios } from "./scenarios/files.ts";
@@ -41,6 +45,7 @@ import { recordScenarios } from "./scenarios/records.ts";
 import { recoveryScenarios } from "./scenarios/recovery.ts";
 import { stressScenarios } from "./scenarios/stress.ts";
 import { tableScenarios } from "./scenarios/tables.ts";
+import { taskCustomDataScenarios } from "./scenarios/task-custom-data.ts";
 import { taskSourceDiscussionScenarios } from "./scenarios/task-source-discussion.ts";
 import { threadMoveScenarios } from "./scenarios/thread-moves.ts";
 import { trustScenarios } from "./scenarios/trust.ts";
@@ -69,6 +74,9 @@ export const scenarios: Scenario[] = [
   ...recoveryScenarios,
   ...trustScenarios,
   ...taskSourceDiscussionScenarios,
+  ...taskCustomDataScenarios,
+  ...customSubscriptionScenarios,
+  ...customTableDiscoveryScenarios,
   ...automaticThreadFollowScenarios,
   ...marketplaceScenarios,
   {
