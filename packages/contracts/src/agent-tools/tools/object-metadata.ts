@@ -1,3 +1,4 @@
+import { variantMetadata } from "../../objects/variants.ts";
 import { entityTypes } from "../../records/registry.ts";
 import { columnsSchema, rowValues } from "../../tables/input.ts";
 import { projectLabels } from "../../tasks/labels.ts";
@@ -56,6 +57,7 @@ const objectMetadata = z.object({
 /** Shared definition capabilities, not record grants or additional write-tool arguments. */
 export const recordMetadata = z.object({
   objects: z.array(objectMetadata),
+  variants: variantMetadata.optional(),
   extensions: z
     .object({
       schemaVersion: z.number().int().nonnegative(),

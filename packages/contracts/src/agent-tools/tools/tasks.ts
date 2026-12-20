@@ -1,4 +1,5 @@
 import { contextEntityTypes, discussionTarget } from "../../context/input.ts";
+import { variantWrite } from "../../objects/variants.ts";
 import { rowValues } from "../../tables/input.ts";
 import {
   newProjectLabel,
@@ -43,6 +44,9 @@ const taskChanges = z
   .object({
     ...taskFields,
     extensions: scalarExtensionWrite,
+    variant: variantWrite.describe(
+      "Variant or lifecycle selection. Use metadata.variants from get_record(includeMetadata:true); send its current revision and selection version (0 before selection).",
+    ),
     projectId: id.describe("Move the task to this project."),
     parentTaskId: id
       .nullable()
@@ -292,6 +296,11 @@ export const taskTools = {
         ...z.object(taskFields).partial().shape,
         title: taskFields.title,
         extensions: scalarExtensionWrite.optional(),
+        variant: variantWrite
+          .optional()
+          .describe(
+            "Variant and initial lifecycle state from the project's metadata.variants. Use expectedVersion 0.",
+          ),
         parentTaskId: id.optional().describe("Create the task as a subtask of this task."),
         sourceMessageId: id
           .optional()
