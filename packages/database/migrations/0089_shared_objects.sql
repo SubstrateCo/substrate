@@ -4,7 +4,11 @@ CREATE TABLE "object_extension_fields" (
 	"field_id" uuid NOT NULL,
 	"owner" text NOT NULL,
 	"definition" jsonb NOT NULL,
-	"kind" text GENERATED ALWAYS AS (definition->>'type') STORED,
+	"kind" text GENERATED ALWAYS AS (CASE
+      WHEN definition->>'type' = 'record'
+        AND definition->'reference'->'target'->>'type' = 'table'
+      THEN 'record:' || (definition->'reference'->'target'->>'tableId')
+      ELSE definition->>'type' END) STORED,
 	CONSTRAINT "obj_ext_fields_pk" PRIMARY KEY("organization_id","object_key","field_id"),
 	CONSTRAINT "object_extension_fields_kind_unique" UNIQUE("organization_id","object_key","field_id","kind"),
 	CONSTRAINT "object_extension_fields_id_check" CHECK ("object_extension_fields"."definition"->>'id' = "object_extension_fields"."field_id"::text)
@@ -17,9 +21,14 @@ CREATE TABLE "object_extension_references" (
 	"field_id" uuid NOT NULL,
 	"kind" text DEFAULT 'record' NOT NULL,
 	"referenced_entity_id" uuid NOT NULL,
+	"referenced_table_entity_id" uuid GENERATED ALWAYS AS (CASE
+      WHEN kind = 'record' THEN NULL ELSE substring(kind from 8)::uuid END) STORED,
+	"referenced_entity_type" "entity_type" GENERATED ALWAYS AS (CASE
+      WHEN kind = 'record' THEN NULL::entity_type ELSE 'table_row'::entity_type END) STORED,
 	"position" integer NOT NULL,
 	CONSTRAINT "obj_ext_refs_pk" PRIMARY KEY("organization_id","object_key","entity_id","field_id","referenced_entity_id"),
-	CONSTRAINT "object_extension_references_kind_check" CHECK ("object_extension_references"."kind" = 'record'),
+	CONSTRAINT "object_extension_references_kind_check" CHECK ("object_extension_references"."kind" = 'record' OR
+      "object_extension_references"."kind" ~ '^record:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
 	CONSTRAINT "object_extension_references_position_check" CHECK ("object_extension_references"."position" >= 0)
 );
 --> statement-breakpoint
@@ -61,6 +70,8 @@ ALTER TABLE "object_extension_fields" ADD CONSTRAINT "obj_ext_fields_schema_fk" 
 ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_source_fk" FOREIGN KEY ("organization_id","object_key","entity_id") REFERENCES "public"."object_extension_values"("organization_id","object_key","entity_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_field_fk" FOREIGN KEY ("organization_id","object_key","field_id","kind") REFERENCES "public"."object_extension_fields"("organization_id","object_key","field_id","kind") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_target_fk" FOREIGN KEY ("organization_id","referenced_entity_id") REFERENCES "public"."entities"("organization_id","entity_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_target_container_fk" FOREIGN KEY ("organization_id","referenced_entity_id","referenced_table_entity_id") REFERENCES "public"."entities"("organization_id","entity_id","access_entity_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_target_type_fk" FOREIGN KEY ("organization_id","referenced_entity_id","referenced_entity_type") REFERENCES "public"."entities"("organization_id","entity_id","entity_type") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_extension_schemas" ADD CONSTRAINT "obj_ext_schemas_org_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_extension_values" ADD CONSTRAINT "obj_ext_values_entity_fk" FOREIGN KEY ("organization_id","entity_id","object_key") REFERENCES "public"."entities"("organization_id","entity_id","entity_type") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "object_extension_values" ADD CONSTRAINT "obj_ext_values_schema_fk" FOREIGN KEY ("organization_id","object_key") REFERENCES "public"."object_extension_schemas"("organization_id","object_key") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -81,3 +92,30 @@ ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_target_c
         OR ("table_row_references"."referenced_table_entity_id" IS NOT NULL
           AND "table_row_references"."reference_target_key" = "table_row_references"."referenced_table_entity_id"));--> statement-breakpoint
 ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_cardinality_check" CHECK ("table_row_references"."reference_multiple" OR "table_row_references"."position" = 0);
+--> statement-breakpoint
+CREATE TABLE "agent_object_bindings" (
+	"subscription_id" uuid NOT NULL,
+	"organization_id" text NOT NULL,
+	"revision" integer NOT NULL,
+	"subscription_revision" integer NOT NULL,
+	"activated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"definition_id" text NOT NULL,
+	"definition_organization_id" text,
+	"definition_entity_id" uuid,
+	"fields" jsonb NOT NULL,
+	"conditions" jsonb NOT NULL,
+	"disabled_reason" text,
+	CONSTRAINT "agent_object_bindings_organization_id_subscription_id_pk" PRIMARY KEY("organization_id","subscription_id"),
+	CONSTRAINT "agent_object_bindings_revision_check" CHECK ("agent_object_bindings"."revision" > 0 AND "agent_object_bindings"."subscription_revision" > 0),
+	CONSTRAINT "agent_object_bindings_fields_check" CHECK (jsonb_array_length("agent_object_bindings"."fields") > 0),
+	CONSTRAINT "agent_object_bindings_definition_check" CHECK (("agent_object_bindings"."definition_organization_id" is null) = ("agent_object_bindings"."definition_entity_id" is null)
+        and ("agent_object_bindings"."definition_entity_id" is null or (
+          "agent_object_bindings"."definition_organization_id" = "agent_object_bindings"."organization_id"
+          and "agent_object_bindings"."definition_id" = "agent_object_bindings"."definition_entity_id"::text
+        )))
+);
+--> statement-breakpoint
+ALTER TABLE "agent_subscriptions" ADD CONSTRAINT "agent_subscriptions_organization_id_unique" UNIQUE("organization_id","id");--> statement-breakpoint
+ALTER TABLE "agent_object_bindings" ADD CONSTRAINT "agent_object_bindings_organization_id_subscription_id_agent_subscriptions_organization_id_id_fk" FOREIGN KEY ("organization_id","subscription_id") REFERENCES "public"."agent_subscriptions"("organization_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "agent_object_bindings" ADD CONSTRAINT "agent_object_bindings_definition_organization_id_definition_entity_id_data_tables_organization_id_entity_id_fk" FOREIGN KEY ("definition_organization_id","definition_entity_id") REFERENCES "public"."data_tables"("organization_id","entity_id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "agent_object_bindings_definition_idx" ON "agent_object_bindings" USING btree ("definition_organization_id","definition_entity_id");--> statement-breakpoint

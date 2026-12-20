@@ -44,9 +44,6 @@ async function legacyData(sql: postgres.Sql) {
       excluded = ["reference_target_table_id", "reference_target_key", "reference_multiple"];
     if (table === "table_row_references")
       excluded = ["referenced_table_entity_id", "reference_target_key", "reference_multiple"];
-    if (table === "object_extension_fields") excluded = ["kind"];
-    if (table === "object_extension_references")
-      excluded = ["kind", "referenced_table_entity_id", "referenced_entity_type"];
     const rows = await sql`SELECT to_jsonb(t) - ${excluded}::text[] AS row
       FROM ${sql(table)} t ORDER BY (to_jsonb(t) - ${excluded}::text[])::text`;
     snapshot[table] = rows.map(({ row }) => row);
@@ -81,11 +78,24 @@ async function extensionSchema(sql: postgres.Sql) {
       AND column_name IN ('referenced_table_entity_id', 'referenced_entity_type')`,
   ).toHaveLength(2);
   for (const name of names) expect(await sql`SELECT * FROM ${sql(name)}`).toHaveLength(0);
+  expect(await sql`SELECT * FROM agent_object_bindings`).toHaveLength(0);
+}
+
+async function triggers(sql: postgres.Sql) {
+  return [
+    ...(await sql`SELECT c.relname AS table_name, t.tgname AS name, t.tgenabled AS enabled,
+      pg_get_triggerdef(t.oid) AS definition
+    FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+    WHERE c.relnamespace = 'public'::regnamespace AND NOT t.tgisinternal
+    ORDER BY c.relname, t.tgname`),
+  ];
 }
 
 test("0088 databases preserve populated tables and ordered references through the latest migration", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Record<string, postgres.JSONValue[]> = {};
+    let beforeTriggers: Awaited<ReturnType<typeof triggers>> = [];
+    let migrationCount = 0;
     const expectedReferences: Reference[] = [];
     const expectedColumns: ColumnBinding[] = [];
     const expectedCounts: TableCount[] = [];
@@ -177,11 +187,19 @@ test("0088 databases preserve populated tables and ordered references through th
           }
         }
         before = await legacyData(sql);
+        beforeTriggers = await triggers(sql);
+        const [history] =
+          await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;
+        migrationCount = history!.count;
       },
     });
 
     const after = await legacyData(sql);
     for (const [table, rows] of Object.entries(before)) expect(after[table]).toEqual(rows);
+    expect(await triggers(sql)).toEqual(beforeTriggers);
+    const [history] =
+      await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;
+    expect(history!.count).toBe(migrationCount + 1);
     const sort = (rows: object[]) =>
       rows
         .map((row) =>
@@ -232,9 +250,8 @@ test("0088 databases preserve populated tables and ordered references through th
   });
 }, 60_000);
 
-test("0089 databases preserve extension values and broad references while binding table targets", async () => {
+test("the combined schema stores extension values and broad references while enforcing table targets", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
-    let before: Record<string, postgres.JSONValue[]> = {};
     const broad = crypto.randomUUID();
     const single = crypto.randomUUID();
     const bound = crypto.randomUUID();
@@ -251,95 +268,93 @@ test("0089 databases preserve extension values and broad references while bindin
       referenced_table_entity_id: string | null;
       referenced_entity_type: string | null;
     }[] = [];
-    await upgrade({
-      after: "0089_panoramic_kingpin",
-      run: async () => {
-        for (const org of ["extension-upgrade-a", "extension-upgrade-b"]) {
-          await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
-          const entity = async (type: string, container?: string) => {
-            const id = crypto.randomUUID();
-            await sql`INSERT INTO entities
+    await upgrade();
+    for (const org of ["extension-upgrade-a", "extension-upgrade-b"]) {
+      await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
+      const entity = async (type: string, container?: string) => {
+        const id = crypto.randomUUID();
+        await sql`INSERT INTO entities
               (entity_id, organization_id, entity_type, access_entity_id, title, created_at, updated_at)
               VALUES (${id}, ${org}, ${type}, ${container ?? id}, 'Preserve this header',
                 '2026-11-01T09:00:00Z', '2026-11-02T10:00:00Z')`;
-            return id;
-          };
-          const source = await entity("contact");
-          const target = await entity("contact");
-          await sql`INSERT INTO contacts (entity_id, organization_id, notes) VALUES
+        return id;
+      };
+      const source = await entity("contact");
+      const target = await entity("contact");
+      await sql`INSERT INTO contacts (entity_id, organization_id, notes) VALUES
             (${source}, ${org}, 'Source notes'), (${target}, ${org}, 'Target notes')`;
-          const table = await entity("table");
-          const otherTable = await entity("table");
-          await sql`INSERT INTO data_tables (entity_id, organization_id, row_count)
+      const table = await entity("table");
+      const otherTable = await entity("table");
+      await sql`INSERT INTO data_tables (entity_id, organization_id, row_count)
             VALUES (${table}, ${org}, 1), (${otherTable}, ${org}, 1)`;
-          const row = await entity("table_row", table);
-          const otherRow = await entity("table_row", otherTable);
-          await sql`INSERT INTO table_rows (entity_id, organization_id, table_entity_id, values, version)
+      const row = await entity("table_row", table);
+      const otherRow = await entity("table_row", otherTable);
+      await sql`INSERT INTO table_rows (entity_id, organization_id, table_entity_id, values, version)
             VALUES (${row}, ${org}, ${table}, '{"saved":"target"}', 5),
               (${otherRow}, ${org}, ${otherTable}, '{"saved":"other target"}', 6)`;
-          await sql`INSERT INTO object_extension_schemas
+      await sql`INSERT INTO object_extension_schemas
             (organization_id, object_key, revision, write_revision) VALUES (${org}, 'contact', 8, 13)`;
-          for (const definition of [
-            { id: scalar, name: "Notes", type: "text" },
-            {
-              id: broad,
-              name: "Broad",
-              type: "record",
-              types: ["contact", "table_row"],
-              multiple: true,
-            },
-            { id: single, name: "One", type: "record", types: ["contact"], multiple: false },
-            {
-              id: bound,
-              name: "Exact table",
-              type: "record",
-              types: ["table_row"],
-              multiple: true,
-              reference: {
-                target: { type: "table", tableId: table },
-                inverse: "referenced_by_extension",
-              },
-            },
-          ]) {
-            await sql`INSERT INTO object_extension_fields
+      for (const definition of [
+        { id: scalar, name: "Notes", type: "text" },
+        {
+          id: broad,
+          name: "Broad",
+          type: "record",
+          types: ["contact", "table_row"],
+          multiple: true,
+        },
+        { id: single, name: "One", type: "record", types: ["contact"], multiple: false },
+        {
+          id: bound,
+          name: "Exact table",
+          type: "record",
+          types: ["table_row"],
+          multiple: true,
+          reference: {
+            target: { type: "table", tableId: table },
+            inverse: "referenced_by_extension",
+          },
+        },
+      ]) {
+        await sql`INSERT INTO object_extension_fields
               (organization_id, object_key, field_id, owner, definition)
               VALUES (${org}, 'contact', ${definition.id}, 'workspace', ${sql.json(definition)})`;
-            expectedKinds.push({
-              organization_id: org,
-              field_id: definition.id,
-              kind: definition.id === bound ? `record:${table}` : definition.type,
-            });
-          }
-          await sql`INSERT INTO object_extension_values
+        expectedKinds.push({
+          organization_id: org,
+          field_id: definition.id,
+          kind: definition.id === bound ? `record:${table}` : definition.type,
+        });
+      }
+      await sql`INSERT INTO object_extension_values
             (entity_id, organization_id, object_key, values, version)
             VALUES (${source}, ${org}, 'contact', ${sql.json({ [scalar]: "Keep scalar value" })}, 21)`;
-          for (const [field, referenced, position] of [
-            [broad, target, 1],
-            [broad, otherRow, 0],
-            [single, target, 0],
-            [bound, row, 0],
-          ] as const) {
-            await sql`INSERT INTO object_extension_references
-              (organization_id, object_key, entity_id, field_id, referenced_entity_id, position)
-              VALUES (${org}, 'contact', ${source}, ${field}, ${referenced}, ${position})`;
-            expectedReferences.push({
-              organization_id: org,
-              object_key: "contact",
-              entity_id: source,
-              field_id: field,
-              kind: field === bound ? `record:${table}` : "record",
-              referenced_entity_id: referenced,
-              position,
-              referenced_table_entity_id: field === bound ? table : null,
-              referenced_entity_type: field === bound ? "table_row" : null,
-            });
-          }
-        }
-        before = await legacyData(sql);
-      },
-    });
-    const after = await legacyData(sql);
-    for (const [table, rows] of Object.entries(before)) expect(after[table]).toEqual(rows);
+      for (const [field, referenced, position] of [
+        [broad, target, 1],
+        [broad, otherRow, 0],
+        [single, target, 0],
+        [bound, row, 0],
+      ] as const) {
+        await sql`INSERT INTO object_extension_references
+              (organization_id, object_key, entity_id, field_id, kind, referenced_entity_id, position)
+              VALUES (${org}, 'contact', ${source}, ${field},
+                ${field === bound ? `record:${table}` : "record"}, ${referenced}, ${position})`;
+        expectedReferences.push({
+          organization_id: org,
+          object_key: "contact",
+          entity_id: source,
+          field_id: field,
+          kind: field === bound ? `record:${table}` : "record",
+          referenced_entity_id: referenced,
+          position,
+          referenced_table_entity_id: field === bound ? table : null,
+          referenced_entity_type: field === bound ? "table_row" : null,
+        });
+      }
+    }
+    expect([...(await sql`SELECT values, version FROM object_extension_values`)]).toEqual([
+      { values: { [scalar]: "Keep scalar value" }, version: 21 },
+      { values: { [scalar]: "Keep scalar value" }, version: 21 },
+    ]);
     const byField = (
       left: { organization_id: string; field_id: string },
       right: { organization_id: string; field_id: string },
@@ -410,12 +425,12 @@ test("fresh databases install the complete object extension and reference schema
   });
 }, 60_000);
 
-test("0090 subscriptions and records survive the final chain and ordinary writes still work", async () => {
+test("0088 subscriptions and records survive the combined migration and ordinary writes still work", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Record<string, postgres.JSONValue[]> = {};
     const owners: { organizationId: string; actorEntityId: string; userId: string }[] = [];
     await upgrade({
-      after: "0090_brief_marvel_zombies",
+      after: "0088_external_assistants",
       run: async () => {
         for (const org of ["subscription-upgrade-a", "subscription-upgrade-b"]) {
           await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
