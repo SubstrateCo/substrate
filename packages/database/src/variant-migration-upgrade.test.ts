@@ -38,11 +38,11 @@ test("fresh databases install scoped variant catalogs and records", async () => 
   });
 }, 60_000);
 
-test("0090 preserves populated 0089 records, headers, and extension data", async () => {
+test("0089 preserves existing records and headers without assigning variants", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Awaited<ReturnType<typeof snapshot>> = {};
     await upgrade({
-      after: "0089_shared_objects",
+      after: "0088_external_assistants",
       run: async () => {
         const contact = crypto.randomUUID();
         await sql`INSERT INTO organization (id, name, slug) VALUES ('variant-upgrade', 'Keep', 'keep')`;
@@ -53,12 +53,6 @@ test("0090 preserves populated 0089 records, headers, and extension data", async
             '2026-12-01T09:00:00Z', '2026-11-01T09:00:00Z', '2026-12-01T09:00:00Z')`;
         await sql`INSERT INTO contacts (organization_id, entity_id, notes)
           VALUES ('variant-upgrade', ${contact}, 'Keep notes')`;
-        await sql`INSERT INTO object_extension_schemas
-          (organization_id, object_key, revision, write_revision)
-          VALUES ('variant-upgrade', 'contact', 8, 13)`;
-        await sql`INSERT INTO object_extension_values
-          (organization_id, object_key, entity_id, values, version)
-          VALUES ('variant-upgrade', 'contact', ${contact}, '{"saved":"value"}', 21)`;
         const project = crypto.randomUUID();
         const task = crypto.randomUUID();
         const table = crypto.randomUUID();
