@@ -3,7 +3,24 @@ import { rowValues } from "@substrate/contracts/tables/input";
 
 import type { ExtensionObjectKey } from "../../core/objects/extensions/definition";
 import type { RepositoryContext } from "../../core/repository-context";
-import { patchObjectExtensions } from "../objects/extensions/repository";
+import { readExtensionSchema } from "../objects/extensions/catalog";
+import {
+  patchObjectExtensions,
+  readScalarObjectExtensions,
+} from "../objects/extensions/repository";
+
+export async function readScalarExtensions(
+  ctx: RepositoryContext,
+  objectKey: ExtensionObjectKey,
+  entityId: string,
+) {
+  const result = await readScalarObjectExtensions(
+    ctx,
+    await readExtensionSchema(ctx, objectKey),
+    entityId,
+  );
+  return { ...result, values: rowValues.parse(result.values) };
+}
 
 export async function writeScalarExtensions(
   ctx: RepositoryContext,
