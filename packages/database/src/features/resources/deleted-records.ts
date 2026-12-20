@@ -5,6 +5,7 @@ import { entities } from "../../core/entities/schema";
 import { humanAdminActors } from "../../core/organizations/roles";
 import type { RepositoryContext } from "../../core/repository-context";
 import { storageCandidates } from "../../core/storage/schema";
+import { retireDeletedObjectDefinitions } from "../agent-work/subscriptions/object-binding-retirement";
 import { entityAttachments } from "../files/schema";
 import {
   clearMessageMentions,
@@ -25,6 +26,7 @@ export async function releaseDeletedRecords(ctx: RepositoryContext, entityIds: s
   if (!entityIds.length) return;
   const { db } = ctx;
   const { organizationId } = ctx.scope;
+  await retireDeletedObjectDefinitions(db, organizationId, entityIds);
   await db
     .delete(entityAttachments)
     .where(

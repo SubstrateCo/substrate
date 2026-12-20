@@ -23,9 +23,19 @@ export async function visibleConversationPairs(
   pairs: readonly ConversationPair[],
 ): Promise<Set<string>> {
   if (!pairs.length) return new Set();
+  const rows = await visibleConversationPairsQuery(db, organizationId, pairs);
+  return new Set(rows.map(conversationPairKey));
+}
+
+/** Composable form for batching source visibility with binding authority. */
+export function visibleConversationPairsQuery(
+  db: DatabaseExecutor,
+  organizationId: string,
+  pairs: readonly ConversationPair[],
+) {
   const unique = new Map(pairs.map((pair) => [conversationPairKey(pair), pair]));
   const actorEntityId = sql<string>`p."actorEntityId"`;
-  const rows = await db
+  return db
     .select({ actorEntityId, conversationId: messagingConversations.id })
     .from(messagingConversations)
     .innerJoin(
@@ -39,5 +49,4 @@ export async function visibleConversationPairs(
         activeScopeActorCondition({ organizationId, actorEntityId }),
       ),
     );
-  return new Set(rows.map(conversationPairKey));
 }

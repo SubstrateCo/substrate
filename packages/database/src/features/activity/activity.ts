@@ -25,10 +25,12 @@ import {
   matchActivities,
   subscriptionColumns,
 } from "../agent-work/subscriptions/events/activity-match";
+import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
 import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
+import { objectEventColumns } from "../objects/events/columns";
 import { workChangeHints, workHint } from "../realtime/routing";
 import { notifyAssignment } from "./events";
 import { entityActivity } from "./schema";
@@ -122,6 +124,8 @@ export async function recordActivities(
     if (value.relatedEntityId && !types.has(value.relatedEntityId)) throw new AccessDeniedError();
     return {
       organizationId: ctx.scope.organizationId,
+      // Rule activation and audit delivery use statement time, not the enclosing transaction's start.
+      createdAt: sql`statement_timestamp()`,
       entityId: value.entityId,
       entityType,
       actorEntityId: ctx.scope.actorEntityId,
@@ -164,6 +168,7 @@ export async function recordActivities(
           AND re.entity_id = entity_activity.entity_id
       )`,
       ...responsibleColumns(entityActivity),
+      ...objectEventColumns(entityActivity),
       ...subscriptionColumns(entityActivity),
     });
   const written = inserted.map(({ header, ...row }) => ({
@@ -172,6 +177,10 @@ export async function recordActivities(
     accessEntityId: header?.accessEntityId ?? null,
     responsibleUserId: header?.responsibleUserId ?? null,
   }));
+  await revalidateObjectDefinitions(
+    ctx,
+    written.flatMap((event) => (event.objectDefinitionBound ? [event.entityId] : [])),
+  );
   for (const event of written)
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);
@@ -182,11 +191,15 @@ export async function recordActivities(
     ctx.scope.actorEntityId,
     written,
     new Set([
-      ...woken.flatMap((item) =>
-        item.sourceRef.source === "record_event"
-          ? [`${item.userAgentId}:${item.sourceRef.activityId}`]
-          : [],
-      ),
+      ...woken.flatMap((item) => {
+        const ref = item.sourceRef;
+        return ref.source === "record_event"
+          ? [
+              `${item.userAgentId}:${ref.activityId}`,
+              `${item.userAgentId}:record:${written.find((event) => event.id === ref.activityId)?.entityId}`,
+            ]
+          : [];
+      }),
       // An external agent made responsible got the event as a record_responsible item.
       ...delivered.map(
         (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,
