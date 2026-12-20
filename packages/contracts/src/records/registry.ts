@@ -70,6 +70,8 @@ export type RecordType = {
   share: boolean;
   /** People and agents delete the record for good. An agent's deletion waits for its owner. */
   delete: boolean;
+  /** Native records that support organization-defined extension fields. */
+  extensions?: true;
   /**
    * One actor is responsible for the record. `label` names the role, such as "Owner". `changed`
    * is the activity action the type records when the responsible actor changes.
@@ -137,11 +139,12 @@ type RecordFlag =
   | "discuss"
   | "attach"
   | "share"
-  | "delete";
+  | "delete"
+  | "extensions";
 
 /** The record types whose `Flag` is one of `Value`. */
 type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {
-  [Type in EntityType]: Registry[Type][Flag] extends Value ? Type : never;
+  [Type in EntityType]: Registry[Type] extends Record<Flag, Value> ? Type : never;
 }[EntityType];
 
 // SAFETY: `satisfies RecordTypes` above requires exactly one key for each entity type.
@@ -155,9 +158,10 @@ export function recordTypesWith<Flag extends RecordFlag, const Value extends Rec
   const wanted: readonly RecordType[Flag][] = values;
   // SAFETY: the filter keeps exactly the types whose flag is one of `values`, which
   // RecordTypesWith names.
-  return registryOrder.filter((type) =>
-    wanted.includes(recordTypes[type][flag]),
-  ) as RecordTypesWith<Flag, Value>[];
+  return registryOrder.filter((type) => {
+    const rule: RecordType = recordTypes[type];
+    return wanted.includes(rule[flag]);
+  }) as RecordTypesWith<Flag, Value>[];
 }
 
 /** Record types that have their own discussion thread. */

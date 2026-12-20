@@ -4,6 +4,7 @@ export const crmRecordKinds = ["company", "contact", "deal"] as const;
 
 export const crmRecordTypes = {
   deal: {
+    extensions: true,
     label: "Deal",
     plural: "Deals",
     apps: ["crm"],

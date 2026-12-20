@@ -16,6 +16,6 @@ const common = {
 } as const;
 
 export const fileRecordTypes = {
-  file: { ...common, label: "File", plural: "Files" },
+  file: { ...common, extensions: true, label: "File", plural: "Files" },
   file_folder: { ...common, label: "Folder", plural: "Folders" },
 } as const satisfies RecordTypes<"file" | "file_folder">;
