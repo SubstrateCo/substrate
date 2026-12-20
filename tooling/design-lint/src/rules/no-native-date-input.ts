@@ -1,11 +1,12 @@
 import { attributeString, elementImport, type Rule } from "../ast.ts";
+import { see } from "../design-doc.ts";
 
 export const noNativeDateInput: Rule = {
   meta: {
     type: "problem",
     docs: { description: "Use DateField for date-only form fields." },
     messages: {
-      date: 'Use <DateField> from "@/components/forms/date-field" for a date-only field. It provides quick choices, a typed date, a calendar, and Clear date. Date-and-time inputs can keep type="datetime-local".',
+      date: `Use <DateField> from "@/components/forms/date-field" for a date-only field. It provides quick choices, a typed date, a calendar, and Clear date. Date-and-time inputs can keep type="datetime-local". ${see("3 Dates")}`,
     },
     schema: [],
   },
