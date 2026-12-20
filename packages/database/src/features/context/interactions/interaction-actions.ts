@@ -11,10 +11,12 @@ import {
   requireParticipants,
   writeParticipants,
 } from "../../../core/contacts/interactions/participants";
+import { prepareObjectPatch } from "../../../core/objects";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ValidationError } from "../../../errors";
 import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { recordParticipantActivity } from "./interaction-activity";
+import { interactionObject } from "./objects";
 import { presentInteraction } from "./present";
 import { z } from "zod";
 
@@ -27,7 +29,6 @@ const interactionUpdate = z.object({
 });
 type ChangedField = "summary" | "kind" | "occurredAt" | "endedAt";
 const fields: ChangedField[] = ["summary", "kind", "occurredAt", "endedAt"];
-const time = (value: Date | null | undefined) => value?.getTime() ?? null;
 const sameSet = (left: string[], right: string[]) =>
   left.length === right.length && left.every((id) => right.includes(id));
 
@@ -48,10 +49,14 @@ export function contextInteractionActions(context: RepositoryContext) {
         const checked = await requireInteraction(ctx, entityId);
         await ctx.claimRoot(checked.access);
         const { interaction: previous } = checked;
-        const changed = supplied.filter((field) =>
-          field === "summary" || field === "kind"
-            ? value[field] !== previous[field]
-            : time(value[field]) !== time(previous[field]),
+        // This native command checks origin rules below, after ignoring unchanged inputs.
+        const plan = prepareObjectPatch(
+          interactionObject(ctx.scope.organizationId, "manual"),
+          Object.fromEntries(fields.map((field) => [field, previous[field]])),
+          Object.fromEntries(supplied.map((field) => [field, value[field]])),
+        );
+        const changed = fields.filter((field) =>
+          plan.changes.some((change) => change.fieldId === field),
         );
         const before = await participantIds(ctx, entityId);
         const moved = value.participants && !sameSet(value.participants, before);
@@ -67,7 +72,7 @@ export function contextInteractionActions(context: RepositoryContext) {
         const interaction = changed.length
           ? await contactInteractionRepository(ctx).update(
               entityId,
-              Object.fromEntries(changed.map((field) => [field, value[field]])),
+              Object.fromEntries(changed.map((field) => [field, plan.normalized[field]])),
               checked,
             )
           : previous;

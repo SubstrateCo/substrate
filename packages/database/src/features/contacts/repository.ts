@@ -3,11 +3,13 @@ import { recordHint } from "@substrate/contracts/realtime";
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { contactDetailRows } from "../../core/contacts/details/profile";
 import { contactProfileInput, parseInput, type ContactInput } from "../../core/contacts/inputs";
-import { contactHeader, contactHeaderOn, contactRecord } from "../../core/contacts/record";
-import { companyHeader, companyHeaderOn, companyRecord } from "../../core/contacts/record";
+import { companyProjections, contactObject, contactProjections } from "../../core/contacts/objects";
+import { contactHeader, contactHeaderOn } from "../../core/contacts/record";
+import { companyHeader, companyHeaderOn } from "../../core/contacts/record";
 import { contactRepository } from "../../core/contacts/repository";
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
+import { prepareObjectPatch, readObjectValues } from "../../core/objects";
 import {
   entityCursor,
   pageSize,
@@ -25,6 +27,9 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 export function contactApplicationRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const definition = contactObject(org);
+  const projection = contactProjections(org);
+  const companyProjection = companyProjections(org);
   /** The readable contacts of a list page, after the cursor. Order by ID and limit the page. */
   function listWhere(options: RecordListOptions) {
     const afterEntityId = entityCursor(options.afterEntityId);
@@ -67,14 +72,14 @@ export function contactApplicationRepository(context: RepositoryContext) {
         );
         const previous = await repo.get(id);
         requireUnarchived(previous);
-        // SAFETY: parsing above strips unknown keys; every own key belongs to ContactInput.
-        const changedFields = (Object.keys(value) as (keyof typeof value)[]).filter(
-          (key) => value[key] !== undefined && value[key] !== previous[key],
-        );
+        const before = readObjectValues(definition, previous);
+        const plan = prepareObjectPatch(definition, before, value);
+        // SAFETY: This definition contains exactly the native descriptive ContactInput fields.
+        const changedFields = plan.changes.map((change) => change.fieldId as keyof typeof value);
         if (!changedFields.length) {
           return previous;
         }
-        const row = await repo.updateChanged(id, value, previous);
+        const row = await repo.updateChanged(id, plan.normalized, previous);
         if (!row) return repo.get(id);
         changed(ctx, id);
         await recordActivity(ctx, { entityId: id, action: "updated", changedFields });
@@ -84,7 +89,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
     /** Every field of each contact, for export and agent tools. */
     listContacts: async (options: RecordListOptions = {}) =>
       db
-        .select({ contact: contactRecord, archivedAt: contactHeader.archivedAt })
+        .select({ contact: projection.full, archivedAt: contactHeader.archivedAt })
         .from(contacts)
         .innerJoin(contactHeader, contactHeaderOn)
         .where(listWhere(options))
@@ -94,13 +99,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
     contactListPage: async (options: RecordListOptions = {}) =>
       db
         .select({
-          contact: {
-            entityId: contacts.entityId,
-            displayName: contactHeader.title,
-            givenName: contacts.givenName,
-            familyName: contacts.familyName,
-            notes: contacts.notes,
-          },
+          contact: projection.picker,
           archivedAt: contactHeader.archivedAt,
         })
         .from(contacts)
@@ -111,7 +110,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
     async getContact(id: string) {
       const [row] = await db
         .select({
-          profile: contactRecord,
+          profile: projection.full,
           level: sql<PermissionLevel>`${context.accessLevel(contacts.entityId)}`,
           archivedAt: contactHeader.archivedAt,
         })
@@ -131,7 +130,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
         rows.addresses(),
         rows.urls(),
         db
-          .select({ affiliation: contactAffiliations, company: companyRecord })
+          .select({ affiliation: contactAffiliations, company: companyProjection.full })
           .from(contactAffiliations)
           .innerJoin(
             companies,

@@ -4,17 +4,17 @@ import { recordHint } from "@substrate/contracts/realtime";
 
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { parseInput } from "../../core/contacts/inputs";
+import { companyObject, companyProjections, contactProjections } from "../../core/contacts/objects";
 import {
   companyHeader,
   companyHeaderOn,
-  companyRecord,
   contactHeader,
   contactHeaderOn,
-  contactRecord,
   type CompanyRow,
 } from "../../core/contacts/record";
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
+import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { appEnabledCondition } from "../../core/permissions/app-visibility";
 import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
@@ -42,6 +42,9 @@ export type RecordListOptions = {
 export function companiesRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const definition = companyObject(org);
+  const projection = companyProjections(org);
+  const contactProjection = contactProjections(org);
   const target = (id: string) => and(eq(companies.organizationId, org), eq(companies.entityId, id));
   function changed(ctx: RepositoryContext, id: string) {
     ctx.effects.hint(
@@ -50,7 +53,7 @@ export function companiesRepository(context: RepositoryContext) {
   }
   async function read(ctx: RepositoryContext, id: string) {
     const [row] = await ctx.db
-      .select(companyRecord)
+      .select(projection.full)
       .from(companies)
       .innerJoin(companyHeader, companyHeaderOn)
       .where(target(id));
@@ -72,7 +75,7 @@ export function companiesRepository(context: RepositoryContext) {
     /** Every field of each company, for export and agent tools. */
     async listCompanies(options: RecordListOptions = {}) {
       return db
-        .select(companyRecord)
+        .select(projection.full)
         .from(companies)
         .innerJoin(companyHeader, companyHeaderOn)
         .where(listWhere(options))
@@ -82,12 +85,7 @@ export function companiesRepository(context: RepositoryContext) {
     /** The fields the company lists and pickers show. */
     async companyListPage(options: RecordListOptions = {}) {
       return db
-        .select({
-          entityId: companies.entityId,
-          name: companyHeader.title,
-          domain: companies.domain,
-          archivedAt: companyHeader.archivedAt,
-        })
+        .select(projection.picker)
         .from(companies)
         .innerJoin(companyHeader, companyHeaderOn)
         .where(listWhere(options))
@@ -95,7 +93,8 @@ export function companiesRepository(context: RepositoryContext) {
         .limit(pageSize(options.limit));
     },
     async createCompany(input: CompanyInput & { requestId?: string }): Promise<CompanyRow> {
-      const value = parseInput(companyFields, input);
+      const parsed = parseInput(companyFields, input);
+      const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
       if (input.requestId !== undefined) parseInput(z.uuid(), input.requestId);
       return context.transaction(async (ctx) => {
         const fingerprint = requestFingerprint(value);
@@ -117,7 +116,14 @@ export function companiesRepository(context: RepositoryContext) {
             entityId: entity.entityId,
             organizationId: org,
           })
-          .returning();
+          .returning({
+            entityId: companies.entityId,
+            organizationId: companies.organizationId,
+            entityType: companies.entityType,
+            website: companies.website,
+            domain: companies.domain,
+            summary: companies.summary,
+          });
         changed(ctx, entity.entityId);
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         if (input.requestId) await recordRequest(ctx, "company", input.requestId, entity.entityId);
@@ -130,18 +136,27 @@ export function companiesRepository(context: RepositoryContext) {
         const access = await ctx.requireAccess(id, "edit", { type: "company" });
         requireUnarchived(access.entity, "Restore the company first.");
         const previous = await read(ctx, id);
-        const changedFields = (["name", "website", "domain", "summary"] as const).filter(
-          (key) => previous[key] !== value[key],
-        );
+        const before = readObjectValues(definition, previous);
+        const plan = prepareObjectPatch(definition, before, value);
+        // SAFETY: This definition contains exactly the native company input fields.
+        const changedFields = plan.changes.map((change) => change.fieldId as keyof typeof value);
         if (!changedFields.length) {
           return previous;
         }
-        const { name, ...fields } = value;
-        await ctx.updateHeader(id, { title: name });
-        const [row] = await ctx.db.update(companies).set(fields).where(target(id)).returning();
+        const header = plan.partitions.get("header");
+        const fields = plan.partitions.get("domain");
+        if (header) await ctx.updateHeader(id, { title: plan.after.name });
+        else await ctx.touch(id);
+        if (fields) {
+          // SAFETY: Only normalized, code-bound company columns enter the domain partition.
+          await ctx.db
+            .update(companies)
+            .set(fields as Partial<typeof companies.$inferInsert>)
+            .where(target(id));
+        }
         changed(ctx, id);
         await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
-        return { ...row!, name, archivedAt: null };
+        return { ...previous, ...plan.normalized };
       });
     },
     async getCompany(id: string) {
@@ -149,7 +164,7 @@ export function companiesRepository(context: RepositoryContext) {
       const [company, people, deals] = await Promise.all([
         read(context, id),
         db
-          .select({ contact: contactRecord, affiliation: contactAffiliations })
+          .select({ contact: contactProjection.full, affiliation: contactAffiliations })
           .from(contactAffiliations)
           .innerJoin(
             contacts,

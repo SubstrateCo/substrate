@@ -4,13 +4,14 @@ import { actors } from "../actors/schema";
 import { organizationAdminCondition } from "../permissions/visibility";
 import type { RepositoryContext } from "../repository-context";
 import { contactInteractions } from "./interactions/interactions.schema";
+import { interactionRecordProjection } from "./interactions/objects";
 import { and, eq, inArray, sql, type SQLWrapper } from "drizzle-orm";
 
 /** An interaction the actor can edit. Interactions are shared with every member. */
 export async function requireInteraction(ctx: RepositoryContext, id: string) {
   const access = await ctx.requireAccess(id, "edit", { type: "contact_interaction" });
   const [interaction] = await ctx.db
-    .select()
+    .select(interactionRecordProjection(ctx.scope.organizationId))
     .from(contactInteractions)
     .where(
       and(
