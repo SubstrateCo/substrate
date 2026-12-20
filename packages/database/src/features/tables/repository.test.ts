@@ -16,9 +16,9 @@ import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { tablesRepository } from "./repository";
-import { dataTables, tableRows } from "./schema";
+import { tableRows } from "./schema";
 import { beforeEach, expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const requestId = () => crypto.randomUUID();
@@ -502,7 +502,7 @@ test("views and rows inherit table permissions; revoked request replays do not l
   expect(await rejection(bob.mutate(write))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("concurrent row changes have one winner and concurrent creates respect the row limit", async () => {
+test("concurrent row changes have one winner and concurrent creates keep exact counts", async () => {
   const { table, text } = await setup();
   const { rows } = await repo().mutate(mutations(table.entityId, [{ action: "create" }]));
   const changes = await Promise.allSettled(
@@ -520,16 +520,25 @@ test("concurrent row changes have one winner and concurrent creates respect the 
     ),
   );
   expect(changes.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  for (const result of changes)
+    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ConflictError);
   expect((await repo().getRow(table.entityId, rows[0]!.entityId)).version).toBe(2);
-  await f.db
-    .update(dataTables)
-    .set({ rowCount: 9999 })
-    .where(and(eq(dataTables.organizationId, f.orgA), eq(dataTables.entityId, table.entityId)));
-  const creates = await Promise.allSettled(
-    [1, 2].map(() => repo().mutate(mutations(table.entityId, [{ action: "create" }]))),
+  const inputs = [1, 2].map(() => mutations(table.entityId, [{ action: "create" }]));
+  const concurrent = await Promise.allSettled(inputs.map((input) => repo().mutate(input)));
+  const committed = concurrent.filter((result) => result.status === "fulfilled");
+  expect(committed.length).toBeGreaterThan(0);
+  for (const result of concurrent)
+    if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ConflictError);
+  expect((await repo().get(table.entityId)).rowCount).toBe(1 + committed.length);
+  expect((await repo().query(queryRows.parse({ tableId: table.entityId }))).rows).toHaveLength(
+    1 + committed.length,
   );
-  expect(creates.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-  expect((await repo().get(table.entityId)).rowCount).toBe(10000);
+  // A failed container claim is retryable; a committed request must replay without creating again.
+  const creates = [];
+  for (const input of inputs) creates.push(await repo().mutate(input));
+  expect(new Set(creates.flatMap((result) => result.rows.map((row) => row.entityId))).size).toBe(2);
+  expect((await repo().get(table.entityId)).rowCount).toBe(3);
+  expect((await repo().query(queryRows.parse({ tableId: table.entityId }))).rows).toHaveLength(3);
 });
 
 test("all scalar sort cursors round-trip dates, booleans, option names, long text and empty values", async () => {

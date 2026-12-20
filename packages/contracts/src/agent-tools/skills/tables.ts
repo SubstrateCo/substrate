@@ -9,7 +9,7 @@ export const tablesGuide: AppGuide = {
     "Create only on request or for many rows to keep. 'Show as a table' means reply only.",
     "Existing tables: read columns first. Use row IDs. Store 25% as 0.25; currency needs a code.",
     "Populate a new table with its returned ID, submitted column IDs and expectedSchemaVersion 1.",
-    "Patch only requested cells. For >100 changes, keep remaining row IDs and submit batches sequentially. Reread on conflict.",
+    "No fixed table row cap. Patch only requested cells. For >100 changes, keep remaining row IDs and submit batches sequentially. Reread on conflict.",
     "Reference readable record IDs. Assign humans only; clarify ambiguous names. Neither shares nor notifies.",
   ],
   inputs: [
@@ -31,7 +31,7 @@ Text, number, actor, checkbox, date, datetime, select, multi_select, url and rec
 
 Each row's title is its primary column cell (primaryColumnId: a text, number, url, select or date column; new tables use their first text column). Set primaryColumnId with create_table or update_table when the owner names the column that identifies rows.
 
-Queries filter, sort and paginate on the server. Filters are ANDed, one per column. Use eq/neq for scalar values, gt/gte/lt/lte for numbers and dates, contains for text, any_of/none_of for option lists, actors and records, and is_empty/is_not_empty for unset cells. Record columns do not sort. Numeric zero and boolean false are not empty. Actor and single-select columns sort by visible names. Follow nextCursor without changing the query. Cursors do not provide a snapshot while other writers change rows.
+Tables have no fixed row-count cap. Writes accept at most 100 mutations per batch; queries return at most 100 rows per page. Queries filter, sort and paginate on the server. Filters are ANDed, one per column. Use eq/neq for scalar values, gt/gte/lt/lte for numbers and dates, contains for text, any_of/none_of for option lists, actors and records, and is_empty/is_not_empty for unset cells. Record columns do not sort. Numeric zero and boolean false are not empty. Actor and single-select columns sort by visible names. Follow nextCursor without changing the query. Cursors do not provide a snapshot while other writers change rows.
 
 Prepare data before schema changes. Keep column and option UUIDs. Use mutate_table_rows directly: new schema version 1, update_table increments by one. Keep row versions for updates. Send only changed cells in set; remove with clear. A stale version rejects the batch. Reread and reconcile before retrying.
 

@@ -47,7 +47,6 @@ import { tablePeopleQueryOptions, tableRowsQueryOptions } from "@/queries/tables
 import { BetweenVerticalEnd, Columns3, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 
 const maxPageSize = 100;
-const tableRowLimit = 10_000;
 
 type PaneDialog =
   | { kind: "column"; column?: TableColumn; baseVersion: number }
@@ -171,10 +170,7 @@ export function TablePane({
   };
   const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: dialog.close };
   const ShareIcon = canManageAccess ? UserPlus : Users;
-  const rowCount =
-    table.rowCount >= tableRowLimit * 0.8
-      ? `${table.rowCount.toLocaleString()} / ${tableRowLimit.toLocaleString()} rows`
-      : `${table.rowCount.toLocaleString()} ${table.rowCount === 1 ? "row" : "rows"}`;
+  const rowCount = `${table.rowCount.toLocaleString()} ${table.rowCount === 1 ? "row" : "rows"}`;
   return (
     <PageStack label={table.name}>
       <PageHeader
@@ -224,7 +220,7 @@ export function TablePane({
                   label="New row"
                   variant="default"
                   icon={<Plus aria-hidden="true" />}
-                  disabled={mutation.isPending || table.rowCount >= tableRowLimit}
+                  disabled={mutation.isPending}
                   onClick={() => writes.addRow(table.schemaVersion)}
                 />
               </>

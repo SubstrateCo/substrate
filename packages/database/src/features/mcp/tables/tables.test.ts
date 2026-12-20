@@ -1,7 +1,7 @@
 import { staleProposalError } from "@substrate/contracts/agent-work";
 
 import { organizationApps } from "../../../core/apps/schema";
-import { AppDisabledError, ConflictError } from "../../../errors";
+import { AppDisabledError, ConflictError, ValidationError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
@@ -69,6 +69,17 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
     },
     turn,
   );
+  expect(Object.keys(table).sort()).toEqual([
+    "columns",
+    "entityId",
+    "level",
+    "members",
+    "name",
+    "primaryColumnId",
+    "rowCount",
+    "schemaVersion",
+    "views",
+  ]);
   expect(table.columns).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: budget, format: "currency", currency: "USD" }),
@@ -91,8 +102,21 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
     ],
   };
   const created = await fixture.call("mutate_table_rows", write, turn);
+  expect(Object.keys(created).sort()).toEqual([
+    "deletedRowIds",
+    "rows",
+    "schemaVersion",
+    "tableId",
+  ]);
   expect(await fixture.call("mutate_table_rows", write, turn)).toEqual(created);
   const row = created.rows[0]!;
+  expect(Object.keys(row).sort()).toEqual([
+    "entityId",
+    "tableEntityId",
+    "title",
+    "values",
+    "version",
+  ]);
   expect(row.values).toEqual({
     [budget]: 12.345,
     [approved]: false,
@@ -202,7 +226,14 @@ test("disabled Tables blocks fresh calls and write receipt replays", async () =>
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const input = { requestId: crypto.randomUUID(), name: "Retry" };
-  await fixture.call("create_table", input, turn);
+  const table = await fixture.call("create_table", input, turn);
+  const write = {
+    requestId: crypto.randomUUID(),
+    tableId: table.entityId,
+    expectedSchemaVersion: 1,
+    mutations: [{ action: "create" }],
+  };
+  const created = await fixture.call("mutate_table_rows", write, turn);
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
@@ -211,6 +242,98 @@ test("disabled Tables blocks fresh calls and write receipt replays", async () =>
   expect(await rejection(fixture.call("create_table", input, turn))).toBeInstanceOf(
     AppDisabledError,
   );
+  for (const recordId of [table.entityId, created.rows[0]!.entityId])
+    expect(await rejection(fixture.call("get_record", { recordId }, turn))).toBeInstanceOf(
+      AppDisabledError,
+    );
+  expect(
+    await rejection(fixture.call("query_table_rows", { tableId: table.entityId }, turn)),
+  ).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(fixture.call("mutate_table_rows", write, turn))).toBeInstanceOf(
+    AppDisabledError,
+  );
+});
+
+test("record cells with the same field ID stay table-scoped and redact targets after access loss", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const fieldId = crypto.randomUUID();
+  const firstTarget = await f.forActor(f.alice).projects.create({ name: "First target" });
+  const secondTarget = await f.forActor(f.bob).projects.create({ name: "Second target" });
+  await f.forActor(f.bob).permissions.grant({
+    entityId: secondTarget.entityId,
+    actorEntityId: f.alice,
+    level: "view",
+  });
+  const foreign = await f.forActor(f.outsider, f.orgB).projects.create({ name: "Foreign target" });
+  const tables = [];
+  for (const name of ["First source", "Second source"])
+    tables.push(
+      await fixture.call(
+        "create_table",
+        {
+          requestId: crypto.randomUUID(),
+          name,
+          columns: [{ id: fieldId, name: "Related", type: "record", types: ["project"] }],
+        },
+        turn,
+      ),
+    );
+  const write = (tableId: string, targetId: string) =>
+    fixture.call(
+      "mutate_table_rows",
+      {
+        requestId: crypto.randomUUID(),
+        tableId,
+        expectedSchemaVersion: 1,
+        mutations: [{ action: "create", values: { [fieldId]: [targetId] } }],
+      },
+      turn,
+    );
+  const first = (await write(tables[0]!.entityId, firstTarget.entityId)).rows[0]!;
+  const second = (await write(tables[1]!.entityId, secondTarget.entityId)).rows[0]!;
+  const query = (tableId: string, targetId: string) =>
+    fixture.call(
+      "query_table_rows",
+      {
+        tableId,
+        filters: [{ fieldId, operator: "any_of", value: [targetId] }],
+      },
+      turn,
+    );
+  for (const [table, row, target, other] of [
+    [tables[0]!, first, firstTarget, secondTarget],
+    [tables[1]!, second, secondTarget, firstTarget],
+  ] as const) {
+    const page = await query(table.entityId, target.entityId);
+    expect(Object.keys(page).sort()).toEqual(["nextCursor", "rows", "schemaVersion"]);
+    expect(page.rows).toEqual([row]);
+    expect(row.values[fieldId]).toEqual([
+      { entityType: "project", entityId: target.entityId, title: target.name },
+    ]);
+    expect((await query(table.entityId, other.entityId)).rows).toEqual([]);
+  }
+  expect(await rejection(write(tables[0]!.entityId, foreign.entityId))).toBeInstanceOf(
+    ValidationError,
+  );
+  await f.forActor(f.bob).permissions.revoke({
+    entityId: secondTarget.entityId,
+    actorEntityId: f.alice,
+  });
+  const locked = detail(
+    "table_row",
+    await fixture.call("get_record", { recordId: second.entityId }, turn),
+  );
+  expect(locked.values[fieldId]).toEqual([
+    { entityType: "project", entityId: secondTarget.entityId, title: null },
+  ]);
+  const lockedPage = await fixture.call("query_table_rows", { tableId: tables[1]!.entityId }, turn);
+  expect(lockedPage.rows).toEqual([{ ...second, values: locked.values }]);
+  expect(await rejection(write(tables[0]!.entityId, secondTarget.entityId))).toBeInstanceOf(
+    ValidationError,
+  );
+  const remaining = await fixture.call("query_table_rows", { tableId: tables[0]!.entityId }, turn);
+  expect(remaining.rows).toEqual([first]);
 });
 
 test("table tools title rows by the primary column and read record cells as references", async () => {

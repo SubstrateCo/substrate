@@ -99,7 +99,7 @@ const column: TableColumn = {
   multiline: false,
 };
 const viewId = "00000000-0000-4000-8000-000000000002";
-function detail(version: number): TableDetail {
+function detail(version: number, rowCount: number): TableDetail {
   return {
     actors: [],
     table: {
@@ -108,7 +108,7 @@ function detail(version: number): TableDetail {
       entityType: "table",
       name: "Tracker",
       schemaVersion: version,
-      rowCount: 0,
+      rowCount,
       columns: [column],
       primaryColumnId: column.id,
       members: [],
@@ -119,7 +119,7 @@ function detail(version: number): TableDetail {
     },
   };
 }
-function mount() {
+function mount(rowCount = 0) {
   writes.length = 0;
   fail = false;
   peopleReads = 0;
@@ -131,7 +131,7 @@ function mount() {
       <TooltipProvider>
         <TablePane
           organizationId="org"
-          detail={detail(version)}
+          detail={detail(version, rowCount)}
           viewId={viewId}
           pageSize={10}
           onOpenRow={() => {}}
@@ -150,6 +150,24 @@ function mount() {
   };
 }
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+test("new rows can be added after a table exceeds 10,000 rows", async () => {
+  const f = mount(10_001);
+  try {
+    await act(async () => {
+      fireEvent.click(f.ui.getByRole("button", { name: "New row" }));
+      await settle();
+    });
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({
+      action: "mutateRows",
+      expectedSchemaVersion: 1,
+      mutations: [{ action: "create" }],
+    });
+  } finally {
+    f.close();
+  }
+});
 
 test("sharing a table without actor columns loads people only while sharing is open", async () => {
   const f = mount();
