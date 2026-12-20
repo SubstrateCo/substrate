@@ -75,3 +75,12 @@ export const recordMetadata = z.object({
     })
     .optional(),
 });
+
+/** Schema discovery before a record exists; no record values or grants. */
+export const creationMetadata = z.object({
+  objects: z.array(objectMetadata),
+  extensions: z.object({
+    schemaVersion: z.number().int().nonnegative(),
+    fields: columnsSchema,
+  }),
+});

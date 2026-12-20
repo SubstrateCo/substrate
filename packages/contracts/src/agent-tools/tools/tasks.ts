@@ -10,6 +10,7 @@ import {
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { taskPriorityValues, taskStatusValues } from "../../tasks/status.ts";
 import { recordListFields } from "../../workspace.ts";
+import { scalarExtensionWrite } from "./extensions.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { recordLinks } from "./links.ts";
 import { actor, id, level, messageRef, page, pageInput, requestId, timestamp } from "./shared.ts";
@@ -22,16 +23,6 @@ const status = z
   .enum(taskStatusValues)
   .describe("not_started | in_progress | in_review (waiting for review) | completed | canceled");
 const priority = z.enum(taskPriorityValues).describe("none | low | medium | high | urgent");
-const taskExtensionWrite = z
-  .strictObject({
-    expectedSchemaVersion: z.number().int().positive(),
-    expectedVersion: z.number().int().nonnegative(),
-    set: rowValues.optional(),
-    clear: z.array(id).max(50).optional(),
-  })
-  .describe(
-    "Patch existing scalar extension fields by field ID. Read metadata and current versions first. No record references or actor assignments. Omitted fields stay unchanged; clear removes values. Creation requires expectedVersion 0.",
-  );
 const taskFields = {
   title: z.string().trim().min(1).max(300),
   description: z.string().max(20000).describe("Markdown."),
@@ -51,7 +42,7 @@ const taskFields = {
 const taskChanges = z
   .object({
     ...taskFields,
-    extensions: taskExtensionWrite,
+    extensions: scalarExtensionWrite,
     projectId: id.describe("Move the task to this project."),
     parentTaskId: id
       .nullable()
@@ -300,7 +291,7 @@ export const taskTools = {
         projectId: id,
         ...z.object(taskFields).partial().shape,
         title: taskFields.title,
-        extensions: taskExtensionWrite.optional(),
+        extensions: scalarExtensionWrite.optional(),
         parentTaskId: id.optional().describe("Create the task as a subtask of this task."),
         sourceMessageId: id
           .optional()

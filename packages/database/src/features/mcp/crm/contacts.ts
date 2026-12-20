@@ -18,6 +18,7 @@ import { presentInteractions } from "../../context/interactions/present";
 import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { crmRepository } from "../../crm/repository";
 import { afterEntityCursor, jsonCursor, pageAfterEntity } from "../pagination";
+import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
 import { z } from "zod";
 
@@ -163,7 +164,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       const record = await contacts.getContact(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
-    async create(input: McpInput<"create_contact">) {
+    create: withRecordExtensions(context, "contact", async (input: McpInput<"create_contact">) => {
       const { email, phone, phoneCountryCode, companyEntityId, title, ...named } = input;
       const { sourceMessageId, associate, requestId, ...fields } = named;
       if (phone) requireDialable(phone, phoneCountryCode);
@@ -194,10 +195,10 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       if (!email && !phone && !companyEntityId) return { record: created };
       const { identifiers, affiliations } = await contacts.getContact(contactEntityId);
       return { record: { ...created, identifiers, affiliations } };
-    },
-    async update(input: McpInput<"update_contact">) {
+    }),
+    update: withRecordExtensions(context, "contact", async (input: McpInput<"update_contact">) => {
       return { record: await contacts.updateContact(input.entityId, input) };
-    },
+    }),
     async changeDetail(input: McpInput<"change_contact_detail">) {
       const change = form(contactWrite, {
         ...input,

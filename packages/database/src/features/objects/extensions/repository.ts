@@ -193,6 +193,7 @@ export function patchObjectExtensions(
     set?: RowValues;
     clear?: string[];
   },
+  options: { scalarOnly?: boolean } = {},
 ) {
   return ctx.transaction(async (tx) => {
     const access = await tx.requireStructuralAccess(input.entityId, "edit", {
@@ -203,6 +204,15 @@ export function patchObjectExtensions(
       throw new ValidationError("Invalid extension record revision.");
     const schema = await readExtensionSchema(tx, input.objectKey);
     const definition = extensionDefinition(tx.scope.organizationId, schema);
+    const scalarIds = schema.fields
+      .filter(({ definition: field }) => field.type !== "record" && field.type !== "actor")
+      .map(({ definition: field }) => field.id);
+    if (options.scalarOnly)
+      for (const id of [...Object.keys(input.set ?? {}), ...(input.clear ?? [])])
+        if (!scalarIds.includes(id))
+          throw new ValidationError(
+            "Extensions accept only existing scalar field IDs. Use native fields for references and assignments.",
+          );
     await claimExtensionSchema(tx, schema, input.expectedSchemaVersion);
     await tx.db
       .insert(objectExtensionValues)
@@ -258,10 +268,13 @@ export function patchObjectExtensions(
         access,
       );
     }
-    return readObjectExtensions(tx, {
-      objectKey: input.objectKey,
-      entityId: input.entityId,
-    });
+    const [record] = await hydrate(
+      tx,
+      schema,
+      [{ entityId: input.entityId, version: updated.version, values: scalar }],
+      options.scalarOnly ? scalarIds : schema.fields.map(({ definition: field }) => field.id),
+    );
+    return { ...record!, schemaVersion: schema.revision };
   });
 }
 

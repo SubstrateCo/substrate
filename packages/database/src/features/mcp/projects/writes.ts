@@ -6,7 +6,7 @@ import { ValidationError } from "../../../errors";
 import { agentActions } from "../../agent-work/actions";
 import { resolveActor } from "../../agent-work/actor-alias";
 import { crmRepository } from "../../crm/repository";
-import { writeTaskExtensions } from "./task-extensions";
+import { writeScalarExtensions } from "../record-extensions";
 import { mcpTaskQueries } from "./tasks";
 
 export function agentWrites(
@@ -23,7 +23,7 @@ export function agentWrites(
     const { extensions, ...changes } = input.changes;
     if (Object.keys(changes).length)
       await agentActions(tx, identity, agent).updateTask({ taskId: input.taskId, changes });
-    return extensions ? writeTaskExtensions(tx, input.taskId, extensions) : undefined;
+    return extensions ? writeScalarExtensions(tx, "task", input.taskId, extensions) : undefined;
   }
   return {
     async createTask(input: McpInput<"create_task">) {
@@ -48,7 +48,7 @@ export function agentWrites(
           });
         }
         const extensionResult = extensions
-          ? await writeTaskExtensions(tx, task.entityId, extensions)
+          ? await writeScalarExtensions(tx, "task", task.entityId, extensions)
           : undefined;
         const result: McpOutput<"create_task"> = await mcpTaskQueries(tx, identity).getTask(
           task.entityId,

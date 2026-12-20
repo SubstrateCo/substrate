@@ -1,6 +1,7 @@
 import type { TableColumn } from "@substrate/contracts/tables/input";
 
 import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
+import type { ExtensionObjectKey } from "../../core/objects/extensions/definition";
 import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
 import { dataTables } from "../tables/schema";
 import type { DiscoveredField, DiscoveredObject, ObjectDiscoveryPage } from "./api";
@@ -104,6 +105,17 @@ async function readableTargets(ctx: RepositoryContext, objects: readonly Discove
 
 /** For the existing human/interface or agent context. This returns no record values or SQL bindings. */
 export function objectsRepository(ctx: RepositoryContext) {
+  async function read(identity: ObjectIdentity) {
+    const resolved = await authorizedObjectDefinition(ctx, identity);
+    const { definition, name, revision, extensionRevision, references } = resolved;
+    const [object] = await readableTargets(ctx, [
+      { ...describe(definition, name, extensionRevision, references), revision },
+    ]);
+    return {
+      object: object!,
+      extensionSchema: "extensionSchema" in resolved ? resolved.extensionSchema : undefined,
+    };
+  }
   return {
     async discover(
       input: { afterTableId?: string; limit?: number } = {},
@@ -137,13 +149,21 @@ export function objectsRepository(ctx: RepositoryContext) {
     },
 
     async get(identity: ObjectIdentity): Promise<DiscoveredObject> {
-      const { definition, name, revision, extensionRevision, references } =
-        await authorizedObjectDefinition(ctx, identity);
-      return (
-        await readableTargets(ctx, [
-          { ...describe(definition, name, extensionRevision, references), revision },
-        ])
-      )[0]!;
+      return (await read(identity)).object;
+    },
+
+    /** Safe discovery and scalar schema from one authorized catalog snapshot. */
+    async getWithScalarExtensions(key: ExtensionObjectKey) {
+      const result = await read({ kind: "builtin", key });
+      return {
+        object: result.object,
+        extensions: {
+          schemaVersion: result.extensionSchema?.revision ?? 0,
+          fields: (result.extensionSchema?.fields ?? [])
+            .map((field) => field.definition)
+            .filter((field) => field.type !== "record" && field.type !== "actor"),
+        },
+      };
     },
   };
 }

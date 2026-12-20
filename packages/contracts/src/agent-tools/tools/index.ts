@@ -13,6 +13,7 @@ export {
   type LocalToolName,
 } from "./registry.ts";
 export { contactDetailActions } from "./contacts.ts";
+export type { ScalarExtensionWrite } from "./extensions.ts";
 export { fileTextPage } from "./files.ts";
 export { linkKinds, linkPreview } from "./links.ts";
 export { retiredToolHint } from "./retired.ts";

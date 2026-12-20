@@ -1,4 +1,4 @@
-import { AccessDeniedError, ConflictError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { entities, member } from "../../../schema";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { detail } from "../../../testing/agent-work/mcp";
@@ -298,6 +298,16 @@ test("company knowledge executes through the existing tool and replay rechecks e
       ],
     },
   };
+  expect(
+    await rejection(
+      call("update_company", {
+        ...input,
+        requestId: crypto.randomUUID(),
+        extensions: { expectedSchemaVersion: 1, expectedVersion: 0 },
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await repo.companies.getCompany(company.entityId)).company.summary).toBe(company.summary);
   const result = await call("update_company", input);
   expect(result.record.summary).toContain("[open] Pilot date remains open.");
   expect(await call("update_company", input)).toEqual(result);

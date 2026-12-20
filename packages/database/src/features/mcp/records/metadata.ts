@@ -23,6 +23,14 @@ async function scalarExtensionSchema(
   };
 }
 
+export async function creationMetadata(
+  ctx: RepositoryContext,
+  objectKey: "company" | "contact" | "deal",
+) {
+  const { object, extensions } = await objectsRepository(ctx).getWithScalarExtensions(objectKey);
+  return { objects: [object], extensions };
+}
+
 /** Only called after the ordinary domain read has authorized the record and its app. */
 export async function recordMetadata(ctx: RepositoryContext, entity: EntityAccess["entity"]) {
   const repository = objectsRepository(ctx);

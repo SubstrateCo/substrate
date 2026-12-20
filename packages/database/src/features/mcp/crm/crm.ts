@@ -13,6 +13,7 @@ import { crmRepository } from "../../crm/repository";
 import { requireCrmAdmin } from "../../crm/settings/settings";
 import { supplied } from "../formatting";
 import { afterEntityCursor, pageAfterEntity } from "../pagination";
+import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
 import { form } from "./contacts";
 
@@ -114,58 +115,66 @@ export function mcpCrmTools(context: RepositoryContext, identity: SessionIdentit
       const record = await readDeal(input.entityId);
       return { record, linked: await linkSummary(context, identity, input.entityId) };
     },
-    async createDeal({ sourceMessageId, associate, ...input }: McpInput<"create_crm_deal">) {
-      if (!sourceMessageId) return { record: await crm.createDeal(input) };
-      const { requestId, ...fields } = input;
-      const { entityId } = await createCrmFromMessageInContext(
-        context,
-        identity,
-        form(crmFromMessage, {
-          organizationId: context.scope.organizationId,
-          kind: "deal",
-          messageId: sourceMessageId,
+    createDeal: withRecordExtensions(
+      context,
+      "deal",
+      async ({ sourceMessageId, associate, ...input }: McpInput<"create_crm_deal">) => {
+        if (!sourceMessageId) return { record: await crm.createDeal(input) };
+        const { requestId, ...fields } = input;
+        const { entityId } = await createCrmFromMessageInContext(
+          context,
+          identity,
+          form(crmFromMessage, {
+            organizationId: context.scope.organizationId,
+            kind: "deal",
+            messageId: sourceMessageId,
+            requestId,
+            associate,
+            // Asking for this deal is the owner's approval of its fields for the deal's readers.
+            consentToRecordAudience: true,
+            fields,
+          }),
+        );
+        return { record: (await crm.getDeal(entityId)).deal };
+      },
+    ),
+    updateDeal: withRecordExtensions(
+      context,
+      "deal",
+      async (input: McpInput<"update_crm_deal">) => {
+        const { entityId, expectedVersion, requestId, stageId, outcome, lostReason, ...changes } =
+          input;
+        const { deal, contacts: people } = await crm.getDeal(entityId);
+        const fields = supplied(changes);
+        let record =
+          Object.keys(fields).length > 0
+            ? await crm.updateDeal(entityId, expectedVersion, {
+                title: deal.title,
+                companyEntityId: deal.companyEntityId,
+                contactEntityIds: people.map((entry) => entry.contact.entityId),
+                primaryContactEntityId:
+                  people.find((entry) => entry.isPrimary)?.contact.entityId ?? null,
+                stageId: deal.stageId,
+                amount: deal.amount,
+                currency: deal.currency,
+                expectedCloseDate: deal.expectedCloseDate,
+                summary: deal.summary,
+                ...fields,
+              })
+            : undefined;
+        if (stageId === undefined && outcome === undefined && lostReason === undefined)
+          return { record: record ?? deal };
+        // Stage and outcome change through a transition, which keeps the pipeline history.
+        record = await crm.transitionDeal(entityId, {
+          expectedVersion: record ? record.version : expectedVersion,
           requestId,
-          associate,
-          // Asking for this deal is the owner's approval of its fields for the deal's readers.
-          consentToRecordAudience: true,
-          fields,
-        }),
-      );
-      return { record: (await crm.getDeal(entityId)).deal };
-    },
-    async updateDeal(input: McpInput<"update_crm_deal">) {
-      const { entityId, expectedVersion, requestId, stageId, outcome, lostReason, ...changes } =
-        input;
-      const { deal, contacts: people } = await crm.getDeal(entityId);
-      const fields = supplied(changes);
-      let record =
-        Object.keys(fields).length > 0
-          ? await crm.updateDeal(entityId, expectedVersion, {
-              title: deal.title,
-              companyEntityId: deal.companyEntityId,
-              contactEntityIds: people.map((entry) => entry.contact.entityId),
-              primaryContactEntityId:
-                people.find((entry) => entry.isPrimary)?.contact.entityId ?? null,
-              stageId: deal.stageId,
-              amount: deal.amount,
-              currency: deal.currency,
-              expectedCloseDate: deal.expectedCloseDate,
-              summary: deal.summary,
-              ...fields,
-            })
-          : undefined;
-      if (stageId === undefined && outcome === undefined && lostReason === undefined)
-        return { record: record ?? deal };
-      // Stage and outcome change through a transition, which keeps the pipeline history.
-      record = await crm.transitionDeal(entityId, {
-        expectedVersion: record ? record.version : expectedVersion,
-        requestId,
-        stageId: stageId ?? deal.stageId,
-        outcome: outcome ?? deal.outcome,
-        lostReason: lostReason ?? null,
-      });
-      return { record };
-    },
+          stageId: stageId ?? deal.stageId,
+          outcome: outcome ?? deal.outcome,
+          lostReason: lostReason ?? null,
+        });
+        return { record };
+      },
+    ),
     assignOwner: (input: McpInput<"assign_crm_owner">) => crm.assignOwner(input.entityId, input),
     async requireContact(entityId: string) {
       await contacts.getContact(entityId);

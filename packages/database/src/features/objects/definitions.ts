@@ -86,6 +86,7 @@ export async function resolveNativeDefinitions(
       name: key,
       revision: native.revision,
       extensionRevision: schema?.revision ?? 0,
+      extensionSchema: schema,
     };
   });
 }

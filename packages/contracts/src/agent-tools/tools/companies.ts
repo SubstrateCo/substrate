@@ -5,6 +5,8 @@ import {
   contactWrite,
 } from "../../contacts/input.ts";
 import { companyRecord, contactDetail } from "./customer-results.ts";
+import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
+import { creationMetadata } from "./object-metadata.ts";
 import { byAction, id, page, pageInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
@@ -18,15 +20,16 @@ export const companyTools = {
   list_companies: {
     title: "List and search companies",
     description:
-      "List or search customer companies by part of their name, ignoring case. A name or domain match is a candidate, not proof of identity. Search before you create a company.",
+      "List or search customer companies by part of their name, ignoring case. A name or domain match is a candidate, not proof of identity. Search before you create a company. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
     readOnly: true,
     input: contactsList
       .omit({ organizationId: true, afterEntityId: true })
       .extend({
         cursor: pageInput.cursor,
+        includeMetadata: z.boolean().optional(),
       })
       .strict(),
-    output: page(companyRecord),
+    output: page(companyRecord).extend({ metadata: creationMetadata.optional() }),
   },
   create_company: {
     targets: [{ field: "sourceMessageId", access: "message" }],
@@ -41,13 +44,14 @@ export const companyTools = {
       .extend({
         requestId,
         sourceMessageId: id.optional().describe("The message the company comes from."),
+        extensions: scalarExtensionWrite.optional(),
         associate: z
           .boolean()
           .default(false)
           .describe("With sourceMessageId: also link the message's discussion to the company."),
       })
       .strict(),
-    output: z.object({ record: companyRecord }),
+    output: z.object({ record: companyRecord, extensions: scalarExtensionResult.optional() }),
   },
   update_company: {
     targets: [
@@ -78,9 +82,10 @@ export const companyTools = {
         domain: z.string().trim().max(253).nullable().optional(),
         summary: z.string().max(20000).optional(),
         knowledge: companyKnowledge.optional(),
+        extensions: scalarExtensionWrite.optional(),
       })
       .strict(),
-    output: z.object({ record: companyRecord }),
+    output: z.object({ record: companyRecord, extensions: scalarExtensionResult.optional() }),
   },
   set_contact_affiliation: {
     targets: [
