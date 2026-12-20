@@ -1,0 +1,83 @@
+CREATE TABLE "object_extension_fields" (
+	"organization_id" text NOT NULL,
+	"object_key" "entity_type" NOT NULL,
+	"field_id" uuid NOT NULL,
+	"owner" text NOT NULL,
+	"definition" jsonb NOT NULL,
+	"kind" text GENERATED ALWAYS AS (definition->>'type') STORED,
+	CONSTRAINT "obj_ext_fields_pk" PRIMARY KEY("organization_id","object_key","field_id"),
+	CONSTRAINT "object_extension_fields_kind_unique" UNIQUE("organization_id","object_key","field_id","kind"),
+	CONSTRAINT "object_extension_fields_id_check" CHECK ("object_extension_fields"."definition"->>'id' = "object_extension_fields"."field_id"::text)
+);
+--> statement-breakpoint
+CREATE TABLE "object_extension_references" (
+	"organization_id" text NOT NULL,
+	"object_key" "entity_type" NOT NULL,
+	"entity_id" uuid NOT NULL,
+	"field_id" uuid NOT NULL,
+	"kind" text DEFAULT 'record' NOT NULL,
+	"referenced_entity_id" uuid NOT NULL,
+	"position" integer NOT NULL,
+	CONSTRAINT "obj_ext_refs_pk" PRIMARY KEY("organization_id","object_key","entity_id","field_id","referenced_entity_id"),
+	CONSTRAINT "object_extension_references_kind_check" CHECK ("object_extension_references"."kind" = 'record'),
+	CONSTRAINT "object_extension_references_position_check" CHECK ("object_extension_references"."position" >= 0)
+);
+--> statement-breakpoint
+CREATE TABLE "object_extension_schemas" (
+	"organization_id" text NOT NULL,
+	"object_key" "entity_type" NOT NULL,
+	"revision" integer DEFAULT 1 NOT NULL,
+	"write_revision" integer DEFAULT 0 NOT NULL,
+	CONSTRAINT "obj_ext_schemas_pk" PRIMARY KEY("organization_id","object_key"),
+	CONSTRAINT "object_extension_schemas_revision_check" CHECK ("object_extension_schemas"."revision" > 0 AND "object_extension_schemas"."write_revision" >= 0)
+);
+--> statement-breakpoint
+CREATE TABLE "object_extension_values" (
+	"entity_id" uuid PRIMARY KEY NOT NULL,
+	"organization_id" text NOT NULL,
+	"object_key" "entity_type" NOT NULL,
+	"values" jsonb DEFAULT '{}'::jsonb NOT NULL,
+	"version" integer DEFAULT 0 NOT NULL,
+	CONSTRAINT "object_extension_values_object_entity_unique" UNIQUE("organization_id","object_key","entity_id"),
+	CONSTRAINT "object_extension_values_object_check" CHECK (jsonb_typeof("object_extension_values"."values") = 'object'),
+	CONSTRAINT "object_extension_values_version_check" CHECK ("object_extension_values"."version" >= 0)
+);
+--> statement-breakpoint
+ALTER TABLE "data_tables" DROP CONSTRAINT "data_tables_row_count_check";--> statement-breakpoint
+ALTER TABLE "table_columns" ADD COLUMN "reference_target_table_id" uuid;--> statement-breakpoint
+ALTER TABLE "table_columns" ADD COLUMN "reference_target_key" uuid GENERATED ALWAYS AS (coalesce(reference_target_table_id, '00000000-0000-0000-0000-000000000000'::uuid)) STORED NOT NULL;--> statement-breakpoint
+ALTER TABLE "table_columns" ADD COLUMN "reference_multiple" boolean GENERATED ALWAYS AS (coalesce((definition->>'multiple')::boolean, false)) STORED NOT NULL;--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD COLUMN "referenced_table_entity_id" uuid;--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD COLUMN "reference_target_key" uuid DEFAULT '00000000-0000-0000-0000-000000000000' NOT NULL;--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD COLUMN "reference_multiple" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+UPDATE "table_row_references" AS r
+SET "reference_multiple" = c."reference_multiple",
+    "position" = CASE WHEN c."reference_multiple" THEN r."position" ELSE 0 END
+FROM "table_columns" AS c
+WHERE r."organization_id" = c."organization_id"
+  AND r."table_entity_id" = c."table_entity_id"
+  AND r."column_id" = c."id";--> statement-breakpoint
+ALTER TABLE "object_extension_fields" ADD CONSTRAINT "obj_ext_fields_schema_fk" FOREIGN KEY ("organization_id","object_key") REFERENCES "public"."object_extension_schemas"("organization_id","object_key") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_source_fk" FOREIGN KEY ("organization_id","object_key","entity_id") REFERENCES "public"."object_extension_values"("organization_id","object_key","entity_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_field_fk" FOREIGN KEY ("organization_id","object_key","field_id","kind") REFERENCES "public"."object_extension_fields"("organization_id","object_key","field_id","kind") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_references" ADD CONSTRAINT "obj_ext_refs_target_fk" FOREIGN KEY ("organization_id","referenced_entity_id") REFERENCES "public"."entities"("organization_id","entity_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_schemas" ADD CONSTRAINT "obj_ext_schemas_org_fk" FOREIGN KEY ("organization_id") REFERENCES "public"."organization"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_values" ADD CONSTRAINT "obj_ext_values_entity_fk" FOREIGN KEY ("organization_id","entity_id","object_key") REFERENCES "public"."entities"("organization_id","entity_id","entity_type") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "object_extension_values" ADD CONSTRAINT "obj_ext_values_schema_fk" FOREIGN KEY ("organization_id","object_key") REFERENCES "public"."object_extension_schemas"("organization_id","object_key") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "object_extension_references_field_idx" ON "object_extension_references" USING btree ("organization_id","object_key","field_id","kind");--> statement-breakpoint
+CREATE INDEX "object_extension_references_target_idx" ON "object_extension_references" USING btree ("organization_id","referenced_entity_id");--> statement-breakpoint
+CREATE INDEX "object_extension_values_entity_idx" ON "object_extension_values" USING btree ("organization_id","entity_id");--> statement-breakpoint
+ALTER TABLE "table_columns" ADD CONSTRAINT "table_columns_reference_binding_unique" UNIQUE("organization_id","table_entity_id","id","reference_target_key","reference_multiple");--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_binding_fk" FOREIGN KEY ("organization_id","table_entity_id","column_id","reference_target_key","reference_multiple") REFERENCES "public"."table_columns"("organization_id","table_entity_id","id","reference_target_key","reference_multiple") ON DELETE no action ON UPDATE cascade;--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_target_row_fk" FOREIGN KEY ("organization_id","referenced_table_entity_id","referenced_entity_id") REFERENCES "public"."table_rows"("organization_id","table_entity_id","entity_id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_cell_position_unique" UNIQUE("organization_id","row_entity_id","column_id","position");--> statement-breakpoint
+ALTER TABLE "data_tables" ADD CONSTRAINT "data_tables_row_count_check" CHECK ("data_tables"."row_count" >= 0);--> statement-breakpoint
+ALTER TABLE "table_columns" ADD CONSTRAINT "table_columns_reference_target_check" CHECK ("table_columns"."reference_target_table_id" IS NULL OR
+        ("table_columns"."reference_target_table_id" <> '00000000-0000-0000-0000-000000000000'::uuid
+          AND "table_columns"."definition"->>'type' = 'record'
+          AND "table_columns"."definition"->'types' = '["table_row"]'::jsonb));--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_target_check" CHECK (("table_row_references"."reference_target_key" = '00000000-0000-0000-0000-000000000000'::uuid
+        AND "table_row_references"."referenced_table_entity_id" IS NULL)
+        OR ("table_row_references"."referenced_table_entity_id" IS NOT NULL
+          AND "table_row_references"."reference_target_key" = "table_row_references"."referenced_table_entity_id"));--> statement-breakpoint
+ALTER TABLE "table_row_references" ADD CONSTRAINT "table_row_references_cardinality_check" CHECK ("table_row_references"."reference_multiple" OR "table_row_references"."position" = 0);

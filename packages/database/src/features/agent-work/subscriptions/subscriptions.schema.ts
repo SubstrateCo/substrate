@@ -23,6 +23,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -82,6 +83,7 @@ export const agentSubscriptions = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
+    unique("agent_subscriptions_organization_id_unique").on(table.organizationId, table.id),
     ...agentWorkForeignKeys(table, "agent_subscriptions"),
     foreignKey({
       name: "agent_subscriptions_scope_entity_fk",

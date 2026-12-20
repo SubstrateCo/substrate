@@ -11,6 +11,12 @@ import {
   memberFlags,
   flagAudit,
 } from "../core/feature-flags/schema";
+import {
+  objectExtensionSchemas,
+  objectExtensionFields,
+  objectExtensionValues,
+  objectExtensionReferences,
+} from "../core/objects/extensions/schema";
 import { organization } from "../core/organizations/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
@@ -93,6 +99,34 @@ async function fillRecordDetails(
     await first("project"),
     await first("task"),
   ];
+  const extensionFieldId = crypto.randomUUID();
+  await db.insert(objectExtensionSchemas).values({ organizationId: org, objectKey: "company" });
+  await db.insert(objectExtensionFields).values({
+    organizationId: org,
+    objectKey: "company",
+    fieldId: extensionFieldId,
+    owner: "purge-fixture",
+    definition: {
+      id: extensionFieldId,
+      name: "Contact",
+      type: "record",
+      types: ["contact"],
+      multiple: false,
+    },
+  });
+  await db.insert(objectExtensionValues).values({
+    organizationId: org,
+    objectKey: "company",
+    entityId: company,
+  });
+  await db.insert(objectExtensionReferences).values({
+    organizationId: org,
+    objectKey: "company",
+    entityId: company,
+    fieldId: extensionFieldId,
+    referencedEntityId: contact,
+    position: 0,
+  });
   const [cell] = await db.execute<{ table: string; row: string; column: string }>(sql`
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
@@ -212,6 +246,17 @@ async function fillRecordDetails(
         destination_conversation_id)
       VALUES (${org}, ${agentId}, ${actorId}, 'alice', 'conversation', ${x.hostedByA},
         '["messages"]', 'active', 'owner', ${x.hostedByA})
+    ), object_subscription AS (
+      INSERT INTO agent_subscriptions (organization_id, user_agent_id, agent_actor_entity_id,
+        owner_user_id, scope, entity_types, groups, status, created_by, destination_conversation_id)
+      VALUES (${org}, ${agentId}, ${actorId}, 'alice', 'type', '["company"]', '["content"]',
+        'active', 'owner', ${x.hostedByA})
+      RETURNING organization_id, id
+    ), object_binding AS (
+      INSERT INTO agent_object_bindings (organization_id, subscription_id, revision,
+        subscription_revision, definition_id, fields, conditions)
+      SELECT organization_id, id, 1, 1, 'company', '[{"id":"domain","type":"text"}]', '[]'
+      FROM object_subscription
     ), automatic_follow AS (
       INSERT INTO agent_subscriptions (organization_id, user_agent_id, agent_actor_entity_id,
         owner_user_id, scope, scope_conversation_id, scope_thread_id, groups, status, created_by,
