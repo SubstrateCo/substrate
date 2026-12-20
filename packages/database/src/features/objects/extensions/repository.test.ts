@@ -1,0 +1,329 @@
+import { columnDefinition, type TableColumn } from "@substrate/contracts/tables/input";
+
+import { organizationApps } from "../../../core/apps/schema";
+import { entities } from "../../../core/entities/schema";
+import {
+  extensionObjectKeys,
+  type ExtensionObjectKey,
+} from "../../../core/objects/extensions/definition";
+import {
+  objectExtensionReferences,
+  objectExtensionValues,
+} from "../../../core/objects/extensions/schema";
+import { RepositoryContext } from "../../../core/repository-context";
+import {
+  AccessDeniedError,
+  AppDisabledError,
+  ConflictError,
+  ValidationError,
+  postgresErrorCode,
+} from "../../../errors";
+import { setupDatabase } from "../../../testing/database/database";
+import { recordFixtures } from "../../../testing/records";
+import { rejection } from "../../../testing/rejection";
+import { companiesRepository } from "../../contacts/companies";
+import { provisionExtensionFields, readExtensionSchema } from "./catalog";
+import {
+  extensionBacklinks,
+  patchObjectExtensions,
+  queryObjectExtensions,
+  readObjectExtensions,
+} from "./repository";
+import { expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+
+const f = setupDatabase();
+const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
+  new RepositoryContext(f.db, { organizationId, actorEntityId, userId: "alice" });
+const field = (type = "text", extra = {}) =>
+  columnDefinition.parse({ id: crypto.randomUUID(), name: type, type, ...extra });
+const provision = (key: ExtensionObjectKey, fields: TableColumn[], expectedSchemaVersion = 0) =>
+  provisionExtensionFields(ctx(), {
+    objectKey: key,
+    owner: "workspace",
+    fields,
+    expectedSchemaVersion,
+  });
+
+test("every supported built-in stores extensions on its existing entity", async () => {
+  const text = field();
+  const made: { objectKey: ExtensionObjectKey; entityId: string }[] = [];
+  for (const objectKey of extensionObjectKeys) {
+    const record = await recordFixtures[objectKey](ctx());
+    made.push({ objectKey, entityId: record.entityId });
+    await provision(objectKey, [text]);
+    const result = await patchObjectExtensions(ctx(), {
+      objectKey,
+      entityId: record.entityId,
+      expectedSchemaVersion: 1,
+      expectedVersion: 0,
+      set: { [text.id]: objectKey },
+    });
+    expect(result.values).toEqual({ [text.id]: objectKey });
+    expect(result.version).toBe(1);
+  }
+  for (const record of made) {
+    expect((await readObjectExtensions(ctx(), record)).values).toEqual({
+      [text.id]: record.objectKey,
+    });
+  }
+});
+
+test("native company saves and owner refresh preserve extensions with optional apps off", async () => {
+  await f.db.update(organizationApps).set({ enabled: false });
+  const company = await recordFixtures.company(ctx());
+  const text = field();
+  await provision("company", [text]);
+  await patchObjectExtensions(ctx(f.bob), {
+    objectKey: "company",
+    entityId: company.entityId,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [text.id]: "North" },
+  });
+  const saved = await companiesRepository(ctx()).updateCompany(company.entityId, {
+    name: "Renamed",
+  });
+  expect(Object.hasOwn(saved, "values")).toBe(false);
+  await provision("company", [{ ...text, name: "Area" }], 1);
+  expect(
+    await readObjectExtensions(ctx(), {
+      objectKey: "company",
+      entityId: company.entityId,
+    }),
+  ).toMatchObject({ schemaVersion: 2, version: 1, values: { [text.id]: "North" } });
+  const page = await queryObjectExtensions(ctx(), {
+    objectKey: "company",
+    expectedSchemaVersion: 2,
+    filters: [{ fieldId: text.id, operator: "eq", value: "North" }],
+  });
+  expect(page.records.map((row) => row.entityId)).toEqual([company.entityId]);
+  expect(
+    await rejection(
+      queryObjectExtensions(ctx(), {
+        objectKey: "company",
+        expectedSchemaVersion: 1,
+      }),
+    ),
+  ).toBeInstanceOf(ConflictError);
+});
+
+test("record revisions reject stale patches and no-op patches retain the revision", async () => {
+  const company = await recordFixtures.company(ctx());
+  const text = field();
+  const score = field("number");
+  await provision("company", [text, score]);
+  const patch = {
+    objectKey: "company" as const,
+    entityId: company.entityId,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [text.id]: "North" },
+  };
+  await patchObjectExtensions(ctx(), patch);
+  expect(await rejection(patchObjectExtensions(ctx(), patch))).toBeInstanceOf(ConflictError);
+  expect((await patchObjectExtensions(ctx(), { ...patch, expectedVersion: 1 })).version).toBe(1);
+  const updated = await patchObjectExtensions(ctx(), {
+    ...patch,
+    expectedVersion: 1,
+    set: { [score.id]: 0 },
+  });
+  expect(updated.values).toEqual({ [text.id]: "North", [score.id]: 0 });
+  expect(updated.version).toBe(2);
+});
+
+test("provisioning needs a human admin and extension access stays organization scoped", async () => {
+  const text = field();
+  expect(
+    await rejection(
+      provisionExtensionFields(ctx(f.bob), {
+        objectKey: "company",
+        owner: "workspace",
+        fields: [text],
+        expectedSchemaVersion: 0,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  const company = await recordFixtures.company(ctx());
+  await provision("company", [text]);
+  expect(
+    await rejection(
+      patchObjectExtensions(ctx(f.outsider, f.orgB), {
+        objectKey: "company",
+        entityId: company.entityId,
+        expectedSchemaVersion: 1,
+        expectedVersion: 0,
+        set: { [text.id]: "Foreign" },
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect((await readExtensionSchema(ctx(f.outsider, f.orgB), "company")).revision).toBe(0);
+});
+
+test("references use join rows, hide private titles, and roll back invalid scalar/reference patches", async () => {
+  const company = await recordFixtures.company(ctx());
+  const deal = await recordFixtures.deal(ctx());
+  const text = field();
+  const reference = field("record", { types: ["deal"], multiple: false });
+  await provision("company", [text, reference]);
+  const base = {
+    objectKey: "company" as const,
+    entityId: company.entityId,
+    expectedSchemaVersion: 1,
+  };
+  await patchObjectExtensions(ctx(), {
+    ...base,
+    expectedVersion: 0,
+    set: { [text.id]: "North", [reference.id]: [deal.entityId] },
+  });
+  expect((await f.db.select().from(objectExtensionValues))[0]!.values).toEqual({
+    [text.id]: "North",
+  });
+  expect((await readObjectExtensions(ctx(f.bob), base)).values[reference.id]).toEqual([
+    { entityId: deal.entityId, entityType: "deal", title: null },
+  ]);
+  expect(
+    await rejection(
+      readObjectExtensions(ctx(f.bob), {
+        objectKey: "deal",
+        entityId: deal.entityId,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await extensionBacklinks(ctx(), deal.entityId)).toContainEqual({
+    entityId: company.entityId,
+    objectKey: "company",
+    fieldId: reference.id,
+  });
+  const invalid = await rejection(
+    patchObjectExtensions(ctx(), {
+      ...base,
+      expectedVersion: 1,
+      set: { [text.id]: "Changed", [reference.id]: [company.entityId] },
+    }),
+  );
+  expect(invalid).toBeInstanceOf(ValidationError);
+  expect((await readObjectExtensions(ctx(), base)).values[text.id]).toBe("North");
+  expect((await f.db.select().from(objectExtensionReferences))[0]!.referencedEntityId).toBe(
+    deal.entityId,
+  );
+  // A hidden reference may stay when its source is edited.
+  expect(
+    (
+      await patchObjectExtensions(ctx(f.bob), {
+        ...base,
+        expectedVersion: 1,
+        set: { [text.id]: "South", [reference.id]: [deal.entityId] },
+      })
+    ).version,
+  ).toBe(2);
+  await f.db
+    .update(organizationApps)
+    .set({ enabled: false })
+    .where(eq(organizationApps.appId, "crm"));
+  expect((await readObjectExtensions(ctx(f.bob), base)).values[reference.id]).toBeUndefined();
+});
+
+test("archive and disabled-app checks also apply to internal extension operations", async () => {
+  const project = await recordFixtures.project(ctx());
+  const text = field();
+  await provision("project", [text]);
+  await f.db
+    .update(entities)
+    .set({ archivedAt: new Date() })
+    .where(and(eq(entities.organizationId, f.orgA), eq(entities.entityId, project.entityId)));
+  expect(
+    await rejection(
+      patchObjectExtensions(ctx(), {
+        objectKey: "project",
+        entityId: project.entityId,
+        expectedSchemaVersion: 1,
+        expectedVersion: 0,
+        set: { [text.id]: "Blocked" },
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  await f.db
+    .update(organizationApps)
+    .set({ enabled: false })
+    .where(eq(organizationApps.appId, "tasks"));
+  expect(
+    await rejection(
+      queryObjectExtensions(ctx(), {
+        objectKey: "project",
+        expectedSchemaVersion: 1,
+      }),
+    ),
+  ).toBeInstanceOf(AppDisabledError);
+});
+
+test("database keys reject a wrong source type, scalar reference field, and foreign target", async () => {
+  const company = await recordFixtures.company(ctx());
+  const otherCompany = await recordFixtures.company(ctx());
+  const text = field();
+  const reference = field("record", { types: ["contact"], multiple: false });
+  await provision("company", [text, reference]);
+  await provision("contact", [text]);
+  await patchObjectExtensions(ctx(), {
+    objectKey: "company",
+    entityId: company.entityId,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [text.id]: "North" },
+  });
+  const wrongType = await rejection(
+    f.db.insert(objectExtensionValues).values({
+      organizationId: f.orgA,
+      objectKey: "contact",
+      entityId: otherCompany.entityId,
+    }),
+  );
+  expect(postgresErrorCode(wrongType)).toBe("23503");
+  const invalidField = await rejection(
+    f.db.insert(objectExtensionReferences).values({
+      organizationId: f.orgA,
+      objectKey: "company",
+      entityId: company.entityId,
+      fieldId: text.id,
+      referencedEntityId: company.entityId,
+      position: 0,
+    }),
+  );
+  expect(postgresErrorCode(invalidField)).toBe("23503");
+  const foreignTarget = await rejection(
+    f.db.insert(objectExtensionReferences).values({
+      organizationId: f.orgA,
+      objectKey: "company",
+      entityId: company.entityId,
+      fieldId: reference.id,
+      referencedEntityId: f.outsider,
+      position: 0,
+    }),
+  );
+  expect(postgresErrorCode(foreignTarget)).toBe("23503");
+});
+
+test("competing extension edits have one winner and do not merge stale scalar patches", async () => {
+  const company = await recordFixtures.company(ctx());
+  const text = field();
+  await provision("company", [text]);
+  const input = {
+    objectKey: "company" as const,
+    entityId: company.entityId,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+  };
+  const results = await Promise.allSettled([
+    patchObjectExtensions(ctx(), { ...input, set: { [text.id]: "First" } }),
+    patchObjectExtensions(ctx(), { ...input, set: { [text.id]: "Second" } }),
+  ]);
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  expect(
+    results.filter(
+      (result) => result.status === "rejected" && result.reason instanceof ConflictError,
+    ),
+  ).toHaveLength(1);
+  const saved = await readObjectExtensions(ctx(), input);
+  expect(saved.version).toBe(1);
+  expect(["First", "Second"].some((value) => value === saved.values[text.id])).toBe(true);
+});
