@@ -3,7 +3,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { requireUnarchivedId, setArchived } from "../../../core/entities/archive";
 import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
-import { AccessDeniedError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { requireUnarchived } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
@@ -11,7 +11,7 @@ import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { archivedTaskMessage, liveTask } from "../access";
 import { taskHeader, taskHeaderOn } from "../record";
 import { tasks } from "../tasks.schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 
 async function taskSubtree(ctx: RepositoryContext, projectId: string, taskId: string) {
   return ctx.db.execute<{ entityId: string }>(sql`
@@ -31,7 +31,10 @@ export function taskLifecycle(context: RepositoryContext) {
   const { scope } = context;
   async function requireTask(ctx: RepositoryContext, taskId: string, projectId: string) {
     const [task] = await ctx.db
-      .select()
+      .select({
+        projectEntityId: tasks.projectEntityId,
+        parentTaskEntityId: tasks.parentTaskEntityId,
+      })
       .from(tasks)
       .where(
         and(
@@ -133,6 +136,7 @@ export function taskLifecycle(context: RepositoryContext) {
           if (!parent) throw new ValidationError("Select a parent in the destination project.");
           await requireUnarchivedId(ctx, parentTaskId, "Restore the parent task first.");
         }
+        let updated: typeof tasks.$inferSelect | undefined;
         if (projectId !== destinationProjectId) {
           const live = await tx
             .select({ assignee: taskHeader.responsibleActorEntityId })
@@ -150,24 +154,36 @@ export function taskLifecycle(context: RepositoryContext) {
             destinationProjectId,
             live.map((row) => row.assignee),
           );
-          await tx.execute(sql`
+          const moved = await tx.execute<typeof tasks.$inferSelect>(sql`
             WITH moved_entities AS (
               UPDATE ${entities} SET access_entity_id = ${destinationProjectId}, updated_at = now()
               WHERE organization_id = ${scope.organizationId} AND entity_id IN ${ids}
               RETURNING entity_id
-            )
+            ), moved_tasks AS (
             UPDATE ${tasks} SET project_entity_id = ${destinationProjectId},
               label_ids = '{}'::uuid[],
               parent_task_entity_id = CASE WHEN entity_id = ${taskId} THEN ${parentTaskId}::uuid ELSE parent_task_entity_id END
             WHERE organization_id = ${scope.organizationId} AND entity_id IN (SELECT entity_id FROM moved_entities)
+            RETURNING *
+            )
+            SELECT ${sql.join(
+              Object.entries(getTableColumns(tasks)).map(
+                ([key, column]) => sql`${sql.identifier(column.name)} AS ${sql.identifier(key)}`,
+              ),
+              sql`, `,
+            )}
+            FROM moved_tasks WHERE entity_id = ${taskId}
           `);
+          updated = moved[0];
         } else {
-          await tx
+          [updated] = await tx
             .update(tasks)
             .set({ parentTaskEntityId: parentTaskId })
-            .where(and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, taskId)));
+            .where(and(eq(tasks.organizationId, scope.organizationId), eq(tasks.entityId, taskId)))
+            .returning();
           await ctx.touch(taskId);
         }
+        if (!updated) throw new ConflictError("This record changed. Try again.");
         if (projectId !== destinationProjectId)
           for (const project of projectIds)
             ctx.effects.hint({
@@ -186,6 +202,7 @@ export function taskLifecycle(context: RepositoryContext) {
             },
             { entityId: taskId, entityType: "task", accessEntityId: destinationProjectId },
           );
+        return updated;
       });
     },
   };

@@ -31,6 +31,7 @@ export function taskObject(
         }),
         binding: {
           key: "task.title",
+          events: "scalar",
           partition: "header",
           select: header.title,
           read: (row) => row.title,
@@ -46,6 +47,7 @@ export function taskObject(
         codec: fieldCodec((value) => z.string().parse(value)),
         binding: {
           key: "task.description",
+          events: "scalar",
           partition: "task",
           select: tasks.description,
           read: (row) => row.description,
@@ -64,6 +66,7 @@ export function taskObject(
         }),
         binding: {
           key: "task.priority",
+          events: "scalar",
           partition: "task",
           select: tasks.priority,
           read: (row) => row.priority,
@@ -89,6 +92,7 @@ export function taskObject(
         ),
         binding: {
           key: "task.dueDate",
+          events: "scalar",
           partition: "task",
           select: tasks.dueDate,
           read: (row) => row.dueDate,

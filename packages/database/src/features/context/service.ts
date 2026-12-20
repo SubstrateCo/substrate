@@ -11,14 +11,15 @@ import { workspaceContext } from "../../core/session/workspace";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { requireMessage, visibleConversations } from "../messaging/access";
-import { bindSourceThread, sourceThreadDiscussion } from "../messaging/discussion-target";
+import { sourceThreadDiscussion } from "../messaging/discussion-target";
 import { discussionOf, ensureDiscussion } from "../messaging/discussions";
 import { messageViews, selectMessages } from "../messaging/messages/messages";
 import { recordFollowing, setRecordFollowing } from "../messaging/record-following";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { referenceChangeHints } from "../realtime/routing";
 import type { CreateTaskInput } from "../tasks/contracts";
-import { createTaskInProject, taskRepository } from "../tasks/repository";
+import { createTaskFromReadMessage } from "../tasks/create-from-message";
+import { taskRepository } from "../tasks/repository";
 import { requireContextTarget } from "./access";
 import { messagePage } from "./message-references/message-page";
 import { recordLabels } from "./records/labels";
@@ -26,7 +27,7 @@ import { contextRecordLinks } from "./records/links";
 import { related, type RelatedOptions } from "./records/related";
 import { messageEntityReferences } from "./schema";
 import { contextSearch } from "./search";
-import { recordSource, type SourceMessage } from "./source";
+import type { SourceMessage } from "./source";
 import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
@@ -244,17 +245,16 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
             ...(await taskRepository(ctx).get(existing)),
             sourceThreadDiscussion: !!input.useSourceThreadAsDiscussion,
           };
-        const task = await createTaskInProject(ctx, project, input);
-        await recordSource(
+        const task = await createTaskFromReadMessage(
           ctx,
-          { messageId: input.messageId, conversationId: conversation.id },
-          { entityId: task.entityId, entityType: "task", accessEntityId: task.projectEntityId },
+          scope,
+          project,
+          input,
           { conversation, message },
+          input.useSourceThreadAsDiscussion,
         );
-        if (input.useSourceThreadAsDiscussion)
-          await bindSourceThread(ctx, scope, task.entityId, input.messageId);
         await recordRequest(ctx, "task_from_message", input.requestId, task.entityId);
-        return { ...task, sourceThreadDiscussion: !!input.useSourceThreadAsDiscussion };
+        return task;
       });
     },
     async attach(messageId: string, entityId: string) {

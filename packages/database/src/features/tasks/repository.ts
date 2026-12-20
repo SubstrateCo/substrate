@@ -1,4 +1,5 @@
 import { taskStatusValues } from "@substrate/contracts/tasks";
+import { taskActivityActionFields } from "@substrate/contracts/tasks/activity";
 import type { TaskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
@@ -21,7 +22,7 @@ import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
 import { prepareTaskThreadCompletion, settleCompletedTaskThread } from "./discussion-completion";
 import { requireAssignee } from "./lifecycle/assignment";
-import { taskChanges } from "./lifecycle/changes";
+import { taskChanges, taskObjectChanges } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
 import { taskObject, taskProjection } from "./object";
@@ -112,6 +113,105 @@ export async function createTaskInProject(
   return task!;
 }
 
+/** Uses an editable task read in the caller's current write transaction. */
+export async function updateTaskFields(
+  ctx: RepositoryContext,
+  task: Authorized<TaskRow, "edit">,
+  input: Partial<TaskFields>,
+) {
+  const { scope, db: tx } = ctx;
+  const entityId = task.entityId;
+  const plan = prepareObjectPatch(
+    taskObject(scope.organizationId),
+    {
+      title: task.title,
+      description: task.description,
+      priority: task.priority,
+      dueDate: task.dueDate,
+    },
+    {
+      title: input.title,
+      description: input.description,
+      priority: input.priority,
+      dueDate: input.dueDate,
+    },
+  );
+  input = { ...input, ...plan.normalized };
+  await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
+  const changes = taskChanges(task, input, plan.changes);
+  if (!changes.length) return task;
+  const completion =
+    input.status === "completed" && task.status !== "completed"
+      ? await prepareTaskThreadCompletion(ctx, task)
+      : undefined;
+  const title = plan.normalized.title;
+  const [row] = await tx
+    .update(tasks)
+    .set({
+      description: input.description,
+      status: input.status,
+      priority: input.priority,
+      dueDate: input.dueDate,
+      labelIds: input.labelIds,
+      // Keeps the update valid when only header fields change.
+      projectEntityId: task.projectEntityId,
+    })
+    .where(
+      and(
+        eq(tasks.organizationId, scope.organizationId),
+        eq(tasks.entityId, entityId),
+        eq(tasks.projectEntityId, task.projectEntityId),
+      ),
+    )
+    .returning();
+  if (!row) throw new ConflictError("This record changed. Try again.");
+  await ctx.updateHeader(
+    entityId,
+    { title, responsibleActorEntityId: input.assigneeActorEntityId },
+    changes.length === 1 && changes[0] === "status_changed" ? [] : undefined,
+  );
+  const updated = {
+    ...task,
+    ...row,
+    title: title ?? task.title,
+    assigneeActorEntityId:
+      input.assigneeActorEntityId === undefined
+        ? task.assigneeActorEntityId
+        : input.assigneeActorEntityId,
+  };
+  const objectPatches = taskObjectChanges(task, input, plan.changes);
+  const patchesByAction = new Map(
+    Object.entries(taskActivityActionFields).map(([action, fieldId]) => [
+      action,
+      objectPatches.filter((patch) => patch.fieldId === fieldId),
+    ]),
+  );
+  const events = await recordActivities(
+    ctx,
+    changes.map((action) => ({
+      entityId,
+      action,
+      objectChanges: patchesByAction.get(action),
+    })),
+    [{ entityId, entityType: "task", accessEntityId: task.projectEntityId }],
+  );
+  const eventOf = (action: string) => events.find((event) => event.action === action)!.id;
+  const closed =
+    updated.status !== task.status &&
+    (updated.status === "completed" || updated.status === "canceled");
+  const unassigned =
+    task.assigneeActorEntityId && updated.assigneeActorEntityId !== task.assigneeActorEntityId
+      ? task.assigneeActorEntityId
+      : null;
+  if (closed) await readAssignmentAlerts(ctx, entityId);
+  else if (unassigned) await readAssignmentAlerts(ctx, entityId, unassigned);
+  if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
+  if (unassigned)
+    await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
+  await settleCompletedTaskThread(ctx, completion);
+  return updated;
+}
+
 export function taskRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const taskWhere = (id: string) =>
@@ -179,86 +279,16 @@ export function taskRepository(context: RepositoryContext) {
         (row) => row.task,
       );
     },
-    async update(entityId: string, input: Partial<TaskFields>, expectedProjectEntityId?: string) {
+    async update(
+      entityId: string,
+      input: Partial<TaskFields>,
+      expectedProjectEntityId?: string,
+    ): Promise<TaskRow> {
       return context.transaction(async (ctx) => {
-        const tx = ctx.db;
         const task = await taskRepository(ctx).get(entityId, "edit");
         if (expectedProjectEntityId && task.projectEntityId !== expectedProjectEntityId)
           throw new AccessDeniedError();
-        const plan = prepareObjectPatch(
-          taskObject(scope.organizationId),
-          {
-            title: task.title,
-            description: task.description,
-            priority: task.priority,
-            dueDate: task.dueDate,
-          },
-          {
-            title: input.title,
-            description: input.description,
-            priority: input.priority,
-            dueDate: input.dueDate,
-          },
-        );
-        input = { ...input, ...plan.normalized };
-        await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
-        const changes = taskChanges(task, input, plan.changes);
-        if (!changes.length) return task;
-        const completion =
-          input.status === "completed" && task.status !== "completed"
-            ? await prepareTaskThreadCompletion(ctx, task)
-            : undefined;
-        const title = plan.normalized.title;
-        const [row] = await tx
-          .update(tasks)
-          .set({
-            description: input.description,
-            status: input.status,
-            priority: input.priority,
-            dueDate: input.dueDate,
-            labelIds: input.labelIds,
-            // Keeps the update valid when only header fields change.
-            projectEntityId: task.projectEntityId,
-          })
-          .where(and(taskWhere(entityId), eq(tasks.projectEntityId, task.projectEntityId)))
-          .returning();
-        if (!row) throw new ConflictError("This record changed. Try again.");
-        await ctx.updateHeader(
-          entityId,
-          {
-            title,
-            responsibleActorEntityId: input.assigneeActorEntityId,
-          },
-          changes.length === 1 && changes[0] === "status_changed" ? [] : undefined,
-        );
-        const updated: TaskRow = {
-          ...row,
-          title: title ?? task.title,
-          assigneeActorEntityId:
-            input.assigneeActorEntityId === undefined
-              ? task.assigneeActorEntityId
-              : input.assigneeActorEntityId,
-        };
-        const events = await recordActivities(
-          ctx,
-          changes.map((action) => ({ entityId, action })),
-          [{ entityId, entityType: "task", accessEntityId: task.projectEntityId }],
-        );
-        const eventOf = (action: string) => events.find((event) => event.action === action)!.id;
-        const closed =
-          updated.status !== task.status &&
-          (updated.status === "completed" || updated.status === "canceled");
-        const unassigned =
-          task.assigneeActorEntityId && updated.assigneeActorEntityId !== task.assigneeActorEntityId
-            ? task.assigneeActorEntityId
-            : null;
-        if (closed) await readAssignmentAlerts(ctx, entityId);
-        else if (unassigned) await readAssignmentAlerts(ctx, entityId, unassigned);
-        if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
-        if (unassigned)
-          await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
-        await settleCompletedTaskThread(ctx, completion);
-        return updated;
+        return updateTaskFields(ctx, task, input);
       });
     },
     ensureDiscussion: (entityId: string, expectedProjectEntityId?: string) =>
