@@ -3,6 +3,7 @@ import { columnDefinition } from "@substrate/contracts/tables/input";
 import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, AppDisabledError } from "../../../errors";
+import { measureDatabaseWork } from "../../../measurement";
 import { entityGrants } from "../../../schema";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -12,12 +13,47 @@ import { rejection } from "../../../testing/rejection";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
 import { patchObjectExtensions } from "../../objects/extensions/repository";
 import { projectRepository } from "../../projects/repository";
+import { recordMetadata } from "./metadata";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const context = (actorEntityId = f.alice, userId = "alice", organizationId = f.orgA) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId, userId });
+
+test("task metadata uses one catalog snapshot and a bounded scalar value read", async () => {
+  const task = await recordFixtures.task(context());
+  const text = columnDefinition.parse({ id: crypto.randomUUID(), name: "Area", type: "text" });
+  await provisionExtensionFields(context(), {
+    objectKey: "task",
+    owner: "workspace",
+    expectedSchemaVersion: 0,
+    fields: [text],
+  });
+  await patchObjectExtensions(context(), {
+    objectKey: "task",
+    entityId: task.entityId,
+    expectedSchemaVersion: 1,
+    expectedVersion: 0,
+    set: { [text.id]: "North" },
+  });
+  const { entity } = await context().requireAccess(task.entityId, "view", { type: "task" });
+  const measured = await measureDatabaseWork(() => recordMetadata(context(), entity));
+  expect<unknown>(measured.result.extensions).toEqual({
+    schemaVersion: 1,
+    version: 1,
+    fields: [text],
+    values: { [text.id]: "North" },
+  });
+  expect(measured.result.objects[0]?.extensionRevision).toBe(1);
+  expect<unknown>(measured.result.project?.taskExtensions).toEqual({
+    schemaVersion: 1,
+    fields: [text],
+  });
+  console.info(`task metadata statements: ${measured.statements}`);
+  // Actor/apps/catalog once, independent record access + values, and project detail.
+  expect(measured.statements).toBeLessThanOrEqual(6);
+});
 
 test("metadata is optional and project reads include task definitions and project-specific options", async () => {
   const fixture = await mcpFixture(f);

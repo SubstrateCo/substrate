@@ -1,7 +1,7 @@
 import type { TableColumn } from "@substrate/contracts/tables/input";
 
 import type { ObjectDefinition, ObjectIdentity, ObjectReference } from "../../core/objects";
-import type { ExtensionObjectKey } from "../../core/objects/extensions/definition";
+import type { ExtensionObjectKey, ExtensionSchema } from "../../core/objects/extensions/definition";
 import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
 import { dataTables } from "../tables/schema";
 import type { DiscoveredField, DiscoveredObject, ObjectDiscoveryPage } from "./api";
@@ -12,7 +12,7 @@ import {
   resolveNativeDefinitions,
   resolveTableDefinition,
 } from "./definitions";
-import { nativeObjectDefinitions } from "./native";
+import { nativeObjectDefinition, nativeObjectDefinitions } from "./native";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 
 function describe(
@@ -103,6 +103,37 @@ async function readableTargets(ctx: RepositoryContext, objects: readonly Discove
   }));
 }
 
+function scalarExtensionMetadata(schema: ExtensionSchema | undefined) {
+  return {
+    schemaVersion: schema?.revision ?? 0,
+    fields: (schema?.fields ?? [])
+      .map((field) => field.definition)
+      .filter((field) => field.type !== "record" && field.type !== "actor"),
+  };
+}
+
+/** Internal batch for record metadata; catalog authorization never grants record access. */
+export async function readNativeMetadata(ctx: RepositoryContext, keys: readonly string[]) {
+  const enabled = await authorizeObjectDefinitions(ctx);
+  const definitions = [...new Set(keys)].flatMap((key) => {
+    const definition = nativeObjectDefinition(ctx.scope.organizationId, key, enabled);
+    return definition ? [definition] : [];
+  });
+  const resolved = await resolveNativeDefinitions(ctx, definitions);
+  const objects = await readableTargets(
+    ctx,
+    resolved.map(({ definition, name, revision, extensionRevision }) => ({
+      ...describe(definition, name, extensionRevision),
+      revision,
+    })),
+  );
+  return resolved.map((entry, index) => ({
+    object: objects[index]!,
+    extensionSchema: entry.extensionSchema,
+    extensions: scalarExtensionMetadata(entry.extensionSchema),
+  }));
+}
+
 /** For the existing human/interface or agent context. This returns no record values or SQL bindings. */
 export function objectsRepository(ctx: RepositoryContext) {
   async function read(identity: ObjectIdentity) {
@@ -157,12 +188,7 @@ export function objectsRepository(ctx: RepositoryContext) {
       const result = await read({ kind: "builtin", key });
       return {
         object: result.object,
-        extensions: {
-          schemaVersion: result.extensionSchema?.revision ?? 0,
-          fields: (result.extensionSchema?.fields ?? [])
-            .map((field) => field.definition)
-            .filter((field) => field.type !== "record" && field.type !== "actor"),
-        },
+        extensions: scalarExtensionMetadata(result.extensionSchema),
       };
     },
   };

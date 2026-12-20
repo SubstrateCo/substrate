@@ -12,11 +12,12 @@ import {
 } from "../../../core/objects/extensions/definition";
 import {
   objectExtensionReferences,
+  objectExtensionSchemas,
   objectExtensionValues,
 } from "../../../core/objects/extensions/schema";
 import { compileObjectQuery } from "../../../core/objects/query";
 import { entityCursor, pageSize, type RepositoryContext } from "../../../core/repository-context";
-import { ConflictError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
 import {
@@ -93,6 +94,59 @@ export async function readObjectExtensions(
     ids,
   );
   return { ...record!, schemaVersion: schema.revision };
+}
+
+/** Internal metadata read: reuse an authorized schema, but authorize the record independently. */
+export async function readScalarObjectExtensions(
+  ctx: RepositoryContext,
+  schema: ExtensionSchema,
+  entityId: string,
+) {
+  if (schema.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
+  await ctx.requireAccess(entityId, "view", { type: schema.objectKey });
+  const ids = schema.fields
+    .filter(({ definition }) => definition.type !== "record" && definition.type !== "actor")
+    .map(({ definition }) => definition.id);
+  const [row] = await ctx.db
+    .select({
+      schemaVersion: sql<number>`coalesce(${objectExtensionSchemas.revision}, 0)`,
+      version: objectExtensionValues.version,
+      values: sql<RowValues>`coalesce((
+        SELECT jsonb_object_agg(cell.key, cell.value)
+        FROM jsonb_each(${objectExtensionValues.values}) AS cell
+        WHERE cell.key = ANY(ARRAY[${sql.join(
+          ids.map((id) => sql`${id}`),
+          sql`, `,
+        )}]::text[])
+      ), '{}'::jsonb)`,
+    })
+    .from(entities)
+    .leftJoin(
+      objectExtensionSchemas,
+      and(
+        eq(objectExtensionSchemas.organizationId, entities.organizationId),
+        eq(objectExtensionSchemas.objectKey, schema.objectKey),
+      ),
+    )
+    .leftJoin(
+      objectExtensionValues,
+      and(
+        eq(objectExtensionValues.organizationId, entities.organizationId),
+        eq(objectExtensionValues.entityId, entities.entityId),
+        eq(objectExtensionValues.objectKey, schema.objectKey),
+      ),
+    )
+    .where(
+      and(
+        eq(entities.organizationId, ctx.scope.organizationId),
+        eq(entities.entityId, entityId),
+        eq(entities.entityType, schema.objectKey),
+      ),
+    );
+  if (!row) throw new AccessDeniedError();
+  if (row.schemaVersion !== schema.revision)
+    throw new ConflictError("The extension schema changed. Read the record metadata again.");
+  return { schemaVersion: row.schemaVersion, version: row.version ?? 0, values: row.values };
 }
 
 /** Internal scalar query; reference predicates are deliberately unavailable. */

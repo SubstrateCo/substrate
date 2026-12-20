@@ -6,19 +6,14 @@ import type { ObjectDefinition, ObjectIdentity } from "../../core/objects";
 import {
   extensionObjectKeys,
   mergeObjectExtensions,
-  requireExtensionObject,
-  type ExtensionSchema,
 } from "../../core/objects/extensions/definition";
-import {
-  objectExtensionFields,
-  objectExtensionSchemas,
-} from "../../core/objects/extensions/schema";
 import type { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError } from "../../errors";
 import { resolveDefinition } from "../tables/query/query";
 import { dataTables, tableColumns } from "../tables/schema";
+import { loadExtensionSchemas } from "./extensions/catalog";
 import { nativeObjectDefinition } from "./native";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 export async function authorizeObjectDefinitions(ctx: RepositoryContext) {
   const [, enabled] = await Promise.all([ctx.requireActiveActor(), enabledApps(ctx)]);
@@ -35,49 +30,7 @@ export async function resolveNativeDefinitions(
       (definition) => definition.identity.kind === "builtin" && definition.identity.key === key,
     ),
   );
-  const schemas = new Map<string, ExtensionSchema>();
-  if (keys.length) {
-    const rows = await ctx.db
-      .select({
-        objectKey: objectExtensionSchemas.objectKey,
-        revision: objectExtensionSchemas.revision,
-        writeRevision: objectExtensionSchemas.writeRevision,
-        owner: objectExtensionFields.owner,
-        definition: objectExtensionFields.definition,
-      })
-      .from(objectExtensionSchemas)
-      .leftJoin(
-        objectExtensionFields,
-        and(
-          eq(objectExtensionFields.organizationId, objectExtensionSchemas.organizationId),
-          eq(objectExtensionFields.objectKey, objectExtensionSchemas.objectKey),
-        ),
-      )
-      .where(
-        and(
-          eq(objectExtensionSchemas.organizationId, ctx.scope.organizationId),
-          inArray(objectExtensionSchemas.objectKey, keys),
-        ),
-      )
-      .orderBy(asc(objectExtensionSchemas.objectKey), asc(objectExtensionFields.fieldId));
-    for (const row of rows) {
-      const key = row.objectKey;
-      requireExtensionObject(key);
-      let schema = schemas.get(key);
-      if (!schema) {
-        schema = {
-          organizationId: ctx.scope.organizationId,
-          objectKey: key,
-          revision: row.revision,
-          writeRevision: row.writeRevision,
-          fields: [],
-        };
-        schemas.set(key, schema);
-      }
-      if (row.owner !== null && row.definition !== null)
-        schema.fields.push({ owner: row.owner, definition: row.definition });
-    }
-  }
+  const schemas = await loadExtensionSchemas(ctx, keys);
   return definitions.map((native) => {
     const key = native.identity.kind === "builtin" ? native.identity.key : "";
     const schema = schemas.get(key);

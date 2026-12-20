@@ -17,7 +17,7 @@ import type { ExtensionColumn } from "../../../core/objects/extensions/types";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ConflictError, ValidationError } from "../../../errors";
 import { prepareExtensionReferenceRefresh } from "./targets";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 export const schemaScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
   and(
@@ -30,16 +30,27 @@ export const fieldScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
     eq(objectExtensionFields.objectKey, key),
   );
 
-export async function readExtensionSchema(
+/** Internal catalog loader. Callers authorize the requested objects before loading. */
+export async function loadExtensionSchemas(
   ctx: RepositoryContext,
-  objectKey: ExtensionObjectKey,
-): Promise<ExtensionSchema> {
-  requireExtensionObject(objectKey);
-  await ctx.requireActiveActor();
-  await requireAppsEnabled(ctx, requiredAppsForEntityType(objectKey));
+  keys: readonly ExtensionObjectKey[],
+) {
+  const schemas = new Map<string, ExtensionSchema>();
+  for (const objectKey of keys) {
+    requireExtensionObject(objectKey);
+    schemas.set(objectKey, {
+      organizationId: ctx.scope.organizationId,
+      objectKey,
+      revision: 0,
+      writeRevision: 0,
+      fields: [],
+    });
+  }
+  if (!keys.length) return schemas;
   // One statement keeps the revision and its fields in the same database snapshot.
   const rows = await ctx.db
     .select({
+      objectKey: objectExtensionSchemas.objectKey,
       revision: objectExtensionSchemas.revision,
       writeRevision: objectExtensionSchemas.writeRevision,
       owner: objectExtensionFields.owner,
@@ -53,19 +64,31 @@ export async function readExtensionSchema(
         eq(objectExtensionFields.objectKey, objectExtensionSchemas.objectKey),
       ),
     )
-    .where(schemaScope(ctx, objectKey))
-    .orderBy(asc(objectExtensionFields.fieldId));
-  return {
-    organizationId: ctx.scope.organizationId,
-    objectKey,
-    revision: rows[0]?.revision ?? 0,
-    writeRevision: rows[0]?.writeRevision ?? 0,
-    fields: rows.flatMap((row) =>
-      row.owner !== null && row.definition !== null
-        ? [{ owner: row.owner, definition: row.definition }]
-        : [],
-    ),
-  };
+    .where(
+      and(
+        eq(objectExtensionSchemas.organizationId, ctx.scope.organizationId),
+        inArray(objectExtensionSchemas.objectKey, [...keys]),
+      ),
+    )
+    .orderBy(asc(objectExtensionSchemas.objectKey), asc(objectExtensionFields.fieldId));
+  for (const row of rows) {
+    const schema = schemas.get(row.objectKey)!;
+    schema.revision = row.revision;
+    schema.writeRevision = row.writeRevision;
+    if (row.owner !== null && row.definition !== null)
+      schema.fields.push({ owner: row.owner, definition: row.definition });
+  }
+  return schemas;
+}
+
+export async function readExtensionSchema(
+  ctx: RepositoryContext,
+  objectKey: ExtensionObjectKey,
+): Promise<ExtensionSchema> {
+  requireExtensionObject(objectKey);
+  await ctx.requireActiveActor();
+  await requireAppsEnabled(ctx, requiredAppsForEntityType(objectKey));
+  return (await loadExtensionSchemas(ctx, [objectKey])).get(objectKey)!;
 }
 
 export async function claimExtensionSchema(
