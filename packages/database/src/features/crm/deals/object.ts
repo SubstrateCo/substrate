@@ -24,6 +24,9 @@ function field<Value, Selection extends AnyColumn | SQL>(
   protectedField = true,
   type = "text",
 ) {
+  let events: ObjectField["binding"]["events"];
+  if (partition === "relations") events = "changed";
+  else if (!protectedField && type !== "money") events = "scalar";
   return {
     owner: "crm",
     label: id,
@@ -35,6 +38,7 @@ function field<Value, Selection extends AnyColumn | SQL>(
     binding: {
       key: `crm.deal.${id}`,
       partition,
+      events,
       select,
       read: (record) => codec.parse(record[id]),
     },

@@ -138,3 +138,29 @@ test("table audits retain row subject, table lineage and one audit identity", ()
     ).toBeNull();
   }
 });
+
+test("private native scalar patches preserve aliases, revisions and historical names without mutating audits", () => {
+  const event = activity({
+    entityType: "file",
+    changedFields: ["title"],
+    schemaRevision: 8,
+    objectChanges: [{ fieldId: "name", before: "Draft", after: "Review" }],
+  });
+  expect(objectCandidate(event)).toMatchObject({
+    schemaRevision: 8,
+    changedFieldIds: ["name"],
+    before: { name: "Draft" },
+    after: { name: "Review" },
+    historical: { changedFields: ["title"] },
+  });
+  expect(event.changes).toBeUndefined();
+  expect(event.changedFields).toEqual(["title"]);
+  expect(
+    objectCandidate(
+      activity({
+        action: "status_changed",
+        objectChanges: [{ fieldId: "title", before: "Draft", after: "Review" }],
+      }),
+    ),
+  ).toBeNull();
+});

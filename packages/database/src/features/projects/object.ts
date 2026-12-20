@@ -24,6 +24,7 @@ export function projectObject(organizationId: string) {
         }),
         binding: {
           key: "project.name",
+          events: "scalar",
           partition: "header",
           select: projectHeader.title,
           read: (row) => row.name,
@@ -39,6 +40,7 @@ export function projectObject(organizationId: string) {
         codec: fieldCodec((value) => z.string().parse(value)),
         binding: {
           key: "project.description",
+          events: "scalar",
           partition: "project",
           select: projects.description,
           read: (row) => row.description,

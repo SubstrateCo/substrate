@@ -325,7 +325,10 @@ test("a full sync cancels events it no longer sees and keeps their records", asy
   ]);
   const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, stale!.entityId));
   expect(entity?.deletedAt).toBeNull();
-  expect(await activity()).toEqual(activityBefore);
+  expect(await activity()).toEqual([
+    ...activityBefore,
+    expect.objectContaining({ action: "updated", changedFields: ["status"], changes: null }),
+  ]);
 
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
   expect((await eventRows(calendar.entityId))[0]).toMatchObject({

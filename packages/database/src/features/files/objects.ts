@@ -16,7 +16,13 @@ function nativeField<Selection extends AnyColumn | SQL>(key: string, select: Sel
     operations: ["read"],
     protected: true,
     codec: fieldCodec((value) => value),
-    binding: { key, partition: "native", select, read: (record) => record[key] },
+    binding: {
+      key,
+      partition: "native",
+      events: key === "parentFolderId" ? "changed" : undefined,
+      select,
+      read: (record) => record[key],
+    },
   } satisfies ObjectField<unknown, Selection>;
 }
 
@@ -41,6 +47,7 @@ export function fileObject(organizationId: string, kind: FileObjectKind) {
         codec: fieldCodec((value) => fileEntryName.parse(value)),
         binding: {
           key: "title",
+          events: "scalar",
           partition: "header",
           select: entities.title,
           read: (record) => record.name,
@@ -51,6 +58,7 @@ export function fileObject(organizationId: string, kind: FileObjectKind) {
           "parentFolderId",
           kind === "file" ? libraryFiles.parentFolderEntityId : fileFolders.parentFolderEntityId,
         ),
+        type: "record",
         reference: { target: { type: "entities", types: ["file_folder"] }, inverse: "contents" },
       },
       contentType: nativeField(

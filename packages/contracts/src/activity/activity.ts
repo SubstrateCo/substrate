@@ -1,5 +1,9 @@
 import type { AgentAvatarCode } from "../agents/avatar.ts";
 import {
+  calendarEventActivityFieldLabels,
+  calendarEventActivityFields,
+} from "../calendar/activity.ts";
+import {
   contactActivityActions,
   contactActivityGroups,
   contactActivityLabels,
@@ -140,6 +144,7 @@ export const activityFields = [
   ...recordActivityFields,
   ...taskFieldActivityFields,
   ...taskActivityFields,
+  ...calendarEventActivityFields,
 ] as const;
 export type ActivityField = (typeof activityFields)[number];
 
@@ -192,6 +197,7 @@ export const activityFieldLabels = {
   folder: "Folder",
   ...taskFieldActivityLabels,
   ...taskActivityFieldLabels,
+  ...calendarEventActivityFieldLabels,
 } as const satisfies Record<ActivityField, string>;
 
 /** Labels a record type uses for shared actions instead of the generic ones. */

@@ -13,6 +13,7 @@ import {
   contactRecord,
 } from "../../../core/contacts/record";
 import { contacts } from "../../../core/contacts/schema";
+import { objectChanges } from "../../../core/objects/events";
 import { RepositoryContext, pageSize } from "../../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
@@ -22,7 +23,7 @@ import { crmRecordAccess, type ListOptions } from "../access/record-access";
 import { crmStages, crmDeals, crmDealContacts } from "../schema";
 import { createOnce } from "./creation";
 import { requireDealRelations } from "./deal-relations";
-import { dealProjection, planDealScalars } from "./object";
+import { dealObject, dealProjection, planDealScalars } from "./object";
 import { dealHeader, dealHeaderOn, type DealRow } from "./record";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -256,7 +257,24 @@ export function crmDealsRepository(context: RepositoryContext) {
         if (changedFields.includes("contacts")) await participants(ctx, id, value, retained);
         changed(ctx, access.entity);
         if (changedFields.length)
-          await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
+          await recordActivity(
+            ctx,
+            {
+              entityId: id,
+              action: "updated",
+              changedFields,
+              objectChanges: objectChanges(
+                dealObject(org),
+                previous,
+                Object.fromEntries(
+                  scalarPlan.changes
+                    .filter(({ fieldId }) => fieldId !== "amount")
+                    .map(({ fieldId, after }) => [fieldId, after]),
+                ),
+              ),
+            },
+            access,
+          );
         return { ...previous, ...row, title, companyEntityId: value.companyEntityId ?? null };
       });
     },

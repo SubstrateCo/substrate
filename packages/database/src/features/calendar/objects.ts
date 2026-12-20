@@ -21,6 +21,15 @@ function nativeField<Selection extends AnyColumn>(key: string, select: Selection
   } satisfies ObjectField<unknown, Selection>;
 }
 
+function changedField<Selection extends AnyColumn>(
+  key: string,
+  select: Selection,
+  type: "text" | "datetime" | "select",
+) {
+  const field = nativeField(key, select);
+  return { ...field, type, binding: { ...field.binding, events: "changed" as const } };
+}
+
 export function calendarObject(organizationId: string) {
   return defineObject({
     organizationId,
@@ -51,11 +60,11 @@ export function calendarEventObject(organizationId: string) {
         ...nativeField("calendarEntityId", calendarEvents.calendarEntityId),
         reference: { target: { type: "entities", types: ["calendar"] }, inverse: "calendar_event" },
       },
-      title: nativeField("title", eventHeader.title),
-      startsAt: nativeField("startsAt", calendarEvents.startsAt),
-      endsAt: nativeField("endsAt", calendarEvents.endsAt),
+      title: changedField("title", eventHeader.title, "text"),
+      startsAt: changedField("startsAt", calendarEvents.startsAt, "datetime"),
+      endsAt: changedField("endsAt", calendarEvents.endsAt, "datetime"),
       allDay: nativeField("allDay", calendarEvents.allDay),
-      status: nativeField("status", calendarEvents.status),
+      status: changedField("status", calendarEvents.status, "select"),
       kind: nativeField("kind", calendarEvents.kind),
       location: nativeField("location", calendarEvents.location),
       conferenceUrl: nativeField("conferenceUrl", calendarEvents.conferenceUrl),

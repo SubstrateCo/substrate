@@ -16,6 +16,7 @@ import { accessContainerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import { recordCreatedFrom } from "../../../core/links/repository";
 import { objectProjection, prepareObjectPatch } from "../../../core/objects";
+import { objectChanges } from "../../../core/objects/events";
 import { containerGrants } from "../../../core/permissions/repository";
 import { entityGrants } from "../../../core/permissions/schema";
 import { activeScopeActorCondition } from "../../../core/permissions/visibility";
@@ -307,7 +308,19 @@ export function libraryRepository(ctx: RepositoryContext) {
           .set({ storedFileId: fileId })
           .where(on(libraryFiles, existing));
         await tx.updateHeader(existing, { title });
-        await recordActivity(tx, { entityId: existing, action: "updated" }, access);
+        await recordActivity(
+          tx,
+          {
+            entityId: existing,
+            action: "updated",
+            objectChanges: objectChanges(
+              fileObject(org, "file"),
+              { name: access.entity.title },
+              { name: title },
+            ),
+          },
+          access,
+        );
         await recordRequest(tx, "save_file", input.requestId, existing);
         return repo.get(existing);
       }
@@ -445,6 +458,11 @@ export function libraryRepository(ctx: RepositoryContext) {
             ...namePlan.changes.map(() => "title" as const),
             ...(moving ? ["folder" as const] : []),
           ],
+          objectChanges: objectChanges(
+            fileObject(org, before.entityType),
+            { name: before.name },
+            namePlan.normalized,
+          ),
         },
         access,
       );

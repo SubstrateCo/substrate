@@ -22,19 +22,15 @@ import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
-import { normalizeObjectPatch } from "../../core/objects/changes";
-import { objectField } from "../../core/objects/definition";
+import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
+import { objectChanges } from "../../core/objects/events";
 import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
-import {
-  RepositoryContext,
-  type EntityHeader,
-  type PermissionLevel,
-} from "../../core/repository-context";
+import { RepositoryContext, type PermissionLevel } from "../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../errors";
-import { recordActivity } from "../activity/activity";
+import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
 import { changeResourceAccess } from "../notifications/access-changes";
 import { workHint } from "../realtime/routing";
@@ -347,36 +343,23 @@ export function projectRepository(context: RepositoryContext) {
       await setProjectArchived(ctx, entityId, archived);
     });
   }
-  async function writeProject(
-    ctx: RepositoryContext,
-    entityId: string,
-    change: ProjectChanges,
-    header: EntityHeader = {},
-    /** Write only when this holds; otherwise the project is returned unchanged, with no hint. */
-    differs?: SQL,
-  ) {
+  async function writeProject(ctx: RepositoryContext, entityId: string, change: ProjectChanges) {
     const [project] = await ctx.db
       .update(projects)
       .set(change)
-      .where(and(projectWhere(entityId), differs))
+      .where(projectWhere(entityId))
       .returning();
-    if (!project && differs) return readProject(ctx, entityId);
     if (!project) throw new AccessDeniedError();
-    await ctx.updateHeader(entityId, header);
+    await ctx.updateHeader(entityId, {});
     ctx.effects.hint(workHint(scope.organizationId, entityId));
     return readProject(ctx, entityId);
   }
   /** Changes an unarchived project's fields and header, then reads it back. */
-  function editProject(
-    entityId: string,
-    change: ProjectChanges,
-    header: EntityHeader = {},
-    differs?: SQL,
-  ) {
+  function editProject(entityId: string, change: ProjectChanges) {
     return context.transaction(async (ctx) => {
       await ctx.requireAccess(entityId, "edit");
       await requireUnarchived(ctx, [entityId]);
-      return writeProject(ctx, entityId, change, header, differs);
+      return writeProject(ctx, entityId, change);
     });
   }
   async function listedActors(projectEntityId: string) {
@@ -635,40 +618,49 @@ export function projectRepository(context: RepositoryContext) {
         name: input.name,
         description: input.description,
       });
-      const name = fields.name!;
-      const differs = or(
-        ...Object.entries(fields).map(([id, value]) => {
-          const field = objectField(definition, id, "write");
-          const changed = sql`${field.binding.select} IS DISTINCT FROM ${value}`;
-          if (field.binding.partition !== "header") return changed;
-          return exists(
-            db
-              .select({ one: sql`1` })
-              .from(projectHeader)
-              .where(
-                and(
-                  eq(projectHeader.organizationId, scope.organizationId),
-                  eq(projectHeader.entityId, entityId),
-                  changed,
-                ),
+      return context.transaction(async (ctx) => {
+        const access = input.taskLabelChanges
+          ? await ctx.requireStructuralAccess(entityId, "edit", { type: "project" })
+          : await ctx.requireAccess(entityId, "edit", { type: "project" });
+        await requireUnarchived(ctx, [entityId]);
+        const before = await readProject(ctx, entityId);
+        const taskLabels = input.taskLabelChanges
+          ? await changeTaskLabels(ctx, access, input.taskLabelChanges, before.taskLabels)
+          : before.taskLabels;
+        const plan = prepareObjectPatch(
+          definition,
+          { name: before.name, description: before.description },
+          fields,
+        );
+        if (!plan.changes.length) return { ...before, taskLabels };
+        await ctx.db
+          .update(projects)
+          .set({ description: fields.description })
+          .where(projectWhere(entityId));
+        await ctx.updateHeader(entityId, { title: fields.name });
+        ctx.effects.hint(workHint(scope.organizationId, entityId));
+        await recordActivities(
+          ctx,
+          [
+            {
+              entityId,
+              action: "updated",
+              changedFields: plan.changes.flatMap(({ fieldId }) =>
+                fieldId === "name" || fieldId === "description" ? [fieldId] : [],
               ),
-          );
-        }),
-      );
-      if (input.taskLabelChanges)
-        return context.transaction(async (ctx) => {
-          const project = await ctx.requireStructuralAccess(entityId, "edit", { type: "project" });
-          await requireUnarchived(ctx, [entityId]);
-          await changeTaskLabels(ctx, project, input.taskLabelChanges!);
-          return writeProject(
-            ctx,
-            entityId,
-            { description: fields.description },
-            { title: name },
-            differs,
-          );
-        });
-      return editProject(entityId, { description: fields.description }, { title: name }, differs);
+              objectChanges: objectChanges(
+                definition,
+                { name: before.name, description: before.description },
+                plan.after,
+              ),
+              objectOnly: true,
+            },
+          ],
+          [access],
+          () => [],
+        );
+        return { ...before, ...fields, taskLabels };
+      });
     },
   };
 }
