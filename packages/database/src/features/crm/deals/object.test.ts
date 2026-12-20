@@ -33,6 +33,34 @@ test("equivalent money representations and untouched fields produce no diff", ()
   expect(plan.partitions.size).toBe(0);
 });
 
+test("deal scalar plans exclude native fields and apply explicit clears", () => {
+  const before = {
+    ...dealFields.parse({
+      title: "Sale",
+      stageId,
+      amount: "12.34",
+      currency: "USD",
+      expectedCloseDate: "2026-12-31",
+      summary: "Original",
+    }),
+    outcome: "open",
+    version: 1,
+  };
+  const clears = { amount: null, currency: null, expectedCloseDate: null, summary: "" };
+  const expected = { title: "Sale", ...clears };
+  const plan = planDealScalars("org", before, {
+    ...before,
+    ...clears,
+    stageId: "00000000-0000-4000-8000-000000000002",
+    companyEntityId: stageId,
+    contactEntityIds: [stageId],
+  });
+  expect(plan.normalized).toEqual(expected);
+  expect(plan.after).toEqual(expected);
+  expect(plan.partitions.get("deal")).toEqual(clears);
+  expect(plan.changes.map(({ fieldId }) => fieldId)).toEqual(Object.keys(clears));
+});
+
 test("generic deal writes cannot change native relationship or lifecycle fields", () => {
   const definition = dealObject("org");
   for (const [id, value] of Object.entries({

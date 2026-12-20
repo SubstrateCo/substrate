@@ -206,20 +206,10 @@ export function planDealScalars(
   input: z.output<typeof dealFields>,
 ) {
   const definition = dealObject(organizationId);
-  const editable = defineObject({
-    ...definition,
-    primaryFieldId: "title",
-    fields: {
-      title: definition.fields.title,
-      amount: definition.fields.amount,
-      currency: definition.fields.currency,
-      expectedCloseDate: definition.fields.expectedCloseDate,
-      summary: definition.fields.summary,
-    },
-  });
   const { title, amount, currency, expectedCloseDate, summary } = input;
-  return prepareObjectPatch(
-    editable,
+  const patch = { title, amount, currency, expectedCloseDate, summary };
+  return prepareObjectPatch<Pick<typeof definition.fields, keyof typeof patch>>(
+    definition,
     {
       title: before.title,
       amount: before.amount,
@@ -227,6 +217,6 @@ export function planDealScalars(
       expectedCloseDate: before.expectedCloseDate,
       summary: before.summary,
     },
-    { title, amount, currency, expectedCloseDate, summary },
+    patch,
   );
 }
