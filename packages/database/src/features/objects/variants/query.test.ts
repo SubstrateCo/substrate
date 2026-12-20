@@ -1,6 +1,7 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 import { mutateRows } from "@substrate/contracts/tables/input";
 
+import { dealVariantScope, queryVariantRecordIds, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
 import { entityGrants } from "../../../core/permissions/schema";
@@ -16,8 +17,6 @@ import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { tablesRepository } from "../../tables/repository";
 import { taskRepository } from "../../tasks/repository";
-import { dealVariantScope, type VariantScope } from "./catalog";
-import { queryVariantRecordIds } from "./query";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";

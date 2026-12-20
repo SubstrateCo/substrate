@@ -19,7 +19,7 @@ export const fieldWatch = z.strictObject({
   multiple: z.boolean().optional(),
 });
 export const variantWatchId = "$substrate:variant";
-export const variantWatchInput = z.strictObject({
+const variantWatchInput = z.strictObject({
   scopeId: z.uuid(),
   variantId: z.uuid(),
   expectedRevision: z.number().int().positive(),

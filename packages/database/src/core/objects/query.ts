@@ -11,14 +11,7 @@ import { objectField } from "./definition";
 import { objectProjection } from "./projection";
 import { and, sql, type AnyColumn, type SQL } from "drizzle-orm";
 
-export type ScalarQueryType =
-  | "text"
-  | "url"
-  | "number"
-  | "checkbox"
-  | "date"
-  | "datetime"
-  | "select";
+type ScalarQueryType = "text" | "url" | "number" | "checkbox" | "date" | "datetime" | "select";
 
 /** The repository supplies an already typed column or expression, including sparse JSON casts. */
 export function scalarFieldBinding<Value, Selection extends AnyColumn | SQL>(

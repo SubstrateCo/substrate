@@ -1,6 +1,7 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 import { columnDefinition, createTable } from "@substrate/contracts/tables/input";
 
+import { dealVariantScope, publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
 import { objectExtensionValues } from "../../../core/objects/extensions/schema";
@@ -21,12 +22,6 @@ import { rejection } from "../../../testing/rejection";
 import { crmStages } from "../../crm/schema";
 import { tablesRepository } from "../../tables/repository";
 import { provisionExtensionFields } from "../extensions/catalog";
-import {
-  dealVariantScope,
-  publishVariantCatalog,
-  readVariantCatalog,
-  type VariantScope,
-} from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";

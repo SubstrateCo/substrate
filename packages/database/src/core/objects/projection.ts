@@ -1,7 +1,7 @@
 import type { ObjectDefinition, ObjectFields, ObjectRecord, ObjectValues } from "./api";
 import { objectField } from "./definition";
 
-export type ObjectProjection<Fields extends ObjectFields, Key extends keyof Fields> = {
+type ObjectProjection<Fields extends ObjectFields, Key extends keyof Fields> = {
   [Id in Key]: Fields[Id]["binding"]["select"];
 };
 

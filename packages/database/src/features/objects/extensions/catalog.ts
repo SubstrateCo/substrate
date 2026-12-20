@@ -21,12 +21,12 @@ import { objectVariantCatalogs } from "../variants/schema";
 import { prepareExtensionReferenceRefresh } from "./targets";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
-export const schemaScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
+const schemaScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
   and(
     eq(objectExtensionSchemas.organizationId, ctx.scope.organizationId),
     eq(objectExtensionSchemas.objectKey, key),
   );
-export const fieldScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
+const fieldScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
   and(
     eq(objectExtensionFields.organizationId, ctx.scope.organizationId),
     eq(objectExtensionFields.objectKey, key),

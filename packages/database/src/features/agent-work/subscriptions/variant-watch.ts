@@ -11,7 +11,7 @@ export function variantWatch(fields: readonly FieldWatch[]) {
   return fields.find((field): field is VariantWatch => field.type === "variant");
 }
 
-export function compatibleVariant(
+function compatibleVariant(
   watch: VariantWatch,
   catalog: VariantCatalog,
   revision: number,

@@ -1,4 +1,4 @@
-export type { DiscoveredField, DiscoveredObject, ObjectDiscoveryPage } from "./api";
+export type { DiscoveredObject } from "./api";
 export { objectsRepository } from "./discovery";
 export { dealVariantScope, publishVariantCatalog, readVariantCatalog } from "./variants/catalog";
 export type { VariantScope } from "./variants/catalog";
