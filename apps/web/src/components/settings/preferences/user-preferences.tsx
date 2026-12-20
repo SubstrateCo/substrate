@@ -82,13 +82,13 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
                       <Button
                         type="button"
                         variant="outline"
-                        size="icon"
+                        size={mobile ? "icon" : "icon-sm"}
                         aria-label={
                           item ? `Replace ${item.name}` : `Add quick reaction ${slot + 1}`
                         }
                       >
                         {item ? (
-                          <span aria-hidden="true" className="text-lg leading-none">
+                          <span aria-hidden="true" className="text-sm leading-none max-md:text-lg">
                             {item.emoji}
                           </span>
                         ) : (
