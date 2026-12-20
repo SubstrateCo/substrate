@@ -49,6 +49,8 @@ export function validateVariantCatalog(
     const states = new Set(lifecycle.states.map((state) => state.id));
     if (!states.has(lifecycle.initialStateId))
       throw new ValidationError("The initial state must belong to its lifecycle.");
+    if (lifecycle.states.find((state) => state.id === lifecycle.initialStateId)?.retired)
+      throw new ValidationError("The initial state cannot be retired.");
     for (const state of lifecycle.states) {
       if (!categories.includes(state.category))
         throw new ValidationError(`Unknown category ${state.category}.`);
@@ -61,6 +63,8 @@ export function validateVariantCatalog(
     for (const transition of lifecycle.transitions ?? []) {
       if (!states.has(transition.from) || !states.has(transition.to))
         throw new ValidationError("Transition states must belong to their lifecycle.");
+      if (lifecycle.states.find((state) => state.id === transition.from)?.terminal)
+        throw new ValidationError("Terminal states cannot have outgoing transitions.");
       requiredFields(transition.requiredFieldIds);
     }
   }
@@ -111,16 +115,19 @@ export function availableStateIds(catalog: VariantCatalog, current?: VariantSele
   if (!current) return [];
   const variant = catalog.variants.find((item) => item.id === current.variantId);
   const lifecycle = catalog.lifecycles.find((item) => item.id === variant?.lifecycleId);
-  if (!lifecycle || !lifecycle.states.some((state) => state.id === current.stateId)) return [];
+  const assigned = lifecycle?.states.find((state) => state.id === current.stateId);
+  if (!lifecycle || !assigned) return [];
   return lifecycle.states
-    .filter(
-      (state) =>
-        state.id === current.stateId ||
+    .filter((state) => {
+      if (state.id === current.stateId) return true;
+      if (assigned.terminal || state.retired) return false;
+      return (
         lifecycle.transitions === undefined ||
         lifecycle.transitions.some(
           (transition) => transition.from === current.stateId && transition.to === state.id,
-        ),
-    )
+        )
+      );
+    })
     .map((state) => state.id);
 }
 
@@ -186,6 +193,12 @@ export function planVariant(input: {
   if ((creating || retyping) && stateId !== lifecycle?.initialStateId)
     throw new ValidationError("A new selection must start in the initial state.");
   const moving = !creating && !retyping && stateId !== current?.stateId;
+  const entering = creating || retyping || moving;
+  if (state?.retired && entering)
+    throw new ValidationError("A retired lifecycle state cannot be selected.");
+  const assigned = lifecycle?.states.find((item) => item.id === current?.stateId);
+  if (moving && assigned?.terminal)
+    throw new ValidationError("A terminal lifecycle state cannot be left.");
   const transition = moving
     ? lifecycle?.transitions?.find((item) => item.from === current?.stateId && item.to === stateId)
     : undefined;

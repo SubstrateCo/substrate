@@ -14,6 +14,8 @@ export type VariantField = z.infer<typeof variantField>;
 export const recordVariant = z.strictObject({
   id: z.uuid(),
   name,
+  icon: z.string().min(1).optional(),
+  color: z.string().min(1).optional(),
   retired: z.boolean().optional(),
   fields: z.array(variantField),
   lifecycleId: z.uuid().optional(),
@@ -23,6 +25,9 @@ export type RecordVariant = z.infer<typeof recordVariant>;
 export const lifecycleState = z.strictObject({
   id: z.uuid(),
   name,
+  color: z.string().min(1).optional(),
+  retired: z.boolean().optional(),
+  terminal: z.boolean().optional(),
   category: z.string().min(1),
   requiredFieldIds: fieldIds.optional(),
 });

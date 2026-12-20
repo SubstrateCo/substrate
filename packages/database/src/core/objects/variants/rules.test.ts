@@ -1,4 +1,8 @@
-import type { VariantCatalog, VariantSelection } from "@substrate/contracts/objects/variants";
+import {
+  variantCatalog,
+  type VariantCatalog,
+  type VariantSelection,
+} from "@substrate/contracts/objects/variants";
 
 import { ConflictError, ValidationError } from "../../../errors";
 import type { ObjectDefinition, ObjectRecord } from "../api";
@@ -155,6 +159,116 @@ test("omitted transitions allow all states, empty transitions permit only no-op"
     }).selection?.stateId,
   ).toBe(doneId);
   expect(availableStateIds(data)).toEqual([]);
+});
+
+test("retired states preserve assignments but cannot be entered, even without transition restrictions", () => {
+  const data = catalog();
+  data.lifecycles[0]!.states[1]!.retired = true;
+  delete data.lifecycles[0]!.transitions;
+  expect(availableStateIds(data, current)).toEqual([initialId]);
+  expect(() =>
+    plan({
+      catalog: data,
+      write: write({ stateId: doneId }),
+      values: { score: 0, approved: false },
+    }),
+  ).toThrow("retired lifecycle state");
+  const assigned = { ...current, stateId: doneId };
+  expect(
+    plan({
+      catalog: data,
+      current: assigned,
+      write: write({ stateId: doneId }),
+      values: { score: 0, approved: false },
+    }).selection,
+  ).toBe(assigned);
+  expect(availableStateIds(data, assigned)).toEqual([initialId, doneId]);
+  expect(
+    plan({
+      catalog: data,
+      current: assigned,
+      write: write({ stateId: initialId }),
+    }).selection?.stateId,
+  ).toBe(initialId);
+});
+
+test("a retired initial state is invalid and cannot be used for creation or retyping", () => {
+  const data = catalog();
+  data.lifecycles[0]!.states[0]!.retired = true;
+  expect(() => validateVariantCatalog(data, definition, ["open", "done"])).toThrow(
+    "initial state cannot be retired",
+  );
+  expect(() => plan({ catalog: data, current: undefined, creating: true })).toThrow(
+    "retired lifecycle state",
+  );
+  expect(() =>
+    plan({
+      catalog: data,
+      current: { variantId: otherId, revision: 2, version: 3 },
+      write: write({ variantId }),
+    }),
+  ).toThrow("retired lifecycle state");
+});
+
+test("terminal states allow entry and no-op but never exit, including unrestricted lifecycles", () => {
+  const data = catalog();
+  data.lifecycles[0]!.states[1]!.terminal = true;
+  expect(() => validateVariantCatalog(data, definition, ["open", "done"])).not.toThrow();
+  expect(
+    plan({
+      catalog: data,
+      write: write({ stateId: doneId }),
+      values: { score: 0, approved: false, shared: 0 },
+    }).selection?.stateId,
+  ).toBe(doneId);
+  delete data.lifecycles[0]!.transitions;
+  const assigned = { ...current, stateId: doneId };
+  expect(availableStateIds(data, assigned)).toEqual([doneId]);
+  expect(
+    plan({
+      catalog: data,
+      current: assigned,
+      write: write(),
+      values: { score: 0, approved: false },
+    }).selection,
+  ).toBe(assigned);
+  expect(() =>
+    plan({
+      catalog: data,
+      current: assigned,
+      write: write({ stateId: initialId }),
+    }),
+  ).toThrow("terminal lifecycle state");
+  data.lifecycles[0]!.states[1]!.retired = true;
+  expect(availableStateIds(data, assigned)).toEqual([doneId]);
+  expect(
+    plan({
+      catalog: data,
+      current: assigned,
+      values: { score: 0, approved: false },
+    }).selection,
+  ).toBe(assigned);
+});
+
+test("catalogs reject every explicit edge from a terminal state, including self edges", () => {
+  const data = catalog();
+  data.lifecycles[0]!.states[1]!.terminal = true;
+  for (const to of [initialId, doneId]) {
+    data.lifecycles[0]!.transitions = [{ from: doneId, to }];
+    expect(() => validateVariantCatalog(data, definition, ["open", "done"])).toThrow(
+      "Terminal states cannot have outgoing transitions",
+    );
+  }
+});
+
+test("presentation metadata survives catalog parsing and state availability follows array order", () => {
+  const data = catalog();
+  data.variants[0]!.icon = "check";
+  data.variants[0]!.color = "blue";
+  data.lifecycles[0]!.states[1]!.color = "green";
+  data.lifecycles[0]!.states.reverse();
+  expect(variantCatalog.parse(data)).toEqual(data);
+  expect(availableStateIds(data, current)).toEqual([doneId, initialId]);
 });
 
 test("creation and retyping cannot jump past the initial state or apply update defaults", () => {

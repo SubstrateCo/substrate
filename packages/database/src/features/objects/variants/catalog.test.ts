@@ -220,6 +220,18 @@ test("publication rejects native fields, invalid defaults, and unknown categorie
   }
 });
 
+test("retired states retain their identity and cannot be reopened by republishing", async () => {
+  const { scope, catalog } = await taskSetup();
+  await publishVariantCatalog(ctx(), scope, 0, catalog);
+  const retired = structuredClone(catalog);
+  retired.lifecycles[0]!.states[1]!.retired = true;
+  await publishVariantCatalog(ctx(), scope, 1, retired);
+  expect(await rejection(publishVariantCatalog(ctx(), scope, 2, catalog))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog: retired, revision: 2 });
+});
+
 test("existing variant fields, lifecycle IDs, states, and categories cannot be removed or rebound", async () => {
   const { scope, catalog } = await taskSetup();
   await publishVariantCatalog(ctx(), scope, 0, catalog);

@@ -107,6 +107,8 @@ function validateRefresh(before: VariantCatalog, after: VariantCatalog) {
       const proposed = next.states.find((candidate) => candidate.id === state.id);
       if (!proposed || proposed.category !== state.category)
         throw new ValidationError("Existing states and their category bindings must be preserved.");
+      if (state.retired && !proposed.retired)
+        throw new ValidationError("A retired state cannot be reactivated.");
       const required = new Set(state.requiredFieldIds ?? []);
       const proposedRequired = proposed.requiredFieldIds ?? [];
       if (
