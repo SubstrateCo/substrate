@@ -146,11 +146,11 @@ test("variant keys enforce organization, type, container, and cascading deletion
     await record("variant-a", "task", project, task);
     await record("variant-a", "table_row", table, row);
     await record("variant-a", "deal", zero, deal);
-    expect(
-      await sql`SELECT entity_id FROM object_variant_records
-      WHERE organization_id = 'variant-a' AND object_key = 'task' AND scope_id = ${project}`,
-    ).toEqual([{ entity_id: task }]);
-    expect(await sql`SELECT title FROM entities WHERE entity_id = ${task}`).toEqual([
+    expect([
+      ...(await sql`SELECT entity_id FROM object_variant_records
+      WHERE organization_id = 'variant-a' AND object_key = 'task' AND scope_id = ${project}`),
+    ]).toEqual([{ entity_id: task }]);
+    expect([...(await sql`SELECT title FROM entities WHERE entity_id = ${task}`)]).toEqual([
       { title: "Original header" },
     ]);
     await sql`DELETE FROM entities WHERE entity_id = ${task}`;
@@ -168,8 +168,8 @@ test("variant keys enforce organization, type, container, and cascading deletion
     await sql`DELETE FROM organization WHERE id = 'variant-a'`;
     expect(await sql`SELECT * FROM object_variant_catalogs`).toHaveLength(0);
     expect(await sql`SELECT * FROM object_variant_records`).toHaveLength(0);
-    expect(await sql`SELECT entity_id FROM entities WHERE organization_id = 'variant-b'`).toEqual([
-      { entity_id: foreignTask },
-    ]);
+    expect([
+      ...(await sql`SELECT entity_id FROM entities WHERE organization_id = 'variant-b'`),
+    ]).toEqual([{ entity_id: foreignTask }]);
   });
 }, 60_000);

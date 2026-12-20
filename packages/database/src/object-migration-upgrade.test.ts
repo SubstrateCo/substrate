@@ -1,5 +1,6 @@
 import { createTable, mutateRows } from "@substrate/contracts/tables/input";
 
+import journal from "../migrations/meta/_journal.json";
 import { createDatabase } from "./client";
 import { commit } from "./core/effects";
 import { RepositoryContext } from "./core/repository-context";
@@ -95,7 +96,6 @@ test("0088 databases preserve populated tables and ordered references through th
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Record<string, postgres.JSONValue[]> = {};
     let beforeTriggers: Awaited<ReturnType<typeof triggers>> = [];
-    let migrationCount = 0;
     const expectedReferences: Reference[] = [];
     const expectedColumns: ColumnBinding[] = [];
     const expectedCounts: TableCount[] = [];
@@ -188,9 +188,6 @@ test("0088 databases preserve populated tables and ordered references through th
         }
         before = await legacyData(sql);
         beforeTriggers = await triggers(sql);
-        const [history] =
-          await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;
-        migrationCount = history!.count;
       },
     });
 
@@ -199,7 +196,7 @@ test("0088 databases preserve populated tables and ordered references through th
     expect(await triggers(sql)).toEqual(beforeTriggers);
     const [history] =
       await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;
-    expect(history!.count).toBe(migrationCount + 2);
+    expect(history!.count).toBe(journal.entries.length);
     const sort = (rows: object[]) =>
       rows
         .map((row) =>
