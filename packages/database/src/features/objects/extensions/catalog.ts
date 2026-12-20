@@ -16,6 +16,8 @@ import {
 import type { ExtensionColumn } from "../../../core/objects/extensions/types";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ConflictError, ValidationError } from "../../../errors";
+import type { VariantScope } from "../variants/catalog";
+import { objectVariantCatalogs } from "../variants/schema";
 import { prepareExtensionReferenceRefresh } from "./targets";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
@@ -34,8 +36,9 @@ export const fieldScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
 export async function loadExtensionSchemas(
   ctx: RepositoryContext,
   keys: readonly ExtensionObjectKey[],
+  variantScope?: VariantScope,
 ) {
-  const schemas = new Map<string, ExtensionSchema>();
+  const schemas = new Map<string, ExtensionSchema & { variantsConfigured?: boolean }>();
   for (const objectKey of keys) {
     requireExtensionObject(objectKey);
     schemas.set(objectKey, {
@@ -48,13 +51,26 @@ export async function loadExtensionSchemas(
   }
   if (!keys.length) return schemas;
   // One statement keeps the revision and its fields in the same database snapshot.
-  const rows = await ctx.db
+  const requestedKey = sql<string>`metadata_object_keys.key`;
+  const query = ctx.db
     .select({
-      objectKey: objectExtensionSchemas.objectKey,
-      revision: objectExtensionSchemas.revision,
-      writeRevision: objectExtensionSchemas.writeRevision,
+      objectKey: variantScope ? requestedKey : objectExtensionSchemas.objectKey,
+      revision: variantScope
+        ? sql<number>`coalesce(${objectExtensionSchemas.revision}, 0)`
+        : objectExtensionSchemas.revision,
+      writeRevision: variantScope
+        ? sql<number>`coalesce(${objectExtensionSchemas.writeRevision}, 0)`
+        : objectExtensionSchemas.writeRevision,
       owner: objectExtensionFields.owner,
       definition: objectExtensionFields.definition,
+      ...(variantScope && {
+        variantsConfigured: sql<boolean>`exists (
+          SELECT 1 FROM ${objectVariantCatalogs}
+          WHERE ${objectVariantCatalogs.organizationId} = ${ctx.scope.organizationId}
+            AND ${objectVariantCatalogs.objectKey} = ${variantScope.objectKey}
+            AND ${objectVariantCatalogs.scopeId} = ${variantScope.scopeId}
+        )`,
+      }),
     })
     .from(objectExtensionSchemas)
     .leftJoin(
@@ -64,17 +80,36 @@ export async function loadExtensionSchemas(
         eq(objectExtensionFields.objectKey, objectExtensionSchemas.objectKey),
       ),
     )
-    .where(
+    .$dynamic();
+  // Retain a row for the flag even when this object has no extension schema yet.
+  if (variantScope)
+    query.rightJoin(
+      sql`(values ${sql.join(
+        keys.map((key) => sql`(${key}::entity_type)`),
+        sql`, `,
+      )})
+        as metadata_object_keys(key)`,
+      and(
+        eq(objectExtensionSchemas.organizationId, ctx.scope.organizationId),
+        eq(objectExtensionSchemas.objectKey, requestedKey),
+      ),
+    );
+  else
+    query.where(
       and(
         eq(objectExtensionSchemas.organizationId, ctx.scope.organizationId),
         inArray(objectExtensionSchemas.objectKey, [...keys]),
       ),
-    )
-    .orderBy(asc(objectExtensionSchemas.objectKey), asc(objectExtensionFields.fieldId));
+    );
+  const rows = await query.orderBy(
+    asc(objectExtensionSchemas.objectKey),
+    asc(objectExtensionFields.fieldId),
+  );
   for (const row of rows) {
     const schema = schemas.get(row.objectKey)!;
     schema.revision = row.revision;
     schema.writeRevision = row.writeRevision;
+    if (variantScope) schema.variantsConfigured = row.variantsConfigured ?? false;
     if (row.owner !== null && row.definition !== null)
       schema.fields.push({ owner: row.owner, definition: row.definition });
   }

@@ -13,6 +13,8 @@ import { resolveDefinition } from "../tables/query/query";
 import { dataTables, tableColumns } from "../tables/schema";
 import { loadExtensionSchemas } from "./extensions/catalog";
 import { nativeObjectDefinition } from "./native";
+import type { VariantScope } from "./variants/catalog";
+import { objectVariantCatalogs } from "./variants/schema";
 import { and, eq, sql } from "drizzle-orm";
 
 export async function authorizeObjectDefinitions(ctx: RepositoryContext) {
@@ -24,13 +26,14 @@ export async function authorizeObjectDefinitions(ctx: RepositoryContext) {
 export async function resolveNativeDefinitions(
   ctx: RepositoryContext,
   definitions: readonly ObjectDefinition[],
+  variantScope?: VariantScope,
 ) {
   const keys = extensionObjectKeys.filter((key) =>
     definitions.some(
       (definition) => definition.identity.kind === "builtin" && definition.identity.key === key,
     ),
   );
-  const schemas = await loadExtensionSchemas(ctx, keys);
+  const schemas = await loadExtensionSchemas(ctx, keys, variantScope);
   return definitions.map((native) => {
     const key = native.identity.kind === "builtin" ? native.identity.key : "";
     const schema = schemas.get(key);
@@ -40,6 +43,7 @@ export async function resolveNativeDefinitions(
       revision: native.revision,
       extensionRevision: schema?.revision ?? 0,
       extensionSchema: schema,
+      variantsConfigured: schema?.variantsConfigured ?? false,
     };
   });
 }
@@ -64,13 +68,21 @@ export function resolveTableDefinition(
   );
 }
 
-export function objectTableSelection(ctx: RepositoryContext) {
+export function objectTableSelection(ctx: RepositoryContext, includeVariantConfiguration = false) {
   return ctx.db
     .select({
       entityId: dataTables.entityId,
       name: entities.title,
       schemaVersion: dataTables.schemaVersion,
       primaryColumnId: dataTables.primaryColumnId,
+      ...(includeVariantConfiguration && {
+        variantsConfigured: sql<boolean>`exists (
+          SELECT 1 FROM ${objectVariantCatalogs}
+          WHERE ${objectVariantCatalogs.organizationId} = ${dataTables.organizationId}
+            AND ${objectVariantCatalogs.objectKey} = 'table_row'
+            AND ${objectVariantCatalogs.scopeId} = ${dataTables.entityId}
+        )`,
+      }),
       // Catalog fields and revision share one snapshot. The indexed lookup runs only for the page.
       columns: sql<{ definition: TableColumn; targetTableId: string | null }[]>`coalesce((
         SELECT jsonb_agg(jsonb_build_object(
@@ -94,7 +106,11 @@ export function objectTableSelection(ctx: RepositoryContext) {
 }
 
 /** Server-only definition with trusted codecs and bindings; discovery separately redacts targets. */
-export async function authorizedObjectDefinition(ctx: RepositoryContext, identity: ObjectIdentity) {
+export async function authorizedObjectDefinition(
+  ctx: RepositoryContext,
+  identity: ObjectIdentity,
+  includeVariantConfiguration = false,
+) {
   const enabled = await authorizeObjectDefinitions(ctx);
   if (identity.kind === "builtin") {
     const native = nativeObjectDefinition(ctx.scope.organizationId, identity.key, enabled);
@@ -102,7 +118,7 @@ export async function authorizedObjectDefinition(ctx: RepositoryContext, identit
     return { ...(await resolveNativeDefinitions(ctx, [native]))[0]!, references: undefined };
   }
   if (!enabled.includes("tables")) throw new AccessDeniedError();
-  const [table] = await objectTableSelection(ctx).where(
+  const [table] = await objectTableSelection(ctx, includeVariantConfiguration).where(
     and(
       eq(dataTables.organizationId, ctx.scope.organizationId),
       eq(dataTables.entityId, identity.tableId),
@@ -117,5 +133,6 @@ export async function authorizedObjectDefinition(ctx: RepositoryContext, identit
     name: table.name,
     revision: table.schemaVersion,
     extensionRevision: 0,
+    variantsConfigured: table.variantsConfigured ?? false,
   };
 }

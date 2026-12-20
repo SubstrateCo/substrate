@@ -13,6 +13,7 @@ import {
   resolveTableDefinition,
 } from "./definitions";
 import { nativeObjectDefinition, nativeObjectDefinitions } from "./native";
+import type { VariantScope } from "./variants/catalog";
 import { and, asc, eq, gt, inArray } from "drizzle-orm";
 
 function describe(
@@ -113,13 +114,17 @@ function scalarExtensionMetadata(schema: ExtensionSchema | undefined) {
 }
 
 /** Internal batch for record metadata; catalog authorization never grants record access. */
-export async function readNativeMetadata(ctx: RepositoryContext, keys: readonly string[]) {
+export async function readNativeMetadata(
+  ctx: RepositoryContext,
+  keys: readonly string[],
+  variantScope?: VariantScope,
+) {
   const enabled = await authorizeObjectDefinitions(ctx);
   const definitions = [...new Set(keys)].flatMap((key) => {
     const definition = nativeObjectDefinition(ctx.scope.organizationId, key, enabled);
     return definition ? [definition] : [];
   });
-  const resolved = await resolveNativeDefinitions(ctx, definitions);
+  const resolved = await resolveNativeDefinitions(ctx, definitions, variantScope);
   const objects = await readableTargets(
     ctx,
     resolved.map(({ definition, name, revision, extensionRevision }) => ({
@@ -131,13 +136,14 @@ export async function readNativeMetadata(ctx: RepositoryContext, keys: readonly 
     object: objects[index]!,
     extensionSchema: entry.extensionSchema,
     extensions: scalarExtensionMetadata(entry.extensionSchema),
+    variantsConfigured: entry.variantsConfigured,
   }));
 }
 
 /** For the existing human/interface or agent context. This returns no record values or SQL bindings. */
 export function objectsRepository(ctx: RepositoryContext) {
-  async function read(identity: ObjectIdentity) {
-    const resolved = await authorizedObjectDefinition(ctx, identity);
+  async function read(identity: ObjectIdentity, includeVariantConfiguration = false) {
+    const resolved = await authorizedObjectDefinition(ctx, identity, includeVariantConfiguration);
     const { definition, name, revision, extensionRevision, references } = resolved;
     const [object] = await readableTargets(ctx, [
       { ...describe(definition, name, extensionRevision, references), revision },
@@ -145,6 +151,7 @@ export function objectsRepository(ctx: RepositoryContext) {
     return {
       object: object!,
       extensionSchema: "extensionSchema" in resolved ? resolved.extensionSchema : undefined,
+      variantsConfigured: resolved.variantsConfigured,
     };
   }
   return {
@@ -181,6 +188,11 @@ export function objectsRepository(ctx: RepositoryContext) {
 
     async get(identity: ObjectIdentity): Promise<DiscoveredObject> {
       return (await read(identity)).object;
+    },
+
+    async getWithVariantConfiguration(identity: ObjectIdentity) {
+      const { object, variantsConfigured } = await read(identity, true);
+      return { object, variantsConfigured };
     },
 
     /** Safe discovery and scalar schema from one authorized catalog snapshot. */
