@@ -17,6 +17,7 @@ import { messagingConversations, messagingMessages } from "../../messaging/schem
 import { appliedTaskLabels } from "../../projects/labels";
 import { projectHeader } from "../../projects/record";
 import { liveProjectTasks, liveTask } from "../access";
+import { taskConfiguration, taskConfigurations } from "../configuration";
 import { taskProjection } from "../object";
 import type { TaskRow } from "../record";
 import { tasks } from "../tasks.schema";
@@ -56,7 +57,17 @@ export function queryTasks(ctx: RepositoryContext, input: TaskQueryInput) {
 }
 
 /** Task list fields, without the description read by the task's detail or export. */
-export function queryTaskSummaries(ctx: RepositoryContext, input: TaskQueryInput) {
+export async function queryTaskSummaries(ctx: RepositoryContext, input: TaskQueryInput) {
+  const rows = await queryNativeTaskSummaries(ctx, input);
+  const configured = await taskConfigurations(
+    ctx,
+    rows.map((row) => row.task),
+  );
+  return rows.map((row, index) => ({ ...row, task: configured[index]! }));
+}
+
+/** Native summaries for adapters that expose configuration through separate metadata. */
+export function queryNativeTaskSummaries(ctx: RepositoryContext, input: TaskQueryInput) {
   const { description: _description, ...summary } = taskProjection(
     ctx.scope.organizationId,
     entities,
@@ -216,6 +227,17 @@ export async function queryTaskSource(
 }
 
 export async function queryTaskDetail(
+  ctx: RepositoryContext,
+  identity: SessionIdentity,
+  task: TaskRow,
+) {
+  const result = await queryNativeTaskDetail(ctx, identity, task);
+  const { variants, extensions } = await taskConfiguration(ctx, task);
+  return { ...result, detail: { ...result.detail, variants, extensions } };
+}
+
+/** Native detail for adapters that expose configuration through separate metadata. */
+export async function queryNativeTaskDetail(
   ctx: RepositoryContext,
   identity: SessionIdentity,
   task: TaskRow,

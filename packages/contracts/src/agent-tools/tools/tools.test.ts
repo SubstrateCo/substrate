@@ -247,6 +247,8 @@ test("every write with a requestId names what a replay or proposal must check", 
     "unsubscribe",
     "reply",
     "upload_file",
+    // Configuration scopes include a workspace catalog, not only record-backed containers.
+    "publish_object_configuration",
     // Access requests check the request receipt, not readability of the requested record.
     "request_access",
   ];

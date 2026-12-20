@@ -8,6 +8,7 @@ import {
 } from "@substrate/contracts/files/pictures";
 import type { ActorType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
+import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
 
@@ -24,6 +25,7 @@ import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import { objectChanges } from "../../core/objects/events";
+import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
 import { entityGrants } from "../../core/permissions/schema";
@@ -33,8 +35,11 @@ import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
 import { changeResourceAccess } from "../notifications/access-changes";
+import { objectVariantCatalogs } from "../objects/variants/schema";
 import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
+import { taskConfigurations } from "../tasks/configuration";
+import type { TaskConfigurationMetadata } from "../tasks/contracts";
 import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
 import { taskObject } from "../tasks/object";
@@ -48,6 +53,10 @@ import { projectObject, projectProjection } from "./object";
 import { queryProjects } from "./queries";
 import { projectHeader, projectHeaderOn } from "./record";
 import { projects } from "./schema";
+import {
+  readProjectTaskConfiguration,
+  publishProjectTaskConfiguration,
+} from "./task-configuration";
 import {
   and,
   count,
@@ -107,6 +116,16 @@ export function projectRepository(context: RepositoryContext) {
   const provider = joinedActorProvider();
   const projectWhere = (id: string) =>
     and(eq(projects.organizationId, scope.organizationId), eq(projects.entityId, id));
+  const taskConfigurationProbe = {
+    hasTaskConfiguration: sql<boolean>`${projects.taskConfigurationRevision} > 0
+      OR EXISTS (SELECT 1 FROM ${objectVariantCatalogs}
+        WHERE ${objectVariantCatalogs.organizationId} = ${scope.organizationId}
+          AND ${objectVariantCatalogs.objectKey} = 'task'
+          AND ${objectVariantCatalogs.scopeId} = ${projects.entityId})
+      OR EXISTS (SELECT 1 FROM ${objectExtensionSchemas}
+        WHERE ${objectExtensionSchemas.organizationId} = ${scope.organizationId}
+          AND ${objectExtensionSchemas.objectKey} = 'task')`,
+  };
   function selectWithLevel<T extends SelectedFields>(entityId: string, fields: T) {
     const level = sql<PermissionLevel | null>`${context.accessLevel(projects.entityId)}`;
     return db
@@ -332,6 +351,17 @@ export function projectRepository(context: RepositoryContext) {
   function scalar<T>(query: SQLWrapper & PromiseLike<{ items: T }[]>) {
     return sql<T>`(${query})`;
   }
+  function configuredTasks(
+    projectEntityId: string,
+    items: ProjectTaskItem[],
+    configured: boolean,
+  ): Promise<(ProjectTaskItem & Partial<TaskConfigurationMetadata>)[]> {
+    if (!configured) return Promise.resolve(items);
+    return taskConfigurations(
+      context,
+      items.map((task) => ({ ...task, projectEntityId })),
+    );
+  }
   const withPictures = <T extends { image: string | null }>(rows: T[]) =>
     rows.map((row) => {
       const parsed = managedPicture.safeParse(row.image);
@@ -371,6 +401,10 @@ export function projectRepository(context: RepositoryContext) {
   }
   return {
     get,
+    taskConfiguration: (projectEntityId: string) =>
+      readProjectTaskConfiguration(context, projectEntityId),
+    publishTaskConfiguration: (projectEntityId: string, input: PublishProjectTaskConfiguration) =>
+      publishProjectTaskConfiguration(context, projectEntityId, input),
     /** get, with the caller's level, members and live task counts by status in one statement. */
     async getWithTaskCounts(entityId: string) {
       const counts = db
@@ -475,6 +509,7 @@ export function projectRepository(context: RepositoryContext) {
           ),
         );
       const [row] = await selectWithLevel(projectEntityId, {
+        ...taskConfigurationProbe,
         actors: scalar(availableActors(projectEntityId)),
         tasks: scalar(
           projectTasks(
@@ -496,12 +531,13 @@ export function projectRepository(context: RepositoryContext) {
         level: row.level!,
         currentActorEntityId: scope.actorEntityId,
         actors: withPictures(row.actors),
-        tasks: row.tasks,
+        tasks: await configuredTasks(projectEntityId, row.tasks, row.hasTaskConfiguration),
         links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
       };
     },
     async getDetail(projectEntityId: string) {
       const [row] = await selectWithLevel(projectEntityId, {
+        ...taskConfigurationProbe,
         members: scalar(members(projectEntityId)),
         actors: scalar(availableActors(projectEntityId)),
         tasks: scalar(projectTasks(projectEntityId, isNull(taskHeader.archivedAt))),
@@ -516,7 +552,7 @@ export function projectRepository(context: RepositoryContext) {
         currentActorEntityId: scope.actorEntityId,
         members: withPictures(row.members),
         actors: withPictures(row.actors),
-        tasks: row.tasks,
+        tasks: await configuredTasks(projectEntityId, row.tasks, row.hasTaskConfiguration),
         archivedParents: row.archivedParents,
         archivedCount: row.archivedCount,
         links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
@@ -535,12 +571,13 @@ export function projectRepository(context: RepositoryContext) {
       }
       const named = inArray(tasks.entityId, ids);
       const [row] = await selectWithLevel(projectEntityId, {
+        ...taskConfigurationProbe,
         tasks: scalar(projectTasks(projectEntityId, named)),
         links: namedTaskLinkRows(context, projectEntityId, ids),
       });
       if (!row) return context.deny(projectEntityId, "view", { type: "project" });
       return {
-        tasks: row.tasks,
+        tasks: await configuredTasks(projectEntityId, row.tasks, row.hasTaskConfiguration),
         links: row.links.map((link) => compactProjectLink(toLinkView(link), projectEntityId)),
       };
     },
@@ -551,7 +588,7 @@ export function projectRepository(context: RepositoryContext) {
         before = archivedCursor.exec(cursor);
         if (!before) throw new ValidationError("Invalid cursor.");
       }
-      const [project] = await selectWithLevel(projectEntityId, {});
+      const [project] = await selectWithLevel(projectEntityId, taskConfigurationProbe);
       if (!project) return context.deny(projectEntityId, "view", { type: "project" });
       const rows = await taskItems(
         db
@@ -574,7 +611,11 @@ export function projectRepository(context: RepositoryContext) {
       const page = rows.slice(0, archivedPageSize);
       const last = rows.length > archivedPageSize ? page.at(-1) : undefined;
       return {
-        items: page.map((row) => row.item),
+        items: await configuredTasks(
+          projectEntityId,
+          page.map((row) => row.item),
+          project.hasTaskConfiguration,
+        ),
         nextCursor: last ? `${last.cursor}|${last.item.entityId}` : null,
       };
     },
@@ -600,7 +641,14 @@ export function projectRepository(context: RepositoryContext) {
             description: fields.description!,
             taskLabels,
           })
-          .returning();
+          .returning({
+            entityId: projects.entityId,
+            organizationId: projects.organizationId,
+            entityType: projects.entityType,
+            description: projects.description,
+            image: projects.image,
+            taskLabels: projects.taskLabels,
+          });
         await recordActivity(ctx, { entityId: entity.entityId, action: "created" }, entity);
         ctx.effects.hint(workHint(scope.organizationId, entity.entityId));
         return { ...project!, name, archivedAt: null, archivedByActorEntityId: null };

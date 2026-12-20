@@ -1,30 +1,18 @@
 import { taskStatusLabels, taskStatusValues, type TaskStatus } from "@substrate/contracts/tasks";
 
-import { useState, type PointerEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { Task } from "../types";
+import { TaskPointerSensor } from "./task-pointer-sensor";
 import {
   DndContext,
   DragOverlay,
   MeasuringStrategy,
-  PointerSensor,
   pointerWithin,
   useSensor,
   useSensors,
   type Modifier,
 } from "@dnd-kit/core";
-
-class TaskPointerSensor extends PointerSensor {
-  static override activators = [
-    {
-      eventName: "onPointerDown" as const,
-      handler: ({ nativeEvent }: PointerEvent) =>
-        nativeEvent.isPrimary &&
-        nativeEvent.button === 0 &&
-        !(nativeEvent.target instanceof Element && nativeEvent.target.closest("[aria-haspopup]")),
-    },
-  ];
-}
 
 const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 const resolveStatus = (over: { data: { current?: { status?: unknown } }; id: unknown } | null) =>

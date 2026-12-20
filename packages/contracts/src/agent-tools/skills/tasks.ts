@@ -80,6 +80,13 @@ Set \`completed\` only when the work is really finished. If someone must check i
 - \`create_project\` accepts initial \`taskLabels: [{ name, color }]\`; the server assigns IDs. Colors are six-digit hex strings.
 - \`update_project\` changes the name, description or label catalog. A description replaces the whole text. Use \`changes.taskLabelChanges\` with \`add: [{ name, color }]\`, \`update: [{ id, name?, color? }]\` or \`remove: [id]\`. Renaming preserves selections; removing clears the label from all tasks. Names must be unique within the project.
 
+## Shared task configuration
+
+- Read \`read_object_configuration { objectKey: "task", scopeId: projectId }\` to create or change task variants, workflows, custom fields and layouts for that project.
+- Publish \`publish_object_configuration { requestId, objectKey: "task", scopeId: projectId, configuration: { expectedRevision, catalog, fields, layouts, layoutByVariant, positions } }\`. Use the native configuration returned by the read; preserve all unchanged entries and IDs. Use its revision as expectedRevision, not catalogRevision or extensionSchemaVersion.
+- Existing project configuration permissions still apply. Safe changes publish directly; destructive changes wait for server-managed owner approval. A workflow defines allowed states and transitions, not permission to change individual tasks.
+- Provisioning task fields also requires workspace admin permission through your owner's access. Owning the project alone is not enough. Approval of a destructive change does not grant admin permission.
+
 ## Deleting, archiving and sharing
 
 These follow the substrate-records skill: only when your owner asks, and deletions wait for their approval.
@@ -129,6 +136,7 @@ export const tasksGuide: AppGuide = {
     "update_tasks { requestId, updates: [{ taskId, changes }] } as in update_task",
     "create_project { requestId, name, description?, taskLabels?: [{ name, color }] }",
     "update_project { requestId, projectId, changes: { name?, description?, taskLabelChanges?: { add?, update?, remove? } } }",
+    'read_object_configuration { objectKey: "task", scopeId: projectId }',
   ],
   skill: tasksSkill,
 };

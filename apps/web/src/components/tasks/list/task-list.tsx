@@ -6,6 +6,7 @@ import { useId, type ReactNode } from "react";
 
 import { TaskBoard } from "../board/task-board";
 import { taskSwimlaneOptions } from "../board/task-swimlanes";
+import { ConfiguredTaskList } from "../configured/configured-task-list";
 import { TaskStatusDrag } from "../drag/task-status-drag";
 import { blockedTaskIds } from "../links/task-relations";
 import { TaskStatusIcon } from "../task-cues/task-status-icon";
@@ -25,6 +26,8 @@ import { TaskListToolbar } from "./task-list-toolbar";
 import { taskStatusGroups } from "./task-status-groups";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { ErrorState } from "@/components/feedback/states/error-state";
+import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ViewOptionControl } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { PageBody, PageToolbar } from "@/components/layout/page-layout";
@@ -39,6 +42,7 @@ import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { isArchivedTask } from "@/lib/tasks/task-status";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
+import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import { cn } from "cn";
 import { Archive, ChevronRight, Columns3, ListTodo, Plus, Rows3, SearchX } from "lucide-react";
@@ -90,7 +94,27 @@ function useTaskListSearch() {
   };
 }
 
-export function TaskList({
+export function TaskList(props: Parameters<typeof NativeTaskList>[0]) {
+  const { organizationId } = useWorkspaceScope();
+  const configuration = useTaskConfiguration(organizationId, props.detail.project.entityId);
+  const hasConfiguredTasks = props.detail.tasks.some((task) => (task.variants?.revision ?? 0) > 0);
+  if (!configuration.data && hasConfiguredTasks)
+    return configuration.error ? (
+      <ErrorState
+        title="Couldn’t load task configuration"
+        onRetry={() => void configuration.refetch()}
+      />
+    ) : (
+      <LoadingState label="Loading task configuration" />
+    );
+  return configuration.data && configuration.data.catalogRevision > 0 ? (
+    <ConfiguredTaskList {...props} configuration={configuration.data} />
+  ) : (
+    <NativeTaskList {...props} />
+  );
+}
+
+function NativeTaskList({
   detail,
   canEdit,
   selectedId,

@@ -1,3 +1,4 @@
+import { publishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import {
   projectArchivedRequest,
   projectExport,
@@ -45,6 +46,36 @@ export function createTasksRoutes(services: TasksService, scopes: Scopes) {
     )
     .get("/projects", v("query", projectList), scopes.workspace("query"), async (c) =>
       respond(c, await services.listProjects(c.var.scope, c.req.valid("query"))),
+    )
+    .get(
+      "/projects/:projectEntityId/task-configuration",
+      v("param", projectRequest.pick({ projectEntityId: true })),
+      v("query", workspaceInput),
+      scopes.workspace("query"),
+      async (c) => {
+        const result = await services.getTaskConfiguration(
+          c.var.scope,
+          c.req.valid("param").projectEntityId,
+        );
+        // oxlint-disable-next-line architecture/layer-syntax -- This endpoint's contract returns configuration directly, not a result envelope.
+        return result.success ? c.json(result.data) : respond(c, result);
+      },
+    )
+    .put(
+      "/projects/:projectEntityId/task-configuration",
+      v("param", projectRequest.pick({ projectEntityId: true })),
+      v("query", workspaceInput),
+      v("json", publishProjectTaskConfiguration),
+      scopes.workspace("query"),
+      async (c) => {
+        const result = await services.publishTaskConfiguration(
+          c.var.scope,
+          c.req.valid("param").projectEntityId,
+          c.req.valid("json"),
+        );
+        // oxlint-disable-next-line architecture/layer-syntax -- This endpoint's contract returns configuration directly, not a result envelope.
+        return result.success ? c.json(result.data) : respond(c, result);
+      },
     )
     .get("/project", v("query", projectRequest), scopes.workspace("query"), async (c) =>
       respond(c, await services.getProject(c.var.scope, c.req.valid("query"))),

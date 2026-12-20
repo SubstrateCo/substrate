@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 63;
+export const POLICY_VERSION = 64;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -86,8 +86,12 @@ ${handoffRule}
 const deletionRule =
   "- Agent creation and permanent deletion require approval; authorized agent edits, message moves and attachment removal do not.";
 
+const configurationRule =
+  "- Publish shared variants/workflows directly; only server-classified destructive changes need approval.";
+
 const approvalRules = `- Submit requested changes once; claim only verified success.
 ${deletionRule}
+${configurationRule}
 - APPROVAL_PENDING means nothing ran yet. Report what awaits approval. Never retry or bypass it. Finish independent work now; resume dependent steps from the approval_result receipt. Respect declines and report failures.`;
 
 const triggerBehaviorRules = `## Why you are working
@@ -129,6 +133,7 @@ const toolRules = `## Tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  64: { approvals: approvalRules },
   63: { subscriptions: subscriptionRules, memory: memoryRules },
   62: { subscriptions: subscriptionRules, memory: memoryRules },
   61: { memory: memoryRules },

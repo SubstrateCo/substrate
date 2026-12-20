@@ -12,6 +12,7 @@ import { AccessDeniedError } from "../../errors";
 import { resolveDefinition } from "../tables/query/query";
 import { dataTables, tableColumns } from "../tables/schema";
 import { loadExtensionSchemas } from "./extensions/catalog";
+import { scopedExtensionSchema } from "./extensions/scope";
 import { nativeObjectDefinition } from "./native";
 import type { VariantScope } from "./variants/catalog";
 import { objectVariantCatalogs } from "./variants/schema";
@@ -36,7 +37,13 @@ export async function resolveNativeDefinitions(
   const schemas = await loadExtensionSchemas(ctx, keys, variantScope);
   return definitions.map((native) => {
     const key = native.identity.kind === "builtin" ? native.identity.key : "";
-    const schema = schemas.get(key);
+    const loaded = schemas.get(key);
+    const schema = loaded
+      ? scopedExtensionSchema(
+          loaded,
+          variantScope?.objectKey === "task" ? variantScope.scopeId : undefined,
+        )
+      : undefined;
     return {
       definition: schema ? mergeObjectExtensions(native, schema) : native,
       name: key,

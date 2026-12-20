@@ -264,7 +264,11 @@ class WorkspaceRepositories extends ActorRepositories {
     private readonly resolved: ResolvedWorkspace,
     private readonly inTransaction = false,
   ) {
-    super(workspaceContext.db, workspaceContext.scope, collectedEffects(workspaceContext.db) ?? null);
+    super(
+      workspaceContext.db,
+      workspaceContext.scope,
+      collectedEffects(workspaceContext.db) ?? null,
+    );
   }
 
   get messaging() {
@@ -486,6 +490,7 @@ function standalone(
       "getDetail",
       "getTasks",
       "getTaskInspector",
+      "taskConfiguration",
       "archivedTasks",
       "list",
       "exportStart",

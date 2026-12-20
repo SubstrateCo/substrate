@@ -1,4 +1,9 @@
 import "@/components/test-support";
+import {
+  standardTaskConfiguration,
+  type ProjectTaskConfiguration,
+} from "@substrate/contracts/tasks/configuration";
+
 import type { ReactNode } from "react";
 
 import type { ProjectDetail, Task } from "../types";
@@ -28,6 +33,7 @@ const parent = {
 let detail: ProjectDetail;
 const loadedProject = mock(() => ({ resource: { data: detail } }));
 let sectionsPending = false;
+let configuration: ProjectTaskConfiguration | undefined;
 const parentReads: string[][] = [];
 const router = await import("@tanstack/react-router");
 await mock.module("@tanstack/react-router", () => ({
@@ -39,6 +45,9 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
 }));
 await mock.module("@/queries/tasks/use-project", () => ({
   useLoadedProject: loadedProject,
+}));
+await mock.module("@/queries/tasks/use-task-configuration", () => ({
+  useTaskConfiguration: () => ({ data: configuration }),
 }));
 await mock.module("@/queries/records/detail-readiness", () => ({
   useRecordSectionsPending: () => sectionsPending,
@@ -63,7 +72,10 @@ await mock.module("../archive/archive-actions", () => ({
 await mock.module("../editor/task-form", () => ({
   TaskEditForm: () => <Input aria-label="Task draft" defaultValue="Draft" />,
 }));
-await mock.module("./task-properties", () => ({ TaskProperties: () => null }));
+await mock.module("./task-properties", () => ({
+  TaskProperties: ({ status, items }: { status?: ReactNode; items?: string[] }) =>
+    !items || items.includes("status") ? (status ?? <span>Native task status</span>) : null,
+}));
 await mock.module("./actions/task-actions", () => ({ TaskActions: () => null }));
 await mock.module("./task-blockers", () => ({ TaskBlockers: () => null }));
 await mock.module("./task-subtasks", () => ({ TaskSubtasks: () => null }));
@@ -139,6 +151,9 @@ const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 function setup() {
   loadedProject.mockClear();
   sectionsPending = false;
+  configuration = undefined;
+  delete task.variants;
+  delete task.extensions;
   parentReads.length = 0;
   detail = {
     project: { entityId: "project", name: "Launch", description: "", taskLabels: [] },
@@ -266,6 +281,108 @@ test("task-local inspector content and linked tasks do not load the full project
     fireEvent.click(ui.getByRole("button", { name: "Archived parent" }));
     expect(select).toHaveBeenCalledWith("parent");
     expect(ui.getByRole("heading", { name: "Child" })).toBeDefined();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
+
+test("implicit task configuration retains the original sheet until a custom layout is published", async () => {
+  const f = setup();
+  const tree = () =>
+    f.wrap(<TaskDetail projectEntityId="project" taskId="child" visible onSelectTask={() => {}} />);
+  const ui = render(tree());
+  try {
+    await act(settle);
+    configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");
+    configuration.layouts[0]!.sections[0]!.name = "Configured fields";
+    ui.rerender(tree());
+    expect(ui.queryByRole("button", { name: "Configured fields" })).toBeNull();
+    expect(ui.getByText("Instructions")).toBeDefined();
+    configuration = { ...configuration, revision: 1 };
+    ui.rerender(tree());
+    expect(ui.getByRole("button", { name: "Configured fields" })).toBeDefined();
+    expect(ui.getByText("Instructions")).toBeDefined();
+    configuration = {
+      ...configuration,
+      layouts: configuration.layouts.map((layout) => ({
+        ...layout,
+        sections: layout.sections.map((section) => ({ ...section, name: "Live fields" })),
+      })),
+    };
+    ui.rerender(tree());
+    expect(ui.getByRole("button", { name: "Live fields" })).toBeDefined();
+    expect(ui.queryByRole("button", { name: "Configured fields" })).toBeNull();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
+
+test("a layout-only revision keeps native status and hides type-specific fields without membership", async () => {
+  const f = setup();
+  configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");
+  configuration.revision = 1;
+  configuration.fields = [
+    { id: "global", name: "Global field", type: "text" },
+    { id: "restricted", name: "Restricted field", type: "text" },
+  ];
+  configuration.catalog.variants[0]!.fields = [{ fieldId: "restricted" }];
+  configuration.layouts[0]!.sections[0]!.items.push("global", "restricted");
+  task.variants = { catalog: configuration.catalog, revision: 1, availableStateIds: [] };
+  task.extensions = { schemaVersion: 1, version: 0, values: {} };
+  const ui = render(
+    f.wrap(<TaskDetail projectEntityId="project" taskId="child" visible onSelectTask={() => {}} />),
+  );
+  try {
+    await act(settle);
+    expect(ui.getByText("Native task status")).toBeDefined();
+    expect(ui.getByLabelText("Global field")).toBeDefined();
+    expect(ui.queryByText("Restricted field")).toBeNull();
+    expect(ui.queryByText("Not started")).toBeNull();
+  } finally {
+    ui.unmount();
+    f.client.clear();
+  }
+});
+
+test("task sheet field order survives reload without replacing explicit layout order", async () => {
+  const f = setup();
+  configuration = standardTaskConfiguration("01000000-0000-7000-8000-000000000000");
+  configuration.revision = 1;
+  configuration.fields = [
+    { id: "first", name: "First field", type: "text" },
+    { id: "zulu", name: "Zulu shared", type: "text" },
+    { id: "placed", name: "Placed field", type: "text" },
+    { id: "second", name: "Second field", type: "text" },
+    { id: "alpha", name: "Alpha shared", type: "text" },
+  ];
+  const variant = configuration.catalog.variants[0]!;
+  variant.fields = [{ fieldId: "second" }, { fieldId: "first" }, { fieldId: "placed" }];
+  configuration.layouts[0]!.sections[0]!.items = ["placed"];
+  task.variants = {
+    catalog: configuration.catalog,
+    revision: 1,
+    selection: { variantId: variant.id, revision: 1, version: 0 },
+    availableStateIds: [],
+  };
+  task.extensions = { schemaVersion: 1, version: 0, values: {} };
+  const tree = () =>
+    f.wrap(<TaskDetail projectEntityId="project" taskId="child" visible onSelectTask={() => {}} />);
+  const ui = render(tree());
+  const names = ["Placed field", "Second field", "First field", "Alpha shared", "Zulu shared"];
+  const order = () =>
+    ui
+      .getAllByRole("textbox")
+      .map((input) => input.getAttribute("aria-label"))
+      .filter((name) => name && names.includes(name));
+  try {
+    await act(settle);
+    expect(order()).toEqual(names);
+    configuration = { ...configuration, fields: configuration.fields.toReversed() };
+    ui.rerender(tree());
+    expect(order()).toEqual(names);
+    expect(configuration.layouts[0]!.sections[0]!.items).toEqual(["placed"]);
   } finally {
     ui.unmount();
     f.client.clear();

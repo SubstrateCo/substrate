@@ -11,6 +11,10 @@ import { libraryRepository } from "../files/library/library";
 import { renameChannel } from "../messaging/conversations/channel-names";
 import { removeMessageAttachments } from "../messaging/messages/editing/attachment-removal";
 import { moveMessages } from "../messaging/messages/editing/message-moves";
+import {
+  publishAgentObjectConfiguration,
+  readAgentObjectConfiguration,
+} from "../objects/variants/agent-configuration";
 import { mcpAgentWorkTools, subscriptionTools } from "./agent-work/agent-work";
 import { mcpAgentTools } from "./agents";
 import { mcpCalendarTools } from "./calendar";
@@ -44,7 +48,7 @@ export type ToolHandlers = {
 
 /** External assistants run with their owner's access and no turn. */
 export type ToolRun =
-  | { kind: "external"; userAgentId: string }
+  | { kind: "external"; userAgentId: string; approvedProposalId?: string }
   | { kind: "turn"; turn: ServerTurn }
   | {
       kind: "proposal";
@@ -116,6 +120,20 @@ export function serverToolHandlers(
     };
   }
   return {
+    read_object_configuration: async (input) => ({
+      objectKey: input.objectKey,
+      scopeId: input.scopeId,
+      configuration: await readAgentObjectConfiguration(ctx, input),
+    }),
+    publish_object_configuration: async (input) => ({
+      objectKey: input.objectKey,
+      scopeId: input.scopeId,
+      configuration: await publishAgentObjectConfiguration(
+        ctx,
+        input,
+        run.kind === "proposal" || (run.kind === "external" && !!run.approvedProposalId),
+      ),
+    }),
     request_access: (input) => accessRequestRepository(ctx).request(input),
     remove_message_attachments: async (value) => {
       const result = await removeMessageAttachments(ctx, identity, value.attachments);

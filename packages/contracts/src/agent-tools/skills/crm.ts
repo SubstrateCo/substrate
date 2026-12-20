@@ -42,6 +42,8 @@ Follow substrate-records. Resolve project, assignee and existing follow-ups befo
 
 ## Deal progress
 
+- For shared deal variants and workflows, read \`read_object_configuration { objectKey: "deal", scopeId: "00000000-0000-0000-0000-000000000000" }\`. Publish with \`publish_object_configuration { requestId, objectKey: "deal", scopeId: "00000000-0000-0000-0000-000000000000", configuration: { expectedRevision, catalog } }\`. Use the returned revision and preserve unchanged IDs and entries. Existing workspace configuration permissions apply; safe changes run directly and destructive changes wait for server-managed owner approval. State categories must use existing pipeline stage IDs.
+
 - For a NEW deal with a known amount and no stated currency, call \`get_crm_setup\` to read the organization's CRM settings and use its configured defaultCurrency. A deal without an amount needs no settings read. An explicit currency override wins. A null defaultCurrency means unset: ask your owner when a known amount needs a currency; never silently assume USD or infer currency from locale. If the amount is unknown, keep both amount and currency null.
 - Organization defaults do not supply an amount or expected close date. Keep those unknown until supplied. Changing defaults never authorizes converting amounts or updating the currencies of existing deals; preserve their current values unless your owner explicitly requests a specific change.
 - If staleDealDays is returned, use that configured threshold for stale-deal review, not as a reminder schedule or proof of customer inactivity. Use \`update_crm_settings\` only on an explicit request with the real organization-admin capability; do not alter settings just to complete a deal.

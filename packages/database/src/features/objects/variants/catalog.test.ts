@@ -1,5 +1,6 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 import { columnDefinition, createTable } from "@substrate/contracts/tables/input";
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { dealVariantScope, publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
@@ -63,6 +64,9 @@ async function taskSetup() {
       ],
     },
   ];
+  const standard = standardTaskConfiguration(scope.scopeId).catalog;
+  catalog.variants.push(...standard.variants);
+  catalog.lifecycles.push(...standard.lifecycles);
   return { task, scope, text, catalog };
 }
 
@@ -78,6 +82,28 @@ async function assign(setup: Awaited<ReturnType<typeof taskSetup>>) {
     version: 3,
   });
 }
+
+test("trusted initial publication preserves virtual Standard tasks while adding custom types", async () => {
+  const { task, scope, catalog } = await taskSetup();
+  const replacement = structuredClone(catalog);
+  const standard = standardTaskConfiguration(scope.scopeId).catalog;
+  replacement.variants = replacement.variants.filter(
+    (variant) => variant.id !== standard.defaultVariantId,
+  );
+  expect(await rejection(publishVariantCatalog(ctx(), scope, 0, replacement))).toBeInstanceOf(
+    ValidationError,
+  );
+  expect(await readVariantCatalog(ctx(), scope)).toBeUndefined();
+  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
+  await publishVariantCatalog(ctx(), scope, 0, catalog);
+  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(0);
+  expect(
+    await f.forActor(f.alice).tasks.update(task.entityId, { title: "Still editable" }),
+  ).toMatchObject({
+    title: "Still editable",
+    status: "not_started",
+  });
+});
 
 test("scope reads enforce grants, organization boundaries, and app availability", async () => {
   const { scope, catalog } = await taskSetup();

@@ -10,7 +10,7 @@ import { sourceThreadDiscussion } from "../../messaging/discussion-target";
 import { queryProjectSummaries } from "../../projects/queries";
 import { projectRepository } from "../../projects/repository";
 import { linksOfTask } from "../../tasks/links";
-import { queryTaskSummaries, queryTaskDetail } from "../../tasks/queries/queries";
+import { queryNativeTaskSummaries, queryNativeTaskDetail } from "../../tasks/queries/queries";
 import { taskRepository } from "../../tasks/repository";
 import { messageFiles, recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
@@ -69,7 +69,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
       // The position keeps the microseconds that order the page.
       const position = jsonCursor(scope, "list_tasks", input, taskCursor);
       const assignee = await resolveActor(ctx, identity, input.assigneeActorId);
-      const rows = await queryTaskSummaries(ctx, {
+      const rows = await queryNativeTaskSummaries(ctx, {
         projectEntityId: input.projectId,
         archived: input.archived,
         statuses: input.statuses,
@@ -104,7 +104,7 @@ export function mcpTaskQueries(ctx: RepositoryContext, identity: SessionIdentity
     },
     async getTask(taskId: string): Promise<RecordDetail<"task">> {
       const task = await taskRepository(ctx).get(taskId);
-      const { detail, source } = await queryTaskDetail(ctx, identity, task);
+      const { detail, source } = await queryNativeTaskDetail(ctx, identity, task);
       const discussion = (await sourceThreadDiscussion(ctx, identity, taskId)) ?? {
         kind: "conversation" as const,
         conversationId: detail!.discussionConversationId,

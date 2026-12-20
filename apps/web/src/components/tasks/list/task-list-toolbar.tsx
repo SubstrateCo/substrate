@@ -9,7 +9,13 @@ import {
   type TaskSort,
 } from "./task-filters";
 import { IconAction } from "@/components/feedback/actions/icon-action";
-import { FilterBar, SortControl, type FilterField, type SortOption } from "@/components/filters";
+import {
+  FilterBar,
+  SortControl,
+  type FilterField,
+  type FilterValue,
+  type SortOption,
+} from "@/components/filters";
 import { PageToolbar } from "@/components/layout/page-layout";
 import { ActorAvatar } from "@/components/people/actor-avatar";
 import { actorFilterOptions } from "@/components/people/actor-filter-options";
@@ -90,6 +96,7 @@ export function TaskListToolbar({
   shown,
   total,
   viewControl,
+  configurationFilters,
 }: {
   filters: TaskFilters;
   onChange: (filters: TaskFilters) => void;
@@ -99,6 +106,11 @@ export function TaskListToolbar({
   shown: number;
   total: number;
   viewControl: ReactNode;
+  configurationFilters?: {
+    fields: readonly FilterField<"type" | "state">[];
+    value: FilterValue<"type" | "state">;
+    onChange: (value: FilterValue<"type" | "state">) => void;
+  };
 }) {
   const set = (patch: Partial<TaskFilters>) => onChange({ ...filters, ...patch });
   const mobile = !useMinWidth("md");
@@ -129,11 +141,20 @@ export function TaskListToolbar({
         </div>
       )}
       <div className="flex-1 py-0.5 @3xl:min-w-0 @3xl:flex-auto">
-        <FilterBar
-          fields={taskFilterFields(assignees, filters.assignee, labels)}
-          value={taskFilterValue(filters)}
-          onValueChange={(value) => onChange(withTaskFilterValue(filters, value))}
-          clearable={shown > 0}
+        <FilterBar<TaskFilterFieldId | "type" | "state">
+          fields={[
+            ...taskFilterFields(assignees, filters.assignee, labels),
+            ...(configurationFilters?.fields ?? []),
+          ]}
+          value={{ ...taskFilterValue(filters), ...configurationFilters?.value }}
+          onValueChange={(value) => {
+            onChange(withTaskFilterValue(filters, value));
+            const configured: FilterValue<"type" | "state"> = {};
+            if (value.type) configured.type = value.type;
+            if (value.state) configured.state = value.state;
+            configurationFilters?.onChange(configured);
+          }}
+          clearable={shown > 0 || !!configurationFilters}
         />
       </div>
       <div className="ml-auto flex h-8 shrink-0 items-center gap-2">

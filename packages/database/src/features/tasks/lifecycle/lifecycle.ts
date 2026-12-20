@@ -5,11 +5,12 @@ import { entities } from "../../../core/entities/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
-import { objectVariantRecords } from "../../objects/variants/schema";
+import { objectVariantCatalogs, objectVariantRecords } from "../../objects/variants/schema";
 import { requireUnarchived } from "../../projects/archive";
 import { workHint } from "../../realtime/routing";
 import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { archivedTaskMessage, liveTask } from "../access";
+import { nativeTaskSelection, releaseNativeTaskVariants } from "../configuration";
 import { taskHeader, taskHeaderOn } from "../record";
 import { tasks } from "../tasks.schema";
 import { and, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
@@ -36,6 +37,13 @@ async function taskSubtree(
       WHERE membership.organization_id = ${ctx.scope.organizationId}
         AND membership.entity_id = subtree.entity_id
         AND membership.object_key = 'task'
+    ) OR EXISTS (
+      SELECT 1 FROM ${objectVariantCatalogs} configured
+      WHERE configured.organization_id = ${ctx.scope.organizationId}
+        AND configured.object_key = 'task' AND configured.scope_id = ${projectId}
+        AND configured.catalog->'variants' @> jsonb_build_array(jsonb_build_object(
+          'id', ${nativeTaskSelection(projectId, "not_started").variantId}::text
+        ))
     )`
         : sql`false`
     } AS "hasVariant" FROM subtree
@@ -137,7 +145,11 @@ export function taskLifecycle(context: RepositoryContext) {
           projectId !== destinationProjectId,
         );
         const ids = subtree.map((row) => row.entityId);
-        if (projectId !== destinationProjectId && subtree.some((row) => row.hasVariant))
+        if (
+          projectId !== destinationProjectId &&
+          subtree.some((row) => row.hasVariant) &&
+          !(await releaseNativeTaskVariants(ctx, projectId, destinationProjectId, ids))
+        )
           throw new ValidationError(
             "Remap task variants before moving this task or its subtasks to another project.",
           );

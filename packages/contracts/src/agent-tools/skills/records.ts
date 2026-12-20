@@ -31,6 +31,13 @@ Each app's skill says what its records mean. These rules hold for every record.
 - A question costs your owner a full extra turn. If a small detail is open and easy to change later, choose the closest fit, do the work, and say what you chose.
 - For record_event, read the assigned record and relevant accessible context. Stay within the assignment, preserve others' edits and report results or blockers privately by default.
 
+## Shared object configuration
+
+- Use \`read_object_configuration { objectKey, scopeId }\` to read shared variants and lifecycle workflows before editing them. This is not an individual record update.
+- Use \`publish_object_configuration { requestId, objectKey, scopeId, configuration }\` with the current expectedRevision and the full configuration. Preserve unchanged IDs, fields and workflows. The app's skill names its scope and configuration shape.
+- Create variants and workflows directly within the owner's request. Safe changes need no extra approval. The server compares the old and new configuration and holds destructive changes for owner approval; callers cannot declare a change safe or bypass configuration permissions.
+- Pending approval means no configuration was published. Wait for its receipt. After a revision conflict, read again and reconcile other people's edits.
+
 ## Retries
 
 - Give each new create, change or reply a new \`requestId\`. Reuse it only to retry the same call with the same input after an error.

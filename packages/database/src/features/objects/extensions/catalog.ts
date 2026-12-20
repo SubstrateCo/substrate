@@ -1,6 +1,7 @@
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
 
 import { requireAppsEnabled } from "../../../core/apps/access";
+import { requireOpenAccess } from "../../../core/entities/archive";
 import {
   parseExtensionFields,
   requireExtensionObject,
@@ -15,7 +16,7 @@ import {
 } from "../../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../../core/objects/extensions/types";
 import type { RepositoryContext } from "../../../core/repository-context";
-import { ConflictError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import type { VariantScope } from "../variants/catalog";
 import { objectVariantCatalogs } from "../variants/schema";
 import { prepareExtensionReferenceRefresh } from "./targets";
@@ -157,8 +158,45 @@ export function provisionExtensionFields(
     fields: ExtensionColumn[];
   },
 ) {
+  return provisionFields(ctx, input);
+}
+
+/** Internal project configuration path; preserves both project and workspace management rights. */
+export async function provisionAgentProjectTaskFields(
+  ctx: RepositoryContext,
+  projectEntityId: string,
+  input: { expectedSchemaVersion: number; fields: ExtensionColumn[] },
+) {
   return ctx.transaction(async (tx) => {
-    await tx.requireOrganizationAdmin({ human: true });
+    const actor = await tx.requireActiveActor();
+    if (actor.type !== "agent") throw new AccessDeniedError();
+    const access = await tx.requireAccess(projectEntityId, "owner", { type: "project" });
+    requireOpenAccess(access);
+    await tx.claimRoot(access);
+    return provisionFields(
+      tx,
+      {
+        ...input,
+        objectKey: "task",
+        owner: `project-task:${projectEntityId}`,
+      },
+      true,
+    );
+  });
+}
+
+function provisionFields(
+  ctx: RepositoryContext,
+  input: {
+    objectKey: ExtensionObjectKey;
+    owner: string;
+    expectedSchemaVersion: number;
+    fields: ExtensionColumn[];
+  },
+  agent = false,
+) {
+  return ctx.transaction(async (tx) => {
+    await tx.requireOrganizationAdmin({ human: !agent });
     requireExtensionObject(input.objectKey);
     if (!input.owner.trim() || input.owner.length > 100)
       throw new ValidationError("Invalid extension owner.");
