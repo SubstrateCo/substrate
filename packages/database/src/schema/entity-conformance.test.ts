@@ -139,6 +139,7 @@ const nonEntityOrgTables = {
   agent_turn_source_messages: "agent_runtime",
   agent_turns: "agent_runtime",
   agent_work_items: "agent_runtime",
+  external_inbox_items: "agent_runtime",
   user_agents: "agent_runtime",
   // Ephemeral WebRTC meeting & usage state
   meeting_calls: "meeting_webrtc",
