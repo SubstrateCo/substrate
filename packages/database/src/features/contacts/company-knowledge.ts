@@ -3,14 +3,17 @@ import { recordHint } from "@substrate/contracts/realtime";
 
 import { companies } from "../../core/contacts/companies.schema";
 import { contactInteractions } from "../../core/contacts/interactions/interactions.schema";
+import { companyObject } from "../../core/contacts/objects";
 import { requireUnarchived } from "../../core/entities/archive";
 import { entities } from "../../core/entities/schema";
 import { relatedLink } from "../../core/links/repository";
 import { entityLinks } from "../../core/links/schema";
+import { prepareObjectPatch } from "../../core/objects";
+import { objectChanges } from "../../core/objects/events";
 import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
-import { companiesRepository } from "./companies";
+import { readAuthorizedCompany } from "./company-queries";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 
 const start = "<!-- substrate:company-knowledge -->";
@@ -26,7 +29,7 @@ export async function maintainCompanyKnowledge(
   return context.transaction(async (ctx) => {
     const access = await ctx.requireAccess(entityId, "edit", { type: "company" });
     requireUnarchived(access.entity);
-    const { company } = await companiesRepository(ctx).getCompany(entityId);
+    const company = await readAuthorizedCompany(ctx, access);
     if (company.summary !== value.expectedSummary)
       throw new ConflictError("Company summary changed. Read it again and preserve the edits.");
     const ids = [...new Set(value.sources.map((source) => source.interactionId))];
@@ -166,7 +169,19 @@ export async function maintainCompanyKnowledge(
     if (!written)
       throw new ConflictError("Company summary or linked evidence changed. Read it again.");
     await ctx.updateHeader(entityId, {});
-    await recordActivity(ctx, { entityId, action: "updated", changedFields: ["summary"] }, access);
+    const definition = companyObject(ctx.scope.organizationId);
+    const before = { summary: company.summary };
+    const plan = prepareObjectPatch(definition, before, { summary });
+    await recordActivity(
+      ctx,
+      {
+        entityId,
+        action: "updated",
+        changedFields: ["summary"],
+        objectChanges: objectChanges(definition, before, plan.normalized),
+      },
+      access,
+    );
     ctx.effects.hint(
       recordHint(ctx.scope.organizationId, access.entity, ["detail", "activity", "related"]),
     );

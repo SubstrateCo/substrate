@@ -24,15 +24,18 @@ function textField<Schema extends z.ZodType, Column extends AnyColumn>(
     operations: ["read", "write", "filter", "sort"],
     operators: ["eq", "neq", "contains", "is_empty", "is_not_empty"],
     codec,
-    binding: scalarFieldBinding({
-      key: `contacts.${partition}.${id}`,
-      partition,
-      select: column,
-      // SAFETY: Native projections expose this typed column under id; reads must not normalize stored data.
-      read: (record) => record[id] as z.output<Schema>,
-      type: "text",
-      codec,
-    }),
+    binding: {
+      events: "scalar",
+      ...scalarFieldBinding({
+        key: `contacts.${partition}.${id}`,
+        partition,
+        select: column,
+        // SAFETY: Native projections expose this typed column under id; reads must not normalize stored data.
+        read: (record) => record[id] as z.output<Schema>,
+        type: "text",
+        codec,
+      }),
+    },
   } as const;
 }
 

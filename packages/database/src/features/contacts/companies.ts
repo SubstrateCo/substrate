@@ -15,15 +15,16 @@ import {
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { objectChanges } from "../../core/objects/events";
 import { appEnabledCondition } from "../../core/permissions/app-visibility";
-import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
+import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { containsText } from "../../core/search/matching";
-import { AccessDeniedError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { dealHeader, dealHeaderOn, dealRecord } from "../crm/deals/record";
 import { crmDeals } from "../crm/schema";
-import { and, asc, eq, gt } from "drizzle-orm";
+import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
+import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
 type CompanyInput = z.input<typeof companyFields>;
@@ -51,25 +52,11 @@ export function companiesRepository(context: RepositoryContext) {
       recordHint(org, { entityId: id, entityType: "company" }, ["detail", "activity", "related"]),
     );
   }
-  async function read(ctx: RepositoryContext, id: string) {
-    const [row] = await ctx.db
-      .select(projection.full)
-      .from(companies)
-      .innerJoin(companyHeader, companyHeaderOn)
-      .where(target(id));
-    if (!row) throw new AccessDeniedError();
-    return row;
-  }
-  /** The readable companies of a list page, after the cursor. */
   function listWhere(options: RecordListOptions) {
-    const afterEntityId = entityCursor(options.afterEntityId);
-    return and(
-      eq(companies.organizationId, org),
-      context.readable(companies.entityId, "view", "company"),
-      afterEntityId ? gt(companies.entityId, afterEntityId) : undefined,
+    return companyPageWhere(context, options.afterEntityId, [
       archiveFilter(companyHeader, options.archived),
       options.search ? containsText(companyHeader.title, options.search) : undefined,
-    );
+    ]);
   }
   return {
     /** Every field of each company, for export and agent tools. */
@@ -102,9 +89,9 @@ export function companiesRepository(context: RepositoryContext) {
           ? await previousRequest(ctx, "company", input.requestId, fingerprint)
           : null;
         if (previous) {
-          await ctx.requireAccess(previous, "view", { type: "company" });
+          const access = await ctx.requireAccess(previous, "view", { type: "company" });
           changed(ctx, previous);
-          return read(ctx, previous);
+          return readAuthorizedCompany(ctx, access);
         }
         const { name, ...fields } = value;
         const entity = await ctx.createEntity("company", { title: name });
@@ -130,12 +117,18 @@ export function companiesRepository(context: RepositoryContext) {
         return { ...row!, name, archivedAt: null };
       });
     },
-    async updateCompany(id: string, input: CompanyInput): Promise<CompanyRow> {
-      const value = parseInput(companyFields, input);
+    async updateCompany(id: string, input: Partial<CompanyInput>): Promise<CompanyRow> {
+      // Keep omission distinct from create defaults; the shared field codecs validate each value.
+      const value = {
+        name: input.name,
+        website: input.website,
+        domain: input.domain,
+        summary: input.summary,
+      };
       return context.transaction(async (ctx) => {
         const access = await ctx.requireAccess(id, "edit", { type: "company" });
         requireUnarchived(access.entity, "Restore the company first.");
-        const previous = await read(ctx, id);
+        const previous = await readAuthorizedCompany(ctx, access);
         const before = readObjectValues(definition, previous);
         const plan = prepareObjectPatch(definition, before, value);
         // SAFETY: This definition contains exactly the native company input fields.
@@ -155,14 +148,23 @@ export function companiesRepository(context: RepositoryContext) {
             .where(target(id));
         }
         changed(ctx, id);
-        await recordActivity(ctx, { entityId: id, action: "updated", changedFields }, access);
+        await recordActivity(
+          ctx,
+          {
+            entityId: id,
+            action: "updated",
+            changedFields,
+            objectChanges: objectChanges(definition, before, plan.normalized),
+          },
+          access,
+        );
         return { ...previous, ...plan.normalized };
       });
     },
     async getCompany(id: string) {
       const access = await context.requireAccess(id, "view", { type: "company" });
       const [company, people, deals] = await Promise.all([
-        read(context, id),
+        readAuthorizedCompany(context, access),
         db
           .select({ contact: contactProjection.full, affiliation: contactAffiliations })
           .from(contactAffiliations)

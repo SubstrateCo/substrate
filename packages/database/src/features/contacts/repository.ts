@@ -10,6 +10,7 @@ import { contactRepository } from "../../core/contacts/repository";
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { objectChanges } from "../../core/objects/events";
 import {
   entityCursor,
   pageSize,
@@ -46,8 +47,39 @@ export function contactApplicationRepository(context: RepositoryContext) {
       recordHint(org, { entityId: id, entityType: "contact" }, ["detail", "activity", "related"]),
     );
   }
+  function updateContact(id: string, input: Partial<ContactInput>) {
+    const value = parseInput(contactProfileInput.partial(), input);
+    return context.transaction(async (ctx) => {
+      const repo = contactRepository(ctx, await ctx.requireAccess(id, "edit", { type: "contact" }));
+      const previous = await repo.get(id);
+      requireUnarchived(previous);
+      const before = readObjectValues(definition, previous);
+      const plan = prepareObjectPatch(definition, before, value);
+      // SAFETY: This definition contains exactly the native descriptive ContactInput fields.
+      const changedFields = plan.changes.map((change) => change.fieldId as keyof typeof value);
+      if (!changedFields.length) {
+        return previous;
+      }
+      const row = await repo.updateChanged(id, plan.normalized, previous);
+      if (!row) return repo.get(id);
+      changed(ctx, id);
+      await recordActivity(ctx, {
+        entityId: id,
+        action: "updated",
+        changedFields,
+        objectChanges: objectChanges(definition, before, plan.normalized),
+      });
+      return row;
+    });
+  }
+  const native = contactRepository(context);
+  // SAFETY: Filtering removes exactly the two native writers; all other keys and values stay intact.
+  const repository = Object.fromEntries(
+    Object.entries(native).filter(([key]) => key !== "update" && key !== "updateChanged"),
+  ) as Omit<typeof native, "update" | "updateChanged">;
   return {
-    ...contactRepository(context),
+    ...repository,
+    update: updateContact,
     ...affiliationRepository(context),
     mutateContactDetail: (input: Parameters<typeof mutateContactDetail>[1]) =>
       mutateContactDetail(context, input),
@@ -63,29 +95,7 @@ export function contactApplicationRepository(context: RepositoryContext) {
         changed(ctx, row.entityId);
         return row;
       }),
-    updateContact(id: string, input: Partial<ContactInput>) {
-      const value = parseInput(contactProfileInput.partial(), input);
-      return context.transaction(async (ctx) => {
-        const repo = contactRepository(
-          ctx,
-          await ctx.requireAccess(id, "edit", { type: "contact" }),
-        );
-        const previous = await repo.get(id);
-        requireUnarchived(previous);
-        const before = readObjectValues(definition, previous);
-        const plan = prepareObjectPatch(definition, before, value);
-        // SAFETY: This definition contains exactly the native descriptive ContactInput fields.
-        const changedFields = plan.changes.map((change) => change.fieldId as keyof typeof value);
-        if (!changedFields.length) {
-          return previous;
-        }
-        const row = await repo.updateChanged(id, plan.normalized, previous);
-        if (!row) return repo.get(id);
-        changed(ctx, id);
-        await recordActivity(ctx, { entityId: id, action: "updated", changedFields });
-        return row;
-      });
-    },
+    updateContact,
     /** Every field of each contact, for export and agent tools. */
     listContacts: async (options: RecordListOptions = {}) =>
       db

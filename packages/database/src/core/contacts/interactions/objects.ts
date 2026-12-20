@@ -31,7 +31,13 @@ function attribute<Value, Selection extends AnyColumn>(
     operations: ["read", "write"],
     protected: protectedField,
     codec,
-    binding: { key, partition: "interaction", select, read: (record) => codec.parse(record[key]) },
+    binding: {
+      key,
+      partition: "interaction",
+      events: key === "summary" ? "scalar" : undefined,
+      select,
+      read: (record) => codec.parse(record[key]),
+    },
   } satisfies ObjectField<Value, Selection>;
 }
 
@@ -58,11 +64,14 @@ export function interactionObject(organizationId: string, origin: string) {
       entityId: nativeField("entityId", contactInteractions.entityId),
       organizationId: nativeField("organizationId", contactInteractions.organizationId),
       entityType: nativeField("entityType", contactInteractions.entityType),
-      summary: attribute(
-        "summary",
-        contactInteractions.summary,
-        fieldCodec((value) => z.string().trim().min(1).max(10000).parse(value)),
-      ),
+      summary: {
+        ...attribute(
+          "summary",
+          contactInteractions.summary,
+          fieldCodec((value) => z.string().trim().min(1).max(10000).parse(value)),
+        ),
+        type: "text",
+      },
       kind: attribute(
         "kind",
         contactInteractions.kind,

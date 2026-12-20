@@ -9,10 +9,11 @@ import {
 } from "../../core/objects";
 import { mergeObjectExtensions } from "../../core/objects/extensions/definition";
 import { objectExtensionValues } from "../../core/objects/extensions/schema";
-import { entityCursor, pageSize, type RepositoryContext } from "../../core/repository-context";
+import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
 import { readExtensionSchema } from "../objects/extensions/catalog";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { companyPageWhere } from "./company-queries";
+import { and, asc, eq, sql } from "drizzle-orm";
 
 /** Internal scalar read composition. Native commands and the extension writer still own mutations. */
 export async function queryCompanyObjects(
@@ -40,7 +41,6 @@ export async function queryCompanyObjects(
     Object.entries(projection).map(([id, expression]) => [id, sql`${expression}`]),
   );
   const limit = pageSize(input.limit);
-  const after = entityCursor(input.afterEntityId);
   const rows = await ctx.db
     .select({
       entityId: companies.entityId,
@@ -58,11 +58,10 @@ export async function queryCompanyObjects(
       ),
     )
     .where(
-      and(
-        eq(companies.organizationId, ctx.scope.organizationId),
-        ctx.readable(companies.entityId, "view", "company"),
-        after ? gt(companies.entityId, after) : undefined,
-        ...(input.filters ?? []).map((filter) => compileObjectPredicate(definition, filter)),
+      companyPageWhere(
+        ctx,
+        input.afterEntityId,
+        (input.filters ?? []).map((filter) => compileObjectPredicate(definition, filter)),
       ),
     )
     .orderBy(asc(companies.entityId))

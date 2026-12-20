@@ -1,6 +1,7 @@
 import { RepositoryContext } from "../../core/repository-context";
 import { entities } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
+import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { maintainCompanyKnowledge } from "./company-knowledge";
 import { expect, test } from "bun:test";
@@ -140,4 +141,30 @@ test("company knowledge refuses unlinked, deleted and cross-workspace evidence",
   expect((await x.repo.companies.getCompany(x.company.entityId)).company.summary).toBe(
     x.company.summary,
   );
+});
+
+test("company knowledge reads company scalars once without detail collections", async () => {
+  const x = await knowledgeFixture();
+  const tracked = recordQueries();
+  const context = new RepositoryContext(tracked.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.alice,
+  });
+  const saved = await maintainCompanyKnowledge(context, x.company.entityId, x.input);
+  expect(saved).toMatchObject({
+    entityId: x.company.entityId,
+    name: x.company.name,
+  });
+  expect(saved.summary).toContain("[open] Pilot awaits legal approval.");
+  expect(tracked.queries.filter((query) => selectsFrom(query, "companies"))).toHaveLength(1);
+  for (const table of ["contact_affiliations", "crm_deals"])
+    expect(tracked.queries.filter((query) => selectsFrom(query, table))).toEqual([]);
+  tracked.queries.length = 0;
+  expect(
+    await maintainCompanyKnowledge(context, x.company.entityId, {
+      ...x.input,
+      expectedSummary: saved.summary,
+    }),
+  ).toEqual(saved);
+  expect(tracked.queries.filter((query) => /^update /i.test(query))).toEqual([]);
 });
