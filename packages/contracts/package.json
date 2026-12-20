@@ -69,6 +69,7 @@
     "./files/media": "./src/files/media.ts",
     "./files/markdown": "./src/files/markdown.ts",
     "./files/attachments": "./src/files/attachments.ts",
+    "./files/transcription": "./src/files/transcription.ts",
     "./files/pictures": "./src/files/pictures.ts",
     "./tasks": "./src/tasks/status.ts",
     "./tables/input": "./src/tables/input.ts",

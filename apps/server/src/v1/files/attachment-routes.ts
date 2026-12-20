@@ -5,6 +5,7 @@ import {
   taskAttachmentTarget,
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
+import { startTranscription, finishTranscription } from "@substrate/contracts/files/transcription";
 import { workspaceInput } from "@substrate/contracts/workspace";
 
 import { respond, v } from "../../shared/http";
@@ -20,6 +21,18 @@ import { Hono } from "hono";
 
 export function createAttachmentRoutes(services: AttachmentService, scopes: Scopes) {
   return new Hono<ScopeEnv>()
+    .post(
+      "/messages/transcription",
+      v("json", startTranscription),
+      scopes.workspace("json"),
+      async (c) => respond(c, await services.startTranscription(c.var.scope, c.req.valid("json"))),
+    )
+    .put(
+      "/messages/transcription",
+      v("json", finishTranscription),
+      scopes.workspace("json"),
+      async (c) => respond(c, await services.finishTranscription(c.var.scope, c.req.valid("json"))),
+    )
     .get(
       "/records/:entityId/text-preview",
       v("param", recordAttachmentParam),

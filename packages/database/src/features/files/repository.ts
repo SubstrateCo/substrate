@@ -21,6 +21,7 @@ import {
 } from "./metadata";
 import { publishFiles } from "./publication";
 import { entityAttachments, messageAttachments } from "./schema";
+import { attachmentTranscriptions } from "./transcription";
 import { and, eq, sql } from "drizzle-orm";
 
 /** A stored file is still in use while a record or a message has it attached. */
@@ -101,6 +102,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
   }
 
   return {
+    ...attachmentTranscriptions(context),
     /** The files attached to a record its reader can open. */
     async list(entityId: string) {
       await context.requireAccess(entityId, "view", { type: attachmentTypes });

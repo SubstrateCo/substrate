@@ -1,4 +1,5 @@
 import { methods, type Theme } from "@substrate/contracts/desktop/window-ipc";
+import { transcriptionProvider } from "@substrate/contracts/files/transcription";
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { defineScopedPreference, definePreference } from "./preference";
@@ -23,6 +24,10 @@ const workspaceKey =
  * Some keys predate this registry and keep their original names and formats.
  */
 export const preferences = {
+  transcriptionProvider: definePreference("substrate:voice:transcription-provider", {
+    schema: transcriptionProvider,
+    fallback: "hex" as const,
+  }),
   theme: definePreference<Theme>("substrate-theme", {
     schema: methods.setTheme.input,
     fallback: "system",

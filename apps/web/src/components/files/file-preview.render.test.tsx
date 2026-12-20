@@ -204,7 +204,11 @@ test.each([
   try {
     const player = s.view.getByLabelText(`${kind}.file`);
     expect(player.tagName.toLowerCase()).toBe(kind);
-    expect(player.hasAttribute("controls")).toBe(true);
+    if (kind === "video") expect(player.hasAttribute("controls")).toBe(true);
+    else {
+      expect(s.view.getByRole("button", { name: "Play audio.file" })).toBeTruthy();
+      expect(s.view.getByRole("slider", { name: "Seek audio.file" })).toBeTruthy();
+    }
     expect(player.getAttribute("preload")).toBe("metadata");
     expect(player.getAttribute("src")).toContain("/playback?");
     expect(eligibilityReads).toEqual([]);

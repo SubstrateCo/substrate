@@ -624,6 +624,13 @@
       "when": 1797632205943,
       "tag": "0088_external_assistants",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1797804497248,
+      "tag": "0089_plain_sunspot",
+      "breakpoints": true
     }
   ]
 }

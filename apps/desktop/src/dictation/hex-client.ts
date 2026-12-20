@@ -57,12 +57,12 @@ export function hexClient(endpoint: HexEndpoint, request: typeof fetch = fetch) 
     return response.json();
   }
   return {
-    async ready() {
+    async ready(requireCapture = true) {
       z.object({ apiVersion: z.literal("2") }).parse(await call("/health"));
       const capabilities = z
         .object({ serviceCapture: z.boolean() })
         .parse(await call("/capabilities"));
-      if (!capabilities.serviceCapture)
+      if (requireCapture && !capabilities.serviceCapture)
         throw new HexError("Open Hex and finish its setup, or update Hex to use dictation.");
     },
     async start() {
@@ -81,3 +81,44 @@ export function hexClient(endpoint: HexEndpoint, request: typeof fetch = fetch) 
   };
 }
 export type HexClient = ReturnType<typeof hexClient>;
+
+export async function transcribeHex(endpoint: HexEndpoint, audio: Uint8Array, signal: AbortSignal) {
+  const headers = { authorization: `Bearer ${endpoint.token}` };
+  const modelsResponse = await fetch(`http://127.0.0.1:${endpoint.port}/models`, {
+    headers,
+    redirect: "error",
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+  });
+  if (!modelsResponse.ok) throw new HexError("Could not check Hex models. Open Hex and try again.");
+  const models = z
+    .array(
+      z.object({
+        id: z.string(),
+        installed: z.boolean(),
+        verified: z.boolean(),
+        languages: z.array(z.string()),
+        supportsLanguageDetection: z.boolean(),
+      }),
+    )
+    .parse(await modelsResponse.json())
+    .filter((model) => model.installed && model.verified);
+  const model = models.find((model) => model.supportsLanguageDetection) ?? models.at(0);
+  if (!model) throw new HexError("Open Hex and install a transcription model first.");
+  const language = model.supportsLanguageDetection ? "auto" : model.languages.at(0);
+  if (!language) throw new HexError("This Hex model has no supported language.");
+  const query = new URLSearchParams({ model: model.id, language });
+  const response = await fetch(`http://127.0.0.1:${endpoint.port}/transcriptions?${query}`, {
+    method: "POST",
+    redirect: "error",
+    headers: { ...headers, "content-type": "audio/wav" },
+    body: audio.slice().buffer,
+    signal: AbortSignal.any([signal, AbortSignal.timeout(5 * 60_000)]),
+  });
+  if (!response.ok)
+    throw new HexError(
+      response.status === 429
+        ? "Hex is busy. Try transcribing again in a moment."
+        : "Hex could not transcribe this audio. Open Hex and check that a model is ready.",
+    );
+  return z.object({ transcript: z.string().max(100_000) }).parse(await response.json()).transcript;
+}

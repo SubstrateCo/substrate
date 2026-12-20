@@ -1,0 +1,4 @@
+ALTER TABLE "message_attachments" ADD COLUMN "transcription" jsonb;--> statement-breakpoint
+ALTER TABLE "message_attachments" ADD COLUMN "transcription_user_id" text;--> statement-breakpoint
+ALTER TABLE "message_attachments" ADD CONSTRAINT "message_attachments_transcription_user_id_user_id_fk" FOREIGN KEY ("transcription_user_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "message_attachment_transcription_user_idx" ON "message_attachments" USING btree ("transcription_user_id") WHERE "message_attachments"."transcription_user_id" is not null;

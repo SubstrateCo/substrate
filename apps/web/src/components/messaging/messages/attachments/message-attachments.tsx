@@ -17,6 +17,8 @@ import { ActionContextMenu } from "@/components/layout/actions/action-context-me
 import { Image } from "@/components/ui/image";
 import { Pressable } from "@/components/ui/pressable";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AudioAttachment } from "@/components/voice/audio-attachment";
+import type { TranscriptionTarget } from "@/queries/files/transcription";
 import { cn } from "cn";
 
 const isImage = (attachment: Attachment) =>
@@ -29,6 +31,7 @@ export function MessageAttachments({
   previewHref,
   loadTextPreview,
   sender,
+  audioTarget,
 }: {
   attachments: Attachment[];
   href: (attachment: Attachment) => string;
@@ -36,11 +39,15 @@ export function MessageAttachments({
   previewHref: (attachment: Attachment) => string;
   loadTextPreview: (attachment: Attachment, signal: AbortSignal) => Promise<TextPreview>;
   sender?: ImageViewerSender;
+  audioTarget?: (attachment: Attachment) => TranscriptionTarget;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [imageSizes, setImageSizes] = useState<Record<string, ImageSize | null | undefined>>({});
   const images = attachments.filter(isImage);
-  const files = attachments.filter((attachment) => !isImage(attachment));
+  const audio = attachments.filter((attachment) => attachment.contentType.startsWith("audio/"));
+  const files = attachments.filter(
+    (attachment) => !isImage(attachment) && !attachment.contentType.startsWith("audio/"),
+  );
   const position = images.findIndex((attachment) => attachment.id === selectedId);
   const selected = images.find((attachment) => attachment.id === selectedId);
   const mosaic = images.length > 1;
@@ -100,6 +107,19 @@ export function MessageAttachments({
             );
           })}
         </ul>
+      )}
+      {!!audio.length && (
+        <div className="my-2 grid gap-2">
+          {audio.map((attachment) => (
+            <AudioAttachment
+              key={attachment.id}
+              attachment={attachment}
+              href={href(attachment)}
+              playbackHref={playbackHref(attachment)}
+              target={audioTarget?.(attachment)}
+            />
+          ))}
+        </div>
       )}
       <AttachmentList
         attachments={files}

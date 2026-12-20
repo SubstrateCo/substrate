@@ -1,4 +1,7 @@
+import type { Transcription } from "@substrate/contracts/files/transcription";
+
 import { actors } from "../../core/actors/schema";
+import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { idColumn } from "../../core/ids";
 import { storedFiles } from "../../core/storage/schema";
@@ -9,6 +12,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -64,6 +68,10 @@ export const messageAttachments = pgTable(
     ...fields(),
     conversationId: uuid("conversation_id").notNull(),
     messageId: uuid("message_id").notNull(),
+    transcription: jsonb("transcription").$type<Transcription>(),
+    transcriptionUserId: text("transcription_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     foreignKey({
@@ -92,5 +100,8 @@ export const messageAttachments = pgTable(
     index("message_attachment_file_idx").on(t.fileId),
     // Deleting an actor checks for the attachments it added.
     index("message_attachment_actor_idx").on(t.fileOrganizationId, t.addedByActorEntityId),
+    index("message_attachment_transcription_user_idx")
+      .on(t.transcriptionUserId)
+      .where(sql`${t.transcriptionUserId} is not null`),
   ],
 );

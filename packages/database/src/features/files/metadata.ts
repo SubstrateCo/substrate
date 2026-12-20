@@ -22,6 +22,7 @@ export async function messageAttachmentMetadata(db: DatabaseExecutor, messageIds
       id: messageAttachments.id,
       messageId: messageAttachments.messageId,
       position: messageAttachments.position,
+      transcription: messageAttachments.transcription,
       ...fileMetadata,
     })
     .from(messageAttachments)
@@ -51,6 +52,7 @@ export async function insertMessageAttachments(
         messageId: messageAttachments.messageId,
         position: messageAttachments.position,
         fileId: messageAttachments.fileId,
+        transcription: messageAttachments.transcription,
       }),
   );
   return db
@@ -59,6 +61,7 @@ export async function insertMessageAttachments(
       id: inserted.id,
       messageId: inserted.messageId,
       position: inserted.position,
+      transcription: inserted.transcription,
       ...fileMetadata,
     })
     .from(inserted)

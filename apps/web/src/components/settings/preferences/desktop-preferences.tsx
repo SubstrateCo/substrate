@@ -6,7 +6,6 @@ import type { DesktopSettingsAPI } from "@substrate/contracts/desktop/settings-i
 
 import { useQuery } from "@tanstack/react-query";
 
-import { DictationPreference } from "@/components/dictation/dictation-preference";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { OptionSelect } from "@/components/forms/option-select";
 import { SettingsCard, SettingsRow, SettingsSection } from "@/components/layout/settings";
@@ -114,7 +113,6 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
               )
             }
           />
-          <DictationPreference />
         </SettingsCard>
       )}
     </SettingsSection>

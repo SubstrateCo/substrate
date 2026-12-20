@@ -1,4 +1,5 @@
 import { organizationId, workspaceInput } from "../workspace.ts";
+import type { Transcription } from "./transcription.ts";
 import { z } from "zod";
 
 export const MAX_ATTACHMENTS = 10;
@@ -35,6 +36,7 @@ export interface Attachment {
   size: number;
   contentType: string;
   position: number;
+  transcription?: Transcription | null;
 }
 /** A record that takes attachments, as clients name it. */
 export type RecordAttachmentTarget = { organizationId: string; entityId: string };

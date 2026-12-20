@@ -1,4 +1,4 @@
-import { endpointSchema, hexClient } from "./hex-client.ts";
+import { endpointSchema, hexClient, transcribeHex } from "./hex-client.ts";
 import { expect, test } from "bun:test";
 
 test("discovery rejects unsupported protocols and invalid ports before connecting", () => {
@@ -6,6 +6,53 @@ test("discovery rejects unsupported protocols and invalid ports before connectin
   expect(endpointSchema.safeParse({ ...endpoint, port: 70000 }).success).toBe(false);
   expect(endpointSchema.safeParse({ ...endpoint, apiVersion: "1" }).success).toBe(false);
   expect(endpointSchema.safeParse({ ...endpoint, token: "a\r\ninjected" }).success).toBe(false);
+});
+
+test("file transcription selects an installed model, sends WAV bytes and never requests microphone capture", async () => {
+  const requests: string[] = [];
+  const wav = new Uint8Array([82, 73, 70, 70, 1, 2, 3, 4]);
+  const server = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      const url = new URL(request.url);
+      requests.push(url.pathname);
+      expect(request.headers.get("authorization")).toBe(`Bearer ${"a".repeat(32)}`);
+      if (url.pathname === "/models")
+        return Response.json([
+          {
+            id: "not-installed",
+            installed: false,
+            verified: false,
+            languages: ["auto"],
+            supportsLanguageDetection: true,
+          },
+          {
+            id: "local-model",
+            installed: true,
+            verified: true,
+            languages: ["en"],
+            supportsLanguageDetection: false,
+          },
+        ]);
+      expect(url.searchParams.get("model")).toBe("local-model");
+      expect(url.searchParams.get("language")).toBe("en");
+      expect(request.headers.get("content-type")).toBe("audio/wav");
+      expect(new Uint8Array(await request.arrayBuffer())).toEqual(wav);
+      return Response.json({ transcript: "The review is on Thursday." });
+    },
+  });
+  try {
+    expect(
+      await transcribeHex(
+        { port: server.port!, token: "a".repeat(32), apiVersion: "2", pid: 1 },
+        wav,
+        new AbortController().signal,
+      ),
+    ).toBe("The review is on Thursday.");
+    expect(requests).toEqual(["/models", "/transcriptions"]);
+  } finally {
+    await server.stop(true);
+  }
 });
 
 test("the capture client scopes commands to the returned owner and handles empty cancel replies", async () => {

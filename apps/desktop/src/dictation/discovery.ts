@@ -47,7 +47,7 @@ export async function hexInstalled() {
   return Boolean((await executable()) ?? (await endpoint()));
 }
 
-export async function connectHex() {
+export async function connectHexEndpoint() {
   let found = await endpoint();
   if (!found) {
     const command = await executable();
@@ -64,7 +64,11 @@ export async function connectHex() {
     found = await endpoint();
   }
   if (!found) throw new HexError("Hex is not ready. Open Hex and finish setup, then try again.");
-  const client = hexClient(found);
+  return found;
+}
+
+export async function connectHex() {
+  const client = hexClient(await connectHexEndpoint());
   await client.ready();
   return client;
 }

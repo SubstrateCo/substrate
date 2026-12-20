@@ -5,6 +5,10 @@ import type {
   messageAttachmentRequest,
 } from "@substrate/contracts/files/attachments";
 import { isMarkdownFile } from "@substrate/contracts/files/markdown";
+import type {
+  startTranscription,
+  finishTranscription,
+} from "@substrate/contracts/files/transcription";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
@@ -31,6 +35,22 @@ export function createAttachmentService({
     return textPreview(storage, file.objectKey);
   };
   return {
+    startTranscription(scope: WorkspaceScope, input: z.output<typeof startTranscription>) {
+      return serviceResult(async () => {
+        const committed = await scope.repositories.transaction((repos) =>
+          repos.files.startTranscription(input),
+        );
+        return publish(committed);
+      });
+    },
+    finishTranscription(scope: WorkspaceScope, input: z.output<typeof finishTranscription>) {
+      return serviceResult(async () => {
+        const committed = await scope.repositories.transaction((repos) =>
+          repos.files.finishTranscription(input),
+        );
+        return publish(committed);
+      });
+    },
     recordAttachmentTextPreview(
       scope: WorkspaceScope,
       entityId: string,

@@ -19,6 +19,7 @@ import { DesktopPreferences } from "@/components/settings/preferences/desktop-pr
 import { KeyboardShortcutsSettings } from "@/components/settings/preferences/keyboard-shortcuts-settings";
 import { ThemeControl } from "@/components/theme/theme-control";
 import { Button } from "@/components/ui/button";
+import { TranscriptionPreference } from "@/components/voice/transcription-preference";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences, usePreference } from "@/lib/device-preferences";
 import { Plus, RotateCcw, X } from "lucide-react";
@@ -46,6 +47,7 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
       </SettingsSection>
       <SettingsSection title="Messages">
         <SettingsCard divided>
+          <TranscriptionPreference />
           <SettingsRow
             label="When opening a conversation"
             description="Start at the first unread message or the latest message. Reaching the latest marks the conversation as read."

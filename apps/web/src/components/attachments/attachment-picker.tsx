@@ -2,7 +2,10 @@ import { imagePreviewType } from "@substrate/contracts/files/media";
 
 import { useRef, useState, type ChangeEvent } from "react";
 
-import { AttachmentDraftMedia } from "@/components/attachments/attachment-draft-media";
+import {
+  AttachmentDraftMedia,
+  AudioDraftPreview,
+} from "@/components/attachments/attachment-draft-media";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { Button } from "@/components/ui/button";
@@ -140,7 +143,10 @@ export function AttachmentDraftList({
           tabIndex={compact ? 0 : undefined}
           className={
             compact
-              ? "flex h-20 w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              ? cn(
+                  "flex w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  !uploads.items.some((item) => item.file.type.startsWith("audio/")) && "h-20",
+                )
               : "grid gap-2"
           }
         >
@@ -150,18 +156,28 @@ export function AttachmentDraftList({
             if (compact) mediaSize = "compact";
             else if (imagePreviewType(item.file.type, item.file.name)) mediaSize = "preview";
             return (
-              <li key={item.id} className={cn("min-w-0", compact && "w-64 max-w-full shrink-0")}>
+              <li
+                key={item.id}
+                className={cn(
+                  "min-w-0",
+                  compact && "max-w-full shrink-0",
+                  compact && (item.file.type.startsWith("audio/") ? "w-96" : "w-64"),
+                )}
+              >
                 <Item variant="outline" size="xs" wrap="never" mediaSize={mediaSize}>
                   <AttachmentDraftMedia file={item.file} compact={compact} />
                   <ItemContent>
                     <div className="flex min-w-0">
                       <ItemTitle>
-                        <span className="truncate">{item.file.name}</span>
+                        <span className="truncate">
+                          {item.file.name.startsWith("Voice note ") ? "Voice note" : item.file.name}
+                        </span>
                       </ItemTitle>
                     </div>
                     <ItemDescription role="status">
                       {compact ? <span className="block truncate">{status}</span> : status}
                     </ItemDescription>
+                    {item.file.type.startsWith("audio/") && <AudioDraftPreview file={item.file} />}
                   </ItemContent>
                   <ControlTarget asChild mode="phone-icons">
                     <ItemActions>

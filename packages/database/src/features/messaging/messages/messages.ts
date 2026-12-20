@@ -636,7 +636,8 @@ export function messageOperations(
               'id', ${messageAttachments.id}, 'messageId', ${messageAttachments.messageId},
               'position', ${messageAttachments.position}, 'fileId', ${storedFiles.id},
               'filename', ${storedFiles.filename}, 'size', ${storedFiles.size},
-              'contentType', ${storedFiles.contentType}
+               'contentType', ${storedFiles.contentType},
+               'transcription', ${messageAttachments.transcription}
             ) order by ${messageAttachments.position})
             from ${messageAttachments}
             inner join ${storedFiles} on ${storedFiles.id} = ${messageAttachments.fileId}

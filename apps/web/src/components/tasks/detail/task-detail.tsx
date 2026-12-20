@@ -405,6 +405,7 @@ function TaskSourceAttachments({
           getMessageAttachmentTextPreview(file(attachment.id), signal)
         }
         attachments={query.data.attachments}
+        audioTarget={(attachment) => file(attachment.id)}
         href={(attachment) => messageAttachmentUrl(file(attachment.id))}
         playbackHref={(attachment) => messageAttachmentPlaybackUrl(file(attachment.id))}
         previewHref={(attachment) => messageAttachmentPreviewUrl(file(attachment.id))}

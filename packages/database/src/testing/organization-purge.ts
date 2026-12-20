@@ -18,6 +18,7 @@ import { fileUploads, organizationStorage, storedFiles } from "../core/storage/s
 import { accessRequests } from "../features/access-requests/schema";
 import { agentTurns } from "../features/agent-work/turns/turns.schema";
 import { insertMessageAttachments } from "../features/files/metadata";
+import { messageAttachments } from "../features/files/schema";
 import {
   managedMcpConnections,
   managedMcpGrants,
@@ -522,6 +523,15 @@ export async function organizationPurgeFixture(f: Fixture) {
     },
     [fileB.id],
   );
+  await db.update(messageAttachments).set({
+    transcription: {
+      id: crypto.randomUUID(),
+      provider: "hex",
+      status: "completed",
+      requestedAt: new Date().toISOString(),
+      text: "Private voice note transcript",
+    },
+  });
 
   // Live calls: A hosts one with B in it, A joins B's call, and A starts a call B hosts.
   const meetings = (userId: string, organizationId: string) =>

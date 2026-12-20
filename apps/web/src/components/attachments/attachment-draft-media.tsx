@@ -3,13 +3,14 @@ import { fileMediaKind, imagePreviewType } from "@substrate/contracts/files/medi
 import { useEffect, useState } from "react";
 
 import { ImageViewer } from "./image-viewer";
+import { MediaPlayer } from "./media-player";
 import { MediaPreviewLink } from "./media-preview";
 import { Image } from "@/components/ui/image";
 import { ItemMedia } from "@/components/ui/item";
 import { Pressable } from "@/components/ui/pressable";
 import { usePhone } from "@/hooks/media/use-media-query";
 import { cn } from "cn";
-import { FileText, Play } from "lucide-react";
+import { AudioLines, FileText, Play } from "lucide-react";
 
 export function AttachmentDraftMedia({ file, compact = false }: { file: File; compact?: boolean }) {
   const image = imagePreviewType(file.type, file.name);
@@ -18,7 +19,7 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   const [previewOpen, setPreviewOpen] = useState(false);
   const phone = usePhone();
   useEffect(() => {
-    if (!image && !media) return;
+    if ((!image && !media) || media === "audio") return;
     const url = URL.createObjectURL(file);
     // oxlint-disable-next-line react/set-state-in-effect -- Bind this browser resource after commit so abandoned renders cannot leak blob URLs; effect cleanup releases it.
     setSrc(url);
@@ -26,6 +27,12 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
   }, [file, image, media]);
 
   const fallback = <FileText aria-hidden="true" className="text-muted-foreground" />;
+  if (media === "audio")
+    return (
+      <ItemMedia variant="icon">
+        <AudioLines aria-hidden="true" />
+      </ItemMedia>
+    );
   if (src && media)
     return (
       <ItemMedia variant="icon">
@@ -88,4 +95,15 @@ export function AttachmentDraftMedia({ file, compact = false }: { file: File; co
       </span>
     </ItemMedia>
   );
+}
+
+export function AudioDraftPreview({ file }: { file: File }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    // oxlint-disable-next-line react/set-state-in-effect -- Release this preview's blob URL when its file changes or the draft is removed.
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return src ? <MediaPlayer src={src} filename={file.name} contentType={file.type} /> : null;
 }

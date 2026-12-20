@@ -212,6 +212,7 @@ export function MessageItem({
         <MessageAttachments
           sender={{ actor: author, createdAt: message.createdAt }}
           attachments={message.attachments}
+          audioTarget={(a) => attachmentTarget(a.id)}
           loadTextPreview={(a, signal) =>
             getMessageAttachmentTextPreview(attachmentTarget(a.id), signal)
           }

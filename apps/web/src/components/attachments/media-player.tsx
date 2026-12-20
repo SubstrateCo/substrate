@@ -2,6 +2,7 @@ import { fileMediaKind } from "@substrate/contracts/files/media";
 
 import { useCallback, useState } from "react";
 
+import { AudioPlayer } from "./audio-player";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { cn } from "cn";
 import { File } from "lucide-react";
@@ -53,6 +54,11 @@ function MediaPlayback({ src, filename, contentType, autoPlay, fill }: MediaPlay
       className={cn("w-full", fill ? "h-full min-h-0 object-contain" : "max-h-96 rounded-lg")}
     />
   ) : (
-    <audio {...props} className="w-full" />
+    <AudioPlayer
+      src={src}
+      filename={filename}
+      autoPlay={autoPlay}
+      onError={() => setFailed(true)}
+    />
   );
 }

@@ -200,6 +200,7 @@ test("a new message inserts and returns its attachments in one statement, in inp
       filename: `file-${uploads.indexOf(file)}.txt`,
       size: 10 + uploads.indexOf(file),
       contentType: `text/x-${uploads.indexOf(file)}`,
+      transcription: null,
     })),
   );
   expect(rows.toSorted((a, b) => a.position - b.position).map((row) => row.fileId)).toEqual(
@@ -493,6 +494,7 @@ test("source message files follow message access, not task access", async () => 
         filename: "launch.txt",
         size: 6,
         contentType: "text/plain",
+        transcription: null,
       },
     ],
   });

@@ -20,7 +20,6 @@ import { useComposerDrafts } from "./composer-draft-context";
 import { composerSendKey } from "./composer-send-key";
 import { EmojiPicker } from "./emoji/emoji-picker";
 import { messageMaxLength, useComposerSend } from "./use-composer-send";
-import { DictationControl } from "@/components/dictation/dictation-control";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import { useWorkspaceDockObstacle } from "@/components/layout/workspace/workspace-dock-context";
@@ -82,8 +81,8 @@ export function Composer({
   draftKey,
   conversationId,
   attachmentControls,
-  dictation = false,
   attachmentDrafts,
+  recordingControls,
   onPasteFiles,
   hasAttachments = false,
   attachmentsReady = true,
@@ -97,8 +96,8 @@ export function Composer({
   draftKey: string;
   conversationId: string;
   attachmentControls?: ReactNode;
-  dictation?: boolean;
   attachmentDrafts?: ReactNode;
+  recordingControls?: ReactNode;
   onPasteFiles?: (files: File[]) => void;
   hasAttachments?: boolean;
   attachmentsReady?: boolean;
@@ -188,7 +187,7 @@ export function Composer({
   const [caret, setCaret] = useState(draft.length);
   const limitId = useId();
   const activeReference = referenceQuery(draft, caret);
-  const pickerOpen = references && !!activeReference;
+  const pickerOpen = !recordingControls && references && !!activeReference;
   const overBy = draft.length - messageMaxLength;
   const nearLimit = overBy > -1000;
 
@@ -215,6 +214,10 @@ export function Composer({
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (recordingControls) {
+      event.preventDefault();
+      return;
+    }
     if (event.isComposing || composingRef.current) return;
     const modified = event.altKey || event.ctrlKey || event.metaKey;
     if (
@@ -260,6 +263,9 @@ export function Composer({
               <PopoverAnchor asChild>
                 <div
                   ref={anchor}
+                  hidden={!!recordingControls}
+                  inert={!!recordingControls}
+                  aria-hidden={recordingControls ? true : undefined}
                   data-slot="input-group-control"
                   className="relative w-full min-w-0"
                   onCompositionStart={() => {
@@ -283,11 +289,12 @@ export function Composer({
                     value={draft}
                     references={resolvedReferences}
                     // Allow the next draft while sending. Edits stay locked until saved.
-                    disabled={pending && !!edit}
+                    disabled={!!recordingControls || (pending && !!edit)}
                     onPasteFiles={pending ? undefined : onPasteFiles}
                     listId={pickerOpen ? pickerListId : undefined}
                     activeOptionId={pickerOpen ? activeOptionId : undefined}
                     onChange={(value, position) => {
+                      if (recordingControls) return;
                       setDraft(value);
                       setCaret(position);
                       const next = referenceQuery(value, position);
@@ -344,84 +351,74 @@ export function Composer({
                   </div>
                 </PopoverContent>
               )}
-              {attachmentDrafts}
-              <InputGroupAddon>
-                <ControlTarget asChild mode="coarse-square">
-                  <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
-                    {phone && attachmentControls}
-                    <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
-                    {!phone && attachmentControls}
-                    {dictation && (
-                      <DictationControl
-                        disabled={pending}
-                        onCapture={() => {
-                          const target = editor.current;
-                          const range = target?.getSelection();
-                          const original = draft;
-                          return (text) =>
-                            Boolean(
-                              target &&
-                              editor.current === target &&
-                              range &&
-                              target.insertDictation(original, range, text),
-                            );
-                        }}
-                      />
-                    )}
-                    <span
-                      className={cn(
-                        "ml-auto min-w-0 items-center gap-3 pl-2",
-                        nearLimit ? "contents @lg:flex" : "flex",
-                      )}
-                    >
-                      {nearLimit && (
-                        <span
-                          id={limitId}
-                          aria-live="polite"
-                          className={cn(
-                            "order-last w-full pt-1 text-xs font-normal tabular-nums @lg:order-none @lg:w-auto @lg:truncate @lg:pt-0",
-                            overBy > 0 ? "text-destructive" : "text-muted-foreground",
-                          )}
-                        >
-                          {overBy > 0
-                            ? `Remove ${overBy.toLocaleString("en-US")} ${overBy === 1 ? "character" : "characters"} to send`
-                            : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
-                        </span>
-                      )}
-                      {edit && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={pending}
-                          onClick={edit.onCancel}
-                        >
-                          Cancel
-                        </Button>
-                      )}
+              {recordingControls && <InputGroupAddon>{recordingControls}</InputGroupAddon>}
+              <div
+                className={recordingControls ? "hidden" : "contents"}
+                inert={!!recordingControls}
+                aria-hidden={recordingControls ? true : undefined}
+              >
+                {attachmentDrafts}
+                <InputGroupAddon>
+                  <ControlTarget asChild mode="coarse-square">
+                    <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
+                      {phone && attachmentControls}
+                      <EmojiPicker onSelect={(emoji) => insert(emoji)} disabled={pending} />
+                      {!phone && attachmentControls}
                       <span
                         className={cn(
-                          "grid min-w-16 shrink-0 grid-cols-1",
-                          nearLimit && "ml-auto @lg:ml-0",
+                          "ml-auto min-w-0 items-center gap-3 pl-2",
+                          nearLimit ? "contents @lg:flex" : "flex",
                         )}
                       >
-                        <PendingButton
-                          type="submit"
-                          size={coarsePointer ? "lg" : "sm"}
-                          aria-describedby={nearLimit ? limitId : undefined}
-                          disabled={!canSend}
-                          pending={pending}
-                          onPointerDown={onPointerDown}
-                          onMouseDown={onMouseDown}
+                        {nearLimit && (
+                          <span
+                            id={limitId}
+                            aria-live="polite"
+                            className={cn(
+                              "order-last w-full pt-1 text-xs font-normal tabular-nums @lg:order-none @lg:w-auto @lg:truncate @lg:pt-0",
+                              overBy > 0 ? "text-destructive" : "text-muted-foreground",
+                            )}
+                          >
+                            {overBy > 0
+                              ? `Remove ${overBy.toLocaleString("en-US")} ${overBy === 1 ? "character" : "characters"} to send`
+                              : `${(messageMaxLength - draft.length).toLocaleString("en-US")} characters left`}
+                          </span>
+                        )}
+                        {edit && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={pending}
+                            onClick={edit.onCancel}
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                        <span
+                          className={cn(
+                            "grid min-w-16 shrink-0 grid-cols-1",
+                            nearLimit && "ml-auto @lg:ml-0",
+                          )}
                         >
-                          <Send aria-hidden="true" />
-                          {edit ? "Save" : "Send"}
-                        </PendingButton>
+                          <PendingButton
+                            type="submit"
+                            size={coarsePointer ? "lg" : "sm"}
+                            aria-describedby={nearLimit ? limitId : undefined}
+                            disabled={!canSend}
+                            pending={pending}
+                            onPointerDown={onPointerDown}
+                            onMouseDown={onMouseDown}
+                          >
+                            <Send aria-hidden="true" />
+                            {edit ? "Save" : "Send"}
+                          </PendingButton>
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                </ControlTarget>
-              </InputGroupAddon>
+                    </div>
+                  </ControlTarget>
+                </InputGroupAddon>
+              </div>
             </InputGroup>
           </div>
         </Popover>
