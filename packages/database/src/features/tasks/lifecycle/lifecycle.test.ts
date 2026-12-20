@@ -2,10 +2,11 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { entities } from "../../../core/entities/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
-import { insertAgentActor } from "../../../testing/agent-work/agents";
+import { insertAgentActor, ownedAgent } from "../../../testing/agent-work/agents";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { agentWorkItems } from "../../agent-work/queue/work-items.schema";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
@@ -254,6 +255,50 @@ test("moving a subtree keeps its IDs, discussion, and access container aligned",
   );
   const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, child.entityId));
   expect(entity?.accessEntityId).toBe(destination.entityId);
+});
+
+test("descriptive edits and a subtree move keep native access and do not wake an assignee twice", async () => {
+  const agent = await ownedAgent(f);
+  const { repos, project, task, child } = await tree();
+  const destination = await repos.projects.create({ name: "Destination" });
+  await repos.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "view",
+  });
+  await repos.tasks.update(task.entityId, {
+    title: " Assigned ",
+    assigneeActorEntityId: agent.actorId,
+  });
+  const work = await f.db.select().from(agentWorkItems);
+  expect(work.filter((item) => item.source === "record_event")).toMatchObject([
+    { userAgentId: agent.agentId, sourceRef: { entityId: task.entityId } },
+  ]);
+  await repos.tasks.update(task.entityId, {
+    description: "Keep the native assignment",
+    assigneeActorEntityId: agent.actorId,
+  });
+  await repos.tasks.update(child.entityId, { title: " Renamed child " });
+  await repos.tasks.move(task.entityId, project.entityId, destination.entityId, null);
+  expect((await f.db.select().from(agentWorkItems)).map((item) => item.id).sort()).toEqual(
+    work.map((item) => item.id).sort(),
+  );
+  for (const id of [task.entityId, child.entityId]) {
+    expect(await rejection(f.forActor(f.bob).tasks.get(id))).toBeInstanceOf(AccessDeniedError);
+    const [header] = await f.db.select().from(entities).where(eq(entities.entityId, id));
+    expect(header?.accessEntityId).toBe(destination.entityId);
+  }
+  expect(await repos.tasks.get(task.entityId)).toMatchObject({
+    title: "Assigned",
+    description: "Keep the native assignment",
+    assigneeActorEntityId: agent.actorId,
+    projectEntityId: destination.entityId,
+  });
+  expect(await repos.tasks.get(child.entityId)).toMatchObject({
+    title: "Renamed child",
+    projectEntityId: destination.entityId,
+    parentTaskEntityId: task.entityId,
+  });
 });
 
 test("a move checks both projects' access in one statement and denies view-only or non-project targets", async () => {

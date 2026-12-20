@@ -1,8 +1,10 @@
 import { entities } from "../../../core/entities/schema";
+import { objectProjection } from "../../../core/objects/projection";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { projectHeader } from "../../projects/record";
 import { liveTask } from "../access";
+import { taskObject } from "../object";
 import { tasks } from "../tasks.schema";
 import { and, asc, eq, isNull, lte, notInArray, type SQL } from "drizzle-orm";
 import type { SelectedFields } from "drizzle-orm/pg-core";
@@ -45,19 +47,23 @@ export function dueTasks<T extends SelectedFields>(
   );
 }
 
-const taskRow = {
-  entityId: tasks.entityId,
-  title: entities.title,
-  projectEntityId: tasks.projectEntityId,
-  projectName: projectHeader.title,
-  status: tasks.status,
-  priority: tasks.priority,
-  dueDate: tasks.dueDate,
-};
+function taskRow(organizationId: string) {
+  return {
+    entityId: tasks.entityId,
+    projectEntityId: tasks.projectEntityId,
+    projectName: projectHeader.title,
+    ...objectProjection(taskObject(organizationId, entities), [
+      "title",
+      "status",
+      "priority",
+      "dueDate",
+    ]),
+  };
+}
 
 /** The viewer's open tasks in readable projects, soonest due first and undated last. */
 async function openAssignedTasks(ctx: RepositoryContext, limit: number, condition?: SQL) {
-  const rows = await openAssigned(ctx, taskRow, condition)
+  const rows = await openAssigned(ctx, taskRow(ctx.scope.organizationId), condition)
     .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
     .limit(limit + 1);
   return { items: rows.slice(0, limit), hasMore: rows.length > limit };
@@ -65,7 +71,7 @@ async function openAssignedTasks(ctx: RepositoryContext, limit: number, conditio
 
 /** The viewer's tasks due by `today`, soonest due first. */
 export function listDueTasks(ctx: RepositoryContext, today: SQL, limit: number) {
-  return dueTasks(ctx, today, taskRow)
+  return dueTasks(ctx, today, taskRow(ctx.scope.organizationId))
     .orderBy(asc(tasks.dueDate), asc(tasks.entityId))
     .limit(limit);
 }

@@ -1,14 +1,14 @@
-import { taskPriorityValues, taskStatusValues } from "@substrate/contracts/tasks";
+import { taskStatusValues } from "@substrate/contracts/tasks";
 import type { TaskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { requireOpenAccess, requireUnarchived } from "../../core/entities/archive";
+import { normalizeObjectPatch, prepareObjectPatch } from "../../core/objects/changes";
 import {
   RepositoryContext,
   type Authorized,
   type AuthorizedAccess,
   type PermissionLevel,
 } from "../../core/repository-context";
-import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { insertRecordAttachments } from "../files/metadata";
@@ -24,9 +24,10 @@ import { requireAssignee } from "./lifecycle/assignment";
 import { taskChanges } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
+import { taskObject, taskProjection } from "./object";
 import { assignedTasks } from "./queries/attention";
 import { queryTasks } from "./queries/queries";
-import { taskHeader, taskHeaderOn, taskRecord, type TaskRow } from "./record";
+import { taskHeader, taskHeaderOn, type TaskRow } from "./record";
 import { tasks } from "./tasks.schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -36,17 +37,7 @@ async function validate(
   input: Partial<TaskFields>,
   currentAssigneeActorEntityId: string | null = null,
 ) {
-  if (input.title !== undefined) requiredText(input.title, 300);
   if (input.labelIds !== undefined) await requireTaskLabels(ctx, projectEntityId, input.labelIds);
-  if (input.priority !== undefined && !taskPriorityValues.includes(input.priority))
-    throw new ValidationError("Invalid priority.");
-  if (
-    input.dueDate != null &&
-    (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) ||
-      Number.isNaN(Date.parse(input.dueDate)) ||
-      new Date(input.dueDate).toISOString().slice(0, 10) !== input.dueDate)
-  )
-    throw new ValidationError("Enter a valid due date.");
   if (input.status !== undefined && !taskStatusValues.includes(input.status))
     throw new ValidationError("Select a standard task status.");
   if (input.assigneeActorEntityId) {
@@ -69,6 +60,12 @@ export async function createTaskInProject(
   if (project.entity.entityType !== "project" || project.entity.entityId !== input.projectEntityId)
     throw new AccessDeniedError();
   requireOpenAccess(project, archivedProjectMessage);
+  const fields = normalizeObjectPatch(taskObject(ctx.scope.organizationId), {
+    title: input.title,
+    description: input.description,
+    priority: input.priority,
+    dueDate: input.dueDate,
+  });
   await validate(ctx, input.projectEntityId, input);
   if (input.parentTaskEntityId) {
     if (!input.assigneeActorEntityId) await claimProjectChange(ctx, input.projectEntityId);
@@ -77,7 +74,7 @@ export async function createTaskInProject(
       throw new ValidationError("Subtasks must belong to their parent's project.");
     requireUnarchived(parent, "Restore the parent task first.");
   }
-  const title = requiredText(input.title, 300);
+  const title = fields.title!;
   const assigneeActorEntityId = input.assigneeActorEntityId ?? null;
   const entity = await ctx.createChildEntity("task", project, {
     title,
@@ -90,10 +87,10 @@ export async function createTaskInProject(
       entityId: entity.entityId,
       projectEntityId: input.projectEntityId,
       parentTaskEntityId: input.parentTaskEntityId,
-      description: input.description ?? "",
+      description: fields.description ?? "",
       status: input.status ?? "not_started",
-      priority: input.priority ?? "none",
-      dueDate: input.dueDate,
+      priority: fields.priority ?? "none",
+      dueDate: fields.dueDate,
       labelIds: input.labelIds,
     })
     .returning();
@@ -124,7 +121,7 @@ export function taskRepository(context: RepositoryContext) {
   async function readTask(entityId: string, level: PermissionLevel) {
     const [row] = await db
       .select({
-        task: taskRecord,
+        task: taskProjection(scope.organizationId),
         archived: sql<boolean>`${inArchivedProject(scope.organizationId, tasks.entityId)}`,
         archivedAt: taskHeader.archivedAt,
       })
@@ -188,14 +185,30 @@ export function taskRepository(context: RepositoryContext) {
         const task = await taskRepository(ctx).get(entityId, "edit");
         if (expectedProjectEntityId && task.projectEntityId !== expectedProjectEntityId)
           throw new AccessDeniedError();
+        const plan = prepareObjectPatch(
+          taskObject(scope.organizationId),
+          {
+            title: task.title,
+            description: task.description,
+            priority: task.priority,
+            dueDate: task.dueDate,
+          },
+          {
+            title: input.title,
+            description: input.description,
+            priority: input.priority,
+            dueDate: input.dueDate,
+          },
+        );
+        input = { ...input, ...plan.normalized };
         await validate(ctx, task.projectEntityId, input, task.assigneeActorEntityId);
-        const changes = taskChanges(task, input);
+        const changes = taskChanges(task, input, plan.changes);
         if (!changes.length) return task;
         const completion =
           input.status === "completed" && task.status !== "completed"
             ? await prepareTaskThreadCompletion(ctx, task)
             : undefined;
-        const title = input.title === undefined ? undefined : requiredText(input.title, 300);
+        const title = plan.normalized.title;
         const [row] = await tx
           .update(tasks)
           .set({

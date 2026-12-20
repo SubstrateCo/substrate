@@ -22,6 +22,9 @@ import { actors } from "../../core/actors/schema";
 import { userAgents } from "../../core/actors/user-agents.schema";
 import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
+import { normalizeObjectPatch } from "../../core/objects/changes";
+import { objectField } from "../../core/objects/definition";
+import { objectProjection } from "../../core/objects/projection";
 import { member } from "../../core/organizations/schema";
 import { entityGrants } from "../../core/permissions/schema";
 import { entityReaders } from "../../core/permissions/visibility";
@@ -30,7 +33,6 @@ import {
   type EntityHeader,
   type PermissionLevel,
 } from "../../core/repository-context";
-import { requiredText } from "../../core/validation";
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
@@ -39,14 +41,16 @@ import { workHint } from "../realtime/routing";
 import { liveProjectTasks } from "../tasks/access";
 import { requireUnassignedProjectActor } from "../tasks/lifecycle/assignment";
 import { namedTaskLinkRows, projectTaskLinkRows, toLinkView } from "../tasks/links";
+import { taskObject } from "../tasks/object";
 import { firstTaskExportPage } from "../tasks/queries/export-query";
 import { taskHeader, taskHeaderOn, type TaskRow } from "../tasks/record";
 import { tasks } from "../tasks/tasks.schema";
 import { requireUnarchived } from "./archive";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
+import { projectObject, projectProjection } from "./object";
 import { queryProjects } from "./queries";
-import { projectHeader, projectHeaderOn, projectRecord } from "./record";
+import { projectHeader, projectHeaderOn } from "./record";
 import { projects } from "./schema";
 import {
   and,
@@ -94,6 +98,8 @@ const archivedCursor = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f
 
 export function projectRepository(context: RepositoryContext) {
   const { db, scope } = context;
+  const definition = projectObject(scope.organizationId);
+  const projectRecord = projectProjection(scope.organizationId);
   const name = joinedActorName();
   const organizationMember = and(
     eq(member.userId, user.id),
@@ -233,11 +239,13 @@ export function projectRepository(context: RepositoryContext) {
   const taskItem = sql<ProjectTaskItem>`(jsonb_build_object(${jsonObject({
     entityId: tasks.entityId,
     parentTaskEntityId: tasks.parentTaskEntityId,
-    title: taskHeader.title,
-    status: tasks.status,
-    priority: tasks.priority,
-    assigneeActorEntityId: taskHeader.responsibleActorEntityId,
-    dueDate: tasks.dueDate,
+    ...objectProjection(taskObject(scope.organizationId), [
+      "title",
+      "status",
+      "priority",
+      "assigneeActorEntityId",
+      "dueDate",
+    ]),
   })}) || jsonb_strip_nulls(jsonb_build_object(${jsonObject({
     labelIds: sql`case when cardinality(${tasks.labelIds}) > 0 then ${tasks.labelIds} end`,
     discussionConversationId: messagingConversations.id,
@@ -592,7 +600,11 @@ export function projectRepository(context: RepositoryContext) {
       description?: string;
       taskLabels?: Omit<ProjectLabel, "id">[];
     }) {
-      const name = requiredText(input.name, 200);
+      const fields = normalizeObjectPatch(definition, {
+        name: input.name,
+        description: input.description ?? "",
+      });
+      const name = fields.name!;
       const taskLabels = initialTaskLabels(input.taskLabels);
       return context.transaction(async (ctx) => {
         const tx = ctx.db;
@@ -602,7 +614,7 @@ export function projectRepository(context: RepositoryContext) {
           .values({
             entityId: entity.entityId,
             organizationId: scope.organizationId,
-            description: input.description ?? "",
+            description: fields.description!,
             taskLabels,
           })
           .returning();
@@ -619,21 +631,29 @@ export function projectRepository(context: RepositoryContext) {
       entityId: string,
       input: { name: string; description: string; taskLabelChanges?: TaskLabelChanges },
     ) {
-      const name = requiredText(input.name, 200);
+      const fields = normalizeObjectPatch(definition, {
+        name: input.name,
+        description: input.description,
+      });
+      const name = fields.name!;
       const differs = or(
-        sql`${projects.description} IS DISTINCT FROM ${input.description}`,
-        exists(
-          db
-            .select({ one: sql`1` })
-            .from(entities)
-            .where(
-              and(
-                eq(entities.organizationId, scope.organizationId),
-                eq(entities.entityId, entityId),
-                sql`${entities.title} IS DISTINCT FROM ${name}`,
+        ...Object.entries(fields).map(([id, value]) => {
+          const field = objectField(definition, id, "write");
+          const changed = sql`${field.binding.select} IS DISTINCT FROM ${value}`;
+          if (field.binding.partition !== "header") return changed;
+          return exists(
+            db
+              .select({ one: sql`1` })
+              .from(projectHeader)
+              .where(
+                and(
+                  eq(projectHeader.organizationId, scope.organizationId),
+                  eq(projectHeader.entityId, entityId),
+                  changed,
+                ),
               ),
-            ),
-        ),
+          );
+        }),
       );
       if (input.taskLabelChanges)
         return context.transaction(async (ctx) => {
@@ -643,12 +663,12 @@ export function projectRepository(context: RepositoryContext) {
           return writeProject(
             ctx,
             entityId,
-            { description: input.description },
+            { description: fields.description },
             { title: name },
             differs,
           );
         });
-      return editProject(entityId, { description: input.description }, { title: name }, differs);
+      return editProject(entityId, { description: fields.description }, { title: name }, differs);
     },
   };
 }

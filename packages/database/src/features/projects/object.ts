@@ -1,0 +1,82 @@
+import { defineObject } from "../../core/objects/definition";
+import { objectProjection } from "../../core/objects/projection";
+import { fieldCodec, nullableCodec } from "../../core/objects/scalars";
+import { requiredText } from "../../core/validation";
+import { projectHeader } from "./record";
+import { projects } from "./schema";
+import { z } from "zod";
+
+export function projectObject(organizationId: string) {
+  return defineObject({
+    organizationId,
+    identity: { kind: "builtin", key: "project" },
+    revision: 1,
+    primaryFieldId: "name",
+    fields: {
+      name: {
+        owner: "projects",
+        label: "Name",
+        type: "text",
+        cardinality: "one",
+        operations: ["read", "write"],
+        codec: fieldCodec((value) => {
+          return requiredText(z.string().parse(value), 200);
+        }),
+        binding: {
+          key: "project.name",
+          partition: "header",
+          select: projectHeader.title,
+          read: (row) => row.name,
+        },
+        title: (value: string) => value,
+      },
+      description: {
+        owner: "projects",
+        label: "Description",
+        type: "text",
+        cardinality: "one",
+        operations: ["read", "write"],
+        codec: fieldCodec((value) => z.string().parse(value)),
+        binding: {
+          key: "project.description",
+          partition: "project",
+          select: projects.description,
+          read: (row) => row.description,
+        },
+      },
+      archivedByActorEntityId: {
+        owner: "projects",
+        label: "Archived by",
+        type: "record",
+        cardinality: "one",
+        reference: { target: { type: "entities", types: ["actor"] }, inverse: "archivedProject" },
+        operations: ["read"],
+        protected: true,
+        codec: nullableCodec(fieldCodec((value) => z.uuid().parse(value))),
+        binding: {
+          key: "project.archivedBy",
+          partition: "native",
+          select: projectHeader.archivedByActorEntityId,
+          read: (row) => row.archivedByActorEntityId,
+        },
+      },
+    },
+  });
+}
+
+/** Public project fields only. Join `projectHeader` to read them. */
+export function projectProjection(organizationId: string) {
+  return {
+    entityId: projects.entityId,
+    organizationId: projects.organizationId,
+    entityType: projects.entityType,
+    image: projects.image,
+    taskLabels: projects.taskLabels,
+    ...objectProjection(projectObject(organizationId), [
+      "name",
+      "description",
+      "archivedByActorEntityId",
+    ]),
+    archivedAt: projectHeader.archivedAt,
+  };
+}
