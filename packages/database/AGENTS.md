@@ -1,5 +1,7 @@
 # Database package
 
+See [Data access and new systems](../../docs/data-layer.md) for the built-in/custom/native decision, authorized read/write paths, and domain registration checklist. Reuse its shared access, relationship, activity and subscription boundaries.
+
 ## Layout
 
 - Put shared primitives in `src/core/<domain>/`: authentication, organizations, actors, entities, permissions, contacts, and links.

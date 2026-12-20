@@ -9,6 +9,7 @@ research_notes/
 reports/
 /docs/*
 !/docs/agent-attention.md
+!/docs/data-layer.md
 .tanstack/
 .runtime/
 playwright-report/
