@@ -7,6 +7,33 @@ import { expect, test } from "bun:test";
 const projectKey = queryKeys.project("org", "project");
 const taskKey = queryKeys.task("org", "task");
 
+test("configured task writes refresh server-derived selection and scalar versions even with live hints", async () => {
+  const client = new QueryClient();
+  const inspector = queryKeys.taskInspector("org", "project", "task");
+  const ownRead = queryKeys.projectTask("org", "project", "task");
+  for (const key of [projectKey, inspector, ownRead])
+    client.setQueryData(key, { tasks: [{ entityId: "task" }], links: [] });
+  try {
+    await invalidateTasksWrite(
+      client,
+      {
+        action: "updateTask",
+        organizationId: "org",
+        projectEntityId: "project",
+        taskEntityId: "task",
+        variant: { stateId: "state", expectedRevision: 2, expectedVersion: 4 },
+        extensions: { expectedSchemaVersion: 3, expectedVersion: 1, set: { estimate: 0 } },
+      },
+      "task",
+      true,
+    );
+    for (const key of [projectKey, inspector, ownRead])
+      expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+  } finally {
+    client.clear();
+  }
+});
+
 test("a rejected edit cannot restore task data cleared while the request was pending", async () => {
   const client = new QueryClient();
   const inspector = queryKeys.taskInspector("org", "project", "task");

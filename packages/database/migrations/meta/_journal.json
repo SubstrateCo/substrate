@@ -631,6 +631,13 @@
       "when": 1797787958694,
       "tag": "0089_shared_objects",
       "breakpoints": true
+    },
+    {
+      "idx": 90,
+      "version": "7",
+      "when": 1797801096223,
+      "tag": "0090_project_task_configuration",
+      "breakpoints": true
     }
   ]
 }

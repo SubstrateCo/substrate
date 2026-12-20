@@ -20,6 +20,8 @@ import { compileObjectQuery } from "../../../core/objects/query";
 import { entityCursor, pageSize, type RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { recordActivity } from "../../activity/activity";
+import { nativeTaskSelection } from "../../tasks/configuration";
+import { tasks } from "../../tasks/tasks.schema";
 import { dealVariantScope } from "../variants/catalog";
 import { prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
@@ -28,6 +30,7 @@ import {
   storedExtensionReferences,
   writeExtensionReferences,
 } from "./references";
+import { scopedExtensionSchema } from "./scope";
 import { and, asc, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 
 const valueScope = (ctx: RepositoryContext, key: ExtensionObjectKey, entityId: string) =>
@@ -83,8 +86,11 @@ export async function readObjectExtensions(
     fieldIds?: string[];
   },
 ) {
-  await ctx.requireAccess(input.entityId, "view", { type: input.objectKey });
-  const schema = await readExtensionSchema(ctx, input.objectKey);
+  const access = await ctx.requireAccess(input.entityId, "view", { type: input.objectKey });
+  const schema = scopedExtensionSchema(
+    await readExtensionSchema(ctx, input.objectKey),
+    access.entity.accessEntityId,
+  );
   const { ids } = projection(ctx, schema, input.fieldIds);
   const [row] = await ctx.db
     .select()
@@ -106,9 +112,9 @@ export async function readScalarObjectExtensions(
   entityId: string,
 ) {
   if (schema.organizationId !== ctx.scope.organizationId) throw new AccessDeniedError();
-  await ctx.requireAccess(entityId, "view", { type: schema.objectKey });
-  const ids = schema.fields
-    .filter(({ definition }) => definition.type !== "record" && definition.type !== "actor")
+  const access = await ctx.requireAccess(entityId, "view", { type: schema.objectKey });
+  const ids = scopedExtensionSchema(schema, access.entity.accessEntityId)
+    .fields.filter(({ definition }) => definition.type !== "record" && definition.type !== "actor")
     .map(({ definition }) => definition.id);
   const [row] = await ctx.db
     .select({
@@ -165,7 +171,8 @@ export async function queryObjectExtensions(
     limit?: number;
   },
 ) {
-  const schema = await readExtensionSchema(ctx, input.objectKey);
+  // This query has no project scope. Do not expose project fields or allow predicates on them.
+  const schema = scopedExtensionSchema(await readExtensionSchema(ctx, input.objectKey));
   if (schema.revision !== input.expectedSchemaVersion)
     throw new ConflictError("The extension schema changed. Reload it and try again.");
   const { definition, ids } = projection(ctx, schema, input.fieldIds);
@@ -259,7 +266,10 @@ export function patchObjectExtensions(
     requireOpenAccess(access);
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 0)
       throw new ValidationError("Invalid extension record revision.");
-    const schema = await readExtensionSchema(tx, input.objectKey);
+    const schema = scopedExtensionSchema(
+      await readExtensionSchema(tx, input.objectKey),
+      access.entity.accessEntityId,
+    );
     const definition = extensionDefinition(tx.scope.organizationId, schema);
     const scalarIds = schema.fields
       .filter(({ definition: field }) => field.type !== "record" && field.type !== "actor")
@@ -278,7 +288,11 @@ export function patchObjectExtensions(
     if ((current?.version ?? 0) !== input.expectedVersion)
       throw new ConflictError("The extension values changed. Reload them and try again.");
     const before = {
-      ...current?.values,
+      ...Object.fromEntries(
+        Object.entries(current?.values ?? {}).filter(([id]) =>
+          Object.hasOwn(definition.fields, id),
+        ),
+      ),
       ...(await storedExtensionReferences(tx, schema, input.entityId)),
     };
     const { values, changedFields } = extensionPatch(
@@ -289,6 +303,18 @@ export function patchObjectExtensions(
     );
     let variantChange: VariantChange | undefined;
     if (input.objectKey === "task" || input.objectKey === "deal") {
+      const [task] =
+        input.objectKey === "task"
+          ? await tx.db
+              .select({ status: tasks.status })
+              .from(tasks)
+              .where(
+                and(
+                  eq(tasks.organizationId, tx.scope.organizationId),
+                  eq(tasks.entityId, input.entityId),
+                ),
+              )
+          : [];
       const variant = await prepareVariant(tx, {
         scope: {
           objectKey: input.objectKey,
@@ -299,13 +325,19 @@ export function patchObjectExtensions(
         creating: false,
         values,
         changedFieldIds: changedFields,
+        nativeSelection: task
+          ? nativeTaskSelection(access.entity.accessEntityId, task.status)
+          : undefined,
       });
       variantChange = variant?.change;
       await variant?.save();
     }
-    const scalar: RowValues = {};
+    // Retain cells hidden after a project move without allowing this writer to read or edit them.
+    const scalar: RowValues = Object.fromEntries(
+      Object.entries(current?.values ?? {}).filter(([id]) => !Object.hasOwn(definition.fields, id)),
+    );
     for (const [id, value] of Object.entries(values))
-      if (definition.fields[id]!.binding.partition === "extensions") scalar[id] = value;
+      if (definition.fields[id]?.binding.partition === "extensions") scalar[id] = value;
     let version = current?.version ?? 0;
     if (changedFields.length) {
       const next = { values: scalar, version: version + 1 };

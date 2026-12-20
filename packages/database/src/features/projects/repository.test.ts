@@ -20,6 +20,43 @@ import { eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("public project DTOs omit private task configuration storage", async () => {
+  const alice = f.forActor(f.alice);
+  const created = await alice.projects.create({ name: "Public project" });
+  const task = await alice.tasks.create({ projectEntityId: created.entityId, title: "Task" });
+  const configuration = { layouts: [], layoutByVariant: {}, positions: {} };
+  await f.db
+    .update(projects)
+    .set({ taskConfiguration: configuration, taskConfigurationRevision: 7 })
+    .where(eq(projects.entityId, created.entityId));
+  const updated = await alice.projects.update(created.entityId, {
+    name: "Updated project",
+    description: "Public description",
+  });
+  const results = [
+    created,
+    updated,
+    await alice.projects.get(created.entityId),
+    ...(await alice.projects.list()),
+    (await alice.projects.getDetail(created.entityId)).project,
+    (await alice.projects.getWithTaskCounts(created.entityId)).project,
+    (await alice.projects.getTaskInspector(created.entityId, task.entityId)).project,
+  ];
+  for (const result of results) {
+    expect(result).not.toHaveProperty("taskConfiguration");
+    expect(result).not.toHaveProperty("taskConfigurationRevision");
+  }
+  expect(
+    await f.db
+      .select({
+        configuration: projects.taskConfiguration,
+        revision: projects.taskConfigurationRevision,
+      })
+      .from(projects)
+      .where(eq(projects.entityId, created.entityId)),
+  ).toEqual([{ configuration, revision: 7 }]);
+});
+
 test("projects whitelist fields and reject blank names without orphan entities", async () => {
   const alice = f.forActor(f.alice);
   const input = {

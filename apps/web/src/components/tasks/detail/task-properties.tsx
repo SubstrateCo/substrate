@@ -1,6 +1,6 @@
 import { assignableActors } from "@substrate/contracts/tasks/project-access";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { TaskLabelPicker } from "../labels/task-labels";
 import { taskPriorityOptions, taskStatusOptions } from "../task-cues/task-options";
@@ -20,6 +20,8 @@ export function TaskProperties({
   pending,
   onChange,
   currentActor,
+  items,
+  status,
 }: {
   task: Task;
   detail: Pick<ProjectDetail, "actors" | "project">;
@@ -27,77 +29,94 @@ export function TaskProperties({
   pending: boolean;
   onChange: (patch: Partial<TaskDraft>) => void;
   currentActor?: ProjectDetail["actors"][number];
+  items?: readonly string[];
+  status?: ReactNode;
 }) {
   const [labelsOpen, setLabelsOpen] = useState(false);
+  const includes = (id: string) => !items || items.includes(id);
   return (
     <div className="grid min-w-0 gap-4">
       <PropertyList>
-        <Property label="Status">
-          <SelectProperty
-            label="Status"
-            value={task.status}
-            options={taskStatusOptions}
-            onChange={canEdit ? (status) => onChange({ status }) : undefined}
+        {includes("status") &&
+          (status ?? (
+            <Property label="Status">
+              <SelectProperty
+                label="Status"
+                value={task.status}
+                options={taskStatusOptions}
+                onChange={canEdit ? (status) => onChange({ status }) : undefined}
+              />
+            </Property>
+          ))}
+        {includes("assignee") && (
+          <ActorProperty
+            kind="task"
+            value={task.assigneeActorEntityId}
+            actors={canEdit ? assignableActors(detail, task.assigneeActorEntityId) : detail.actors}
+            onChange={
+              canEdit ? (assigneeActorEntityId) => onChange({ assigneeActorEntityId }) : undefined
+            }
+            action={
+              canEdit && currentActor?.assignable && !task.assigneeActorEntityId ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={pending}
+                  onClick={() => onChange({ assigneeActorEntityId: currentActor.entityId })}
+                >
+                  Assign to me
+                </Button>
+              ) : undefined
+            }
           />
-        </Property>
-        <ActorProperty
-          kind="task"
-          value={task.assigneeActorEntityId}
-          actors={canEdit ? assignableActors(detail, task.assigneeActorEntityId) : detail.actors}
-          onChange={
-            canEdit ? (assigneeActorEntityId) => onChange({ assigneeActorEntityId }) : undefined
-          }
-          action={
-            canEdit && currentActor?.assignable && !task.assigneeActorEntityId ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={pending}
-                onClick={() => onChange({ assigneeActorEntityId: currentActor.entityId })}
-              >
-                Assign to me
-              </Button>
-            ) : undefined
-          }
-        />
-        <Property label="Due date">
-          <DateProperty
-            label="Due date"
-            value={task.dueDate}
-            highlightOverdue
-            onChange={canEdit ? (dueDate) => onChange({ dueDate }) : undefined}
-          />
-        </Property>
-        <Property label="Priority">
-          <SelectProperty
-            label="Priority"
-            value={task.priority}
-            options={taskPriorityOptions}
-            onChange={canEdit ? (priority) => onChange({ priority }) : undefined}
-          />
-        </Property>
-      </PropertyList>
-      <Collapsible open={labelsOpen} onOpenChange={setLabelsOpen} asChild>
-        <div className="grid min-w-0 gap-2">
-          <div className="-ml-2 grid w-fit justify-self-start">
-            <CollapsibleTrigger asChild>
-              <Button variant="disclosure" size="xs">
-                Labels{task.labelIds?.length ? ` · ${task.labelIds.length}` : ""}
-                <ChevronDown aria-hidden="true" className={labelsOpen ? "rotate-180" : undefined} />
-              </Button>
-            </CollapsibleTrigger>
-          </div>
-          <CollapsibleContent>
-            <TaskLabelPicker
-              labels={detail.project.taskLabels}
-              value={task.labelIds}
-              disabled={pending}
-              onChange={canEdit ? (labelIds) => onChange({ labelIds }) : undefined}
+        )}
+        {includes("dueDate") && (
+          <Property label="Due date">
+            <DateProperty
+              label="Due date"
+              value={task.dueDate}
+              highlightOverdue
+              onChange={canEdit ? (dueDate) => onChange({ dueDate }) : undefined}
             />
-          </CollapsibleContent>
-        </div>
-      </Collapsible>
+          </Property>
+        )}
+        {includes("priority") && (
+          <Property label="Priority">
+            <SelectProperty
+              label="Priority"
+              value={task.priority}
+              options={taskPriorityOptions}
+              onChange={canEdit ? (priority) => onChange({ priority }) : undefined}
+            />
+          </Property>
+        )}
+      </PropertyList>
+      {includes("labels") && (
+        <Collapsible open={labelsOpen} onOpenChange={setLabelsOpen} asChild>
+          <div className="grid min-w-0 gap-2">
+            <div className="-ml-2 grid w-fit justify-self-start">
+              <CollapsibleTrigger asChild>
+                <Button variant="disclosure" size="xs">
+                  Labels{task.labelIds?.length ? ` · ${task.labelIds.length}` : ""}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={labelsOpen ? "rotate-180" : undefined}
+                  />
+                </Button>
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent>
+              <TaskLabelPicker
+                labels={detail.project.taskLabels}
+                value={task.labelIds}
+                disabled={pending}
+                onChange={canEdit ? (labelIds) => onChange({ labelIds }) : undefined}
+              />
+            </CollapsibleContent>
+          </div>
+        </Collapsible>
+      )}
     </div>
   );
 }

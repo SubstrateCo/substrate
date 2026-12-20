@@ -1,3 +1,4 @@
+import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type {
   projectArchivedRequest,
   projectList,
@@ -30,6 +31,24 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
       const { repositories } = scope;
       return repositories.projects.getDetail(input.projectEntityId);
     });
+  }
+
+  function getTaskConfiguration(scope: WorkspaceScope, projectEntityId: string) {
+    return serviceResult(() => scope.repositories.projects.taskConfiguration(projectEntityId));
+  }
+
+  function publishTaskConfiguration(
+    scope: WorkspaceScope,
+    projectEntityId: string,
+    input: PublishProjectTaskConfiguration,
+  ) {
+    return serviceResult(async () =>
+      publishCommitted(
+        await scope.repositories.transaction((repos) =>
+          repos.projects.publishTaskConfiguration(projectEntityId, input),
+        ),
+      ),
+    );
   }
 
   /** The named tasks and their links, to patch a cached project detail after a task hint. */
@@ -86,21 +105,30 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
           case "setProjectPicture":
             await repos.projects.setPicture(input.projectEntityId, input.image);
             break;
-          case "createTask":
+          case "createTask": {
+            const { extensions, ...taskInput } = input;
+            const createInput = { ...taskInput, variantExtensions: extensions };
             if (input.sourceMessageId)
               return {
                 id: (
                   await repos.context.createTaskFromMessage({
-                    ...input,
+                    ...createInput,
                     requestId: input.requestId ?? crypto.randomUUID(),
                     messageId: input.sourceMessageId,
                   })
                 ).entityId,
               };
-            return { id: (await repos.tasks.create(input)).entityId };
-          case "updateTask":
-            await repos.tasks.update(input.taskEntityId, input, input.projectEntityId);
+            return { id: (await repos.tasks.create(createInput)).entityId };
+          }
+          case "updateTask": {
+            const { extensions: updateExtensions, ...updateInput } = input;
+            await repos.tasks.update(
+              input.taskEntityId,
+              { ...updateInput, variantExtensions: updateExtensions },
+              input.projectEntityId,
+            );
             return { id: input.taskEntityId };
+          }
           case "archiveProject":
             await repos.projects.archive(input.projectEntityId);
             break;
@@ -157,6 +185,8 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     getAssigned,
     listProjects,
     getProject,
+    getTaskConfiguration,
+    publishTaskConfiguration,
     getProjectTasks,
     getProjectArchived,
     getTask,

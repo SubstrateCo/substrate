@@ -1,0 +1,179 @@
+import { organizationSettingsAccess } from "@substrate/contracts/auth/roles";
+import { ApiError } from "@substrate/contracts/http-result";
+import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
+import { useQuery } from "@tanstack/react-query";
+
+import { useState } from "react";
+
+import { TaskFields } from "./task-fields";
+import { TaskLayouts } from "./task-layouts";
+import { TaskTypes } from "./task-types";
+import { TaskWorkflows } from "./task-workflows";
+import { actionErrorMessage } from "@/components/feedback/action-error-message";
+import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
+import { UnsavedChangesGuard } from "@/components/feedback/unsaved/unsaved-changes-guard";
+import { PageBody } from "@/components/layout/page-layout";
+import { SettingsFooter } from "@/components/layout/settings";
+import { Button } from "@/components/ui/button";
+import { resourceState } from "@/lib/resource-state";
+import { currentOrganizationQueryOptions } from "@/queries/organizations/options";
+import {
+  usePublishTaskConfiguration,
+  useTaskConfiguration,
+} from "@/queries/tasks/use-task-configuration";
+
+export type ConfigurationSection = "types" | "workflows" | "fields" | "layouts";
+
+export function TaskConfiguration({
+  organizationId,
+  projectEntityId,
+  section,
+}: {
+  organizationId: string;
+  projectEntityId: string;
+  section: ConfigurationSection;
+}) {
+  const query = useTaskConfiguration(organizationId, projectEntityId);
+  const organization = useQuery(currentOrganizationQueryOptions(organizationId));
+  const canManageFields =
+    !organization.error && organizationSettingsAccess(organization.data?.role).allowed;
+  return (
+    <ResourceBoundary
+      state={resourceState(query)}
+      name="task configuration"
+      onRetry={() => void query.refetch()}
+    >
+      {(value) => (
+        <ConfigurationEditor
+          value={value}
+          organizationId={organizationId}
+          projectEntityId={projectEntityId}
+          section={section}
+          canManageFields={canManageFields}
+          onRefresh={() => void query.refetch()}
+        />
+      )}
+    </ResourceBoundary>
+  );
+}
+
+function ConfigurationEditor({
+  value: latest,
+  organizationId,
+  projectEntityId,
+  section,
+  canManageFields,
+  onRefresh,
+}: {
+  value: ProjectTaskConfiguration;
+  organizationId: string;
+  projectEntityId: string;
+  section: ConfigurationSection;
+  canManageFields: boolean;
+  onRefresh: () => void;
+}) {
+  const [draft, setDraft] = useState<ProjectTaskConfiguration | null>(null);
+  const save = usePublishTaskConfiguration(organizationId, projectEntityId);
+  const value = { ...(draft ?? latest), canEdit: latest.canEdit };
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(latest);
+  const conflict = dirty && value.revision !== latest.revision;
+  const onChange = (next: ProjectTaskConfiguration) => {
+    if (save.isPending || !latest.canEdit) return;
+    save.reset();
+    setDraft(next);
+  };
+  const discard = () => {
+    setDraft(null);
+    save.reset();
+  };
+  const publish = () => {
+    const blocked = save.isPending || conflict || !latest.canEdit;
+    if (!dirty || blocked) return;
+    const {
+      canEdit: _canEdit,
+      revision,
+      catalogRevision: _catalogRevision,
+      extensionSchemaVersion: _extensionSchemaVersion,
+      ...configuration
+    } = value;
+    save.mutate(
+      { ...configuration, expectedRevision: revision },
+      {
+        onSuccess: () => setDraft(null),
+        onError: (error) => {
+          if (error instanceof ApiError && error.status === 409) onRefresh();
+        },
+      },
+    );
+  };
+  let error;
+  if (conflict) {
+    error = (
+      <span>
+        Configuration changed elsewhere. Your draft is still here.{" "}
+        <Button variant="link" size="sm" onClick={discard}>
+          Load latest and discard draft
+        </Button>
+      </span>
+    );
+  } else if (save.error) {
+    error = actionErrorMessage(save.error, "Couldn’t save task configuration. Try again.");
+  }
+  return (
+    <>
+      <UnsavedChangesGuard
+        dirty={dirty}
+        name="Task configuration"
+        description="Your task types, workflows, fields, and layouts aren’t saved."
+        shouldBlock={({ next, current }) => {
+          const tasksRoute = "/_authenticated/_frame/_workspace/tasks/";
+          if (next.routeId !== tasksRoute || current.routeId !== tasksRoute) return true;
+          return (
+            (next.search.projectId ?? current.search.projectId) !== projectEntityId ||
+            next.search.workspaceId !== current.search.workspaceId
+          );
+        }}
+      />
+      <PageBody
+        scroll="body"
+        variant="pane"
+        footer={
+          <div className="border-t bg-background p-4">
+            {latest.canEdit ? (
+              <SettingsFooter
+                dirty={dirty && !conflict}
+                pending={save.isPending}
+                error={error}
+                onSave={publish}
+                onDiscard={discard}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                You can view this configuration, but cannot change it.
+              </p>
+            )}
+          </div>
+        }
+      >
+        <fieldset disabled={save.isPending} className="min-w-0 flex-1 space-y-6 p-4 sm:p-6">
+          {section === "types" && (
+            <fieldset disabled={!latest.canEdit} className="min-w-0">
+              <TaskTypes value={value} onChange={onChange} />
+            </fieldset>
+          )}
+          {section === "workflows" && <TaskWorkflows value={value} onChange={onChange} />}
+          {section === "fields" && (
+            <TaskFields
+              value={value}
+              savedValue={latest}
+              onChange={onChange}
+              canManageFields={canManageFields}
+            />
+          )}
+          {section === "layouts" && <TaskLayouts value={value} onChange={onChange} />}
+        </fieldset>
+      </PageBody>
+    </>
+  );
+}

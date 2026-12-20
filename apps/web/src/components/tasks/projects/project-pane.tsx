@@ -13,6 +13,7 @@ import { TaskCreateForm } from "../editor/task-form";
 import { ProjectLabelSettings } from "../labels/project-label-settings";
 import { TaskList } from "../list/task-list";
 import { isProjectTab, projectTabs, type ProjectTab } from "../types";
+import { ProjectSettings } from "./configuration/project-settings";
 import { ProjectArchive, ProjectDelete, ProjectForm } from "./editor/project-settings";
 import { ProjectIcon } from "./project-icon";
 import { ProjectSharing } from "./sharing/project-sharing";
@@ -232,7 +233,11 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
               </PageBody>
             </TabsContent>
             <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-              <PageBody width="reading">
+              <ProjectSettings
+                key={projectEntityId}
+                organizationId={organizationId}
+                projectEntityId={projectEntityId}
+              >
                 {canEdit && (
                   <div className="@container/content">
                     <ProjectForm project={detail.project} />
@@ -245,7 +250,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                   ) : (
                     <ProjectArchive project={detail.project} />
                   ))}
-              </PageBody>
+              </ProjectSettings>
             </TabsContent>
           </PageBody>
         </Tabs>

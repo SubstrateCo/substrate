@@ -281,6 +281,7 @@ export const queryKeys = {
     [...queryKeys.crm(organizationId), kind, entityId] as const,
   crmPipeline: workspaceKey("crm", "pipeline"),
   projects: workspaceKey("tasks", "projects"),
+  taskConfiguration: workspaceItem("tasks", "configuration"),
   archivedProjects: workspaceKey("tasks", "projects", "archived"),
   projectDetails: workspaceKey("tasks", "project"),
   project: (organizationId: string, projectEntityId: string) =>

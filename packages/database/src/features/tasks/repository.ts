@@ -20,6 +20,7 @@ import { objectVariantCatalogs } from "../objects/variants/schema";
 import { archivedProjectMessage, inArchivedProject } from "../projects/archive";
 import { requireTaskLabels } from "../projects/labels";
 import { archivedTaskMessage, claimProjectChange } from "./access";
+import { nativeTaskSelection, nativeTaskStatus } from "./configuration";
 import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
 import { prepareTaskThreadCompletion, settleCompletedTaskThread } from "./discussion-completion";
@@ -123,7 +124,7 @@ export async function createTaskInProject(
   ctx: RepositoryContext,
   project: AuthorizedAccess<"edit">,
   input: CreateTaskInput,
-) {
+): Promise<TaskRow> {
   if (project.entity.entityType !== "project" || project.entity.entityId !== input.projectEntityId)
     throw new AccessDeniedError();
   requireOpenAccess(project, archivedProjectMessage);
@@ -165,21 +166,28 @@ export async function createTaskInProject(
       hasVariantCatalog: hasVariantCatalog(ctx.scope.organizationId, input.projectEntityId),
     });
   const { hasVariantCatalog: configured, ...row } = inserted!;
+  const nativeStatus =
+    !configured && input.variant
+      ? nativeTaskStatus(input.projectEntityId, row.status, input.variant)
+      : undefined;
   const prepared =
     configured || input.variant !== undefined || input.variantExtensions !== undefined
       ? await prepareVariant(ctx, {
           scope: { objectKey: "task", scopeId: input.projectEntityId },
           entityId: entity.entityId,
           creating: true,
-          write: input.variant,
+          write: configured ? input.variant : undefined,
           extensions: input.variantExtensions,
+          category: input.status,
+          allowUnrestrictedInitialState: true,
         })
       : undefined;
-  if (prepared?.category) {
-    if (input.status !== undefined && input.status !== prepared.category)
+  const category = prepared?.category ?? nativeStatus;
+  if (category) {
+    if (input.status !== undefined && input.status !== category)
       throw new ValidationError("Task status must match the variant state category.");
-    if (row.status !== prepared.category) {
-      row.status = variantTaskStatus(prepared.category);
+    if (row.status !== category) {
+      row.status = variantTaskStatus(category);
       await ctx.db
         .update(tasks)
         .set({ status: row.status })
@@ -219,9 +227,15 @@ export async function updateTaskFields(
   ctx: RepositoryContext,
   { task, hasVariantCatalog: configured }: TaskWriteProbe,
   input: Partial<TaskFields>,
-) {
+): Promise<Authorized<TaskRow, "edit">> {
   const { scope, db: tx } = ctx;
   const entityId = task.entityId;
+  if (configured === false && input.variant) {
+    const status = nativeTaskStatus(task.projectEntityId, task.status, input.variant);
+    if (input.status !== undefined && input.status !== status)
+      throw new ValidationError("Task status must match the variant state category.");
+    input = { ...input, variant: undefined, status };
+  }
   const prepared =
     configured !== false || input.variant !== undefined || input.variantExtensions !== undefined
       ? await prepareVariant(ctx, {
@@ -230,6 +244,8 @@ export async function updateTaskFields(
           creating: false,
           write: input.variant,
           extensions: input.variantExtensions,
+          nativeSelection: nativeTaskSelection(task.projectEntityId, task.status),
+          category: input.status,
         })
       : undefined;
   if (prepared?.category) {

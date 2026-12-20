@@ -145,6 +145,7 @@ export function planVariant(input: {
   values: ObjectRecord;
   changedFieldIds: readonly string[];
   creating: boolean;
+  allowUnrestrictedInitialState?: boolean;
 }): VariantPlan {
   const { catalog, revision, current, write, values, changedFieldIds, creating } = input;
   if (write) {
@@ -190,7 +191,11 @@ export function planVariant(input: {
     throw new ValidationError("This variant has no lifecycle.");
   const state = lifecycle?.states.find((item) => item.id === stateId);
   if (lifecycle && !state) throw new ValidationError("Unknown lifecycle state.");
-  if ((creating || retyping) && stateId !== lifecycle?.initialStateId)
+  if (
+    (creating || retyping) &&
+    stateId !== lifecycle?.initialStateId &&
+    !(input.allowUnrestrictedInitialState && creating && lifecycle?.transitions === undefined)
+  )
     throw new ValidationError("A new selection must start in the initial state.");
   const moving = !creating && !retyping && stateId !== current?.stateId;
   const entering = creating || retyping || moving;

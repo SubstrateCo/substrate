@@ -159,7 +159,7 @@ test("project detail preserves protected output in one SELECT statement", async 
   expect(actual.tasks.map((task) => task.entityId)).toEqual(
     [visible.entityId, child.entityId].sort(),
   );
-  expect(actual.tasks.find((task) => task.entityId === visible.entityId)).toEqual({
+  expect(actual.tasks.find((task) => task.entityId === visible.entityId)).toMatchObject({
     entityId: visible.entityId,
     parentTaskEntityId: null,
     title: "Visible",

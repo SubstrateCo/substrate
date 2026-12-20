@@ -1,0 +1,344 @@
+import { requiredAppsForEntityType } from "@substrate/contracts/apps";
+import { columnDefinition } from "@substrate/contracts/tables/input";
+import {
+  publishProjectTaskConfiguration as configurationInput,
+  standardTaskConfiguration,
+  type ProjectTaskConfiguration,
+  type PublishProjectTaskConfiguration,
+} from "@substrate/contracts/tasks/configuration";
+import { taskLayoutItemValues } from "@substrate/contracts/tasks/layouts";
+
+import { requireAppsEnabled } from "../../core/apps/access";
+import { requireOpenAccess } from "../../core/entities/archive";
+import {
+  parseExtensionFields,
+  validateExtensionRefresh,
+  type ExtensionSchema,
+} from "../../core/objects/extensions/definition";
+import type { ExtensionColumn } from "../../core/objects/extensions/types";
+import type { RepositoryContext } from "../../core/repository-context";
+import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
+import {
+  provisionAgentProjectTaskFields,
+  provisionExtensionFields,
+  readExtensionSchema,
+} from "../objects/extensions/catalog";
+import {
+  authorizeVariantScope,
+  publishProjectTaskVariantCatalog,
+  validateVariantCatalogPublication,
+} from "../objects/variants/catalog";
+import { objectVariantCatalogs } from "../objects/variants/schema";
+import { workHint } from "../realtime/routing";
+import { projects } from "./schema";
+import { and, eq, sql } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+
+const owner = (projectEntityId: string) => `project-task:${projectEntityId}`;
+const projectWhere = (ctx: RepositoryContext, id: string) =>
+  and(eq(projects.organizationId, ctx.scope.organizationId), eq(projects.entityId, id));
+
+async function load(ctx: RepositoryContext, id: string) {
+  const [row] = await ctx.db
+    .select({
+      editor: projects.taskConfiguration,
+      editorRevision: projects.taskConfigurationRevision,
+      catalog: objectVariantCatalogs.catalog,
+      catalogRevision: objectVariantCatalogs.revision,
+    })
+    .from(projects)
+    .leftJoin(
+      objectVariantCatalogs,
+      and(
+        eq(objectVariantCatalogs.organizationId, projects.organizationId),
+        eq(objectVariantCatalogs.objectKey, "task"),
+        eq(objectVariantCatalogs.scopeId, projects.entityId),
+      ),
+    )
+    .where(projectWhere(ctx, id));
+  if (!row) throw new AccessDeniedError();
+  return row;
+}
+
+function scopedFields(schema: ExtensionSchema, catalog: ProjectTaskConfiguration["catalog"]) {
+  const ids = new Set(
+    catalog.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
+  );
+  return schema.fields.flatMap<ProjectTaskConfiguration["fields"][number]>(
+    ({ definition: field }) => {
+      if (!ids.has(field.id)) return [];
+      if (field.type === "text" || field.type === "number")
+        return [{ id: field.id, name: field.name, type: field.type }];
+      if (field.type === "checkbox")
+        return [{ id: field.id, name: field.name, type: "boolean" as const }];
+      return [];
+    },
+  );
+}
+
+export async function readProjectTaskConfiguration(
+  ctx: RepositoryContext,
+  projectEntityId: string,
+): Promise<ProjectTaskConfiguration> {
+  projectEntityId = projectEntityId.toLowerCase();
+  await ctx.requireActiveActor();
+  await requireAppsEnabled(ctx, requiredAppsForEntityType("task"));
+  const access = await ctx.requireAccess(projectEntityId, "view", { type: "project" });
+  const row = await load(ctx, projectEntityId);
+  const defaults = standardTaskConfiguration(projectEntityId);
+  const catalog = row.catalog ?? defaults.catalog;
+  const editor = row.editor ?? {
+    layouts: defaults.layouts,
+    layoutByVariant: Object.fromEntries(
+      catalog.variants.map((variant) => [variant.id, defaults.layouts[0]!.id]),
+    ),
+    positions: {},
+  };
+  const schema = await readExtensionSchema(ctx, "task");
+  return {
+    ...editor,
+    catalog,
+    revision: row.editorRevision + (row.catalogRevision ?? 0),
+    catalogRevision: row.catalogRevision ?? 0,
+    extensionSchemaVersion: schema.revision,
+    fields: scopedFields(schema, catalog),
+    canEdit: access.level === "owner" && !access.entity.archivedAt && !access.container.archivedAt,
+  };
+}
+
+export function validateProjectTaskConfiguration(input: PublishProjectTaskConfiguration) {
+  const unique = (ids: string[], label: string) => {
+    if (new Set(ids).size !== ids.length) throw new ValidationError(`Duplicate ${label}.`);
+  };
+  unique(
+    input.fields.map((field) => field.id),
+    "field ID",
+  );
+  unique(
+    input.layouts.map((layout) => layout.id),
+    "layout ID",
+  );
+  if (!input.layouts.length || input.layouts.length > 100 || input.fields.length > 50)
+    throw new ValidationError("Invalid configuration size.");
+  const layouts = new Set(input.layouts.map((layout) => layout.id));
+  const variants = new Set(input.catalog.variants.map((variant) => variant.id));
+  const fields = new Set(input.fields.map((field) => field.id));
+  const mentioned = new Set(
+    input.catalog.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
+  );
+  for (const id of fields)
+    if (!mentioned.has(id)) throw new ValidationError("Custom fields must apply to a task type.");
+  for (const [variantId, layoutId] of Object.entries(input.layoutByVariant))
+    if (!variants.has(variantId) || !layouts.has(layoutId))
+      throw new ValidationError("Unknown task type or layout assignment.");
+  for (const variant of input.catalog.variants)
+    if (!Object.hasOwn(input.layoutByVariant, variant.id))
+      throw new ValidationError("Each task type needs a layout.");
+  const nodes = new Set([
+    ...variants,
+    ...input.catalog.lifecycles.map((lifecycle) => lifecycle.id),
+    ...input.catalog.lifecycles.flatMap((lifecycle) => lifecycle.states.map((state) => state.id)),
+    ...layouts,
+  ]);
+  for (const id of Object.keys(input.positions))
+    if (!nodes.has(id)) throw new ValidationError("Unknown editor node.");
+  for (const layout of input.layouts) {
+    unique(
+      layout.sections.map((section) => section.id),
+      "section ID",
+    );
+    const items = layout.sections.flatMap((section) => section.items);
+    unique(items, "layout item");
+    if (layout.sections.length > 100 || items.length > 100)
+      throw new ValidationError("Invalid layout size.");
+    for (const item of items)
+      if (!taskLayoutItemValues.some((native) => native === item) && !fields.has(item))
+        throw new ValidationError("Unknown layout field.");
+  }
+}
+
+async function provisionFields(
+  ctx: RepositoryContext,
+  id: string,
+  input: PublishProjectTaskConfiguration,
+  schema: ExtensionSchema,
+  previous: ProjectTaskConfiguration["catalog"],
+  agent = false,
+  preflight = false,
+) {
+  const owned = owner(id);
+  const definitions = new Map(schema.fields.map((field) => [field.definition.id, field]));
+  const fields: ExtensionColumn[] = input.fields.map((field) => {
+    const type = field.type === "boolean" ? "checkbox" : field.type;
+    const before = definitions.get(field.id);
+    if (before && before.definition.type !== type)
+      throw new ValidationError("An existing field's type cannot change.");
+    return before
+      ? { ...before.definition, name: field.name }
+      : columnDefinition.parse({ ...field, type });
+  });
+  let changed = false;
+  for (const field of fields) {
+    const before = definitions.get(field.id);
+    if (!before) {
+      changed = true;
+      continue;
+    }
+    if (before.definition.type !== field.type)
+      throw new ValidationError("An existing field's type cannot change.");
+    if (before.definition.name !== field.name) {
+      if (before.owner !== owned) throw new ValidationError("Another owner controls this field.");
+      changed = true;
+    }
+    if (before.owner.startsWith("project-task:") && before.owner !== owned)
+      throw new ValidationError("This field belongs to another project.");
+  }
+  const allowed = new Set(input.fields.map((field) => field.id));
+  const scoped = new Set(
+    previous.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
+  );
+  for (const variant of input.catalog.variants)
+    for (const field of variant.fields) {
+      const before = definitions.get(field.fieldId);
+      if (before?.owner.startsWith("project-task:") && before.owner !== owned)
+        throw new ValidationError("This field belongs to another project.");
+      if (!before && !allowed.has(field.fieldId)) throw new ValidationError("Unknown task field.");
+      if (before && before.owner !== owned && !scoped.has(field.fieldId))
+        throw new ValidationError(
+          "Scoping additional shared fields requires an explicit migration.",
+        );
+    }
+  if (!changed) return schema;
+  const provisioning = {
+    objectKey: "task" as const,
+    owner: owned,
+    expectedSchemaVersion: schema.revision,
+    fields: fields.filter(
+      (field) => !definitions.has(field.id) || definitions.get(field.id)!.owner === owned,
+    ),
+  };
+  await ctx.requireOrganizationAdmin({ human: !agent });
+  const proposedFields = parseExtensionFields(provisioning.fields);
+  validateExtensionRefresh(schema.fields, owned, proposedFields);
+  const projected: ExtensionSchema = {
+    ...schema,
+    fields: [
+      ...schema.fields.filter((field) => field.owner !== owned),
+      ...proposedFields.map((definition) => ({ owner: owned, definition })),
+    ],
+  };
+  if (projected.fields.length > 50)
+    throw new ValidationError("An object may have at most 50 extension fields.");
+  if (preflight) return projected;
+  if (agent) await provisionAgentProjectTaskFields(ctx, id, provisioning);
+  else await provisionExtensionFields(ctx, provisioning);
+  return projected;
+}
+
+/** Read-only agent preflight, including project fields and record-compatible catalog refreshes. */
+export async function validateAgentProjectTaskConfiguration(
+  ctx: RepositoryContext,
+  projectEntityId: string,
+  input: PublishProjectTaskConfiguration,
+) {
+  projectEntityId = projectEntityId.toLowerCase();
+  const scope = { objectKey: "task" as const, scopeId: projectEntityId };
+  await authorizeVariantScope(ctx, scope, true, true, false);
+  validateProjectTaskConfiguration(input);
+  const row = await load(ctx, projectEntityId);
+  if (input.expectedRevision !== row.editorRevision + (row.catalogRevision ?? 0))
+    throw new ConflictError("Task configuration changed. Reload it and try again.");
+  const schema = await provisionFields(
+    ctx,
+    projectEntityId,
+    input,
+    await readExtensionSchema(ctx, "task"),
+    row.catalog ?? standardTaskConfiguration(projectEntityId).catalog,
+    true,
+    true,
+  );
+  await validateVariantCatalogPublication(ctx, scope, row.catalogRevision ?? 0, input.catalog, {
+    projectEditor: true,
+    schema,
+  });
+}
+
+export function publishProjectTaskConfiguration(
+  ctx: RepositoryContext,
+  projectEntityId: string,
+  supplied: PublishProjectTaskConfiguration,
+) {
+  return publishConfiguration(ctx, projectEntityId, supplied);
+}
+
+/** Internal writer. Agent configuration publication owns approval classification. */
+export function publishAgentProjectTaskConfiguration(
+  ctx: RepositoryContext,
+  projectEntityId: string,
+  supplied: PublishProjectTaskConfiguration,
+) {
+  return publishConfiguration(ctx, projectEntityId, supplied, true);
+}
+
+function publishConfiguration(
+  ctx: RepositoryContext,
+  projectEntityId: string,
+  supplied: PublishProjectTaskConfiguration,
+  agent = false,
+) {
+  projectEntityId = projectEntityId.toLowerCase();
+  return ctx.transaction(async (tx) => {
+    void tx.effects;
+    const actor = await tx.requireActiveActor();
+    if (actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
+    await requireAppsEnabled(tx, requiredAppsForEntityType("task"));
+    const access = await tx.requireAccess(projectEntityId, "owner", { type: "project" });
+    requireOpenAccess(access);
+    await tx.claimRoot(access);
+    const parsed = configurationInput.safeParse(supplied);
+    if (!parsed.success) throw new ValidationError("Invalid project task configuration.");
+    const input = parsed.data;
+    validateProjectTaskConfiguration(input);
+    const row = await load(tx, projectEntityId);
+    if (input.expectedRevision !== row.editorRevision + (row.catalogRevision ?? 0))
+      throw new ConflictError("Task configuration changed. Reload it and try again.");
+    const previous = row.catalog ?? standardTaskConfiguration(projectEntityId).catalog;
+    await provisionFields(
+      tx,
+      projectEntityId,
+      input,
+      await readExtensionSchema(tx, "task"),
+      previous,
+      agent,
+    );
+    if (!isDeepStrictEqual(previous, input.catalog))
+      await publishProjectTaskVariantCatalog(
+        tx,
+        projectEntityId,
+        row.catalogRevision ?? 0,
+        input.catalog,
+        agent,
+      );
+    const [updated] = await tx.db
+      .update(projects)
+      .set({
+        taskConfiguration: {
+          layouts: input.layouts,
+          layoutByVariant: input.layoutByVariant,
+          positions: input.positions,
+        },
+        taskConfigurationRevision: sql`${projects.taskConfigurationRevision} + 1`,
+      })
+      .where(
+        and(
+          projectWhere(tx, projectEntityId),
+          eq(projects.taskConfigurationRevision, row.editorRevision),
+        ),
+      )
+      .returning({ id: projects.entityId });
+    if (!updated) throw new ConflictError("Task configuration changed. Try again.");
+    await tx.updateHeader(projectEntityId, {});
+    tx.effects.hint(workHint(tx.scope.organizationId, projectEntityId));
+    return readProjectTaskConfiguration(tx, projectEntityId);
+  });
+}

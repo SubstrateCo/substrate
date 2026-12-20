@@ -3,6 +3,8 @@ import type { ProjectLabel } from "@substrate/contracts/tasks/labels";
 
 import { memo } from "react";
 
+import { configuredTask, quickCompletion } from "../configured/task-runtime";
+import { TaskStateMenu } from "../configured/task-state-menu";
 import { CompactTaskLabels } from "../labels/task-labels";
 import { taskPriorityLabels, taskStatusOptions } from "../task-cues/task-options";
 import { TaskPriorityIcon } from "../task-cues/task-priority-icon";
@@ -11,6 +13,7 @@ import { TaskOpenLink } from "../task-open-link";
 import type { ProjectDetail, Task } from "../types";
 import { TaskRowShell, taskRowContentClassName, taskRowDueDateClassName } from "./task-list-layout";
 import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { rowTitleVariants } from "@/components/layout/row-state";
 import { PersonIdentityCard } from "@/components/messaging/people/person-card";
 import { ActorAvatar } from "@/components/people/actor-avatar";
@@ -29,7 +32,7 @@ import { actorIdentity } from "@/lib/actors/identity";
 import { hiddenTaskInline, isClosedTask } from "@/lib/tasks/task-status";
 import { useDraggable } from "@dnd-kit/core";
 import { cn } from "cn";
-import { Ban, CornerDownRight } from "lucide-react";
+import { Ban, Check, CornerDownRight } from "lucide-react";
 
 type TaskCues = {
   labels?: readonly ProjectLabel[];
@@ -45,12 +48,13 @@ export type TaskRowsProps = {
   onSelect: (id: string) => void;
   onCreate?: (status?: TaskStatus) => void;
   onStatusChange?: (taskId: string, status: TaskStatus) => void;
+  onStateChange?: (taskId: string, stateId: string) => void;
   statusPending: boolean;
   pendingTaskId?: string | null;
 };
 
 export type TaskItemProps = TaskCues &
-  Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "statusPending"> & {
+  Pick<TaskRowsProps, "onSelect" | "onStatusChange" | "onStateChange" | "statusPending"> & {
     task: Task;
     selected: boolean;
   };
@@ -159,22 +163,42 @@ export const TaskListItem = memo(function TaskListItem({
   selected,
   onSelect,
   onStatusChange,
+  onStateChange,
   statusPending,
   labels = [],
 }: TaskItemProps) {
   const selectedLabels = labels.filter((label) => task.labelIds?.includes(label.id));
+  const completion = onStateChange && quickCompletion(task);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: task.entityId,
-    disabled: !onStatusChange || statusPending,
+    disabled: (!onStatusChange && !onStateChange) || statusPending,
   });
   return (
     <TaskRowShell
       ref={setNodeRef}
       selected={selected}
       className={cn(isDragging && "opacity-40")}
-      leading={<TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />}
+      leading={
+        configuredTask(task.variants) ? (
+          <TaskStateMenu task={task} onChange={onStateChange} disabled={statusPending} />
+        ) : (
+          <TaskStatusMenu task={task} onChange={onStatusChange} disabled={statusPending} />
+        )
+      }
       trailing={
-        <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        <>
+          {completion && (
+            <IconAction
+              size="icon-xs"
+              label={`Complete ${task.title}`}
+              disabled={statusPending}
+              onClick={() => onStateChange(task.entityId, completion.id)}
+            >
+              <Check aria-hidden />
+            </IconAction>
+          )}
+          <TaskAssigneeAvatar assignee={assignee} assigned={Boolean(task.assigneeActorEntityId)} />
+        </>
       }
       {...listeners}
     >

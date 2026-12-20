@@ -1,0 +1,310 @@
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
+
+import "@/components/test-support";
+import { useState } from "react";
+
+import { expect, test } from "bun:test";
+
+const { fireEvent, render } = await import("@testing-library/react");
+const { TaskFields } = await import("./task-fields");
+
+function inputValue(element: HTMLElement) {
+  if (!(element instanceof HTMLInputElement)) throw new Error("Expected an input");
+  return element.value;
+}
+
+function editor(
+  canManageFields: boolean,
+  options: { draftType?: boolean; assigned?: boolean } = {},
+) {
+  const configuration = {
+    ...standardTaskConfiguration(crypto.randomUUID()),
+    canEdit: true,
+  };
+  const fieldId = crypto.randomUUID();
+  configuration.fields = [{ id: fieldId, name: "Estimate", type: "number" }];
+  if (options.assigned)
+    configuration.catalog.variants[0]!.fields = [{ fieldId, required: true, defaultValue: 3 }];
+  const saved = structuredClone(configuration);
+  if (options.draftType) saved.catalog.variants = [];
+  let current = configuration;
+  function Editor() {
+    const [value, setValue] = useState(configuration);
+    return (
+      <TaskFields
+        value={value}
+        canManageFields={canManageFields}
+        savedValue={saved}
+        onChange={(next) => {
+          current = next;
+          setValue(next);
+        }}
+      />
+    );
+  }
+  return { view: render(<Editor />), current: () => current, configuration, fieldId };
+}
+
+test("task field permissions keep definitions admin-only while project owners can assign existing fields to new types", () => {
+  const { view, current, configuration, fieldId } = editor(false, { draftType: true });
+  try {
+    expect(view.queryByRole("button", { name: "New field" })).toBeNull();
+    expect(view.getByLabelText("Field name").closest("fieldset")?.disabled).toBe(true);
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(true);
+    fireEvent.change(view.getByLabelText("Field name"), { target: { value: "Not allowed" } });
+    expect(current().fields).toEqual(configuration.fields);
+
+    fireEvent.click(view.getByRole("checkbox", { name: "Applies to Task" }));
+    fireEvent.click(view.getByRole("checkbox", { name: "Required for Task" }));
+    fireEvent.change(view.getByLabelText("Default value for Task"), { target: { value: "3" } });
+
+    expect(current().catalog.variants[0]!.fields).toEqual([
+      { fieldId, required: true, defaultValue: 3 },
+    ]);
+    expect(current().fields).toEqual(configuration.fields);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("saved assignments and requirements are locked but defaults remain editable", () => {
+  const { view, current, fieldId } = editor(true, { assigned: true });
+  try {
+    expect(view.getByRole("checkbox", { name: "Applies to Task" }).matches(":disabled")).toBe(true);
+    expect(view.getByRole("checkbox", { name: "Required for Task" }).matches(":disabled")).toBe(
+      true,
+    );
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(true);
+    fireEvent.change(view.getByLabelText("Default value for Task"), { target: { value: "5" } });
+    expect(current().catalog.variants[0]!.fields).toEqual([
+      { fieldId, required: true, defaultValue: 5 },
+    ]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("temporary draft unassignment restores requirements and defaults", () => {
+  const { view, current, fieldId } = editor(true, { draftType: true });
+  try {
+    fireEvent.click(view.getByRole("checkbox", { name: "Applies to Task" }));
+    fireEvent.click(view.getByRole("checkbox", { name: "Required for Task" }));
+    fireEvent.change(view.getByLabelText("Default value for Task"), { target: { value: "8" } });
+    fireEvent.click(view.getByRole("checkbox", { name: "Applies to Task" }));
+    expect(current().catalog.variants[0]!.fields).toEqual([]);
+    fireEvent.click(view.getByRole("checkbox", { name: "Applies to Task" }));
+    expect(current().catalog.variants[0]!.fields).toEqual([
+      { fieldId, required: true, defaultValue: 8 },
+    ]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("search does not lose selection or draft edits and new fields become selected", () => {
+  const { view, current } = editor(true);
+  try {
+    fireEvent.change(view.getByLabelText("Field name"), { target: { value: "Effort" } });
+    fireEvent.change(view.getByLabelText("Find a field"), { target: { value: "missing" } });
+    expect(view.getByText("No matching fields.")).toBeTruthy();
+    expect(inputValue(view.getByLabelText("Field name"))).toBe("Effort");
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    expect(inputValue(view.getByLabelText("Field name"))).toBe("New field");
+    expect(inputValue(view.getByLabelText("Find a field"))).toBe("");
+    expect(current().fields[0]!.name).toBe("Effort");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("task field type changes require clearing defaults, including temporarily unchecked assignments", () => {
+  const { view, current } = editor(true);
+  try {
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    const created = current().fields[1]!;
+    expect(view.getByRole("checkbox", { name: "Required for Task" }).matches(":disabled")).toBe(
+      true,
+    );
+    fireEvent.change(view.getByLabelText("Default value for Task"), {
+      target: { value: "Keep me" },
+    });
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(true);
+    fireEvent.click(view.getByRole("checkbox", { name: "Applies to Task" }));
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(true);
+    fireEvent.click(view.getByRole("button", { name: "Estimate Number" }));
+    fireEvent.click(view.getByRole("button", { name: "New field Text" }));
+    fireEvent.click(view.getByRole("checkbox", { name: "Applies to Task" }));
+    expect(current().catalog.variants[0]!.fields).toEqual([
+      { fieldId: created.id, defaultValue: "Keep me" },
+    ]);
+    fireEvent.change(view.getByLabelText("Default value for Task"), { target: { value: "" } });
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(false);
+    expect(current().fields[0]!.name).toBe("Estimate");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("task field permissions allow workspace field managers to create and rename definitions", () => {
+  const { view, current } = editor(true);
+  try {
+    expect(view.getByLabelText("Field name").closest("fieldset")?.disabled).toBe(false);
+    fireEvent.change(view.getByLabelText("Field name"), { target: { value: "Effort" } });
+    expect(current().fields[0]!.name).toBe("Effort");
+
+    fireEvent.click(view.getByRole("button", { name: "New field" }));
+    const created = current().fields[1]!;
+    expect(created.name).toBe("New field");
+    expect(current().catalog.variants[0]!.fields).toEqual([{ fieldId: created.id }]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("task field baseline keeps fields and types from other shared draft tabs editable", () => {
+  const saved = { ...standardTaskConfiguration(crypto.randomUUID()), canEdit: true };
+  const draft = structuredClone(saved);
+  const fieldId = crypto.randomUUID();
+  draft.fields = [{ id: fieldId, name: "Launch brief", type: "text" }];
+  draft.catalog.variants.push({
+    id: crypto.randomUUID(),
+    name: "Launch",
+    fields: [{ fieldId }],
+  });
+  let changed = draft;
+  const view = render(
+    <TaskFields
+      value={draft}
+      savedValue={saved}
+      canManageFields
+      onChange={(next) => {
+        changed = next;
+      }}
+    />,
+  );
+  try {
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(false);
+    expect(view.getByRole("checkbox", { name: "Required for Task" }).matches(":disabled")).toBe(
+      true,
+    );
+    expect(view.getByRole("checkbox", { name: "Required for Launch" }).matches(":disabled")).toBe(
+      false,
+    );
+    fireEvent.click(view.getByRole("checkbox", { name: "Required for Launch" }));
+    expect(changed.catalog.variants[1]!.fields).toEqual([{ fieldId, required: true }]);
+    expect(changed.layouts).toBe(draft.layouts);
+    expect(saved.fields).toEqual([]);
+  } finally {
+    view.unmount();
+  }
+});
+
+test("task field baseline refresh during a conflict preserves the local draft", () => {
+  const saved = { ...standardTaskConfiguration(crypto.randomUUID()), canEdit: true };
+  const draft = structuredClone(saved);
+  const fieldId = crypto.randomUUID();
+  draft.fields = [{ id: fieldId, name: "Local brief", type: "text" }];
+  draft.catalog.variants[0]!.fields = [{ fieldId, defaultValue: "Local default" }];
+  const latest = structuredClone(draft);
+  latest.revision = 1;
+  latest.fields[0]!.name = "Remote brief";
+  latest.catalog.variants[0]!.fields[0]!.defaultValue = "Remote default";
+  const changes: unknown[] = [];
+  const onChange = (next: typeof draft) => {
+    changes.push(next);
+  };
+  const view = render(
+    <TaskFields value={draft} savedValue={saved} canManageFields onChange={onChange} />,
+  );
+  try {
+    view.rerender(
+      <TaskFields value={draft} savedValue={latest} canManageFields onChange={onChange} />,
+    );
+    expect(inputValue(view.getByLabelText("Field name"))).toBe("Local brief");
+    expect(inputValue(view.getByLabelText("Default value for Task"))).toBe("Local default");
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(true);
+    expect(view.getByRole("checkbox", { name: "Applies to Task" }).matches(":disabled")).toBe(true);
+    expect(changes).toEqual([]);
+    expect(draft.revision).toBe(0);
+    view.rerender(
+      <TaskFields value={latest} savedValue={latest} canManageFields onChange={onChange} />,
+    );
+    expect(inputValue(view.getByLabelText("Field name"))).toBe("Remote brief");
+    expect(inputValue(view.getByLabelText("Default value for Task"))).toBe("Remote default");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("task field navigation uses display names rather than definition storage order", () => {
+  const value = { ...standardTaskConfiguration(crypto.randomUUID()), canEdit: true };
+  value.fields = [
+    { id: crypto.randomUUID(), name: "Zulu", type: "text" },
+    { id: crypto.randomUUID(), name: "Alpha", type: "text" },
+  ];
+  const view = render(
+    <TaskFields value={value} savedValue={value} canManageFields onChange={() => {}} />,
+  );
+  const order = () =>
+    Array.from(
+      view.getByRole("navigation", { name: "Custom fields" }).querySelectorAll("button"),
+    ).map((button) => button.querySelector("span")?.textContent);
+  try {
+    expect(order()).toEqual(["Alpha", "Zulu"]);
+    expect(inputValue(view.getByLabelText("Field name"))).toBe("Alpha");
+    const reloaded = { ...value, fields: value.fields.toReversed() };
+    view.rerender(
+      <TaskFields value={reloaded} savedValue={reloaded} canManageFields onChange={() => {}} />,
+    );
+    expect(order()).toEqual(["Alpha", "Zulu"]);
+    expect(inputValue(view.getByLabelText("Field name"))).toBe("Alpha");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("task field long names remain searchable and selectable without granting read-only edits", () => {
+  const value = { ...standardTaskConfiguration(crypto.randomUUID()), canEdit: false };
+  const longName = `Release${"Readiness".repeat(16)}FinalReview`;
+  const fieldId = crypto.randomUUID();
+  value.fields = [
+    { id: crypto.randomUUID(), name: "Alpha", type: "text" },
+    { id: fieldId, name: longName, type: "text" },
+  ];
+  value.catalog.variants[0]!.fields = [{ fieldId }];
+  const changes: unknown[] = [];
+  const view = render(
+    <TaskFields
+      value={value}
+      savedValue={value}
+      canManageFields={false}
+      onChange={(next) => {
+        changes.push(next);
+      }}
+    />,
+  );
+  try {
+    const search = view.getByRole("searchbox", { name: "Find a field" });
+    expect(search.matches(":disabled")).toBe(false);
+    fireEvent.change(search, { target: { value: "FinalReview" } });
+    const entry = view.getByRole("button", { name: `${longName} Text` });
+    expect(entry.matches(":disabled")).toBe(false);
+    fireEvent.click(entry);
+    expect(entry.getAttribute("aria-current")).toBe("page");
+    expect(view.getByRole("heading", { name: longName }).textContent).toBe(longName);
+    const name = view.getByLabelText("Field name");
+    expect(inputValue(name)).toBe(longName);
+    expect(name.closest("fieldset")?.disabled).toBe(true);
+    expect(view.getByLabelText("Field type").closest("fieldset")?.disabled).toBe(true);
+    expect(view.getByRole("checkbox", { name: "Applies to Task" }).matches(":disabled")).toBe(true);
+    expect(view.getByRole("checkbox", { name: "Required for Task" }).matches(":disabled")).toBe(
+      true,
+    );
+    expect(view.getByLabelText("Default value for Task").closest("fieldset")?.disabled).toBe(true);
+    fireEvent.change(name, { target: { value: "Not permitted" } });
+    expect(changes).toEqual([]);
+    expect(value.fields[1]!.name).toBe(longName);
+  } finally {
+    view.unmount();
+  }
+});

@@ -1,6 +1,7 @@
 import type { FilePurpose } from "@substrate/contracts/files/input";
 import { pictureObjectKey } from "@substrate/contracts/files/pictures";
 import { entityTypes } from "@substrate/contracts/records";
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { session, user } from "../core/authentication/schema";
 import { operatorBillingAudit } from "../core/billing/operator-audit.schema";
@@ -458,10 +459,17 @@ export async function organizationPurgeFixture(f: Fixture) {
 
   // A project with an icon, and a task with a subtask.
   const project = await alice.projects.create({ name: "Icons" });
+  const configuration = standardTaskConfiguration(project.entityId);
   await db
     .update(projects)
     .set({
       image: `/api/v1/files/pictures/project-icon/${project.entityId}?v=${crypto.randomUUID()}`,
+      taskConfiguration: {
+        layouts: configuration.layouts,
+        layoutByVariant: configuration.layoutByVariant,
+        positions: { [configuration.layouts[0]!.id]: { x: 25, y: 40 } },
+      },
+      taskConfigurationRevision: 1,
     })
     .where(eq(projects.entityId, project.entityId));
   const parent = await alice.tasks.create({ projectEntityId: project.entityId, title: "Parent" });

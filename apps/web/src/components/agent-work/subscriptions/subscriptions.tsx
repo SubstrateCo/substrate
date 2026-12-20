@@ -189,7 +189,8 @@ export function Subscriptions({
         <SubscriptionEditor
           key={crud.editor.value}
           agentName={name}
-          editing={editing && { name: nameOf(editing), instructions: editing.instructions }}
+          editing={editing && { ...editing, name: nameOf(editing) }}
+          supportsTaskVariants={kind === "harness"}
           initial={editing ? subscriptionDraft(editing) : blankSubscriptionDraft()}
           pending={crud.pending}
           error={crud.saveError}

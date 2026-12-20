@@ -43,6 +43,7 @@ import { requireMessage } from "../../messaging/access";
 import { checkAttachmentRemoval } from "../../messaging/messages/editing/attachment-removal";
 import { checkMessageMove } from "../../messaging/messages/editing/message-moves";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
+import { planAgentObjectConfiguration } from "../../objects/variants/agent-configuration";
 import { projectRepository } from "../../projects/repository";
 import { tablesRepository } from "../../tables/repository";
 import { liveParent } from "../admission/activity";
@@ -214,6 +215,13 @@ const precheck = Effect.fn("precheck")(function* (
 ) {
   const requestId = crypto.randomUUID();
   const parsed = parseInput(tool, input, requestId);
+  if (tool === "publish_object_configuration")
+    yield* step(() =>
+      planAgentObjectConfiguration(
+        ctx,
+        mcpTools.publish_object_configuration.input.parse({ ...input, requestId }),
+      ),
+    );
   if (tool === "subscribe" && input.stopOnCompletion) {
     const watch = mcpTools.subscribe.input.parse({ ...input, requestId });
     if (watch.scope !== "record" || !watch.recordId || watch.events?.includes("progress") === false)
@@ -697,7 +705,7 @@ export const runProposalAction = Effect.fn("runProposalAction")(function* (
           userAgentId,
           agentReview: action.agentReview,
         }
-      : { kind: "external", userAgentId },
+      : { kind: "external", userAgentId, approvedProposalId: proposal.id },
     { bytes: noFileContent, preview: noFileContent },
   );
   // SAFETY: parseInput parses with the registry entry for `tool`, the input this handler takes.

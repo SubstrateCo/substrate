@@ -264,6 +264,29 @@ export interface SubscriptionFigures {
 const subscriptionWaits = ["events", "rate_limit", "running_turn", "agent"] as const;
 export type SubscriptionWait = (typeof subscriptionWaits)[number];
 
+export const taskVariantCondition = z.strictObject({
+  variantId: id,
+  expectedRevision: z.number().int().positive(),
+  fromStateId: id.optional(),
+  toStateId: id.optional(),
+  changedTo: z.literal(true).optional(),
+});
+export type TaskVariantCondition = z.output<typeof taskVariantCondition>;
+
+export function taskVariantConditionError(input: {
+  scope: SubscriptionScope;
+  groups?: readonly EventGroup[];
+  changedFields?: readonly ActivityField[];
+  taskStatus?: TaskStatus | null;
+}) {
+  if (input.scope !== "container")
+    return "Choose a project container for a task workflow condition.";
+  if (input.groups?.length !== 1 || input.groups[0] !== "content" || !!input.changedFields?.length)
+    return "Choose only content events without field filters for a task workflow condition.";
+  if (input.taskStatus != null)
+    return "Clear the standard task status condition before choosing a task workflow condition.";
+}
+
 /** A subscription as its owner and its agent see it. */
 export interface SubscriptionView {
   id: string;
@@ -284,6 +307,7 @@ export interface SubscriptionView {
   groups: EventGroup[];
   changedFields: ActivityField[];
   taskStatus?: TaskStatus | null;
+  taskVariant?: TaskVariantCondition;
   stopOnCompletion?: boolean;
   standing?: boolean;
   status: SubscriptionStatus;
@@ -404,7 +428,7 @@ function checkTarget(
     threadId?: string;
     events?: EventGroup[];
     changedFields?: ActivityField[];
-    taskStatus?: TaskStatus;
+    taskStatus?: TaskStatus | null;
     standing?: boolean;
   },
   context: z.core.$RefinementCtx,
@@ -423,11 +447,17 @@ export const ownerCreateSubscriptionInput = z
     ...scopeTarget,
     events: groups.optional(),
     changedFields: changedFields.optional(),
-    taskStatus: z.enum(taskStatusValues).optional(),
+    taskStatus: z.enum(taskStatusValues).nullable().optional(),
+    taskVariant: taskVariantCondition.optional(),
     standing: z.boolean().optional(),
     instructions,
   })
-  .superRefine(checkTarget);
+  .superRefine(checkTarget)
+  .superRefine((value, context) => {
+    if (!value.taskVariant) return;
+    const message = taskVariantConditionError({ ...value, groups: value.events });
+    if (message) context.addIssue({ code: "custom", path: ["taskVariant"], message });
+  });
 /** PATCH /agent-work/subscriptions/:id. Any field. */
 export const ownerUpdateSubscriptionInput = z.strictObject({
   organizationId,
@@ -436,12 +466,22 @@ export const ownerUpdateSubscriptionInput = z.strictObject({
       events: groups,
       changedFields,
       taskStatus: z.enum(taskStatusValues).nullable(),
+      taskVariant: taskVariantCondition.nullable(),
       instructions,
       paused: z.boolean(),
       standing: z.boolean(),
       threadId: id.nullable(),
     })
     .partial()
+    .superRefine((value, context) => {
+      if (!value.taskVariant) return;
+      const message = taskVariantConditionError({
+        ...value,
+        scope: "container",
+        groups: value.events ?? ["content"],
+      });
+      if (message) context.addIssue({ code: "custom", path: ["taskVariant"], message });
+    })
     .refine((value) => Object.keys(value).length > 0, "Supply at least one change"),
 });
 /** POST /agent-work/subscriptions/review: the agent proposes a starter set. */

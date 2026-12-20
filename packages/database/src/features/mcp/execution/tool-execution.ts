@@ -6,7 +6,7 @@ import {
   type McpOutput,
   type ServerToolName,
 } from "@substrate/contracts/agent-tools/tools";
-import { isOptionalApp } from "@substrate/contracts/apps";
+import { isOptionalApp, requiredAppsForEntityType } from "@substrate/contracts/apps";
 import type { JsonValue } from "@substrate/contracts/json";
 
 import { permissionActorEntityId } from "../../../core/actors/access";
@@ -35,6 +35,10 @@ import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { step, failWork, runWorkflow, type WorkFailure } from "../../agent-work/workflow";
 import { loadConversation, requireMessage } from "../../messaging/access";
+import {
+  planAgentObjectConfiguration,
+  readAgentObjectConfiguration,
+} from "../../objects/variants/agent-configuration";
 import { messageChangeHints } from "../../realtime/routing";
 import { mcpCrmTools } from "../crm/crm";
 import type { FileContentReader } from "../files";
@@ -94,7 +98,12 @@ export function claimToolCall(...args: Parameters<typeof claimToolCallEffect>) {
 
 /** Whether a call of `tool` checks optional apps: then the call's identity read reads them too. */
 export function usesOptionalApps(tool: ServerToolName) {
-  return tool === "create_task" || toolApps(tool).some(isOptionalApp);
+  return (
+    tool === "create_task" ||
+    tool === "read_object_configuration" ||
+    tool === "publish_object_configuration" ||
+    toolApps(tool).some(isOptionalApp)
+  );
 }
 
 export function parseAgentToolInput<K extends ServerToolName>(
@@ -125,7 +134,20 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   const followUp =
     tool === "create_task" && !!mcpTools.create_task.input.parse(input).sourceRecordId;
-  const apps = [...toolApps(tool).filter(isOptionalApp), ...(followUp ? (["crm"] as const) : [])];
+  const configurationApps =
+    tool === "read_object_configuration" || tool === "publish_object_configuration"
+      ? requiredAppsForEntityType(
+          (tool === "read_object_configuration"
+            ? mcpTools.read_object_configuration.input.parse(input)
+            : mcpTools.publish_object_configuration.input.parse(input)
+          ).objectKey,
+        ).filter(isOptionalApp)
+      : [];
+  const apps = [
+    ...toolApps(tool).filter(isOptionalApp),
+    ...(followUp ? (["crm"] as const) : []),
+    ...configurationApps,
+  ];
   if (call.enabledApps) {
     const enabled = call.enabledApps;
     if (apps.some((app) => !enabled.includes(app))) return yield* failWork(new AppDisabledError());
@@ -165,8 +187,25 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   );
   const existing = key ? yield* claimToolCallEffect(tx, key, input) : undefined;
   const stored = existing && pendingReceipt.safeParse(existing.result);
-  if (stored?.success) return { tool, pending: { requestId: stored.data.approvalPending } };
-  const propose = decision.type === "propose";
+  if (stored?.success) {
+    if (tool === "publish_object_configuration") {
+      const configuration = mcpTools.publish_object_configuration.input.parse(input);
+      yield* step(() => readAgentObjectConfiguration(ctx, configuration));
+      if (configuration.objectKey === "deal")
+        yield* step(() => ctx.requireOrganizationAdmin({ human: false }));
+    }
+    return { tool, pending: { requestId: stored.data.approvalPending } };
+  }
+  const configurationPlan =
+    !existing && tool === "publish_object_configuration"
+      ? yield* step(() =>
+          planAgentObjectConfiguration(
+            ctx,
+            mcpTools.publish_object_configuration.input.parse(input),
+          ),
+        )
+      : undefined;
+  const propose = decision.type === "propose" || configurationPlan?.destructive === true;
   if (!existing)
     yield* step(() =>
       chargeTool(
@@ -224,6 +263,12 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   const { tool, input, result } = call;
   yield* requireReplayTargets(ctx, identity, tool, input, call.stored);
   // Checks that the targets metadata cannot state.
+  if (tool === "publish_object_configuration") {
+    const configuration = mcpTools.publish_object_configuration.input.parse(input);
+    yield* step(() => readAgentObjectConfiguration(ctx, configuration));
+    if (configuration.objectKey === "deal")
+      yield* step(() => ctx.requireOrganizationAdmin({ human: false }));
+  }
   if (tool === "update_crm_settings")
     yield* step(() => mcpCrmTools(ctx, identity).requireSettingsAdmin());
   if (tool === "request_access") {

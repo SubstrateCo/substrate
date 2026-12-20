@@ -15,6 +15,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { recordActivity } from "../../activity/activity";
 import { claimExtensionSchema, loadExtensionSchemas } from "../extensions/catalog";
 import { storedExtensionReferences } from "../extensions/references";
+import { scopedExtensionSchema } from "../extensions/scope";
 import { dealVariantScope, readVariantCatalog, type VariantScope } from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -81,6 +82,9 @@ export async function prepareVariant(
     values?: Record<string, unknown>;
     changedFieldIds?: readonly string[];
     extensions?: ScalarExtensionWrite;
+    nativeSelection?: VariantSelection;
+    category?: string;
+    allowUnrestrictedInitialState?: boolean;
   },
 ): Promise<PreparedVariant | undefined> {
   const { scope, entityId } = input;
@@ -90,7 +94,40 @@ export async function prepareVariant(
   if (scope.objectKey === "table_row" && input.extensions)
     throw new ValidationError("Table rows use table values, not scalar extensions.");
 
-  const current = configured ? await readSelection(ctx, scope, entityId) : undefined;
+  const storedSelection = configured ? await readSelection(ctx, scope, entityId) : undefined;
+  const native = input.nativeSelection;
+  const current =
+    storedSelection ??
+    (configured?.catalog.variants.some((variant) => variant.id === native?.variantId)
+      ? { ...native!, revision: configured.revision }
+      : undefined);
+  let write = input.write;
+  if (configured && input.category !== undefined && !write) {
+    const variantId =
+      current?.variantId ?? (input.creating ? configured.catalog.defaultVariantId : undefined);
+    const variant = configured.catalog.variants.find((item) => item.id === variantId);
+    const lifecycle = configured.catalog.lifecycles.find(
+      (item) => item.id === variant?.lifecycleId,
+    );
+    if (lifecycle) {
+      let available = availableStateIds(configured.catalog, current);
+      if (input.creating)
+        available =
+          lifecycle.transitions === undefined && input.allowUnrestrictedInitialState
+            ? lifecycle.states.filter((state) => !state.retired).map((state) => state.id)
+            : [lifecycle.initialStateId];
+      const candidates = lifecycle.states.filter(
+        (state) => state.category === input.category && available.includes(state.id),
+      );
+      if (candidates.length !== 1)
+        throw new ValidationError("Select a unique permitted variant state for this task status.");
+      write = {
+        expectedRevision: configured.revision,
+        expectedVersion: current?.version ?? 0,
+        stateId: candidates[0]!.id,
+      };
+    }
+  }
   // Native variants bind extension fields. Load their final values without reauthorizing
   // a record that may not have been inserted yet.
   // A supplied final snapshot is owned and guarded by its writer (table or direct
@@ -99,7 +136,10 @@ export async function prepareVariant(
     scope.objectKey === "table_row" || (input.values && !input.extensions)
       ? undefined
       : scope.objectKey;
-  const schema = key ? (await loadExtensionSchemas(ctx, [key])).get(key)! : undefined;
+  const loadedSchema = key ? (await loadExtensionSchemas(ctx, [key])).get(key)! : undefined;
+  const schema = loadedSchema
+    ? scopedExtensionSchema(loadedSchema, scope.objectKey === "task" ? scope.scopeId : undefined)
+    : undefined;
   const extensionWhere = key
     ? and(
         eq(objectExtensionValues.organizationId, ctx.scope.organizationId),
@@ -110,7 +150,13 @@ export async function prepareVariant(
   const [stored] = key
     ? await ctx.db.select().from(objectExtensionValues).where(extensionWhere)
     : [];
-  const before = stored?.values ?? {};
+  const applicableIds = new Set(schema?.fields.map(({ definition }) => definition.id));
+  const hiddenValues = Object.fromEntries(
+    Object.entries(stored?.values ?? {}).filter(([id]) => !applicableIds.has(id)),
+  );
+  const before = Object.fromEntries(
+    Object.entries(stored?.values ?? {}).filter(([id]) => applicableIds.has(id)),
+  );
   const extensionWrite = input.extensions;
   if (extensionWrite) {
     if (!Number.isSafeInteger(extensionWrite.expectedVersion) || extensionWrite.expectedVersion < 0)
@@ -143,10 +189,11 @@ export async function prepareVariant(
     ? planVariant({
         ...configured,
         current,
-        write: input.write,
+        write,
         values: input.values ?? { ...referenceValues, ...supplied.values },
         changedFieldIds: [...(input.changedFieldIds ?? []), ...supplied.changedFields],
         creating: input.creating,
+        allowUnrestrictedInitialState: input.allowUnrestrictedInitialState,
       })
     : { defaults: {}, selection: undefined, category: undefined };
   const final = definition
@@ -213,7 +260,7 @@ export async function prepareVariant(
           revision: after.revision,
           version: after.version,
         };
-        const [written] = current
+        const [written] = storedSelection
           ? await ctx.db
               .update(objectVariantRecords)
               .set(values)
@@ -221,8 +268,8 @@ export async function prepareVariant(
                 and(
                   recordScope(ctx, scope, entityId),
                   eq(objectVariantRecords.scopeId, scope.scopeId),
-                  eq(objectVariantRecords.version, current.version),
-                  eq(objectVariantRecords.revision, current.revision),
+                  eq(objectVariantRecords.version, storedSelection.version),
+                  eq(objectVariantRecords.revision, storedSelection.revision),
                 ),
               )
               .returning({ entityId: objectVariantRecords.entityId })
@@ -248,7 +295,7 @@ export async function prepareVariant(
             organizationId: ctx.scope.organizationId,
             objectKey: key,
             entityId,
-            values: final.values,
+            values: { ...hiddenValues, ...final.values },
             version: 1,
           })
           .onConflictDoNothing()
@@ -258,7 +305,7 @@ export async function prepareVariant(
         const [updated] = await ctx.db
           .update(objectExtensionValues)
           .set({
-            values: final.values,
+            values: { ...hiddenValues, ...final.values },
             version: stored.version + 1,
           })
           .where(and(extensionWhere, eq(objectExtensionValues.version, stored.version)))

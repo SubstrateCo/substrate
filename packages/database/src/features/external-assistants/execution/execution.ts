@@ -10,7 +10,7 @@ import {
   type ServerToolName,
   type ToolDefinition,
 } from "@substrate/contracts/agent-tools/tools";
-import type { AppId } from "@substrate/contracts/apps";
+import { requiredAppsForEntityType, type AppId } from "@substrate/contracts/apps";
 import {
   approvalPendingMessage,
   approvalPendingResult,
@@ -45,6 +45,10 @@ import {
 import type { FileContentReader } from "../../mcp/files";
 import { serverToolHandlers } from "../../mcp/handlers";
 import { requireMessage } from "../../messaging/access";
+import {
+  planAgentObjectConfiguration,
+  readAgentObjectConfiguration,
+} from "../../objects/variants/agent-configuration";
 import { messageChangeHints } from "../../realtime/routing";
 import { externalFileTools, requireOwnUpload, type ExternalFileStorage } from "../files/files";
 import type { ExternalAssistantIdentity } from "../identity/repository";
@@ -259,6 +263,10 @@ async function runServerTool(
   run.options.validateInput?.(tool, raw);
   const definition: ToolDefinition = mcpTools[tool];
   const input = parseAgentToolInput(tool, raw);
+  if (tool === "read_object_configuration" || tool === "publish_object_configuration") {
+    const scope = mcpTools[tool].input.parse(input);
+    await run.requireApps(requiredAppsForEntityType(scope.objectKey));
+  }
   // A follow-up task also needs the CRM app, also when a replay returns its stored result.
   if (tool === "create_task" && mcpTools.create_task.input.parse(input).sourceRecordId)
     await run.requireApps(["crm"]);
@@ -268,6 +276,26 @@ async function runServerTool(
     requestId: requestIdOf(input),
     input,
     output: definition.output,
+    ...(tool === "publish_object_configuration" && {
+      proposal: async (ctx: RepositoryContext) => {
+        const configuration = mcpTools.publish_object_configuration.input.parse(input);
+        const plan = await planAgentObjectConfiguration(ctx, configuration);
+        if (!plan.destructive) return undefined;
+        return proposeExternalCall(
+          ctx,
+          run.identity,
+          run.assistant,
+          { tool, input: proposalInput(input) },
+          itemId,
+        );
+      },
+      pendingReplay: async (ctx: RepositoryContext) => {
+        const configuration = mcpTools.publish_object_configuration.input.parse(input);
+        await readAgentObjectConfiguration(ctx, configuration);
+        if (configuration.objectKey === "deal")
+          await ctx.requireOrganizationAdmin({ human: false });
+      },
+    }),
     work: (ctx) => {
       const handlers = serverToolHandlers(
         ctx,
@@ -350,6 +378,8 @@ async function once(
     requestId: string | undefined;
     input: Parameters<typeof claimToolCall>[2];
     output: z.ZodType;
+    proposal?: (ctx: RepositoryContext) => Promise<string | undefined>;
+    pendingReplay?: (ctx: RepositoryContext) => Promise<void>;
     work: (ctx: RepositoryContext) => Promise<object>;
     replay: (
       result: ExternalToolResult,
@@ -375,9 +405,19 @@ async function once(
   });
   const existing = await claimToolCall(tx, key, call.input);
   if (existing) {
+    const pending = call.proposal && pendingReceipt.safeParse(existing.result);
+    if (pending?.success) {
+      await call.pendingReplay?.(ctx);
+      return pendingResult(pending.data.approvalPending);
+    }
     const result = parsedOutput(call.output, existing.result);
     await call.replay(result, existing.result, ctx);
     return result;
+  }
+  const proposalId = await call.proposal?.(ctx);
+  if (proposalId) {
+    await saveRequestResult(tx, key, { approvalPending: proposalId });
+    return pendingResult(proposalId);
   }
   const result = await fresh(ctx);
   await saveRequestResult(tx, key, result);

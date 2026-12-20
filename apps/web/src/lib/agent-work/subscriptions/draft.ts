@@ -8,6 +8,7 @@ import {
 } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
+import type { ProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { z } from "zod";
 
@@ -24,6 +25,7 @@ export type SubscriptionDraft = Pick<SubscriptionView, "instructions"> & {
   events: EventGroup[];
   changedFields: ActivityField[];
   taskStatus: TaskStatus | null;
+  taskVariant: NonNullable<SubscriptionView["taskVariant"]> | null;
 };
 
 export type SubscriptionDraftField =
@@ -32,6 +34,7 @@ export type SubscriptionDraftField =
   | "thread"
   | "recordTypes"
   | "events"
+  | "taskVariant"
   | "instructions";
 
 export const blankSubscriptionDraft = (): SubscriptionDraft => ({
@@ -43,6 +46,7 @@ export const blankSubscriptionDraft = (): SubscriptionDraft => ({
   events: [...eventGroups],
   changedFields: [],
   taskStatus: null,
+  taskVariant: null,
   instructions: "",
   standing: false,
 });
@@ -56,6 +60,7 @@ export const subscriptionDraft = (subscription: SubscriptionView): SubscriptionD
   events: subscription.groups,
   changedFields: subscription.changedFields,
   taskStatus: subscription.taskStatus ?? null,
+  taskVariant: subscription.taskVariant ?? null,
   instructions: subscription.instructions,
   standing:
     subscription.scope === "responsible" || subscription.expiresAt
@@ -101,6 +106,14 @@ export function subscriptionDraftErrors(
     entityTypes: draft.recordTypes,
   });
   if (conditionError && !errors.events) errors.events = conditionError;
+  if (
+    draft.taskVariant &&
+    (draft.scope !== "container" ||
+      draft.taskStatus !== null ||
+      draft.events.join() !== "content" ||
+      draft.changedFields.length > 0)
+  )
+    errors.taskVariant = "Use only field edits without a status or field filter for a task type.";
   const instructions = draft.instructions.trim();
   if (!instructions && (!editing || draft.instructions !== editing.instructions))
     errors.instructions = "Say what it should do when something changes.";
@@ -113,7 +126,7 @@ export function subscriptionDraftErrors(
 export function subscriptionCreateFields(draft: SubscriptionDraft) {
   const common: Pick<
     OwnerCreateSubscriptionInput,
-    "instructions" | "standing" | "changedFields" | "taskStatus"
+    "instructions" | "standing" | "changedFields" | "taskStatus" | "taskVariant"
   > = {
     instructions: draft.instructions.trim(),
   };
@@ -125,6 +138,7 @@ export function subscriptionCreateFields(draft: SubscriptionDraft) {
   }
   if (draft.changedFields.length) common.changedFields = draft.changedFields;
   if (draft.taskStatus) common.taskStatus = draft.taskStatus;
+  if (draft.taskVariant) common.taskVariant = draft.taskVariant;
   return {
     scope: draft.scope,
     ...(draft.scope === "type" ? { recordTypes: draft.recordTypes } : { recordId: draft.recordId }),
@@ -160,5 +174,33 @@ export function subscriptionChanges(
     changes.instructions = draft.instructions.trim();
   if (Boolean(draft.standing) !== Boolean(subscription.standing))
     changes.standing = Boolean(draft.standing);
+  if (
+    JSON.stringify(draft.taskVariant ?? null) !== JSON.stringify(subscription.taskVariant ?? null)
+  )
+    changes.taskVariant = draft.taskVariant;
   return changes;
+}
+
+/** Never replace a stale selection with an unfiltered watch or a newer consent revision. */
+export function taskVariantDraftError(
+  selection: SubscriptionDraft["taskVariant"],
+  configuration?: ProjectTaskConfiguration,
+): string | undefined {
+  if (!selection) return;
+  if (!configuration) return "Load the project task configuration before saving this filter.";
+  if (selection.expectedRevision !== configuration.catalogRevision)
+    return "The task workflow changed. Select the task type again before saving.";
+  const variant = configuration.catalog.variants.find(
+    (variant) => variant.id === selection.variantId && !variant.retired,
+  );
+  if (!variant) return "This task type is unavailable. Select a task type before saving.";
+  const lifecycle = configuration.catalog.lifecycles.find(
+    (lifecycle) => lifecycle.id === variant.lifecycleId,
+  );
+  if (
+    [selection.fromStateId, selection.toStateId].some(
+      (id) => id && !lifecycle?.states.some((state) => state.id === id && !state.retired),
+    )
+  )
+    return "A selected workflow state is unavailable. Select the task type again before saving.";
 }

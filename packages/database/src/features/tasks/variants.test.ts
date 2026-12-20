@@ -1,5 +1,6 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 import { columnDefinition } from "@substrate/contracts/tables/input";
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -9,17 +10,42 @@ import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
 import { agentActions } from "../agent-work/actions";
 import { bindObjectFields } from "../agent-work/subscriptions/object-bindings";
+import { agentWrites } from "../mcp/projects/writes";
 import { provisionExtensionFields } from "../objects/extensions/catalog";
 import { readObjectExtensions } from "../objects/extensions/repository";
 import { publishVariantCatalog } from "../objects/variants/catalog";
 import { objectVariantRecords } from "../objects/variants/schema";
 import { updateTask } from "./commands";
+import { nativeTaskStatus, taskConfiguration } from "./configuration";
+import { queryTaskDetail, queryTaskSummaries } from "./queries/queries";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const context = (actorEntityId = f.alice) =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId, userId: "alice" });
+
+test("native variants reject unknown IDs while retaining conflicts for stale Standard writes", () => {
+  const projectId = crypto.randomUUID();
+  const standard = standardTaskConfiguration(projectId).catalog.defaultVariantId!;
+  expect(() =>
+    nativeTaskStatus(projectId, "not_started", {
+      variantId: crypto.randomUUID(),
+      expectedRevision: 1,
+      expectedVersion: 0,
+    }),
+  ).toThrow(ValidationError);
+  for (const version of [
+    { expectedRevision: 1, expectedVersion: 0 },
+    { expectedRevision: 0, expectedVersion: 1 },
+  ])
+    expect(() =>
+      nativeTaskStatus(projectId, "not_started", {
+        variantId: standard,
+        ...version,
+      }),
+    ).toThrow(ConflictError);
+});
 
 async function configure(
   projectId: string,
@@ -30,10 +56,12 @@ async function configure(
   const first = crypto.randomUUID();
   const second = crypto.randomUUID();
   const done = crypto.randomUUID();
+  const standard = standardTaskConfiguration(projectId).catalog;
   await publishVariantCatalog(context(), { objectKey: "task", scopeId: projectId }, 0, {
     defaultVariantId: variantId,
-    variants: [{ id: variantId, name: "Issue", lifecycleId, fields }],
+    variants: [...standard.variants, { id: variantId, name: "Issue", lifecycleId, fields }],
     lifecycles: [
+      ...standard.lifecycles,
       {
         id: lifecycleId,
         name: "Issue workflow",
@@ -119,7 +147,7 @@ test("same-category transitions stay object-only and stale or invalid writes rol
     ),
   ).toBeInstanceOf(ConflictError);
   expect(
-    await rejection(x.alice.tasks.update(task.entityId, { status: "completed" })),
+    await rejection(x.alice.tasks.update(task.entityId, { status: "not_started" })),
   ).toBeInstanceOf(ValidationError);
   expect(await x.alice.tasks.get(task.entityId)).toMatchObject({
     title: "Issue",
@@ -128,7 +156,7 @@ test("same-category transitions stay object-only and stale or invalid writes rol
   expect(await x.alice.activity.list(task.entityId)).toEqual(audits);
   expect(
     await x.alice.tasks.update(task.entityId, {
-      variant: { expectedRevision: 1, expectedVersion: 2, stateId: config.done },
+      status: "completed",
     }),
   ).toMatchObject({ status: "completed" });
   expect((await x.reload(ordinary)).eventsMatched).toBe(1);
@@ -411,4 +439,252 @@ test("cross-project subtree moves reject configured descendants without losing l
       .from(objectVariantRecords)
       .where(eq(objectVariantRecords.entityId, child.entityId)),
   ).toMatchObject([{ scopeId: source.entityId }]);
+});
+
+test("ordinary tasks use Standard after first customization without rewriting existing records", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Standard" });
+  const task = await repos.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Existing",
+    status: "in_review",
+  });
+  const { catalog } = standardTaskConfiguration(project.entityId);
+  const other = crypto.randomUUID();
+  catalog.variants.push({ id: other, name: "Note", fields: [] });
+  catalog.defaultVariantId = other;
+  await publishVariantCatalog(
+    context(),
+    { objectKey: "task", scopeId: project.entityId },
+    0,
+    catalog,
+  );
+  expect(await f.db.select().from(objectVariantRecords)).toEqual([]);
+  const metadata = await taskConfiguration(context(), task);
+  expect(metadata.variants.selection).toMatchObject({
+    variantId: standardTaskConfiguration(project.entityId).catalog.defaultVariantId,
+    stateId: catalog.lifecycles[0]!.states.find((state) => state.category === "in_review")!.id,
+    version: 0,
+  });
+  expect(await repos.tasks.update(task.entityId, { status: "completed" })).toMatchObject({
+    status: "completed",
+  });
+  expect(await repos.tasks.update(task.entityId, { status: "in_progress" })).toMatchObject({
+    status: "in_progress",
+  });
+  expect(
+    await repos.tasks.create({ projectEntityId: project.entityId, title: "New" }),
+  ).toMatchObject({
+    status: "not_started",
+  });
+});
+
+test("unrestricted workflows allow board-column creation but ambiguous status changes need a state", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Board" });
+  const { catalog } = standardTaskConfiguration(project.entityId);
+  const lifecycle = catalog.lifecycles[0]!;
+  const review = lifecycle.states.find((state) => state.category === "in_review")!;
+  lifecycle.states.push({ id: crypto.randomUUID(), name: "QA", category: "in_review" });
+  await publishVariantCatalog(
+    context(),
+    { objectKey: "task", scopeId: project.entityId },
+    0,
+    catalog,
+  );
+  const task = await repos.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Working",
+    status: "in_progress",
+  });
+  expect(task.status).toBe("in_progress");
+  expect(
+    await rejection(repos.tasks.update(task.entityId, { status: "in_review" })),
+  ).toBeInstanceOf(ValidationError);
+  await repos.tasks.update(task.entityId, {
+    variant: { expectedRevision: 1, expectedVersion: 1, stateId: review.id },
+  });
+  expect((await repos.tasks.get(task.entityId)).status).toBe("in_review");
+  await repos.tasks.update(task.entityId, {
+    variant: { expectedRevision: 1, expectedVersion: 2, stateId: lifecycle.states.at(-1)!.id },
+  });
+  expect((await repos.tasks.get(task.entityId)).status).toBe("in_review");
+  expect(
+    await rejection(
+      repos.tasks.create({
+        projectEntityId: project.entityId,
+        title: "Ambiguous",
+        status: "in_review",
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+});
+
+test("implicit selections accept native writes and safe Standard subtree moves", async () => {
+  const repos = f.forActor(f.alice);
+  const source = await repos.projects.create({ name: "Source Standard" });
+  const destination = await repos.projects.create({ name: "Destination Standard" });
+  const { catalog } = standardTaskConfiguration(source.entityId);
+  const task = await repos.tasks.create({
+    projectEntityId: source.entityId,
+    title: "Native",
+    variant: {
+      expectedRevision: 0,
+      expectedVersion: 0,
+      stateId: catalog.lifecycles[0]!.states.find((state) => state.category === "completed")!.id,
+    },
+  });
+  expect(task.status).toBe("completed");
+  await publishVariantCatalog(
+    context(),
+    { objectKey: "task", scopeId: source.entityId },
+    0,
+    catalog,
+  );
+  await repos.tasks.update(task.entityId, { status: "in_progress" });
+  const child = await repos.tasks.create({
+    projectEntityId: source.entityId,
+    parentTaskEntityId: task.entityId,
+    title: "Child",
+    status: "in_review",
+  });
+  await repos.tasks.move(task.entityId, source.entityId, destination.entityId, null);
+  expect(await repos.tasks.get(task.entityId)).toMatchObject({
+    projectEntityId: destination.entityId,
+    status: "in_progress",
+  });
+  expect(await repos.tasks.get(child.entityId)).toMatchObject({
+    projectEntityId: destination.entityId,
+    status: "in_review",
+    parentTaskEntityId: task.entityId,
+  });
+  expect(await f.db.select().from(objectVariantRecords)).toEqual([]);
+});
+
+test("task renderer models expose scalar extensions and reject unauthorized or stale combined patches atomically", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Fields" });
+  const field = columnDefinition.parse({
+    id: crypto.randomUUID(),
+    name: "Estimate",
+    type: "number",
+  });
+  await provisionExtensionFields(context(), {
+    objectKey: "task",
+    owner: "workspace",
+    fields: [field],
+    expectedSchemaVersion: 0,
+  });
+  const task = await repos.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Original",
+    variantExtensions: { expectedSchemaVersion: 1, expectedVersion: 0, set: { [field.id]: 3 } },
+  });
+  const before = await repos.activity.list(task.entityId);
+  const stale = {
+    title: "Changed",
+    variantExtensions: {
+      expectedSchemaVersion: 1,
+      expectedVersion: 0,
+      set: { [field.id]: 8 },
+    },
+  };
+  expect(await rejection(repos.tasks.update(task.entityId, stale))).toBeInstanceOf(ConflictError);
+  expect(
+    await rejection(
+      f.forActor(f.bob).tasks.update(task.entityId, {
+        ...stale,
+        variantExtensions: { ...stale.variantExtensions, expectedVersion: 1 },
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await repos.tasks.get(task.entityId)).toMatchObject({ title: "Original" });
+  expect(await repos.activity.list(task.entityId)).toEqual(before);
+  const summaries = await queryTaskSummaries(context(), { projectEntityId: project.entityId });
+  const detail = await queryTaskDetail(
+    context(),
+    { organizationId: f.orgA, userId: "alice" },
+    task,
+  );
+  for (const model of [summaries[0]!.task, detail.detail]) {
+    expect(model.extensions).toEqual({ schemaVersion: 1, version: 1, values: { [field.id]: 3 } });
+    expect(model.variants.selection?.version).toBe(0);
+  }
+});
+
+test("MCP status-only transitions validate custom fields from the same atomic update", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Combined" });
+  const field = columnDefinition.parse({
+    id: crypto.randomUUID(),
+    name: "Resolution",
+    type: "text",
+  });
+  await provisionExtensionFields(context(), {
+    objectKey: "task",
+    owner: "workspace",
+    fields: [field],
+    expectedSchemaVersion: 0,
+  });
+  const { catalog } = standardTaskConfiguration(project.entityId);
+  catalog.variants[0]!.fields = [{ fieldId: field.id }];
+  catalog.lifecycles[0]!.states.find((state) => state.category === "completed")!.requiredFieldIds =
+    [field.id];
+  await publishVariantCatalog(
+    context(),
+    { objectKey: "task", scopeId: project.entityId },
+    0,
+    catalog,
+  );
+  const task = await repos.tasks.create({ projectEntityId: project.entityId, title: "Resolve" });
+  const writes = agentWrites(
+    context(),
+    { organizationId: f.orgA, userId: "alice" },
+    {
+      entityId: f.alice,
+      name: "Alice",
+      type: "human",
+    },
+  );
+  const result = await writes.updateTask({
+    taskId: task.entityId,
+    changes: {
+      status: "completed",
+      extensions: { expectedSchemaVersion: 1, expectedVersion: 0, set: { [field.id]: "Fixed" } },
+    },
+  });
+  expect(result.status).toBe("completed");
+  expect(result.extensions).toMatchObject({
+    schemaVersion: 1,
+    version: 1,
+    values: { [field.id]: "Fixed" },
+  });
+});
+
+test("virtual native selections cannot use a move to bypass a customized Standard lifecycle", async () => {
+  const repos = f.forActor(f.alice);
+  const source = await repos.projects.create({ name: "Restricted Standard" });
+  const destination = await repos.projects.create({ name: "Other" });
+  const task = await repos.tasks.create({
+    projectEntityId: source.entityId,
+    title: "Bound",
+    status: "in_progress",
+  });
+  const { catalog } = standardTaskConfiguration(source.entityId);
+  catalog.lifecycles[0]!.transitions = [];
+  await publishVariantCatalog(
+    context(),
+    { objectKey: "task", scopeId: source.entityId },
+    0,
+    catalog,
+  );
+  expect(
+    await rejection(repos.tasks.move(task.entityId, source.entityId, destination.entityId, null)),
+  ).toBeInstanceOf(ValidationError);
+  expect(await repos.tasks.get(task.entityId)).toMatchObject({
+    entityId: task.entityId,
+    projectEntityId: source.entityId,
+    status: "in_progress",
+  });
+  expect(await f.db.select().from(objectVariantRecords)).toEqual([]);
 });

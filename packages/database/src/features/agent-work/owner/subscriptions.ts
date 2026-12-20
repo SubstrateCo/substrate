@@ -4,6 +4,7 @@ import type {
   SubscriptionConversationKind,
   SubscriptionView,
 } from "@substrate/contracts/agent-work";
+import { taskVariantConditionError } from "@substrate/contracts/agent-work";
 import type { EntityType } from "@substrate/contracts/records";
 
 import { userAgentActor } from "../../../core/actors/provisioning/provisioning";
@@ -32,6 +33,14 @@ import {
   type SubscriptionRow,
 } from "../subscriptions/subscriptions";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
+import {
+  clearTaskVariant,
+  rebindTaskVariant,
+  requireSameTaskVariant,
+  requireTaskVariant,
+  taskVariantBindings,
+  taskVariantOf,
+} from "./task-variant";
 import { requireOwnedAgent } from "./views";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 
@@ -106,10 +115,11 @@ export async function subscriptionViews(
         )
     : [];
   const recordOf = new Map(records.map((record) => [record.id, record]));
+  const bindings = await taskVariantBindings(ctx, rows);
   const conversationOf = await scopeConversations(ctx, rows);
   return rows.map((row) => {
     const record = row.scopeEntityId ? recordOf.get(row.scopeEntityId) : undefined;
-    return {
+    const view: SubscriptionView = {
       id: row.id,
       userAgentId: row.userAgentId,
       scope: row.scope,
@@ -141,6 +151,11 @@ export async function subscriptionViews(
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
+    if (record?.entityType === "project" && record.title !== null) {
+      const condition = taskVariantOf(row, bindings.get(row.id));
+      if (condition) view.taskVariant = condition;
+    }
+    return view;
   });
 }
 
@@ -214,26 +229,39 @@ export async function ownerCreateSubscription(
   identity: SessionIdentity,
   input: Omit<OwnerCreateSubscriptionInput, "organizationId">,
 ) {
-  const kind = await ownedAgentKind(ctx.db, identity, input.userAgentId);
-  const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId, kind);
-  const { subscription } = await createSubscription(
-    ctx.db,
-    agent,
-    {
-      scope: input.scope,
-      recordId: input.recordId,
-      recordTypes: input.recordTypes,
-      conversationId: input.conversationId,
-      threadId: input.threadId,
-      groups: input.events,
-      changedFields: input.changedFields,
-      taskStatus: input.taskStatus,
-      instructions: input.instructions,
-      standing: input.standing,
-    },
-    "owner",
-  );
-  return (await subscriptionViews(ctx, [subscription]))[0]!;
+  return ctx.transaction(async (ctx) => {
+    const kind = await ownedAgentKind(ctx.db, identity, input.userAgentId);
+    const agent = await ownedAgentRef(ctx.db, identity, input.userAgentId, kind);
+    if (input.taskVariant) {
+      const message = taskVariantConditionError({ ...input, groups: input.events });
+      if (message) throw new ValidationError(message);
+    }
+    const { subscription, created } = await createSubscription(
+      ctx.db,
+      agent,
+      {
+        scope: input.scope,
+        recordId: input.recordId,
+        recordTypes: input.recordTypes,
+        conversationId: input.conversationId,
+        threadId: input.threadId,
+        groups: input.events,
+        changedFields: input.changedFields,
+        taskStatus: input.taskStatus ?? undefined,
+        instructions: input.instructions,
+        standing: input.standing,
+      },
+      "owner",
+    );
+    let saved = subscription;
+    if (input.taskVariant) {
+      const binding = (await taskVariantBindings(ctx, [saved])).get(saved.id);
+      await requireTaskVariant(ctx, saved, input.taskVariant);
+      if (created) saved = await rebindTaskVariant(ctx, saved, input.taskVariant, binding);
+      else requireSameTaskVariant(saved, binding, input);
+    }
+    return (await subscriptionViews(ctx, [saved]))[0]!;
+  });
 }
 
 /** The owner changes any field. */
@@ -243,22 +271,47 @@ export async function ownerUpdateSubscription(
   subscriptionId: string,
   changes: OwnerUpdateSubscriptionInput["changes"],
 ) {
-  const row = await requireSubscription(ctx.db, identity, subscriptionId);
-  const updated = await updateSubscription(
-    ctx.db,
-    row,
-    {
-      groups: changes.events,
-      changedFields: changes.changedFields,
-      taskStatus: changes.taskStatus,
-      instructions: changes.instructions,
-      standing: changes.standing,
-      paused: changes.paused,
-      threadId: changes.threadId,
-    } satisfies SubscriptionChanges,
-    "owner",
-  );
-  return (await subscriptionViews(ctx, [updated]))[0]!;
+  return ctx.transaction(async (ctx) => {
+    const row = await requireSubscription(ctx.db, identity, subscriptionId);
+    const binding = (await taskVariantBindings(ctx, [row])).get(row.id);
+    const previous = taskVariantOf(row, binding);
+    const condition = changes.taskVariant === undefined ? previous : changes.taskVariant;
+    const otherBinding = binding && !previous;
+    if (changes.taskVariant !== undefined && otherBinding)
+      throw new ValidationError(
+        "This subscription has additional server-managed workflow conditions.",
+      );
+    let updated = await updateSubscription(
+      ctx.db,
+      row,
+      {
+        groups: changes.events,
+        changedFields: changes.changedFields,
+        taskStatus: changes.taskStatus,
+        instructions: changes.instructions,
+        standing: changes.standing,
+        paused: changes.paused,
+        threadId: changes.threadId,
+      } satisfies SubscriptionChanges,
+      "owner",
+    );
+    if (changes.taskVariant === null && previous && binding)
+      updated = await clearTaskVariant(ctx, updated, binding);
+    const rebind =
+      condition && (changes.taskVariant !== undefined || updated.revision !== row.revision);
+    if (rebind) {
+      if (
+        changes.taskVariant === undefined &&
+        (binding?.disabledReason !== null || binding.subscriptionRevision !== row.revision)
+      )
+        throw new ValidationError(
+          "Reselect the task workflow condition to authorize this subscription again.",
+        );
+      await requireTaskVariant(ctx, updated, condition);
+      updated = await rebindTaskVariant(ctx, updated, condition, binding);
+    }
+    return (await subscriptionViews(ctx, [updated]))[0]!;
+  });
 }
 
 export async function ownerDeleteSubscription(

@@ -1,13 +1,15 @@
 import { eventGroups, type EventGroup } from "@substrate/contracts/activity";
-import { subscriptionLimits } from "@substrate/contracts/agent-work";
+import { subscriptionLimits, type SubscriptionView } from "@substrate/contracts/agent-work";
 import { recordTypes } from "@substrate/contracts/records";
 
 import { revalidateLogic, useForm, useSelector } from "@tanstack/react-form";
+import { useQuery } from "@tanstack/react-query";
 
 import { useId } from "react";
 
 import { SourceWarning, TextField } from "../work-ui";
 import { SubscriptionConversationPicker, SubscriptionFields } from "./subscription-pickers";
+import { SubscriptionTaskVariant } from "./subscription-task-variant";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { SelectField } from "@/components/forms/select-field";
@@ -25,9 +27,11 @@ import {
 } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
+import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import {
   hasEventChoice,
   subscriptionDraftErrors,
+  taskVariantDraftError,
   type CreatedScope,
   type SubscriptionDraft,
   type SubscriptionDraftField,
@@ -38,6 +42,8 @@ import {
   subscribableRecordKinds,
   subscribableTypes,
 } from "@/lib/agent-work/subscriptions/subscriptions";
+import { projectsQueryOptions } from "@/queries/tasks/options";
+import { useTaskConfiguration } from "@/queries/tasks/use-task-configuration";
 
 const scopeOptions = [
   { value: "record", label: "One record" },
@@ -65,6 +71,7 @@ const toggle = <T,>(values: readonly T[], value: T, on: boolean) =>
 export function SubscriptionEditor({
   agentName,
   editing,
+  supportsTaskVariants = false,
   initial,
   pending,
   error,
@@ -73,7 +80,11 @@ export function SubscriptionEditor({
   onRestoreFocus,
 }: {
   agentName: string;
-  editing?: { name: string; instructions: string };
+  editing?: Pick<
+    SubscriptionView,
+    "instructions" | "scopeRecord" | "createdBy" | "status" | "destination"
+  > & { name: string };
+  supportsTaskVariants?: boolean;
   initial: SubscriptionDraft;
   pending: boolean;
   error?: Error | string | null;
@@ -83,18 +94,40 @@ export function SubscriptionEditor({
 }) {
   const id = useId();
   const apps = useOrganizationApps();
+  const { organizationId } = useWorkspaceScope();
+  const eligible =
+    supportsTaskVariants &&
+    (!editing ||
+      (editing.createdBy === "owner" &&
+        editing.status === "active" &&
+        editing.destination !== null));
   const form = useForm({
     defaultValues: initial,
     validationLogic: revalidateLogic({ mode: "submit", modeAfterSubmission: "change" }),
     validators: {
       onDynamic: ({ value }) => {
         const errors = subscriptionDraftErrors(value, editing);
+        const variantError = taskVariantDraftError(value.taskVariant, configuration.data);
+        if (variantError) errors.taskVariant = variantError;
         return Object.keys(errors).length > 0 ? errors : undefined;
       },
     },
     onSubmit: ({ value }) => !pending && onSave(value),
   });
   const draft = useSelector(form.store, (state) => state.values);
+  const projects = useQuery({
+    ...projectsQueryOptions(organizationId),
+    enabled: eligible && !editing && draft.scope === "container" && !!draft.recordId,
+  });
+  let projectId: string | undefined;
+  if (eligible && draft.scope === "container") {
+    if (editing) {
+      if (editing.scopeRecord?.entityType === "project") projectId = editing.scopeRecord.id;
+    } else {
+      projectId = projects.data?.find((project) => project.entityId === draft.recordId)?.entityId;
+    }
+  }
+  const configuration = useTaskConfiguration(organizationId, projectId);
   const errors = useSelector(form.store, (state) => state.errorMap.onDynamic) ?? {};
   const fieldId = (name: string) => `${id}-${name}`;
   const fieldError = (name: SubscriptionDraftField) =>
@@ -138,6 +171,7 @@ export function SubscriptionEditor({
               form.setFieldValue("conversationId", "");
               form.setFieldValue("threadId", "");
               form.setFieldValue("taskStatus", null);
+              form.setFieldValue("taskVariant", null);
               form.setFieldValue("changedFields", []);
             }}
           />
@@ -187,13 +221,33 @@ export function SubscriptionEditor({
               label={draft.scope === "record" ? "Record" : containerLabel}
               value={draft.recordId}
               disabled={pending}
-              onChange={(recordId) => form.setFieldValue("recordId", recordId)}
+              onChange={(recordId) => {
+                form.setFieldValue("recordId", recordId);
+                form.setFieldValue("taskVariant", null);
+              }}
             />
           )}
           {fieldError("record")}
           {fieldError("conversation")}
           {fieldError("recordTypes")}
         </FieldSet>
+      )}
+      {(projectId || draft.taskVariant) && (
+        <SubscriptionTaskVariant
+          configuration={configuration.data}
+          unavailable={configuration.isError || !eligible}
+          value={draft.taskVariant}
+          disabled={pending || !eligible}
+          error={errors.taskVariant}
+          onChange={(selection) => {
+            form.setFieldValue("taskVariant", selection);
+            if (selection) {
+              form.setFieldValue("events", ["content"]);
+              form.setFieldValue("taskStatus", null);
+              form.setFieldValue("changedFields", []);
+            }
+          }}
+        />
       )}
       {draft.scope === "conversation" && (
         <TextField
@@ -219,7 +273,7 @@ export function SubscriptionEditor({
                 <Checkbox
                   id={fieldId(`event-${group}`)}
                   checked={draft.events.includes(group)}
-                  disabled={pending || draft.taskStatus !== null}
+                  disabled={pending || draft.taskStatus !== null || !!draft.taskVariant}
                   onCheckedChange={(checked) => {
                     if (group === "content" && !checked) form.setFieldValue("changedFields", []);
                     form.setFieldValue(
@@ -253,7 +307,7 @@ export function SubscriptionEditor({
               }}
             />
           )}
-          {draft.events.includes("content") && (
+          {draft.events.includes("content") && !draft.taskVariant && (
             <SubscriptionFields
               value={draft.changedFields}
               onChange={(fields) => form.setFieldValue("changedFields", fields)}
