@@ -10,6 +10,7 @@ import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { crmStages } from "../../crm/schema";
+import { claimCrmPipeline } from "../../crm/settings/pipeline";
 import { authorizedObjectDefinition } from "../definitions";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
 import { objectVariantCatalogs } from "./schema";
@@ -132,17 +133,21 @@ async function publicationDefinition(ctx: RepositoryContext, scope: VariantScope
   return { definition: extensionDefinition(ctx.scope.organizationId, schema), schema };
 }
 
-async function categories(ctx: RepositoryContext, scope: VariantScope) {
+async function categories(ctx: RepositoryContext, scope: VariantScope, catalog: VariantCatalog) {
   if (scope.objectKey === "task") return taskStatusValues;
   if (scope.objectKey === "table_row") return ["open", "completed", "canceled"];
-  return (
-    await ctx.db
-      .select({ id: crmStages.id })
-      .from(crmStages)
-      .where(
-        and(eq(crmStages.organizationId, ctx.scope.organizationId), eq(crmStages.retired, false)),
-      )
-  ).map((stage) => stage.id);
+  if (!(await claimCrmPipeline(ctx))) throw new ConflictError("The pipeline changed. Try again.");
+  const stages = await ctx.db
+    .select({ id: crmStages.id, retired: crmStages.retired })
+    .from(crmStages)
+    .where(eq(crmStages.organizationId, ctx.scope.organizationId));
+  // Historical mappings must survive a rename after the stage and state retire.
+  const active = new Set(
+    catalog.lifecycles.flatMap(({ states }) =>
+      states.filter((state) => !state.retired).map((state) => state.category),
+    ),
+  );
+  return stages.filter((stage) => !stage.retired || !active.has(stage.id)).map((stage) => stage.id);
 }
 
 /** Trusted server entry point. Publication never migrates or rewrites record values. */
@@ -167,7 +172,7 @@ export function publishVariantCatalog(
     if ((previous?.revision ?? 0) !== expectedRevision)
       throw new ConflictError("The variant catalog changed. Reload it and try again.");
     const { definition, schema } = await publicationDefinition(tx, scope);
-    validateVariantCatalog(parsed.data, definition, await categories(tx, scope));
+    validateVariantCatalog(parsed.data, definition, await categories(tx, scope, parsed.data));
     if (previous) validateRefresh(previous.catalog, parsed.data);
     // Match native and direct-extension writers: extension schema → variant catalog.
     if (schema && schema.revision > 0) await claimExtensionSchema(tx, schema, schema.revision);
