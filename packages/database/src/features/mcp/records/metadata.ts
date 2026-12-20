@@ -1,6 +1,9 @@
 import type { EntityType } from "@substrate/contracts/records";
 
-import { extensionObjectKeys } from "../../../core/objects/extensions/definition";
+import {
+  extensionObjectKeys,
+  type ExtensionObjectKey,
+} from "../../../core/objects/extensions/definition";
 import type { EntityAccess, RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError } from "../../../errors";
 import { objectsRepository, type DiscoveredObject } from "../../objects";
@@ -10,7 +13,7 @@ import { projectRepository } from "../../projects/repository";
 
 export async function creationMetadata(
   ctx: RepositoryContext,
-  objectKey: "company" | "contact" | "deal",
+  objectKey: ExtensionObjectKey,
 ) {
   const { object, extensions } = await objectsRepository(ctx).getWithScalarExtensions(objectKey);
   return { objects: [object], extensions };
