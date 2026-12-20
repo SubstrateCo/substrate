@@ -22,7 +22,8 @@ import { crmRecordAccess, type ListOptions } from "../access/record-access";
 import { crmStages, crmDeals, crmDealContacts } from "../schema";
 import { createOnce } from "./creation";
 import { requireDealRelations } from "./deal-relations";
-import { dealHeader, dealHeaderOn, dealRecord, type DealRow } from "./record";
+import { dealProjection, planDealScalars } from "./object";
+import { dealHeader, dealHeaderOn, type DealRow } from "./record";
 import { and, asc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 type DealInput = z.input<typeof dealFields>;
@@ -31,6 +32,7 @@ type Transition = Extract<z.output<typeof crmWrite>, { action: "transitionDeal" 
 export function crmDealsRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const dealRecord = dealProjection(org, "full");
   const { changed, target, requireDeal, owner, listWhere } = crmRecordAccess(context);
   const companyTarget = (id: string) =>
     and(eq(companies.organizationId, org), eq(companies.entityId, id));
@@ -148,7 +150,16 @@ export function crmDealsRepository(context: RepositoryContext) {
         async (ctx) => {
           const ownerActorEntityId = await owner(ctx);
           await validateDeal(ctx, value);
-          const { contactEntityIds: _, primaryContactEntityId: __, title, ...fields } = value;
+          const scalarPlan = planDealScalars(org, value, value);
+          const {
+            contactEntityIds: _,
+            primaryContactEntityId: __,
+            title,
+            ...fields
+          } = {
+            ...value,
+            ...scalarPlan.normalized,
+          };
           const entity = await ctx.createEntity("deal", {
             title,
             responsibleActorEntityId: ownerActorEntityId,
@@ -220,21 +231,22 @@ export function crmDealsRepository(context: RepositoryContext) {
             isPrimary: value.primaryContactEntityId ? false : row.isPrimary,
           })),
         ];
-        const changedFields: NonNullable<ActivityInput["changedFields"]> = (
-          ["title", "currency", "expectedCloseDate", "summary"] as const
-        ).filter((key) => previous[key] !== value[key]);
+        const scalarPlan = planDealScalars(org, previous, value);
+        // SAFETY: planDealScalars accepts only the five descriptive CRM activity field IDs.
+        const changedFields = scalarPlan.changes.map(
+          ({ fieldId }) => fieldId as NonNullable<ActivityInput["changedFields"]>[number],
+        );
         if (previous.companyEntityId !== (retainedCompanyId ?? fields.companyEntityId))
           changedFields.push("company");
-        if (moneyKey(previous.amount) !== moneyKey(value.amount)) changedFields.push("amount");
         if (participantKey(priorParticipants) !== participantKey(nextParticipants))
           changedFields.push("contacts");
         if (!changedFields.length)
           return { ...previous, companyEntityId: value.companyEntityId ?? null };
-        await ctx.updateHeader(id, { title });
+        await ctx.updateHeader(id, scalarPlan.partitions.get("header") ?? {});
         const [row] = await ctx.db
           .update(crmDeals)
           .set({
-            ...fields,
+            ...scalarPlan.partitions.get("deal"),
             companyEntityId: retainedCompanyId ?? fields.companyEntityId,
             version: previous.version + 1,
           })
@@ -356,15 +368,7 @@ export function crmDealsRepository(context: RepositoryContext) {
     async dealListPage(options: ListOptions = {}) {
       await requireAppEnabled(context, "crm");
       return db
-        .select({
-          entityId: crmDeals.entityId,
-          title: dealHeader.title,
-          stageId: crmDeals.stageId,
-          outcome: crmDeals.outcome,
-          amount: crmDeals.amount,
-          currency: crmDeals.currency,
-          expectedCloseDate: crmDeals.expectedCloseDate,
-        })
+        .select(dealProjection(org, "list"))
         .from(crmDeals)
         .innerJoin(dealHeader, dealHeaderOn)
         .where(dealListWhere(options))
@@ -378,13 +382,7 @@ export function crmDealsRepository(context: RepositoryContext) {
     async boardDeals(options: { search?: string } = {}) {
       await requireAppEnabled(context, "crm");
       const rows = await db
-        .select({
-          entityId: crmDeals.entityId,
-          title: dealHeader.title,
-          stageId: crmDeals.stageId,
-          amount: crmDeals.amount,
-          currency: crmDeals.currency,
-        })
+        .select(dealProjection(org, "board"))
         .from(crmDeals)
         .innerJoin(dealHeader, dealHeaderOn)
         .where(
@@ -441,11 +439,6 @@ export function crmDealsRepository(context: RepositoryContext) {
       };
     },
   };
-}
-function moneyKey(amount: string | null) {
-  if (amount === null) return null;
-  const [whole = "0", fraction = ""] = amount.split(".");
-  return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, "0"));
 }
 function participantKey(rows: { contactEntityId: string; isPrimary: boolean }[]) {
   return rows

@@ -1,15 +1,18 @@
 import { searchDocument } from "../../core/search/indexing";
 import { matchesWords } from "../../core/search/matching";
 import type { RecordAdapter, RecordAdapters } from "../context/records/adapter";
+import { dealObject } from "./deals/object";
 import { crmDealContacts, crmDeals } from "./schema";
 import { sql } from "drizzle-orm";
+
+const { companyEntityId: company, contactEntityIds: participants } = dealObject("crm").fields;
 
 export const crmRecordAdapters = {
   deal: {
     structure: [
       {
         relation: "company",
-        ids: ({ organizationId, entityId }) => sql`SELECT ${crmDeals.companyEntityId} AS id
+        ids: ({ organizationId, entityId }) => sql`SELECT ${company.binding.select} AS id
           FROM ${crmDeals} WHERE ${crmDeals.organizationId} = ${organizationId}
             AND ${crmDeals.entityId} = ${entityId}`,
       },
@@ -34,7 +37,7 @@ export const crmRecordAdapters = {
  */
 export const crmContactEdges = [
   {
-    relation: "deal",
+    relation: participants.reference.inverse,
     ids: ({ organizationId, entityId }) => sql`SELECT ${crmDealContacts.dealEntityId} AS id
       FROM ${crmDealContacts} WHERE ${crmDealContacts.organizationId} = ${organizationId}
         AND ${crmDealContacts.contactEntityId} = ${entityId}`,
@@ -44,7 +47,7 @@ export const crmContactEdges = [
 /** The company side of the CRM's structure: the deals with the company. */
 export const crmCompanyEdges = [
   {
-    relation: "deal",
+    relation: company.reference.inverse,
     ids: ({ organizationId, entityId }) => sql`SELECT ${crmDeals.entityId} AS id FROM ${crmDeals}
       WHERE ${crmDeals.organizationId} = ${organizationId} AND ${crmDeals.companyEntityId} = ${entityId}`,
   },
