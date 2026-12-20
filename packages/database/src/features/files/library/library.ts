@@ -15,6 +15,7 @@ import { workspacePeople } from "../../../core/actors/people";
 import { accessContainerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import { recordCreatedFrom } from "../../../core/links/repository";
+import { objectProjection, prepareObjectPatch } from "../../../core/objects";
 import { containerGrants } from "../../../core/permissions/repository";
 import { entityGrants } from "../../../core/permissions/schema";
 import { activeScopeActorCondition } from "../../../core/permissions/visibility";
@@ -27,6 +28,7 @@ import { recordActivity } from "../../activity/activity";
 import { recordSource } from "../../context/source";
 import { releaseDeletedRecords } from "../../resources/deleted-records";
 import { resolveAgentAttachments } from "../agent-attachments";
+import { fileObject } from "../objects";
 import { publishFiles } from "../publication";
 import { folderHasChildren, folderSubtreeIds, requireFolder } from "./folder-tree";
 import { fileFolders, libraryFiles } from "./library.schema";
@@ -45,21 +47,15 @@ export function libraryRepository(ctx: RepositoryContext) {
   async function get(recordId: string): Promise<LibraryRecord> {
     const { entity, level } = await ctx.requireAccess(recordId, "view", { type: types });
     const folder = entity.entityType === "file_folder";
+    const detail = objectProjection(fileObject(org, folder ? "file_folder" : "file"), [
+      "parentFolderId",
+      "contentType",
+      "size",
+    ]);
     const [row] = folder
-      ? await db
-          .select({
-            parentFolderId: fileFolders.parentFolderEntityId,
-            contentType: sql<string | null>`NULL::text`,
-            size: sql<number | null>`NULL::integer`,
-          })
-          .from(fileFolders)
-          .where(on(fileFolders, recordId))
+      ? await db.select(detail).from(fileFolders).where(on(fileFolders, recordId))
       : await db
-          .select({
-            parentFolderId: libraryFiles.parentFolderEntityId,
-            contentType: storedFiles.contentType,
-            size: storedFiles.size,
-          })
+          .select(detail)
           .from(libraryFiles)
           .innerJoin(storedFiles, eq(storedFiles.id, libraryFiles.storedFileId))
           .where(on(libraryFiles, recordId));
@@ -136,13 +132,11 @@ export function libraryRepository(ctx: RepositoryContext) {
       .select({
         entityId: entities.entityId,
         entityType: entities.entityType,
-        name: entities.title,
+        ...objectProjection(fileObject(org, "file"), ["name", "contentType", "size"]),
         parentFolderId: parentId,
         accessEntityId: entities.accessEntityId,
         level: access.level,
         archived: sql<boolean>`${entities.archivedAt} IS NOT NULL`,
-        contentType: storedFiles.contentType,
-        size: storedFiles.size,
         createdAt: entities.createdAt,
         updatedAt: entities.updatedAt,
       })
@@ -433,14 +427,22 @@ export function libraryRepository(ctx: RepositoryContext) {
             });
         }
       }
-      await tx.updateHeader(input.recordId, { title: input.name });
+      const namePlan = prepareObjectPatch(
+        fileObject(org, before.entityType),
+        { name: before.name },
+        {
+          name: input.name,
+        },
+      );
+      if (namePlan.changes.length)
+        await tx.updateHeader(input.recordId, { title: namePlan.normalized.name });
       await recordActivity(
         tx,
         {
           entityId: input.recordId,
           action: "updated",
           changedFields: [
-            ...(input.name === undefined ? [] : ["title" as const]),
+            ...namePlan.changes.map(() => "title" as const),
             ...(moving ? ["folder" as const] : []),
           ],
         },
