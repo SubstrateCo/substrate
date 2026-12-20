@@ -199,7 +199,7 @@ test("0088 databases preserve populated tables and ordered references through th
     expect(await triggers(sql)).toEqual(beforeTriggers);
     const [history] =
       await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;
-    expect(history!.count).toBe(migrationCount + 1);
+    expect(history!.count).toBe(migrationCount + 2);
     const sort = (rows: object[]) =>
       rows
         .map((row) =>

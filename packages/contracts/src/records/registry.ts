@@ -72,6 +72,8 @@ export type RecordType = {
   delete: boolean;
   /** Native records that support organization-defined extension fields. */
   extensions?: true;
+  /** Records that support organization-defined variants and lifecycles. */
+  variants?: true;
   /**
    * One actor is responsible for the record. `label` names the role, such as "Owner". `changed`
    * is the activity action the type records when the responsible actor changes.
@@ -140,7 +142,8 @@ type RecordFlag =
   | "attach"
   | "share"
   | "delete"
-  | "extensions";
+  | "extensions"
+  | "variants";
 
 /** The record types whose `Flag` is one of `Value`. */
 type RecordTypesWith<Flag extends RecordFlag, Value extends RecordType[Flag]> = {
@@ -173,6 +176,9 @@ export const discussionAgentContainerTypes = ["project"] as const satisfies read
 /** Record types that take file attachments. */
 export const attachmentTypes = recordTypesWith("attach", true);
 export type AttachmentType = (typeof attachmentTypes)[number];
+
+export const variantObjectKeys = recordTypesWith("variants", true);
+export type VariantObjectKey = (typeof variantObjectKeys)[number];
 
 /** The sharing of the entity's container: its own for a root, its parent's for a child. */
 export function containerSharing(type: EntityType): ContainerSharing {

@@ -33,6 +33,7 @@ import {
 import { createMeetingRepository } from "../features/meetings/repository";
 import { messagingMessages, messagingReactions } from "../features/messaging/schema";
 import { notifications } from "../features/notifications/schema";
+import { objectVariantCatalogs, objectVariantRecords } from "../features/objects/variants/schema";
 import { projects } from "../features/projects/schema";
 import { ownedAgent } from "./agent-work/agents";
 import { dmTurn, insertTurn } from "./agent-work/turns";
@@ -131,6 +132,40 @@ async function fillRecordDetails(
     SELECT r.table_entity_id AS table, r.entity_id AS row, c.id AS column FROM table_rows r
     JOIN table_columns c ON c.table_entity_id = r.table_entity_id
      WHERE r.organization_id = ${org} LIMIT 1`);
+  const [taskScope] = await db.execute<{ id: string }>(sql`
+    SELECT access_entity_id AS id FROM entities
+    WHERE organization_id = ${org} AND entity_id = ${task}`);
+  // Include workspace and container scopes in the purge fixture.
+  for (const [objectKey, scopeId, entityId] of [
+    ["task", taskScope!.id, task],
+    ["deal", "00000000-0000-0000-0000-000000000000", deal],
+    ["table_row", cell!.table, cell!.row],
+  ] as const) {
+    const variantId = crypto.randomUUID();
+    await db
+      .insert(objectVariantCatalogs)
+      .values({
+        organizationId: org,
+        objectKey,
+        scopeId,
+        catalog: {
+          variants: [{ id: variantId, name: "Purge variant", fields: [] }],
+          lifecycles: [],
+        },
+      })
+      .onConflictDoNothing();
+    await db
+      .insert(objectVariantRecords)
+      .values({
+        organizationId: org,
+        objectKey,
+        scopeId,
+        entityId,
+        variantId,
+        revision: 1,
+      })
+      .onConflictDoNothing();
+  }
   await db.insert(accessRequests).values({
     organizationId: org,
     resourceEntityId: project,
