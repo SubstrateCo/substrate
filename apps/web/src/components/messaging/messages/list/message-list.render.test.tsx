@@ -125,6 +125,30 @@ function List({
   );
 }
 
+test("the unread divider replaces the day divider at the same message boundary", () => {
+  const today = { ...message(0), createdAt: new Date().toISOString() };
+  const view = render(<List messages={[today]} firstUnreadMessageId={today.id} />);
+  try {
+    expect(view.getAllByRole("separator").map((node) => node.getAttribute("aria-label"))).toEqual([
+      "New messages",
+    ]);
+
+    view.rerender(<List messages={[today]} />);
+    expect(view.getAllByRole("separator").map((node) => node.getAttribute("aria-label"))).toEqual([
+      "Today",
+    ]);
+
+    const later = { ...message(1), createdAt: today.createdAt };
+    view.rerender(<List messages={[today, later]} firstUnreadMessageId={later.id} />);
+    expect(view.getAllByRole("separator").map((node) => node.getAttribute("aria-label"))).toEqual([
+      "Today",
+      "New messages",
+    ]);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("an append respects scrolling away and back before the browser delivers scroll events", () => {
   const view = render(<List messages={history} />);
   try {

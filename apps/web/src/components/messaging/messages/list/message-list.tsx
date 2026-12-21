@@ -387,7 +387,9 @@ export function MessageList({
                 formatDayLabel(first.createdAt);
               return (
                 <Fragment key={entry.kind === "message" ? entry.message.id : `run:${entry.id}`}>
-                  {dayLabel && <MessageDivider label={dayLabel} ariaLabel={dayLabel} />}
+                  {dayLabel && first.id !== firstUnreadMessageId && (
+                    <MessageDivider label={dayLabel} ariaLabel={dayLabel} />
+                  )}
                   {first.id === firstUnreadMessageId && (
                     <MessageDivider label="New" ariaLabel="New messages" accent unread />
                   )}
