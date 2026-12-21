@@ -278,7 +278,7 @@ export function Composer({
                   {!draft && (
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute inset-x-3 top-1 truncate text-base text-muted-foreground md:text-sm"
+                      className="pointer-events-none absolute inset-x-3 top-2 truncate text-base text-muted-foreground md:text-sm"
                     >
                       {label}
                     </span>
@@ -358,7 +358,7 @@ export function Composer({
                 aria-hidden={recordingControls ? true : undefined}
               >
                 {attachmentDrafts}
-                <InputGroupAddon>
+                <div className="flex w-full items-center px-2.5 py-1 text-sm font-medium text-muted-foreground">
                   <ControlTarget asChild mode="coarse-square">
                     <div className="-ml-1 flex w-full min-w-0 flex-wrap items-center gap-0.5">
                       {phone && attachmentControls}
@@ -403,7 +403,7 @@ export function Composer({
                         >
                           <PendingButton
                             type="submit"
-                            size={coarsePointer ? "lg" : "sm"}
+                            size="sm"
                             aria-describedby={nearLimit ? limitId : undefined}
                             disabled={!canSend}
                             pending={pending}
@@ -417,7 +417,7 @@ export function Composer({
                       </span>
                     </div>
                   </ControlTarget>
-                </InputGroupAddon>
+                </div>
               </div>
             </InputGroup>
           </div>
