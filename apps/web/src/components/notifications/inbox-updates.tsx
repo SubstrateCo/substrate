@@ -138,6 +138,7 @@ export function InboxUpdateRow({
   const place = item.source.kind === "record" ? item.title : item.source.name;
   const PlaceIcon = item.entityType ? entityKinds[item.entityType].icon : undefined;
   const unread = item.unreadCount ?? (item.read ? 0 : 1);
+  const action = summary.place ? summary.action.replace(/ in$/, "") : summary.action;
   const label = [summary.people, summary.action, summary.place && place, summary.suffix]
     .filter(Boolean)
     .join(" ");
@@ -176,37 +177,33 @@ export function InboxUpdateRow({
                   <span className={cn("block rounded-sm", actorClass)}>{summary.people}</span>
                 )}
               </Pressable>{" "}
-              {summary.action}
+              {action}
+              {summary.suffix && <> {summary.suffix}</>}
+            </p>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               {summary.place && (
-                <>
-                  {" "}
-                  <span className="inline-flex max-w-full items-center gap-1 align-bottom font-medium text-foreground">
-                    {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
-                    {!PlaceIcon && item.source.kind !== "record" && (
-                      <ConversationKindIcon
-                        kind={item.source.kind}
-                        private={item.source.private}
-                        className="size-3.5 shrink-0"
-                      />
-                    )}
-                    <span className="truncate">{place}</span>
-                  </span>
-                </>
+                <span className="inline-flex max-w-full min-w-0 items-center gap-1 font-medium text-foreground">
+                  {PlaceIcon && <PlaceIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+                  {!PlaceIcon && item.source.kind !== "record" && (
+                    <ConversationKindIcon
+                      kind={item.source.kind}
+                      private={item.source.private}
+                      className="size-3.5 shrink-0"
+                    />
+                  )}
+                  <span className="truncate">{place}</span>
+                </span>
               )}
-              {unread > 1 && (
-                <>
-                  {" "}
-                  <CountBadge aria-label={`${unread} new updates`} className="align-text-bottom">
+              {unread > 0 && (
+                <span className="inline-flex shrink-0 items-center gap-1">
+                  <CountBadge aria-label={`${unread} new ${unread === 1 ? "update" : "updates"}`}>
                     {unread}
                   </CountBadge>
-                </>
+                  <span>unread</span>
+                </span>
               )}
-              {summary.suffix && <> {summary.suffix}</>}
-              <span className="text-xs sm:hidden">
-                {" · "}
-                <Timestamp value={item.createdAt} format="relative" />
-              </span>
-            </p>
+              <Timestamp value={item.createdAt} format="relative" />
+            </div>
             {item.accessLevel && (
               <p className="text-xs text-muted-foreground">{permissionLabels[item.accessLevel]}</p>
             )}
@@ -243,9 +240,6 @@ export function InboxUpdateRow({
           </ItemContent>
           <div className="relative z-10 shrink-0">
             <ItemActions>
-              <span className="text-xs text-muted-foreground max-sm:hidden">
-                <Timestamp value={item.createdAt} format="relative" />
-              </span>
               <RowActions label="Update actions">
                 <RowAction
                   label={item.read ? "Mark as unread" : "Mark as read"}
