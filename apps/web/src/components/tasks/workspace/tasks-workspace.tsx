@@ -16,7 +16,7 @@ import { PageBody, PageContent } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
+import { RestoreSelection } from "@/components/workspace/restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
@@ -76,7 +76,6 @@ export function TasksWorkspace({
   )
     setLastSelection({ organizationId, projectId: selectedProjectId });
   const defaultSelection = !projectId && !taskId && projects.isSuccess;
-  useRestoreSelection("/tasks", defaultSelection ? selectedProjectId : undefined);
   const visibleProject = projectId && projectIds.includes(projectId) ? projectId : undefined;
   useEffect(() => {
     if (visibleProject) preferences.lastProject({ userId, organizationId }).write(visibleProject);
@@ -96,6 +95,8 @@ export function TasksWorkspace({
     error: projects.error,
   });
   const unavailable = resource.status === "unavailable";
+  if (defaultSelection && selectedProjectId)
+    return <RestoreSelection to="/tasks" id={selectedProjectId} />;
   return (
     <>
       {relocatedProjectId && (

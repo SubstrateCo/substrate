@@ -1,4 +1,4 @@
-import "@/components/test-support";
+import { renderCounter } from "@/components/test-support";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "bun:test";
 
@@ -32,13 +32,15 @@ afterEach(() => {
 test("hidden calendar changes schedule no timers and resume at the next event end", () => {
   vi.useFakeTimers();
   const baseline = vi.getTimerCount();
-  const { result } = renderHook(useChangeClock);
+  const { result, rerender } = renderHook((times: number[]) => useChangeClock(times), {
+    initialProps: [Date.now() + 1000],
+  });
   const start = result.current.now;
-  act(() => result.current.changesAt([start + 1000]));
+  rerender([start + 1000]);
   visibility("hidden");
   advance(1000);
   expect(result.current.now).toBe(start);
-  act(() => result.current.changesAt([start + 2000, start + 4000]));
+  rerender([start + 2000, start + 4000]);
   advance(2000);
   expect(result.current.now).toBe(start);
   expect(vi.getTimerCount()).toBe(baseline);
@@ -46,6 +48,28 @@ test("hidden calendar changes schedule no timers and resume at the next event en
   expect(result.current.now).toBe(start + 3000);
   advance(1000);
   expect(result.current.now).toBe(start + 4000);
+});
+
+test("changing calendar deadlines renders once and replaces the next wakeup", () => {
+  vi.useFakeTimers();
+  const baseline = vi.getTimerCount();
+  const renders = renderCounter();
+  const start = Date.now();
+  const { result, rerender } = renderHook(
+    (times: number[]) => {
+      renders.hit("calendar");
+      return useChangeClock(times);
+    },
+    { initialProps: [start + 1000] },
+  );
+  renders.reset();
+  rerender([start + 2000]);
+  expect(renders.total()).toBe(1);
+  expect(vi.getTimerCount() - baseline).toBe(1);
+  advance(1000);
+  expect(result.current.now).toBe(start);
+  advance(1000);
+  expect(result.current.now).toBe(start + 2000);
 });
 
 test("a paused countdown catches up when it rejoins a running clock", () => {

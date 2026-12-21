@@ -28,7 +28,7 @@ import { useSidebarOrganizer } from "@/components/messaging/workspace/use-sideba
 import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import { AppAvailability } from "@/components/workspace/apps/app-availability";
-import { useRestoreSelection } from "@/components/workspace/use-restore-selection";
+import { RestoreSelection } from "@/components/workspace/restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
@@ -114,7 +114,6 @@ export function MessagingWorkspace({
   const selected = conversationId
     ? (listed ? visibleConversations : (selection.data ?? [])).find((c) => c.id === conversationId)
     : restored;
-  useRestoreSelection("/messages", conversationId ? undefined : selected?.id);
 
   const sidebarSelectedId =
     conversationId && sidebarIds.includes(conversationId) ? conversationId : undefined;
@@ -141,6 +140,8 @@ export function MessagingWorkspace({
     if (removedId === selected?.id)
       await navigate({ to: "/messages", search: { workspaceId: organizationId } });
   });
+
+  if (!conversationId && selected) return <RestoreSelection to="/messages" id={selected.id} />;
 
   let content: ReactNode;
   if (state === "error" || state === "unavailable")
