@@ -978,7 +978,7 @@ test("a remote server is asked for its icon when it is saved", async () => {
   expect((await mcp.list())[0]?.icon).toBe(pngIcon);
 });
 
-test("a remote server's icon is downloaded only from the server's own origin", async () => {
+test("a remote server's icon can come from its provider's CDN", async () => {
   const requested: string[] = [];
   const mcp = createMcpConnectionService({
     organization: async () => ({ organizationId: "org-1", catalog: async () => catalog }),
@@ -987,7 +987,7 @@ test("a remote server's icon is downloaded only from the server's own origin", a
     openBrowser: () => {},
     probe: async () => ({
       test: { status: "connected", tools: [] },
-      icons: [{ src: "https://router.lan/icon.png" }],
+      icons: [{ src: "https://cdn.example/icon.png" }],
     }),
     fetchIcon: async (url) => {
       requested.push(url);
@@ -997,6 +997,6 @@ test("a remote server's icon is downloaded only from the server's own origin", a
   await mcp.save({
     connection: { name: "Docs", transport: "http", url: "https://docs.example/mcp" },
   });
-  expect(requested).toEqual([]);
-  expect((await mcp.list())[0]?.icon).toBeNull();
+  expect(requested).toEqual(["https://cdn.example/icon.png"]);
+  expect((await mcp.list())[0]?.icon).toBe(pngIcon);
 });

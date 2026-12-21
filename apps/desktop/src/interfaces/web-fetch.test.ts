@@ -1,18 +1,22 @@
 import { MAX_FILE_BYTES } from "@substrate/contracts/files/input";
 import { interfaceRunLimits } from "@substrate/contracts/interfaces/runtime";
 
+import { isPublicAddress } from "../transport/public-web-fetch.ts";
 import { interfaceImageFetch } from "./image-fetch.ts";
-import { interfaceWebFetch, isPublicAddress } from "./web-fetch.ts";
+import { interfaceWebFetch } from "./web-fetch.ts";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-async function scenario(name: string, image = false) {
+async function scenario(name: string, image: boolean | "icon" = false) {
+  let mode = "text";
+  if (image) mode = "image";
+  if (image === "icon") mode = "icon";
   const child = Bun.spawn(
     [
       process.execPath,
       fileURLToPath(new URL("./web-fetch.test-helper.ts", import.meta.url)),
       name,
-      image ? "image" : "text",
+      mode,
     ],
     { stdout: "pipe", stderr: "pipe" },
   );
@@ -24,6 +28,40 @@ async function scenario(name: string, image = false) {
   if (exitCode !== 0) throw new Error(`Web fetch scenario failed: ${stderr}`);
   return JSON.parse(stdout);
 }
+
+test("an MCP icon uses public DNS checks and sends no credentials to its CDN", async () => {
+  expect(await scenario("binary", "icon")).toMatchObject({
+    uri: `data:image/png;base64,${Buffer.from("Moved").toString("base64")}`,
+    sentHeaders: {},
+    connections: 1,
+    dnsLookups: 1,
+    allAnswersRequested: true,
+  });
+});
+
+test.each(["mixed-public-first", "mixed-private-first", "empty-dns", "dns-error"])(
+  "an MCP icon rejects %s before any connection",
+  async (name) => {
+    expect(await scenario(name, "icon")).toMatchObject({ connections: 0, dnsLookups: 1 });
+  },
+);
+
+test.each(["private-redirect", "wrong-type", "excess-limit"])(
+  "an MCP icon rejects %s without returning image bytes",
+  async (name) => {
+    const result = await scenario(name, "icon");
+    expect(result.bodyBytes).toBeUndefined();
+    expect(result.requests).toEqual(["https://public.example.test/data"]);
+    expect(result.connections).toBe(1);
+  },
+);
+
+test("an MCP icon keeps exactly 100,000 bytes", async () => {
+  expect(await scenario("exact-limit", "icon")).toMatchObject({
+    bodyBytes: 100_000,
+    destroyed: false,
+  });
+});
 
 test("a desktop image preserves binary bytes and sends no credentials", async () => {
   expect(await scenario("binary", true)).toMatchObject({
