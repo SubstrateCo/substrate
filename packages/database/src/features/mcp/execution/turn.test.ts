@@ -22,6 +22,44 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("at the operation cap only one plain in-place reply can follow a write", async () => {
+  const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Create a project");
+  const spec = threadTurn(x.dm.id, root.id);
+  await x.turn(spec);
+  await f.db
+    .update(userAgents)
+    .set({
+      executionLimits: { tools: 1, minutes: 60, starts: 24, proposals: 4, reviewedProposals: 8 },
+    })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const write = { name: "Saved", requestId: crypto.randomUUID() };
+  const saved = await x.call("create_project", write, spec);
+  const reply = () => ({
+    requestId: crypto.randomUUID(),
+    body: "Work limit reached. Project saved.",
+  });
+  const blocked: WorkspaceApiRequest["input"][] = [
+    { topLevel: true },
+    { body: `@[agent:${crypto.randomUUID()}] continue` },
+    { ask: { question: "Continue?" } },
+  ];
+  for (const extra of blocked) {
+    expect(await rejection(x.call("reply", { ...reply(), ...extra }, spec))).toMatchObject({
+      message: expect.stringContaining("work limit"),
+    });
+  }
+  const inputs = [reply(), reply()];
+  const results = await Promise.allSettled(inputs.map((input) => x.call("reply", input, spec)));
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  const winner = results.findIndex((result) => result.status === "fulfilled");
+  expect(results[winner]).toMatchObject({ value: await x.call("reply", inputs[winner]!, spec) });
+  expect(await x.call("create_project", write, spec)).toEqual(saved);
+  expect(await rejection(x.call("get_me", {}, spec))).toMatchObject({
+    message: expect.stringContaining("work limit"),
+  });
+});
+
 test("owner operations verify identity and ordinary agent calls work with proactive assistance off", async () => {
   const x = await hostFixture(f);
   await f.db

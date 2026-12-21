@@ -206,6 +206,17 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
         )
       : undefined;
   const propose = decision.type === "propose" || configurationPlan?.destructive === true;
+  const finalReply =
+    !!replyInput &&
+    live.kind === "interactive" &&
+    (live.sessionKind === "thread" || live.sessionKind === "dm") &&
+    !!live.origin &&
+    !live.handoff &&
+    !replyInput.to &&
+    !replyInput.topLevel &&
+    !replyInput.ask &&
+    !replyInput.attachments?.length &&
+    !replyInput.body.includes("@[");
   if (!existing)
     yield* step(() =>
       chargeTool(
@@ -215,6 +226,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
         live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
           ? live.collaborationRootTurnId
           : undefined,
+        finalReply,
       ),
     );
   if (!existing && propose) {
