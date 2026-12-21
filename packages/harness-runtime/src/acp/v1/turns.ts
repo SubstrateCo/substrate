@@ -11,7 +11,7 @@ import { requestError } from "../requests/request-errors.ts";
 import type { SessionUpdate } from "@agentclientprotocol/sdk/unstable";
 import { Deferred, Effect, FiberSet, type Fiber } from "effect";
 
-const { quietGraceMs, subagentWaitMs } = runtimeLimits.acp;
+const { quietGraceMs, followUpGraceMs, subagentWaitMs } = runtimeLimits.acp;
 
 interface Turn {
   deadline(milliseconds: number, expire: () => void): Fiber.Fiber<void>;
@@ -20,6 +20,7 @@ interface Turn {
   foregroundTools: Set<string>;
   tools: Set<string>;
   heldForSubagents: boolean;
+  awaitFollowUp: boolean;
   cancelled: boolean;
   cancelling?: boolean;
   result?: AcpPromptResult;
@@ -110,7 +111,7 @@ export class SessionTurnsV1 {
     this.finish(turn);
   }
 
-  runPrompt(send: (signal: AbortSignal) => Promise<AcpPromptResult>) {
+  runPrompt(send: (signal: AbortSignal) => Promise<AcpPromptResult>, awaitFollowUp = false) {
     return Effect.gen({ self: this }, function* () {
       if (this.turn)
         return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
@@ -125,6 +126,7 @@ export class SessionTurnsV1 {
         foregroundTools: new Set(),
         tools: new Set(),
         heldForSubagents: false,
+        awaitFollowUp,
         cancelled: false,
       };
       this.turn = turn;
@@ -203,12 +205,15 @@ export class SessionTurnsV1 {
         return;
       }
       if (turn.quiet) return;
+      // v1 cannot signal that the parent is generating its next response.
+      // Keep the longer window across tool gaps until the bounded child deadline.
+      const graceMs = turn.awaitFollowUp ? followUpGraceMs : quietGraceMs;
       this.log("acp.turn.waiting", {
         level: "info",
         reason: "background-follow-up",
-        deadlineMs: quietGraceMs,
+        deadlineMs: graceMs,
       });
-      turn.quiet = turn.deadline(quietGraceMs, () => this.resolve(turn));
+      turn.quiet = turn.deadline(graceMs, () => this.resolve(turn));
       return;
     }
     this.resolve(turn);

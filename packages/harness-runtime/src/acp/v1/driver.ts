@@ -254,7 +254,7 @@ function connectionV1(
         );
         return configOptionsV1(updated.configOptions);
       }),
-    prompt: (sessionId, text) =>
+    prompt: (sessionId, text, _submissionId, awaitFollowUp) =>
       Effect.suspend(() =>
         sessions.associations.run(
           sessionId,
@@ -262,14 +262,16 @@ function connectionV1(
             sessions.cancellation.start(sessionId);
             return sessions
               .get(sessionId)
-              .runPrompt(async (signal) =>
-                promptResult(
-                  await agent.request(
-                    "session/prompt",
-                    { sessionId, prompt: [{ type: "text", text }] },
-                    bounded(signal),
+              .runPrompt(
+                async (signal) =>
+                  promptResult(
+                    await agent.request(
+                      "session/prompt",
+                      { sessionId, prompt: [{ type: "text", text }] },
+                      bounded(signal),
+                    ),
                   ),
-                ),
+                awaitFollowUp,
               );
           }),
         ),
