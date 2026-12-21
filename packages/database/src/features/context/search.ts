@@ -447,7 +447,7 @@ export async function contextSearch(
       .select({
         id: actors.entityId,
         title: user.name,
-        image: memberPicture(),
+        image: memberPicture(sql`true`),
         rank: rankBy(user.name),
       })
       .from(actors)
