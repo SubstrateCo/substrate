@@ -64,11 +64,8 @@ const fileHint =
 const replyBody = mcpTools.reply.input.shape.body;
 const replyDelivery = mcpTools.reply.input.extend({
   body: z.string().trim().describe(`Maximum 20000 characters to publish. ${replyBody.description}`),
-  fallbackSummary: z
-    .string()
-    .trim()
+  fallbackSummary: replyBody
     .min(1)
-    .max(20000)
     .optional()
     .describe(
       "For a long answer, supply a standalone summary with limitations. If body exceeds 20000 characters only this summary and supplied attachments are sent. Attach the full report only when authorized.",
@@ -290,18 +287,14 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       if (isGatewayTool(name)) return gatewayDescriptor(name);
       if (!isToolName(name)) return undefined;
       const tool: ToolDefinition = mcpTools[name];
+      let input = tool.input;
+      if (name === "upload_file") input = uploadFilePathInput;
+      if (name === "reply") input = replyDelivery;
       return {
         title: tool.title,
         description: tool.description,
         preload: name === "reply" || name === "update_memory" || name === "save_handoff",
-        input: published(
-          name === "upload_file"
-            ? uploadFilePathInput
-            : name === "reply"
-              ? replyDelivery
-              : tool.input,
-          "input",
-        ),
+        input: published(input, "input"),
         inputError: name === "search" ? searchInputError : undefined,
         output: publishedOutput(name, tool.output),
         readOnly: tool.readOnly,
