@@ -172,7 +172,8 @@ export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
   );
 });
 
-export const goalLimitReachedMessage = "This goal has reached its automatic work limit.";
+export const goalLimitReachedMessage =
+  "This goal has reached its automatic work limit. Stop work. For an interactive tool limit, send one plain reply here with saved changes and unfinished work. Omit mentions, ask, attachments and destination.";
 export const collaborationLimitReachedMessage =
   "This collaboration has reached its resource allowance.";
 
@@ -201,8 +202,11 @@ export function turnCollaborationBudgetAvailable() {
                 and collab.goal_elapsed_ms+${turnElapsedMs}<${timeLimit})))))`;
 }
 
-function toolAvailable(sessionId: string) {
-  return permitted(sql`${agentTurns.goalToolCalls}<${limit("tools")}
+function toolAvailable(sessionId: string, finalReply = false) {
+  // Reserve the extra call on the goal row itself. Concurrent reports compete
+  // for the same slot and a failed publish rolls the charge back.
+  const ceiling = finalReply ? sql`least(${limit("tools")} + 1, 2147483647)` : limit("tools");
+  return permitted(sql`${agentTurns.goalToolCalls}<${ceiling}
     and ${agentTurns.goalElapsedMs} + (select greatest(0,extract(epoch from (now()-child.started_at))*1000)
       from ${agentTurns} child where child.session_id=${sessionId}
       and child.status in ('running','waiting')) < ${timeLimit}`);
@@ -231,6 +235,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
   sessionId: string,
   proposal: boolean,
   collaborationRootId?: string,
+  finalReply = false,
 ) {
   const [spent] = yield* step(() =>
     db
@@ -247,7 +252,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
             from ${agentTurns} child where child.session_id=${sessionId}
             and child.status in ('running','waiting') and child.lease_expires_at > now())`,
           ),
-          toolAvailable(sessionId),
+          toolAvailable(sessionId, finalReply && !proposal && !collaborationRootId),
           proposal
             ? permitted(sql`(${agentTurns.goalProposals} < ${limit("proposals")} or (
             ${agentTurns.goalProposals} < ${limit("reviewedProposals")}

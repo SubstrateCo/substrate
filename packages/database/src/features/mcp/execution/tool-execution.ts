@@ -203,12 +203,25 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
       ? live.collaborationRootTurnId
       : undefined;
-  // Non-locking budget pre-check fails already-exhausted calls before running side effects or I/O.
-  // The guarded `chargeToolEffect` UPDATE runs at the end of the transaction right before COMMIT,
-  // avoiding row-lock contention on `agent_turns` while `handler(input)` executes.
+  const finalReply =
+    !propose &&
+    !collaborationRootId &&
+    !!replyInput &&
+    live.kind === "interactive" &&
+    (live.sessionKind === "thread" || live.sessionKind === "dm") &&
+    !!live.origin &&
+    !live.handoff &&
+    !replyInput.to &&
+    !replyInput.topLevel &&
+    !replyInput.ask &&
+    !replyInput.attachments?.length &&
+    !replyInput.body.includes("@[");
+  // Reserve the last slot before publishing. Ordinary calls charge at commit to avoid contention.
   if (!existing) {
-    if (!call.toolBudgetAvailable)
-      return yield* failWork(new ValidationError(goalLimitReachedMessage));
+    if (!call.toolBudgetAvailable) {
+      if (!finalReply) return yield* failWork(new ValidationError(goalLimitReachedMessage));
+      yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, true);
+    }
     if (collaborationRootId && !call.collaborationBudgetAvailable)
       return yield* failWork(new ConflictError(collaborationLimitReachedMessage));
   }
@@ -241,7 +254,8 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   else {
     if (key)
       yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
-    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId);
+    if (call.toolBudgetAvailable)
+      yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
   }
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
