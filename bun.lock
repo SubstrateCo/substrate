@@ -340,6 +340,7 @@
     },
   },
   "patchedDependencies": {
+    "@json-render/react@0.23.2": "patches/@json-render%2Freact@0.23.2.patch",
     "partytracks@0.0.56": "patches/partytracks@0.0.56.patch",
   },
   "catalog": {

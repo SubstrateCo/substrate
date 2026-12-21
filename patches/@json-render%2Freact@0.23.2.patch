@@ -1,0 +1,50 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1151,3 +1151,8 @@
+         for (const [key, val] of Object.entries(b.params)) {
+-          resolved[key] = (0, import_core6.resolveActionParam)(val, liveCtx);
++          // Only built-in state mutations take item paths; custom scripts take values.
++          const resolveParam =
++            b.action === "setState" || b.action === "pushState" || b.action === "removeState"
++              ? import_core6.resolveActionParam
++              : import_core6.resolvePropValue;
++          resolved[key] = resolveParam(val, liveCtx);
+         }
+@@ -1226,3 +1231,8 @@
+             for (const [key, val] of Object.entries(b.params)) {
+-              resolved[key] = (0, import_core6.resolveActionParam)(val, liveCtx);
++              // Watch-triggered scripts follow the same value semantics as events.
++              const resolveParam =
++                b.action === "setState" || b.action === "pushState" || b.action === "removeState"
++                  ? import_core6.resolveActionParam
++                  : import_core6.resolvePropValue;
++              resolved[key] = resolveParam(val, liveCtx);
+             }
+diff --git a/dist/index.mjs b/dist/index.mjs
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -788,2 +788,3 @@
+   resolveActionParam,
++  resolvePropValue,
+   resolveRepeatItemStatePath,
+@@ -1057,3 +1058,8 @@
+         for (const [key, val] of Object.entries(b.params)) {
+-          resolved[key] = resolveActionParam(val, liveCtx);
++          // Only built-in state mutations take item paths; custom scripts take values.
++          const resolveParam =
++            b.action === "setState" || b.action === "pushState" || b.action === "removeState"
++              ? resolveActionParam
++              : resolvePropValue;
++          resolved[key] = resolveParam(val, liveCtx);
+         }
+@@ -1132,3 +1138,8 @@
+             for (const [key, val] of Object.entries(b.params)) {
+-              resolved[key] = resolveActionParam(val, liveCtx);
++              // Watch-triggered scripts follow the same value semantics as events.
++              const resolveParam =
++                b.action === "setState" || b.action === "pushState" || b.action === "removeState"
++                  ? resolveActionParam
++                  : resolvePropValue;
++              resolved[key] = resolveParam(val, liveCtx);
+             }
