@@ -175,11 +175,14 @@ export function AgentWorkspacePage({
     );
 
   return (
-    <section aria-label="Agent" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-      <div className="shrink-0">
+    <section
+      aria-label="Agent"
+      className="group/agent flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
+    >
+      <div className="shrink-0 max-md:group-has-[[data-slot=page-aside]]/agent:hidden">
         <PageHeader
           variant="pane"
-          bordered={desktop}
+          bordered
           leading={<PageMobileBackButton label="Back to agents" />}
           title={
             <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
@@ -198,7 +201,7 @@ export function AgentWorkspacePage({
             <span className="relative inline-flex shrink-0">
               <AgentAvatarView
                 avatar={agent.avatar}
-                size="md"
+                size={desktop ? "md" : "sm"}
                 mood={header?.mood ?? undefined}
                 ambient="lively"
                 interactive
@@ -207,14 +210,30 @@ export function AgentWorkspacePage({
             </span>
           }
           actions={
-            !settings &&
-            view === "messages" && (
-              <AgentConversationLinks
-                agentId={agent.id}
-                onMessage={(id) =>
-                  onNavigate({ agentId: agent.id, view: "messages", messageId: id })
-                }
-              />
+            (!desktop || (!settings && view === "messages")) && (
+              <>
+                {!desktop && (
+                  <OptionSelect
+                    value={selectedView}
+                    options={viewOptions}
+                    onChange={changeView}
+                    trigger={{
+                      "aria-label": "Agent view",
+                      variant: "ghost",
+                      touchTarget: "medium",
+                    }}
+                    content={{ position: "popper", align: "end", touchTarget: "medium" }}
+                  />
+                )}
+                {!settings && view === "messages" && (
+                  <AgentConversationLinks
+                    agentId={agent.id}
+                    onMessage={(id) =>
+                      onNavigate({ agentId: agent.id, view: "messages", messageId: id })
+                    }
+                  />
+                )}
+              </>
             )
           }
         />
@@ -238,22 +257,7 @@ export function AgentWorkspacePage({
               </TabsList>
             </PageTabBar>
           </Tabs>
-        ) : (
-          <div className="shrink-0 border-b px-4 py-1">
-            <OptionSelect
-              value={selectedView}
-              options={viewOptions}
-              onChange={changeView}
-              trigger={{
-                "aria-label": "Agent view",
-                variant: "ghost",
-                width: "fill",
-                touchTarget: "medium",
-              }}
-              content={{ width: "trigger", touchTarget: "medium" }}
-            />
-          </div>
-        )}
+        ) : null}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
     </section>
