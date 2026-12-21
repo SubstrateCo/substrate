@@ -2,6 +2,7 @@ import { requireAppEnabled } from "../../../core/apps/access";
 import { companies } from "../../../core/contacts/companies.schema";
 import { companyHeader, companyHeaderOn } from "../../../core/contacts/record";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
+import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { crmDeals, crmStages } from "../schema";
 import { dealProjection } from "./object";
@@ -18,8 +19,7 @@ function owned(ctx: RepositoryContext) {
     eq(dealHeader.responsibleActorEntityId, ctx.scope.actorEntityId),
     eq(crmDeals.outcome, "open"),
     isNull(dealHeader.archivedAt),
-    isNull(dealHeader.deletedAt),
-    ctx.readable(crmDeals.entityId),
+    readableJoinedEntity(ctx.scope, dealHeader, dealHeader, "view", ["deal"]),
   );
 }
 

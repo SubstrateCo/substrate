@@ -115,6 +115,13 @@ export const agentTurns = pgTable(
     index("agent_turns_attention_idx")
       .on(table.userAgentId)
       .where(sql`${table.status} = 'needs_attention'`),
+    // Attention and Needs you read an owner's few waiting turns across workspaces without scanning history.
+    index("agent_turns_owner_attention_idx")
+      .on(table.ownerUserId, table.organizationId, table.createdAt, table.id)
+      .where(sql`${table.status} = 'needs_attention'`),
+    index("agent_turns_owner_collaboration_active_idx")
+      .on(table.ownerUserId, table.organizationId, table.createdAt, table.id)
+      .where(sql`${table.collaborationState} = 'active'`),
     // Lease sweeps and host heartbeats/reconciles only touch the few live turns.
     index("agent_turns_live_lease_idx")
       .on(table.leaseExpiresAt)

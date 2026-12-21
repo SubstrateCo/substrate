@@ -4,15 +4,19 @@ import { userAgents } from "../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { messagingMessages, messagingParticipants } from "../../messaging/schema";
-import { attentionHold } from "../admission/activity";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../../messaging/schema";
+import { subscriptionBudgetHeld } from "../admission/activity";
 import { collaborationHeld } from "../admission/collaboration";
 import { hintPresence } from "../presence/presence";
 import { sourceRefSql } from "../queue/source-ref-sql";
 import { agentWorkItems } from "../queue/work-items.schema";
 import { agentSubscriptions } from "../subscriptions/subscriptions.schema";
 import { agentTurns } from "../turns/turns.schema";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql, type SQLWrapper } from "drizzle-orm";
 
 export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string) {
   const pending = await db
@@ -40,6 +44,7 @@ export function heldReplies(
   db: DatabaseExecutor,
   conversationId?: string,
   identity?: SessionIdentity,
+  conversationVisible?: (conversation: typeof messagingConversations) => SQLWrapper,
 ) {
   const conversation = conversationId ?? agentSubscriptions.scopeConversationId;
   return db
@@ -104,7 +109,7 @@ export function heldReplies(
         sql`not ${collaborationHeld(agentWorkItems.collaborationRootTurnId)}`,
         eq(userAgents.enabled, true),
         isNull(userAgents.deletedAt),
-        sql`${attentionHold(db, "start")} = 'budget_held'`,
+        subscriptionBudgetHeld(db, conversationVisible),
       ),
     );
 }

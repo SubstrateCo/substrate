@@ -121,7 +121,17 @@ export function collaborationHeld(rootId: SQLWrapper) {
       or (chain.collaboration_state='active' and chain.collaboration_steps >= chain.collaboration_limit)))`;
 }
 
-export function collaborationLive(db: DatabaseExecutor, rootId: SQLWrapper) {
+export function collaborationLive(
+  db: DatabaseExecutor,
+  rootId: SQLWrapper,
+  conversationVisible?: (conversation: typeof messagingConversations) => SQLWrapper,
+) {
+  const visible =
+    conversationVisible?.(messagingConversations) ??
+    visibleConversations(db, {
+      userId: sql`root.owner_user_id`,
+      organizationId: sql`root.organization_id`,
+    });
   return sql<boolean>`(${rootId} is null or exists (
     select 1 from ${agentTurns} root
     join ${userAgents} origin on origin.id=root.user_agent_id
@@ -143,7 +153,7 @@ export function collaborationLive(db: DatabaseExecutor, rootId: SQLWrapper) {
       and ${currentTaskScope(sql`root.session_id`)}
       and (original_session.origin_conversation_id is null or exists (
         select 1 from ${messagingConversations} where ${messagingConversations.id}=original_session.origin_conversation_id
-          and ${visibleConversations(db, { userId: sql`root.owner_user_id`, organizationId: sql`root.organization_id` })}
+          and ${visible}
       )))
    )))`;
 }

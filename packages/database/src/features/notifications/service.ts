@@ -1,8 +1,9 @@
 import { permissionLevels } from "@substrate/contracts/access/levels";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
 import type { DealOutcome } from "@substrate/contracts/crm/input";
-import { shouldAlert } from "@substrate/contracts/notifications/alerts";
+import { accessNotificationKinds, shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
+import type { EntityType } from "@substrate/contracts/records";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { joinedActorAvatar, joinedActorProvider } from "../../core/actors/avatar";
@@ -16,6 +17,13 @@ import { effectsFor } from "../../core/effects";
 import { displayTitle } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
+import { disabledEntityTypesQuery } from "../../core/permissions/app-visibility";
+import { entityGrants } from "../../core/permissions/schema";
+import {
+  memberEditedTypes,
+  viewerAccessQuery,
+  type PrecomputedAccessColumns,
+} from "../../core/permissions/visibility";
 import type { RepositoryContext } from "../../core/repository-context";
 import type { SessionIdentity } from "../../core/session/identity";
 import { workspaceContext } from "../../core/session/workspace";
@@ -23,7 +31,7 @@ import { accessRequests } from "../access-requests/schema";
 import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
 import { crmDeals } from "../crm/schema";
-import { visibleConversations } from "../messaging/access";
+import { precomputedConversationVisible, visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
 import { advanceReadPosition } from "../messaging/read-state/read-position";
 import {
@@ -47,7 +55,6 @@ import {
   notificationPreferences,
   notificationWorkspacePreferences,
 } from "./preferences/preferences.schema";
-import { visibleNotificationRecord } from "./record-target";
 import { notifications } from "./schema";
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -84,8 +91,53 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
       }
       const actor = alias(actors, "notice_actor");
       const noticeEntity = alias(entities, "notice_entity");
+      const noticeContainer = alias(entities, "notice_container");
+      const noticeGrant = alias(entityGrants, "notice_grant");
       const ownParticipant = alias(messagingParticipants, "own_participant");
+      const viewerAccess = db.$with("viewer_access").as(
+        db
+          .select({
+            permissionActorId: sql<string>`permission_actor_id`.as("permission_actor_id"),
+            isMember: sql<boolean>`is_member`.as("is_member"),
+            isAdmin: sql<boolean>`is_admin`.as("is_admin"),
+            memberCreatedAt: sql<Date | null>`member_created_at`.as("member_created_at"),
+          })
+          .from(sql`(${viewerAccessQuery(ctx.scope)}) viewer_access_src`),
+      );
+      const disabledTypes = db.$with("disabled_types").as(
+        db
+          .select({
+            entityType: sql<EntityType>`entity_type`.as("entity_type"),
+          })
+          .from(sql`(${disabledEntityTypesQuery(scope.organizationId)}) disabled_types_src`),
+      );
+      const access: PrecomputedAccessColumns = {
+        organizationId: sql`${scope.organizationId}`,
+        permissionActorId: sql`"viewer_access"."permission_actor_id"`,
+        isMember: sql`"viewer_access"."is_member"`,
+        isAdmin: sql`"viewer_access"."is_admin"`,
+        disabledTypesRef: sql`"disabled_types"`,
+      };
+      const entityReadable = sql<boolean>`(${noticeEntity.entityId} IS NOT NULL
+        AND ${noticeContainer.entityId} IS NOT NULL
+        AND "notice_disabled"."entity_type" IS NULL
+        AND (
+          (${noticeContainer.entityType} IN (${memberEditedTypes}) AND "viewer_access"."is_member")
+          OR (${noticeContainer.entityType} NOT IN (${memberEditedTypes}) AND ${noticeGrant.entityId} IS NOT NULL)
+        ))`;
+      const conversationVisible = precomputedConversationVisible({
+        ...access,
+        userId: scope.userId,
+        memberCreatedAt: sql`"viewer_access"."member_created_at"`,
+        ownParticipant: {
+          conversationId: ownParticipant.conversationId,
+          organizationId: ownParticipant.organizationId,
+          consentedAt: ownParticipant.consentedAt,
+        },
+        agentActorEntityId: scope.actorEntityId,
+      });
       const notices = db
+        .with(viewerAccess, disabledTypes)
         .select({
           id: notifications.id,
           kind: notifications.kind,
@@ -94,11 +146,10 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           entityId: notifications.entityId,
           messageId: notifications.messageId,
           reactionEmoji: notifications.reactionEmoji,
-          title: displayTitle(noticeEntity),
-          entityType: noticeEntity.entityType,
-          location: sql<
-            string | null
-          >`CASE WHEN ${noticeEntity.accessEntityId} <> ${noticeEntity.entityId}
+          title: sql<string>`CASE WHEN ${entityReadable} THEN ${displayTitle(noticeEntity)} ELSE '' END`,
+          entityType: sql<EntityType | null>`CASE WHEN ${entityReadable} THEN ${noticeEntity.entityType} ELSE NULL END`,
+          location: sql<string | null>`CASE WHEN ${entityReadable}
+            AND ${noticeEntity.accessEntityId} <> ${noticeEntity.entityId}
             THEN ${noticeEntity.accessEntityId} END`,
           conversationId: messagingConversations.id,
           conversationName: sql<
@@ -136,6 +187,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           },
         })
         .from(notifications)
+        .innerJoin(viewerAccess, sql`true`)
         .leftJoin(notificationPreferences, accountJoin(scope.userId))
         .leftJoin(notificationWorkspacePreferences, workspaceJoin(scope))
         .leftJoin(
@@ -143,8 +195,29 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           and(
             eq(noticeEntity.organizationId, notifications.organizationId),
             eq(noticeEntity.entityId, notifications.entityId),
-            ctx.readable(noticeEntity.entityId),
+            isNull(noticeEntity.deletedAt),
           ),
+        )
+        .leftJoin(
+          noticeContainer,
+          and(
+            eq(noticeContainer.organizationId, noticeEntity.organizationId),
+            eq(noticeContainer.entityId, noticeEntity.accessEntityId),
+            isNull(noticeContainer.deletedAt),
+          ),
+        )
+        .leftJoin(
+          noticeGrant,
+          and(
+            eq(noticeGrant.organizationId, noticeContainer.organizationId),
+            eq(noticeGrant.entityId, noticeContainer.entityId),
+            sql`${noticeGrant.actorEntityId} = "viewer_access"."permission_actor_id"`,
+            sql`${noticeGrant.level} >= 'view'::permission_level`,
+          ),
+        )
+        .leftJoin(
+          sql`"disabled_types" AS "notice_disabled"`,
+          sql`"notice_disabled"."entity_type" = ${noticeEntity.entityType}`,
         )
         .leftJoin(
           messagingMessages,
@@ -158,7 +231,7 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
           ownParticipant,
           and(
             eq(ownParticipant.conversationId, messagingConversations.id),
-            eq(ownParticipant.actorEntityId, ctx.scope.actorEntityId),
+            sql`${ownParticipant.actorEntityId} = "viewer_access"."permission_actor_id"`,
             isNull(ownParticipant.leftAt),
           ),
         )
@@ -206,15 +279,21 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
             eq(notifications.organizationId, scope.organizationId),
             eq(notifications.recipientActorEntityId, ctx.scope.actorEntityId),
             unread ? isNull(notifications.readAt) : undefined,
-            ids ? inArray(notifications.id, ids) : undefined,
+            ids ? sql`${notifications.id} = ANY(${sql.param(ids)}::uuid[])` : undefined,
             boundary,
             or(
-              and(isNotNull(notifications.entityId), visibleNotificationRecord(ctx)),
+              and(
+                isNotNull(notifications.entityId),
+                or(
+                  inArray(notifications.kind, accessNotificationKinds),
+                  and(entityReadable, inArray(noticeEntity.entityType, contextEntityTypes)),
+                ),
+              ),
               and(
                 isNull(notifications.entityId),
                 isNotNull(messagingConversations.id),
                 isNull(messagingMessages.deletedAt),
-                visibleConversations(db, scope),
+                conversationVisible,
               ),
             ),
           ),

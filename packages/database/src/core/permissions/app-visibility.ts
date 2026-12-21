@@ -31,3 +31,34 @@ export function entityAppsEnabled(organizationId: string | SQLWrapper, type: SQL
     WHERE gated.app_id NOT IN (SELECT app_access.app_id FROM ${organizationApps} app_access
       WHERE app_access.organization_id = ${organizationId} AND app_access.enabled))`;
 }
+
+/**
+ * Disabled entity types for one organization, as a reusable CTE body so callers do not repeat
+ * `entityAppsEnabled` across every visibility branch.
+ */
+export function disabledEntityTypesQuery(organizationId: string | SQLWrapper) {
+  if (!gatedTypes.length) return sql`SELECT NULL::entity_type AS entity_type WHERE false`;
+  return sql`SELECT DISTINCT gated.entity_type
+    FROM (VALUES ${gatedTypeList}) gated(entity_type, app_id)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM ${organizationApps} app_access
+      WHERE app_access.organization_id = ${organizationId}
+        AND app_access.app_id = gated.app_id AND app_access.enabled
+    )`;
+}
+
+/**
+ * Disabled `(organization_id, entity_type)` pairs for every organization in a `workspaces` CTE.
+ */
+export function workspacesDisabledEntityTypesQuery(workspacesTable: SQLWrapper) {
+  if (!gatedTypes.length)
+    return sql`SELECT NULL::text AS organization_id, NULL::entity_type AS entity_type WHERE false`;
+  return sql`SELECT DISTINCT w.organization_id, gated.entity_type
+    FROM ${workspacesTable} w
+    CROSS JOIN (VALUES ${gatedTypeList}) gated(entity_type, app_id)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM ${organizationApps} app_access
+      WHERE app_access.organization_id = w.organization_id
+        AND app_access.app_id = gated.app_id AND app_access.enabled
+    )`;
+}

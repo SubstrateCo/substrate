@@ -8,6 +8,7 @@ import {
 
 import { activeActorCondition, permissionActorEntityId } from "../actors/access";
 import { actors } from "../actors/schema";
+import { userAgents } from "../actors/user-agents.schema";
 import { entities } from "../entities/schema";
 import { adminRoleCondition } from "../organizations/roles";
 import { member } from "../organizations/schema";
@@ -22,7 +23,7 @@ type ScopeExpression = Parameters<typeof permissionActorEntityId>[0];
 function typeList(types: readonly EntityType[]) {
   return sql.raw(types.length ? types.map((type) => `'${type}'`).join(", ") : "NULL");
 }
-const memberEditedTypes = typeList(rootTypesWithSharing("members"));
+export const memberEditedTypes = typeList(rootTypesWithSharing("members"));
 
 export function isMemberEdited(type: EntityType) {
   return containerSharing(type) === "members";
@@ -254,4 +255,152 @@ export function entityAccessLevel(
     WHERE e.organization_id = ${scope.organizationId} AND e.entity_id = ${entityId}
       AND e.deleted_at IS NULL AND ${activeScopeActorCondition(scope)}
       ${apps ? sql`AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}` : sql``})`;
+}
+
+/**
+ * Resolves a human user's active memberships and actors across several workspaces in one CTE body,
+ * verifying membership, non-disabled human actor, and non-deleted actor entity once per workspace.
+ */
+export function activeHumanWorkspacesQuery(
+  userId: string,
+  organizationIds: readonly string[],
+  actorEntityIds: readonly string[],
+) {
+  return sql`
+    SELECT w.organization_id, w.actor_entity_id,
+      (${adminRoleCondition(sql`m.role`)}) AS is_admin,
+      m.created_at AS member_created_at
+    FROM unnest(${sql.param(organizationIds)}::text[], ${sql.param(actorEntityIds)}::uuid[])
+      AS w(organization_id, actor_entity_id)
+    JOIN ${actors} a ON a.organization_id = w.organization_id
+      AND a.entity_id = w.actor_entity_id
+      AND a.type = 'human' AND a.disabled_at IS NULL AND a.user_id = ${userId}
+    JOIN ${entities} ae ON ae.organization_id = a.organization_id
+      AND ae.entity_id = a.entity_id AND ae.deleted_at IS NULL
+    JOIN ${member} m ON m.organization_id = a.organization_id AND m.user_id = a.user_id
+  `;
+}
+
+/**
+ * Resolves one active actor's effective permission actor, human membership, admin flag, and
+ * membership timestamp once per statement so downstream visibility checks avoid repeating
+ * `activeScopeActorCondition`, `permissionActorEntityId`, and `organizationMemberCondition`.
+ */
+export function viewerAccessQuery(scope: { organizationId: string; actorEntityId: string }) {
+  const pa = alias(actors, "va_actor");
+  return sql`
+    SELECT va_actor.entity_id AS actor_entity_id,
+      coalesce(ph.entity_id, va_actor.entity_id) AS permission_actor_id,
+      (hm.id IS NOT NULL) AS is_member,
+      (hm.id IS NOT NULL AND ${adminRoleCondition(sql`hm.role`)}) AS is_admin,
+      hm.created_at AS member_created_at
+    FROM ${actors} va_actor
+    JOIN ${entities} va_entity ON va_entity.organization_id = va_actor.organization_id
+      AND va_entity.entity_id = va_actor.entity_id AND va_entity.deleted_at IS NULL
+    LEFT JOIN ${userAgents} va_agent ON va_actor.type = 'agent' AND va_agent.id = va_actor.user_agent_id
+    LEFT JOIN ${actors} ph ON va_actor.type = 'agent'
+      AND ph.organization_id = va_actor.organization_id
+      AND ph.user_id = va_agent.user_id AND ph.type = 'human'
+    LEFT JOIN ${actors} ha ON ha.organization_id = va_actor.organization_id
+      AND ha.entity_id = coalesce(ph.entity_id, va_actor.entity_id)
+      AND ha.type = 'human' AND ha.disabled_at IS NULL
+    LEFT JOIN ${member} hm ON hm.organization_id = ha.organization_id AND hm.user_id = ha.user_id
+    WHERE va_actor.organization_id = ${scope.organizationId}
+      AND va_actor.entity_id = ${scope.actorEntityId}::uuid
+      AND ${activeActorCondition(pa)}
+  `;
+}
+
+export interface PrecomputedAccessColumns {
+  organizationId: SQLWrapper;
+  permissionActorId: SQLWrapper;
+  isMember: SQLWrapper;
+  isAdmin: SQLWrapper;
+  disabledTypesRef: SQLWrapper;
+  multiWorkspace?: boolean;
+}
+
+function appAllowedFromCte(
+  access: PrecomputedAccessColumns,
+  organizationId: SQLWrapper,
+  entityType: SQLWrapper,
+) {
+  return access.multiWorkspace
+    ? sql`NOT EXISTS (
+        SELECT 1 FROM ${access.disabledTypesRef} dt
+        WHERE dt.organization_id = ${organizationId} AND dt.entity_type = ${entityType}
+      )`
+    : sql`NOT EXISTS (
+        SELECT 1 FROM ${access.disabledTypesRef} dt WHERE dt.entity_type = ${entityType}
+      )`;
+}
+
+/**
+ * Visibility predicate for an already-joined entity and access container, reusing precomputed
+ * viewer/workspace access and disabled-app CTEs.
+ */
+export function precomputedJoinedEntityReadable(
+  access: PrecomputedAccessColumns,
+  entity: JoinedEntityColumns,
+  container: JoinedEntityColumns,
+  minimum: PermissionLevel = "view",
+  types?: readonly EntityType[],
+) {
+  const hasGrant = !types || types.some((type) => !isMemberEdited(type));
+  const hasMember = !types || types.some((type) => isMemberEdited(type));
+  const branches: SQL[] = [];
+  if (hasGrant)
+    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND EXISTS (
+      SELECT 1 FROM ${entityGrants} g
+      WHERE g.organization_id = ${container.organizationId}
+        AND g.entity_id = ${container.entityId}
+        AND g.actor_entity_id = ${access.permissionActorId}
+        AND g.level >= ${minimum}::permission_level
+    ))`);
+  if (hasMember)
+    branches.push(
+      sql`(${container.entityType} IN (${memberEditedTypes}) AND ${
+        minimum === "owner" ? access.isAdmin : access.isMember
+      })`,
+    );
+  if (!branches.length) return sql`false`;
+  return sql`(${entity.deletedAt} IS NULL
+    AND ${container.deletedAt} IS NULL
+    AND ${appAllowedFromCte(access, entity.organizationId, entity.entityType)}
+    AND (${sql.join(branches, sql` OR `)}))`;
+}
+
+/**
+ * Visibility predicate for an entity ID column, reusing precomputed viewer/workspace access and
+ * disabled-app CTEs with a single `entities` + container join.
+ */
+export function precomputedEntityReadable(
+  access: PrecomputedAccessColumns,
+  entityId: SQLWrapper,
+  minimum: PermissionLevel = "view",
+  allowedTypes?: readonly EntityType[],
+) {
+  const allowed = allowedTypes ? sql`AND re.entity_type IN (${typeList(allowedTypes)})` : sql``;
+  return sql`EXISTS (
+    SELECT 1 FROM ${entities} re
+    JOIN ${entities} rc ON rc.organization_id = re.organization_id
+      AND rc.entity_id = re.access_entity_id AND rc.deleted_at IS NULL
+    WHERE re.organization_id = ${access.organizationId}
+      AND re.entity_id = ${entityId}
+      AND re.deleted_at IS NULL
+      ${allowed}
+      AND ${appAllowedFromCte(access, sql`re.organization_id`, sql`re.entity_type`)}
+      AND (
+        (rc.entity_type IN (${memberEditedTypes}) AND ${
+          minimum === "owner" ? access.isAdmin : access.isMember
+        })
+        OR (rc.entity_type NOT IN (${memberEditedTypes}) AND EXISTS (
+          SELECT 1 FROM ${entityGrants} g
+          WHERE g.organization_id = rc.organization_id
+            AND g.entity_id = rc.entity_id
+            AND g.actor_entity_id = ${access.permissionActorId}
+            AND g.level >= ${minimum}::permission_level
+        ))
+      )
+  )`;
 }

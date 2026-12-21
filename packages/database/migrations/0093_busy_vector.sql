@@ -1,0 +1,5 @@
+CREATE INDEX "agent_turns_owner_attention_idx" ON "agent_turns" USING btree ("owner_user_id","organization_id","created_at","id") WHERE "agent_turns"."status" = 'needs_attention';--> statement-breakpoint
+CREATE INDEX "agent_turns_owner_collaboration_active_idx" ON "agent_turns" USING btree ("owner_user_id","organization_id","created_at","id") WHERE "agent_turns"."collaboration_state" = 'active';--> statement-breakpoint
+CREATE INDEX "agent_work_items_owner_uncertain_idx" ON "agent_work_items" USING btree ("owner_user_id","organization_id","created_at","id") WHERE "agent_work_items"."status" = 'uncertain';--> statement-breakpoint
+CREATE INDEX "agent_work_items_owner_pending_sub_idx" ON "agent_work_items" USING btree ("owner_user_id","organization_id") WHERE "agent_work_items"."status" = 'pending' AND "agent_work_items"."turn_id" IS NULL AND "agent_work_items"."source" = 'subscription_event' AND "agent_work_items"."agent_hops" = 0;--> statement-breakpoint
+CREATE INDEX "agent_routines_owner_unapproved_idx" ON "agent_routines" USING btree ("owner_user_id","organization_id") WHERE "agent_routines"."approved_revision" IS DISTINCT FROM "agent_routines"."revision";

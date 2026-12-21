@@ -8,6 +8,10 @@ const readOnlyIdleSeconds = 60;
  * `readOnly`: every connection starts with `default_transaction_read_only`, so a statement that
  * writes fails, also outside a transaction, at no cost per statement. Its idle connections close
  * after `readOnlyIdleSeconds`; the main pool keeps its connections.
+ *
+ * Every connection starts with `jit = off` (PostgreSQL 19's default for OLTP workloads) so planner
+ * cost overestimates on large expression trees cannot trigger multi-second LLVM compilations on
+ * short application reads.
  */
 export function createDatabase(options: {
   connectionString: string;
@@ -17,8 +21,8 @@ export function createDatabase(options: {
   const client = postgres(options.connectionString, {
     max: options.maxConnections ?? 10,
     connection: options.readOnly
-      ? { TimeZone: "UTC", default_transaction_read_only: true }
-      : { TimeZone: "UTC" },
+      ? { TimeZone: "UTC", jit: "off", default_transaction_read_only: true }
+      : { TimeZone: "UTC", jit: "off" },
     idle_timeout: options.readOnly ? readOnlyIdleSeconds : 0,
   });
   return {
