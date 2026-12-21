@@ -6,6 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+import { calendarAccount, calendarView } from "@/lib/calendar/test-support";
+import { queryKeys } from "@/queries/keys";
 import { act, render, waitFor } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -93,7 +95,7 @@ await mock.module("@/components/shortcuts/use-shortcut", () => ({
   ariaKeyShortcuts: () => "",
 }));
 await mock.module("@/components/workspace/apps/organization-apps-context", () => ({
-  useOrganizationApps: () => ({ enabled: () => false }),
+  useOrganizationApps: () => ({ enabled: (id: string) => id === "calendar" }),
 }));
 const media = { ...(await import("@/hooks/media/use-media-query")) };
 await mock.module("@/hooks/media/use-media-query", () => ({ ...media, useMinWidth: () => true }));
@@ -133,6 +135,7 @@ function setup() {
   client.setQueryData(["unread"], []);
   client.setQueryData(needsYouQuery.queryKey, needsYou);
   client.setQueryData(attentionQuery.queryKey, attention);
+  client.setQueryData(queryKeys.calendarSettings("org"), { accounts: [] });
   const view = render(
     <QueryClientProvider client={client}>
       <WorkspaceFrame userId="viewer" organizationId="org" name="Viewer">
@@ -142,6 +145,25 @@ function setup() {
   );
   return { client, view };
 }
+
+test("the Calendar rail warning clears when the connection recovers", async () => {
+  const { client, view } = setup();
+  const update = (syncStatus: "reauth_required" | "active") => {
+    const calendars = [calendarView({ name: "Work", syncStatus })];
+    client.setQueryData(queryKeys.calendarSettings("org"), {
+      accounts: [calendarAccount({ credentialAccountId: "account", calendars })],
+    });
+  };
+  try {
+    act(() => update("reauth_required"));
+    expect(await view.findByRole("link", { name: "Calendar, sync needs attention" })).toBeTruthy();
+    act(() => update("active"));
+    expect(await view.findByRole("link", { name: "Calendar" })).toBeTruthy();
+  } finally {
+    view.unmount();
+    client.clear();
+  }
+});
 
 test("another workspace's Focus count cannot mark this workspace's Inbox unread", async () => {
   const { client, view } = setup();
