@@ -635,7 +635,7 @@ function conversationListDescription(c: Conversation) {
     if (c.private) return "Private channel";
     return c.partner ? "Shared channel" : "Channel";
   }
-  if (c.kind === "agent_dm") return "Agent";
+  if (c.kind === "agent_dm") return undefined;
   if (c.kind === "group") return "Group conversation";
   if (c.kind === "discussion") return "Discussion";
   return "Direct message";
@@ -649,7 +649,7 @@ function ConversationItemContent({ conversation, viewerId, mobile }: Conversatio
       ? conversation.members.find((member) => member.type === "agent")
       : undefined;
   const titleClassName = cn(
-    description && "font-medium text-foreground",
+    mobile && "font-medium text-foreground",
     !!conversation.unreadCount && rowTitleVariants({ state: "unread" }),
   );
   return (
