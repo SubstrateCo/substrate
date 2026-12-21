@@ -87,6 +87,21 @@ export type FailureClassification =
 const codedError = z.object({ code: z.string() });
 const retryAfterError = z.object({ retryAfterSeconds: z.number().nonnegative() });
 
+// Only interpret native harness diagnostics, never arbitrary workspace failures.
+export function nativeDatabaseLocked(message: string) {
+  return /\b(?:SQLITE_(?:BUSY|LOCKED)(?:_\w+)?|database (?:table |schema )?is locked)\b/i.test(
+    message,
+  );
+}
+
+export function nativeStorageFailure(message: string) {
+  if (nativeDatabaseLocked(message)) return "The agent runtime reported a locked database.";
+  // OpenCode may send only the outer SQL error. Do not infer contention from it.
+  if (/^Failed to execute statement\.?$/i.test(message.trim()))
+    return "The agent runtime reported: Failed to execute statement.";
+  return undefined;
+}
+
 export function classifyFailure(cause: unknown): FailureClassification {
   if (cause instanceof AgentWorkOutageError)
     return {

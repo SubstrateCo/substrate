@@ -510,6 +510,41 @@ test("a failure without a known code stops retrying after 6 backoffs and needs t
   });
 });
 
+test("a locked database during open backs off before submitting one prompt", async () => {
+  const f = await started();
+  let locked = true;
+  f.hooks.command = (command) =>
+    command.type === "open" && locked
+      ? Promise.reject(
+          Object.assign(new Error("SQLITE_BUSY: database is locked"), { code: "native-request" }),
+        )
+      : undefined;
+  const sent = await f.message();
+  expect(f.hostCalls("retryLater").map((call) => call.body)).toEqual([
+    { attempt: 1, delayMs: 5000 },
+  ]);
+  expect(f.turns()).toHaveLength(0);
+  locked = false;
+  await f.advance(5000);
+  expect(f.turns().map((turn) => turn.turnId)).toEqual([sent.turnId]);
+});
+
+test("persistent native locks exhaust the startup budget without submitting work", async () => {
+  const f = await started();
+  f.hooks.command = (command) =>
+    command.type === "open"
+      ? Promise.reject(Object.assign(new Error("database is locked"), { code: "native-request" }))
+      : undefined;
+  const sent = await f.message();
+  for (let index = 0; index < 6; index++) await f.advance(5 * 60_000);
+  expect(f.hostCalls("retryLater")).toHaveLength(6);
+  expect(f.turns()).toHaveLength(0);
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    error: expect.stringContaining("database stayed locked"),
+  });
+});
+
 test("a native session that cannot resume needs the owner", async () => {
   const f = await started();
   f.hooks.command = (command) =>

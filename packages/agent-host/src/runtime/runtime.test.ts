@@ -1180,6 +1180,27 @@ test("a turn the model provider refused needs the owner, with the refusal as its
   } satisfies Partial<HostFinish>);
 });
 
+test.each(["database is locked", "Failed to execute statement"])(
+  "native failure after publication keeps a trace without replay: %s",
+  async (error) => {
+    const f = await started();
+    const { turnId } = await f.message();
+    await f.reply(turnId);
+    await f.emit(turnId, { type: "turn.completed", result: { status: "failed", error } });
+    const finish = f.finished(turnId);
+    expect(finish?.status).toBe("needs_attention");
+    expect(finish?.error).toContain(turnId);
+    expect(finish?.error?.includes("locked")).toBe(error.includes("locked"));
+    expect((await f.runtime.turnEvents(turnId)).slice(-3).map((event) => event.kind)).toEqual([
+      "output",
+      "error",
+      "turn_finished",
+    ]);
+    expect(f.hostCalls("retryLater")).toHaveLength(0);
+    expect(f.turns()).toHaveLength(1);
+  },
+);
+
 test("quota failures reach the owner without automatic retry or losing the reset details", async () => {
   const f = await started();
   await f.message();

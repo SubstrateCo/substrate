@@ -40,7 +40,13 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
+import {
+  classifyFailure,
+  nativeDatabaseLocked,
+  nativeStorageFailure,
+  retryDelayMs,
+  type AgentWorkFailure,
+} from "./failures.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
@@ -257,7 +263,11 @@ export function createTurnExecutor(
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
   });
 
-  const retryLater = Effect.fn("agentHost.retryLater")(function* (turn: TurnRef, cause: unknown) {
+  const retryLater = Effect.fn("agentHost.retryLater")(function* (
+    turn: TurnRef,
+    cause: unknown,
+    exhaustedMessage?: string,
+  ) {
     const state = live.get(turn.turnId);
     if (state) return yield* lostNative(state, { close: true });
     synchronized = false;
@@ -267,11 +277,15 @@ export function createTurnExecutor(
     const failures = { attempts: (previous?.attempts ?? 0) + 1, since: previous?.since ?? now };
     backoff.set(turn.sessionId, failures);
     if (
-      failure.kind !== "outage" &&
+      (exhaustedMessage !== undefined || failure.kind !== "outage") &&
       (failures.attempts > unknownFailureRetries || now - failures.since >= unknownFailureWindowMs)
     ) {
       backoff.delete(turn.sessionId);
-      return yield* needsAttention(turn, "failed", "The agent's work could not start. Try again.");
+      return yield* needsAttention(
+        turn,
+        "failed",
+        exhaustedMessage ?? "The agent's work could not start. Try again.",
+      );
     }
     const retryAfterSeconds =
       failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
@@ -702,6 +716,19 @@ export function createTurnExecutor(
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
+      const native = error instanceof RuntimeWorkError ? error.cause : error;
+      if (
+        native instanceof Error &&
+        nativeDatabaseLocked(native.message) &&
+        (!failure.code || failure.code === "native-request" || failure.code.startsWith("SQLITE_"))
+      ) {
+        // No prompt submitted. Use bounded startup backoff, never replay a live turn.
+        return yield* retryLater(
+          ref,
+          error,
+          "The agent runtime database stayed locked. Wait for other work to finish, then try again.",
+        );
+      }
       if (failure.code === "resume-failed")
         return yield* needsAttention(
           ref,
@@ -890,6 +917,10 @@ export function createTurnExecutor(
     options: { resume?: string },
   ) {
     const status = finishedStatus(state, result);
+    const storageFailure =
+      status === "needs_attention" && result.status === "failed" && result.error
+        ? nativeStorageFailure(result.error)
+        : undefined;
     const capacity =
       status === "failed" && !state.reflection?.committed ? state.reflection?.capacity : undefined;
     const usage = result.usage ?? state.usage;
@@ -919,6 +950,9 @@ export function createTurnExecutor(
       usage,
     };
     if (capacity) input.attentionReason = "memory_capacity";
+    if (storageFailure) {
+      input.error = `${storageFailure} Check saved changes before retrying. Turn ${state.turnId}, attempt ${state.attempt}.`;
+    }
     if (resume !== null && status === "interrupted") input.resume = resume;
     const received = [...state.approvals].flatMap(([id, status]) =>
       status === "received" ? [id] : [],
@@ -943,7 +977,11 @@ export function createTurnExecutor(
           free: (free.get(key) ?? memoryLimits.scopedChars) + amount,
         }));
       }
-      yield* append(state, [{ kind: "turn_finished", data: ended }]).pipe(Effect.ignore);
+      const events: NewTurnEvent[] = [];
+      if (storageFailure && input.error)
+        events.push({ kind: "error", data: { code: "native-storage", message: input.error } });
+      events.push({ kind: "turn_finished", data: ended });
+      yield* append(state, events).pipe(Effect.ignore);
       if (state.session.kind === "memory") {
         yield* runtimeCall(() =>
           context.store.nativeSessions.rotate(org, state.sessionId, context.now()),
