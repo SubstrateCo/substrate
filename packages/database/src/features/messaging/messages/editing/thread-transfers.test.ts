@@ -110,7 +110,7 @@ test("a moved thread keeps its replies, authors, times, reactions, files, settle
       .select({ conversationId: messageEntityReferences.conversationId })
       .from(messageEntityReferences)
       .where(eq(messageEntityReferences.messageId, files.id)),
-  ).toEqual([{ conversationId: destination.id }]);
+  ).toEqual([{ conversationId: destination.id }, { conversationId: destination.id }]);
   expect(
     await f.db
       .select({

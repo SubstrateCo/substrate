@@ -333,6 +333,12 @@ test("cleanup retains published references after uploader deletion and collects 
   const [attachment] = await (await files()).list(target.taskEntityId);
   await (await files()).remove(target.taskEntityId, attachment!.id);
   await storage.pruneUnusedFiles(new Date());
+  // Detaching no longer discards the upload: its automatic Files entry still holds the bytes.
+  expect((await f.db.select().from(storedFiles)).map((row) => row.id)).toEqual([file.id]);
+  const library = f.forActor(f.alice).library;
+  const saved = await library.list({ query: "launch.txt", view: "all", limit: 50 });
+  await library.delete(saved.items[0]!.entityId);
+  await storage.pruneUnusedFiles(new Date());
   expect(await f.db.select().from(storedFiles)).toEqual([]);
 });
 

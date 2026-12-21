@@ -278,9 +278,10 @@ test("statements per upload, completion and reply; a reply without files reads n
   });
   // Statements the driver runs, without BEGIN and COMMIT. Upload creation includes the workspace
   // storage quota read. Completion checks the current billing limit and charges storage once.
+  // A file reply also creates its private Files record and structured message source.
   expect({
     createUpload: upload.queries.length,
     completeUpload: complete.queries.length,
     replyWithFile: withFile.queries.length - plain.queries.length,
-  }).toEqual({ createUpload: 7, completeUpload: 7, replyWithFile: 4 });
+  }).toEqual({ createUpload: 7, completeUpload: 7, replyWithFile: 12 });
 });

@@ -12,6 +12,7 @@ import {
 } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
+import { createAttachmentFiles } from "../files/library/attachment-files";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
 import { notifyRecordUpdate, readAssignmentAlerts } from "../notifications/effects";
@@ -209,6 +210,7 @@ export async function createTaskInProject(
   const fileIds = input.attachmentFileIds ?? [];
   if (fileIds.length) {
     await publishFiles(ctx, project, fileIds);
+    await createAttachmentFiles(ctx, fileIds);
     await insertRecordAttachments(
       ctx.db,
       {

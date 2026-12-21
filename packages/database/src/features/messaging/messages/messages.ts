@@ -29,7 +29,9 @@ import { agentSessions } from "../../agent-work/queue/sessions.schema";
 import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { applyMessageEffects } from "../../context/message-references/message-effects";
+import { recordSources } from "../../context/source";
 import { resolveAgentAttachments } from "../../files/agent-attachments";
+import { createAttachmentFiles } from "../../files/library/attachment-files";
 import { insertMessageAttachments, messageAttachmentMetadata } from "../../files/metadata";
 import { publishFiles } from "../../files/publication";
 import { messageAttachments } from "../../files/schema";
@@ -405,11 +407,8 @@ export async function sendMessageAs(
     return replay(existing);
   }
   const reused = new Set(resolved?.reusedFileIds);
-  await publishFiles(
-    ctx,
-    conversation,
-    fileIds.filter((id) => !reused.has(id)),
-  );
+  const uploaded = fileIds.filter((id) => !reused.has(id));
+  await publishFiles(ctx, conversation, uploaded);
   const attachments = await insertMessageAttachments(
     tx,
     {
@@ -420,6 +419,12 @@ export async function sendMessageAs(
     },
     fileIds,
   );
+  const files = await createAttachmentFiles(ctx, uploaded);
+  if (conversation.organizationId === scope.organizationId)
+    await recordSources(ctx, { messageId: created.id }, files, {
+      conversation: { ...conversation, archivedAt: authored.archivedAt },
+      message: created,
+    });
   const seenBy = await readForViewers(tx, created);
   const peerAttention =
     actor.type === "agent" &&
