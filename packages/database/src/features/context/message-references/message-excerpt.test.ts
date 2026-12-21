@@ -9,6 +9,7 @@ test("excerpts name readable references and use neutral words for the rest", () 
   expect(
     excerptText(`@[person:${person}] could you review @[TASK:${task.toUpperCase()}]?`, labels),
   ).toBe("someone could you review Ship the beta?");
+  expect(excerptText(`See @[message:${person}]`, new Map<string, string>())).toBe("See a message");
 });
 
 test("excerpts drop light Markdown, join lines, and stay within the length", () => {

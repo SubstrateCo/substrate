@@ -52,7 +52,13 @@ export function messageReferences(
       id: reference.id,
       kind: reference.kind,
       label: reference.title,
-      link: messageLink(organizationId, reference.conversationId, reference.threadId ?? undefined),
+      link: messageLink(
+        organizationId,
+        reference.conversationId,
+        reference.kind === "message" ? reference.id : (reference.threadId ?? undefined),
+        undefined,
+        reference.kind === "message" ? "auto" : undefined,
+      ),
     })),
     ...(context.data?.links ?? [])
       .filter((link) => entityEnabled(link.entityType))

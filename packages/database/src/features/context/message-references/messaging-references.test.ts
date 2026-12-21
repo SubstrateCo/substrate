@@ -13,6 +13,115 @@ import { and, eq } from "drizzle-orm";
 const f = setupDatabase();
 const scope = { userId: "alice", organizationId: f.orgA };
 
+test("message references resolve standalone messages and exact replies with live reader access", async () => {
+  await f.db.update(user).set({ emailVerified: true });
+  const chat = createAcceptedMessagingService(f.db, scope);
+  const source = await chat.createConversation({ kind: "channel", name: "Source" });
+  const dm = await chat.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const standalone = await chat.sendMessage(dm.id, "Private standalone");
+  const channelMessage = await chat.sendMessage(source.id, "Channel standalone");
+  const root = await chat.sendMessage(dm.id, "Thread root");
+  const reply = await chat.sendMessage(dm.id, "Exact reply", root.id);
+  const context = createContextService(f.db, scope);
+  const sent = await chat.sendMessage(
+    source.id,
+    [standalone, channelMessage, reply].map((message) => `@[message:${message.id}]`).join(" "),
+  );
+  const references = (await context.messagePage([sent.id]))[0]!.messaging;
+  expect(references).toHaveLength(3);
+  expect(
+    (await context.search({ query: "", kind: "message", relatedToEntityId: sent.id }))
+      .map((item) => item.id)
+      .sort(),
+  ).toEqual([standalone.id, channelMessage.id, reply.id].sort());
+  expect(
+    await f.db.select().from(notifications).where(eq(notifications.messageId, sent.id)),
+  ).toEqual([]);
+  expect(references).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "message",
+        id: standalone.id,
+        conversationId: dm.id,
+        title: "Private standalone",
+      }),
+      expect.objectContaining({
+        kind: "message",
+        id: channelMessage.id,
+        conversationId: source.id,
+      }),
+      expect.objectContaining({
+        kind: "message",
+        id: reply.id,
+        conversationId: dm.id,
+        title: "Exact reply",
+      }),
+    ]),
+  );
+  await f.db
+    .update(messagingParticipants)
+    .set({ leftAt: new Date() })
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, dm.id),
+        eq(messagingParticipants.actorEntityId, f.bob),
+      ),
+    );
+  const bob = createContextService(f.db, { userId: "bob", organizationId: f.orgA });
+  expect((await bob.messagePage([sent.id]))[0]!.messaging.map((item) => item.id)).toEqual([
+    channelMessage.id,
+  ]);
+  await f.db
+    .update(messagingParticipants)
+    .set({ leftAt: new Date() })
+    .where(
+      and(
+        eq(messagingParticipants.conversationId, dm.id),
+        eq(messagingParticipants.actorEntityId, f.alice),
+      ),
+    );
+  expect((await context.messagePage([sent.id]))[0]!.messaging.map((item) => item.id)).toEqual([
+    channelMessage.id,
+  ]);
+  const before = await chat.listMessages(source.id);
+  expect(
+    await rejection(chat.sendMessage(source.id, `@[message:${standalone.id}]`)),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(await chat.listMessages(source.id)).toEqual(before);
+});
+
+test("message references reject deleted and foreign-workspace targets without publishing", async () => {
+  await f.db.update(user).set({ emailVerified: true });
+  const chat = createAcceptedMessagingService(f.db, scope);
+  const source = await chat.createConversation({ kind: "channel", name: "Source" });
+  const target = await chat.sendMessage(source.id, "Will be deleted");
+  const sent = await chat.sendMessage(source.id, `@[message:${target.id}]`);
+  await f.db
+    .update(messagingMessages)
+    .set({ deletedAt: new Date(), body: "" })
+    .where(eq(messagingMessages.id, target.id));
+  expect((await createContextService(f.db, scope).messagePage([sent.id]))[0]!.messaging).toEqual(
+    [],
+  );
+  const foreignChat = createAcceptedMessagingService(f.db, {
+    userId: "outsider",
+    organizationId: f.orgB,
+  });
+  const foreign = await foreignChat.createConversation({
+    kind: "channel",
+    name: "Foreign",
+    private: true,
+    emails: ["alice@example.com"],
+  });
+  const foreignMessage = await foreignChat.sendMessage(foreign.id, "Foreign secret");
+  const before = await chat.listMessages(source.id);
+  for (const id of [target.id, foreignMessage.id, crypto.randomUUID()])
+    expect(await rejection(chat.sendMessage(source.id, `@[message:${id}]`))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+  expect(await chat.listMessages(source.id)).toEqual(before);
+});
+
 test("hashtag search returns channels and distinct threads, not DMs or standalone messages", async () => {
   await f.db.update(user).set({ emailVerified: true });
   const chat = createAcceptedMessagingService(f.db, scope);

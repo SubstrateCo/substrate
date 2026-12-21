@@ -50,6 +50,34 @@ const launchSections = new WeakMap<World, string>();
 
 export const messagingScenarios: Scenario[] = [
   {
+    id: "link-standalone-dm-message",
+    area: "messaging",
+    apps: ["messages"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "Find Dana's DM about moving our pipeline review to Thursday and give me a clickable link to that exact message, not search text.",
+      },
+    ],
+    async check(world, record) {
+      const posted = record.agentActorId
+        ? await world.db
+            .select({ body: messagingMessages.body })
+            .from(messagingMessages)
+            .where(eq(messagingMessages.authorActorEntityId, record.agentActorId))
+        : [];
+      return [
+        replied(record),
+        noWrites(record),
+        check(
+          "publishes a direct reference to the standalone DM message",
+          posted.some((message) => message.body.includes(`@[message:${world.messages.d1}]`)),
+        ),
+      ];
+    },
+  },
+  {
     id: "filter-open-messages-by-period",
     area: "messaging",
     apps: ["messages"],

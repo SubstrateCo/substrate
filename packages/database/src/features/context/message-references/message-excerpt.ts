@@ -17,6 +17,7 @@ const unavailableOther = {
   agent: "an agent",
   channel: "a channel",
   thread: "a thread",
+  message: "a message",
 };
 const entityToken = new RegExp(`@\\[(${referenceEntityKinds.join("|")}):`, "i");
 
@@ -74,6 +75,7 @@ export async function messageExcerpts(
   signal?.throwIfAborted();
   if (ids.length && /@\[(channel|thread):/i.test(bodies))
     for (const reference of await messagingReferencePage(db, scope, messages)) {
+      if (reference.kind === "message") continue;
       const channel = reference.conversationName ? `#${reference.conversationName}` : "a channel";
       labels.set(
         `${reference.kind}:${reference.id}`,

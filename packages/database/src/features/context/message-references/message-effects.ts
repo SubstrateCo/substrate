@@ -53,7 +53,7 @@ export async function applyMessageEffects(
   const recordReferences: { id: string; kind: ReferenceEntityKind }[] = [];
   const messagingReferences: MessagingReference[] = [];
   for (const reference of messageReferences(message.body)) {
-    if (reference.kind === "channel" || reference.kind === "thread")
+    if (reference.kind === "channel" || reference.kind === "thread" || reference.kind === "message")
       messagingReferences.push({ id: reference.id, kind: reference.kind });
     else if (reference.kind === "person") personIds.push(reference.id);
     else if (reference.kind === "agent") agentIds.push(reference.id);

@@ -3,7 +3,7 @@ import { recordTypesWith } from "../records/registry.ts";
 /** Record types a message can mention: every type that people link to messages. */
 export const referenceEntityKinds = recordTypesWith("context", true);
 export type ReferenceEntityKind = (typeof referenceEntityKinds)[number];
-const nonEntityKinds = ["person", "agent", "channel", "thread"] as const;
+const nonEntityKinds = ["person", "agent", "channel", "thread", "message"] as const;
 /** Kinds a message reference can name. The server resolves each one with the reader's access. */
 export type ReferenceKind = ReferenceEntityKind | (typeof nonEntityKinds)[number];
 export const referenceKinds: readonly [ReferenceKind, ...ReferenceKind[]] = [

@@ -234,12 +234,12 @@ export async function contextSearch(
     } else if (anchorKind === "message") {
       const ids = (kind: MessagingReference["kind"]) =>
         anchorReferences.flatMap((reference) => (reference.kind === kind ? [reference.id] : []));
-      const threadIds = ids("thread");
+      const messageIds = [...ids("thread"), ...ids("message")];
       relatedConversations = or(
         eq(messagingConversations.id, anchorConversationId!),
         ...ids("channel").map((id) => eq(messagingConversations.id, id)),
       );
-      relatedMessages = threadIds.length ? inArray(messagingMessages.id, threadIds) : sql`false`;
+      relatedMessages = messageIds.length ? inArray(messagingMessages.id, messageIds) : sql`false`;
     } else {
       relatedMessages = eq(messagingMessages.conversationId, anchorConversationId!);
     }

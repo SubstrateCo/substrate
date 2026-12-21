@@ -35,6 +35,7 @@ const tabLabels = {
   agent: "Agents",
   channel: "Channels",
   thread: "Threads",
+  message: "Messages",
 };
 
 function kindLabel(tab: ReferenceTab) {

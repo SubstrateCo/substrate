@@ -30,6 +30,30 @@ const page: Parameters<typeof pageMessageContext>[0] = {
 };
 
 describe("message references", () => {
+  test("a message reference opens the exact message in automatic navigation mode", () => {
+    const data = row("source");
+    data.messaging = [
+      {
+        id: "reply",
+        kind: "message",
+        conversationId: "dm",
+        threadId: "root",
+        title: "Exact reply",
+        conversationName: null,
+      },
+    ];
+    const references = messageReferences("org", () => true, {
+      data,
+      loading: false,
+      error: null,
+      onRetry: () => {},
+    });
+    expect(references[0]?.link).toMatchObject({
+      to: "/messages",
+      search: { workspaceId: "org", conversationId: "dm", messageId: "reply", messageView: "auto" },
+    });
+  });
+
   test("a failed refresh keeps the references of the cached context", () => {
     const references = messageReferences("org", () => true, {
       data: row("message"),

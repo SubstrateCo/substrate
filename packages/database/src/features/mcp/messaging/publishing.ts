@@ -25,7 +25,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 type Agent = Parameters<typeof agentWrites>[2];
 
 const mentionRejected =
-  "The message was not posted: one of its @[...] mentions cannot be used here. A thread mention needs the root message of a channel thread that has replies. A channel mention needs a channel, not a DM or group. A person must be able to see this conversation. A task or project must be one you can read. Remove that mention, or write the name as plain text, and send again.";
+  "The message was not posted: one of its @[...] mentions cannot be used here. A message mention needs the exact ID of a live message you can read in this workspace. A thread mention needs the root message of a channel thread that has replies. A channel mention needs a channel, not a DM or group. A person must be able to see this conversation. A task or project must be one you can read. Remove that mention, or write the name as plain text, and send again.";
 
 /** The conversation reply.to names: a conversation, or a record's discussion, opened if needed. */
 export async function replyConversation(

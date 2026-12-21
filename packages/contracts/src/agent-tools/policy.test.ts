@@ -35,7 +35,7 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 64,
+    version: 65,
     hash: "d58a855c140757da312f2253ceaab0c46b7660bde8d2577cc8ab7b15c37dd243",
   });
 });
@@ -58,8 +58,8 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("only server-classified destructive changes need approval.");
-  expect(latest).toContain("Publish shared variants/workflows directly");
+  expect(latest).toContain("Link a specific message with @[message:id]");
+  expect(latest).toContain("This replaces the old advice to cite standalone messages");
   expect(latest).not.toContain("## Tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });
