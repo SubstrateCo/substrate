@@ -81,7 +81,8 @@ export function AssistantDetailsForm({
         name={`Assistant settings: ${assistant.name}`}
         shouldBlock={({ next }) =>
           next.routeId !== "/_authenticated/_frame/_workspace/agents" ||
-          next.search.assistantId !== assistant.id
+          next.search.assistantId !== assistant.id ||
+          next.search.settings !== "overview"
         }
       />
       <SettingsCard label="Assistant details" footer={(input || pending || error) && footer}>

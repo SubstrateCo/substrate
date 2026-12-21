@@ -1,6 +1,7 @@
 import type { ContextEntityType } from "@substrate/contracts/context/input";
 
 import {
+  assistantLink,
   calendarLink,
   contactLink,
   interactionLink,
@@ -90,4 +91,32 @@ test("a conversation opened from a CRM record keeps that source", () => {
   expect(
     messageLink("team", "conversation", undefined, { type: "deal", entityId: "renewal" }).search,
   ).toMatchObject({ conversationId: "conversation", sourceType: "deal", sourceId: "renewal" });
+});
+
+test("external assistant navigation stays in its workspace and replaces the previous view", () => {
+  expect(assistantLink("team", "assistant")).toEqual({
+    to: "/agents",
+    search: { workspaceId: "team", assistantId: "assistant" },
+  });
+  expect(assistantLink("team", "assistant", { settings: "appearance" }).search).toEqual({
+    workspaceId: "team",
+    assistantId: "assistant",
+    settings: "appearance",
+  });
+  expect(
+    assistantLink("team", "assistant", { view: "messages", messageId: "reply" }).search,
+  ).toEqual({
+    workspaceId: "team",
+    assistantId: "assistant",
+    view: "messages",
+    messageId: "reply",
+  });
+  expect(
+    assistantLink("team", "assistant", { view: "subscriptions", subscriptionId: "event" }).search,
+  ).toEqual({
+    workspaceId: "team",
+    assistantId: "assistant",
+    view: "subscriptions",
+    subscriptionId: "event",
+  });
 });

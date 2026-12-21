@@ -8,6 +8,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { useId } from "react";
 
 import { AgentAppearance } from "./agent-appearance";
+import { AgentSettingsLayout } from "./agent-settings-layout";
 import { AppToggles } from "./app-toggles";
 import { AgentConfiguration } from "@/components/agents/device/agent-configuration";
 import { AgentForm } from "@/components/agents/editors/agent-form";
@@ -16,14 +17,7 @@ import {
   AgentWorkingFolder,
 } from "@/components/agents/run-settings/agent-run-settings";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
-import { PageBody, PageSidebarNav } from "@/components/layout/page-layout";
-import {
-  SettingsCard,
-  SettingsPanel,
-  SettingsSection,
-  SettingsSectionMenu,
-  SettingsToggle,
-} from "@/components/layout/settings";
+import { SettingsCard, SettingsSection, SettingsToggle } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { agentSettingsPageLabels, type AgentSettingsPage } from "@/lib/agent-work/agent-sections";
@@ -207,41 +201,23 @@ export function AgentSettings(props: {
   }
 
   return (
-    <section
-      aria-label="Agent settings"
-      className="@container/settings flex min-h-0 min-w-0 flex-1 flex-col"
+    <AgentSettingsLayout
+      groups={groups}
+      title={agentSettingsPageLabels[page]}
+      description={
+        page === "mcps" ? `Choose which connections ${agent.name} can use.` : pageDescriptions[page]
+      }
+      actions={
+        page === "mcps" ? (
+          <Button asChild variant="link" size="selection">
+            <Link {...agentLink(organizationId, undefined, { section: "connections" })}>
+              Manage connections <ArrowRight aria-hidden />
+            </Link>
+          </Button>
+        ) : undefined
+      }
     >
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col @3xl/settings:flex-row">
-        <div className="shrink-0 border-b bg-sidebar px-3 py-3 text-sidebar-foreground @3xl/settings:w-56 @3xl/settings:overflow-y-auto @3xl/settings:border-r @3xl/settings:border-b-0 @3xl/settings:py-6">
-          <div className="@3xl/settings:hidden">
-            <SettingsSectionMenu groups={groups} />
-          </div>
-          <div className="hidden @3xl/settings:block">
-            <PageSidebarNav label="Settings sections" groups={groups} />
-          </div>
-        </div>
-        <PageBody width="reading">
-          <SettingsPanel
-            title={agentSettingsPageLabels[page]}
-            description={
-              page === "mcps"
-                ? `Choose which connections ${agent.name} can use.`
-                : pageDescriptions[page]
-            }
-            actions={
-              page === "mcps" ? (
-                <Button asChild variant="link" size="selection">
-                  <Link {...agentLink(organizationId, undefined, { section: "connections" })}>
-                    Manage connections <ArrowRight aria-hidden />
-                  </Link>
-                </Button>
-              ) : undefined
-            }
-          >
-            {body}
-          </SettingsPanel>
-        </PageBody>
-      </div>
-    </section>
+      {body}
+    </AgentSettingsLayout>
   );
 }

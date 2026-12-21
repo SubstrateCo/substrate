@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentSection, AgentSettingsPage } from "@/lib/agent-work/agent-sections";
-import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
+import { agentLink, assistantLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
@@ -99,9 +99,7 @@ export function AgentsWorkspace(
         key={assistantId}
         assistantId={assistantId}
         onDeleted={onDeleted}
-        onOpenConversation={(conversationId) =>
-          void navigate(messageLink(organizationId, conversationId))
-        }
+        route={props}
       />
     );
   else if (selectedSection === "connections")
@@ -236,10 +234,9 @@ export function AgentsWorkspace(
             setCreating(false);
             go({ agentId: id });
           }}
-          onAssistantDone={(assistant, conversationId) => {
+          onAssistantDone={(assistant) => {
             setCreating(false);
-            if (conversationId) void navigate(messageLink(organizationId, conversationId));
-            else void navigate(assistantLink(organizationId, assistant.id));
+            void navigate(assistantLink(organizationId, assistant.id));
           }}
         />
       )}

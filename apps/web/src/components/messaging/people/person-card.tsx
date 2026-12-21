@@ -171,10 +171,7 @@ function PersonHoverCardBody({
     };
     if (assistant) directMessage.mutate({ agentIds: [assistant.id] }, { onSuccess });
     else if (canMessage && data.email)
-      directMessage.mutate(
-        { id: data.directConversationId, emails: [data.email] },
-        { onSuccess },
-      );
+      directMessage.mutate({ id: data.directConversationId, emails: [data.email] }, { onSuccess });
   };
   const state = cardStates[profile.status];
   let action: ReactNode = canMessage && (
@@ -203,7 +200,10 @@ function PersonHoverCardBody({
           Message
         </PendingButton>
         <Button asChild size="sm" variant="outline">
-          <Link {...assistantLink(organizationId, assistant.id)} onClick={onClose}>
+          <Link
+            {...assistantLink(organizationId, assistant.id, { settings: "overview" })}
+            onClick={onClose}
+          >
             <Settings aria-hidden="true" />
             Settings
           </Link>
