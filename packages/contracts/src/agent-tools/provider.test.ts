@@ -210,6 +210,47 @@ test("object outputs and record variants publish schemas, except reshaped file o
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
+test("reply chooses a supplied summary before publication and never sends the oversized draft", async () => {
+  const { tools, workspace } = provider({
+    success: true,
+    data: {
+      messageId: crypto.randomUUID(),
+      conversationId: crypto.randomUUID(),
+      threadId: null,
+      questionId: null,
+      createdAt: new Date().toISOString(),
+      attachments: [],
+    },
+  });
+  const fallbackSummary = "Partial results. Some sources were unavailable.";
+  for (const size of [20000, 20001, 29644]) {
+    const body = "a".repeat(size);
+    const requestId = crypto.randomUUID();
+    const input = { requestId, body, fallbackSummary, attachments: [fileLocator] };
+    expect(tools.describe("reply")!.input.safeParse(input).success).toBe(true);
+    expect(await tools.call({ ...scope, tool: "reply", input })).toMatchObject({ success: true });
+    expect(workspace.at(-1)?.input).toEqual({
+      requestId,
+      body: size === 20000 ? body : fallbackSummary,
+      attachments: [fileLocator],
+    });
+  }
+  expect(
+    await tools.call({
+      ...scope,
+      tool: "reply",
+      input: {
+        requestId: crypto.randomUUID(),
+        body: "a".repeat(29644),
+      },
+    }),
+  ).toMatchObject({
+    success: false,
+    error: { message: expect.stringContaining("Nothing was posted") },
+  });
+  expect(workspace).toHaveLength(3);
+});
+
 test("reply explains private routing and attachment visibility in 650 characters", () => {
   const description = agentToolProvider().describe("reply")!.description;
   expect(description).toContain("Omit to and topLevel");

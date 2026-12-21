@@ -1,3 +1,4 @@
+import { agentToolProvider } from "@substrate/contracts/agent-tools";
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import { AccessDeniedError, ConflictError } from "../../../errors";
@@ -21,6 +22,43 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("a long draft delivers its summary once on a live turn and cannot bypass closure", async () => {
+  const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Report");
+  const spec = threadTurn(x.dm.id, root.id);
+  const binding = await x.turn(spec);
+  const tools = agentToolProvider({
+    workspace: async ({ input }) => ({
+      success: true,
+      data: await x.call("reply", input, spec),
+    }),
+  });
+  const publish = (requestId: string) =>
+    tools.call({
+      tool: "reply",
+      binding,
+      agentId: x.agent.agentId,
+      organizationId: x.owner.organizationId,
+      sessionId: root.id,
+      input: { requestId, body: "a".repeat(29644), fallbackSummary: "Partial report" },
+    });
+  const requestId = crypto.randomUUID();
+  const result = await publish(requestId);
+  expect(result.success).toBe(true);
+  expect(await publish(requestId)).toEqual(result);
+  expect(
+    await f.db
+      .select({ body: messagingMessages.body })
+      .from(messagingMessages)
+      .where(eq(messagingMessages.originTurnId, binding.turnId)),
+  ).toEqual([{ body: "Partial report" }]);
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed", leaseDeviceId: null, leaseExpiresAt: null })
+    .where(eq(agentTurns.id, binding.turnId));
+  expect(await rejection(publish(crypto.randomUUID()))).toBeInstanceOf(ConflictError);
+});
 
 test("at the operation cap only one plain in-place reply can follow a write", async () => {
   const x = await mcpFixture(f);
