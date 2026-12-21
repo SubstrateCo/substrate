@@ -154,14 +154,14 @@ function AudioAttachmentView({
                     ? "Voice note"
                     : attachment.filename}
                   {" · "}
-                  {formatFileSize(attachment.size)} · Unscanned file
+                  {formatFileSize(attachment.size)}
                 </span>
                 {(transcript || busy) && (
                   <span aria-live="polite" className="flex items-center gap-2">
                     {(processing || busy) && <Spinner />}
                     {processing || busy
                       ? "Transcribing with Hex…"
-                      : "Transcript · Hex · Machine-generated"}
+                      : "Transcript"}
                   </span>
                 )}
               </div>

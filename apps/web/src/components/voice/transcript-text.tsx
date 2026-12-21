@@ -8,7 +8,6 @@ import {
   DialogBody,
   DialogContent,
   DialogClose,
-  DialogDescription,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -67,6 +66,7 @@ export function TranscriptText({ text }: { text: string }) {
             <DialogContent
               size="lg"
               showCloseButton={false}
+              aria-describedby={undefined}
               onOpenAutoFocus={(event) => {
                 event.preventDefault();
                 if (event.target instanceof HTMLElement) event.target.focus();
@@ -88,9 +88,6 @@ export function TranscriptText({ text }: { text: string }) {
                     </DialogClose>
                   </div>
                 </div>
-                <DialogDescription>
-                  Transcribed with Hex · Machine-generated. Check the audio for accuracy.
-                </DialogDescription>
               </DialogHeader>
               <DialogBody>
                 <p className="text-sm/relaxed break-words whitespace-pre-wrap">{text}</p>
