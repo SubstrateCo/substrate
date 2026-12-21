@@ -4,6 +4,12 @@ import type { AlertPreferences } from "./native-alerts.ts";
 import { readNotificationFeed, sharedRead } from "./notification-feed.ts";
 import { expect, test } from "bun:test";
 
+const cursorFor = (index: number) =>
+  JSON.stringify({
+    at: "2026-12-01T10:00:00.000000Z",
+    id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  });
+
 const row = (index: number) => ({
   id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
   createdAt: "2026-12-01T10:00:00.000Z",
@@ -18,21 +24,30 @@ const row = (index: number) => ({
   title: "New message",
   actorName: "Maya",
   excerpt: "Ready",
-  source: { name: "Launch", kind: "channel" },
+  source: { name: "Launch", kind: "channel", private: false },
+  groupKey: `thread:00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+  count: 1,
+  unreadCount: 1,
+  otherActorCount: 0,
+  mixedKinds: false,
+  newestCursor: cursorFor(index),
 });
 
-test("reads only unread notifications, a page at a time, up to 100", async () => {
+test("reads only unread notification groups, a page at a time, up to 100", async () => {
   const requests: URLSearchParams[] = [];
   const rows = await readNotificationFeed(
     {
       backend: "https://api.example.com",
       fetchAPI: async (url) => {
         const { pathname, searchParams } = new URL(url);
-        expect(pathname).toBe("/api/v1/context/notifications/page");
+        expect(pathname).toBe("/api/v1/context/notifications/groups");
         requests.push(searchParams);
         const start = requests.length * 20 - 20;
         const items = Array.from({ length: 20 }, (_, index) => row(start + index));
-        return Response.json({ success: true, data: { items, nextCursor: items.at(-1)!.id } });
+        return Response.json({
+          success: true,
+          data: { items, nextCursor: items.at(-1)!.newestCursor },
+        });
       },
     },
     "org",
@@ -45,9 +60,45 @@ test("reads only unread notifications, a page at a time, up to 100", async () =>
       organizationId: "org",
       filter: "unread",
       limit: "20",
-      after: row(index).id,
+      after: cursorFor(index),
     })),
   ]);
+});
+
+test("rejects bare UUID cursors and stops when an empty page repeats a cursor", async () => {
+  let rejected: Error | undefined;
+  try {
+    await readNotificationFeed(
+      {
+        backend: "https://api.example.com",
+        fetchAPI: async () =>
+          Response.json({
+            success: true,
+            data: { items: [row(1)], nextCursor: row(1).id },
+          }),
+      },
+      "org",
+    );
+  } catch (error) {
+    if (error instanceof Error) rejected = error;
+  }
+  expect(rejected).toBeInstanceOf(Error);
+
+  let requests = 0;
+  const rows = await readNotificationFeed(
+    {
+      backend: "https://api.example.com",
+      fetchAPI: async () => {
+        requests++;
+        return Response.json({
+          success: true,
+          data: { items: [], nextCursor: cursorFor(1) },
+        });
+      },
+    },
+    "org",
+  );
+  expect([rows.length, requests]).toEqual([0, 1]);
 });
 
 test("one page answers a feed with few unread notifications", async () => {
