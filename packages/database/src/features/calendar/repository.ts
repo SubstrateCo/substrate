@@ -300,6 +300,7 @@ export function calendarRepository(context: RepositoryContext) {
           and(
             eq(calendars.organizationId, org),
             eq(calendars.ownerActorEntityId, owner.actorEntityId),
+            ne(calendars.syncStatus, "disconnected"),
           ),
         )
         .orderBy(desc(calendars.isPrimary), asc(calendarHeader.title), asc(calendars.entityId));
@@ -480,6 +481,7 @@ export function calendarRepository(context: RepositoryContext) {
         .where(
           and(
             eq(calendars.organizationId, org),
+            ne(calendars.syncStatus, "disconnected"),
             context.readable(calendars.entityId, "view", "calendar"),
           ),
         )
@@ -507,6 +509,7 @@ export function calendarRepository(context: RepositoryContext) {
       const after = input.page?.after;
       return summaries(
         and(
+          ne(calendars.syncStatus, "disconnected"),
           ids ? inArray(calendarEvents.calendarEntityId, ids) : undefined,
           lt(calendarEvents.startsAt, until),
           or(gt(calendarEvents.endsAt, from), gte(calendarEvents.startsAt, from)),

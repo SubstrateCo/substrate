@@ -22,6 +22,38 @@ async function setApps(actor: Actor, calendar: boolean) {
   expect(response.ok(), "The fixture sets the organization's apps").toBe(true);
 }
 
+test("a removed calendar stays out of settings and the calendar after navigation and reload", async ({
+  account,
+  client,
+}) => {
+  await setApps(account, true);
+  await seedCalendar(account, ["Team planning"]);
+  const user = await client(account);
+  const { page } = user;
+  await visit(user, undefined, "/calendar", { section: "settings" });
+  const customer = page.getByRole("listitem", { name: "Customer meetings", exact: true });
+  await customer.getByRole("button", { name: "Actions for Customer meetings" }).click();
+  await page.getByRole("menuitem", { name: "Remove calendar", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Remove Customer meetings?" });
+  await dialog.getByRole("button", { name: "Remove calendar", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(customer).toHaveCount(0);
+  await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "agenda" });
+  await expect(page.getByRole("checkbox", { name: "Team planning", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Customer meetings", exact: true })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole("link", { name: /Pricing review/ })).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("checkbox", { name: "Team planning", exact: true })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Customer meetings", exact: true })).toHaveCount(
+    0,
+  );
+  await visit(user, undefined, "/calendar", { section: "settings" });
+  await expect(page.getByRole("listitem", { name: "Team planning", exact: true })).toBeVisible();
+  await expect(customer).toHaveCount(0);
+});
+
 test("calendar settings show each sync state and include the past year in view", async ({
   account,
   client,
@@ -34,14 +66,21 @@ test("calendar settings show each sync state and include the past year in view",
 
   const customer = page.getByRole("listitem").filter({ hasText: "Customer meetings" });
   const team = page.getByRole("listitem").filter({ hasText: "Team planning" });
-  await expect(customer.getByText(/^Last synced/)).toBeVisible();
+  await expect(customer.getByText(/^Synced/)).toBeVisible();
+  await customer.getByRole("button", { name: "Settings for Customer meetings" }).click();
+  const customerSettings = page.getByRole("dialog", { name: "Customer meetings", exact: true });
   // The fixture starts at midnight UTC on Jan 1, 2020, which is Dec 31 west of UTC.
-  await expect(customer.getByText(/Since \w+ \d+, 20(19|20)$/)).toBeVisible();
+  await expect(customerSettings.getByText(/Since \w+ \d+, 20(19|20)$/)).toBeVisible();
   // The fixture already reaches back past a year, so only the new calendar offers more history.
-  await expect(customer.getByRole("button", { name: "Include the past year" })).toHaveCount(0);
+  await expect(customerSettings.getByRole("button", { name: "Include the past year" })).toHaveCount(
+    0,
+  );
+  await customerSettings.getByRole("button", { name: "Close", exact: true }).click();
   await expect(team.getByText("Waiting", { exact: true })).toBeVisible();
-  await expect(team.getByText(/^Next sync imports events since/)).toBeVisible();
-  const pastYear = team.getByRole("button", { name: "Include the past year", exact: true });
+  await team.getByRole("button", { name: "Settings for Team planning" }).click();
+  const teamSettings = page.getByRole("dialog", { name: "Team planning", exact: true });
+  await expect(teamSettings.getByText(/^Next sync imports events since/)).toBeVisible();
+  const pastYear = teamSettings.getByRole("button", { name: "Include the past year", exact: true });
   await expect(pastYear).toBeVisible();
   await captureScreenshot(page, "calendar-settings-connected");
 
@@ -51,9 +90,11 @@ test("calendar settings show each sync state and include the past year in view",
   await captureScreenshot(page, "calendar-settings-past-year-dialog");
   await dialog.getByRole("button", { name: "Include the past year", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+  await team.getByRole("button", { name: "Settings for Team planning" }).click();
   await expect(pastYear).toHaveCount(0);
   const yearAgo = new Date(Date.now() - 365 * 86_400_000).getFullYear();
-  await expect(team.getByText(new RegExp(`Since \\w+ \\d+, ${yearAgo}$`))).toBeVisible();
+  await expect(teamSettings.getByText(new RegExp(`Since \\w+ \\d+, ${yearAgo}$`))).toBeVisible();
+  await teamSettings.getByRole("button", { name: "Close", exact: true }).click();
 
   // The fixture account has no Google tokens, so the requested sync loses access and says so.
   await customer
@@ -61,7 +102,6 @@ test("calendar settings show each sync state and include the past year in view",
     .click();
   await page.getByRole("menuitem", { name: "Sync now", exact: true }).click();
   await expect(customer.getByText("Not syncing", { exact: true })).toBeVisible();
-  await expect(customer.getByText("Resumes after you reconnect Google.")).toBeVisible();
   // The account warns once and offers the one fix; adding calendars waits for access.
   const accountCard = page.getByRole("region").filter({ has: customer });
   const accessNotice = accountCard

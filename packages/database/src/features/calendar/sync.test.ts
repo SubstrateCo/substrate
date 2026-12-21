@@ -432,6 +432,14 @@ test("linking the account again with calendar access resumes its stopped calenda
     credentialAccountId,
     calendar: { providerCalendarId: "team@example.com", name: "Team", isPrimary: false },
   });
+  const { calendar: removed } = await connectCalendar(f.db, {
+    userId: "alice",
+    organizationId: f.orgA,
+    credentialAccountId,
+    calendar: { providerCalendarId: "removed@example.com", name: "Removed", isPrimary: false },
+  });
+  const alice = await f.forSession("alice");
+  await alice.calendar.disconnect({ calendarEntityId: removed.entityId });
   await f.db
     .update(calendars)
     .set({ syncStatus: "reauth_required", syncErrorCode: "reauth_required", nextSyncAt: null })
@@ -464,6 +472,13 @@ test("linking the account again with calendar access resumes its stopped calenda
     nextSyncAt: now,
   });
   expect((await calendarRow(paused.entityId)).syncStatus).toBe("paused");
+  expect(await calendarRow(removed.entityId)).toMatchObject({
+    syncStatus: "disconnected",
+    nextSyncAt: null,
+  });
+  expect(
+    (await alice.calendar.settings()).accounts[0]!.calendars.map((c) => c.entityId),
+  ).not.toContain(removed.entityId);
   const { result: claim } = await claimCalendarSync(f.db, {
     leaseMs: 60_000,
     now: new Date(now.getTime() + 1000),

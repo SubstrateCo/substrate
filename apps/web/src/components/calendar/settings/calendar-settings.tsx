@@ -5,18 +5,16 @@ import {
 } from "@substrate/contracts/calendar";
 import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google-link";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ProviderIcon } from "../provider-icon";
-import {
-  CalendarAccountCard,
-  CalendarRow,
-  type CalendarAccountActions,
-} from "./calendar-account-card";
+import { CalendarAccountCard, type CalendarAccountActions } from "./calendar-account-card";
+import { CalendarRow } from "./calendar-row";
 import { ChooseCalendars } from "./choose-calendars-dialog";
+import { useCalendarConnection } from "./use-calendar-connection";
 import { useReconnectToast, type ReconnectStatusState } from "./use-reconnect-toast";
 import { authClient } from "@/api/auth/client";
 import { isCalendarAccessRequired } from "@/api/calendar/access";
@@ -31,8 +29,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useNow } from "@/hooks/timing/use-now";
 import { calendarAccountName } from "@/lib/calendar/groups";
 import { providerLabels } from "@/lib/calendar/labels";
-import { accountAccess, reconnectResult } from "@/lib/calendar/reconnect";
-import { startGoogleLink } from "@/lib/integrations/google-link";
+import { accountAccess } from "@/lib/calendar/reconnect";
 import { resourceState } from "@/lib/resource-state";
 import {
   invalidateCalendars,
@@ -41,7 +38,6 @@ import {
   useSyncCalendars,
   useUpdateCalendar,
 } from "@/queries/calendar/mutations";
-import { calendarSettingsOptions } from "@/queries/calendar/options";
 import { CalendarDays } from "lucide-react";
 import { toast } from "sonner";
 
@@ -54,7 +50,7 @@ type Dialog =
 export function CalendarSettings({ link }: { link?: GoogleLinkOutcome }) {
   const { organizationId } = useWorkspaceScope();
   return (
-    <PageBody width="reading">
+    <PageBody width="full">
       <SettingsPanel title="Calendar settings">
         <CalendarSettingsContent
           key={organizationId}
@@ -75,12 +71,14 @@ function CalendarSettingsContent({
 }) {
   const client = useQueryClient();
   const navigate = useNavigate({ from: "/calendar/" });
-  const link = useMutation({ mutationFn: () => startGoogleLink("calendar") });
-  const awaitingBrowser = link.isSuccess && !outcome;
-  const query = useQuery({
-    ...calendarSettingsOptions(organizationId),
-    refetchOnWindowFocus: awaitingBrowser ? "always" : false,
-  });
+  const {
+    query,
+    state: connection,
+    awaitingBrowser,
+    reconnecting,
+    start,
+    cancel,
+  } = useCalendarConnection(organizationId, outcome);
   const now = useNow(true, 30_000);
   const update = useUpdateCalendar(organizationId);
   const action = useCalendarAction(organizationId);
@@ -93,9 +91,6 @@ function CalendarSettingsContent({
     },
     onSettled: () => invalidateCalendars(client, organizationId),
   });
-  useEffect(() => {
-    if (outcome) void invalidateCalendars(client, organizationId);
-  }, [client, organizationId, outcome]);
   const clearOutcome = () =>
     void navigate({
       to: "/calendar",
@@ -105,7 +100,7 @@ function CalendarSettingsContent({
     });
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const reset = () => {
-    for (const mutation of [update, action, sync, connect, link, unlink]) mutation.reset();
+    for (const mutation of [update, action, sync, connect, unlink]) mutation.reset();
   };
   const open = (next: Dialog) => {
     reset();
@@ -128,20 +123,35 @@ function CalendarSettingsContent({
   const relink = () => {
     reset();
     if (outcome) clearOutcome();
-    link.mutate(undefined, { onError: showError });
+    start();
   };
   let status: ReconnectStatusState | null = null;
   if (query.data && !accountShowsAccess) {
-    if (awaitingBrowser) status = "browser";
-    else if (outcome) {
-      const result = reconnectResult(outcome, accounts);
-      if (result !== "still_lost") status = result;
+    switch (connection.phase) {
+      case "browser":
+      case "failed":
+      case "checking":
+      case "restored":
+        status = connection.phase;
+        break;
+      case "idle":
+      case "opening":
+      case "refreshing":
+      case "still_lost":
+        break;
     }
   }
+  let reconnect: "browser" | GoogleLinkOutcome | null = null;
+  if (awaitingBrowser) reconnect = "browser";
+  else if (connection.phase === "failed") reconnect = "failed";
+  else if (connection.phase === "still_lost") reconnect = "connected";
   useReconnectToast(status, providerLabels.google, {
     onRetry: relink,
-    onCancel: link.reset,
-    onDone: clearOutcome,
+    onCancel: cancel,
+    onDone: () => {
+      cancel();
+      clearOutcome();
+    },
   });
   const syncingAccountId = sync.isPending ? sync.variables.accountId : null;
   const connectTarget =
@@ -184,7 +194,7 @@ function CalendarSettingsContent({
     onAddCalendars: (account) => open({ kind: "choose", account }),
     onRemoveAccount: (account) => open({ kind: "remove", account }),
     onReconnectAccess: relink,
-    onCancelReconnect: link.reset,
+    onCancelReconnect: cancel,
   };
   const confirm = dialog && dialog.kind !== "choose" ? calendarConfirmation(dialog) : null;
   return (
@@ -200,11 +210,11 @@ function CalendarSettingsContent({
               key={provider}
               variant={variant}
               size={variant === "outline" ? "sm" : "default"}
-              pending={link.isPending}
+              pending={reconnecting}
               onClick={relink}
             >
               <ProviderIcon provider={provider} />
-              {`Connect ${providerLabels[provider]} account`}
+              {`Connect ${providerLabels[provider]}`}
             </PendingButton>
           ));
         return (
@@ -229,8 +239,8 @@ function CalendarSettingsContent({
                       now={now}
                       pendingCalendarId={pendingCalendarId}
                       syncingAccount={syncingAccountId === account.credentialAccountId}
-                      reconnecting={link.isPending}
-                      reconnect={awaitingBrowser ? "browser" : (outcome ?? null)}
+                      reconnecting={reconnecting}
+                      reconnect={reconnect}
                       actions={actions}
                     />
                   ))}
@@ -245,7 +255,8 @@ function CalendarSettingsContent({
                       key={calendar.entityId}
                       calendar={calendar}
                       now={now}
-                      pending={false}
+                      pending={pendingCalendarId === calendar.entityId}
+                      actions={actions}
                     />
                   ))}
                 </SettingsList>
@@ -257,9 +268,11 @@ function CalendarSettingsContent({
                 credentialAccountId={dialog.account.credentialAccountId}
                 accountName={calendarAccountName(dialog.account)}
                 mutation={connect}
-                reconnecting={link.isPending}
-                reconnectError={link.error}
-                onReconnect={() => link.mutate()}
+                reconnecting={reconnecting}
+                reconnectError={
+                  connection.phase === "failed" ? new Error("Couldn’t reconnect. Try again.") : null
+                }
+                onReconnect={relink}
                 onClose={close}
               />
             )}
@@ -293,18 +306,18 @@ function calendarConfirmation(dialog: Exclude<Dialog, { kind: "choose" }>) {
       destructive: true,
       title: `Remove ${calendarAccountName(dialog.account)}?`,
       description:
-        "Substrate loses access to this account in every organization. Its calendars stop syncing and move to Disconnected calendars; their contacts and interactions are kept.",
+        "This removes account access in every organization. Calendars stop syncing. Existing contacts and interactions are kept.",
       confirmLabel: "Remove account",
       errorDescription: "Couldn’t remove this account. Try again.",
     };
   if (dialog.kind === "disconnect")
     return {
       destructive: true,
-      title: `Disconnect ${dialog.calendar.name}?`,
+      title: `Remove ${dialog.calendar.name}?`,
       description:
-        "Substrate stops syncing this calendar. Contacts and interactions it already created are kept.",
-      confirmLabel: "Disconnect calendar",
-      errorDescription: "Couldn’t disconnect this calendar. Try again.",
+        "This calendar will stop syncing and disappear from your calendar list. It stays in Google. Existing contacts and meeting history are kept. You can add it again later.",
+      confirmLabel: "Remove calendar",
+      errorDescription: "Couldn’t remove this calendar. Try again.",
     };
   return {
     title: `Include the past year of ${dialog.calendar.name}?`,

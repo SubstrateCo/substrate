@@ -148,7 +148,7 @@ test("connecting again updates the calendar; reconnecting a disconnected one res
   expect(await f.db.select().from(calendars)).toHaveLength(1);
 });
 
-test("disconnect keeps the credential and the events, and stops syncing", async () => {
+test("removing a calendar stops sync and hides it from settings, lists and the calendar without deleting its history", async () => {
   const { calendar, credentialAccountId } = await connectAlice();
   await syncCalendarEvents(f.db, calendar.entityId, [providerEvent({ providerEventId: "a" })]);
   const alice = await session("alice");
@@ -156,7 +156,13 @@ test("disconnect keeps the credential and the events, and stops syncing", async 
   expect(result).toMatchObject({ syncStatus: "disconnected", credentialAccountId });
   const [row] = await f.db.select().from(calendars);
   expect(row).toMatchObject({ syncCursor: null, nextSyncAt: null, syncLeaseToken: null });
-  expect(await alice.calendar.events(range)).toHaveLength(1);
+  expect((await alice.calendar.settings()).accounts[0]!.calendars).toEqual([]);
+  expect((await alice.calendar.list()).result).toEqual([]);
+  expect(await alice.calendar.events(range)).toEqual([]);
+  expect(await alice.calendar.event(await eventId("a"))).toMatchObject({
+    calendarEntityId: calendar.entityId,
+  });
+  expect(await f.db.select().from(calendarEvents)).toHaveLength(1);
 });
 
 test("pause and resume change the sync schedule; interactions toggle separately", async () => {
@@ -632,10 +638,11 @@ test("settings list the user's provider accounts, their calendars, and detached 
   });
   await f.db
     .update(calendars)
-    .set({ syncStatus: "disconnected", credentialAccountId: null })
+    .set({ credentialAccountId: null })
     .where(eq(calendars.entityId, detached.entityId));
   await linkCalendarAccount(f.db, "bob");
-  const settings = await (await session("alice")).calendar.settings();
+  const alice = await session("alice");
+  const settings = await alice.calendar.settings();
   expect(
     settings.accounts.map((value) => [
       value.credentialAccountId,
@@ -648,4 +655,6 @@ test("settings list the user's provider accounts, their calendars, and detached 
     [withoutScope, null, false, []],
   ]);
   expect(settings.detachedCalendars.map((value) => value.entityId)).toEqual([detached.entityId]);
+  await alice.calendar.disconnect({ calendarEntityId: detached.entityId });
+  expect((await alice.calendar.settings()).detachedCalendars).toEqual([]);
 });
