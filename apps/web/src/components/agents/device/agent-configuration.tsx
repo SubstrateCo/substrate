@@ -355,7 +355,6 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                       ) : (
                         <li>
                           <ContentNotice
-                            variant="compact"
                             icon={searching ? Search : Sparkles}
                             title={searching ? "No matching skills" : "No custom skills yet"}
                             description={
