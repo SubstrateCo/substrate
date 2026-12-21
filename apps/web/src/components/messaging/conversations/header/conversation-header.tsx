@@ -291,6 +291,7 @@ export function ConversationHeader({
               members={members}
               viewerId={viewerId}
               presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
+              presenceCompact
             />
           ) : (
             visibility && (
