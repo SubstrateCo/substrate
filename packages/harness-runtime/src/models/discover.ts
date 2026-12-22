@@ -21,7 +21,7 @@ import {
 import { openAcpPeer } from "../acp/index.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { NativeLifecycleError, type Lifecycle } from "../native.ts";
+import { type Lifecycle, unwrapNativeError } from "../native.ts";
 import { Cause, Effect, Result } from "effect";
 
 const { discoveryTimeoutMs, authMethodLimit } = runtimeLimits.discovery;
@@ -81,8 +81,7 @@ export function discoverAcpModels(
       if (state === "unauthenticated") return { status: "sign-in" as const, models: [], auth };
       const probe = yield* Effect.result(peer.probeConfigOptions(directory, signal));
       if (Result.isFailure(probe)) {
-        const error =
-          probe.failure instanceof NativeLifecycleError ? probe.failure.cause : probe.failure;
+        const error = unwrapNativeError(probe.failure);
         if (error instanceof HarnessError && error.code === acpAuthRequired)
           return { status: "sign-in" as const, models: [], auth };
         return yield* Effect.fail(probe.failure);

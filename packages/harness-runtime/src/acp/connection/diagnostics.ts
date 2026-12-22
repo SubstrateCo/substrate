@@ -1,5 +1,5 @@
 import { runtimeLimits } from "../../limits.ts";
-import { NativeLifecycleError } from "../../native.ts";
+import { unwrapNativeError } from "../../native.ts";
 import { acpAuthStates, type AcpConfigOption } from "../api.ts";
 import type { AcpDriverConnection, AcpSessionOpened, DriverCall } from "../driver.ts";
 import { Cause, Effect } from "effect";
@@ -61,8 +61,7 @@ export const logOperation = Effect.fnUntraced(function* <T>(
   const result = yield* Effect.suspend(run).pipe(
     Effect.onError((cause) =>
       Effect.sync(() => {
-        const failure = Cause.squash(cause);
-        const error = failure instanceof NativeLifecycleError ? failure.cause : failure;
+        const error = unwrapNativeError(Cause.squash(cause));
         log("acp.operation.failed", {
           level: "error",
           ...fields,

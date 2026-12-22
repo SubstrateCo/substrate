@@ -20,7 +20,13 @@ import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { createStartupMcp } from "../mcp/mcp.ts";
 import { createSessionServers } from "../mcp/session-servers.ts";
-import { closeFailures, type Lifecycle, nativeCall, NativeLifecycleError } from "../native.ts";
+import {
+  closeFailures,
+  type Lifecycle,
+  nativeCall,
+  NativeLifecycleError,
+  unwrapNativeError,
+} from "../native.ts";
 import { connectHarness } from "../registry.ts";
 import { hostDelay } from "./lifecycle.ts";
 import { folderKind, openNativeSession } from "./open-session.ts";
@@ -195,7 +201,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             Effect.sync(() =>
               live.log("harness.session.close-failed", {
                 level: "error",
-                ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+                ...diagnosticError(unwrapNativeError(error)),
               }),
             ),
           ),

@@ -7,7 +7,7 @@ import type {
 import { diagnosticError, diagnosticLog } from "../acp/connection/diagnostics.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { NativeLifecycleError, type Lifecycle } from "../native.ts";
+import { type Lifecycle, unwrapNativeError } from "../native.ts";
 import { hostDelay } from "./lifecycle.ts";
 import { nativeSessionMachine, transitionSession } from "./session-machine.ts";
 import type { EmitHostEvent, HostClock, LiveSession, LiveTurn } from "./types.ts";
@@ -81,10 +81,9 @@ export function createTurnController<Binding>(options: TurnControllerOptions<Bin
       emit(scope, { type: "turn.started" }, turn);
       const native = live.adapter.turn(command.input, { mode: command.mode }).pipe(
         Effect.catchCause((cause) => {
-          const error = Cause.squash(cause);
           log("harness.turn.failed", {
             level: "error",
-            ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+            ...diagnosticError(unwrapNativeError(Cause.squash(cause))),
           });
           return Effect.succeed(failedTurn);
         }),

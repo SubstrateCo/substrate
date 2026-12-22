@@ -6,6 +6,11 @@ export class NativeLifecycleError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("NativeLifecycleError", { cause: Schema.Defect() }) {}
 
+// oxlint-disable-next-line deslop/no-unknown-parameters, deslop/no-unknown-returns -- Native code can throw any value. Preserve it for the caller's error classifier.
+export function unwrapNativeError(error: unknown): unknown {
+  return error instanceof NativeLifecycleError ? error.cause : error;
+}
+
 export function nativeCall<A>(run: (signal: AbortSignal) => PromiseLike<A>) {
   return Effect.tryPromise({ try: run, catch: (cause) => new NativeLifecycleError({ cause }) });
 }
@@ -34,6 +39,5 @@ export async function runLifecycle<A>(
 ): Promise<A> {
   const exit = await Effect.runPromiseExit(program, { signal });
   if (Exit.isSuccess(exit)) return exit.value;
-  const error = Cause.squash(exit.cause);
-  throw error instanceof NativeLifecycleError ? error.cause : error;
+  throw unwrapNativeError(Cause.squash(exit.cause));
 }
