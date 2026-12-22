@@ -59,7 +59,9 @@ export function createDesktopUpdater(options: {
   const engine = options.install === "unavailable" ? undefined : options.engine;
   const install: UpdateInstall = engine ? options.install : "unavailable";
   let state: DesktopUpdateState = { status: "idle" };
-  let pendingCheck: Promise<void> | undefined;
+  let pendingCheck: Promise<boolean> | undefined;
+  let pendingDownload: Promise<string[]> | undefined;
+  let preparingInstall = false;
   let installing = false;
   let attentionVersion: string | undefined;
   let downloadedVersion: string | undefined;
@@ -122,33 +124,35 @@ export function createDesktopUpdater(options: {
   }
 
   async function runCheck(manual: boolean) {
-    if (!engine) return;
+    if (!engine) return false;
     const previous = state;
     if (manual) set({ status: "checking" });
     try {
       if (options.cacheReady) await options.cacheReady;
       const result = await engine.checkForUpdates();
-      result?.downloadPromise?.catch(() => {});
+      pendingDownload = result?.downloadPromise ?? undefined;
+      pendingDownload?.catch(() => {});
       if (state.status === "checking") set(previous);
+      return true;
     } catch (error) {
       log(
         "Desktop update check failed.",
         error instanceof Error ? error : new Error(String(error)),
       );
       if (!installing) set(manual ? { status: "error" } : previous);
+      return false;
     }
   }
 
   async function check(manual: boolean) {
-    const hasUpdate = state.status === "downloading" || state.status === "ready";
-    if (engine && !installing && (!hasUpdate || (manual && state.status === "ready"))) {
+    if (engine && !installing && state.status !== "downloading") {
       if (!pendingCheck) checkedAt = now();
       pendingCheck ??= runCheck(manual).finally(() => {
         pendingCheck = undefined;
       });
-      await pendingCheck;
+      return await pendingCheck;
     }
-    return status();
+    return false;
   }
 
   /** A found update needs no more checks, unless it fails. */
@@ -190,7 +194,10 @@ export function createDesktopUpdater(options: {
 
   return {
     status,
-    checkForUpdates: () => check(true),
+    async checkForUpdates() {
+      await check(true);
+      return status();
+    },
     start() {
       if (!engine || started) return;
       started = true;
@@ -206,34 +213,51 @@ export function createDesktopUpdater(options: {
     async installNow() {
       // After a successful call the app quits. A second call would reset electron-updater's
       // guard and start the installer twice, so `installing` stays set unless the install fails.
-      if (!engine || install !== "automatic" || installing) return;
+      if (!engine || install !== "automatic") return;
+      if (installing || preparingInstall) return;
       if (state.status !== "ready") return;
-      const ready = state;
-      installing = true;
+      preparingInstall = true;
       try {
-        await options.prepareWindows();
-        set({ status: "installing", version: ready.version });
-        await options.prepareInstall();
-      } catch (error) {
-        log(
-          "Desktop shutdown before update failed.",
-          error instanceof Error ? error : new Error(String(error)),
-        );
-        installing = false;
-        set(ready);
-        return;
-      }
-      // Silent, then start the new version. The installer keeps the existing install directory.
-      // A failure emits the error event before this returns.
-      try {
-        engine.quitAndInstall(true, true);
-      } catch (error) {
-        log(
-          "Desktop update installation failed.",
-          error instanceof Error ? error : new Error(String(error)),
-        );
-        installing = false;
-        set({ status: "error" });
+        if (!(await check(true))) {
+          set({ status: "error" });
+          return;
+        }
+        try {
+          await pendingDownload;
+        } catch {
+          set({ status: "error" });
+          return;
+        }
+        const ready = status().state;
+        if (ready.status !== "ready") return;
+        installing = true;
+        try {
+          await options.prepareWindows();
+          set({ status: "installing", version: ready.version });
+          await options.prepareInstall();
+        } catch (error) {
+          log(
+            "Desktop shutdown before update failed.",
+            error instanceof Error ? error : new Error(String(error)),
+          );
+          installing = false;
+          set(ready);
+          return;
+        }
+        // Silent, then start the new version. The installer keeps the existing install directory.
+        // A failure emits the error event before this returns.
+        try {
+          engine.quitAndInstall(true, true);
+        } catch (error) {
+          log(
+            "Desktop update installation failed.",
+            error instanceof Error ? error : new Error(String(error)),
+          );
+          installing = false;
+          set({ status: "error" });
+        }
+      } finally {
+        preparingInstall = false;
       }
     },
     async openDownloadPage() {

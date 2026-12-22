@@ -105,22 +105,22 @@ describe("Windows updates", () => {
 
   test("draft consent completes before restart progress blocks the renderer", async () => {
     const consent = Promise.withResolvers<void>();
-    const { engine, updater, steps, changes } = setup(
-      "automatic",
-      undefined,
-      undefined,
-      () => consent.promise,
-    );
+    const requested = Promise.withResolvers<void>();
+    const { engine, updater, steps, changes } = setup("automatic", undefined, undefined, () => {
+      requested.resolve();
+      return consent.promise;
+    });
     engine.emit("update-downloaded", { version: "0.2.0" });
     const installing = updater.installNow();
     try {
+      await requested.promise;
       expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
       expect(steps).toEqual([]);
       engine.emit("update-not-available");
       await updater.installNow();
       await updater.checkForUpdates();
       expect(engine.installs).toEqual([]);
-      expect(engine.checks).toBe(0);
+      expect(engine.checks).toBe(1);
     } finally {
       consent.resolve();
       await installing;
@@ -197,6 +197,64 @@ describe("Windows updates", () => {
     });
   });
 
+  test("restart checks for the latest release and waits for its download before shutdown", async () => {
+    vi.useFakeTimers();
+    const download = Promise.withResolvers<string[]>();
+    const { engine, updater, steps, changes } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.5.0" });
+      return { downloadPromise: download.promise };
+    };
+    const installing = updater.installNow();
+    try {
+      await advanceTimersAsync();
+      expect(engine.checks).toBe(1);
+      expect(updater.status().state).toEqual({
+        status: "downloading",
+        version: "0.5.0",
+        percent: 0,
+      });
+      expect(steps).toEqual([]);
+      await updater.installNow();
+      expect(engine.checks).toBe(1);
+      expect(engine.installs).toEqual([]);
+      engine.emit("update-downloaded", { version: "0.5.0" });
+    } finally {
+      download.resolve([]);
+      await installing;
+    }
+    expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.5.0" });
+    expect(steps).toEqual(["shutdown", "install"]);
+    expect(engine.installs).toEqual([[true, true]]);
+  });
+
+  test("restart does not install a cached release when the latest check fails", async () => {
+    const { engine, updater, steps } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      throw new Error("Offline.");
+    };
+    await updater.installNow();
+    expect(engine.checks).toBe(1);
+    expect(updater.status().state).toEqual({ status: "error" });
+    expect(steps).toEqual([]);
+    expect(engine.installs).toEqual([]);
+  });
+
+  test("restart does not install a cached release when the latest download fails", async () => {
+    const { engine, updater, steps } = setup("automatic");
+    engine.emit("update-downloaded", { version: "0.2.0" });
+    engine.nextCheck = async () => {
+      engine.emit("update-available", { version: "0.5.0" });
+      return { downloadPromise: Promise.reject(new Error("Download interrupted.")) };
+    };
+    await updater.installNow();
+    expect(updater.status().state).toEqual({ status: "error" });
+    expect(steps).toEqual([]);
+    expect(engine.installs).toEqual([]);
+  });
+
   test("a recheck of the same downloaded release stays ready without another download event", async () => {
     const { engine, updater } = setup("automatic");
     engine.emit("update-downloaded", { version: "0.2.0" });
@@ -210,13 +268,77 @@ describe("Windows updates", () => {
     await updater.installNow();
     expect(engine.installs).toEqual([[true, true]]);
   });
+
+  test("background checks replace a ready update with the latest release before installing", async () => {
+    vi.useFakeTimers();
+    const { engine, updater } = setup("automatic");
+    updater.start();
+    try {
+      await advanceTimersAsync();
+      engine.emit("update-downloaded", { version: "0.2.0" });
+      engine.nextCheck = async () => {
+        engine.emit("update-available", { version: "0.5.0" });
+        return null;
+      };
+      vi.advanceTimersByTime(updateCheckIntervalMs);
+      await advanceTimersAsync();
+      expect(engine.checks).toBe(2);
+      expect(updater.status().state).toEqual({
+        status: "downloading",
+        version: "0.5.0",
+        percent: 0,
+      });
+      await updater.installNow();
+      expect(engine.installs).toEqual([]);
+      engine.emit("update-downloaded", { version: "0.5.0" });
+      expect(updater.status().state).toEqual({ status: "ready", version: "0.5.0" });
+      await updater.installNow();
+      expect(engine.installs).toEqual([[true, true]]);
+    } finally {
+      updater.stop();
+    }
+  });
+
+  test("failed background checks keep the downloaded update ready to install", async () => {
+    vi.useFakeTimers();
+    const { engine, updater } = setup("automatic");
+    updater.start();
+    try {
+      await advanceTimersAsync();
+      engine.emit("update-downloaded", { version: "0.2.0" });
+      engine.nextCheck = async () => {
+        throw new Error("Offline.");
+      };
+      vi.advanceTimersByTime(updateCheckIntervalMs);
+      await advanceTimersAsync();
+      expect(engine.checks).toBe(2);
+      expect(updater.status().state).toEqual({ status: "ready", version: "0.2.0" });
+      await updater.installNow();
+      expect(engine.installs).toEqual([]);
+      expect(updater.status().state).toEqual({ status: "error" });
+      engine.nextCheck = async () => {
+        engine.emit("update-available", { version: "0.2.0" });
+        return null;
+      };
+      await updater.checkForUpdates();
+      await updater.installNow();
+      expect(engine.installs).toEqual([[true, true]]);
+    } finally {
+      updater.stop();
+    }
+  });
+
   test("announces restart while shutdown is pending and ignores late update events", async () => {
     const shutdown = Promise.withResolvers<void>();
-    const { engine, updater, changes } = setup("automatic", () => shutdown.promise);
+    const requested = Promise.withResolvers<void>();
+    const { engine, updater, changes } = setup("automatic", () => {
+      requested.resolve();
+      return shutdown.promise;
+    });
     engine.emit("update-downloaded", { version: "0.2.0" });
     const installing = updater.installNow();
     try {
-      await Promise.resolve();
+      await requested.promise;
       expect(changes.at(-1)?.state).toEqual({ status: "installing", version: "0.2.0" });
       expect(engine.installs).toEqual([]);
       engine.emit("update-not-available");
@@ -224,7 +346,7 @@ describe("Windows updates", () => {
       await updater.checkForUpdates();
       await updater.installNow();
       expect(updater.status().state).toEqual({ status: "installing", version: "0.2.0" });
-      expect(engine.checks).toBe(0);
+      expect(engine.checks).toBe(1);
     } finally {
       shutdown.resolve();
       await installing;
@@ -261,22 +383,21 @@ describe("Windows updates", () => {
     expect(engine.installs).toEqual([[true, true]]);
   });
 
-  test("a late failed check cannot dismiss restart progress during shutdown", async () => {
-    const shutdown = Promise.withResolvers<void>();
+  test("restart waits for an in-flight check and does not shut down if it fails", async () => {
     const check = Promise.withResolvers<null>();
-    const { engine, updater } = setup("automatic", () => shutdown.promise);
+    const { engine, updater, steps } = setup("automatic");
     engine.nextCheck = () => check.promise;
     const checking = updater.checkForUpdates();
     engine.emit("update-downloaded", { version: "0.2.0" });
     const installing = updater.installNow();
-    try {
-      check.reject(new Error("check disconnected"));
-      await checking;
-      expect(updater.status().state).toEqual({ status: "installing", version: "0.2.0" });
-    } finally {
-      shutdown.resolve();
-      await installing;
-    }
+    expect(steps).toEqual([]);
+    check.reject(new Error("check disconnected"));
+    await checking;
+    await installing;
+    expect(engine.checks).toBe(1);
+    expect(updater.status().state).toEqual({ status: "error" });
+    expect(steps).toEqual([]);
+    expect(engine.installs).toEqual([]);
   });
 
   test("download progress leads to a ready update that installs after shutdown", async () => {
