@@ -193,6 +193,19 @@ test("Send now interrupts the live turn, which ends as interrupted with its resu
   });
 });
 
+test("a native turn already gone at interrupt finishes once without waiting for the deadline", async () => {
+  const f = await started();
+  const { turnId } = await f.message();
+  f.hooks.command = (command) =>
+    command.type === "interrupt" ? Promise.reject(new CodeError("no-live-turn")) : undefined;
+  f.control.stop(turnId);
+  await f.hint();
+  expect(f.finished(turnId)).toMatchObject({ status: "cancelled", interruption: "stop" });
+  expect(f.scheduled().timers).toBe(0);
+  await f.advance(20_000);
+  expect(f.hostCalls("finish").filter((call) => call.turnId === turnId)).toHaveLength(1);
+});
+
 test("a stop that the host never answers closes the native session after 20 s, as cancelled", async () => {
   const f = await started();
   const sent = await f.message();
