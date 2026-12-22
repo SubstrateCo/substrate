@@ -5,6 +5,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
+import { logMeeting } from "@/components/meetings/diagnostics";
 import { MeetingWorkspaceContext } from "@/components/meetings/meeting-context";
 import { useMeetingSounds } from "@/components/meetings/sounds";
 import {
@@ -87,8 +88,16 @@ export function MeetingWorkspaceProvider({
         openMeeting(organizationId, conversation, threadId, callId, durationMinutes, ringId) {
           const scope = { organizationId, conversationId: conversation.id, threadId };
           const currentSelection = meetingWindow.current?.closed ? null : selection;
+          logMeeting("window-open-requested", {
+            callId,
+            ringId,
+            hasSelection: !!currentSelection,
+            windowClosed: meetingWindow.current?.closed,
+            matchingScope: !!currentSelection && sameMeetingScope(currentSelection, scope),
+          });
           if (currentSelection && !sameMeetingScope(currentSelection, scope)) return;
           if (currentSelection) {
+            logMeeting("window-focus-requested", { callId, ringId });
             (meetingWindow.current ?? window.open("", meetingWindowName))?.focus();
             return;
           }
@@ -96,10 +105,12 @@ export function MeetingWorkspaceProvider({
             meetingWindowURL({ ...scope, callId, durationMinutes, ringId }),
           );
           if (!opened) {
+            logMeeting("window-open-blocked", { callId, ringId });
             toast.error("Couldn’t open the meeting window. Allow pop-up windows and try again.");
             return;
           }
           meetingWindow.current = opened;
+          logMeeting("window-opened", { callId, ringId });
           activeWindowId.current = null;
           setSelection(scope);
         },

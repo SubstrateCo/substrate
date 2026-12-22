@@ -28,6 +28,7 @@ import { registerInterfacesBridge } from "./interfaces/bridge.ts";
 import { createNativeAttentionBadge } from "./notifications/attention/native-badge.ts";
 import { createAttentionSession } from "./notifications/attention/session.ts";
 import { flashNotification } from "./notifications/flash.ts";
+import { observeMeetingDiagnostics } from "./notifications/meetings/diagnostics.ts";
 import { registerMeetingAlert } from "./notifications/meetings/meeting-alert.ts";
 import {
   setupScreenNotifications,
@@ -150,6 +151,9 @@ function main() {
     : ["--hidden"];
   const startHidden = process.argv.includes("--hidden");
   const timing = createDiagnosticLog(join(app.getPath("userData"), "timing.log"));
+  const meetingLogPath = join(app.getPath("userData"), "meetings.log");
+  const meetingLog = createDiagnosticLog(meetingLogPath);
+  meetingLog("launch", { version: app.getVersion() });
   const startedAt = Math.round(process.getCreationTime() ?? Date.now());
   const sinceStart = () => Date.now() - startedAt;
   timing("launch", {
@@ -246,7 +250,10 @@ function main() {
       ),
       onMeetingWindow: (child) => {
         meetingWindow = child;
-        if (child) windowEvents.watch(child, true);
+        if (child) {
+          windowEvents.watch(child, true);
+          observeMeetingDiagnostics(child, "meeting", meetingLog);
+        }
       },
       startHidden: startHidden && !smokeTest,
       errorPageURL,
@@ -262,6 +269,7 @@ function main() {
       },
     });
     mainWindow = window;
+    observeMeetingDiagnostics(window, "workspace", meetingLog);
     windowEvents.watch(window, false);
     workspaceCache?.setHidden(startHidden && !smokeTest);
     window.on("hide", () => workspaceCache?.setHidden(true));
@@ -328,6 +336,10 @@ function main() {
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: `Open ${identity.name}`, click: showWindow },
+        {
+          label: "Show meeting log",
+          click: () => shell.showItemInFolder(meetingLogPath),
+        },
         {
           label: "Clear Device Cache and Reload…",
           click: () => {

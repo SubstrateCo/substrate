@@ -9,6 +9,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { respondMeetingRing } from "@/api/meetings/rings";
 import { FloatingNotice } from "@/components/feedback/floating-notice";
 import { sameMeetingScope } from "@/components/meetings/conversation/meeting-scope";
+import { logMeeting } from "@/components/meetings/diagnostics";
 import { useMeetingWorkspace } from "@/components/meetings/meeting-context";
 import { MeetingCallBanner } from "@/components/meetings/ringing/meeting-call-banner";
 import { useRingSound } from "@/components/meetings/ringing/use-ring-sound";
@@ -76,7 +77,18 @@ function PendingMeetingRing({
   const workspace = useMeetingWorkspace();
   const attemptedOpen = useRef(false);
   const cancelAnswer = useRef<() => void>(undefined);
-  useEffect(() => () => cancelAnswer.current?.(), []);
+  useEffect(() => {
+    logMeeting("banner-shown", { callId: ring.callId, ringId: ring.id });
+    return () => {
+      if (cancelAnswer.current)
+        logMeeting("answer-cancelled", {
+          callId: ring.callId,
+          ringId: ring.id,
+          reason: "unmounted",
+        });
+      cancelAnswer.current?.();
+    };
+  }, [ring.callId, ring.id]);
   const listed = useQuery({ ...conversationsQueryOptions(organizationId), enabled: false });
   const fromList = listed.data?.find((item) => item.id === ring.conversationId);
   const selected = useQuery({
@@ -102,18 +114,48 @@ function PendingMeetingRing({
     },
   });
   const answer = () => {
+    logMeeting("banner-answer-click", {
+      callId: ring.callId,
+      ringId: ring.id,
+      hasWorkspace: !!workspace,
+      hasChannel: !!channel,
+    });
     if (!workspace || !channel) return;
     void workspace.sounds.activate();
+    if (cancelAnswer.current)
+      logMeeting("answer-cancelled", {
+        callId: ring.callId,
+        ringId: ring.id,
+        reason: "replaced",
+      });
     cancelAnswer.current?.();
     const { userId } = workspace;
     const { callId } = ring;
     const bridge = openMeetingWindowChannel((message) => {
-      if (message.type === "closed") bridge.close();
+      if (message.type === "closed") {
+        logMeeting("answer-cancelled", {
+          callId,
+          ringId: ring.id,
+          windowId: message.windowId,
+          reason: "window-closed",
+        });
+        bridge.close();
+        cancelAnswer.current = undefined;
+      }
+      if (message.type === "preview-ready")
+        logMeeting("answer-ready", {
+          callId,
+          ringId: ring.id,
+          matchingUser: message.userId === userId,
+          matchingCall: message.callId === callId,
+        });
       const ready =
         message.type === "preview-ready" && message.userId === userId && message.callId === callId;
       if (!ready) return;
       bridge.post({ type: "answer", userId, callId });
+      logMeeting("answer-sent", { callId, ringId: ring.id });
       bridge.close();
+      cancelAnswer.current = undefined;
     });
     cancelAnswer.current = bridge.close;
     workspace.openMeeting(organizationId, channel, ring.threadId, callId);
@@ -126,6 +168,28 @@ function PendingMeetingRing({
       conversationId: ring.conversationId,
       threadId: ring.threadId,
     });
+  const hasWorkspace = !!workspace;
+  const hasChannel = !!channel;
+  const hasSelection = !!workspace?.selection;
+  useEffect(() => {
+    logMeeting("banner-state", {
+      callId: ring.callId,
+      ringId: ring.id,
+      hasWorkspace,
+      hasChannel,
+      hasSelection,
+      matchingScope: !inOtherMeeting,
+      pending: respond.isPending,
+    });
+  }, [
+    hasChannel,
+    hasSelection,
+    hasWorkspace,
+    inOtherMeeting,
+    respond.isPending,
+    ring.callId,
+    ring.id,
+  ]);
   return (
     <FloatingNotice>
       <MeetingCallBanner
@@ -148,6 +212,9 @@ function PendingMeetingRing({
             <Button
               size="sm"
               disabled={respond.isPending || !workspace || !channel || inOtherMeeting}
+              onPointerDown={() =>
+                logMeeting("banner-pointer-down", { callId: ring.callId, ringId: ring.id })
+              }
               onClick={answer}
             >
               Answer

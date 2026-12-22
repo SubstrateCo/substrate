@@ -7,6 +7,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { ContentNotice } from "@/components/feedback/content-notice";
+import { logMeeting, meetingDiagnosticFailure } from "@/components/meetings/diagnostics";
 import { MeetingMediaController } from "@/components/meetings/media/controller";
 import {
   mediaFromSnapshot,
@@ -143,6 +144,31 @@ export function MeetingSession({
       (r) => r.id === ringId && r.callId === expectedCallId,
     );
   const cancelPreview = abandoned && !actions.join.isPending && !joined;
+  const previewCallId = snapshot.data?.call?.id;
+  useEffect(() => {
+    logMeeting("preview-state", {
+      callId: expectedCallId,
+      ringId,
+      joinDisabled,
+      ended: !!endReason,
+      abandoned,
+      joined: !!joined,
+      pending: actions.join.isPending,
+      snapshotError: !!snapshot.error,
+      matchingCall: !!previewCallId && previewCallId === expectedCallId,
+      ...(snapshot.error && meetingDiagnosticFailure(snapshot.error)),
+    });
+  }, [
+    abandoned,
+    actions.join.isPending,
+    endReason,
+    expectedCallId,
+    joinDisabled,
+    joined,
+    ringId,
+    previewCallId,
+    snapshot.error,
+  ]);
   useEffect(() => {
     if (!cancelPreview || joining.current) return;
     void controller.leave();
@@ -151,6 +177,7 @@ export function MeetingSession({
   }, [cancelPreview, controller, onClose, setEndReason]);
 
   const onJoined = (result: MeetingJoinResult) => {
+    logMeeting("join-succeeded", { callId: result.snapshot.call?.id, ringId });
     const joinedCallId = result.snapshot.call?.id;
     if (!joinedCallId) throw new Error("The meeting ended before you could join.");
     const signaling = createMeetingMediaSignaling(
@@ -175,26 +202,53 @@ export function MeetingSession({
     onJoinSuccess();
   };
   const join = () => {
-    if (joinDisabled || endReason || abandoned) return;
-    if (joining.current || joined) return;
+    const cannotJoin = joinDisabled || !!endReason || abandoned;
+    const alreadyJoinedOrJoining = joining.current || !!joined;
+    if (cannotJoin || alreadyJoinedOrJoining) {
+      logMeeting("join-blocked", {
+        callId: expectedCallId,
+        ringId,
+        joinDisabled,
+        ended: !!endReason,
+        abandoned,
+        pending: joining.current,
+        joined: !!joined,
+      });
+      return;
+    }
     joining.current = true;
+    logMeeting("join-started", { callId: expectedCallId, ringId });
     void sounds.activate();
     actions.join.mutate(undefined, {
       onSuccess: onJoined,
-      onError: () => {
+      onError: (error) => {
+        logMeeting("join-failed", {
+          callId: expectedCallId,
+          ringId,
+          ...meetingDiagnosticFailure(error),
+        });
         joining.current = false;
       },
     });
   };
   const answer = useEffectEvent(join);
-  const previewCallId = snapshot.data?.call?.id;
   useEffect(() => {
     if (joinDisabled || joined || actions.join.isPending) return;
     if (!previewCallId || (expectedCallId && expectedCallId !== previewCallId)) return;
-    const ready = () => bridge.post({ type: "preview-ready", userId, callId: previewCallId });
+    const ready = () => {
+      logMeeting("preview-ready", { callId: previewCallId });
+      bridge.post({ type: "preview-ready", userId, callId: previewCallId });
+    };
     const bridge = openMeetingWindowChannel((msg) => {
       if (msg.type === "query") ready();
-      if (msg.type === "answer" && msg.userId === userId && msg.callId === previewCallId) answer();
+      if (msg.type === "answer") {
+        logMeeting("answer-received", {
+          callId: previewCallId,
+          matchingUser: msg.userId === userId,
+          matchingCall: msg.callId === previewCallId,
+        });
+        if (msg.userId === userId && msg.callId === previewCallId) answer();
+      }
     });
     ready();
     return bridge.close;
