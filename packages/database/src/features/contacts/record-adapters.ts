@@ -7,7 +7,6 @@ import { contactIdentifiers, contacts } from "../../core/contacts/schema";
 import { searchDocument } from "../../core/search/indexing";
 import { containsText, matchesWords } from "../../core/search/matching";
 import type { RecordAdapters } from "../context/records/adapter";
-import { crmCompanyEdges, crmContactEdges } from "../crm/record-adapters";
 import { sql } from "drizzle-orm";
 
 export const contactRecordAdapters = {
@@ -22,7 +21,6 @@ export const contactRecordAdapters = {
           FROM ${contactAffiliations} WHERE ${contactAffiliations.organizationId} = ${organizationId}
             AND ${contactAffiliations.contactEntityId} = ${entityId}`,
       },
-      ...crmContactEdges,
       {
         relation: "interaction",
         ids: ({
@@ -56,7 +54,6 @@ export const contactRecordAdapters = {
           FROM ${contactAffiliations} WHERE ${contactAffiliations.organizationId} = ${organizationId}
             AND ${contactAffiliations.companyEntityId} = ${entityId}`,
       },
-      ...crmCompanyEdges,
     ],
     contentSearch: ({ organizationId, entityId }, { text, words }) =>
       sql`EXISTS (SELECT 1 FROM ${companies}

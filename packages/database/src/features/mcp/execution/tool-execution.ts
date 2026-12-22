@@ -186,8 +186,6 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     if (tool === "publish_object_configuration") {
       const configuration = mcpTools.publish_object_configuration.input.parse(input);
       yield* step(() => readAgentObjectConfiguration(ctx, configuration));
-      if (configuration.objectKey === "deal")
-        yield* step(() => ctx.requireOrganizationAdmin({ human: false }));
     }
     return { tool, pending: { requestId: stored.data.approvalPending } };
   }
@@ -267,8 +265,6 @@ const requireToolReplayEffect = Effect.fn("requireToolReplay")(function* (
   if (tool === "publish_object_configuration") {
     const configuration = mcpTools.publish_object_configuration.input.parse(input);
     yield* step(() => readAgentObjectConfiguration(ctx, configuration));
-    if (configuration.objectKey === "deal")
-      yield* step(() => ctx.requireOrganizationAdmin({ human: false }));
   }
   if (tool === "request_access") {
     const { accessRequestId } = mcpTools.request_access.output.parse(result);

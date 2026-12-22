@@ -35,8 +35,6 @@ import { createConnectionService } from "./v1/connections/service";
 import { createContactsService } from "./v1/contacts/service";
 import { createContactInteractionsService } from "./v1/context/interactions-service";
 import { createContextService } from "./v1/context/service";
-import { createCrmFromMessageService } from "./v1/crm/from-message-service";
-import { createCrmService } from "./v1/crm/service";
 import type { ExternalKeyIssuer } from "./v1/external-assistants/keys";
 import { createExternalAssistantOAuthService } from "./v1/external-assistants/oauth-service";
 import { createExternalAssistantService } from "./v1/external-assistants/service";
@@ -125,11 +123,9 @@ export function createServices(deps: {
       googleLink: deps.googleLink,
       desktopScheme: deps.desktop.desktopScheme,
     }),
-    crm: createCrmService(deps),
     contacts: createContactsService(deps),
     connections: createConnectionService(deps),
     contactInteractions: createContactInteractionsService(deps),
-    crmFromMessage: createCrmFromMessageService(deps),
     files: createFileService({ repository, storage: deps.storage, images: deps.images }),
     library: createLibraryService(deps),
     pictures: createPictureService({

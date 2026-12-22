@@ -40,7 +40,7 @@ beforeEach(async () => {
 test("discovery composes native domains, extensions and custom Tables without mixing field IDs", async () => {
   const id = crypto.randomUUID();
   const companyField = columnDefinition.parse({ id, name: "Region", type: "text" });
-  const dealField = columnDefinition.parse({ id, name: "Score", type: "number" });
+  const projectField = columnDefinition.parse({ id, name: "Score", type: "number" });
   await provisionExtensionFields(ctx(), {
     objectKey: "company",
     owner: "workspace",
@@ -48,10 +48,10 @@ test("discovery composes native domains, extensions and custom Tables without mi
     fields: [companyField],
   });
   await provisionExtensionFields(ctx(), {
-    objectKey: "deal",
+    objectKey: "project",
     owner: "workspace",
     expectedSchemaVersion: 0,
-    fields: [dealField],
+    fields: [projectField],
   });
   const custom = await table("Customers", [
     columnDefinition.parse({ id, name: "Ready", type: "checkbox" }),
@@ -60,14 +60,14 @@ test("discovery composes native domains, extensions and custom Tables without mi
   const company = page.builtins.find(
     (object) => object.identity.kind === "builtin" && object.identity.key === "company",
   )!;
-  const deal = page.builtins.find(
-    (object) => object.identity.kind === "builtin" && object.identity.key === "deal",
+  const project = page.builtins.find(
+    (object) => object.identity.kind === "builtin" && object.identity.key === "project",
   )!;
   expect(company.fields.find((field) => field.id === id)).toMatchObject({
     type: "text",
     owner: "workspace",
   });
-  expect(deal.fields.find((field) => field.id === id)).toMatchObject({
+  expect(project.fields.find((field) => field.id === id)).toMatchObject({
     type: "number",
     owner: "workspace",
   });
@@ -78,7 +78,6 @@ test("discovery composes native domains, extensions and custom Tables without mi
   ).toContainEqual(expect.objectContaining({ id, type: "checkbox" }));
   expect(company.extensionRevision).toBe(1);
   expect(company.fields.find((field) => field.id === "name")?.owner).toBe("contacts");
-  expect(deal.fields.find((field) => field.id === "stageId")?.operations).not.toContain("write");
   const serialized = JSON.stringify(page);
   expect(serialized).not.toContain('"binding"');
   expect(serialized).not.toContain('"values"');
@@ -181,7 +180,7 @@ test("disabled domains and inactive actors fail closed without disabling core co
   });
   expect(identities).not.toContainEqual({
     kind: "builtin",
-    key: "deal",
+    key: "project",
   });
   expect(
     await rejection(objectsRepository(ctx()).get({ kind: "table", tableId: custom.entityId })),

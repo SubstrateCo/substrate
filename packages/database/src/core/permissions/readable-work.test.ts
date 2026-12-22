@@ -53,7 +53,7 @@ test("a typed readable check finds exactly the readable records of that type", a
   made.set(folder.entityId, "file_folder").set(inner.entityId, "file_folder");
   const alice = f.forActor(f.alice);
   for (const [entityId, type] of made)
-    if (["project", "deal", "file_folder", "table"].includes(type) && entityId !== inner.entityId)
+    if (["project", "file_folder", "table"].includes(type) && entityId !== inner.entityId)
       await alice.permissions.grant({ entityId, actorEntityId: f.bob, level: "view" });
   const agent = await ownedAgent(f, "bob");
 
@@ -81,30 +81,24 @@ test("a typed readable check does not read the records of containers that cannot
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Launch" });
   const contact = await alice.contacts.create({ displayName: "Buyer" });
-  const [stage] = await alice.crm.ensurePipeline();
-  const deal = await alice.crm.createDeal({
-    title: "Sale",
-    stageId: stage!.id,
-    contactEntityIds: [contact.entityId],
-  });
   const scope = { organizationId: f.orgA, actorEntityId: f.alice };
-  const visited = { deal: new Array<number>(), contact: new Array<number>() };
+  const visited = { project: new Array<number>(), contact: new Array<number>() };
   for (const tasks of [1000, 3000]) {
     await f.db.execute(sql`INSERT INTO entities (organization_id, entity_type, access_entity_id)
       SELECT ${f.orgA}, 'task', ${project.entityId}::uuid FROM generate_series(1, ${tasks})`);
     await f.db.execute(sql`ANALYZE entities`);
-    const typedDeal = await explain(
-      readableCondition(scope, sql`${deal.entityId}::uuid`, "view", "deal"),
+    const typedProject = await explain(
+      readableCondition(scope, sql`${project.entityId}::uuid`, "view", "project"),
     );
     const typedContact = await explain(
       readableCondition(scope, sql`${contact.entityId}::uuid`, "view", "contact"),
     );
-    expect([typedDeal.readable, typedContact.readable]).toEqual([true, true]);
-    visited.deal.push(typedDeal.rows);
+    expect([typedProject.readable, typedContact.readable]).toEqual([true, true]);
+    visited.project.push(typedProject.rows);
     visited.contact.push(typedContact.rows);
   }
   // ANALYZE may let the planner do less work; unrelated tasks must not increase either check.
-  expect(visited.deal[1]).toBeLessThanOrEqual(visited.deal[0]!);
+  expect(visited.project[1]).toBeLessThanOrEqual(visited.project[0]!);
   expect(visited.contact[1]).toBeLessThanOrEqual(visited.contact[0]!);
 });
 

@@ -203,11 +203,11 @@ test("instructions longer than the limit are refused on subscribe and on update"
 test("the same target returns the existing subscription, and each agent has a limit", async () => {
   const x = await subscriptionFixture(f);
   const first = await x.subscribe(
-    { scope: "type", recordTypes: ["task", "deal"], instructions: "A" },
+    { scope: "type", recordTypes: ["task", "company"], instructions: "A" },
     "agent",
   );
   const again = await x.subscribe(
-    { scope: "type", recordTypes: ["deal", "task"], instructions: "B" },
+    { scope: "type", recordTypes: ["company", "task"], instructions: "B" },
     "agent",
   );
   expect(again.id).toBe(first.id);

@@ -1,5 +1,4 @@
-import { concurrently, rejected, result } from "../test-support/api";
-import { createCrm, readCrm, writeCrm } from "../test-support/crm";
+import { concurrently, rejected, result, tasks } from "../test-support/api";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -10,41 +9,26 @@ test("record links require edit on the source and read on the target, filter bac
   request: anonymous,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  // Deals are shared through grants; companies and contacts are workspace-wide.
-  const buyer = await createCrm(owner, { action: "createContact", displayName: "Link buyer" });
-  const stages = await result<{ id: string }[]>(await readCrm(owner, "pipeline"));
-  const deal = (title: string) =>
-    createCrm(owner, {
-      action: "createDeal",
-      title,
-      contactEntityIds: [buyer.entityId],
-      stageId: stages[0]!.id,
-    });
-  const [source, target, foreign, people, session] = await Promise.all([
-    deal("Link source"),
-    deal("Secret target"),
-    createCrm(outsider, { action: "createCompany", name: "Foreign target" }),
-    (async () =>
-      result<{ entityId: string; userId: string }[]>(
-        await owner.request.get("/api/v1/crm/people", {
-          params: { organizationId: owner.organizationId },
-        }),
-      ))(),
-    (async (): Promise<{ user: { id: string } }> =>
-      (await member.request.get("/api/auth/get-session")).json())(),
+  const [source, target, foreign] = await Promise.all([
+    tasks.create(owner, { action: "createProject", name: "Link source" }),
+    tasks.create(owner, { action: "createProject", name: "Secret target" }),
+    tasks.create(outsider, { action: "createProject", name: "Foreign target" }),
   ]);
-  const person = people.find((row) => row.userId === session.user.id);
+  const { actors } = await result<{ actors: { entityId: string; name: string }[] }>(
+    await tasks.project(owner, source),
+  );
+  const person = actors.find((actor) => actor.name === member.name);
   expect(person).toBeDefined();
   const data = {
     organizationId: owner.organizationId,
-    entityId: source.entityId,
-    otherEntityId: target.entityId,
+    entityId: source,
+    otherEntityId: target,
   };
   const related = (actor: typeof owner, entityId: string) =>
     actor.request.get("/api/v1/context/related", {
       params: { organizationId: actor.organizationId, entityId, group: "links" },
     });
-  const list = async (actor: typeof owner, entityId = source.entityId) =>
+  const list = async (actor: typeof owner, entityId = source) =>
     (await result<{ links: { items: unknown[] } }>(await related(actor, entityId))).links.items;
   const write = (actor: typeof owner, origin = appOrigin) =>
     actor.request.post("/api/v1/context/record-links", { headers: { origin }, data });
@@ -61,9 +45,9 @@ test("record links require edit on the source and read on the target, filter bac
     async () => rejected(await write(member), ["Secret target"]),
   );
   await result(
-    await writeCrm(owner, {
+    await tasks.write(owner, {
       action: "share",
-      entityId: source.entityId,
+      projectEntityId: source,
       actorEntityId: person!.entityId,
       level: "edit",
     }),
@@ -80,9 +64,9 @@ test("record links require edit on the source and read on the target, filter bac
   );
   expect(await list(owner)).toHaveLength(1);
   await result(
-    await writeCrm(owner, {
+    await tasks.write(owner, {
       action: "share",
-      entityId: target.entityId,
+      projectEntityId: target,
       actorEntityId: person!.entityId,
       level: "view",
     }),
@@ -90,22 +74,21 @@ test("record links require edit on the source and read on the target, filter bac
   await concurrently(
     async () =>
       expect(await list(member)).toMatchObject([
-        { entityId: target.entityId, title: "Secret target", relation: "related_to" },
+        { entityId: target, title: "Secret target", relation: "related_to" },
       ]),
-    async () =>
-      expect(await list(member, target.entityId)).toMatchObject([{ entityId: source.entityId }]),
+    async () => expect(await list(member, target)).toMatchObject([{ entityId: source }]),
     async () =>
       rejected(
         await member.request.post("/api/v1/context/record-links", {
           headers: { origin: appOrigin },
-          data: { ...data, entityId: target.entityId, otherEntityId: source.entityId },
+          data: { ...data, entityId: target, otherEntityId: source },
         }),
       ),
     async () =>
       rejected(
         await owner.request.post("/api/v1/context/record-links", {
           headers: { origin: appOrigin },
-          data: { ...data, otherEntityId: foreign.entityId },
+          data: { ...data, otherEntityId: foreign },
         }),
         ["Foreign target"],
       ),
@@ -118,11 +101,11 @@ test("record links require edit on the source and read on the target, filter bac
   );
   expect(await list(owner)).toEqual([]);
   await result(
-    await writeCrm(owner, {
+    await tasks.write(owner, {
       action: "revoke",
-      entityId: target.entityId,
+      projectEntityId: target,
       actorEntityId: person!.entityId,
     }),
   );
-  await rejected(await related(member, target.entityId), ["Secret target"]);
+  await rejected(await related(member, target), ["Secret target"]);
 });

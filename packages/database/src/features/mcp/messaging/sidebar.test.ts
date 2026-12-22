@@ -135,7 +135,7 @@ test("group updates explain what to fix and change nothing", async () => {
   const update = (input: GroupUpdate) =>
     rejection(x.call("update_sidebar_section", { requestId: crypto.randomUUID(), ...input }, turn));
 
-  const unknown = await update({ section: "Sales", name: "Deals" });
+  const unknown = await update({ section: "Sales", name: "Leads" });
   expect(unknown).toBeInstanceOf(ValidationError);
   expect(unknown.message).toContain("Launch, Clients");
   expect(await update({ section: "Launch", name: "Other", delete: true })).toBeInstanceOf(

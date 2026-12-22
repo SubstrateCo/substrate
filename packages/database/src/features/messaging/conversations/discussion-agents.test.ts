@@ -11,7 +11,7 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
-for (const type of ["task", "deal", "company"] as const) {
+for (const type of ["task", "company"] as const) {
   test(`${type} commenters add and remove only their own agents without changing record grants`, async () => {
     const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
     const record = await recordFixtures[type](ctx);

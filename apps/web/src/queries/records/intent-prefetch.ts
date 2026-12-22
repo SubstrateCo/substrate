@@ -4,7 +4,6 @@ import { calendarEventOptions } from "../calendar/options";
 import { contactOptions, companyOptions } from "../contacts/options";
 import { interactionRecordOptions } from "../context/interactions";
 import { recordLabelsOptions } from "../context/links";
-import { dealOptions } from "../crm/options";
 import { fileRecordOptions } from "../files/library";
 import { taskQueryOptions } from "../tasks/options";
 import { taskInspectorQueryOptions } from "../tasks/use-task-inspector";
@@ -42,9 +41,6 @@ export function recordSheetPrefetch(client: QueryClient, organizationId: string,
       case "company":
         details = [prefetch(companyOptions(organizationId, id))];
         break;
-      case "deal":
-        details = [prefetch(dealOptions(organizationId, id))];
-        break;
       case "contact_interaction":
         details = [prefetch(interactionRecordOptions(organizationId, id))];
         break;
@@ -60,7 +56,6 @@ export function recordSheetPrefetch(client: QueryClient, organizationId: string,
       case "conversation":
       case "interface":
       case "message":
-      case "pipeline_stage":
       case "project":
       case "table":
       case "table_row":

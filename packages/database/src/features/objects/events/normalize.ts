@@ -14,18 +14,10 @@ const fileFields = new Map([
   ["title", "name"],
   ["folder", "parentFolderId"],
 ]);
-// crm/deals/deals.ts and crm/access/ownership.ts use these historical audit names.
-const dealFields = new Map([
-  ["company", "companyEntityId"],
-  ["contacts", "contactEntityIds"],
-  ["stage", "stageId"],
-  ["owner", "ownerActorEntityId"],
-]);
 
 /** Extension UUIDs pass through; native aliases follow writers, not UI labels. */
 function objectActivityFieldId(type: ObjectActivity["entityType"], field: string) {
   if (type === "file" || type === "file_folder") return fileFields.get(field) ?? field;
-  if (type === "deal") return dealFields.get(field) ?? field;
   return field;
 }
 
@@ -39,7 +31,6 @@ const taskActionFields: Partial<Record<ActivityAction, string>> = {
 function nativeActionField(event: ObjectActivity) {
   // tasks/lifecycle/changes.ts emits field actions without an audit patch.
   if (event.entityType === "task") return taskActionFields[event.action];
-  if (event.entityType === "deal" && event.action === "owner_changed") return "ownerActorEntityId";
   return undefined;
 }
 

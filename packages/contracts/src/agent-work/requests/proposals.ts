@@ -44,7 +44,7 @@ const version = utcTimestamp;
 /**
  * The state of the records the call names, when it was proposed. Approval runs the call only
  * while they still match, so the owner approves what the agent saw. entities holds each named
- * task, project or CRM record and its last change; conversations holds each named conversation
+ * task, project or customer record and its last change; conversations holds each named conversation
  * and its audience revision. For referenced messages, bind the thread, conversation and last
  * edit, including the source message shown as evidence. Server-only; never sent to views.
  */

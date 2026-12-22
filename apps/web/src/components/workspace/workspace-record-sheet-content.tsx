@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router";
 import { CalendarEventSheetContent } from "@/components/calendar/event/calendar-event-panel";
 import { CompanyDetail } from "@/components/contacts/company-detail";
 import { ContactDetail } from "@/components/contacts/contact-detail";
-import { DealDetail } from "@/components/crm/deals/deal-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FileDetail } from "@/components/files/file-detail";
 import { InteractionDetail } from "@/components/interactions/interaction-detail";
@@ -29,7 +28,6 @@ export function RecordSheetContent({ record }: { record: SheetRecord }) {
   if (record.kind === "file" || record.kind === "file_folder")
     return <FileDetail recordId={record.id} />;
   if (record.kind === "company") return <CompanyDetail entityId={record.id} />;
-  if (record.kind === "deal") return <DealDetail entityId={record.id} />;
   if (record.kind === "calendar_event")
     return <CalendarEventSheetContent eventId={record.id} now={now} />;
   if (record.kind === "task" && record.location)

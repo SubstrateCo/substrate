@@ -3,11 +3,10 @@ import { queryOptions } from "@tanstack/react-query";
 import { queryKeys } from "../keys";
 import { keepPageWhileTurning } from "../pagination/page-turn";
 import { listCompanies, listContacts } from "@/api/contacts/requests";
-import { getBoardDeals, listDeals } from "@/api/crm/requests";
 
-const lists = { companies: listCompanies, contacts: listContacts, deals: listDeals };
-type View = keyof typeof lists | "pipeline";
-type Collection = Awaited<ReturnType<(typeof lists)[keyof typeof lists] | typeof getBoardDeals>>;
+const lists = { companies: listCompanies, contacts: listContacts };
+type View = keyof typeof lists;
+type Collection = Awaited<ReturnType<(typeof lists)[keyof typeof lists]>>;
 
 function collectionKey(
   organizationId: string,
@@ -16,10 +15,6 @@ function collectionKey(
   archived: boolean,
   afterEntityId?: string,
 ) {
-  if (view === "pipeline")
-    return [...queryKeys.crmList(organizationId, "deals", search, false), "pipeline"];
-  if (view === "deals")
-    return queryKeys.crmList(organizationId, view, search, archived, afterEntityId);
   const section = view === "contacts" ? "list" : "companies";
   return [...queryKeys.contacts(organizationId), section, search, archived, afterEntityId ?? ""];
 }
@@ -34,16 +29,14 @@ export function collectionOptions(
   const queryKey = collectionKey(organizationId, view, search, archived, afterEntityId);
   return queryOptions<Collection>({
     queryKey,
-    meta: { refreshError: `Couldn’t refresh ${view === "pipeline" ? "deals" : view}` },
+    meta: { refreshError: `Couldn’t refresh ${view}` },
     queryFn: async ({ signal }) => {
-      if (view === "pipeline")
-        return getBoardDeals({ data: { organizationId, search: search || undefined }, signal });
       return lists[view]({
         data: { organizationId, search, archived: archived ? "archived" : "active", afterEntityId },
         signal,
       });
     },
-    placeholderData: view === "pipeline" ? undefined : keepPageWhileTurning<Collection>(queryKey),
+    placeholderData: keepPageWhileTurning<Collection>(queryKey),
     retry: false,
   });
 }

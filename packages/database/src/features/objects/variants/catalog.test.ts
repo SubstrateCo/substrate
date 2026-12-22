@@ -1,12 +1,11 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition, createTable } from "@substrate/contracts/tables/input";
+import { columnDefinition, createTable, mutateRows } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 
-import { dealVariantScope, publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
+import { publishVariantCatalog, readVariantCatalog, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
 import { objectExtensionValues } from "../../../core/objects/extensions/schema";
-import { member } from "../../../core/organizations/schema";
 import { entityGrants } from "../../../core/permissions/schema";
 import { RepositoryContext } from "../../../core/repository-context";
 import {
@@ -20,7 +19,6 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { crmStages } from "../../crm/schema";
 import { tablesRepository } from "../../tables/repository";
 import { provisionExtensionFields } from "../extensions/catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
@@ -179,8 +177,8 @@ test("concurrent publications and stale revisions cannot overwrite a catalog", a
 });
 
 test("a record write claim invalidates a publication even when catalog revision is unchanged", async () => {
-  const catalog = empty();
-  await publishVariantCatalog(ctx(), dealVariantScope, 0, catalog);
+  const { scope, catalog } = await taskSetup();
+  await publishVariantCatalog(ctx(), scope, 0, catalog);
   const loaded = Promise.withResolvers<void>();
   const resume = Promise.withResolvers<void>();
   class PausedContext extends RepositoryContext {
@@ -195,7 +193,7 @@ test("a record write claim invalidates a publication even when catalog revision 
     }
   }
   const publishing = f.db.transaction((tx) =>
-    publishVariantCatalog(new PausedContext(tx, ctx().scope), dealVariantScope, 1, catalog),
+    publishVariantCatalog(new PausedContext(tx, ctx().scope), scope, 1, catalog),
   );
   try {
     await loaded.promise;
@@ -206,7 +204,7 @@ test("a record write claim invalidates a publication even when catalog revision 
     resume.resolve();
   }
   expect(await rejection(publishing)).toBeInstanceOf(ConflictError);
-  expect(await readVariantCatalog(ctx(), dealVariantScope)).toEqual({ catalog, revision: 1 });
+  expect(await readVariantCatalog(ctx(), scope)).toEqual({ catalog, revision: 1 });
   expect((await f.db.select().from(objectVariantCatalogs))[0]?.writeRevision).toBe(1);
 });
 
@@ -373,79 +371,30 @@ test("retirement preserves existing selections and is not deletion or reactivati
   ).toBeInstanceOf(ValidationError);
 });
 
-test("deal catalogs are workspace scoped, human-admin managed, and use CRM stage UUIDs", async () => {
-  const stageId = crypto.randomUUID();
-  await f.db.insert(crmStages).values({
-    id: stageId,
-    organizationId: f.orgA,
-    name: "Qualified",
-    position: 0,
-  });
+test("rename and retirement read no record contents and use constant statements with active and deleted row assignments", async () => {
+  const table = await recordFixtures.table(ctx());
+  const scope: VariantScope = { objectKey: "table_row", scopeId: table.entityId };
+  const { rows } = await tablesRepository(ctx()).mutate(
+    mutateRows.parse({
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: 1,
+      mutations: Array.from({ length: 9 }, () => ({ action: "create", values: {} })),
+    }),
+  );
   const catalog = empty();
-  const stateId = crypto.randomUUID();
-  const lifecycleId = crypto.randomUUID();
-  catalog.variants[0]!.lifecycleId = lifecycleId;
-  catalog.lifecycles = [
-    {
-      id: lifecycleId,
-      name: "Pipeline",
-      initialStateId: stateId,
-      states: [{ id: stateId, name: "Qualified", category: stageId }],
-    },
-  ];
-  expect(
-    await rejection(publishVariantCatalog(ctx(f.bob), dealVariantScope, 0, catalog)),
-  ).toBeInstanceOf(AccessDeniedError);
-  expect((await publishVariantCatalog(ctx(), dealVariantScope, 0, catalog)).revision).toBe(1);
-  expect(await readVariantCatalog(ctx(f.bob), dealVariantScope)).toEqual({ catalog, revision: 1 });
-  expect(await readVariantCatalog(ctx(f.outsider, f.orgB), dealVariantScope)).toBeUndefined();
-  expect(
-    await rejection(readVariantCatalog(ctx(), { ...dealVariantScope, scopeId: stageId })),
-  ).toBeInstanceOf(ValidationError);
-});
-
-test("already retired CRM stages cannot be bound by a new publication", async () => {
-  const stageId = crypto.randomUUID();
-  await f.db.insert(crmStages).values({
-    id: stageId,
-    organizationId: f.orgA,
-    name: "Old",
-    position: 0,
-    retired: true,
-  });
-  const catalog = empty();
-  const stateId = crypto.randomUUID();
-  const lifecycleId = crypto.randomUUID();
-  catalog.variants[0]!.lifecycleId = lifecycleId;
-  catalog.lifecycles = [
-    {
-      id: lifecycleId,
-      name: "Pipeline",
-      initialStateId: stateId,
-      states: [{ id: stateId, name: "Old", category: stageId }],
-    },
-  ];
-  expect(
-    await rejection(publishVariantCatalog(ctx(), dealVariantScope, 0, catalog)),
-  ).toBeInstanceOf(ValidationError);
-  expect(await readVariantCatalog(ctx(), dealVariantScope)).toBeUndefined();
-});
-
-test("rename and retirement read no record contents and use constant statements with private and deleted assignments", async () => {
-  await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
-  const catalog = empty();
-  await publishVariantCatalog(ctx(), dealVariantScope, 0, catalog);
+  await publishVariantCatalog(ctx(), scope, 0, catalog);
   const renamed = structuredClone(catalog);
   renamed.variants[0]!.name = "Renamed";
   let revision = 1;
   const counts: number[] = [];
   for (const size of [1, 8]) {
     for (let index = 0; index < size; index++) {
-      const deal = await recordFixtures.deal(ctx());
+      const { entityId } = rows.pop()!;
       await f.db.insert(objectVariantRecords).values({
         organizationId: f.orgA,
-        ...dealVariantScope,
-        entityId: deal.entityId,
+        ...scope,
+        entityId,
         variantId: catalog.variants[0]!.id,
         revision: 1,
         version: 5,
@@ -454,31 +403,28 @@ test("rename and retirement read no record contents and use constant statements 
         await f.db
           .update(entities)
           .set({ deletedAt: new Date() })
-          .where(eq(entities.entityId, deal.entityId));
-      expect(await rejection(ctx(f.bob).requireAccess(deal.entityId, "view"))).toBeInstanceOf(
-        AccessDeniedError,
-      );
+          .where(eq(entities.entityId, entityId));
     }
     const recorded = recordQueries();
     const publisher = new RepositoryContext(recorded.db, {
       organizationId: f.orgA,
-      actorEntityId: f.bob,
+      actorEntityId: f.alice,
     });
     renamed.variants[0]!.name = `Rename ${size}`;
-    expect(
-      (await publishVariantCatalog(publisher, dealVariantScope, revision++, renamed)).revision,
-    ).toBe(revision);
+    expect((await publishVariantCatalog(publisher, scope, revision++, renamed)).revision).toBe(
+      revision,
+    );
     renamed.variants[0]!.retired = true;
-    expect(
-      (await publishVariantCatalog(publisher, dealVariantScope, revision++, renamed)).revision,
-    ).toBe(revision);
+    expect((await publishVariantCatalog(publisher, scope, revision++, renamed)).revision).toBe(
+      revision,
+    );
     // Budget: no assignment/content reads, and no per-record growth for both publications.
-    for (const table of ["object_variant_records", "object_extension_values", "crm_deals"])
+    for (const table of ["object_variant_records", "object_extension_values", "table_rows"])
       expect(recorded.queries.some((query) => selectsFrom(query, table))).toBe(false);
     counts.push(recorded.queries.length);
   }
   expect(counts[1]).toBe(counts[0]);
-  expect(await readVariantCatalog(ctx(f.bob), dealVariantScope)).toEqual({
+  expect(await readVariantCatalog(ctx(), scope)).toEqual({
     catalog: renamed,
     revision: 5,
   });

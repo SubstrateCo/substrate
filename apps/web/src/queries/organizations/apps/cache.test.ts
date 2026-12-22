@@ -8,7 +8,7 @@ test("app changes discard records, task discussions, and cross-app previews with
   const client = new QueryClient();
   const removed = [
     [...queryKeys.tasks("org"), "project", "private"],
-    [...queryKeys.crm("org"), "deal", "private"],
+    [...queryKeys.contactRecords("org"), "follow-ups", "private"],
     [...queryKeys.contacts("org"), "contact", "affiliations"],
     [...queryKeys.context("org"), "search", "private"],
     [...queryKeys.messaging("org"), "task-discussion"],
@@ -18,7 +18,7 @@ test("app changes discard records, task discussions, and cross-app previews with
   const retained = [
     queryKeys.calendar("other"),
     queryKeys.tasks("other"),
-    queryKeys.crm("other"),
+    queryKeys.contactRecords("other"),
     queryKeys.context("other"),
     queryKeys.messaging("other"),
     queryKeys.organizationApps("org"),

@@ -1,4 +1,3 @@
-import { measureDatabaseWork } from "../../measurement";
 import { setupDatabase } from "../../testing/database/database";
 import { readBaseline } from "../../testing/read-baseline";
 import { expect, test } from "bun:test";
@@ -58,34 +57,4 @@ test("a company list page carries only the name and domain the lists show", asyn
     full.map(({ entityId, name, domain, archivedAt }) => ({ entityId, name, domain, archivedAt })),
   );
   expect(bytes(page)).toBeLessThan(bytes(full) * 0.5);
-});
-
-test("a deal list page names no company, so it reads no companies and carries less", async () => {
-  const a = f.forActor(f.alice);
-  const [stage] = await a.crm.ensurePipeline();
-  const account = await a.companies.createCompany({ name: "Customer" });
-  for (let index = 0; index < 20; index++)
-    await a.crm.createDeal({
-      title: `Sale ${index}`,
-      companyEntityId: account.entityId,
-      stageId: stage!.id,
-      amount: "1000",
-      currency: "USD",
-      summary: "Renewal of the yearly plan with two more seats and onboarding.",
-    });
-  const full = await a.crm.listDeals({ limit: 100 });
-  const page = await measureDatabaseWork(() => a.crm.dealListPage({ limit: 100 }));
-  expect(page.result.map((deal) => deal.entityId)).toEqual(full.map((deal) => deal.entityId));
-  expect(page.result[0]).toMatchObject({
-    title: full[0]!.title,
-    stageId: stage!.id,
-    outcome: "open",
-    amount: "1000.0000",
-    currency: "USD",
-  });
-  // App check and page; before, also the company check.
-  expect(page.statements).toBeLessThanOrEqual(2);
-  await readBaseline("deal list, 20 deals", () => a.crm.dealListPage({ limit: 100 }), page.result);
-  // 9,991 bytes before, 3,971 after, for these 20 deals.
-  expect(bytes(page.result)).toBeLessThan(bytes(full) * 0.5);
 });

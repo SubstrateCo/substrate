@@ -1,7 +1,6 @@
-import { crmRecordKinds } from "@substrate/contracts/crm/records";
-
 import { createFileRoute } from "@tanstack/react-router";
 
+import { singularLabels } from "@/components/contacts/records/record-kinds";
 import { MessagingWorkspace } from "@/components/messaging/workspace/messaging-workspace";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { z } from "zod";
@@ -13,7 +12,7 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/messages
     messageId: z.uuid().optional(),
     messageView: z.literal("auto").optional(),
     turnId: z.uuid().optional(),
-    sourceType: z.enum(crmRecordKinds).optional(),
+    sourceType: z.enum(Object.values(singularLabels)).optional(),
     sourceId: z.uuid().optional(),
     sheet: z.boolean().optional(),
   }),

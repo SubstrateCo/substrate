@@ -208,7 +208,7 @@ test("a tool of an app that is off for the organization or for the assistant is 
     );
   expect(await f.db.select().from(tasks)).toEqual([]);
   const overview = await call<ExternalToolOutput<"get_overview">>(withoutTasks, "get_overview", {});
-  expect(overview.enabledApps).toEqual([...coreAppIds, "crm"]);
+  expect(overview.enabledApps).toEqual([...coreAppIds]);
 });
 
 test("an assistant whose owner left the workspace is refused", async () => {
@@ -232,7 +232,7 @@ test("get_overview names the assistant, its owner, the workspace, apps, guidance
     },
     owner: { actorId: f.alice, name: "Alice" },
     organization: { id: f.orgA, name: "A" },
-    enabledApps: [...coreAppIds, "tasks", "crm"],
+    enabledApps: [...coreAppIds, "tasks"],
     guidanceVersion: EXTERNAL_GUIDANCE_VERSION,
     receiving: { signalUrl: "missing" },
     time: { utc: expect.any(String), ownerTimezone: null },

@@ -200,7 +200,7 @@ test("task, project and combined work search each run one statement", async () =
   expect(workQueries).toHaveLength(1);
 });
 
-test("work and CRM search share one statement and keep each type's filters and access", async () => {
+test("work and directory search share one statement and keep each type's filters and access", async () => {
   await f.db.update(user).set({ emailVerified: true });
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Pipeline work" });
@@ -212,12 +212,6 @@ test("work and CRM search share one statement and keep each type's filters and a
   const account = await alice.companies.createCompany({ name: "Pipeline account" });
   const archived = await alice.companies.createCompany({ name: "Pipeline archived" });
   await alice.companies.archiveCompany(archived.entityId, true);
-  const stages = await alice.crm.ensurePipeline();
-  const deal = await alice.crm.createDeal({
-    title: "Pipeline deal",
-    companyEntityId: account.entityId,
-    stageId: stages[0]!.id,
-  });
   const interaction = await alice.contactInteractions.createInteraction({
     participants: [contact.entityId],
     kind: "call",
@@ -231,7 +225,6 @@ test("work and CRM search share one statement and keep each type's filters and a
   ) => createContextService(db, { userId, organizationId: f.orgA }).search(input);
   const entityStatements = () => queries.filter((query) => query.includes("FROM entities rec"));
   const accountRow = { id: account.entityId, title: account.name, kind: "company" as const };
-  const dealRow = { id: deal.entityId, title: deal.title, kind: "deal" as const };
   const archivedRow = {
     id: archived.entityId,
     title: archived.name,
@@ -250,7 +243,6 @@ test("work and CRM search share one statement and keep each type's filters and a
     { id: project.entityId, title: project.name, kind: "project" as const },
     { id: contact.entityId, title: contact.displayName, kind: "contact" as const },
     accountRow,
-    dealRow,
     {
       id: interaction.entityId,
       title: "Pipeline call",
@@ -279,13 +271,13 @@ test("work and CRM search share one statement and keep each type's filters and a
   expect(await search("bob", { query: "Pipeline" })).toEqual(
     [...shared, archivedRow].sort((a, b) => a.id.localeCompare(b.id)),
   );
-  await alice.permissions.grant({ entityId: deal.entityId, actorEntityId: f.bob, level: "edit" });
-  expect(await search("bob", { query: "Pipeline" })).toEqual(
-    [...shared, archivedRow, dealRow].sort((a, b) => a.id.localeCompare(b.id)),
-  );
-  expect(await search("bob", { query: "Pipeline", editable: true })).toEqual(
-    [...shared, dealRow].sort((a, b) => a.id.localeCompare(b.id)),
-  );
+  await alice.permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.bob,
+    level: "edit",
+  });
+  expect(await search("bob", { query: "Pipeline" })).toEqual(withArchived);
+  expect(await search("bob", { query: "Pipeline", editable: true })).toEqual(expected);
 });
 
 test("searching several kinds returns each kind's first page in the requested order", async () => {

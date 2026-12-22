@@ -5,7 +5,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { calendarEventOptions } from "../calendar/options";
 import { contactOptions, companyOptions } from "../contacts/options";
 import { interactionRecordOptions } from "../context/interactions";
-import { dealOptions } from "../crm/options";
 import { messagesQueryOptions } from "../messaging/options";
 import { recordSheetPrefetch } from "../records/intent-prefetch";
 import { projectQueryOptions, taskQueryOptions } from "../tasks/options";
@@ -28,7 +27,6 @@ const handlers = {
     navigationPrefetch(client)(contactOptions(organizationId, id)),
   company: (client, organizationId, id) =>
     navigationPrefetch(client)(companyOptions(organizationId, id)),
-  deal: (client, organizationId, id) => navigationPrefetch(client)(dealOptions(organizationId, id)),
   record: (client, organizationId, id) => recordSheetPrefetch(client, organizationId, id),
   calendar_event: (client, organizationId, id) =>
     navigationPrefetch(client)(calendarEventOptions(organizationId, id)),

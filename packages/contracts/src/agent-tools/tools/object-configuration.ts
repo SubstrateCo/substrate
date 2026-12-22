@@ -8,26 +8,19 @@ import { id, requestId } from "./shared.ts";
 import { z } from "zod";
 
 const configurationObjectKey = z.enum(variantObjectKeys);
-export const configurationDealScopeId = "00000000-0000-0000-0000-000000000000";
 
 const scope = {
   objectKey: configurationObjectKey,
-  scopeId: id.describe(
-    "Existing variant scope: project entity ID for task, table entity ID for table_row, or 00000000-0000-0000-0000-000000000000 for the workspace deal catalog.",
-  ),
+  scopeId: id
+    .refine((value) => value !== "00000000-0000-0000-0000-000000000000", {
+      message: "Use a nonzero project or table entity ID for task or table_row.",
+    })
+    .describe(
+      "Existing variant scope: project entity ID for task or table entity ID for table_row.",
+    ),
 };
 
-function validateScope(value: { objectKey: string; scopeId: string }, ctx: z.RefinementCtx) {
-  if ((value.objectKey === "deal") !== (value.scopeId === configurationDealScopeId))
-    ctx.addIssue({
-      code: "custom",
-      path: ["scopeId"],
-      message:
-        "Use the all-zero workspace scope for deal; use a nonzero project or table entity ID for task or table_row.",
-    });
-}
-
-export const readObjectConfiguration = z.strictObject(scope).superRefine(validateScope);
+export const readObjectConfiguration = z.strictObject(scope);
 
 export const publishCatalogConfiguration = z.strictObject({
   expectedRevision: z.number().int().nonnegative(),
@@ -41,7 +34,6 @@ export const publishObjectConfiguration = z
     configuration: z.union([publishProjectTaskConfiguration, publishCatalogConfiguration]),
   })
   .superRefine((value, ctx) => {
-    validateScope(value, ctx);
     const schema =
       value.objectKey === "task" ? publishProjectTaskConfiguration : publishCatalogConfiguration;
     const parsed = schema.safeParse(value.configuration);
@@ -74,11 +66,10 @@ export const objectConfigurationTools = {
   publish_object_configuration: {
     title: "Publish shared object configuration",
     description:
-      "Create or change shared variants and lifecycle workflows. Read the scope first and submit its full configuration, preserving unchanged IDs and entries. For task use the native project configuration including fields, layouts, layoutByVariant and positions; for deal or table_row use {expectedRevision, catalog}. Provisioning task fields also requires workspace admin permission; project ownership alone is not enough. Safe changes run directly with existing configuration permissions. The server compares current and proposed configuration: destructive changes wait for owner approval. Never supply an approval or destructive flag. A revision conflict requires a fresh read and review, not a guessed revision.",
+      "Create or change shared variants and lifecycle workflows. Read the scope first and submit its full configuration, preserving unchanged IDs and entries. For task use the native project configuration including fields, layouts, layoutByVariant and positions; for table_row use {expectedRevision, catalog}. Provisioning task fields also requires workspace admin permission; project ownership alone is not enough. Safe changes run directly with existing configuration permissions. The server compares current and proposed configuration: destructive changes wait for owner approval. Never supply an approval or destructive flag. A revision conflict requires a fresh read and review, not a guessed revision.",
     readOnly: false,
     agentOnly: true,
     idempotent: true,
-    // Scope checks dispatch by objectKey in execution, including the non-record deal scope.
     targets: [],
     input: publishObjectConfiguration,
     output: objectConfigurationResult,

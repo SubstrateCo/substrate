@@ -96,11 +96,11 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   await expect(apps.getByRole("button", { name: /^Signed in as/ })).toBeVisible();
   await expect(apps.getByRole("link", { name: "Contacts", exact: true })).toBeVisible();
   await captureScreenshot(page, "mobile-app-switcher", { fullPage: false });
-  await apps.getByRole("link", { name: "CRM (Experimental)", exact: true }).tap();
+  await apps.getByRole("link", { name: "Contacts", exact: true }).tap();
   await expect(apps).toBeHidden();
-  await expect(page).toHaveURL(/\/crm/);
+  await expect(page).toHaveURL(/\/contacts/);
   await expect(allApps).toHaveAttribute("aria-current", "page");
-  await captureScreenshot(page, "mobile-navigation-crm", { fullPage: false });
+  await captureScreenshot(page, "mobile-navigation-contacts", { fullPage: false });
 
   for (const width of [320]) {
     await page.setViewportSize({ width, height: 844 });

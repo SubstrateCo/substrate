@@ -85,11 +85,11 @@ test("an invalid definition is refused with every problem and stores nothing", a
 
 test("an update publishes a new version, keeps omitted fields and refuses a stale version", async () => {
   const first = await created();
-  const renamed = await update(first.entityId, 1, { name: "Deals board" });
-  expect(renamed).toMatchObject({ name: "Deals board", version: 2 });
+  const renamed = await update(first.entityId, 1, { name: "Orders board" });
+  expect(renamed).toMatchObject({ name: "Orders board", version: 2 });
   expect(renamed.definition).toEqual(first.definition);
-  const changed = await update(first.entityId, 2, { definition: definition("Deals") });
-  expect(changed.definition.spec.elements.title?.props).toEqual({ text: "Deals" });
+  const changed = await update(first.entityId, 2, { definition: definition("Orders") });
+  expect(changed.definition.spec.elements.title?.props).toEqual({ text: "Orders" });
   expect(
     await rejection(update(first.entityId, 2, { definition: definition("Lost edit") })),
   ).toBeInstanceOf(ConflictError);

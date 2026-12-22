@@ -1,4 +1,7 @@
-import { createCrm, writeCrm } from "../../../../server/integration/test-support/crm";
+import {
+  createContactRecord,
+  writeContactRecord,
+} from "../../../../server/integration/test-support/contacts";
 import { visit } from "../../test-support/fixtures";
 import { requestsOf } from "../../test-support/measurement/request-measurement";
 import { test } from "../../test-support/workspace-fixtures";
@@ -9,17 +12,17 @@ for (const intent of [false, true]) {
     account,
     client,
   }) => {
-    const contact = await createCrm(account, {
+    const contact = await createContactRecord(account, {
       action: "createContact",
       displayName: "Prefetch contact",
     });
-    const company = await createCrm(account, {
+    const company = await createContactRecord(account, {
       action: "createCompany",
       name: "Prefetch company",
     });
     expect(
       (
-        await writeCrm(account, {
+        await writeContactRecord(account, {
           action: "setAffiliation",
           contactEntityId: contact.entityId,
           companyEntityId: company.entityId,

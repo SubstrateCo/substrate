@@ -9,7 +9,7 @@ import { AccessDeniedError } from "../../../errors";
 import { objectsRepository, type DiscoveredObject } from "../../objects";
 import { readNativeMetadata } from "../../objects/discovery";
 import { readScalarObjectExtensions } from "../../objects/extensions/repository";
-import { dealVariantScope, type VariantScope } from "../../objects/variants/catalog";
+import { type VariantScope } from "../../objects/variants/catalog";
 import { readVariantMetadata } from "../../objects/variants/records";
 import { projectRepository } from "../../projects/repository";
 
@@ -29,7 +29,6 @@ export async function recordMetadata(ctx: RepositoryContext, entity: EntityAcces
       objectKey: "task",
       scopeId: type === "project" ? entity.entityId : entity.accessEntityId,
     };
-  else if (type === "deal") variantScope = dealVariantScope;
   else if (type === "table" || type === "table_row")
     variantScope = {
       objectKey: "table_row",

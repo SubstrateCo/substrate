@@ -46,7 +46,6 @@ type Tone = { text: string; fill: string; stroke: string };
 const tones: Partial<Record<ConnectionType, Tone>> = {
   company: { text: "text-chart-1", fill: "bg-chart-1", stroke: "var(--chart-1)" },
   contact: { text: "text-chart-2", fill: "bg-chart-2", stroke: "var(--chart-2)" },
-  deal: { text: "text-chart-4", fill: "bg-chart-4", stroke: "var(--chart-4)" },
   calendar_event: { text: "text-chart-3", fill: "bg-chart-3", stroke: "var(--chart-3)" },
   task: { text: "text-chart-5", fill: "bg-chart-5", stroke: "var(--chart-5)" },
 };

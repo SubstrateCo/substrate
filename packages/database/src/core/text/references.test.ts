@@ -34,10 +34,9 @@ test("channel, thread and message references retain distinct structured identiti
 test("every record type that messages link to can be mentioned", () => {
   expect(
     messageReferences(
-      `@[deal:${id}] @[calendar_event:${id}] @[table_row:${id}] @[interface:${id}] @[file:${id}] @[file_folder:${id}]`,
+      `@[calendar_event:${id}] @[table_row:${id}] @[interface:${id}] @[file:${id}] @[file_folder:${id}]`,
     ),
   ).toEqual([
-    { kind: "deal", id },
     { kind: "calendar_event", id },
     { kind: "table_row", id },
     { kind: "interface", id },

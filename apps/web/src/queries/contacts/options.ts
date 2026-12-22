@@ -25,13 +25,8 @@ export const contactRecordCache = cachedQuery<typeof contactOptions>({
   shows: (detail) => ({ links: detail.affiliations.map(({ company }) => company.entityId) }),
 });
 
-/** A company names its people and its deals. */
+/** A company names its people. */
 export const companyRecordCache = cachedQuery<typeof companyOptions>({
   owns: (queryKey) => startsInAnyOrganization(queryKey, [...queryKeys.contacts(""), "company"]),
-  shows: (detail) => ({
-    links: [
-      ...detail.contacts.map(({ contact }) => contact.entityId),
-      ...detail.deals.map((deal) => deal.entityId),
-    ],
-  }),
+  shows: (detail) => ({ links: detail.contacts.map(({ contact }) => contact.entityId) }),
 });

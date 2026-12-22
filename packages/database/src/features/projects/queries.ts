@@ -1,4 +1,4 @@
-import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { archiveFilter } from "../../core/entities/archive";
 import { objectProjection } from "../../core/objects/projection";
@@ -12,7 +12,7 @@ import type { SelectedFieldsFlat } from "drizzle-orm/pg-core";
 export async function queryProjects(
   ctx: RepositoryContext,
   page: { offset?: number; limit?: number } = {},
-  archived: RecordArchiveFilter = "active",
+  archived: RecordArchiveState = "active",
 ) {
   const rows = await projectRows(ctx, projectProjection(ctx.scope.organizationId), page, archived);
   return rows.map((row) => ({
@@ -25,7 +25,7 @@ export async function queryProjects(
 export async function queryProjectSummaries(
   ctx: RepositoryContext,
   page: { offset?: number; limit?: number } = {},
-  archived: RecordArchiveFilter = "active",
+  archived: RecordArchiveState = "active",
 ) {
   const rows = await projectRows(
     ctx,
@@ -44,7 +44,7 @@ async function projectRows<T extends SelectedFieldsFlat>(
   ctx: RepositoryContext,
   fields: T,
   page: { offset?: number; limit?: number },
-  archived: RecordArchiveFilter,
+  archived: RecordArchiveState,
 ) {
   const level =
     archived === "active"

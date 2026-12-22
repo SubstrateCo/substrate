@@ -257,17 +257,17 @@ test("changes forward their record identifiers, which the client contract accept
   expect(elsewhere.events).toMatchObject([{ version: 1, type: "ready" }]);
   await f.hub.publish({
     id: crypto.randomUUID(),
-    audience: realtimeKeys.entity("org", "deal"),
+    audience: realtimeKeys.entity("org", "contact"),
     domain: "records",
-    entityType: "deal",
-    entityId: "deal",
+    entityType: "contact",
+    entityId: "contact",
     location: null,
     aspects: ["related", "activity"],
   });
   expect(realtimeEvent.parse(viewer.events[3])).toMatchObject({
     domain: "records",
-    entityType: "deal",
-    entityId: "deal",
+    entityType: "contact",
+    entityId: "contact",
     location: null,
     aspects: ["related", "activity"],
   });

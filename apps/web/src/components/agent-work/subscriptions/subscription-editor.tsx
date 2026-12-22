@@ -55,7 +55,7 @@ const scopeOptions = [
 const eventDescriptions: Record<EventGroup, string> = {
   lifecycle: "Records created, archived or restored.",
   responsibility: "Changes to who is responsible.",
-  progress: "Work moves to a different status or stage.",
+  progress: "Work moves to a different status.",
   content: "Changes to record fields, such as dates or titles.",
   related: "Records or discussions linked or unlinked.",
   comments: "New messages in a record’s discussion.",

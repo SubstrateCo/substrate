@@ -205,7 +205,6 @@ test("record discussions carry canonical app IDs, not a generic discussion categ
   const chat = (await f.forSession("alice")).messaging;
   for (const [type, app] of [
     ["task", "tasks"],
-    ["deal", "crm"],
     ["contact", "contacts"],
   ] as const) {
     const discussion = await commit(f.db, async (tx) => {

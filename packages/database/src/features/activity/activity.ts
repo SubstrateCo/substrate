@@ -34,13 +34,13 @@ import {
   subscriptionColumns,
 } from "../agent-work/subscriptions/events/activity-match";
 import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
-import { activityActorView, joinActivityActorPerson } from "./actor-views";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
 import { objectEventColumns } from "../objects/events/columns";
 import { nativeObjectDefinition } from "../objects/native";
 import { workChangeHints, workHint } from "../realtime/routing";
+import { activityActorView, joinActivityActorPerson } from "./actor-views";
 import { notifyAssignment } from "./events";
 import { entityActivity } from "./schema";
 import { and, asc, desc, eq, exists, gte, isNull, lt, or, sql, type SQLWrapper } from "drizzle-orm";
@@ -61,7 +61,7 @@ type NativeActivityInput = ActivityInput & {
   objectOnly?: boolean;
 };
 
-/** Actions that can move a task or deal into or out of its responsible person's Focus. */
+/** Actions that can move a task into or out of its assignee's Focus. */
 const focusActions = new Set<string>([
   "created",
   "created_from_message",
@@ -71,19 +71,7 @@ const focusActions = new Set<string>([
   "assignee_changed",
   "due_date_changed",
   "project_changed",
-  "owner_changed",
-  "stage_changed",
 ]);
-
-/** Whether an event can change Focus: due tasks and overdue deals of their responsible person. */
-function changesFocus(event: {
-  entityType: EntityType;
-  action: string;
-  changedFields: readonly string[];
-}) {
-  if (event.entityType !== "task" && event.entityType !== "deal") return false;
-  return focusActions.has(event.action) || event.changedFields.includes("expectedCloseDate");
-}
 
 /** Records one change by the scope's actor. See `recordActivities`. */
 export async function recordActivity(
@@ -288,13 +276,11 @@ export async function recordActivities(
       );
   }
   // Self-edits are visible here; the person's other workspaces refresh at the backstop.
-  for (const event of written)
-    if (
-      event.responsibleUserId &&
-      event.responsibleActorEntityId !== ctx.scope.actorEntityId &&
-      changesFocus(event)
-    )
+  for (const event of written) {
+    if (event.entityType !== "task" || !focusActions.has(event.action)) continue;
+    if (event.responsibleUserId && event.responsibleActorEntityId !== ctx.scope.actorEntityId)
       ctx.effects.hint(attentionHint(event.responsibleUserId, ctx.scope.organizationId));
+  }
   for (const event of written) {
     const record: RecordType = recordTypes[event.entityType];
     if (

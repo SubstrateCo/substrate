@@ -90,14 +90,10 @@ test("changing project task labels invalidates its activity without refreshing u
 
 test("deleting a parent invalidates follow-ups for its descendants and unloaded lists, not other projects", async () => {
   const client = new QueryClient();
-  const followUps = [...queryKeys.crm("org"), "follow-ups"];
+  const followUps = [...queryKeys.contactRecords("org"), "follow-ups"];
   const descendant = [...followUps, "descendant"];
-  const company = queryKeys.contactRecord("org", "follow-ups", "company");
   const otherProject = [...followUps, "other"];
   const unloaded = [...followUps, "unloaded"];
-  client.setQueryData(company, {
-    tasks: [{ entityId: "child", projectEntityId: "project" }],
-  });
   client.setQueryData(descendant, {
     tasks: [{ entityId: "child", projectEntityId: "project" }],
   });
@@ -118,7 +114,6 @@ test("deleting a parent invalidates follow-ups for its descendants and unloaded 
       false,
     );
     expect(client.getQueryState(descendant)?.isInvalidated).toBe(true);
-    expect(client.getQueryState(company)?.isInvalidated).toBe(true);
     expect(client.getQueryState(unloaded)?.isInvalidated).toBe(true);
     expect(client.getQueryState(otherProject)?.isInvalidated).toBe(false);
   } finally {

@@ -106,14 +106,14 @@ test("update changes only the supplied fields", async () => {
     id: created.id,
     label: null,
     enabled: false,
-    disabledApps: ["crm"],
+    disabledApps: ["tasks"],
   });
   expect(changed).toEqual({
     ...created,
     name: "Renamed",
     label: null,
     enabled: false,
-    disabledApps: ["crm"],
+    disabledApps: ["tasks"],
   });
 });
 

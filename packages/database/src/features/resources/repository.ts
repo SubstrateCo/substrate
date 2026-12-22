@@ -9,7 +9,6 @@ import { entities } from "../../core/entities/schema";
 import { humanAdminActors } from "../../core/organizations/roles";
 import { RepositoryContext } from "../../core/repository-context";
 import { ValidationError } from "../../errors";
-import { archiveDeal } from "../crm/deals/lifecycle";
 import { archiveChannel, deleteChannel } from "../messaging/channels";
 import { deleteArchivedProject, setProjectArchived } from "../projects/lifecycle";
 import { readerHints } from "../realtime/routing";
@@ -47,7 +46,7 @@ export function resourceRepository(context: RepositoryContext) {
       if (input.organizationId !== context.scope.organizationId)
         throw new ValidationError("Choose the current organization.");
       return context.transaction(async (ctx) => {
-        const entity = await ctx.requireResourceManagement(input.entityId, input.type);
+        await ctx.requireResourceManagement(input.entityId, input.type);
         // Its readers lose or regain it and the admins list it. Read before a delete ends it.
         const organizationId = ctx.scope.organizationId;
         const access = (audience: Readonly<RealtimeAudience>) => ({
@@ -68,11 +67,6 @@ export function resourceRepository(context: RepositoryContext) {
           case "project":
             if (input.action === "delete") await deleteArchivedProject(ctx, input.entityId);
             else await setProjectArchived(ctx, input.entityId, input.action === "archive");
-            break;
-          case "deal":
-            if (input.action === "delete")
-              throw new ValidationError("Archive deals instead of deleting them.");
-            await archiveDeal(ctx, entity, input.action === "archive");
             break;
           case "table":
           case "interface": {

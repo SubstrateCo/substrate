@@ -155,9 +155,8 @@ test("only containers that pass agents to their discussions take one", async () 
   const agent = await ownedAgent(f);
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
   const table = await recordFixtures.table(ctx);
-  const deal = await recordFixtures.deal(ctx);
 
-  for (const id of [task.entityId, table.entityId, deal.entityId])
+  for (const id of [task.entityId, table.entityId])
     expect(
       await rejection(f.messaging("alice").addDiscussionAgent(id, agent.agentId)),
     ).toBeInstanceOf(AccessDeniedError);

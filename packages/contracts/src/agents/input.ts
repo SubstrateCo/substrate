@@ -41,7 +41,7 @@ export const defaultExecutionLimits = {
   reviewedProposals: 8,
 } satisfies ExecutionLimits;
 /** Optional apps whose Substrate skill and tools an agent can go without. */
-export const agentOptionalAppIds = ["tasks", "crm"] as const;
+export const agentOptionalAppIds = ["tasks"] as const;
 export type AgentOptionalAppId = (typeof agentOptionalAppIds)[number];
 export const agentDisabledApps = z
   .array(z.enum(agentOptionalAppIds))

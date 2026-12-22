@@ -22,7 +22,6 @@ import { contactApplicationRepository } from "../../contacts/repository";
 import { contextContactInteractionRepository } from "../../context/interactions/contact-interactions";
 import { related } from "../../context/records/related";
 import { attachReference, detachReference } from "../../context/service";
-import { crmRepository } from "../../crm/repository";
 import { libraryRepository } from "../../files/library/library";
 import { interfacesRepository } from "../../interfaces/repository";
 import { loadConversation } from "../../messaging/access";
@@ -41,7 +40,6 @@ import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
 import { mcpInterfaceTools } from "../tables/interfaces";
 import { mcpTableTools } from "../tables/tables";
-import { linkSummary } from "./links";
 import { recordMetadata } from "./metadata";
 import { and, eq } from "drizzle-orm";
 
@@ -97,14 +95,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
         contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
         company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
-        deal: async () => {
-          const crm = crmRepository(ctx);
-          const found = await crm.getDeal(recordId);
-          const stageName =
-            (await crm.pipeline()).find((stage) => stage.id === found.deal.stageId)?.name ?? null;
-          const record = { ...found, deal: { ...found.deal, stageName } };
-          return { record, linked: await linkSummary(ctx, identity, recordId) };
-        },
         contact_interaction: () => mcpContactTools(ctx, identity).getInteraction(recordId),
         table: () => mcpTableTools(ctx, identity).get({ tableId: recordId }),
         table_row: () =>
@@ -209,7 +199,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (type === "project")
         await (archived ? projects.archive(recordId) : projects.restore(recordId));
       if (type === "task") await taskRepository(ctx).setArchived(recordId, archived);
-      if (type === "deal") await crmRepository(ctx).archive(recordId, archived);
       if (type === "contact") await contactApplicationRepository(ctx).archive(recordId, archived);
       if (type === "company") await companiesRepository(ctx).archiveCompany(recordId, archived);
       if (type === "channel")
@@ -258,8 +247,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       const change = { requestId, actorEntityId: actorId, level };
       if (type === "project" && level) await projectRepository(ctx).share(recordId, actorId, level);
       if (type === "project" && !level) await projectRepository(ctx).revoke(recordId, actorId);
-      if (type === "deal" && level) await crmRepository(ctx).share(recordId, actorId, level);
-      if (type === "deal" && !level) await crmRepository(ctx).revoke(recordId, actorId);
       if (type === "table") await tablesRepository(ctx).share({ ...change, tableId: recordId });
       if (type === "interface")
         await interfacesRepository(ctx).share({ ...change, interfaceId: recordId });

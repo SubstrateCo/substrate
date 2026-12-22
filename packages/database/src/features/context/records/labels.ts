@@ -3,14 +3,12 @@ import type { RecordLabel } from "@substrate/contracts/context/input";
 import { activeActorCondition, visibleActorCondition } from "../../../core/actors/access";
 import { actorDisplayName } from "../../../core/actors/display-name";
 import { actors } from "../../../core/actors/schema";
-import { enabledApps } from "../../../core/apps/access";
 import { contactAddresses, contactUrls } from "../../../core/contacts/details/details.schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
-import { crmStages } from "../../crm/schema";
 import { visibleConversations } from "../../messaging/access";
 import { conversationDisplayName } from "../../messaging/display-name";
 import { messagingConversations, messagingMessages } from "../../messaging/schema";
@@ -34,7 +32,7 @@ const excerpt = (text: string) => (text.length > 120 ? `${text.slice(0, 119)}…
 
 /**
  * Names for record IDs, such as those a proposal's input names, for the reader to recognize.
- * Each ID is looked up as a record, conversation, message, person or agent, pipeline stage, task
+ * Each ID is looked up as a record, conversation, message, person or agent, task
  * link or contact detail, with the access rules the views use. IDs the reader cannot open are
  * left out, so a missing ID tells nothing about the record.
  */
@@ -115,14 +113,6 @@ export async function recordLabels(
           conversationId: message.conversationId,
         }),
       );
-  }
-
-  if (missing().length && (await enabledApps(ctx)).includes("crm")) {
-    const stages = await ctx.db
-      .select({ id: crmStages.id, name: crmStages.name })
-      .from(crmStages)
-      .where(and(eq(crmStages.organizationId, organizationId), inArray(crmStages.id, missing())));
-    for (const stage of stages) found.set(stage.id, label(stage.id, "pipeline_stage", stage.name));
   }
 
   if (missing().length) {

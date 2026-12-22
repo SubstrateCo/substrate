@@ -1,5 +1,5 @@
 import { concurrently, rejected, result } from "../test-support/api";
-import { createCrm } from "../test-support/crm";
+import { createContactRecord } from "../test-support/contacts";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
 
@@ -9,11 +9,11 @@ test("interaction workspace reads are organization-wide, isolated from outsiders
   request: anonymous,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const contact = await createCrm(owner, {
+  const contact = await createContactRecord(owner, {
     action: "createContact",
     displayName: "Workspace customer",
   });
-  const interaction = await createCrm(owner, {
+  const interaction = await createContactRecord(owner, {
     action: "createInteraction",
     participants: [contact.entityId],
     kind: "meeting",

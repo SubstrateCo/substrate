@@ -75,14 +75,6 @@ await mock.module("@/api/contacts/requests", () => ({
     return { company: { entityId: "company" } };
   },
 }));
-const crmApi = { ...(await import("@/api/crm/requests")) };
-await mock.module("@/api/crm/requests", () => ({
-  ...crmApi,
-  getDeal: async () => {
-    reads.push("deal");
-    return { deal: { entityId: "deal" } };
-  },
-}));
 const calendarApi = { ...(await import("@/api/calendar/requests")) };
 await mock.module("@/api/calendar/requests", () => ({
   ...calendarApi,
@@ -112,10 +104,9 @@ const { messagesQueryOptions } = await import("@/queries/messaging/options");
 const { projectQueryOptions } = await import("@/queries/tasks/options");
 const { loadTasksRoute } = await import("@/queries/tasks/route");
 const { contactOptions, companyOptions } = await import("@/queries/contacts/options");
-const { dealOptions } = await import("@/queries/crm/options");
 const { calendarEventOptions } = await import("@/queries/calendar/options");
 const { interactionRecordOptions } = await import("@/queries/context/interactions");
-const { contactLink, companyLink, crmLink } = await import("@/lib/navigation/record-links");
+const { contactLink, companyLink } = await import("@/lib/navigation/record-links");
 
 afterEach(() => {
   cleanup();
@@ -201,12 +192,6 @@ async function fixture(kind: "project" | "conversation") {
           intent={{ organizationId: "org", kind: "company", id: "company" }}
         >
           Company
-        </IntentLink>
-        <IntentLink
-          {...crmLink("org", "deals", "deal")}
-          intent={{ organizationId: "org", kind: "deal", id: "deal" }}
-        >
-          Deal
         </IntentLink>
         <IntentLink
           to="/tasks"
@@ -358,7 +343,6 @@ for (const name of ["First task", "Prevented task"]) {
 for (const [kind, label] of [
   ["contact", "Contact"],
   ["company", "Company"],
-  ["deal", "Deal"],
   ["calendar_event", "Calendar event"],
   ["contact_interaction", "Contact interaction"],
 ] as const) {
@@ -373,8 +357,6 @@ for (const [kind, label] of [
         expect((await f.client.query(contactOptions("org", kind))).profile.entityId).toBe(kind);
       } else if (kind === "company") {
         expect((await f.client.query(companyOptions("org", kind))).company.entityId).toBe(kind);
-      } else if (kind === "deal") {
-        expect((await f.client.query(dealOptions("org", kind))).deal.entityId).toBe(kind);
       } else if (kind === "calendar_event") {
         expect(await f.client.query(calendarEventOptions("org", kind))).toMatchObject({
           entityId: kind,

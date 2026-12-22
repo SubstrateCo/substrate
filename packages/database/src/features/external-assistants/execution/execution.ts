@@ -289,8 +289,6 @@ async function runServerTool(
       pendingReplay: async (ctx: RepositoryContext) => {
         const configuration = mcpTools.publish_object_configuration.input.parse(input);
         await readAgentObjectConfiguration(ctx, configuration);
-        if (configuration.objectKey === "deal")
-          await ctx.requireOrganizationAdmin({ human: false });
       },
     }),
     work: (ctx) => {

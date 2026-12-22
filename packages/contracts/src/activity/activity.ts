@@ -8,7 +8,6 @@ import {
   contactActivityGroups,
   contactActivityLabels,
 } from "../contacts/activity.ts";
-import { crmActivityActions, crmActivityGroups, crmActivityLabels } from "../crm/activity.ts";
 import type { ActorType, EntityType } from "../records/registry.ts";
 import {
   tableActivityActions,
@@ -51,7 +50,6 @@ const sharedActivityActions = [
 export const activityActions = [
   ...sharedActivityActions,
   ...taskActivityActions,
-  ...crmActivityActions,
   ...contactActivityActions,
   ...tableActivityActions,
 ] as const;
@@ -90,7 +88,6 @@ const sharedActivityGroups = {
 export const activityEventGroup: Record<ActivityAction, ActivityEventGroup | null> = {
   ...sharedActivityGroups,
   ...taskActivityGroups,
-  ...crmActivityGroups,
   ...contactActivityGroups,
   ...tableActivityGroups,
 };
@@ -98,7 +95,6 @@ export const activityEventGroup: Record<ActivityAction, ActivityEventGroup | nul
 const activityLabels = {
   ...sharedActivityLabels,
   ...taskActivityLabels,
-  ...crmActivityLabels,
   ...contactActivityLabels,
   ...tableActivityLabels,
 } as const satisfies Record<ActivityAction, string>;
@@ -118,16 +114,6 @@ const recordActivityFields = [
   "nameSuffix",
   "nickname",
   "title",
-  "company",
-  "contacts",
-  "primaryContact",
-  "stage",
-  "amount",
-  "currency",
-  "expectedCloseDate",
-  "outcome",
-  "lostReason",
-  "owner",
   "identifier",
   "address",
   "url",
@@ -175,16 +161,6 @@ export const activityFieldLabels = {
   nickname: "Nickname",
   notes: "Notes",
   title: "Title",
-  company: "Company",
-  contacts: "Contacts",
-  primaryContact: "Primary contact",
-  stage: "Stage",
-  amount: "Amount",
-  currency: "Currency",
-  expectedCloseDate: "Expected close date",
-  outcome: "Outcome",
-  lostReason: "Lost reason",
-  owner: "Responsible owner",
   identifier: "Contact method",
   address: "Address",
   url: "Website",

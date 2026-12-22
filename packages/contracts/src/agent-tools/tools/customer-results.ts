@@ -1,5 +1,4 @@
 import { contactIdentifierSearch } from "../../contacts/input.ts";
-import { crmReportFilters } from "../../crm/report-input.ts";
 import { id, level, timestamp } from "./shared.ts";
 import { z } from "zod";
 
@@ -70,23 +69,4 @@ export const contactListItem = z
   })
   .catchall(z.json());
 
-export const dealRecord = z
-  .object({
-    entityId: id,
-    title: z.string(),
-    version: z.number().int(),
-    stageId: id,
-    stageName: z.string().nullable().optional().describe("Present on lists and record reads."),
-    outcome: crmReportFilters.shape.outcome.unwrap(),
-    ownerActorEntityId: id,
-    companyEntityId: id.nullable(),
-    amount: z.string().nullable(),
-    currency: z.string().nullable(),
-    expectedCloseDate: z.iso.date().nullable(),
-    summary: z.string(),
-    archivedAt: timestamp.nullable(),
-  })
-  .catchall(z.json());
-
 export const companyDetail = z.object({ company: companyRecord }).catchall(z.json());
-export const dealDetail = z.object({ deal: dealRecord }).catchall(z.json());

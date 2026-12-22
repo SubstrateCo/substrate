@@ -224,7 +224,7 @@ test("stale task extensions roll back native edits, moves, activity and all earl
   expect(batch.tasks[1]).not.toHaveProperty("extensions");
 });
 
-test("stale schema and creation revisions roll back tasks and CRM follow-up links", async () => {
+test("stale schema and creation revisions roll back tasks and customer follow-up links", async () => {
   const { createTask, call, text } = await extensionsFixture();
   const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
   const before = await call("list_tasks", {});
@@ -270,9 +270,9 @@ test("stale schema and creation revisions roll back tasks and CRM follow-up link
   const followUp = await createTask({
     title: "Follow up",
     sourceRecordId: company.entityId,
-    extensions: { expectedSchemaVersion: 1, expectedVersion: 0, set: { [text.id]: "CRM" } },
+    extensions: { expectedSchemaVersion: 1, expectedVersion: 0, set: { [text.id]: "customer" } },
   });
-  expect(followUp.extensions?.values).toEqual({ [text.id]: "CRM" });
+  expect(followUp.extensions?.values).toEqual({ [text.id]: "customer" });
   expect(
     (await call("list_tasks", { sourceRecordId: company.entityId })).items.map(({ id }) => id),
   ).toEqual([followUp.id]);

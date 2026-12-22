@@ -142,10 +142,10 @@ describe("shared projections and changes", () => {
     expect(Object.keys(selection)).toEqual(["name"]);
     expect(selection.name).toBe(nameBinding.select);
     expect(
-      readObjectValues(company, { title: "Acme", summary: "CRM", privateField: "hidden" }),
+      readObjectValues(company, { title: "Acme", summary: "Logistics", privateField: "hidden" }),
     ).toEqual({
       name: "Acme",
-      summary: "CRM",
+      summary: "Logistics",
     });
   });
 

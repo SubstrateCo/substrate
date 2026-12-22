@@ -26,8 +26,6 @@ export const objectVariantCatalogs = pgTable(
     revision: integer("revision").default(1).notNull(),
     writeRevision: integer("write_revision").default(0).notNull(),
     catalog: jsonb("catalog").$type<VariantCatalog>().notNull(),
-    scopeEntityId: uuid("scope_entity_id").generatedAlwaysAs(sql`CASE
-      WHEN object_key = 'deal' THEN NULL::uuid ELSE scope_id END`),
     scopeEntityType: entityType("scope_entity_type").generatedAlwaysAs(sql`CASE
       WHEN object_key = 'task' THEN 'project'::entity_type
       WHEN object_key = 'table_row' THEN 'table'::entity_type ELSE NULL::entity_type END`),
@@ -44,14 +42,13 @@ export const objectVariantCatalogs = pgTable(
     }).onDelete("cascade"),
     foreignKey({
       name: "obj_variant_catalogs_scope_fk",
-      columns: [table.organizationId, table.scopeEntityId, table.scopeEntityType],
+      columns: [table.organizationId, table.scopeId, table.scopeEntityType],
       foreignColumns: [entities.organizationId, entities.entityId, entities.entityType],
     }).onDelete("cascade"),
-    index("object_variant_catalogs_scope_idx").on(table.organizationId, table.scopeEntityId),
+    index("object_variant_catalogs_scope_idx").on(table.organizationId, table.scopeId),
     check(
       "object_variant_catalogs_scope_check",
-      sql`(${table.objectKey} = 'deal' AND ${table.scopeId} = '00000000-0000-0000-0000-000000000000'::uuid)
-        OR (${table.scopeEntityType} IS NOT NULL AND ${table.scopeId} <> '00000000-0000-0000-0000-000000000000'::uuid)`,
+      sql`${table.scopeEntityType} IS NOT NULL AND ${table.scopeId} <> '00000000-0000-0000-0000-000000000000'::uuid`,
     ),
     check(
       "object_variant_catalogs_revision_check",
@@ -72,8 +69,6 @@ export const objectVariantRecords = pgTable(
     stateId: uuid("state_id"),
     revision: integer("revision").notNull(),
     version: integer("version").default(0).notNull(),
-    accessEntityId: uuid("access_entity_id").generatedAlwaysAs(sql`CASE
-      WHEN object_key = 'deal' THEN entity_id ELSE scope_id END`),
   },
   (table) => [
     foreignKey({
@@ -92,7 +87,7 @@ export const objectVariantRecords = pgTable(
     }).onDelete("cascade"),
     foreignKey({
       name: "obj_variant_records_scope_fk",
-      columns: [table.organizationId, table.entityId, table.accessEntityId],
+      columns: [table.organizationId, table.entityId, table.scopeId],
       foreignColumns: [entities.organizationId, entities.entityId, entities.accessEntityId],
     }),
     index("object_variant_records_catalog_idx").on(

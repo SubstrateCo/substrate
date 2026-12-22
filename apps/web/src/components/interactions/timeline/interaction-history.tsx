@@ -35,7 +35,7 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { resourceState } from "@/lib/resource-state";
 import { useInteractionSources } from "@/queries/calendar/interaction-sources";
-import type { contactTimelineOptions } from "@/queries/contact-records/options";
+import { contactTimelineOptions } from "@/queries/contact-records/options";
 import { interactionsOptions } from "@/queries/context/interactions";
 import { keepPageWhileTurning } from "@/queries/pagination/page-turn";
 import { MessageSquare, Pencil, Trash2, Users } from "lucide-react";
@@ -218,16 +218,14 @@ const interactionScopeFields: FilterField<InteractionScopeFieldId>[] = [
 export function InteractionRollup({
   entityId,
   initialMode,
-  timelineOptions,
 }: {
   entityId: string;
   initialMode: ContactTimelineMode;
-  timelineOptions: typeof contactTimelineOptions;
 }) {
   const { organizationId } = useWorkspaceScope();
   const [mode, setMode] = useState(initialMode);
   const pages = useCursorPages<{ beforeOccurredAt: string; beforeEntityId: string }>();
-  const options = timelineOptions(organizationId, entityId, mode, pages.cursor ?? null);
+  const options = contactTimelineOptions(organizationId, entityId, mode, pages.cursor ?? null);
   const query = useQuery({
     ...options,
     placeholderData: keepPageWhileTurning(options.queryKey),

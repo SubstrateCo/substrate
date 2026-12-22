@@ -55,7 +55,7 @@ test("source kind distinguishes direct messages, channel mentions and record com
   expect(alertText(comment, "sender")).toEqual({ title: "Maya commented", body: "" });
 });
 
-test("company alerts open the core companies section without CRM", () => {
+test("company alerts open the core companies section", () => {
   expect(
     noticeURL(
       {
@@ -74,9 +74,9 @@ test("an assignment alert carries a generic record target and registry label", (
   const assignment: NoticeRow = {
     ...row,
     kind: "assignment",
-    entityId: "deal",
-    entityType: "deal",
-    location: null,
+    entityId: "task",
+    entityType: "task",
+    location: "p",
     conversationId: null,
     messageId: null,
     title: "Renewal",
@@ -84,17 +84,17 @@ test("an assignment alert carries a generic record target and registry label", (
   expect(noticeTarget(assignment, "org")).toEqual({
     kind: "record",
     organizationId: "org",
-    entityType: "deal",
-    entityId: "deal",
-    location: null,
+    entityType: "task",
+    entityId: "task",
+    location: "p",
   });
   expect(alertText(assignment, "full")).toEqual({
-    title: "Maya assigned you a deal",
+    title: "Maya assigned you a task",
     body: "Renewal",
   });
-  expect(alertText(assignment, "sender")).toEqual({ title: "Maya assigned you a deal", body: "" });
-  expect(alertText(assignment, "hidden")).toEqual({ title: "Deal assigned to you", body: "" });
+  expect(alertText(assignment, "sender")).toEqual({ title: "Maya assigned you a task", body: "" });
+  expect(alertText(assignment, "hidden")).toEqual({ title: "Task assigned to you", body: "" });
   expect(noticeURL(noticeTarget(assignment, "org")!, "substrate://app/")).toBe(
-    "substrate://app/crm?workspaceId=org&section=deals&recordId=deal",
+    "substrate://app/tasks?workspaceId=org&projectId=p&taskId=task",
   );
 });

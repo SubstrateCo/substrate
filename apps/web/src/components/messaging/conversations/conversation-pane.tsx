@@ -434,7 +434,6 @@ function ConversationView({
               />
               <ConversationRecordSheet
                 conversation={conversation}
-                source={source}
                 open={sheet}
                 onClose={() => dismiss({ sheet: undefined })}
               />

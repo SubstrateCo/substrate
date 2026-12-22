@@ -1,6 +1,6 @@
+import { contactFromMessage } from "@substrate/contracts/contacts/from-message";
 import {
   companyWrite,
-  contactFromMessage,
   contactsList,
   contactsRecord,
   contactWrite,

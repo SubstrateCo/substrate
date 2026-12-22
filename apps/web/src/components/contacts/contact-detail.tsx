@@ -1,4 +1,4 @@
-import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities";
+import { contactRecordCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   contactIdentifierFormSchema,
   toContactIdentifierFields,
@@ -64,7 +64,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const { dialog, open, close } = detail;
   const { profile, affiliations, level } = data;
   const archived = !!data.archivedAt;
-  const capabilities = crmRecordCapabilities({ level, archived });
+  const capabilities = contactRecordCapabilities({ level, archived });
   const canEdit = capabilities.canEdit;
   const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
@@ -112,7 +112,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <RelatedPanel
           entityId={entityId}
           show="structure"
-          structureTitle="Companies and deals"
+          structureTitle="Companies"
           excludeStructureTypes={["contact_interaction"]}
           structureCreate={
             canEdit && {

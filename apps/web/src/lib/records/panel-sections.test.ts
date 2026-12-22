@@ -10,20 +10,22 @@ describe("panel section state", () => {
   it("applies a saved choice only to its own panel type", () => {
     const saved = withSectionState({}, "task", "activity", "open");
     expect(sectionState(saved, "task", "activity")).toBe("open");
-    expect(sectionState(saved, "deal", "activity")).toBe("collapsed");
+    expect(sectionState(saved, "company", "activity")).toBe("collapsed");
   });
 
   it("drops a choice that matches the default, so a later default change still applies", () => {
-    const opened = withSectionState({}, "deal", "activity", "open");
-    const hidden = withSectionState(opened, "deal", "links", "hidden");
-    expect(withSectionState(hidden, "deal", "activity", "collapsed")).toEqual({
-      deal: { links: "hidden" },
+    const opened = withSectionState({}, "company", "activity", "open");
+    const hidden = withSectionState(opened, "company", "links", "hidden");
+    expect(withSectionState(hidden, "company", "activity", "collapsed")).toEqual({
+      company: { links: "hidden" },
     });
-    expect(withSectionState({ deal: { links: "hidden" } }, "deal", "links", "open")).toEqual({});
+    expect(withSectionState({ company: { links: "hidden" } }, "company", "links", "open")).toEqual(
+      {},
+    );
   });
 
   it("resets one panel type and keeps the others", () => {
-    const saved = { task: { links: "hidden" as const }, deal: { activity: "open" as const } };
-    expect(withoutPanelChoices(saved, "task")).toEqual({ deal: { activity: "open" } });
+    const saved = { task: { links: "hidden" as const }, company: { activity: "open" as const } };
+    expect(withoutPanelChoices(saved, "task")).toEqual({ company: { activity: "open" } });
   });
 });

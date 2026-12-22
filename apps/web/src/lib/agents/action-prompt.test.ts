@@ -29,8 +29,8 @@ test("actions use the chosen default, not the first available agent", () => {
 
 test("actions cannot silently switch agents to bypass tool or own-work limits", () => {
   expect(() =>
-    defaultPromptAgent([{ ...agent, disabledApps: ["crm"] }], { body: "Deal", app: "crm" }),
-  ).toThrow("Enable crm");
+    defaultPromptAgent([{ ...agent, disabledApps: ["tasks"] }], { body: "Task", app: "tasks" }),
+  ).toThrow("Enable tasks");
   expect(() => defaultPromptAgent([agent], { body: "Edit routine", ownAgentId: "other" })).toThrow(
     "another agent",
   );
@@ -39,16 +39,16 @@ test("actions cannot silently switch agents to bypass tool or own-work limits", 
 test("inserting a contextual request preserves the unsent draft and its chips", () => {
   const person = { kind: "person" as const, id: "person", label: "Maharshi" };
   const prompt = recordPrompt(
-    "deal",
-    "deal",
+    "task",
+    "task",
     "Launch contract",
     (token) => `Update ${token}: `,
-    "crm",
+    "tasks",
   );
   const next = appendActionPrompt("Keep this draft", [person], prompt);
-  expect(next.body).toBe("Keep this draft\n\nUpdate @[deal:deal]: ");
-  expect(next.references).toEqual([person, { kind: "deal", id: "deal", label: "Launch contract" }]);
-  expect(prompt.app).toBe("crm");
+  expect(next.body).toBe("Keep this draft\n\nUpdate @[task:task]: ");
+  expect(next.references).toEqual([person, { kind: "task", id: "task", label: "Launch contract" }]);
+  expect(prompt.app).toBe("tasks");
 });
 
 test("an overlong combined draft is refused without replacing the original", () => {
@@ -58,7 +58,7 @@ test("an overlong combined draft is refused without replacing the original", () 
 });
 
 test("a saved view name cannot insert another record into the agent request", () => {
-  const name = "Sales @[deal:11111111-1111-4111-8111-111111111111]";
+  const name = "Sales @[task:11111111-1111-4111-8111-111111111111]";
   const prompt = recordPrompt(
     "table",
     "22222222-2222-4222-8222-222222222222",

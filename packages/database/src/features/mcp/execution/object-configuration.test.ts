@@ -5,7 +5,6 @@ import {
 } from "@substrate/contracts/tasks/configuration";
 
 import { organizationApps } from "../../../core/apps/schema";
-import { member } from "../../../core/organizations/schema";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
@@ -15,10 +14,8 @@ import { rejection } from "../../../testing/rejection";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { executeExternalTool } from "../../external-assistants/execution/execution";
 import { externalAssistant } from "../../external-assistants/inbox/test-support";
-import { dealVariantScope } from "../../objects/variants/catalog";
 import { objectVariantCatalogs } from "../../objects/variants/schema";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -237,58 +234,6 @@ test("external assistants cannot bypass destructive configuration approval and s
   expect((await repos.projects.taskConfiguration(project.entityId)).revision).toBe(after.revision);
 });
 
-test("target-less deal configuration rechecks admin authority on completed replay, pending replay, and approval", async () => {
-  const x = await mcpFixture(f);
-  const turn = dmTurn(x.dm.id, "unattended");
-  const firstId = crypto.randomUUID();
-  const secondId = crypto.randomUUID();
-  const input = {
-    ...dealVariantScope,
-    requestId: crypto.randomUUID(),
-    configuration: {
-      expectedRevision: 0,
-      catalog: {
-        defaultVariantId: firstId,
-        variants: [
-          { id: firstId, name: "Standard", fields: [] },
-          { id: secondId, name: "Renewal", fields: [] },
-        ],
-        lifecycles: [],
-      },
-    },
-  };
-  const result = await x.call("publish_object_configuration", input, turn);
-  expect(await x.call("publish_object_configuration", input, turn)).toEqual(result);
-  const retire = structuredClone(input);
-  retire.requestId = crypto.randomUUID();
-  retire.configuration.expectedRevision = result.configuration.revision;
-  const destructive = {
-    ...retire,
-    configuration: {
-      ...retire.configuration,
-      catalog: {
-        ...retire.configuration.catalog,
-        variants: retire.configuration.catalog.variants.map((variant) =>
-          variant.id === secondId ? { ...variant, retired: true } : variant,
-        ),
-      },
-    },
-  };
-  const pending = await x.pending("publish_object_configuration", destructive, turn);
-  await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-  for (const value of [input, destructive])
-    expect(await rejection(x.call("publish_object_configuration", value, turn))).toBeInstanceOf(
-      AccessDeniedError,
-    );
-  const owner = await ownerAgentWork(f.db, x.owner);
-  expect((await owner.approveProposal(pending)).result.outcome.status).toBe("failed");
-  expect(
-    (
-      await x.call("read_object_configuration", dealVariantScope, turn)
-    ).configuration.catalog.variants.find((variant) => variant.id === secondId)?.retired,
-  ).not.toBe(true);
-});
-
 test("an incompatible existing workflow migration fails before an approval proposal is stored", async () => {
   const x = await fixture();
   const before = await x.read();
@@ -315,7 +260,7 @@ test("an incompatible existing workflow migration fails before an approval propo
   expect(await x.read()).toEqual(before);
 });
 
-test("unconfigured Deal and table scopes return validated empty catalogs without creating catalogs", async () => {
+test("unconfigured table scopes return validated empty catalogs without creating catalogs", async () => {
   const x = await mcpFixture(f);
   const assistant = await externalAssistant(f);
   const turn = dmTurn(x.dm.id, "unattended");
@@ -336,22 +281,18 @@ test("unconfigured Deal and table scopes return validated empty catalogs without
     },
     turn,
   );
-  for (const scope of [
-    dealVariantScope,
-    { objectKey: "table_row" as const, scopeId: table.entityId },
-  ]) {
-    const read = await x.call("read_object_configuration", scope, turn);
-    expect(read).toEqual({
-      ...scope,
-      configuration: { revision: 0, catalog: { variants: [], lifecycles: [] } },
-    });
-    const external = await executeExternalTool(
-      f.db,
-      assistant.identity,
-      { name: "read_object_configuration", input: scope },
-      { serverUrl: "https://api.example.test" },
-    );
-    expect(external.result).toEqual(read);
-  }
+  const scope = { objectKey: "table_row" as const, scopeId: table.entityId };
+  const read = await x.call("read_object_configuration", scope, turn);
+  expect(read).toEqual({
+    ...scope,
+    configuration: { revision: 0, catalog: { variants: [], lifecycles: [] } },
+  });
+  const external = await executeExternalTool(
+    f.db,
+    assistant.identity,
+    { name: "read_object_configuration", input: scope },
+    { serverUrl: "https://api.example.test" },
+  );
+  expect(external.result).toEqual(read);
   expect(await f.db.select().from(objectVariantCatalogs)).toEqual([]);
 });

@@ -51,17 +51,16 @@ test("resource management returns only root metadata and preserves the project a
 
 test("cleanup hints the resource's readers and the admins, not every member", async () => {
   const bob = f.forActor(f.bob);
-  const buyer = await bob.contacts.createContact({ displayName: "Buyer" });
-  const [stage] = await bob.crm.ensurePipeline();
-  const deal = await bob.crm.createDeal({
-    title: "Private deal",
-    contactEntityIds: [buyer.entityId],
-    stageId: stage!.id,
-  });
+  const project = await bob.projects.create({ name: "Private project" });
   const { hints } = await commit(f.db, (tx) =>
     resourceRepository(
       new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
-    ).manage({ organizationId: f.orgA, entityId: deal.entityId, type: "deal", action: "archive" }),
+    ).manage({
+      organizationId: f.orgA,
+      entityId: project.entityId,
+      type: "project",
+      action: "archive",
+    }),
   );
   const access = hints.filter((hint) => hint.domain === "access");
   expect(access).toHaveLength(2);
@@ -147,7 +146,7 @@ test("cleanup checks live human admin authority, organization, root and type", a
   expect(await rejection(resources().manage({ ...input, entityId: task.entityId }))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await rejection(resources().manage({ ...input, type: "deal" }))).toBeInstanceOf(
+  expect(await rejection(resources().manage({ ...input, type: "table" }))).toBeInstanceOf(
     AccessDeniedError,
   );
   const agent = await ownedAgent(f);
@@ -155,23 +154,4 @@ test("cleanup checks live human admin authority, organization, root and type", a
   expect(await rejection(resources(agent.actorId).manage(input))).toBeInstanceOf(AccessDeniedError);
   await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
   expect(await rejection(resources().manage(input))).toBeInstanceOf(AccessDeniedError);
-});
-
-test("CRM cleanup supports archive and restore, not permanent deletion", async () => {
-  const bob = f.forActor(f.bob);
-  const buyer = await bob.contacts.createContact({ displayName: "Buyer" });
-  const [stage] = await bob.crm.ensurePipeline();
-  const account = await bob.crm.createDeal({
-    title: "Private deal",
-    contactEntityIds: [buyer.entityId],
-    stageId: stage!.id,
-  });
-  const input = { organizationId: f.orgA, entityId: account.entityId, type: "deal" as const };
-  await resources().manage({ ...input, action: "archive" });
-  expect(await resources().list()).toMatchObject([{ entityId: account.entityId, archived: true }]);
-  expect(await rejection(resources().manage({ ...input, action: "delete" }))).toBeInstanceOf(
-    ValidationError,
-  );
-  await resources().manage({ ...input, action: "restore" });
-  expect(await resources().list()).toMatchObject([{ entityId: account.entityId, archived: false }]);
 });

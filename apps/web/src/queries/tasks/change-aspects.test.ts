@@ -13,7 +13,7 @@ test("status-only task hints spend zero reads on descriptions, locations, attach
       queryKeys.projectTask("org", "project", "task"),
       queryKeys.taskInspector("org", "project", "task"),
       queryKeys.activity("org", "task"),
-      [...queryKeys.crm("org"), "follow-ups", "deal"],
+      [...queryKeys.contactRecords("org"), "follow-ups", "company"],
       queryKeys.notificationGroupLists("org"),
     ];
     const content = [

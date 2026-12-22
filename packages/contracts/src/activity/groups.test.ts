@@ -33,5 +33,5 @@ test("a changed-field filter can name the field of every content action that cha
 test("an event's changed fields include the field its action names", () => {
   expect(eventChangedFields("title_changed", [])).toEqual(["title"]);
   expect(eventChangedFields("due_date_changed", [])).toEqual(["dueDate"]);
-  expect(eventChangedFields("updated", ["amount"])).toEqual(["amount"]);
+  expect(eventChangedFields("updated", ["summary"])).toEqual(["summary"]);
 });

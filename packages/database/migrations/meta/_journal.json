@@ -673,6 +673,13 @@
       "when": 1797961868215,
       "tag": "0095_desktop_one_task",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1797973391667,
+      "tag": "0096_remove_crm",
+      "breakpoints": true
     }
   ]
 }

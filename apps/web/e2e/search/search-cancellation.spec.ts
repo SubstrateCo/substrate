@@ -142,7 +142,7 @@ test("closing the task-link picker aborts even an empty browse query", async ({
   await expect(dialog).toHaveCount(0);
 });
 
-test("CRM search waits for typing to settle and aborts the old request immediately", async ({
+test("Company search waits for typing to settle and aborts the old request immediately", async ({
   account,
   client,
 }) => {
@@ -235,13 +235,13 @@ test("leaving organization members or invitations aborts its Better Auth read", 
         const aborted = page.waitForEvent("requestfailed", {
           predicate: (failed) => failed === request,
         });
-        await page.getByRole("link", { name: "CRM (Experimental)", exact: true }).click();
+        await page.getByRole("link", { name: "Tasks", exact: true }).click();
         expect((await aborted).failure()?.errorText).toContain("ERR_ABORTED");
       } finally {
         release.resolve();
         await delivered.promise;
       }
-      await expect(page).toHaveURL(/\/crm/);
+      await expect(page).toHaveURL(/\/tasks/);
       await page.unroute(`**/api/auth/organization/${endpoint}?**`);
     });
   }

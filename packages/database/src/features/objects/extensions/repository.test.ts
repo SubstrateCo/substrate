@@ -162,9 +162,9 @@ test("provisioning needs a human admin and extension access stays organization s
 
 test("references use join rows, hide private titles, and roll back invalid scalar/reference patches", async () => {
   const company = await recordFixtures.company(ctx());
-  const deal = await recordFixtures.deal(ctx());
+  const project = await recordFixtures.project(ctx());
   const text = field();
-  const reference = field("record", { types: ["deal"], multiple: false });
+  const reference = field("record", { types: ["project"], multiple: false });
   await provision("company", [text, reference]);
   const base = {
     objectKey: "company" as const,
@@ -174,23 +174,23 @@ test("references use join rows, hide private titles, and roll back invalid scala
   await patchObjectExtensions(ctx(), {
     ...base,
     expectedVersion: 0,
-    set: { [text.id]: "North", [reference.id]: [deal.entityId] },
+    set: { [text.id]: "North", [reference.id]: [project.entityId] },
   });
   expect((await f.db.select().from(objectExtensionValues))[0]!.values).toEqual({
     [text.id]: "North",
   });
   expect((await readObjectExtensions(ctx(f.bob), base)).values[reference.id]).toEqual([
-    { entityId: deal.entityId, entityType: "deal", title: null },
+    { entityId: project.entityId, entityType: "project", title: null },
   ]);
   expect(
     await rejection(
       readObjectExtensions(ctx(f.bob), {
-        objectKey: "deal",
-        entityId: deal.entityId,
+        objectKey: "project",
+        entityId: project.entityId,
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
-  expect(await extensionBacklinks(ctx(), deal.entityId)).toContainEqual({
+  expect(await extensionBacklinks(ctx(), project.entityId)).toContainEqual({
     entityId: company.entityId,
     objectKey: "company",
     fieldId: reference.id,
@@ -205,7 +205,7 @@ test("references use join rows, hide private titles, and roll back invalid scala
   expect(invalid).toBeInstanceOf(ValidationError);
   expect((await readObjectExtensions(ctx(), base)).values[text.id]).toBe("North");
   expect((await f.db.select().from(objectExtensionReferences))[0]!.referencedEntityId).toBe(
-    deal.entityId,
+    project.entityId,
   );
   // A hidden reference may stay when its source is edited.
   expect(
@@ -213,14 +213,14 @@ test("references use join rows, hide private titles, and roll back invalid scala
       await patchObjectExtensions(ctx(f.bob), {
         ...base,
         expectedVersion: 1,
-        set: { [text.id]: "South", [reference.id]: [deal.entityId] },
+        set: { [text.id]: "South", [reference.id]: [project.entityId] },
       })
     ).version,
   ).toBe(2);
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(eq(organizationApps.appId, "crm"));
+    .where(eq(organizationApps.appId, "tasks"));
   expect((await readObjectExtensions(ctx(f.bob), base)).values[reference.id]).toBeUndefined();
 });
 

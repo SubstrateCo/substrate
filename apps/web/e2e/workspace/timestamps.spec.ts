@@ -1,4 +1,4 @@
-import { createCrm } from "../../../server/integration/test-support/crm";
+import { createContactRecord } from "../../../server/integration/test-support/contacts";
 import { test } from "../test-support/workspace-fixtures";
 import { parallelSteps } from "./viewports";
 import { expect } from "@playwright/test";
@@ -19,7 +19,7 @@ test("local input survives UTC storage and another viewer's zone in winter and s
   for (const [date] of dates)
     contacts.set(
       date,
-      await createCrm(account, {
+      await createContactRecord(account, {
         action: "createContact",
         displayName: `Time zone customer ${date}`,
       }),

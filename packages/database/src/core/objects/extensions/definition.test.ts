@@ -86,7 +86,7 @@ test("record extensions emit broad target and inverse metadata and reject mismat
       {
         ...record,
         reference: {
-          target: { type: "entities", types: ["deal"] },
+          target: { type: "entities", types: ["project"] },
           inverse: "referenced_by_extension",
         },
       },

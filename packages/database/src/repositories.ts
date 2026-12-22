@@ -1,7 +1,6 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import { billingNotice } from "@substrate/contracts/billing";
 import type { ContactFromMessageInput } from "@substrate/contracts/contacts/from-message";
-import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { requireBillingAccess } from "./core/billing/access";
@@ -45,8 +44,6 @@ import { contactRecordsRepository } from "./features/contacts/records";
 import { contactApplicationRepository } from "./features/contacts/repository";
 import { contextContactInteractionRepository } from "./features/context/interactions/contact-interactions";
 import { createContextRepository } from "./features/context/service";
-import { createCrmFromMessageInContext } from "./features/crm/from-message";
-import { crmRepository } from "./features/crm/repository";
 import { libraryRepository } from "./features/files/library/library";
 import { createAttachmentRepository } from "./features/files/repository";
 import { interfacesRepository } from "./features/interfaces/repository";
@@ -163,7 +160,6 @@ export class ActorRepositories {
   private _permissions?: ReturnType<typeof permissionRepository>;
   private _projects?: ReturnType<typeof projectRepository>;
   private _tasks?: ReturnType<typeof taskRepository>;
-  private _crm?: ReturnType<typeof crmRepository>;
   private _contactRecords?: ReturnType<typeof contactRecordsRepository>;
   private _calendar?: ReturnType<typeof calendarRepository>;
   private _tables?: ReturnType<typeof tablesRepository>;
@@ -207,9 +203,6 @@ export class ActorRepositories {
   }
   get tasks() {
     return (this._tasks ??= taskRepository(this.repositoryContext));
-  }
-  get crm() {
-    return (this._crm ??= crmRepository(this.repositoryContext));
   }
   get contactRecords() {
     return (this._contactRecords ??= contactRecordsRepository(this.repositoryContext));
@@ -265,9 +258,6 @@ class WorkspaceRepositories extends ActorRepositories {
     create: (
       input: ContactFromMessageInput,
     ) => ReturnType<typeof createContactFromMessageInContext>;
-  };
-  private _crmFromMessage?: {
-    create: (input: CrmFromMessageInput) => ReturnType<typeof createCrmFromMessageInContext>;
   };
 
   constructor(
@@ -369,12 +359,6 @@ class WorkspaceRepositories extends ActorRepositories {
         createContactFromMessageInContext(this.workspaceContext, this.identity, input),
     });
   }
-  get crmFromMessage() {
-    return (this._crmFromMessage ??= {
-      create: (input: CrmFromMessageInput) =>
-        createCrmFromMessageInContext(this.workspaceContext, this.identity, input),
-    });
-  }
 
   override async transaction<T>(
     work: (repositories: WorkspaceRepositories) => Promise<T>,
@@ -414,10 +398,7 @@ function standalone(
       return work(new WorkspaceRepositories(current.context, identity, current, true));
     });
   function domain<
-    K extends Exclude<
-      keyof WorkspaceRepositories,
-      "transaction" | "crmFromMessage" | "contactFromMessage"
-    >,
+    K extends Exclude<keyof WorkspaceRepositories, "transaction" | "contactFromMessage">,
     R extends keyof WorkspaceRepositories[K],
   >(key: K, reads: readonly R[]) {
     return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
@@ -468,22 +449,6 @@ function standalone(
       "getContact",
     ]),
     companies: domain("companies", ["listCompanies", "companyListPage", "getCompany"]),
-    crm: domain("crm", [
-      "pipeline",
-      "listDeals",
-      "dealListPage",
-      "boardDeals",
-      "getDeal",
-      "report",
-      "reportDeals",
-      "people",
-      "grants",
-      "followUps",
-      "ownedDeals",
-      "settings",
-      "timeline",
-      "requireExportAccess",
-    ]),
     contactRecords: domain("contactRecords", ["followUps", "timeline", "requireExportAccess"]),
     calendar: domain("calendar", [
       "settings",

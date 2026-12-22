@@ -26,14 +26,12 @@ test("purging scoped variant catalogs removes their records and keeps another wo
   const task = crypto.randomUUID();
   const table = crypto.randomUUID();
   const row = crypto.randomUUID();
-  const deal = crypto.randomUUID();
-  const zero = "00000000-0000-0000-0000-000000000000";
+  const otherProject = crypto.randomUUID();
   for (const [id, type, container] of [
     [project, "project", project],
     [task, "task", project],
     [table, "table", table],
     [row, "table_row", table],
-    [deal, "deal", deal],
   ] as const)
     await f.db.execute(sql`INSERT INTO entities
       (organization_id, entity_id, entity_type, access_entity_id)
@@ -41,7 +39,6 @@ test("purging scoped variant catalogs removes their records and keeps another wo
   for (const [objectKey, scopeId, entityId] of [
     ["task", project, task],
     ["table_row", table, row],
-    ["deal", zero, deal],
   ] as const) {
     await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
       (organization_id, object_key, scope_id, catalog)
@@ -55,10 +52,13 @@ test("purging scoped variant catalogs removes their records and keeps another wo
       revision: 1,
     });
   }
+  await f.db.execute(sql`INSERT INTO entities
+    (organization_id, entity_id, entity_type, access_entity_id)
+    VALUES (${f.orgB}, ${otherProject}, 'project', ${otherProject})`);
   await f.db.execute(sql`INSERT INTO ${objectVariantCatalogs}
     (organization_id, object_key, scope_id, catalog)
-    VALUES (${f.orgB}, 'deal', ${zero}, '{"variants":[]}')`);
-  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(3);
+    VALUES (${f.orgB}, 'task', ${otherProject}, '{"variants":[]}')`);
+  expect(await f.db.select().from(objectVariantRecords)).toHaveLength(2);
   const kept = await f.db
     .select()
     .from(objectVariantCatalogs)

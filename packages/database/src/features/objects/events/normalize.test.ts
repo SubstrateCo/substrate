@@ -30,36 +30,6 @@ test("Files expose stable name and folder IDs without changing historical filter
   }
 });
 
-test("CRM relation and transition aliases use the IDs exposed by dealObject", () => {
-  const event = activity({
-    entityType: "deal",
-    action: "stage_changed",
-    changedFields: ["stage", "outcome"],
-  });
-  expect(normalizeObjectEvent(event)).toMatchObject({
-    changedFieldIds: ["stageId", "outcome"],
-    historical: { group: "progress", changedFields: ["stage", "outcome"] },
-  });
-  // Normalizing a transition must not silently authorize it for content-only bindings.
-  expect(objectCandidate(event)).toBeNull();
-  expect(
-    normalizeObjectEvent(
-      activity({
-        entityType: "deal",
-        changedFields: ["company", "contacts", "owner"],
-        changes: { before: { company: null }, after: { company: "Acme" } },
-      }),
-    ),
-  ).toMatchObject({
-    changedFieldIds: ["companyEntityId", "contactEntityIds", "ownerActorEntityId"],
-    before: { companyEntityId: null },
-    after: { companyEntityId: "Acme" },
-  });
-  expect(
-    normalizeObjectEvent(activity({ entityType: "deal", action: "owner_changed" })),
-  ).toMatchObject({ changedFieldIds: ["ownerActorEntityId"] });
-});
-
 test("task field actions normalize without inventing audit values or broader coverage", () => {
   const fields = [
     ["title_changed", "title"],
