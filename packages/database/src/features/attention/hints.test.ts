@@ -9,7 +9,6 @@ import { agentRequests } from "../../schema";
 import { agentWorkFixture } from "../../testing/agent-work/agent-work";
 import { requestRow } from "../../testing/agent-work/attention";
 import { setupDatabase } from "../../testing/database/database";
-import { recordActivity } from "../activity/activity";
 import { createRoutine } from "../agent-work/routines/routines";
 import { notify } from "../notifications/effects";
 import { invitationRefreshHints } from "../realtime/routing";
@@ -67,34 +66,6 @@ const scenarios: Record<FocusSource, Scenario> = {
       taskRepository(
         new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
       ).update(task.entityId, { dueDate: "2026-01-01" }),
-    );
-    return { hints, userId: "bob", organizationId: f.orgA };
-  },
-  "overdue-deal": async () => {
-    const alice = f.forActor(f.alice);
-    const stages = await alice.crm.ensurePipeline();
-    const company = await alice.companies.createCompany({ name: "Customer" });
-    const deal = await alice.crm.createDeal({
-      title: "Renewal",
-      companyEntityId: company.entityId,
-      stageId: stages[0]!.id,
-    });
-    await alice.crm.assignOwner(deal.entityId, {
-      ownerActorEntityId: f.bob,
-      expectedOwnerActorEntityId: f.alice,
-      expectedVersion: deal.version,
-      accessDecision: "keep_restricted",
-    });
-    // Alice moves Bob's deal's expected close.
-    const { hints } = await commit(f.db, (tx) =>
-      recordActivity(
-        new RepositoryContext(tx, { organizationId: f.orgA, actorEntityId: f.alice }),
-        {
-          entityId: deal.entityId,
-          action: "updated",
-          changedFields: ["expectedCloseDate"],
-        },
-      ),
     );
     return { hints, userId: "bob", organizationId: f.orgA };
   },

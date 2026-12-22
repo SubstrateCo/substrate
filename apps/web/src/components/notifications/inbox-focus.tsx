@@ -25,7 +25,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { PageBody } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordSection } from "@/components/layout/record-section";
-import { entityKinds } from "@/components/records/entity-kinds";
 import { DueDate } from "@/components/time/due-date";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -55,7 +54,6 @@ const reasons = {
   Recovery: "Recovery needed",
 };
 const groupIcons = { Questions: MessageCircle, Approvals: Hand, Recovery: RotateCcw };
-const DealIcon = entityKinds.deal.icon;
 const invitationLabels = {
   sharing: { subject: "Connect", context: "Sharing request" },
   workspace: { subject: "Join", context: "Workspace invitation" },
@@ -216,10 +214,10 @@ export function InboxFocus({
         {work.map((record) =>
           row(
             { kind: "work", work: record },
-            record.entityType === "task" ? ListTodo : DealIcon,
+            ListTodo,
             record.title,
             <>
-              {record.context ?? "Deal"} ·{" "}
+              {record.context} ·{" "}
               {record.dueDate === today ? (
                 "Due today"
               ) : (
@@ -302,30 +300,27 @@ export function FocusDetail({
     };
   } else if (item.kind === "work") {
     const { work } = item;
-    const task = work.entityType === "task";
     spec = {
       title: work.title,
-      label: task ? "Assigned to you" : "You own this deal",
+      label: "Assigned to you",
       context: work.context ?? undefined,
       body: (
         <>
           <p className="text-sm text-muted-foreground">
-            {task ? "Due" : "Expected to close"} <DueDate value={work.dueDate} />
+            Due <DueDate value={work.dueDate} />
           </p>
           <div className="flex flex-wrap gap-2">
-            {task && (
-              <PendingButton size="sm" pending={completing} onClick={() => onComplete(work)}>
-                <Check aria-hidden="true" />
-                Complete
-              </PendingButton>
-            )}
+            <PendingButton size="sm" pending={completing} onClick={() => onComplete(work)}>
+              <Check aria-hidden="true" />
+              Complete
+            </PendingButton>
             <InboxLinkButton
               link={recordLink(organizationId, {
                 entityType: work.entityType,
                 entityId: work.entityId,
                 location: work.location,
               })}
-              label={task ? "Open task" : "Open deal"}
+              label="Open task"
             />
           </div>
         </>

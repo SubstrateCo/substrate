@@ -23,7 +23,6 @@ type FrameProps = {
   emptyState: ReactNode;
   onRetry?: () => void;
   width?: "full" | "reading";
-  header?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 };
@@ -39,7 +38,6 @@ export function InboxSectionFrame({
   emptyState,
   onRetry,
   width = "full",
-  header,
   footer,
   children,
 }: FrameProps) {
@@ -55,7 +53,6 @@ export function InboxSectionFrame({
       )}
     >
       {stale && <StaleNotice title={stale} onRetry={onRetry} />}
-      {header}
       {empty ? emptyState : children}
       {footer}
     </div>

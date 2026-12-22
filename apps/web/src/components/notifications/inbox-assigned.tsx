@@ -2,42 +2,26 @@ import { taskStatusLabels } from "@substrate/contracts/tasks";
 
 import { useQuery } from "@tanstack/react-query";
 
-import { useState } from "react";
-
 import { dueGroups } from "./inbox-model";
 import { InboxGroups, InboxLinkButton, InboxSectionFrame } from "./inbox-shell";
-import { getOwnedDeals } from "@/api/crm/requests";
 import { getAssignedTasks } from "@/api/tasks/requests";
-import { dealAmount } from "@/components/crm-records/record-kinds";
-import { Tag } from "@/components/feedback/badges/tag";
 import { ContentNotice } from "@/components/feedback/content-notice";
-import { PageTabBar } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
-import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskStatusIcon } from "@/components/tasks/task-cues/task-status-icon";
 import { DueDate } from "@/components/time/due-date";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { crmLink, recordLink } from "@/lib/navigation/record-links";
+import { recordLink } from "@/lib/navigation/record-links";
 import { queryKeys } from "@/queries/keys";
 import { CheckCheck } from "lucide-react";
 
 type AssignedTask = Awaited<ReturnType<typeof getAssignedTasks>>["items"][number];
-type OwnedDeal = Awaited<ReturnType<typeof getOwnedDeals>>["items"][number];
-type Work = { kind: "task"; record: AssignedTask } | { kind: "deal"; record: OwnedDeal };
-type Filter = "all" | Work["kind"];
-
-const DealIcon = entityKinds.deal.icon;
-const due = (work: Work) =>
-  work.kind === "task" ? work.record.dueDate : work.record.expectedCloseDate;
 
 export function AssignedWork({ today }: { today: string }) {
   const { organizationId } = useWorkspaceScope();
   const apps = useOrganizationApps();
   const tasksEnabled = apps.enabled("tasks");
-  const crmEnabled = apps.enabled("crm");
   const taskQuery = useQuery({
     queryKey: [...queryKeys.responsible(organizationId), "tasks"],
     queryFn: ({ signal }) => getAssignedTasks({ data: { organizationId }, signal }),
@@ -45,74 +29,26 @@ export function AssignedWork({ today }: { today: string }) {
     enabled: tasksEnabled,
     meta: { refreshError: "Couldn’t refresh your tasks" },
   });
-  const dealQuery = useQuery({
-    queryKey: [...queryKeys.responsible(organizationId), "deals"],
-    queryFn: ({ signal }) => getOwnedDeals({ data: { organizationId }, signal }),
-    retry: false,
-    enabled: crmEnabled,
-    meta: { refreshError: "Couldn’t refresh your deals" },
-  });
-  const [filter, setFilter] = useState<Filter>("all");
-  const tasks = tasksEnabled ? (taskQuery.data ?? { items: [], hasMore: false }) : undefined;
-  const deals = crmEnabled ? (dealQuery.data ?? { items: [], hasMore: false }) : undefined;
+  const tasks = tasksEnabled ? taskQuery.data : undefined;
+  const groups = dueGroups(tasks?.items ?? [], (task) => task.dueDate, today);
   const taskError = tasksEnabled && taskQuery.isError && !taskQuery.data;
-  const dealError = crmEnabled && dealQuery.isError && !dealQuery.data;
-  const error = taskError || dealError;
-  const work: Work[] = [
-    ...(tasks?.items ?? []).map((record) => ({ kind: "task" as const, record })),
-    ...(deals?.items ?? []).map((record) => ({ kind: "deal" as const, record })),
-  ].toSorted((a, b) => (due(a) ?? "9999").localeCompare(due(b) ?? "9999"));
-  const shown = filter === "all" ? work : work.filter((item) => item.kind === filter);
-  const groups = dueGroups(shown, due, today);
   return (
     <InboxSectionFrame
-      loading={(tasksEnabled && taskQuery.isPending) || (crmEnabled && dealQuery.isPending)}
+      loading={tasksEnabled && taskQuery.isPending}
       loadingLabel="Loading your assigned work"
-      failed={!work.length && error}
+      failed={taskError}
       errorTitle="Couldn't load your work"
-      stale={work.length > 0 && error ? "Some assigned work may be missing." : undefined}
       onRetry={() => {
         if (tasksEnabled) void taskQuery.refetch();
-        if (crmEnabled) void dealQuery.refetch();
       }}
       empty={!groups.length}
       emptyState={<ContentNotice icon={CheckCheck} title="Nothing assigned to you" />}
-      header={
-        tasks &&
-        deals &&
-        work.length > 0 && (
-          <Tabs
-            variant="line"
-            listLayout="fill"
-            value={filter}
-            onValueChange={(value) => {
-              if (value === "all" || value === "task" || value === "deal") setFilter(value);
-            }}
-          >
-            <PageTabBar variant="inline">
-              <TabsList aria-label="Assigned work type">
-                <TabsTrigger value="all">All</TabsTrigger>
-                <TabsTrigger value="task">Tasks</TabsTrigger>
-                <TabsTrigger value="deal">Deals</TabsTrigger>
-              </TabsList>
-            </PageTabBar>
-          </Tabs>
-        )
-      }
       footer={
         <div className="flex flex-wrap gap-2 max-md:empty:hidden">
-          {tasks?.hasMore && filter !== "deal" && (
+          {tasks?.hasMore && (
             <InboxLinkButton
               link={{ to: "/tasks", search: { workspaceId: organizationId } }}
               label="All tasks"
-              variant="ghost"
-              arrow="right"
-            />
-          )}
-          {deals?.hasMore && filter !== "task" && (
-            <InboxLinkButton
-              link={crmLink(organizationId, "deals")}
-              label="All deals"
               variant="ghost"
               arrow="right"
             />
@@ -121,73 +57,49 @@ export function AssignedWork({ today }: { today: string }) {
       }
     >
       <InboxGroups label="Assigned work" groups={groups} counted>
-        {(item) => (
-          <WorkRow key={item.record.entityId} item={item} organizationId={organizationId} />
-        )}
+        {(item) => <WorkRow key={item.entityId} item={item} organizationId={organizationId} />}
       </InboxGroups>
     </InboxSectionFrame>
   );
 }
 
-function WorkRow({ item, organizationId }: { item: Work; organizationId: string }) {
-  const task = item.kind === "task";
+function WorkRow({ item, organizationId }: { item: AssignedTask; organizationId: string }) {
   const link = recordLink(organizationId, {
-    entityType: item.kind,
-    entityId: item.record.entityId,
-    location: task ? item.record.projectEntityId : undefined,
+    entityType: "task",
+    entityId: item.entityId,
+    location: item.projectEntityId,
   });
-  const place = task
-    ? item.record.projectName
-    : [
-        item.record.companyName ?? "No company",
-        item.record.amount === null ? null : dealAmount(item.record.amount, item.record.currency),
-      ]
-        .filter(Boolean)
-        .join(" · ");
-  const state = task ? taskStatusLabels[item.record.status] : item.record.stageName;
   return (
     <li className="min-w-0">
       <Item size="xs" asChild wrap="never">
         <IntentLink
           {...link}
-          intent={{ organizationId, kind: "record", id: item.record.entityId }}
+          intent={{ organizationId, kind: "record", id: item.entityId }}
           data-inbox-row
         >
           <ItemMedia>
-            {task ? (
-              <TaskStatusIcon status={item.record.status} />
-            ) : (
-              <DealIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            )}
+            <TaskStatusIcon status={item.status} />
           </ItemMedia>
           <ItemContent>
             <div className="flex min-w-0">
               <ItemTitle>
-                <span className="truncate">{item.record.title}</span>
+                <span className="truncate">{item.title}</span>
                 <span className="max-w-64 shrink-0 truncate text-xs font-normal text-muted-foreground max-md:hidden">
-                  {place}
+                  {item.projectName}
                 </span>
               </ItemTitle>
             </div>
             <div className="md:hidden">
               <ItemDescription>
-                {place} · {state}
+                {item.projectName} · {taskStatusLabels[item.status]}
               </ItemDescription>
             </div>
           </ItemContent>
           <span className="w-32 shrink-0 max-md:hidden">
-            {task ? (
-              <span className="text-xs text-muted-foreground">{state}</span>
-            ) : (
-              <Tag size="sm">{state}</Tag>
-            )}
+            <span className="text-xs text-muted-foreground">{taskStatusLabels[item.status]}</span>
           </span>
           <span className="w-24 shrink-0 text-right">
-            <DueDate
-              value={due(item)}
-              empty={task ? "No due date" : "No close date"}
-              className="text-xs"
-            />
+            <DueDate value={item.dueDate} empty="No due date" className="text-xs" />
           </span>
         </IntentLink>
       </Item>
