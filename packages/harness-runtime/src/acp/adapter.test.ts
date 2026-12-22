@@ -1018,6 +1018,7 @@ test("native compaction needs no compact command and its last usage carries into
         { inputIds: ["a"], text: "first" },
         { mode: "interactive" },
       );
+      expect(f.adapter.compacting).toBe(false);
       const second = await f.adapter.turn(
         { inputIds: ["b"], text: "second" },
         { mode: "interactive" },
@@ -1046,6 +1047,7 @@ test("an unfinished native compaction prevents another prompt even after the tur
   const f = await open({ defaultTurn: [{ compaction: "in_progress" }] });
   try {
     await f.adapter.turn({ inputIds: ["a"], text: "first" }, { mode: "interactive" });
+    expect(f.adapter.compacting).toBe(true);
     await rejects(f.adapter.turn({ inputIds: ["b"], text: "second" }, { mode: "interactive" }), {
       code: "turn-active",
     });

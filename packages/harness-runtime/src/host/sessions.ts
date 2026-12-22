@@ -101,25 +101,36 @@ function configurationChanged(live: LiveSession, configuration?: HarnessConfigur
 function injectedConnector(connect: ConnectNative): typeof connectHarness {
   return (harness, context, prefix, resumeId) =>
     nativeCall(() => connect(harness, context, prefix, resumeId)).pipe(
-      Effect.map(
-        (adapter) =>
-          ({
-            get capabilities() {
-              return adapter.capabilities;
-            },
-            nativeSessionId: adapter.nativeSessionId,
-            turn: (input, options) => nativeCall(() => adapter.turn(input, options)),
-            interrupt: () => nativeCall(() => adapter.interrupt()),
-            disconnect: () => nativeCall(() => adapter.disconnect()),
-            respond: (id, response) => nativeCall(() => adapter.respond(id, response)),
-            steer: adapter.steer && ((input) => nativeCall(() => adapter.steer!(input))),
-            compact: adapter.compact && (() => nativeCall(() => adapter.compact!())),
-            inspect: adapter.inspect && (() => nativeCall(() => adapter.inspect!())),
-            cancelWork:
-              adapter.cancelWork && ((target) => nativeCall(() => adapter.cancelWork!(target))),
-            closed: adapter.closed && nativeCall(() => adapter.closed!),
-          }) satisfies SessionAdapter,
-      ),
+      Effect.map((adapter) => {
+        let compactCommands = 0;
+        async function compact() {
+          compactCommands++;
+          try {
+            await adapter.compact!();
+          } finally {
+            compactCommands--;
+          }
+        }
+        return {
+          get capabilities() {
+            return adapter.capabilities;
+          },
+          get compacting() {
+            return compactCommands > 0 || adapter.compacting;
+          },
+          nativeSessionId: adapter.nativeSessionId,
+          turn: (input, options) => nativeCall(() => adapter.turn(input, options)),
+          interrupt: () => nativeCall(() => adapter.interrupt()),
+          disconnect: () => nativeCall(() => adapter.disconnect()),
+          respond: (id, response) => nativeCall(() => adapter.respond(id, response)),
+          steer: adapter.steer && ((input) => nativeCall(() => adapter.steer!(input))),
+          compact: adapter.compact && (() => nativeCall(compact)),
+          inspect: adapter.inspect && (() => nativeCall(() => adapter.inspect!())),
+          cancelWork:
+            adapter.cancelWork && ((target) => nativeCall(() => adapter.cancelWork!(target))),
+          closed: adapter.closed && nativeCall(() => adapter.closed!),
+        } satisfies SessionAdapter;
+      }),
     );
 }
 
@@ -459,8 +470,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     return yield* closeFailures([...pending.map(waitForOpeningClose), ...closing.map(close)]);
   });
 
-  const compactions = new Map<LiveSession, number>();
-  const isIdle = (live: LiveSession) => live.state === "idle" && !compactions.has(live);
+  const isIdle = (live: LiveSession) => live.state === "idle" && !live.adapter.compacting;
   function reapIfStillIdle(live: LiveSession) {
     const { idleSince } = live;
     return Effect.suspend(() =>
@@ -635,13 +645,9 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             );
           if (live.turn)
             return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
-          compactions.set(live, (compactions.get(live) ?? 0) + 1);
           yield* live.adapter.compact().pipe(
             Effect.ensuring(
               Effect.sync(() => {
-                const remaining = compactions.get(live)! - 1;
-                if (remaining) compactions.set(live, remaining);
-                else compactions.delete(live);
                 live.idleSince = clock.now();
               }),
             ),

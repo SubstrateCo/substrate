@@ -787,7 +787,9 @@ test("concurrent opens and a warm follow-up share one native launch; a cold resu
   try {
     const [first, concurrent] = await Promise.all([f.host.execute(open), f.host.execute(open)]);
     expect(concurrent.nativeSessionId).toBe(first.nativeSessionId);
-    expect([first.disposition, concurrent.disposition].sort()).toEqual(["created", "reused"]);
+    expect(new Set([first.disposition, concurrent.disposition])).toEqual(
+      new Set(["created", "reused"]),
+    );
     const followUp = { ...open, nativeSessionId: first.nativeSessionId };
     expect((await f.host.execute(followUp)).disposition).toBe("reused");
     expect(f.native.state.resumes).toEqual([undefined]);
@@ -997,6 +999,58 @@ test("the reaper keeps four recent idle sessions warm across a five-minute pause
     expect(closedEvents(f.events)).toEqual([["b", "idle"]]);
     await f.host.execute({ ...open, sessionId: "a" });
     expect(f.native.state.resumes).toHaveLength(6);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("the reaper excludes native compaction after turn completion from LRU and expiry", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  let compacting = false;
+  const f = await host({
+    clock: clock.clock,
+    keepAliveMs: 60,
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      if (native.state.resumes.length > 1) return adapter;
+      return {
+        ...adapter,
+        get compacting() {
+          return compacting;
+        },
+        turn: async () => {
+          compacting = true;
+          return { status: "completed" };
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    await f.host.execute(turn);
+    await completed;
+    for (const sessionId of ["a", "b", "c", "d", "e"]) {
+      clock.advance(1);
+      await f.host.execute({ ...open, sessionId });
+    }
+    const reaped = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(10);
+    await reaped;
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["a", "idle"]]);
+    clock.advance(60);
+    await flushMicrotasks();
+    expect(
+      closedEvents(f.events)
+        .map(([id]) => id)
+        .sort((a, b) => a.localeCompare(b)),
+    ).toEqual(["a", "b", "c", "d", "e"]);
+    compacting = false;
+    const expired = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(10);
+    expect(await expired).toMatchObject({ sessionId: open.sessionId, reason: "idle" });
   } finally {
     await f.host.dispose();
   }
