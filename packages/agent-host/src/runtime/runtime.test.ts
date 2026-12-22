@@ -221,6 +221,40 @@ test("a thread turn adds only the thread messages its session has not seen", asy
   expect(f.turnCommand(third.turnId).input.text).toContain(">Earlier reply</item>");
 });
 
+test("same-time replies and earlier unseen context survive a later steer", async () => {
+  const f = await started({ capabilities: { steer: true, steerEvidence: true } });
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  const first = await f.message({ ...thread, body: "Draft the report" });
+  f.threadReply({ ...thread, body: "Same timestamp" });
+  await f.advance(1_000);
+  f.threadReply({ ...thread, body: "Earlier passive reply" });
+  await f.advance(1_000);
+  const next = f.ownerItem({ ...thread, body: "Include budget" });
+  f.control.waiting.push(next.item);
+  await f.hint();
+  await f.emit(first.turnId, { type: "input.consumed", inputId: next.item.id });
+  await f.completeWithReply(first.turnId);
+  const followUp = await f.message({ ...thread, body: "Revise it" });
+  const text = f.turnCommand(followUp.turnId).input.text;
+  expect(text).toContain(">Same timestamp</item>");
+  expect(text).toContain(">Earlier passive reply</item>");
+  expect(text).not.toContain("Include budget");
+  expect(text).not.toContain("Draft the report");
+});
+
+test("thread history reaches beyond one page without relaying it on the next turn", async () => {
+  const f = await started();
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  for (let i = 0; i < 60; i++) f.threadReply({ ...thread, body: `Note ${i}` });
+  const first = await f.message({ ...thread, body: "Summarize" });
+  const text = f.turnCommand(first.turnId).input.text;
+  expect(text).toContain(">Note 0</item>");
+  expect(text).toContain(">Note 59</item>");
+  await f.completeWithReply(first.turnId);
+  const next = await f.message({ ...thread, body: "Revise it" });
+  expect(f.turnCommand(next.turnId).input.text).not.toContain(">Note ");
+});
+
 test("a fresh DM session restores only its own thread, including follow-ups", async () => {
   const f = await started();
   const first = await f.message({ body: "First topic" });

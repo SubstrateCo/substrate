@@ -83,13 +83,14 @@ export function createSteering(
     messages: AgentSourceMessage[],
   ) {
     if (state.isolated || !state.session.origin?.threadId) return;
-    for (const message of messages)
+    if (messages.length)
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceThreadCursor(
           org,
           state.sessionId,
-          message.createdAt,
+          messages.map((message) => message.id),
           context.now(),
+          state.epoch,
         ),
       );
   });

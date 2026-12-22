@@ -1,4 +1,5 @@
 import { openTestStore } from "./test-support.ts";
+import { unseenThreadMessage } from "./thread-cursor.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 
@@ -121,6 +122,22 @@ test("memory delivery advances once and rotation and reset clear its cursor", as
   await nativeSessions.advanceMemoryCursor("org-1", id, 200, 200);
   await nativeSessions.applyReset("org-1", id, 1, 201);
   expect((await nativeSessions.get("org-1", id))!.memoryCursor).toBeNull();
+});
+
+test("thread delivery upgrades timestamp cursors and ignores a late delivery after rotation", async () => {
+  const sessionId = await session();
+  const { nativeSessions } = fixture.store;
+  const old = "2026-12-01T00:00:00.000Z";
+  const createdAt = "2026-12-01T00:00:01.000Z";
+  await nativeSessions.advanceThreadCursor("org-1", sessionId, old, 1);
+  await nativeSessions.advanceThreadCursor("org-1", sessionId, ["steer"], 2, 0);
+  const unseen = unseenThreadMessage((await nativeSessions.get("org-1", sessionId))!.threadCursor);
+  expect(unseen({ id: "old", createdAt: old })).toBe(false);
+  expect(unseen({ id: "steer", createdAt })).toBe(false);
+  expect(unseen({ id: "other", createdAt })).toBe(true);
+  await nativeSessions.rotate("org-1", sessionId, 3);
+  await nativeSessions.advanceThreadCursor("org-1", sessionId, ["late"], 4, 0);
+  expect((await nativeSessions.get("org-1", sessionId))!.threadCursor).toBeNull();
 });
 
 test("thread delivery advances by timestamp without rewriting older or equivalent positions", async () => {

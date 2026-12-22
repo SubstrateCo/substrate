@@ -47,6 +47,7 @@ import { prepareReflection } from "./memory/reflection.ts";
 import { memoryQuery } from "./memory/relevance.ts";
 import type { RequestBridge } from "./requests.ts";
 import { inaccessibleItems, sourceRequest } from "./source-check.ts";
+import { threadHistory } from "./thread-history.ts";
 import { runtimeCall, type RuntimeTask, type RuntimeWork, RuntimeWorkError } from "./work.ts";
 import { Deferred, Effect, Result } from "effect";
 import { createHash } from "node:crypto";
@@ -418,15 +419,6 @@ export function createTurnExecutor(
     return (yield* runtimeCall(() => context.store.nativeSessions.get(org, session.id)))!;
   });
 
-  const newest = (messages: { createdAt: string }[]) =>
-    messages.reduce<string | null>(
-      (latest, message) =>
-        latest === null || Date.parse(message.createdAt) > Date.parse(latest)
-          ? message.createdAt
-          : latest,
-      null,
-    );
-
   const input = Effect.fn("agentHost.input")(function* (
     hostTurn: HostTurn,
     native: NativeSessionRow,
@@ -457,56 +449,34 @@ export function createTurnExecutor(
       for (const item of items) item.body = text;
       reflection = review;
     }
-    let threadSeenAt: string | null = null;
+    let threadMessageIds: string[] = [];
     if (
       (session.kind === "thread" || session.kind === "dm") &&
       !turn.handoff &&
       session.origin?.threadId
     ) {
       const { conversationId, threadId } = session.origin;
-      // A later reply may already be waiting for steering. Read only history preceding
-      // the last claimed reply, using the server's (createdAt, id) order.
       const claimed = sources.messages.filter(
         (message) => message.threadId === threadId || message.id === threadId,
       );
-      const anchor = claimed
-        .filter((message) => message.threadId === threadId)
-        .sort(
-          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id),
-        )
-        .at(0);
-      const page =
-        !anchor && claimed.length
-          ? []
-          : yield* runtimeCall(async () => {
-              const history = await context.server.threadMessages(
-                org,
-                conversationId,
-                threadId,
-                anchor?.id,
-              );
-              return anchor
-                ? history
-                : history.filter(
-                    (message) => Date.parse(message.createdAt) < Date.parse(turn.createdAt),
-                  );
-            });
-      // The native session already holds what the epoch saw: add only newer messages.
-      const cursor = native.threadCursor === null ? null : Date.parse(native.threadCursor);
-      const fresh =
-        cursor === null
-          ? [threadId, ...page.map((message) => message.id)]
-          : page
-              .filter((message) => Date.parse(message.createdAt) > cursor)
-              .map((message) => message.id);
+      const fresh = yield* runtimeCall(() =>
+        threadHistory(
+          context,
+          conversationId,
+          threadId,
+          claimed,
+          turn.createdAt,
+          native.threadCursor,
+        ),
+      );
       const ids = [...new Set(fresh)].filter((id) => !messages.has(id));
       const snapshot = yield* runtimeCall(() => context.server.sources(org, ids));
       for (const message of snapshot.messages) messages.set(message.id, message);
       items.unshift(...snapshot.messages.map(threadContextItem));
       // Thread messages are context, not sources: the turn is placed under its own inputs.
-      threadSeenAt = newest([...snapshot.messages, ...claimed]);
+      threadMessageIds = [...snapshot.messages, ...claimed].map((message) => message.id);
     }
-    return { sources, messages, inaccessible, remaining, items, threadSeenAt, reflection };
+    return { sources, messages, inaccessible, remaining, items, threadMessageIds, reflection };
   });
 
   function submitTurn(state: LiveTurn, input: { text: string; submissionId?: string }) {
@@ -754,7 +724,7 @@ export function createTurnExecutor(
         yield* closeNative(session.id);
         return yield* retryLater(ref, restored.failure);
       }
-      loaded.threadSeenAt = restored.success.threadSeenAt;
+      loaded.threadMessageIds = restored.success.threadMessageIds;
       envelope = renderEnvelope({
         ...envelopeInput,
         items: [
@@ -852,10 +822,15 @@ export function createTurnExecutor(
           context.now(),
         ),
       );
-    const seenAt = loaded.threadSeenAt;
-    if (!isolated && seenAt)
+    if (!isolated && loaded.threadMessageIds.length)
       yield* runtimeCall(() =>
-        context.store.nativeSessions.advanceThreadCursor(org, session.id, seenAt, context.now()),
+        context.store.nativeSessions.advanceThreadCursor(
+          org,
+          session.id,
+          loaded.threadMessageIds,
+          context.now(),
+          state.epoch,
+        ),
       );
     const late = requestedStop();
     if (late) yield* requestStop(state, late);
