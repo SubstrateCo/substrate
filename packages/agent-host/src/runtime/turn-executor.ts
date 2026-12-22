@@ -638,7 +638,7 @@ export function createTurnExecutor(
         return yield* needsAttention(ref, "failed", error.message);
       return yield* retryLater(ref, error);
     }
-    const envelope = renderEnvelope({
+    const envelopeInput = {
       time: new Date(context.now()).toISOString(),
       local: localTime(context.now()),
       session: session.kind,
@@ -647,7 +647,8 @@ export function createTurnExecutor(
       changes: [...(isolated ? [] : yield* changes(native, turn.handoff)), ...prepared.success],
       items: loaded.items,
       resume,
-    });
+    };
+    let envelope = renderEnvelope(envelopeInput);
     synchronized ||= yield* Effect.isSuccess(runtimeCall(() => context.harness.synchronize()));
     const stop = requestedStop();
     if (stop) return yield* endUnstarted(ref, stop);
@@ -676,7 +677,7 @@ export function createTurnExecutor(
       context.changed({ userAgentId: turn.userAgentId, turnId: turn.id });
       return;
     }
-    yield* runtimeCall(() =>
+    const recordAttempt = runtimeCall(() =>
       context.store.turnRuns.begin(
         org,
         {
@@ -692,15 +693,13 @@ export function createTurnExecutor(
         context.now(),
       ),
     );
-    const laterEpoch = native.epoch > 0;
-    const requireResume =
-      Boolean(native.nativeSessionId) && (laterEpoch || turn.handoff || recovery);
+    yield* recordAttempt;
     const handle = harnessSession(context, session.id);
     const open: Parameters<typeof handle.open>[0] = {
       agentId: session.userAgentId,
       folder: folderOf(session),
       epoch: native.epoch,
-      requireResume: !isolated && requireResume,
+      requireResume: !isolated && !!native.nativeSessionId && native.epoch > 0,
       prefix: managed.value,
       mcpServers:
         session.kind === "memory" || turn.handoff
@@ -724,16 +723,42 @@ export function createTurnExecutor(
       return yield* needsAttention(ref, "failed", startupFailureMessage(failure.code));
     }
     const opened = connection.success;
-    if (!isolated && session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)
-      yield* runtimeCall(() =>
-        context.store.nativeSessions.opened(
-          org,
-          session.id,
-          // prefix() already stored managed.value and its policy version for this epoch.
-          { nativeSessionId: opened.nativeSessionId },
-          context.now(),
-        ),
+    const restoreThread =
+      opened.disposition === "fallback" &&
+      native.threadCursor !== null &&
+      (session.kind === "thread" || session.kind === "dm") &&
+      !!session.origin?.threadId;
+    if (restoreThread) {
+      // Keep the admitted inputs and their scoped memory. Only rebuild the missing context.
+      const restored = yield* Effect.result(
+        input(hostTurn, { ...native, threadCursor: null }, agent.instructions),
       );
+      if (Result.isFailure(restored)) {
+        yield* closeNative(session.id);
+        return yield* retryLater(ref, restored.failure);
+      }
+      loaded.threadSeenAt = restored.success.threadSeenAt;
+      envelope = renderEnvelope({
+        ...envelopeInput,
+        items: [
+          ...restored.success.items.filter((item) => item.source === "thread_context"),
+          ...loaded.items.filter((item) => item.source !== "thread_context"),
+        ],
+      });
+      yield* recordAttempt;
+    }
+    const recordSession = runtimeCall(() =>
+      context.store.nativeSessions.opened(
+        org,
+        session.id,
+        // prefix() already stored managed.value and its policy version for this epoch.
+        { nativeSessionId: opened.nativeSessionId },
+        context.now(),
+      ),
+    );
+    // A replacement cannot inherit the old cursor until it receives the restored history.
+    if (!restoreThread && !isolated && main && opened.nativeSessionId !== native.nativeSessionId)
+      yield* recordSession;
     const stopped = requestedStop();
     if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
@@ -794,6 +819,7 @@ export function createTurnExecutor(
         return yield* lostNative(state, { close: true });
       return yield* needsAttention(ref, "failed", "The agent's turn could not start.");
     }
+    if (restoreThread) yield* recordSession;
     if (live.get(turn.id) !== state) return;
     backoff.delete(session.id);
     if (main && !isolated)
