@@ -1,6 +1,7 @@
 import { HarnessError } from "../../errors.ts";
 import { acpAuthRequired } from "../api.ts";
-import { SessionUpdatesV2, stopResultV2 } from "./events.ts";
+import { progressMaxCharacters } from "../progress.ts";
+import { childUpdateV2, SessionUpdatesV2, stopResultV2 } from "./events.ts";
 import { expect, test } from "bun:test";
 
 test("usage patches preserve omitted counts and clear null counts across turns", () => {
@@ -89,5 +90,95 @@ test("null and empty message content reset the append-only baseline", () => {
         content: [{ type: "text", text: "After" }],
       }),
     ).toEqual({ type: "text", messageId: "message-a", text: "After" });
+  }
+});
+
+const toolPatch = { sessionUpdate: "tool_call_update", toolCallId: "t" } as const;
+const toolContent = (text: string) => ({
+  type: "content" as const,
+  content: { type: "text" as const, text },
+});
+const toolChunk = (text: string) => ({
+  sessionUpdate: "tool_call_content_chunk" as const,
+  toolCallId: "t",
+  content: toolContent(text),
+});
+
+test("tool updates extract content once for the summary and streamed baseline", () => {
+  for (const count of [1, 8]) {
+    const updates = new SessionUpdatesV2();
+    let reads = 0;
+    const content = Array.from({ length: count }, () => toolContent("word "));
+    content.forEach((item, index) => {
+      Object.defineProperty(content, index, {
+        get() {
+          reads++;
+          return item;
+        },
+      });
+    });
+    expect(updates.reduce({ ...toolPatch, content })).toMatchObject({
+      created: true,
+      summary: "word ".repeat(count).trim(),
+    });
+    // Budget includes SDK validation plus one extraction for both consumers.
+    expect(reads).toBeLessThanOrEqual(count * 2);
+    expect(updates.reduce(toolChunk("done"))).toMatchObject({
+      created: false,
+      summary: `${"word ".repeat(count)}done`,
+    });
+  }
+});
+
+test("tool content patches preserve omitted baselines and clear null or empty content", () => {
+  for (const content of [null, []]) {
+    const updates = new SessionUpdatesV2();
+    updates.reduce({ ...toolPatch, content: [toolContent("Before ")] });
+    expect(updates.reduce(toolPatch)).toEqual({ type: "tool", toolCallId: "t", created: false });
+    expect(updates.reduce(toolChunk("after"))).toMatchObject({ summary: "Before after" });
+    expect(updates.reduce({ ...toolPatch, content })).toMatchObject({ summary: null });
+    expect(updates.reduce(toolChunk("Replacement"))).toMatchObject({ summary: "Replacement" });
+  }
+});
+
+test("tool summaries use full replacement text but keep streamed baselines bounded", () => {
+  const updates = new SessionUpdatesV2();
+  const text = `${" ".repeat(progressMaxCharacters + 1)}Visible result`;
+  expect(updates.reduce({ ...toolPatch, content: [toolContent(text)] })).toMatchObject({
+    summary: "Visible result",
+  });
+  expect(updates.reduce(toolChunk("ignored beyond buffer"))).toBeUndefined();
+  const long = toolContent("x".repeat(progressMaxCharacters + 10));
+  expect(updates.reduce({ ...toolPatch, content: [long] })).toMatchObject({
+    summary: `${"x".repeat(progressMaxCharacters - 1)}…`,
+  });
+});
+
+test("parent and child plans share item, markdown, and removal behavior", () => {
+  const updates = new SessionUpdatesV2();
+  for (const reduce of [updates.reduce.bind(updates), childUpdateV2]) {
+    expect(
+      reduce({
+        sessionUpdate: "plan_update",
+        plan: {
+          type: "items",
+          planId: "p",
+          entries: [{ content: " Do  work ", priority: "high", status: "in_progress" }],
+        },
+      }),
+    ).toEqual({
+      type: "plan",
+      plan: { id: "p", steps: [{ text: "Do work", status: "in_progress" }] },
+    });
+    expect(
+      reduce({
+        sessionUpdate: "plan_update",
+        plan: { type: "markdown", planId: "p", content: "Summary\n\nDetails" },
+      }),
+    ).toEqual({ type: "plan", plan: { id: "p", summary: "Summary", steps: [] } });
+    expect(reduce({ sessionUpdate: "plan_removed", planId: "p" })).toEqual({
+      type: "plan",
+      plan: { id: "p", steps: [] },
+    });
   }
 });
