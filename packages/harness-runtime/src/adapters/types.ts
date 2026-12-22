@@ -1,5 +1,6 @@
 import type {
   AdapterCapabilities,
+  AgentRequestResponse,
   HarnessAgent,
   HarnessCancellationTarget,
   HarnessEventBody,
@@ -12,7 +13,6 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
-import type { JsonValue } from "../json.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import type { Lifecycle } from "../native.ts";
 import type { HostTools } from "./tool-label.ts";
@@ -81,14 +81,17 @@ interface Adapter<Mode extends "promise" | "effect"> {
   readonly nativeSessionId: string;
   /** Resolves when the native turn ends. Events stream through AdapterContext.emit meanwhile. */
   turn(input: TurnInput, options: TurnOptions): AdapterResult<TurnResult, Mode>;
-  steer?(input: { inputId: string; text: string; submissionId?: string }): AdapterResult<void, Mode>;
+  steer?(input: {
+    inputId: string;
+    text: string;
+    submissionId?: string;
+  }): AdapterResult<void, Mode>;
   compact?(): AdapterResult<void, Mode>;
   /** Read-only, on-demand native status and timeline positions. */
   inspect?(): AdapterResult<HarnessSessionInspection, Mode>;
   cancelWork?(target: HarnessCancellationTarget): AdapterResult<void, Mode>;
   interrupt(): AdapterResult<InterruptReceipt, Mode>;
-  /** The host has checked that the response is JSON. The adapter parses its shape. */
-  respond(requestId: string, response: JsonValue | undefined): AdapterResult<void, Mode>;
+  respond(requestId: string, response: AgentRequestResponse | null): AdapterResult<void, Mode>;
   disconnect(): AdapterResult<void, Mode>;
   /**
    * Resolves when the native process or connection ends by itself. The host then closes the
