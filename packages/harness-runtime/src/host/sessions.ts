@@ -310,6 +310,15 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     return live;
   });
 
+  const sessionForTurn = Effect.fnUntraced(function* (
+    command: Extract<HarnessCommand, { type: "steer" | "cancel-work" }>,
+  ) {
+    const live = yield* session(command);
+    if (live.turn?.turnId !== command.turnId)
+      return yield* Effect.fail(new HarnessError("turn-not-live", "That turn is not running."));
+    return live;
+  });
+
   const openSession = Effect.fnUntraced(function* (
     command: Extract<HarnessCommand, { type: "open" }>,
   ) {
@@ -555,11 +564,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           return;
         }
         case "steer": {
-          const live = yield* session(command);
-          if (live.turn?.turnId !== command.turnId)
-            return yield* Effect.fail(
-              new HarnessError("turn-not-live", "That turn is not running."),
-            );
+          const live = yield* sessionForTurn(command);
           if (!live.adapter.capabilities.steer || !live.adapter.steer)
             return yield* Effect.fail(
               new HarnessError("steer-unsupported", "This harness cannot steer a live turn."),
@@ -619,11 +624,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           });
         }
         case "cancel-work": {
-          const live = yield* session(command);
-          if (live.turn?.turnId !== command.turnId)
-            return yield* Effect.fail(
-              new HarnessError("turn-not-live", "That turn is not running."),
-            );
+          const live = yield* sessionForTurn(command);
           if (!live.adapter.cancelWork)
             return yield* Effect.fail(
               new HarnessError(
