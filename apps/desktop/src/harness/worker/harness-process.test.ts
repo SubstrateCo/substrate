@@ -466,6 +466,27 @@ test("worker exit closes every open session with its live turn", async () => {
   expect(closed(f.events)).toHaveLength(4);
 });
 
+test("worker exit closes the replacement when the previous epoch closed during open", async () => {
+  const f = await started();
+  await f.openSession("session-1");
+  const posted = f.child.posted("execute");
+  const replacement = f.worker.request("execute", { ...open("session-1"), epoch: 1 });
+  await posted;
+  f.child.emit("message", {
+    event: event("session-1", { type: "session.closed", reason: "closed" }),
+  });
+  f.child.answer("execute", { id: "session-1" });
+  await replacement;
+  f.child.emit("message", {
+    event: event("session-1", { type: "turn.started", turnId, generation: 2 }),
+  });
+  f.child.emit("exit", 1);
+  expect(closed(f.events)).toEqual([
+    ["session-1", "closed", null, null],
+    ["session-1", "worker_exited", turnId, 2],
+  ]);
+});
+
 test("a slow session command fails alone; the worker and its sessions keep running", async () => {
   const f = await started({ commandMs: 20 });
   await f.openSession("session-1");
