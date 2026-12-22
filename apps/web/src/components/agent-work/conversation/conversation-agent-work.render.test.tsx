@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { renderCounter } from "@/components/test-support";
+import { item, turn } from "@/lib/agent-work/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { queryKeys } from "@/queries/keys";
 import { render } from "@testing-library/react";
@@ -11,6 +12,7 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
 }));
 const { ConversationAgentWork } = await import("./conversation-agent-work");
 const { useAgentWorkRenderer } = await import("./agent-work-context");
+const { AgentWorkSlot } = await import("./agent-work-slot");
 const { WorkspaceActivityContext } = await import("../workspace-activity-context");
 
 const conversation: Conversation = {
@@ -67,6 +69,40 @@ test("unrelated pane renders do not notify agent-work readers, but changed callb
 
   view.rerender(pane(2, () => {}));
   expect(renders.total()).toBe(1);
+  view.unmount();
+  client.clear();
+});
+
+test("a queued reply loses its interrupt control when sent to the live run", async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+  const key = queryKeys.agentWorkConversation("viewer", "org", conversation.id);
+  const reply = item({
+    held: true,
+    sourceRef: {
+      source: "owner_message",
+      conversationId: conversation.id,
+      messageId: "reply",
+      threadId: "thread",
+    },
+  });
+  const work = { sessions: [], turns: [turn()], items: [reply], requests: [], presence: [] };
+  client.setQueryData(key, work);
+  const view = render(
+    <QueryClientProvider client={client}>
+      <ConversationAgentWork conversation={conversation} onTranscript={() => {}}>
+        <AgentWorkSlot messageId="reply" fromAgent={false} />
+      </ConversationAgentWork>
+    </QueryClientProvider>,
+  );
+  expect(view.getByRole("status").textContent).toContain("Queued");
+  expect(view.getByRole("button", { name: "Send now" })).toBeTruthy();
+  client.setQueryData(key, {
+    ...work,
+    turns: [turn({ itemIds: [reply.id] })],
+    items: [{ ...reply, held: false, steered: true, status: "submitted" }],
+  });
+  expect(await view.findByText("Sending to current run")).toBeTruthy();
+  expect(view.queryByRole("button", { name: "Send now" })).toBeNull();
   view.unmount();
   client.clear();
 });

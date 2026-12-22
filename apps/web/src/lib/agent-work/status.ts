@@ -13,7 +13,6 @@ export type WorkTone = "idle" | "working" | "attention" | "done" | "failed" | "m
 export type WorkStatus = { tone: WorkTone; label: string };
 
 const silentLabel = "Checked · nothing to report";
-const steeredLabel = "Added to current work";
 const noDesktopLabel = "No desktop runs this agent";
 
 export const transcriptNotice = (deviceName?: string) =>
@@ -135,7 +134,12 @@ export interface ItemContext {
   agentName: string;
   ahead: number;
   busy: boolean;
+  canInterrupt: boolean;
   device?: AgentStatusView["device"];
+}
+
+export function interruptibleTurn(turn: AgentWorkTurnView) {
+  return turn.status === "assigned" || turn.status === "running" || turn.status === "waiting";
 }
 
 export type ItemStatus = WorkStatus & { sendNow: boolean; uncertain: boolean };
@@ -169,15 +173,21 @@ export function itemStatus(item: AgentWorkItemView, context: ItemContext): ItemS
     sendNow,
     uncertain: false,
   });
-  if (item.status === "submitted" || item.status === "consumed")
-    return status("idle", steeredLabel);
+  if (item.status === "submitted")
+    return status("idle", item.steered ? "Sending to current run" : "Sending");
+  if (item.status === "consumed") return status("idle", item.steered ? "Added to run" : "Sent");
   if (item.status === "uncertain")
     return { ...status("attention", uncertainItemLabel(context.agentName)), uncertain: true };
   if (item.status === "dropped") return status("muted", "Skipped · no longer available");
   if (item.status === "superseded" || item.status === "expired") return status("muted", "Skipped");
-  if (item.held) return status("idle", `Waiting · ${context.agentName} is busy`, true);
   if (context.device === null) return status("idle", noDesktopLabel);
   if (context.device && !context.device.online) return status("idle", offline(context.device.name));
+  if (item.held)
+    return status(
+      "idle",
+      `Queued · ${context.agentName} is busy`,
+      context.canInterrupt && item.source === "owner_message",
+    );
   if (context.ahead > 0) return status("idle", `Queued · ${ordinal(context.ahead + 1)} in line`);
   if (context.busy) return status("idle", "Queued · after other work");
   return status("idle", "Queued");
