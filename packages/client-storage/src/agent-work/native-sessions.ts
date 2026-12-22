@@ -2,6 +2,7 @@ import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import type { LocalTransaction, RunTransaction } from "../database.ts";
 import { nativeSessions, type EpochRotationReason } from "../schema/index.ts";
+import { advanceThreadHistory } from "./thread-cursor.ts";
 import { and, eq, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 
 export type NativeSessionRow = typeof nativeSessions.$inferSelect;
@@ -175,25 +176,27 @@ export function nativeSessionRepository(run: RunTransaction) {
           .get();
         if (!row) throw missing();
       }),
-    /** Records the epoch's delivered thread-message time. */
+    /** Merge deliveries in the transaction so overlapping steering cannot erase them. */
     advanceThreadCursor: (
       organizationId: string,
       sessionId: string,
-      createdAt: string,
+      delivered: string[] | string,
       now: number,
+      epoch?: number,
     ) =>
       run(async (tx) => {
         const row = await tx
-          .select({ threadCursor: nativeSessions.threadCursor })
+          .select({ threadCursor: nativeSessions.threadCursor, epoch: nativeSessions.epoch })
           .from(nativeSessions)
           .where(scoped(organizationId, sessionId))
           .get();
         if (!row) throw missing();
-        if (row.threadCursor !== null && Date.parse(createdAt) <= Date.parse(row.threadCursor))
-          return;
+        if (epoch !== undefined && row.epoch !== epoch) return;
+        const threadCursor = advanceThreadHistory(row.threadCursor, delivered);
+        if (threadCursor === row.threadCursor) return;
         await tx
           .update(nativeSessions)
-          .set({ threadCursor: createdAt, updatedAt: now })
+          .set({ threadCursor, updatedAt: now })
           .where(scoped(organizationId, sessionId));
       }),
     /**
