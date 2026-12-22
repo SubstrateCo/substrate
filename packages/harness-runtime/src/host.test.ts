@@ -971,6 +971,71 @@ test("a changed working folder reopens the session", async () => {
   }
 });
 
+test("the reaper keeps four recent idle sessions warm across a five-minute pause", async () => {
+  const clock = manualClock();
+  const f = await host({ clock: clock.clock });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    for (const sessionId of ["a", "b", "c", "d", "e"]) {
+      clock.advance(1);
+      await f.host.execute({ ...open, sessionId });
+    }
+    clock.advance(1);
+    await f.host.execute({ ...open, sessionId: "a" });
+    const reaped = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(5 * 60_000);
+    await reaped;
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["b", "idle"]]);
+    await f.host.execute({ ...open, sessionId: "a" });
+    expect(f.native.state.resumes).toHaveLength(6);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("the reaper starts the idle timeout after compaction finishes", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const f = await host({
+    clock: clock.clock,
+    keepAliveMs: 30,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      capabilities: { ...capabilities, compact: true },
+      compact: () => {
+        started.resolve();
+        return finish.promise;
+      },
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute({ ...open, sessionId: "session-b" });
+    const compact = f.host.execute({ ...open, type: "compact" });
+    await started.promise;
+    const reaped = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(60);
+    await reaped;
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["session-b", "idle"]]);
+    finish.resolve();
+    await compact;
+    clock.advance(10);
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toHaveLength(1);
+    const expired = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(20);
+    expect(await expired).toMatchObject({ sessionId: "session-a", reason: "idle" });
+  } finally {
+    finish.resolve();
+    await f.host.dispose();
+  }
+});
+
 test("the reaper closes idle sessions but keeps sessions with a live turn", async () => {
   const clock = manualClock();
   const f = await host({ keepAliveMs: 30, clock: clock.clock });

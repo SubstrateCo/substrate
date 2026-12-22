@@ -448,6 +448,15 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     return yield* closeFailures([...pending.map(waitForOpeningClose), ...closing.map(close)]);
   });
 
+  const compactions = new Map<LiveSession, number>();
+  const isIdle = (live: LiveSession) => live.state === "idle" && !compactions.has(live);
+  function reapIfStillIdle(live: LiveSession) {
+    const { idleSince } = live;
+    return Effect.suspend(() =>
+      isIdle(live) && live.idleSince === idleSince ? closeSession(live, "idle") : Effect.void,
+    );
+  }
+
   const reapEveryMs = Math.min(
     maxReapIntervalMs,
     Math.max(minReapIntervalMs, Math.floor(keepAliveMs / reapChecksPerKeepAlive)),
@@ -457,10 +466,14 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       while (!disposed) {
         yield* hostDelay(clock, reapEveryMs);
         const now = clock.now();
-        const idle = [...sessions.values()].filter(
-          (live) => !live.turn && now - live.idleSince >= keepAliveMs,
+        const idle = [...sessions.values()]
+          .filter(isIdle)
+          .sort((a, b) => a.idleSince - b.idleSince);
+        const excess = idle.length - runtimeLimits.host.maxIdleSessions;
+        const evictions = idle.filter(
+          (live, index) => index < excess || now - live.idleSince >= keepAliveMs,
         );
-        if (idle.length) yield* closeFailures(idle.map((live) => closeSession(live, "idle")));
+        if (evictions.length) yield* closeFailures(evictions.map(reapIfStillIdle));
       }
     }),
     background,
@@ -611,7 +624,17 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             );
           if (live.turn)
             return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
-          yield* live.adapter.compact();
+          compactions.set(live, (compactions.get(live) ?? 0) + 1);
+          yield* live.adapter.compact().pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                const remaining = compactions.get(live)! - 1;
+                if (remaining) compactions.set(live, remaining);
+                else compactions.delete(live);
+                live.idleSince = clock.now();
+              }),
+            ),
+          );
           return;
         }
         case "inspect-session": {
