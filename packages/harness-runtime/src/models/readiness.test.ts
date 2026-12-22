@@ -23,6 +23,7 @@ function fixture(
       signal: AbortSignal,
     ) => Promise<HarnessModelCatalog>;
     latest?: (harness: HarnessKind) => Promise<string | undefined>;
+    busy?: (harness: HarnessKind) => boolean;
     updating?: () => boolean;
   } = {},
 ) {
@@ -43,7 +44,7 @@ function fixture(
         return options.discover?.(harness, directory, signal) ?? ready(harness);
       }),
     latest: (kind) => nativeCall(async () => options.latest?.(kind)),
-    isBusy: () => false,
+    isBusy: options.busy ?? (() => false),
     isUpdating: options.updating ?? (() => false),
     onChange: (harness) => changes.push(harness),
   });
@@ -98,6 +99,29 @@ test("cold readiness publishes one harness without waiting for a slow sibling or
   } finally {
     release.resolve(undefined);
     slow.resolve(missing("codex"));
+    await runLifecycle(f.state.dispose());
+  }
+});
+
+test("a cached update checks current session activity once per inspection", async () => {
+  let busy = false;
+  let checks = 0;
+  const f = fixture({
+    latest: async (harness) => (harness === "claude" ? "3.1.0" : undefined),
+    busy: () => {
+      checks++;
+      return busy;
+    },
+  });
+  try {
+    await runLifecycle(f.state.models("claude", "account"));
+    const first = await runLifecycle(f.state.inspect());
+    busy = true;
+    const second = await runLifecycle(f.state.inspect());
+    expect(first.find((entry) => entry.harness === "claude")?.update?.busy).toBe(false);
+    expect(second.find((entry) => entry.harness === "claude")?.update?.busy).toBe(true);
+    expect(checks).toBe(2);
+  } finally {
     await runLifecycle(f.state.dispose());
   }
 });

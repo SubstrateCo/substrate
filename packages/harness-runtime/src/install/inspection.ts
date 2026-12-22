@@ -3,14 +3,18 @@ import type { HarnessInspection } from "@substrate/contracts/harness-runtime";
 import { compareVersions, type AgentDetection } from "../acp/detect/detect.ts";
 import { installCatalog, resolveUpdate } from "./catalog.ts";
 
+type CliInspection = Omit<HarnessInspection, "update"> & {
+  update?: Omit<NonNullable<HarnessInspection["update"]>, "busy">;
+};
+
 /**
  * What the device has of the harness, and what Substrate can do about it: offer the CLI's own
  * update when it is older than its latest release or than Substrate needs. A missing CLI is
  * installed by the owner, from the vendor's guide.
  */
-export function inspectHarness(detection: AgentDetection, isBusy: () => boolean, latest?: string) {
+export function inspectHarness(detection: AgentDetection, latest?: string) {
   const { harness } = detection;
-  const result: HarnessInspection = {
+  const result: CliInspection = {
     harness,
     available: Boolean(detection.launch),
     docsUrl: installCatalog[harness].docsUrl,
@@ -21,12 +25,10 @@ export function inspectHarness(detection: AgentDetection, isBusy: () => boolean,
   if (!detection.cli || (!detection.launch && !required)) return result;
   const newer = latest !== undefined && compareVersions(latest, detection.cli.version) > 0;
   if (!required && !newer) return result;
-  const update: NonNullable<HarnessInspection["update"]> = {
+  result.update = {
     command: resolveUpdate(harness, detection.cli.command).display,
     required,
-    busy: isBusy(),
   };
-  if (latest !== undefined) update.latest = latest;
-  result.update = update;
+  if (latest !== undefined) result.update.latest = latest;
   return result;
 }
