@@ -260,6 +260,7 @@ export function createAgentRepository(
             name: desktopDevices.name,
             online: deviceOnline,
             backgroundPaused: desktopDevices.backgroundPaused,
+            oneTaskAtATime: desktopDevices.oneTaskAtATime,
           },
           ...externalConnectionColumns,
         })
@@ -339,7 +340,11 @@ export function createAgentRepository(
     const [device] = yield* step(() =>
       db
         .update(desktopDevices)
-        .set({ backgroundPaused: input.backgroundPaused })
+        .set(
+          "oneTaskAtATime" in input
+            ? { oneTaskAtATime: input.oneTaskAtATime }
+            : { backgroundPaused: input.backgroundPaused },
+        )
         .where(
           and(
             eq(desktopDevices.id, input.deviceId),
@@ -360,7 +365,7 @@ export function createAgentRepository(
         .returning({ id: desktopDevices.id }),
     );
     if (!device) return yield* failWork(new AccessDeniedError());
-    if (input.backgroundPaused)
+    if ("backgroundPaused" in input && input.backgroundPaused)
       yield* step(() =>
         discardObservations(
           db,

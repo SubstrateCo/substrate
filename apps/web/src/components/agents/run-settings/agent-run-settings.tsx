@@ -46,8 +46,8 @@ export function AgentRunSettings({
   const onDevice = countsQuery.data;
   const counts =
     onDevice && onDevice.deviceId === settings.homeDevice?.id && !countsQuery.error
-      ? ` Across your workspaces: ${onDevice.running} turns running, ${onDevice.waiting} inputs waiting.`
-      : "";
+      ? `Across your workspaces: ${onDevice.running} active, ${onDevice.waiting} waiting.`
+      : undefined;
   const { home, triggers } = useAgentRunSettingsMutations(userId, settings.agentId);
   const save = useUpdateAgent(userId);
   const pending = triggers.isPending ? triggers.variables : null;
@@ -113,11 +113,33 @@ export function AgentRunSettings({
               </>
             )}
           </div>
-          {homeDevice && (
+        </SettingsCard>
+      </SettingsSection>
+      <FormMessage
+        error={home.error}
+        errorDescription="We couldn’t assign this desktop. Check your selection and try again."
+      />
+      {homeDevice && (
+        <SettingsSection title={`All your agents on ${homeDevice.name}`} description={counts}>
+          <SettingsCard divided>
+            <SettingsToggle
+              id="device-one-task"
+              label="Run one task at a time"
+              description="Reduce the load on this computer. Current work finishes first, then your agents take turns across all workspaces."
+              checked={
+                pending && "oneTaskAtATime" in pending
+                  ? pending.oneTaskAtATime
+                  : homeDevice.oneTaskAtATime
+              }
+              disabled={saving || home.isPending}
+              onCheckedChange={(oneTaskAtATime) =>
+                triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, oneTaskAtATime })
+              }
+            />
             <SettingsToggle
               id="device-background-pause"
-              label={`Pause background activity on ${homeDevice.name}`}
-              description={`Pauses new automatic work and reviews for all your agents here. Current turns and direct requests can continue.${counts}`}
+              label="Pause background activity"
+              description="Pause new automatic work and memory reviews. Current work and direct requests can continue."
               checked={
                 pending && "backgroundPaused" in pending
                   ? pending.backgroundPaused
@@ -128,13 +150,9 @@ export function AgentRunSettings({
                 triggers.mutate({ agentId: agent.id, deviceId: homeDevice.id, backgroundPaused })
               }
             />
-          )}
-        </SettingsCard>
-      </SettingsSection>
-      <FormMessage
-        error={home.error}
-        errorDescription="We couldn’t assign this desktop. Check your selection and try again."
-      />
+          </SettingsCard>
+        </SettingsSection>
+      )}
       <SettingsSection title="Agent behavior">
         <SettingsCard divided>
           <SettingsToggle

@@ -512,6 +512,31 @@ test("a save refreshes names across the workspace only when the name or enabled 
   expect(repeated).toEqual(ownerOnly);
 });
 
+test("one task at a time is shared on the home desktop and leaves proactive assistance independent", async () => {
+  const { agentId, device } = await ownedAgent(f);
+  const owner = agents();
+  const second = await owner.saveAgent({ ...agent, homeDeviceId: device.id });
+  const setting = { agentId, deviceId: device.id, oneTaskAtATime: true };
+  await owner.saveTriggers({ agentId, proactiveEnabled: false });
+  await owner.saveTriggers(setting);
+  expect((await owner.list()).runSettings).toMatchObject([
+    {
+      agentId,
+      proactiveEnabled: false,
+      homeDevice: { oneTaskAtATime: true, backgroundPaused: false },
+    },
+    { agentId: second.id, proactiveEnabled: true, homeDevice: { oneTaskAtATime: true } },
+  ]);
+  expect(
+    await rejection(agents("bob").saveTriggers({ ...setting, oneTaskAtATime: false })),
+  ).toBeInstanceOf(AccessDeniedError);
+  await owner.saveTriggers({ agentId, proactiveEnabled: true });
+  expect((await owner.list()).runSettings[0]).toMatchObject({
+    proactiveEnabled: true,
+    homeDevice: { oneTaskAtATime: true },
+  });
+});
+
 test("run settings refresh only the owner's agents, not names across the workspace", async () => {
   const agent = await ownedAgent(f);
   const owner = await createRepositories(f.db).forOwnerSession({ userId: "alice" });
