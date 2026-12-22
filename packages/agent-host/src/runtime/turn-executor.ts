@@ -487,6 +487,30 @@ export function createTurnExecutor(
     return { sources, messages, inaccessible, remaining, items, threadSeenAt, reflection };
   });
 
+  function submitTurn(state: LiveTurn, input: { text: string; submissionId?: string }) {
+    return runtimeCall(() =>
+      context.harness.execute({
+        type: "turn",
+        organizationId: org,
+        sessionId: state.sessionId,
+        turnId: state.turnId,
+        generation: state.generation,
+        mode: state.kind,
+        input: {
+          inputIds: state.items.map((item) => item.id),
+          ...input,
+          awaitFollowUp: needsReply(state),
+        },
+        context: {
+          turnId: state.turnId,
+          attempt: state.attempt,
+          localTools: availableLocalTools(state),
+          managedTools: state.session.kind !== "memory" && !state.handoff,
+        },
+      }),
+    );
+  }
+
   const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn) {
     const { turn, session } = hostTurn;
     const ref = refOf(turn);
@@ -780,28 +804,7 @@ export function createTurnExecutor(
     live.set(turn.id, state);
     if (state.reflection?.committed) return yield* finish(state, { status: "completed" });
     const submitted = yield* Effect.result(
-      runtimeCall(() =>
-        context.harness.execute({
-          type: "turn",
-          organizationId: org,
-          sessionId: session.id,
-          turnId: turn.id,
-          generation: turn.generation,
-          mode: turn.kind,
-          input: {
-            inputIds: loaded.remaining.map((item) => item.id),
-            text: envelope,
-            submissionId: `${turn.id}:${turn.attempt}`,
-            awaitFollowUp: needsReply(state),
-          },
-          context: {
-            turnId: turn.id,
-            attempt: turn.attempt,
-            localTools: availableLocalTools(state),
-            managedTools: state.session.kind !== "memory" && !state.handoff,
-          },
-        }),
-      ),
+      submitTurn(state, { text: envelope, submissionId: `${turn.id}:${turn.attempt}` }),
     );
     if (Result.isFailure(submitted)) {
       if (live.get(turn.id) !== state) return;
@@ -1011,29 +1014,7 @@ export function createTurnExecutor(
     if (state.nudged || !context.transportAvailable()) return false;
     state.nudged = true;
     context.log("Resuming an unanswered owner request.");
-    const started = yield* Effect.isSuccess(
-      runtimeCall(() =>
-        context.harness.execute({
-          type: "turn",
-          organizationId: org,
-          sessionId: state.sessionId,
-          turnId: state.turnId,
-          generation: state.generation,
-          mode: state.kind,
-          input: {
-            inputIds: state.items.map((item) => item.id),
-            text: unsentAnswerNudge,
-            awaitFollowUp: needsReply(state),
-          },
-          context: {
-            turnId: state.turnId,
-            attempt: state.attempt,
-            localTools: availableLocalTools(state),
-            managedTools: state.session.kind !== "memory" && !state.handoff,
-          },
-        }),
-      ),
-    );
+    const started = yield* Effect.isSuccess(submitTurn(state, { text: unsentAnswerNudge }));
     if (!started) return false;
     scheduleDeadline(state, replyRecoveryMs, () =>
       state.events.run(expireReply(state), "Could not end an unanswered agent turn."),
