@@ -9,7 +9,7 @@ import { subscriptionFixture } from "../../../../testing/agent-work/subscription
 import { setupDatabase } from "../../../../testing/database/database";
 import { recordQueries } from "../../../../testing/queries";
 import { startTurn } from "../../host/lifecycle/lifecycle";
-import type { SubscriptionRow } from "../subscriptions";
+import { updateSubscription, type SubscriptionRow } from "../subscriptions";
 import { admitSubscriptionMatches } from "./match";
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
@@ -58,6 +58,32 @@ async function watching(scope: RecordSubscriptionScope) {
   const pending = async () => (await x.items()).filter((item) => item.status === "pending");
   return { x, subscription, match, run, pending };
 }
+
+test("a match read before a pause or brief change cannot queue stale work", async () => {
+  const { x, subscription, match } = await watching("record");
+  const deliverStale = () =>
+    x.run((tx) =>
+      admitSubscriptionMatches(tx, f.orgA, [
+        {
+          subscription,
+          events: [{ activityId: crypto.randomUUID(), entityId: x.task.entityId }],
+        },
+      ]),
+    );
+  const paused = await x.run((tx) =>
+    updateSubscription(tx, subscription, { paused: true }, "owner"),
+  );
+  await deliverStale();
+  expect(await x.items()).toEqual([]);
+  await x.run((tx) =>
+    updateSubscription(tx, paused, { paused: false, instructions: "Report changes." }, "owner"),
+  );
+  await deliverStale();
+  expect(await x.items()).toEqual([]);
+  await match([crypto.randomUUID()], new Date());
+  expect(await x.items()).toHaveLength(1);
+  expect((await x.reload(subscription)).eventsMatched).toBe(1);
+});
 
 test("a batch claims receipts in one write and checks replays in one read", async () => {
   const { x, subscription } = await watching("record");

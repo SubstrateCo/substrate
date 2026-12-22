@@ -7,7 +7,12 @@ import {
 } from "@substrate/contracts/messaging/sidebar";
 
 import type { DatabaseExecutor } from "../../../core/executor";
-import { AccessDeniedError, mapPostgresError, ValidationError } from "../../../errors";
+import {
+  AccessDeniedError,
+  ConflictError,
+  mapPostgresError,
+  ValidationError,
+} from "../../../errors";
 import { messagingConversations, messagingParticipants } from "../schema";
 import { messagingSidebarSections } from "./sidebar.schema";
 import { and, asc, count, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
@@ -174,6 +179,8 @@ export async function placeConversation(
   if (!moved.length) throw new AccessDeniedError();
 }
 
+class StaleOrder extends ConflictError {}
+
 /**
  * Places a conversation the person has joined right after another in a section, or first when
  * `afterId` is null. A move writes one row; see `placeInSidebarOrder` for the rare exceptions.
@@ -186,46 +193,68 @@ export async function orderConversation(
   sectionId: string | null,
   afterId: string | null,
 ) {
-  const inSection = and(
-    eq(messagingParticipants.actorEntityId, person.actorEntityId),
-    sectionId
-      ? eq(messagingParticipants.sidebarSectionId, sectionId)
-      : isNull(messagingParticipants.sidebarSectionId),
-  );
-  const rows = await tx
-    .select({
-      id: messagingParticipants.conversationId,
-      sidebarSortKey: messagingParticipants.sidebarSortKey,
-    })
-    .from(messagingParticipants)
-    .innerJoin(
-      messagingConversations,
-      eq(messagingConversations.id, messagingParticipants.conversationId),
-    )
-    .where(
-      and(
-        inSection,
-        isNull(messagingParticipants.leftAt),
-        isNull(messagingConversations.subjectEntityId),
-      ),
-    )
-    .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
-  const keys = placeInSidebarOrder(rows.sort(compareSidebarOrder), conversationId, afterId);
-  if (!keys) throw new ValidationError("The sidebar changed. Try again.");
-  const moved = await tx
-    .update(messagingParticipants)
-    .set({ sidebarSectionId: sectionId, sidebarSortKey: keys.get(conversationId) })
-    .where(
-      joinedParticipant(tx, person, conversationId, isNull(messagingConversations.subjectEntityId)),
-    )
-    .returning({ conversationId: messagingParticipants.conversationId });
-  if (!moved.length) throw new AccessDeniedError();
-  for (const [id, key] of keys)
-    if (id !== conversationId)
-      await tx
-        .update(messagingParticipants)
-        .set({ sidebarSortKey: key })
-        .where(and(inSection, eq(messagingParticipants.conversationId, id)));
+  const inSection = sectionId
+    ? eq(messagingParticipants.sidebarSectionId, sectionId)
+    : isNull(messagingParticipants.sidebarSectionId);
+  const readRows = () =>
+    tx
+      .select({
+        id: messagingParticipants.conversationId,
+        sidebarSortKey: messagingParticipants.sidebarSortKey,
+      })
+      .from(messagingParticipants)
+      .innerJoin(
+        messagingConversations,
+        eq(messagingConversations.id, messagingParticipants.conversationId),
+      )
+      .where(
+        and(
+          inSection,
+          eq(messagingParticipants.actorEntityId, person.actorEntityId),
+          isNull(messagingParticipants.leftAt),
+          isNull(messagingConversations.subjectEntityId),
+        ),
+      )
+      .orderBy(asc(messagingConversations.createdAt), asc(messagingConversations.id));
+  for (let attempt = 0; ; attempt++) {
+    const rows = await readRows();
+    const keys = placeInSidebarOrder(rows.sort(compareSidebarOrder), conversationId, afterId);
+    if (!keys) throw new ValidationError("The sidebar changed. Try again.");
+    const previous = new Map(rows.map((row) => [row.id, row.sidebarSortKey]));
+    const write = async (db: DatabaseExecutor) => {
+      // Overlapping moves must write shared rows in the same order.
+      for (const id of [...keys.keys()].sort()) {
+        const oldKey = previous.get(id);
+        const unchanged =
+          oldKey === undefined
+            ? undefined
+            : and(
+                inSection,
+                sql`${messagingParticipants.sidebarSortKey} is not distinct from ${oldKey}::text`,
+              );
+        const [updated] = await db
+          .update(messagingParticipants)
+          .set({ sidebarSortKey: keys.get(id), sidebarSectionId: sectionId })
+          .where(
+            and(
+              joinedParticipant(db, person, id, isNull(messagingConversations.subjectEntityId)),
+              unchanged,
+            ),
+          )
+          .returning({ id: messagingParticipants.conversationId });
+        if (!updated) {
+          if (oldKey === undefined) throw new AccessDeniedError();
+          throw new StaleOrder("The sidebar changed. Try again.");
+        }
+      }
+    };
+    try {
+      // Roll back partial key assignments before recomputing from the winning move.
+      return await (keys.size > 1 ? tx.transaction(write) : write(tx));
+    } catch (error) {
+      if (!(error instanceof StaleOrder) || attempt >= 2) throw error;
+    }
+  }
 }
 
 /**

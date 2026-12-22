@@ -137,9 +137,12 @@ export class SessionUpdatesV2 {
     }
     if (SessionUpdate.isAgentMessage(update)) {
       if (update.content === undefined) return undefined;
-      const next = (update.content ?? []).map(blockText).join("");
+      if (!update.content?.length) {
+        this.messages.delete(update.messageId);
+        return undefined;
+      }
+      const next = update.content.map(blockText).join("");
       const shown = this.messages.get(update.messageId) ?? "";
-      this.messages.set(update.messageId, next);
       if (!next.startsWith(shown)) {
         this.log("acp.message.rewrite-dropped", {
           level: "warn",
@@ -149,6 +152,7 @@ export class SessionUpdatesV2 {
         return undefined;
       }
       if (next === shown) return undefined;
+      this.messages.set(update.messageId, next);
       return { type: "text", text: next.slice(shown.length), messageId: update.messageId };
     }
     if (SessionUpdate.isToolCallUpdate(update)) {

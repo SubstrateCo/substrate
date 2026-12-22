@@ -51,7 +51,7 @@ async function watching() {
   return { ...x, first, second, detail, image, subscription, match, pending, finish };
 }
 
-test("independent roots keep separate batches but share one counter update", async () => {
+test("independent roots keep separate batches but share one admission guard and one counter update", async () => {
   const x = await watching();
   const { db, queries } = recordQueries();
   const events = [x.first, x.second].map(({ id }) => ({
@@ -63,9 +63,9 @@ test("independent roots keep separate batches but share one counter update", asy
   );
   expect(await x.pending()).toHaveLength(2);
   expect(await x.reload(x.subscription)).toMatchObject({ eventsMatched: 2, eventsSkipped: 0 });
-  expect(queries.filter((query) => query.startsWith('update "agent_subscriptions"'))).toHaveLength(
-    1,
-  );
+  const writes = queries.filter((query) => query.startsWith('update "agent_subscriptions"'));
+  expect(writes).toHaveLength(2);
+  expect(writes.filter((query) => query.includes('"events_matched"'))).toHaveLength(1);
 });
 
 test("roots settle quickly while replies in another thread use their own longer window", async () => {

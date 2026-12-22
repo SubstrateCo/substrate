@@ -370,6 +370,30 @@ const claimDeliveries = Effect.fn("claimDeliveries")(function* (
   return deliveries;
 });
 
+// Serialize queue admission with pause/revision changes, which invalidate queued work.
+// If the edit wins, PostgreSQL rechecks the predicate against the new row.
+async function currentDeliveries(db: DatabaseExecutor, deliveries: SubscriptionMatch[]) {
+  const versions = deliveries.map(({ subscription: { id, revision } }) => ({ id, revision }));
+  const rows = await db
+    .update(agentSubscriptions)
+    .set({ revision: agentSubscriptions.revision })
+    .from(
+      sql`jsonb_to_recordset(${JSON.stringify(versions)}::jsonb) as v(id uuid, revision integer)`,
+    )
+    .where(
+      and(
+        eq(agentSubscriptions.id, sql`v.id`),
+        eq(agentSubscriptions.revision, sql`v.revision`),
+        eq(agentSubscriptions.status, "active"),
+      ),
+    )
+    .returning({ id: agentSubscriptions.id, revision: agentSubscriptions.revision });
+  const current = new Map(rows.map(({ id, revision }) => [id, revision]));
+  return deliveries.filter(
+    ({ subscription }) => current.get(subscription.id) === subscription.revision,
+  );
+}
+
 function observationSuppressed(subscription: SubscriptionMatch["subscription"]) {
   return (
     policyForSubscription(subscription).optionalObservation && subscription.observationSuppressed
@@ -491,7 +515,8 @@ export const admitSubscriptionMatchesEffect = Effect.fn("admitSubscriptionMatche
     const deliveries = yield* claimDeliveries(db, eligible, now);
     yield* step(() => renewThreadFollows(db, renew, now));
     if (!deliveries.length) return [];
-    const { triggers, inbox, counted } = groupDeliveries(deliveries, origin, options);
+    const current = yield* step(() => currentDeliveries(db, deliveries));
+    const { triggers, inbox, counted } = groupDeliveries(current, origin, options);
     if (inbox.length) yield* step(() => deliverSubscriptionEventsToInbox(db, inbox));
     if (!counted.length) return [];
     const { items, hints } = yield* admitEffect(db, triggers, now);

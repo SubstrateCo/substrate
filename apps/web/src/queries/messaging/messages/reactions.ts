@@ -38,6 +38,8 @@ export function reactionMutationOptions(
 ) {
   return {
     mutationKey: reactionChangeKey(organizationId, conversationId, messageId),
+    // Each reply replaces all reactions on this message, even for different emoji.
+    scope: { id: `message-reactions:${organizationId}:${conversationId}:${messageId}` },
     meta: { errorMessage: "Your reaction couldn’t be saved. Try selecting it again." },
     mutationFn: (emoji: string) => toggleReaction({ data: { organizationId, messageId, emoji } }),
     /** The toggle returns the message's reactions, so the pages showing it need no read. */

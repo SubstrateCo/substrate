@@ -81,7 +81,7 @@ export default {
       vite: { config: ["playground/vite.config.ts"] },
     },
     "packages/agent-host": {
-      entry: [],
+      entry: ["src/**/*.tear.ts"],
       project: productionSources("src/**/*.ts"),
     },
     "packages/client-storage": {
@@ -107,7 +107,7 @@ export default {
       project: ["src/**/*.ts"],
     },
     "packages/harness-runtime": {
-      entry: [],
+      entry: ["src/**/*.tear.ts"],
       project: productionSources("src/**/*.ts"),
       ignoreDependencies: [
         "@agentclientprotocol/claude-agent-acp",
