@@ -1,23 +1,22 @@
 import { HarnessError } from "../errors.ts";
-import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
 import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 
 const { requestTimeoutMs } = runtimeLimits.requests;
 
-export class PendingRequests {
+export class PendingRequests<Answer> {
   private readonly requests = new Map<
     string,
     {
-      resolve(value: JsonValue | undefined): void;
+      resolve(value: Answer): void;
       reject(error: Error): void;
     }
   >();
 
   request<R>(
     emit: (id: string) => void,
-    parse: (value: JsonValue | undefined) => R,
+    parse: (value: Answer) => R,
     signal?: AbortSignal,
   ): Promise<R> {
     const id = randomUUID();
@@ -61,7 +60,7 @@ export class PendingRequests {
       ),
     );
   }
-  respond(id: string, value: JsonValue | undefined): void {
+  respond(id: string, value: Answer): void {
     const request = this.requests.get(id);
     if (!request)
       throw new HarnessError(

@@ -4,7 +4,12 @@ import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
 import { quotaFailureSchema, quotaSnapshotSchema } from "./quota.ts";
-import { nativeRequestKinds } from "./requests.ts";
+import {
+  agentRequestResponse,
+  approvalRequestPayload,
+  nativeRequestKinds,
+  questionsRequestPayload,
+} from "./requests.ts";
 import {
   harnessCancellationTargetSchema,
   type HarnessSessionInspection,
@@ -158,10 +163,9 @@ export const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("respond"),
     ...session,
     requestId: z.string().min(1).max(500),
-    response: z
-      .json()
-      .optional()
-      .refine((value) => value === undefined || JSON.stringify(value).length <= 100000),
+    response: agentRequestResponse
+      .nullable()
+      .refine((value) => JSON.stringify(value).length <= 100000),
   }),
   z.strictObject({ type: z.literal("compact"), ...session }),
   z.strictObject({ type: z.literal("inspect-session"), ...session }),
@@ -231,7 +235,11 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
     type: z.literal("request.opened"),
     requestId: z.string(),
     kind: z.enum(nativeRequestKinds),
-    data: z.unknown(),
+    payload: z.discriminatedUnion("type", [
+      approvalRequestPayload,
+      questionsRequestPayload,
+      z.strictObject({ type: z.literal("unsupported"), reason: z.enum(["secret", "unsupported"]) }),
+    ]),
   }),
   /** The native agent withdrew an open request, or it timed out, before the host answered. */
   z.object({ type: z.literal("request.closed"), requestId: z.string() }),

@@ -1,5 +1,6 @@
 import type {
   AdapterCapabilities,
+  AgentRequestResponse,
   HarnessCancellationTarget,
   TurnInput,
   TurnResult,
@@ -10,7 +11,6 @@ import { harnessSessionInspectionSchema } from "@substrate/contracts/harness-run
 import { PendingRequests } from "../adapters/requests.ts";
 import type { AdapterContext, SessionAdapter, TurnOptions } from "../adapters/types.ts";
 import { HarnessError } from "../errors.ts";
-import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
 import { nativeCall, NativeLifecycleError, type Lifecycle } from "../native.ts";
 import type { AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
@@ -29,6 +29,12 @@ import type {
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
 import { quotaFailure } from "./quota.ts";
+import {
+  acpRequestData,
+  acpRequestResponse,
+  asksForSecret,
+  normalizeAcpRequest,
+} from "./requests/requests.ts";
 import { AcpTranscript } from "./transcript.ts";
 import { Deferred, Effect, Result, type Scope } from "effect";
 import { randomUUID } from "node:crypto";
@@ -107,7 +113,7 @@ function acpMcpServers(
 
 class AcpAdapter {
   private readonly connectionId = randomUUID();
-  private readonly requests = new PendingRequests();
+  private readonly requests = new PendingRequests<AgentRequestResponse | null>();
   private readonly transcript: AcpTranscript;
   readonly client = new AcpClient((update) => this.update(update));
   private turnState: LiveTurn | undefined;
@@ -170,15 +176,29 @@ class AcpAdapter {
     this.flush();
     let requestId: string | undefined;
     try {
+      const data = acpRequestData.parse(request.data);
+      const payload = normalizeAcpRequest(request.kind, data) ?? {
+        type: "unsupported" as const,
+        reason:
+          request.kind === "input" && asksForSecret(data)
+            ? ("secret" as const)
+            : ("unsupported" as const),
+      };
       return await this.requests.request(
         (id) => {
           requestId = id;
           this.context.emit(
-            { type: "request.opened", kind: request.kind, requestId: id, data: request.data },
+            { type: "request.opened", kind: request.kind, requestId: id, payload },
             "turn",
           );
         },
-        (response) => request.parse(response),
+        (response) => {
+          if (!response || payload.type === "unsupported")
+            return request.parse(request.kind === "permission" ? null : { action: "decline" });
+          if (response.type !== payload.type)
+            throw new HarnessError("invalid-response", "Answer does not match the request.");
+          return request.parse(acpRequestResponse(request.kind, data, response));
+        },
         signal,
       );
     } catch {
@@ -505,10 +525,6 @@ class AcpAdapter {
     return {};
   });
 
-  private respond(requestId: string, response: JsonValue | undefined) {
-    this.requests.respond(requestId, response);
-  }
-
   adapter(disconnect: () => Lifecycle<void>): SessionAdapter {
     const connection = this.connection;
     const commands = this.client.commands;
@@ -524,7 +540,7 @@ class AcpAdapter {
       interrupt: () => this.interrupt(),
       respond: (requestId, response) =>
         Effect.try({
-          try: () => this.respond(requestId, response),
+          try: () => this.requests.respond(requestId, response),
           catch: (cause) => new NativeLifecycleError({ cause }),
         }),
       disconnect,

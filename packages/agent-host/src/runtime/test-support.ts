@@ -53,11 +53,12 @@ import { join } from "node:path";
 export const agentId = "00000000-0000-4000-8000-0000000000a1";
 export const organizationId = "org-1";
 export const permissionRequest = {
-  sessionId: "native",
-  toolCall: { toolCallId: "call-1", title: "ls", rawInput: { command: "ls" } },
+  type: "approval" as const,
+  title: "ls",
+  detail: "ls",
   options: [
-    { optionId: "allow", name: "Allow", kind: "allow_once" },
-    { optionId: "deny", name: "Reject", kind: "reject_once" },
+    { id: "allow", label: "Allow", style: "approve" as const },
+    { id: "deny", label: "Reject", style: "deny" as const },
   ],
 };
 

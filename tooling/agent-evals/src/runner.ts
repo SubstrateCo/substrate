@@ -69,7 +69,6 @@ import {
 } from "@substrate/database/trusted";
 import { createHarnessHost } from "@substrate/harness-runtime";
 import { agentDirectory } from "@substrate/harness-runtime/paths";
-import { acpRequestData } from "@substrate/harness-runtime/requests";
 
 import { workflowApprovals } from "./approvals.ts";
 import type { Change, Scenario, ScenarioAgent, Step } from "./scenario.ts";
@@ -789,13 +788,13 @@ export async function runScenario(
             });
             return;
           case "request.opened": {
-            const data = acpRequestData.parse(event.data);
-            const options = data.options ?? [];
+            const { payload } = event;
             const allow =
-              options.find((option) => option.kind === "allow_once") ??
-              options.find((option) => option.kind?.startsWith("allow_"));
+              event.kind === "permission" && payload.type === "approval"
+                ? payload.options.find((option) => option.style === "approve")
+                : undefined;
             turnRecord.permissionPrompts.push(
-              data.title ?? data.toolCall?.title ?? data.subject?.toolCall?.title ?? event.kind,
+              payload.type === "unsupported" ? event.kind : payload.title,
             );
             void host
               .execute({
@@ -803,8 +802,7 @@ export async function runScenario(
                 organizationId,
                 sessionId: session.id,
                 requestId: event.requestId,
-                response:
-                  event.kind === "permission" ? (allow?.optionId ?? null) : { action: "decline" },
+                response: allow ? { type: "approval", optionId: allow.id } : null,
               })
               .catch(() => {});
             return;

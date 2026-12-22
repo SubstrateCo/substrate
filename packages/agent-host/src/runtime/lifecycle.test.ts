@@ -442,11 +442,7 @@ test("after an app restart, blocking requests of the dead turn are closed as orp
     type: "request.opened",
     requestId: "n1",
     kind: "permission",
-    data: {
-      sessionId: "native",
-      toolCall: { toolCallId: "call-1", title: "ls", rawInput: {} },
-      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
-    },
+    payload: permissionRequest,
   });
   await f.restart();
   expect(f.closedRequests).toEqual(["orphaned"]);
@@ -865,7 +861,7 @@ test("shutdown drains an answer delivery before closing its native session", asy
     type: "request.opened",
     requestId: "permission-1",
     kind: "permission",
-    data: permissionRequest,
+    payload: permissionRequest,
   });
   f.answer({
     requestId: "server-1",
@@ -1308,7 +1304,7 @@ test("an answer delivered before openRequest returns closes the request as deliv
     type: "request.opened",
     requestId: "permission-race",
     kind: "permission",
-    data: permissionRequest,
+    payload: permissionRequest,
   });
   await entered.promise;
   f.answer({
