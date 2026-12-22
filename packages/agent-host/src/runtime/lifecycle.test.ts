@@ -519,6 +519,51 @@ test("a failure without a known code stops retrying after 6 backoffs and needs t
   });
 });
 
+test("a missing native session restores visible thread history once in the recorded and submitted turn", async () => {
+  const f = await started();
+  const first = await f.message({ body: "Original question" });
+  await f.completeWithReply(first.turnId);
+  const thread = { conversationId: first.conversationId, threadId: first.messageId };
+  f.threadReply({ ...thread, body: "Earlier reply" });
+  const hidden = f.threadReply({ ...thread, body: "Revoked reply" });
+  await f.advance(1_000);
+  const second = await f.message({ dmReplyTo: first, body: "First follow-up" });
+  await f.completeWithReply(second.turnId);
+  f.revokeMessage(hidden);
+  await f.advance(1_000);
+  f.threadReply({ ...thread, body: "Latest reply" });
+  f.hooks.command = (command, next) => {
+    if (command.type !== "open") return;
+    delete command.nativeSessionId;
+    command.fresh = true;
+    return next().then((ref) => {
+      if (ref && "nativeSessionId" in ref) ref.disposition = "fallback";
+      return ref;
+    });
+  };
+  const sent = await f.message({ dmReplyTo: first, body: "Current request" });
+  f.hooks.command = undefined;
+  const text = f.turnCommand(sent.turnId).input.text;
+  for (const body of [
+    "Original question",
+    "Earlier reply",
+    "First follow-up",
+    "Latest reply",
+    "Current request",
+  ])
+    expect(text.split(`>${body}</item>`)).toHaveLength(2);
+  expect(text).not.toContain("Revoked reply");
+  const [run] = await f.store.turnRuns.forTurn(organizationId, sent.turnId);
+  expect(run?.envelope).toBe(text);
+  expect(f.hostCalls("start").filter((call) => call.turnId === sent.turnId)).toMatchObject([
+    { body: { sourceMessages: [{ messageId: sent.messageId }] } },
+  ]);
+  await f.completeWithReply(sent.turnId);
+  const next = await f.message({ dmReplyTo: first });
+  expect(opens(f).at(-1)?.nativeSessionId).toBe("native-2");
+  expect(f.turnCommand(next.turnId).input.text).not.toContain("Original question");
+});
+
 test("a native session that cannot resume needs the owner", async () => {
   const f = await started();
   f.hooks.command = (command) =>
