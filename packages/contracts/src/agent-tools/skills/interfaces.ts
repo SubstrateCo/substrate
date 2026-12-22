@@ -37,7 +37,7 @@ const example = {
       done: {
         type: "Button",
         props: { label: "Mark done", variant: "secondary" },
-        on: { press: { action: "markDone", params: { taskId: { $item: "id" } } } },
+        on: { press: { action: "markDone", params: { taskId: { $template: "${id}" } } } },
       },
     },
   },
@@ -88,7 +88,7 @@ A prop can be a value or an expression:
 
 ## Events and actions
 
-Bind an event in on: \`"on": { "press": { "action": "markDone", "params": { "taskId": { "$item": "id" } } } }\`. A binding can add \`"confirm": { "title", "message", "variant": "danger" }\` before a write. Built-in actions:
+Bind an event in on: \`"on": { "press": { "action": "markDone", "params": { "taskId": { "$template": "\${id}" } } } }\`. In action params (including watch actions), \`$item\` produces an absolute state path, not the field value. Use \`{ "$template": "\${id}" }\` for a row's string ID. For typed values, pass \`{ "$index": true }\` and read the row from its repeated state array in the script before awaiting. A binding can add \`"confirm": { "title", "message", "variant": "danger" }\` before a write. Built-in actions:
 ${builtInActionReference()}
 
 ## Scripts
