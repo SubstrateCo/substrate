@@ -296,7 +296,9 @@ export function createAgentWorkRuntime(
         yield* timers.close;
         yield* control.close;
         executor.markStopping("retire");
-        yield* executor.end([...executor.live.keys()], "retire", () =>
+        yield* executor.end(
+          [...executor.live.values()],
+          "retire",
           runtimeCall(() => context.harness.closeOrganization(org)).pipe(
             Effect.catch(() =>
               Effect.sync(() => context.log("Could not close the organization's agent sessions.")),
