@@ -655,21 +655,29 @@ export async function runtimeFixture(
         inaccessible: ids.filter((id) => !messages.has(id)),
       };
     },
-    threadMessages: async (_organization, _conversation, threadId) =>
-      [...messages.values()].flatMap((message) =>
-        message.threadId === threadId
-          ? [
-              {
-                id: message.id,
-                body: message.body,
-                createdAt: message.createdAt,
-                authorType:
-                  message.author.kind === "agent" ? ("agent" as const) : ("human" as const),
-                originTurnId: null,
-              },
-            ]
-          : [],
-      ),
+    async threadMessages(_organization, _conversation, threadId, beforeMessageId) {
+      const page = [...messages.values()];
+      const end = beforeMessageId
+        ? page.findIndex((message) => message.id === beforeMessageId)
+        : page.length;
+      return page
+        .slice(0, end)
+        .flatMap((message) =>
+          message.threadId === threadId
+            ? [
+                {
+                  id: message.id,
+                  body: message.body,
+                  createdAt: message.createdAt,
+                  authorType:
+                    message.author.kind === "agent" ? ("agent" as const) : ("human" as const),
+                  originTurnId: null,
+                },
+              ]
+            : [],
+        )
+        .slice(-50);
+    },
     async openRequest(body) {
       requestPosts.push({ method: "openRequest", body });
       if (outage.openRequest) throw new TypeError("fetch failed");

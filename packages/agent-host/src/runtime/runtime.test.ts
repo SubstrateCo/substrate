@@ -178,6 +178,25 @@ test("a message the owner can no longer see is dropped at start and runs no turn
   expect(f.turns()).toEqual([]);
 });
 
+test("a reply arriving after claim enters the running turn only through steering", async () => {
+  const f = await started({ capabilities: { steer: true, steerEvidence: true } });
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  f.hooks.sources = async () => {
+    f.hooks.sources = undefined;
+    const late = f.ownerItem({ ...thread, body: "Use the revised figures" });
+    f.control.waiting.push(late.item);
+  };
+  const first = await f.message({ ...thread, body: "Make a chart" });
+  expect(f.turnCommand(first.turnId).input.text).not.toContain("Use the revised figures");
+  await f.hint();
+  const updates = f.commands.filter((command) => command.type === "steer");
+  expect(updates).toHaveLength(1);
+  expect(updates[0]).toMatchObject({
+    turnId: first.turnId,
+    text: expect.stringContaining(">Use the revised figures</item>"),
+  });
+});
+
 test("a thread turn adds only the thread messages its session has not seen", async () => {
   const f = await started();
   const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
