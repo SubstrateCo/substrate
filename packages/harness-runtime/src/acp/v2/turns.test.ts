@@ -1,12 +1,81 @@
 import { runtimeLimits } from "../../limits.ts";
 import { SessionTurns } from "./turns.ts";
-import type { PromptResponse } from "@agentclientprotocol/sdk/experimental/v2/unstable";
+import type {
+  BackgroundWork,
+  PromptResponse,
+} from "@agentclientprotocol/sdk/experimental/v2/unstable";
 import { expect, test } from "bun:test";
-import { Effect, Fiber, Result } from "effect";
+import { Effect, Fiber, Predicate, Result } from "effect";
 import { TestClock } from "effect/testing";
 import { rejects } from "node:assert/strict";
 
 const { quietGraceMs, insertionGraceMs } = runtimeLimits.acp;
+
+test("completed receipts retain no idle payloads or billable usage across turns", async () => {
+  const turns = new SessionTurns(() => {});
+  for (let index = 0; index < 8; index++) {
+    const messageId = `receipt-${index}`;
+    const answer = Promise.withResolvers<PromptResponse>();
+    const done = Effect.runPromise(turns.runPrompt(() => answer.promise, true));
+    turns.onState({ state: "running" });
+    turns.onState({
+      state: "idle",
+      stopReason: "max_tokens",
+      usage: { totalTokens: 9, inputTokens: 7, outputTokens: 2 },
+      _meta: { payload: "x".repeat(100_000) },
+    });
+    turns.onUserMessage(messageId);
+    answer.resolve({ messageId });
+    expect(await done).toMatchObject({ stopReason: "max_tokens", usage: { totalTokens: 9 } });
+  }
+  expect(
+    await Effect.runPromise(turns.runPrompt(async () => ({ messageId: "receipt-0" }), true)),
+  ).toEqual({ stopReason: "max_tokens", duplicate: true });
+  const receipts = [...turns["inserted"].values()];
+  expect(receipts).toHaveLength(8);
+  expect({
+    idlePayloads: receipts.filter((receipt) => Predicate.isObject(receipt.afterIdle)).length,
+    usageReceipts: receipts.filter(
+      (receipt) =>
+        receipt.outcome &&
+        Result.isSuccess(receipt.outcome) &&
+        receipt.outcome.success.usage !== undefined,
+    ).length,
+  }).toEqual({ idlePayloads: 0, usageReceipts: 0 });
+});
+
+test("state snapshots bound entry reads and keep delegated work live", () =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const turns = new SessionTurns(() => {});
+      const done = yield* startPrompt(turns);
+      const work: BackgroundWork[] = [
+        { type: "subagent", sessionId: "child" },
+        { type: "tool_call", toolCallId: "tool" },
+        { type: "terminal", terminalId: "terminal" },
+        { type: "_future" },
+      ];
+      let reads = 0;
+      const background = Array.from(work);
+      work.forEach((item, index) =>
+        Object.defineProperty(background, index, {
+          get() {
+            reads++;
+            return item;
+          },
+        }),
+      );
+      turns.onState({ state: "running", background });
+      // Include both SDK validation passes and the runtime's single snapshot pass.
+      expect(reads).toBeLessThanOrEqual(work.length * 3);
+      turns.onState({ state: "idle", stopReason: "max_tokens", background: null });
+      yield* TestClock.adjust(quietGraceMs + 1);
+      expect(done.pollUnsafe()).toBeUndefined();
+      turns.onSubagent({ sessionId: "child", state: { state: "idle", background: [] } });
+      yield* TestClock.adjust(quietGraceMs);
+      expect(yield* Fiber.join(done)).toEqual({ stopReason: "max_tokens" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  ));
 
 test("a duplicate receipt reuses the observed stop reason without requiring a second idle or billing twice", async () => {
   const turns = new SessionTurns(() => {});
@@ -24,6 +93,29 @@ test("a duplicate receipt reuses the observed stop reason without requiring a se
     stopReason: "max_tokens",
     duplicate: true,
   });
+});
+
+test("a duplicate failed receipt preserves its original error after another turn completes", async () => {
+  const turns = new SessionTurns(() => {});
+  const send = async () => ({ messageId: "failed" });
+  const first = Effect.runPromise(Effect.result(turns.runPrompt(send, true)));
+  const cause = { code: -32603, message: "Provider unavailable", data: { retryable: true } };
+  turns.onUserMessage("failed");
+  turns.onState({ state: "running" });
+  turns.onState({ state: "idle", stopReason: "error", error: cause });
+  const failure = await first;
+  expect(Result.isFailure(failure) && failure.failure).toMatchObject({
+    code: "native-request",
+    message: "Provider unavailable",
+    cause,
+  });
+  const next = Effect.runPromise(turns.runPrompt(async () => ({ messageId: "next" }), true));
+  turns.onUserMessage("next");
+  turns.onState({ state: "running" });
+  turns.onState({ state: "idle", stopReason: "end_turn" });
+  expect(await next).toEqual({ stopReason: "end_turn" });
+  const duplicate = await Effect.runPromise(Effect.result(turns.runPrompt(send, true)));
+  expect(duplicate).toEqual(failure);
 });
 
 test("a retained receipt without evidence of execution cannot turn a resume snapshot into success", () =>

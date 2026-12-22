@@ -23,6 +23,37 @@ test("compaction patches keep completed work closed until an explicit status res
   expect(updates.reduce({ ...patch, status: null })).toMatchObject({ status: "in_progress" });
 });
 
+test("late tool and compaction patches preserve identity and omitted fields across turns", () => {
+  const updates = new SessionUpdatesV2();
+  const tool = { sessionUpdate: "tool_call_update", toolCallId: "tool" } as const;
+  const compaction = { sessionUpdate: "compaction_update", compactionId: "compact" } as const;
+  expect(updates.reduce({ ...tool, status: "completed" })).toMatchObject({
+    created: true,
+    status: "completed",
+  });
+  updates.reduce({ ...compaction, status: "failed", error: "failure details" });
+  updates.endTurn();
+  expect(updates.reduce({ ...tool, title: "late title" })).toEqual({
+    type: "tool",
+    toolCallId: "tool",
+    created: false,
+    title: "late title",
+  });
+  expect(updates.reduce({ ...compaction, status: "completed" })).toMatchObject({
+    status: "completed",
+    error: "failure details",
+  });
+  updates.endTurn();
+  expect(updates.reduce({ ...compaction, error: null })).toMatchObject({
+    status: "completed",
+    error: null,
+  });
+  expect(updates.reduce({ ...compaction, status: null })).toMatchObject({
+    status: "in_progress",
+    error: null,
+  });
+});
+
 test("an auth error in the final idle state requires native sign-in", () => {
   const cause = { code: -32000, message: "Authentication required" };
   const result = stopResultV2({ stopReason: "error", error: cause });
