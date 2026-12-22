@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 
 const f = setupDatabase();
 
-test.each(["deal", "table", "interface", "file", "file_folder"] as const)(
+test.each(["table", "interface", "file", "file_folder"] as const)(
   "%s access changes reach the affected person's Inbox through the domain write path",
   async (type) => {
     await f.verifyEmails();
@@ -21,10 +21,6 @@ test.each(["deal", "table", "interface", "file", "file_folder"] as const)(
     const alice = await f.forSession("alice");
     const bob = await f.forSession("bob");
     const change = (level: PermissionLevel | null) => {
-      if (type === "deal")
-        return level
-          ? alice.crm.share(record.entityId, f.bob, level)
-          : alice.crm.revoke(record.entityId, f.bob);
       if (type === "table")
         return alice.tables.share({
           requestId: crypto.randomUUID(),

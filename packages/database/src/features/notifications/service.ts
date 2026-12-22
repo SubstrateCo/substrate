@@ -1,6 +1,5 @@
 import { permissionLevels } from "@substrate/contracts/access/levels";
 import { contextEntityTypes, type ContextEntityType } from "@substrate/contracts/context/input";
-import type { DealOutcome } from "@substrate/contracts/crm/input";
 import { accessNotificationKinds, shouldAlert } from "@substrate/contracts/notifications/alerts";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { EntityType } from "@substrate/contracts/records";
@@ -30,7 +29,6 @@ import { workspaceContext } from "../../core/session/workspace";
 import { accessRequests } from "../access-requests/schema";
 import { entityActivity } from "../activity/schema";
 import { messageExcerpts } from "../context/message-references/message-excerpt";
-import { crmDeals } from "../crm/schema";
 import { precomputedConversationVisible, visibleConversations } from "../messaging/access";
 import { conversationDisplayName } from "../messaging/display-name";
 import { advanceReadPosition } from "../messaging/read-state/read-position";
@@ -170,15 +168,10 @@ export function createFeedRepository(ctx: RepositoryContext, scope: SessionIdent
                 WHERE g.organization_id = ${accessRequests.organizationId}
                   AND g.entity_id = ${accessRequests.resourceEntityId}
                   AND g.actor_entity_id = ${accessRequests.requesterActorEntityId}) END)`,
-          recordState: sql<
-            TaskStatus | DealOutcome | null
-          >`CASE WHEN ${notifications.kind} = 'update' THEN coalesce(
+          recordState: sql<TaskStatus | null>`CASE WHEN ${notifications.kind} = 'update' THEN
             (SELECT ${tasks.status} FROM ${tasks}
               WHERE ${tasks.organizationId} = ${notifications.organizationId}
-                AND ${tasks.entityId} = ${notifications.entityId}),
-            (SELECT ${crmDeals.outcome} FROM ${crmDeals}
-              WHERE ${crmDeals.organizationId} = ${notifications.organizationId}
-                AND ${crmDeals.entityId} = ${notifications.entityId})) END`,
+                AND ${tasks.entityId} = ${notifications.entityId}) END`,
           accountPreferences: accountColumns,
           workspacePreferences: workspaceColumns,
           conversationPreferences: {
