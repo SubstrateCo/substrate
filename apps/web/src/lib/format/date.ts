@@ -155,6 +155,7 @@ export function formatDayLabel(value: DateInput, now: DateInput = Date.now()) {
 const weekdayShort = new Intl.DateTimeFormat(locale, { weekday: "short" });
 const hour = new Intl.DateTimeFormat(locale, { hour: "numeric" });
 const monthYear = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric" });
+const shortMonthYear = new Intl.DateTimeFormat(locale, { month: "short", year: "numeric" });
 
 export function formatWeekdayShort(value: DateInput) {
   const date = toDate(value);
@@ -166,9 +167,9 @@ export function formatHour(value: DateInput) {
   return date ? plain(hour.format(date)) : "";
 }
 
-export function formatMonthYear(value: DateInput) {
+export function formatMonthYear(value: DateInput, month: "long" | "short" = "long") {
   const date = toDate(value);
-  return date ? monthYear.format(date) : "";
+  return date ? (month === "short" ? shortMonthYear : monthYear).format(date) : "";
 }
 
 export function formatDateRange(start: DateInput, end: DateInput, now: DateInput = Date.now()) {

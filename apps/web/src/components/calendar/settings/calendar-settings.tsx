@@ -8,7 +8,7 @@ import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ProviderIcon } from "../provider-icon";
 import { CalendarAccountCard, type CalendarAccountActions } from "./calendar-account-card";
@@ -46,10 +46,16 @@ type Dialog =
   | { kind: "backfill"; calendar: CalendarView }
   | { kind: "disconnect"; calendar: CalendarView };
 
-export function CalendarSettings({ link }: { link?: GoogleLinkOutcome }) {
+export function CalendarSettings({
+  link,
+  actions,
+}: {
+  link?: GoogleLinkOutcome;
+  actions?: ReactNode;
+}) {
   const { organizationId } = useWorkspaceScope();
   return (
-    <SettingsPanel title="Calendar settings" width="full">
+    <SettingsPanel title="Calendar settings" width="full" actions={actions}>
       <CalendarSettingsContent
         key={organizationId}
         organizationId={organizationId}

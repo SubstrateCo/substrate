@@ -1,7 +1,12 @@
 import { seedCalendar } from "../test-support/calendar";
 import { test, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { expect, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+async function openCalendarFilter(page: Page) {
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("option", { name: "Calendar", exact: true }).click();
+}
 
 async function setApps(actor: Actor, calendar: boolean) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
@@ -39,16 +44,14 @@ test("a removed calendar stays out of settings and the calendar after navigation
   await expect(dialog).toHaveCount(0);
   await expect(customer).toHaveCount(0);
   await visit(user, undefined, "/calendar", { date: "2020-01-15", view: "agenda" });
-  await expect(page.getByRole("checkbox", { name: "Team planning", exact: true })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Customer meetings", exact: true })).toHaveCount(
-    0,
-  );
+  await openCalendarFilter(page);
+  await expect(page.getByRole("option", { name: "Team planning", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Customer meetings/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Pricing review/ })).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("checkbox", { name: "Team planning", exact: true })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Customer meetings", exact: true })).toHaveCount(
-    0,
-  );
+  await openCalendarFilter(page);
+  await expect(page.getByRole("option", { name: "Team planning", exact: true })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Customer meetings/ })).toHaveCount(0);
   await visit(user, undefined, "/calendar", { section: "settings" });
   await expect(page.getByRole("listitem", { name: "Team planning", exact: true })).toBeVisible();
   await expect(customer).toHaveCount(0);
@@ -129,18 +132,16 @@ test("calendar settings show each sync state and include the past year in view",
   await expect(page.getByText(/account connected/)).toHaveCount(0);
   await captureScreenshot(page, "calendar-settings-reconnect-still-lost");
 
-  await page
-    .getByRole("navigation", { name: "Calendar sections", exact: true })
-    .getByRole("link", { name: "Calendar", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Back to calendar" }).click();
   // The warning sits in the toolbar, so it never pushes the calendar down.
   const reconnect = page.getByRole("link", { name: "Reconnect calendar", exact: true });
   await expect(reconnect).toHaveAccessibleDescription(/needs to be reconnected/);
-  // The sidebar keeps the calendar's name and describes its state.
-  await expect(
-    page.getByRole("checkbox", { name: "Customer meetings", exact: true }),
-  ).toHaveAccessibleDescription("Reconnect needed");
   await captureScreenshot(page, "calendar-reconnect-banner");
+  await openCalendarFilter(page);
+  await expect(
+    page.getByRole("option", { name: /Customer meetings Reconnect needed/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   await reconnect.click();
   await expect(page).toHaveURL(/section=settings/);
 });
@@ -219,27 +220,21 @@ test("calendar history restores its view, month view persists and shares event s
   await page.reload();
   await expect(selectedView).toHaveText("Month");
   await expect(event).toBeVisible();
-  const calendar = page.getByRole("checkbox", { name: "Customer meetings", exact: true });
   const pill = page.getByRole("group", { name: "Calendar is not Customer meetings", exact: true });
-  await calendar.uncheck();
-  await expect(event).toHaveCount(0);
-  await expect(pill).toBeVisible();
-  await pill.getByRole("button", { name: "Remove Calendar filter", exact: true }).click();
-  await expect(pill).toHaveCount(0);
-  await expect(calendar).toBeChecked();
-  await expect(event).toBeVisible();
-  await page.getByRole("button", { name: "Filter", exact: true }).click();
-  await page.getByRole("option", { name: "Calendar", exact: true }).click();
+  await openCalendarFilter(page);
   const option = page.getByRole("option", { name: "Customer meetings", exact: true });
   await expect(option).toHaveAttribute("aria-checked", "true");
   await option.click();
   await expect(pill).toBeVisible();
-  await expect(calendar).not.toBeChecked();
+  await expect(event).toHaveCount(0);
+  await page.getByRole("link", { name: "Calendar settings", exact: true }).click();
+  await page.getByRole("link", { name: "Back to calendar" }).click();
+  await expect(month).toBeVisible();
   await expect(event).toHaveCount(0);
   await pill.getByRole("button", { name: "Calendar: Customer meetings", exact: true }).click();
   await expect(option).toHaveAttribute("aria-checked", "false");
   await page.keyboard.press("Escape");
-  await calendar.check();
+  await pill.getByRole("button", { name: "Remove Calendar filter", exact: true }).click();
   await expect(pill).toHaveCount(0);
   await expect(event).toBeVisible();
   await page.getByRole("button", { name: "Next month", exact: true }).click();

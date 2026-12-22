@@ -27,12 +27,19 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
-import { PageBody, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageBody, PageContent, PageToolbar } from "@/components/layout/page-layout";
+import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Pressable } from "@/components/ui/pressable";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
@@ -49,12 +56,20 @@ import {
 import { collapseSharedMeetings } from "@/lib/calendar/events/shared-meetings";
 import { groupCalendarsByAccount, type CalendarGroup } from "@/lib/calendar/groups";
 import { calendarHealth, type CalendarHealth } from "@/lib/calendar/health";
+import { calendarSyncHint } from "@/lib/calendar/labels";
 import { preferences } from "@/lib/device-preferences";
 import { formatDateOnly, formatDateRange, formatMonthYear, isSameDay } from "@/lib/format/date";
-import { calendarSettingsLink } from "@/lib/navigation/record-links";
 import type { ResourceState } from "@/lib/resource-state";
 import { calendarEventsOptions, calendarSettingsOptions } from "@/queries/calendar/options";
-import { CalendarDays, ChevronLeft, ChevronRight, Plus, TriangleAlert } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Settings,
+  TriangleAlert,
+} from "lucide-react";
 
 const viewOptions = [
   { value: "day", label: "Day" },
@@ -85,6 +100,7 @@ function calendarFilterFields(
         group.calendars.map((calendar) => ({
           value: calendar.entityId,
           label: calendar.name,
+          detail: calendarSyncHint(calendar)?.label,
           icon: <CalendarColorDot color={calendar.color} />,
           group: group.label,
         })),
@@ -107,9 +123,22 @@ export function CalendarWorkspace({
 }: CalendarEventOptions & { section?: CalendarSection; link?: GoogleLinkOutcome }) {
   if (section === "settings")
     return (
-      <CalendarFrame section="settings">
-        <CalendarSettings link={link} />
-      </CalendarFrame>
+      <PageContent>
+        <CalendarSettings
+          link={link}
+          actions={
+            <BackLink>
+              <Link
+                from="/calendar/"
+                to="/calendar"
+                search={(previous) => ({ ...previous, section: undefined, link: undefined })}
+              >
+                Back to calendar
+              </Link>
+            </BackLink>
+          }
+        />
+      </PageContent>
     );
   return <CalendarEvents {...props} />;
 }
@@ -118,7 +147,18 @@ function SettingsLink({ children, ...props }: Omit<ComponentProps<typeof Button>
   const { organizationId } = useWorkspaceScope();
   return (
     <Button {...props} asChild>
-      <Link {...calendarSettingsLink(organizationId)}>{children}</Link>
+      <Link
+        from="/calendar/"
+        to="/calendar"
+        search={(previous) => ({
+          ...previous,
+          workspaceId: organizationId,
+          section: "settings",
+          eventId: undefined,
+        })}
+      >
+        {children}
+      </Link>
     </Button>
   );
 }
@@ -230,7 +270,7 @@ function CalendarEvents({
   if (!noCalendars)
     title =
       view !== "agenda" || mobile
-        ? formatMonthYear(titleDate)
+        ? formatMonthYear(titleDate, mobile ? "short" : "long")
         : formatDateRange(days[0]!, days.at(-1)!, now);
   const grid = { days, events: visible, now, selectedEventId: eventId, eventLink };
   const arrows = (
@@ -246,6 +286,37 @@ function CalendarEvents({
         </IconAction>
       ))}
     </div>
+  );
+  const changeView = (value: string) => {
+    const option = viewOptions.find((item) => item.value === value);
+    if (!option || option.value === view) return;
+    preferences.calendarView.write(option.value);
+    search({ view: option.value, date: date ? formatDateOnly(anchor) : undefined });
+  };
+  const mobileTitle = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Pressable>
+          <span className="flex min-h-11 flex-col items-start justify-center">
+            {title}
+            <span className="flex items-center gap-1 text-xs font-normal text-muted-foreground">
+              <span className="sr-only">Calendar view:</span>
+              {viewOptions.find((item) => item.value === view)?.label}
+              <ChevronDown aria-hidden className="size-3.5" />
+            </span>
+          </span>
+        </Pressable>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" aria-label="Calendar view">
+        <DropdownMenuRadioGroup value={view} onValueChange={changeView}>
+          {viewOptions.map(({ value, label }) => (
+            <DropdownMenuRadioItem key={value} value={value}>
+              {label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
   const tabList = (
     <TabsList aria-label="Calendar view">
@@ -270,8 +341,6 @@ function CalendarEvents({
     !mobile && showsToday && !events.isPlaceholderData && events.isSuccess && hasCalendars;
   return (
     <CalendarFrame
-      section="calendar"
-      mobileTitle={hasCalendars ? title : undefined}
       picker={
         !mobile &&
         hasCalendars && (
@@ -292,16 +361,6 @@ function CalendarEvents({
         )
       }
       upcoming={showUpcoming && grid}
-      calendars={{
-        groups: calendarGroups,
-        hidden,
-        onToggle: (calendarEntityId, show) => {
-          const next = new Set(hidden);
-          if (show) next.delete(calendarEntityId);
-          else next.add(calendarEntityId);
-          setHidden(next);
-        },
-      }}
       aside={
         <CalendarEventPanel
           eventId={eventId}
@@ -316,65 +375,63 @@ function CalendarEvents({
         listLayout="fill"
         contentLayout="column"
         value={view}
-        onValueChange={(value) => {
-          const option = viewOptions.find((item) => item.value === value);
-          if (!option) return;
-          preferences.calendarView.write(option.value);
-          search({ view: option.value, date: date ? formatDateOnly(anchor) : undefined });
-        }}
+        onValueChange={changeView}
         layout="fill"
       >
         <PageBody
           variant="pane"
           header={
-            mobile ? (
-              <>
-                {health && <CalendarHealthChip health={health} mobile />}
-                {hasCalendars && (
+            <>
+              <PageHeader
+                variant="pane"
+                mobileSearch
+                title={mobile && hasCalendars ? mobileTitle : title}
+                actions={
                   <>
-                    <MobileSectionActions>{arrows}</MobileSectionActions>
-                    <PageTabBar variant="inline">
-                      <div className="flex items-center gap-2 px-2">
-                        <div className="grid flex-1">{tabList}</div>
-                        {!isSameDay(anchor, today) && todayButton}
-                      </div>
-                    </PageTabBar>
+                    {!mobile && !noCalendars && todayButton}
+                    {!noCalendars && arrows}
+                    <ActionTooltip label="Calendar settings">
+                      <SettingsLink
+                        variant="ghost"
+                        size={mobile ? "icon-touch" : "icon-sm"}
+                        aria-label="Calendar settings"
+                      >
+                        <Settings aria-hidden />
+                      </SettingsLink>
+                    </ActionTooltip>
                   </>
-                )}
-              </>
-            ) : (
-              <>
-                <PageHeader
+                }
+              />
+              {(health || !noCalendars) && (
+                <PageToolbar
                   variant="pane"
-                  title={title}
-                  actions={
-                    !noCalendars && (
-                      <>
-                        {todayButton}
-                        {arrows}
-                      </>
-                    )
-                  }
-                />
-                {(health || !noCalendars) && (
-                  <PageToolbar variant="pane">
-                    {hasCalendars && (
+                  filters={
+                    hasCalendars && (
                       <FilterBar
                         aria-label="Calendar filters"
+                        clearable={!mobile}
                         fields={calendarFilterFields(calendarGroups)}
                         value={hiddenCalendarsValue(hidden, calendarGroups)}
                         onValueChange={(value) => setHidden(hiddenCalendarsFrom(value))}
                       />
-                    )}
-                    {health && <CalendarHealthChip health={health} mobile={mobile} />}
-                    {!noCalendars && <div className="grid h-8">{tabList}</div>}
-                  </PageToolbar>
-                )}
-              </>
-            )
+                    )
+                  }
+                  actions={
+                    mobile
+                      ? hasCalendars && !isSameDay(anchor, today) && todayButton
+                      : !noCalendars && <div className="grid h-8">{tabList}</div>
+                  }
+                >
+                  {health && <CalendarHealthChip health={health} mobile={mobile} />}
+                </PageToolbar>
+              )}
+            </>
           }
         >
-          <TabsContent value={view}>
+          <TabsContent
+            value={view}
+            {...(mobile && { role: "region", "aria-label": title, "aria-labelledby": undefined })}
+          >
             {strip && hasCalendars && (
               <ScheduleStrip
                 {...grid}
