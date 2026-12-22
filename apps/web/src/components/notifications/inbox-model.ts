@@ -137,8 +137,6 @@ const accessActions = {
 const recordUpdateActions = {
   completed: "completed",
   canceled: "canceled",
-  won: "marked as won",
-  lost: "marked as lost",
   reassigned: "reassigned",
   updated: "updated",
 } as const;
