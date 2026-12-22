@@ -25,6 +25,7 @@ import type {
 import { quotaSnapshot } from "../quota.ts";
 import { permissionRequest } from "../requests/permission-request.ts";
 import { requestError, native, unsupportedVersion } from "../requests/request-errors.ts";
+import { sessionOperations } from "../session-operations.ts";
 import { childUpdateV2, commandNamesV2, configOptionsV2, SessionUpdatesV2 } from "./events.ts";
 import { elicitationRequestV2 } from "./requests.ts";
 import { SessionTurns } from "./turns.ts";
@@ -438,20 +439,7 @@ function connectionV2(
     // v2 has no session/load: resume with a replay from the start.
     loadSession: (sessionId, setup, signal) => resumeSession(sessionId, setup, signal, "start"),
     resumeSession,
-    closeSession: (sessionId, signal) =>
-      call(async () => {
-        sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session closed."));
-        await agent.request("session/close", { sessionId }, bounded(signal));
-      }),
-    setSessionTitle: (sessionId, title, signal) =>
-      call(async () => {
-        await agent.request("session/set_title", { sessionId, title }, bounded(signal));
-      }),
-    deleteSession: (sessionId, signal) =>
-      call(async () => {
-        sessions.drop(sessionId, new HarnessError("disconnected", "The ACP session was deleted."));
-        await agent.request("session/delete", { sessionId }, bounded(signal));
-      }),
+    ...sessionOperations(agent, sessions, call),
     sessionOptions: (cwd, signal) =>
       call(async () => {
         const options = await agent.request("session/options", { cwd }, bounded(signal));

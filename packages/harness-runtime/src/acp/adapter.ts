@@ -150,10 +150,6 @@ class AcpAdapter {
     return this.turnState ? "turn" : "session";
   }
 
-  private flush() {
-    this.transcript.flush();
-  }
-
   private update(update: AcpOutput) {
     if (this.closed) return;
     if (update.type === "usage") {
@@ -175,7 +171,7 @@ class AcpAdapter {
   private async request<R>(request: AcpClientRequest<R>, signal: AbortSignal): Promise<R> {
     if (this.closed) return request.cancelled();
     if (!this.client.owns(request.sessionId) || !this.turnState) return request.deny();
-    this.flush();
+    this.transcript.flush();
     let requestId: string | undefined;
     try {
       const data = acpRequestData.parse(request.data);
@@ -386,7 +382,7 @@ class AcpAdapter {
           input.awaitFollowUp,
         ),
       );
-      this.flush();
+      this.transcript.flush();
       if (Result.isFailure(outcome)) {
         const error = outcome.failure.cause;
         if (
@@ -477,7 +473,7 @@ class AcpAdapter {
     this.compactCommandActive = true;
     try {
       yield* this.connection.prompt(this.client.sessionId, "/compact");
-      this.flush();
+      this.transcript.flush();
     } finally {
       this.compactCommandActive = false;
     }
