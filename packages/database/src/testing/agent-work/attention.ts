@@ -230,16 +230,7 @@ export async function attentionScenario(f: Fixture) {
     eventKey: "review-update",
   });
 
-  // Workspace A, Alice's overdue deal, a routine her agent changed, and a sharing request.
-  const aliceRecords = f.forActor(aliceActor);
-  const stages = await aliceRecords.crm.ensurePipeline();
-  const company = await aliceRecords.companies.createCompany({ name: "Acme" });
-  await aliceRecords.crm.createDeal({
-    title: "Renewal",
-    companyEntityId: company.entityId,
-    stageId: stages[0]!.id,
-    expectedCloseDate: new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10),
-  });
+  // Workspace A, a routine Alice's agent changed and a sharing request.
   await f.db.insert(agentRoutines).values({
     organizationId: f.orgA,
     userAgentId: agent.agentId,

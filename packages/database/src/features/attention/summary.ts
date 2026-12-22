@@ -28,7 +28,6 @@ import { heldReplies } from "../agent-work/owner/execution-limits";
 import { routinesAwaitingApproval } from "../agent-work/routines/awaiting-approval";
 import { agentRoutines } from "../agent-work/routines/routines.schema";
 import { needsYouKeys } from "../agent-work/status/needs-you";
-import { crmDeals } from "../crm/schema";
 import { precomputedConversationVisible } from "../messaging/access";
 import {
   messagingConversations,
@@ -54,8 +53,6 @@ export const focusSources = {
   "direct-notification": "attention",
   /** An open task due today: task activity that moves it, sent to its assignee. */
   "due-task": "attention",
-  /** An open deal past its expected close: deal activity that moves it, sent to its owner. */
-  "overdue-deal": "attention",
   /** A connection request to the workspace: sent to its admins. */
   "connection-request": "attention",
   /** An agent request, stopped turn or uncertain item: agent-work hints reach the owner. */
@@ -120,7 +117,6 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
   };
   const accessEntityCols = joinedEntityColumns("ae");
   const projectEntityCols = joinedEntityColumns("pe");
-  const dealEntityCols = joinedEntityColumns("de");
   const held = heldReplies(
     db,
     undefined,
@@ -237,18 +233,6 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
       AND pe.archived_at IS NULL
     WHERE ${precomputedJoinedEntityReadable(wsAccess, projectEntityCols, projectEntityCols, "view", ["project"])}
   `;
-  const overdueDealKeys = sql`
-    SELECT w.organization_id, 'entity:' || d.entity_id::text AS key
-    FROM workspaces w
-    JOIN ${crmDeals} d ON d.organization_id = w.organization_id
-      AND d.outcome = 'open'
-      AND d.expected_close_date < (SELECT today FROM account_info)
-    JOIN ${entities} de ON de.organization_id = d.organization_id
-      AND de.entity_id = d.entity_id
-      AND de.responsible_actor_entity_id = w.actor_entity_id
-      AND de.archived_at IS NULL
-    WHERE ${precomputedJoinedEntityReadable(wsAccess, dealEntityCols, dealEntityCols, "view", ["deal"])}
-  `;
   const connectionRequestKeys = sql`
     SELECT w.organization_id, 'sharing:' || ci.id::text AS key
     FROM workspaces w
@@ -263,7 +247,6 @@ async function focusKeyQuery(db: DatabaseExecutor, userId: string) {
     directNotifications,
     accessRequestKeys,
     dueTaskKeys,
-    overdueDealKeys,
     connectionRequestKeys,
     sql`SELECT organization_id, key FROM (${needsYouKeys(userId, organizationIds)}) needs_you`,
     sql`SELECT organization_id, key FROM ${routinesAwaitingApproval(db, userId, organizationIds, {
