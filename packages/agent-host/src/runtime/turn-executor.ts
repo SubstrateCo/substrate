@@ -730,13 +730,10 @@ export function createTurnExecutor(
     const state: LiveTurn = {
       ...ref,
       session,
-      folderKey: turn.folderKey,
-      harness: agent.harness,
       kind: turn.kind,
       isolated,
       ownerRecovery,
       generation: turn.generation,
-      autoContinue: turn.autoContinue,
       ownerDm:
         session.kind === "dm" &&
         loaded.remaining.some((item) => {
