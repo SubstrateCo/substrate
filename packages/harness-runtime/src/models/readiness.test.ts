@@ -144,7 +144,21 @@ test("concurrent consumers and a warm revisit share one detection and one native
   }
 });
 
-test("explicit refresh discards in-flight models and a late old result cannot become the cached account", async () => {
+test("refresh clears detection and models without announcing the eviction", async () => {
+  const f = fixture();
+  try {
+    await runLifecycle(f.state.models("claude", "account"));
+    f.changes.length = 0;
+    expect(await runLifecycle(f.state.inspect(true))).toEqual([]);
+    await runLifecycle(f.state.models("claude", "account"));
+    expect(f.changes.filter((kind) => kind === "claude")).toHaveLength(1);
+    expect(f.probes).toEqual(["claude:account", "claude:account"]);
+  } finally {
+    await runLifecycle(f.state.dispose());
+  }
+});
+
+test("explicit invalidation discards in-flight models and a late old result cannot become the cached account", async () => {
   const old = Promise.withResolvers<HarnessModelCatalog>();
   const started = Promise.withResolvers<void>();
   let first = true;
