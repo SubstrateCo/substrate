@@ -80,7 +80,10 @@ export async function refreshReplyCount(
   const versions = new Map(
     pages.map((query) => [
       query,
-      { data: query.state.dataUpdateCount, error: query.state.errorUpdateCount },
+      {
+        root: messageHistoryCache.read(query)?.find((row) => row.id === threadId),
+        error: query.state.errorUpdateCount,
+      },
     ]),
   );
   const finish = startHistoryPatch(pages);
@@ -102,7 +105,8 @@ export async function refreshReplyCount(
         return (
           !version ||
           client.getQueryCache().get(query.queryHash) !== query ||
-          query.state.dataUpdateCount !== version.data ||
+          // A different thread can update the same page during this read.
+          messageHistoryCache.read(query)?.find((row) => row.id === threadId) !== version.root ||
           query.state.errorUpdateCount !== version.error ||
           query.state.status !== "success" ||
           query.state.fetchStatus !== "idle" ||
