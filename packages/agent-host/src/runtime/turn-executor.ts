@@ -79,6 +79,13 @@ const refOf = (turn: HostTurn["turn"]): TurnRef => ({
   handoff: turn.handoff,
 });
 
+interface StartingTurn {
+  ref: TurnRef;
+  keeper: boolean;
+  stop?: TurnInterruption;
+  newerAttempt?: boolean;
+}
+
 interface PendingReport {
   cancel: () => void;
   activity?: string;
@@ -97,17 +104,14 @@ export function createTurnExecutor(
   },
 ) {
   const live = new Map<string, LiveTurn>();
-  const starting = new Map<string, HostTurn["turn"]>();
-  const newerAttempt = new Set<string>();
+  const starting = new Map<string, StartingTurn>();
   const ending = new Set<string>();
   const heldSessions = new Set<string>();
   const compacting = new Map<string, { userAgentId?: string; ids: Set<string> }>();
   const backoff = new Map<string, { attempts: number; since: number }>();
   const waitUntil = new Map<string, number>();
-  const stopRequests = new Map<string, TurnInterruption>();
   const unreported = new Map<string, { attempt: number; input: HostFinish }>();
   const reports = new Map<string, PendingReport>();
-  const keeperTurns = new Set<string>();
   let synchronized = false;
   const org = context.organizationId;
 
@@ -183,7 +187,7 @@ export function createTurnExecutor(
     turn: TurnRef,
     status: HostFinish["status"],
   ) {
-    if (!keeperTurns.has(turn.turnId)) return;
+    if (!starting.get(turn.turnId)?.keeper) return;
     const runs = yield* runtimeCall(() => context.store.turnRuns.forTurn(org, turn.turnId));
     if (!runs.some((run) => run.attempt === turn.attempt)) {
       const native = yield* runtimeCall(() =>
@@ -216,16 +220,23 @@ export function createTurnExecutor(
     yield* append(turn, [{ kind: "turn_finished", data: { status, outcome: null } }]);
   });
 
+  function releaseLive(state: LiveTurn) {
+    if (live.get(state.turnId) !== state) return false;
+    live.delete(state.turnId);
+    Deferred.doneUnsafe(state.ended, Effect.void);
+    return true;
+  }
+
   const needsAttention = Effect.fn("agentHost.needsAttention")(function* (
     turn: TurnRef,
     reason: TurnAttentionReason,
     error: string,
   ) {
     const state = live.get(turn.turnId);
-    if (state) Deferred.doneUnsafe(state.ended, Effect.void);
-    live.delete(turn.turnId);
+    if (state && state.attempt !== turn.attempt) return;
+    if (state) releaseLive(state);
     yield* deps.requests.closeTurn(turn.turnId);
-    if (turn.handoff || keeperTurns.has(turn.turnId)) {
+    if (turn.handoff || starting.get(turn.turnId)?.keeper) {
       yield* closeNative(turn.sessionId);
       yield* reportEnd(turn, { attempt: turn.attempt, status: "failed", error });
       yield* recordUnstartedKeeperEnd(turn, "failed");
@@ -240,18 +251,15 @@ export function createTurnExecutor(
         error,
       });
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
-    keeperTurns.delete(turn.turnId);
   });
 
   const endUnstarted = Effect.fnUntraced(function* (turn: TurnRef, interruption: TurnInterruption) {
-    stopRequests.delete(turn.turnId);
     yield* reportEnd(turn, {
       attempt: turn.attempt,
       status: endedStatus(interruption),
       interruption,
     });
     yield* recordUnstartedKeeperEnd(turn, endedStatus(interruption));
-    keeperTurns.delete(turn.turnId);
     context.changed({ userAgentId: turn.userAgentId, turnId: turn.turnId });
   });
 
@@ -501,9 +509,11 @@ export function createTurnExecutor(
     });
   }
 
-  const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn) {
+  const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn, pending: StartingTurn) {
     const { turn, session } = hostTurn;
-    const ref = refOf(turn);
+    const { ref } = pending;
+    // Reconciliation can request a stop at each asynchronous boundary.
+    const requestedStop = () => pending.stop;
     const cyclesAtLaunch = deps.cycles();
     const lookup = runtimeCall(() => context.agents.get(turn.userAgentId));
     const found = yield* Effect.result(
@@ -639,7 +649,7 @@ export function createTurnExecutor(
       resume,
     });
     synchronized ||= yield* Effect.isSuccess(runtimeCall(() => context.harness.synchronize()));
-    const stop = stopRequests.get(turn.id);
+    const stop = requestedStop();
     if (stop) return yield* endUnstarted(ref, stop);
     // The start records the sources of a turn that runs, so no progress post follows it.
     const sourceMessages = loaded.sources.messages.map((message) => ({
@@ -724,7 +734,7 @@ export function createTurnExecutor(
           context.now(),
         ),
       );
-    const stopped = stopRequests.get(turn.id);
+    const stopped = requestedStop();
     if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
     const state: LiveTurn = {
@@ -804,11 +814,8 @@ export function createTurnExecutor(
       yield* runtimeCall(() =>
         context.store.nativeSessions.advanceThreadCursor(org, session.id, seenAt, context.now()),
       );
-    const late = stopRequests.get(turn.id);
-    if (late) {
-      stopRequests.delete(turn.id);
-      yield* requestStop(state, late);
-    }
+    const late = requestedStop();
+    if (late) yield* requestStop(state, late);
     // A cycle that read the live turns while this one started could not steer into it: run
     // another. Without one, nothing for this turn waits, and hints bring what comes later.
     if (deps.cycles() !== cyclesAtLaunch)
@@ -831,9 +838,7 @@ export function createTurnExecutor(
     result: TurnResult,
     options: { resume?: string } = {},
   ) {
-    if (live.get(state.turnId) !== state) return;
-    live.delete(state.turnId);
-    Deferred.doneUnsafe(state.ended, Effect.void);
+    if (!releaseLive(state)) return;
     ending.add(state.turnId);
     yield* finishLive(state, result, options).pipe(
       Effect.ensuring(Effect.sync(() => ending.delete(state.turnId))),
@@ -921,7 +926,6 @@ export function createTurnExecutor(
     }).pipe(Effect.ensuring(Effect.sync(() => heldSessions.delete(state.sessionId))));
     if (!recorded) return;
     context.changed({ userAgentId: state.userAgentId, turnId: state.turnId });
-    keeperTurns.delete(state.turnId);
   });
 
   const recover = Effect.fn("agentHost.recover")(function* (
@@ -944,9 +948,7 @@ export function createTurnExecutor(
     state: LiveTurn,
     options: { close?: boolean } = {},
   ) {
-    if (live.get(state.turnId) !== state) return;
-    live.delete(state.turnId);
-    Deferred.doneUnsafe(state.ended, Effect.void);
+    if (!releaseLive(state)) return;
     synchronized = false;
     ending.add(state.turnId);
     yield* Effect.gen(function* () {
@@ -1241,18 +1243,20 @@ export function createTurnExecutor(
   function launch(hostTurn: HostTurn) {
     if (!context.transportAvailable()) return;
     const id = hostTurn.turn.id;
-    if (hostTurn.session.kind === "memory") keeperTurns.add(id);
-    starting.set(id, hostTurn.turn);
+    const pending: StartingTurn = {
+      ref: refOf(hostTurn.turn),
+      keeper: hostTurn.session.kind === "memory",
+    };
+    starting.set(id, pending);
     deps.work.fork(
-      start(hostTurn).pipe(
+      start(hostTurn, pending).pipe(
         Effect.catchCause(() =>
-          needsAttention(refOf(hostTurn.turn), "failed", "The agent could not start."),
+          needsAttention(pending.ref, "failed", "The agent could not start."),
         ),
         Effect.ensuring(
           Effect.sync(() => {
             starting.delete(id);
-            stopRequests.delete(id);
-            if (newerAttempt.delete(id)) context.changed({});
+            if (pending.newerAttempt) context.changed({});
           }),
         ),
       ),
@@ -1263,11 +1267,11 @@ export function createTurnExecutor(
   return {
     markStopping(interruption: TurnInterruption) {
       for (const state of live.values()) state.stopping ??= interruption;
-      for (const turnId of starting.keys()) stopRequests.set(turnId, interruption);
+      for (const pending of starting.values()) pending.stop = interruption;
     },
     busy(agentId: string) {
       return (
-        [...starting.values()].some((turn) => turn.userAgentId === agentId) ||
+        [...starting.values()].some(({ ref }) => ref.userAgentId === agentId) ||
         [...live.values()].some((turn) => turn.userAgentId === agentId) ||
         [...compacting.values()].some((session) => session.userAgentId === agentId)
       );
@@ -1279,7 +1283,7 @@ export function createTurnExecutor(
           ...heldSessions,
           ...compacting.keys(),
           ...[...live.values()].map((turn) => turn.sessionId),
-          ...[...starting.values()].map((turn) => turn.sessionId),
+          ...[...starting.values()].map(({ ref }) => ref.sessionId),
         ]),
       ];
     },
@@ -1311,8 +1315,8 @@ export function createTurnExecutor(
         if (live.has(turn.id) || ending.has(turn.id) || unreported.has(turn.id)) continue;
         const startingTurn = starting.get(turn.id);
         if (startingTurn) {
-          if (turn.status === "stopping") stopRequests.set(turn.id, turn.interruption ?? "stop");
-          if (startingTurn.attempt !== turn.attempt) newerAttempt.add(turn.id);
+          if (turn.status === "stopping") startingTurn.stop = turn.interruption ?? "stop";
+          if (startingTurn.ref.attempt !== turn.attempt) startingTurn.newerAttempt = true;
           continue;
         }
         const kept = waitUntil.get(turn.id);
