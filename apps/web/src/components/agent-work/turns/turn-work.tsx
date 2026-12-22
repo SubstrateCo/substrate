@@ -107,7 +107,7 @@ export function TurnActions({
             pending={stopping}
             onClick={onStop}
           >
-            <Square aria-hidden="true" />
+            <Square aria-hidden="true" className="text-destructive" />
           </PendingButton>
         </ActionTooltip>
       )}

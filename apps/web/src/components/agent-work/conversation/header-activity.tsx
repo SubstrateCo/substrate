@@ -2,6 +2,7 @@ import type { AgentAvatarCode } from "@substrate/contracts/agents";
 
 import { Fragment, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { WorkspaceAgentActivity, type WorkspaceActivityRun } from "../workspace-agent-activity";
 import { AgentWorkHeaderContext } from "./agent-work-context";
 import { useLiveListMotion } from "@/components/motion/use-live-list-motion";
 import { useLivePresenceMotion } from "@/components/motion/use-live-presence-motion";
@@ -10,7 +11,6 @@ import { ActorAvatarStack } from "@/components/people/actor-avatar-stack";
 import { OwnedAgentsList } from "@/components/people/owned-agents-list";
 import { PersonRow } from "@/components/people/person-row";
 import { Button } from "@/components/ui/button";
-import { Item, ItemContent, ItemMedia } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkMood } from "@/lib/agent-work/status";
 import { cn } from "cn";
@@ -23,6 +23,7 @@ export type HeaderAgentActivity = {
   owner?: { userId: string; name: string; image?: string | null };
   mood: WorkMood | null;
   status: ReactNode;
+  runs?: readonly WorkspaceActivityRun[];
   row?: ReactNode;
   queued?: boolean;
   queueLabel?: string;
@@ -31,37 +32,18 @@ export type HeaderAgentActivity = {
 type AgentGroup = { owner: HeaderAgentActivity["owner"]; agents: HeaderAgentActivity[] };
 
 function agentRow(agent: HeaderAgentActivity) {
-  let content = agent.row;
-  if (!content) {
-    content = agent.queued ? (
-      <Item asChild size="xs" wrap="never">
-        <li>
-          <ItemMedia>
-            <ActorAvatar
-              actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-              size="sm"
-              mood="waiting"
-            />
-          </ItemMedia>
-          <ItemContent>
-            <div className="flex min-w-0 items-center justify-between gap-2">
-              <span className="truncate text-sm font-medium">{agent.name}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">
-                {agent.queueLabel ?? "Queued"}
-              </span>
-            </div>
-            {agent.status}
-          </ItemContent>
-        </li>
-      </Item>
-    ) : (
-      <PersonRow
-        actor={{ kind: "agent", name: agent.name, avatar: agent.avatar }}
-        mood={agent.mood ?? undefined}
-        status={agent.status}
-      />
-    );
-  }
+  const content = agent.row ?? (
+    <WorkspaceAgentActivity
+      name={agent.name}
+      avatar={agent.avatar}
+      mood={agent.queued ? "waiting" : agent.mood}
+      status={agent.queued ? (agent.queueLabel ?? "Queued") : agent.status}
+      runs={(agent.runs ?? []).map((run) => ({
+        ...run,
+        status: run.status !== agent.status ? run.status : undefined,
+      }))}
+    />
+  );
   return <Fragment key={agent.id}>{content}</Fragment>;
 }
 
@@ -73,11 +55,7 @@ function OwnedActivityList({
   agents: HeaderAgentActivity[];
 }) {
   const list = useLiveListMotion(agents.map((agent) => agent.id));
-  return agents.some((agent) => agent.row) ? (
-    <ul ref={list} tabIndex={-1} aria-label={`Agents of ${owner.name}`} className="relative">
-      {agents.map(agentRow)}
-    </ul>
-  ) : (
+  return (
     <OwnedAgentsList ref={list} tabIndex={-1} ownerName={owner.name}>
       {agents.map(agentRow)}
     </OwnedAgentsList>
@@ -141,18 +119,22 @@ export function HeaderActivity({
   const byAgent = new Map<string, HeaderAgentActivity>();
   for (const entry of entries) {
     const current = byAgent.get(entry.id);
+    const preferred =
+      current &&
+      ((current.queued && !entry.queued) ||
+        (current.mood === "listening" && entry.mood === "working"))
+        ? entry
+        : (current ?? entry);
+    const runs = new Map(
+      [...(current?.runs ?? []), ...(entry.runs ?? [])].map((run) => [run.id, run]),
+    );
     byAgent.set(
       entry.id,
       current
         ? {
-            ...current,
+            ...preferred,
             queued: current.queued && entry.queued,
-            status: (
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                {current.status}
-                {entry.status}
-              </div>
-            ),
+            runs: [...runs.values()],
           }
         : entry,
     );
