@@ -1,4 +1,3 @@
-import { organizationApps } from "../../../core/apps/schema";
 import { ValidationError } from "../../../errors";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -7,7 +6,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { messageEntityReferences } from "../../context/schema";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -37,20 +36,14 @@ async function tools() {
         })
       ).record.entityId,
     );
-  const crmOff = () =>
-    f.db
-      .update(organizationApps)
-      .set({ enabled: false })
-      .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
-  return { ...fixture, call, contact, interaction, crmOff };
+  return { ...fixture, call, contact, interaction };
 }
 
-test("contacts, companies and interactions work without the CRM app", async () => {
-  const { call, contact, interaction, crmOff } = await tools();
+test("contacts, companies and interactions share workspace records", async () => {
+  const { call, contact, interaction } = await tools();
   const northwind = (
     await call("create_company", { requestId: crypto.randomUUID(), name: "Northwind" })
   ).record.entityId;
-  await crmOff();
 
   const ada = await contact("Ada Park");
   await contact("Ben Ode");
@@ -86,10 +79,9 @@ test("contacts, companies and interactions work without the CRM app", async () =
   ).toContain("created");
 });
 
-test("a contact created from a message keeps its source and details while CRM is off", async () => {
-  const { call, crmOff } = await tools();
+test("a contact created from a message keeps its source and details", async () => {
+  const { call } = await tools();
   const { reply } = await contextConversation(f);
-  await crmOff();
   const input = {
     requestId: crypto.randomUUID(),
     sourceMessageId: reply.id,

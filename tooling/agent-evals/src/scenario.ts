@@ -95,7 +95,6 @@ export const areas = [
   "interfaces",
   "contacts",
   "workflows",
-  "crm",
   "records",
   "messaging",
   "files",
@@ -121,7 +120,7 @@ export interface Scenario {
   /** The part of the product a scenario measures. --areas runs only the named parts. */
   area?: Area;
   apps: string[];
-  appsOff?: ("tasks" | "crm")[];
+  appsOff?: "tasks"[];
   /** The owner's own instructions for the agent. Default: none. */
   instructions?: string;
   /**

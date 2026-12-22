@@ -142,8 +142,6 @@ const internalOnly = [
 
 /** Phrases that use a term as an ordinary word, not as an internal tool. */
 const allowed = [
-  // The CRM guide's purpose quotes how owners speak: "make a note", "add a task" or "remember this".
-  '"remember this"',
   // The tables guide's purpose: "One thing to do or remember is not" a table.
   "to do or remember",
 ];

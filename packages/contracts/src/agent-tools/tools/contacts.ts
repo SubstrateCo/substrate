@@ -185,17 +185,17 @@ export const contactTools = {
   list_interactions: {
     title: "List interactions",
     description:
-      "Read customer interactions, newest occurrence first. Set entityId for the history of a contact, or of a company or deal, which covers its contacts and the interactions linked to it (linkedOnly keeps only the linked ones); no other filter applies then. To filter by period, kind, origin or words in a participant's name or the summary, leave entityId out and set contactEntityId or companyEntityId, or neither for the whole workspace. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. A manual note is not proof of customer contact.",
+      "Read customer interactions, newest occurrence first. Set entityId for the history of a contact or of a company, which covers its contacts and the interactions linked to it (linkedOnly keeps only the linked ones); no other filter applies then. To filter by period, kind, origin or words in a participant's name or the summary, leave entityId out and set contactEntityId or companyEntityId, or neither for the whole workspace. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. A manual note is not proof of customer contact.",
     readOnly: true,
     input: z
       .object({
         entityId: id
           .optional()
-          .describe("A contact, a company or a deal. Omit to search the whole workspace."),
+          .describe("A contact or a company. Omit to search the whole workspace."),
         linkedOnly: z
           .boolean()
           .default(false)
-          .describe("With a company or deal entityId: only interactions linked to the record."),
+          .describe("With a company entityId: only interactions linked to the record."),
         from: timestamp.optional().describe("Workspace search only: start of the period."),
         until: timestamp.optional().describe("Workspace search only: end of the period."),
         contactEntityId: id

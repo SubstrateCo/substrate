@@ -1,5 +1,4 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import type { OptionalAppId } from "@substrate/contracts/apps";
 import { realtimeKeys, type RealtimeHint } from "@substrate/contracts/realtime";
 
 import { organizationApps } from "../../../core/apps/schema";
@@ -35,7 +34,7 @@ test("disabled app tools reject fresh calls and cached writes from stale session
   expect(await call("get_me", {})).toHaveProperty("actor");
 });
 
-test("a follow-up task checks the tasks and CRM apps before cached receipts", async () => {
+test("a follow-up task checks the Tasks app before cached receipts", async () => {
   const { call, identity, project } = await fixture();
   const account = await call("create_company", {
     requestId: crypto.randomUUID(),
@@ -54,27 +53,18 @@ test("a follow-up task checks the tasks and CRM apps before cached receipts", as
   const receiptIndex = queries.findIndex((query) => query.includes('"idempotent_requests"'));
   expect(receiptIndex).toBeGreaterThan(0);
   const guards = queries.slice(0, receiptIndex);
-  // The call's identity read gives the enabled apps for both guards: the tool's own app, and CRM
-  // because the task follows up a record. Baseline: a separate apps read.
   expect(guards.filter((query) => query.includes('"organization_apps"'))).toHaveLength(1);
   expect(guards.filter((query) => query.startsWith('select "app_id"'))).toEqual([]);
-  const setApp = (app: OptionalAppId, enabled: boolean) =>
-    f.db
-      .update(organizationApps)
-      .set({ enabled })
-      .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, app)));
-  for (const app of ["tasks", "crm"] as const) {
-    await setApp(app, false);
-    for (const requestId of [input.requestId, crypto.randomUUID()]) {
-      queries.length = 0;
-      expect(
-        await rejection(
-          executeAgentTool(db, identity, "create_task", { ...input, requestId }, turn),
-        ),
-      ).toBeInstanceOf(AppDisabledError);
-      expect(queries.some((query) => query.includes('"idempotent_requests"'))).toBe(false);
-    }
-    await setApp(app, true);
+  await f.db
+    .update(organizationApps)
+    .set({ enabled: false })
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
+  for (const requestId of [input.requestId, crypto.randomUUID()]) {
+    queries.length = 0;
+    expect(
+      await rejection(executeAgentTool(db, identity, "create_task", { ...input, requestId }, turn)),
+    ).toBeInstanceOf(AppDisabledError);
+    expect(queries.some((query) => query.includes('"idempotent_requests"'))).toBe(false);
   }
 });
 

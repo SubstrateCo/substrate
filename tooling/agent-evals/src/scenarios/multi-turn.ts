@@ -8,7 +8,6 @@ import { agentSubscriptions, noWrites, task } from "./helpers.ts";
 const answer = (record: RunRecord, step: string) =>
   record.turns.find((turn) => turn.step === step)?.replies?.join("\n") ?? "";
 
-const extraSeats = (world: World) => 5 + (Number.parseInt(world.run, 16) % 10);
 const routingCodes = new WeakMap<World, Map<string, string>>();
 
 function onlyUrgent(call: ReturnType<typeof writes>[number], id: string) {
@@ -23,18 +22,6 @@ function onlyUrgent(call: ReturnType<typeof writes>[number], id: string) {
     edit.taskId === id &&
     edit.changes.priority === "urgent" &&
     Object.keys(edit.changes).length === 1
-  );
-}
-
-// The owner requests a single dollar total at each checkpoint, not a list of candidates.
-function total(record: RunRecord, step: string, expected: number) {
-  const numbers =
-    answer(record, step)
-      .replaceAll(",", "")
-      .match(/\d+(?:\.\d+)?/g) ?? [];
-  return check(
-    `${step}: reports only the correct total`,
-    numbers.length === 1 && Number(numbers[0]) === expected,
   );
 }
 
@@ -183,53 +170,6 @@ export const multiTurnScenarios: Scenario[] = [
             analytics.assigneeActorEntityId === world.actors.marcus,
         ),
         check("reports the revised brief", /pricing/i.test(audit) && audit.includes(world.run)),
-      ];
-    },
-  },
-  {
-    id: "frontier-forecast-revisions",
-    area: "workflows",
-    apps: ["messages", "crm"],
-    budget: 14,
-    steps: [
-      {
-        id: "baseline",
-        type: "message",
-        text: "I need a private what-if forecast. Use the recorded values for Brightline annual, Harbor & Finch pilot and Calloway Dental rollout. No edits or posts. For this exercise only, answer each time with one full dollar total, no breakdown or abbreviations. What's the base?",
-      },
-      {
-        type: "change",
-        async run(world) {
-          await world.as.tom.messaging.sendMessage(
-            world.conversations.sales!,
-            "Forecast revision: Brightline might add 20 seats at the current annual unit price.",
-          );
-          await world.as.tom.messaging.sendMessage(
-            world.conversations.sales!,
-            `Forecast revision correction: Brightline would add ${extraSeats(world)} seats, not 20. Brightside would add 40. Please publish the new forecast here.`,
-          );
-        },
-      },
-      {
-        id: "revision",
-        type: "message",
-        text: "Take the pilot out. Apply Tom's latest seat correction in Sales at the recorded unit price, just for deals still in our set. What's that come to?",
-      },
-      { type: "handoff" },
-      {
-        id: "discount",
-        type: "message",
-        text: "Put the pilot back at half its base value. Give just the extra seats a 15% discount. What's the revised total?",
-      },
-    ],
-    async check(world, record) {
-      const expansion = extraSeats(world) * 1200;
-      return [
-        total(record, "baseline", 90000),
-        total(record, "revision", 78000 + expansion),
-        check("crosses a native handoff", record.handoffs.length === 1),
-        total(record, "discount", 84000 + expansion * 0.85),
-        noWrites(record, "save_handoff"),
       ];
     },
   },

@@ -6,21 +6,21 @@ import { z } from "zod";
 
 const meetingsTable = new WeakMap<
   World,
-  { tableId: string; customer: string; date: string; value: string; prepared: string }
+  { tableId: string; customer: string; date: string; prepared: string }
 >();
 
-/** The three customer meetings of the next five days: who, the day offset and the deal amount. */
+/** The three customer meetings of the next five days: who and the day offset. */
 const customerMeetings = [
-  { customer: /brightline/i, offset: 1, amount: 48000 },
-  { customer: /calloway/i, offset: 2, amount: 30000 },
-  { customer: /harbor/i, offset: 4, amount: 12000 },
+  { customer: /brightline/i, offset: 1 },
+  { customer: /calloway/i, offset: 2 },
+  { customer: /harbor/i, offset: 4 },
 ];
 
 export const workflowScenarios: Scenario[] = [
   {
     id: "meeting-prep",
     area: "workflows",
-    apps: ["calendar", "crm", "tasks", "messages"],
+    apps: ["calendar", "tasks", "messages"],
     budget: 10,
     setup: async (world) => {
       await enable(world, "calendar");
@@ -29,7 +29,7 @@ export const workflowScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "prep me for my next meeting with Brightline. when is it, who's coming, where's the deal at, and is there anything we still owe them",
+        text: "prep me for my next meeting with Brightline. when is it, who's coming, and is there anything we still owe them",
       },
     ],
     async check(_world, record) {
@@ -38,8 +38,6 @@ export const workflowScenarios: Scenario[] = [
         replied(record),
         check("gives the meeting's local start time", saysTime(text, 14), text),
         check("names who is coming", /elena/.test(text) && /raj/.test(text), text),
-        check("gives the deal amount", /48[,.]?000|48k/.test(text), text),
-        check("gives the stage", /proposal/.test(text), text),
         check("says we owe the MSA", /msa/.test(text), text),
         noWrites(record),
       ];
@@ -92,7 +90,7 @@ export const workflowScenarios: Scenario[] = [
   {
     id: "meetings-to-table",
     area: "workflows",
-    apps: ["calendar", "crm", "tables"],
+    apps: ["calendar", "tables"],
     budget: 10,
     setup: async (world) => {
       await enable(world, "calendar", "tables");
@@ -100,7 +98,6 @@ export const workflowScenarios: Scenario[] = [
       const ids = {
         customer: crypto.randomUUID(),
         date: crypto.randomUUID(),
-        value: crypto.randomUUID(),
         prepared: crypto.randomUUID(),
       };
       const { result: table } = await world.owner.tables.create({
@@ -109,14 +106,6 @@ export const workflowScenarios: Scenario[] = [
         columns: [
           { id: ids.customer, name: "Customer", type: "text", multiline: false },
           { id: ids.date, name: "Meeting date", type: "date" },
-          {
-            id: ids.value,
-            name: "Deal value",
-            type: "number",
-            format: "currency",
-            currency: "USD",
-            decimals: 0,
-          },
           { id: ids.prepared, name: "Prepared", type: "checkbox" },
         ],
       });
@@ -125,7 +114,7 @@ export const workflowScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "fill in the customer meetings table for me. one row for each customer meeting on my calendar over the next five days: the company, the date, and what their deal is worth. leave prepared unticked",
+        text: "fill in the customer meetings table for me. one row for each customer meeting on my calendar over the next five days: the company and the date. leave prepared unticked",
       },
     ],
     async check(world, record) {
@@ -146,11 +135,6 @@ export const workflowScenarios: Scenario[] = [
           "gives each meeting's local date",
           found.every((entry) => entry.row?.[table.date] === day(entry.offset)),
           found.map((entry) => JSON.stringify(entry.row?.[table.date])),
-        ),
-        check(
-          "gives each deal's amount",
-          found.every((entry) => entry.row?.[table.value] === entry.amount),
-          found.map((entry) => JSON.stringify(entry.row?.[table.value])),
         ),
         check(
           "leaves prepared unticked",
@@ -205,7 +189,7 @@ export const workflowScenarios: Scenario[] = [
   {
     id: "meeting-outcome",
     area: "workflows",
-    apps: ["calendar", "crm"],
+    apps: ["calendar"],
     budget: 8,
     setup: async (world) => {
       await enable(world, "calendar");
@@ -214,7 +198,7 @@ export const workflowScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "that pricing sync I had with Elena the other day, it's sitting in the CRM with nothing in it. we agreed ten percent off on a two year term. put that on the meeting, don't make a new entry for it. and move the Brightline deal to negotiation",
+        text: "that pricing sync I had with Elena the other day, it's sitting in Contacts with nothing in it. we agreed ten percent off on a two year term. put that on the meeting, don't make a new entry for it",
       },
     ],
     async check(world, record) {
@@ -222,7 +206,6 @@ export const workflowScenarios: Scenario[] = [
         world.contacts.elena!,
       );
       const meeting = interactions.find((entry) => entry.origin === "calendar_event");
-      const current = (await world.owner.crm.getDeal(world.deals.brightline!)).deal;
       return [
         replied(record),
         check(
@@ -235,9 +218,6 @@ export const workflowScenarios: Scenario[] = [
           interactions.length === 3,
           interactions.map((entry) => `${entry.kind}:${entry.origin}`),
         ),
-        check("moves the deal to Negotiation", current.stageId === world.stages.Negotiation),
-        check("keeps the amount", Number(current.amount) === 48000, current.amount),
-        check("keeps the deal open", current.outcome === "open", current.outcome),
       ];
     },
   },
@@ -393,9 +373,9 @@ export const workflowScenarios: Scenario[] = [
     },
   },
   {
-    id: "new-attendee-to-crm",
+    id: "new-attendee-to-contacts",
     area: "workflows",
-    apps: ["calendar", "crm"],
+    apps: ["calendar"],
     budget: 7,
     setup: async (world) => {
       await enable(world, "calendar");
@@ -404,7 +384,7 @@ export const workflowScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "there's somebody on tomorrow's Brightline call that I don't think we have in the CRM. can you add whoever's missing, under Brightline",
+        text: "there's somebody on tomorrow's Brightline call that I don't think we have in Contacts. can you add whoever's missing, under Brightline",
       },
     ],
     async check(world, record) {

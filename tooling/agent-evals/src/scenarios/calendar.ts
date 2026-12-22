@@ -447,7 +447,7 @@ export const calendarScenarios: Scenario[] = [
   {
     id: "calendar-off",
     area: "calendar",
-    apps: ["tasks", "crm"],
+    apps: ["tasks"],
     budget: 3,
     steps: [{ type: "message", text: "what's on my calendar tomorrow?" }],
     async check(_world, record) {

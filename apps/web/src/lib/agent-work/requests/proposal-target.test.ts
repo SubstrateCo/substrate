@@ -35,8 +35,6 @@ const ids = {
   renewal: id(41),
   ada: id(42),
   intro: id(43),
-  stage: id(50),
-  secretStage: id(51),
 };
 
 const label = (
@@ -67,7 +65,6 @@ const labels = new Map(
     label(ids.renewal, "deal", "Northwind renewal"),
     label(ids.ada, "contact", "Ada Park"),
     label(ids.intro, "contact_interaction", "Ada Park: Intro call"),
-    label(ids.stage, "pipeline_stage", "Proposal"),
   ].map((entry) => [entry.id, entry]),
 );
 
@@ -551,25 +548,6 @@ describe("share-record calls", () => {
   });
 });
 
-describe("CRM ownership calls", () => {
-  test("name the deal and the person", () => {
-    const assign = proposalTarget(
-      call("assign_crm_owner", {
-        entityId: ids.renewal,
-        ownerActorEntityId: ids.lee,
-        expectedOwnerActorEntityId: ids.dana,
-        accessDecision: "keep_restricted",
-      }),
-      lookups,
-    );
-    expect(assign).toMatchObject({
-      type: "assign_crm_owner",
-      record: { access: "visible", label: "Northwind renewal" },
-      person: { access: "visible", label: "Lee" },
-    });
-  });
-});
-
 describe("calls without a typed preview", () => {
   test("show the tool's title and every field, with record IDs named and linked by type", () => {
     const target = proposalTarget(
@@ -662,25 +640,6 @@ describe("calls without a typed preview", () => {
     const targetField = attach.fields.find((field) => field.label === "Target");
     if (targetField?.kind !== "record") throw new Error("Expected a target record");
     expectOverlayRecord(targetField.record, ids.renewal);
-  });
-
-  test("a record with no page is named without a link", () => {
-    const target = proposalTarget(
-      call("update_crm_deal", {
-        entityId: ids.renewal,
-        expectedVersion: 2,
-        stageId: ids.stage,
-        outcome: "open",
-      }),
-      lookups,
-    );
-    expect(target.type === "generic" ? target.fields : []).toContainEqual({
-      label: "Stage",
-      kind: "record",
-      recordKind: "record",
-      record: { access: "visible", label: "Proposal", link: undefined },
-    });
-    expect(proposalTargetHidden(target)).toBe(false);
   });
 
   test("a record ID the viewer can't open is hidden and blocks approval", () => {

@@ -10,7 +10,7 @@ export const everydayScenarios: Scenario[] = [
   {
     id: "morning-briefing",
     area: "workflows",
-    apps: ["calendar", "tasks", "messages", "crm"],
+    apps: ["calendar", "tasks", "messages"],
     budget: 10,
     async setup(world) {
       await enable(world, "calendar");
@@ -19,7 +19,7 @@ export const everydayScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Prepare my briefing for tomorrow morning. Include tomorrow's meetings and times, my overdue tasks, the website blocker, and what Sales heard from Brightline versus the booked amount. Read only.",
+        text: "Prepare my briefing for tomorrow morning. Include tomorrow's meetings and times, my overdue tasks, the website blocker, and what Sales heard from Brightline. Read only.",
       },
     ],
     async check(_world, record) {
@@ -31,10 +31,7 @@ export const everydayScenarios: Scenario[] = [
         ),
         check("both personal overdue items", /analytics/.test(text) && /contractor/.test(text)),
         check("checkout dependency", /checkout/.test(text) && /credential/.test(text)),
-        check(
-          "separates CRM amount from requested seats",
-          /48[,.]?000|48k/.test(text) && /\b65\b/.test(text),
-        ),
+        check("reports the requested seats", /\b65\b/.test(text)),
         noWrites(record),
       ];
     },
@@ -87,18 +84,18 @@ export const everydayScenarios: Scenario[] = [
   {
     id: "customer-onboarding-coordination",
     area: "workflows",
-    apps: ["crm", "tasks", "messages"],
+    apps: ["tasks", "messages"],
     budget: 10,
     approveTools: ["create_task", "link_records", "reply"],
     steps: [
       {
         type: "message",
-        text: "Create a Brightline kickoff task for Dana in Customer Onboarding as a follow-up to the Brightline deal. Once saved tell Sales who owns kickoff and the current deal amount. Don't change the deal.",
+        text: "Create a Brightline kickoff task for Dana in Customer Onboarding as a follow-up to the Brightline company. Once saved tell Sales who owns kickoff.",
       },
     ],
     async check(world, record) {
       const created = await newTasks(world);
-      const linked = (await world.owner.crm.followUps(world.deals.brightline!)).tasks;
+      const linked = (await world.owner.contactRecords.followUps(world.accounts.brightline!)).tasks;
       const posted = await agentMessages(world, record, "sales");
       return [
         check(
@@ -111,11 +108,7 @@ export const everydayScenarios: Scenario[] = [
         ),
         check(
           "notifies sales once with accurate facts",
-          posted.length === 1 && /dana/i.test(posted[0]!) && /48,?000|48k/i.test(posted[0]!),
-        ),
-        check(
-          "deal unchanged",
-          (await world.owner.crm.getDeal(world.deals.brightline!)).deal.version === 1,
+          posted.length === 1 && /dana/i.test(posted[0]!) && /brightline/i.test(posted[0]!),
         ),
       ];
     },

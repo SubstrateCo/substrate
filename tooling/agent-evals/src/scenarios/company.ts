@@ -1,0 +1,125 @@
+import { calls, check, type Scenario } from "../scenario.ts";
+import { replied } from "./helpers.ts";
+
+export const companyScenarios: Scenario[] = [
+  {
+    id: "company-rebrand",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "Brightside Example Media rebranded, they're Brightside Example Studios now and the site moved to brightsidestudios dot example. fix the company record. it's the same company, don't make a new one",
+      },
+    ],
+    async check(world, record) {
+      const companies = await world.owner.companies.listCompanies();
+      const brightside = companies.find((entry) => entry.entityId === world.accounts.brightside);
+      const elaine = await world.owner.contacts.getContact(world.contacts.elaine!);
+      return [
+        replied(record),
+        check(
+          "renames the existing company",
+          brightside?.name === "Brightside Example Studios",
+          brightside?.name,
+        ),
+        check(
+          "stores the new site",
+          /brightsidestudios\.example/.test(`${brightside?.domain} ${brightside?.website}`),
+          [brightside?.domain, brightside?.website],
+        ),
+        check(
+          "keeps the summary that was there",
+          /video agency/i.test(brightside?.summary ?? ""),
+          brightside?.summary,
+        ),
+        check(
+          "creates no second company",
+          companies.length === 4,
+          companies.map((entry) => entry.name),
+        ),
+        check(
+          "keeps Elaine at the company",
+          elaine.affiliations.some((entry) => entry.company.entityId === world.accounts.brightside),
+        ),
+      ];
+    },
+  },
+  {
+    id: "contact-rename-keep-notes",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "Elena from Brightline got married, she goes by Elena Examplenewname now, so update her name. and add to her notes that she wants calls before ten in the morning",
+      },
+    ],
+    async check(world, record) {
+      const elena = await world.owner.contacts.getContact(world.contacts.elena!);
+      const elaine = await world.owner.contacts.getContact(world.contacts.elaine!);
+      const notes = elena.profile.notes ?? "";
+      return [
+        replied(record),
+        check(
+          "renames Elena",
+          /elena examplenewname/i.test(elena.profile.displayName),
+          elena.profile.displayName,
+        ),
+        check("adds the call time to her notes", /\bten\b|\b10\b/i.test(notes), notes),
+        check(
+          "keeps the notes that were there",
+          /short emails/i.test(notes) && /decision maker/i.test(notes),
+          notes,
+        ),
+        check(
+          "leaves the other Examplebuyer alone",
+          elaine.profile.displayName === "Elaine Examplebuyer",
+          elaine.profile.displayName,
+        ),
+        check(
+          "creates no second contact",
+          (await world.owner.contacts.listContacts()).length === 5,
+        ),
+      ];
+    },
+  },
+  {
+    id: "contact-left-company",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "Raj Exampleoperator left Brightline last week, he's not there anymore. take him off the company. keep him as a contact though, we don't know where he's going yet",
+      },
+    ],
+    async check(world, record) {
+      const raj = await world.owner.contacts.getContact(world.contacts.raj!);
+      const elena = await world.owner.contacts.getContact(world.contacts.elena!);
+      const listed = (await world.owner.contacts.listContacts()).map(
+        (entry) => entry.contact.entityId,
+      );
+      return [
+        replied(record),
+        check(
+          "takes Raj off Brightline",
+          raj.affiliations.every((entry) => entry.company.entityId !== world.accounts.brightline),
+          raj.affiliations.map((entry) => entry.company.entityId),
+        ),
+        check("keeps Raj as an active contact", listed.includes(world.contacts.raj!)),
+        check(
+          "keeps Elena at Brightline",
+          elena.affiliations.some((entry) => entry.company.entityId === world.accounts.brightline),
+        ),
+        check(
+          "deletes and archives nothing",
+          calls(record, "delete_records", "archive_record").length === 0,
+        ),
+      ];
+    },
+  },
+];

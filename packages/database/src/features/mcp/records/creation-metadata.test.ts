@@ -1,8 +1,7 @@
 import { columnDefinition } from "@substrate/contracts/tables/input";
 
-import { organizationApps } from "../../../core/apps/schema";
 import { RepositoryContext } from "../../../core/repository-context";
-import { AccessDeniedError, AppDisabledError } from "../../../errors";
+import { AccessDeniedError } from "../../../errors";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
@@ -14,7 +13,6 @@ import { provisionExtensionFields } from "../../objects/extensions/catalog";
 import { patchObjectExtensions } from "../../objects/extensions/repository";
 import { creationMetadata } from "./metadata";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
 
 const f = setupDatabase();
 const context = (organizationId = f.orgA) =>
@@ -24,7 +22,7 @@ const context = (organizationId = f.orgA) =>
     userId: organizationId === f.orgA ? "alice" : "outsider",
   });
 
-for (const objectKey of ["company", "contact", "deal"] as const) {
+for (const objectKey of ["company", "contact"] as const) {
   test(`${objectKey} creation discovery resolves authorization and catalog once`, async () => {
     await mcpFixture(f);
     const field = columnDefinition.parse({
@@ -61,7 +59,7 @@ for (const objectKey of ["company", "contact", "deal"] as const) {
   });
 }
 
-for (const objectKey of ["company", "contact", "deal"] as const) {
+for (const objectKey of ["company", "contact"] as const) {
   test(`${objectKey} discovers authoritative schema without a record and reads scalar values on demand`, async () => {
     const fixture = await mcpFixture(f);
     const turn = dmTurn(fixture.dm.id);
@@ -95,7 +93,6 @@ for (const objectKey of ["company", "contact", "deal"] as const) {
       fields: [foreign],
     });
     const tools = {
-      deal: "get_crm_setup",
       company: "list_companies",
       contact: "list_contacts",
     } as const;
@@ -190,22 +187,4 @@ test("creation discovery redacts private exact targets and excludes reference sc
     inverse: "referenced_by_extension",
   });
   expect(JSON.stringify(metadata)).not.toContain(target.entityId);
-});
-
-test("disabled CRM blocks deal discovery but not core customer schema discovery", async () => {
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
-  await f.db
-    .update(organizationApps)
-    .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
-  expect(
-    await rejection(fixture.call("get_crm_setup", { includeMetadata: true }, turn)),
-  ).toBeInstanceOf(AppDisabledError);
-  for (const tool of ["list_companies", "list_contacts"] as const) {
-    const result = await fixture.call(tool, { includeMetadata: true }, turn);
-    expect(result.metadata?.objects).toHaveLength(1);
-    expect(result.metadata?.extensions).toEqual({ schemaVersion: 0, fields: [] });
-    expect(JSON.stringify(result.metadata)).not.toContain('"key":"deal"');
-  }
 });

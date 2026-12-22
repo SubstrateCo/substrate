@@ -1,13 +1,13 @@
 import type { McpInput } from "@substrate/contracts/agent-tools/tools";
-import { crmFromMessage } from "@substrate/contracts/crm/from-message";
+import { contactFromMessage } from "@substrate/contracts/contacts/from-message";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { companiesRepository } from "../../contacts/companies";
 import { maintainCompanyKnowledge } from "../../contacts/company-knowledge";
+import { createContactFromMessageInContext } from "../../contacts/from-message";
 import { contactApplicationRepository } from "../../contacts/repository";
-import { createCrmFromMessageInContext } from "../../crm/from-message";
 import { supplied } from "../formatting";
 import { afterEntityCursor, pageAfterEntity } from "../pagination";
 import { withRecordExtensions } from "../record-extensions";
@@ -41,10 +41,10 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
       async ({ sourceMessageId, associate, ...input }: McpInput<"create_company">) => {
         if (!sourceMessageId) return { record: await companies.createCompany(input) };
         const { requestId, ...fields } = input;
-        const { entityId } = await createCrmFromMessageInContext(
+        const { entityId } = await createContactFromMessageInContext(
           context,
           identity,
-          form(crmFromMessage, {
+          form(contactFromMessage, {
             organizationId: context.scope.organizationId,
             kind: "company",
             messageId: sourceMessageId,

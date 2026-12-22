@@ -1,6 +1,6 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
 
-import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import { member } from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
@@ -305,62 +305,7 @@ test("an interaction is deleted on approval, only when the owner could delete it
   expect(await rejection(remove(bobs.entityId))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("deal responsibility moves to a person from the owner the agent read, and sharing needs owner access", async () => {
-  const { agent, call, account } = await tools();
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const newDeal = async (title: string) =>
-    String(
-      (
-        await call("create_crm_deal", {
-          requestId: crypto.randomUUID(),
-          title,
-          companyEntityId: await account("Northwind"),
-          stageId: stage!.id,
-        })
-      ).record.entityId,
-    );
-  const renewal = await newDeal("Renewal");
-  const read = detail("deal", await call("get_record", { recordId: renewal }));
-  const owner = z.object({ deal: z.object({ ownerActorEntityId: z.string() }) }).parse(read.record)
-    .deal.ownerActorEntityId;
-  const assign = (
-    ownerActorEntityId: string,
-    expectedOwnerActorEntityId: string,
-    version: number,
-  ) =>
-    call("assign_crm_owner", {
-      requestId: crypto.randomUUID(),
-      entityId: renewal,
-      ownerActorEntityId,
-      expectedOwnerActorEntityId,
-      expectedVersion: version,
-      accessDecision: "keep_restricted",
-    });
-  expect(await assign(f.bob, owner, 1)).toEqual({ entityId: renewal, ownerActorEntityId: f.bob });
-  expect(await rejection(assign(f.alice, owner, 2))).toBeInstanceOf(ConflictError);
-  expect(await rejection(assign(agent.actorId, f.bob, 2))).toBeInstanceOf(ValidationError);
-
-  const share = (recordId: string, level: "view" | null = "view") =>
-    call("share_record", {
-      requestId: crypto.randomUUID(),
-      recordId,
-      actorId: f.bob,
-      level,
-    });
-  expect(await share(renewal)).toEqual({ recordId: renewal, actorId: f.bob, level: "view" });
-  expect(await share(renewal, null)).toEqual({ recordId: renewal, actorId: f.bob, level: null });
-  await f.db.update(member).set({ role: "member" }).where(eq(member.userId, "alice"));
-  const bobs = await f.forActor(f.bob).crm.createDeal({
-    title: "Contoso",
-    companyEntityId: await account("Contoso"),
-    stageId: stage!.id,
-  });
-  await f.forActor(f.bob).crm.share(bobs.entityId, f.alice, "edit");
-  expect(await rejection(share(bobs.entityId))).toBeInstanceOf(AccessDeniedError);
-  expect(await rejection(share(await account("Shared")))).toBeInstanceOf(ValidationError);
-});
-
-test("an approved stored CRM write runs as the agent", async () => {
+test("an approved stored company write runs as the agent", async () => {
   const { dm, owner, propose, agent } = await tools();
   const proposalId = await propose(
     "create_company",
@@ -436,77 +381,4 @@ test("a contact created from a message takes its email and company in the same c
     identifiers: [{ type: "email", value: "jordan@pinecrest.example" }],
     affiliations: [{ affiliation: { companyEntityId, title: "Director of Operations" } }],
   });
-});
-
-test("list_crm_records narrows deals by stage, outcome, owner, company and close date", async () => {
-  const { call, account } = await tools();
-  const [first, second] = await f.forActor(f.alice).crm.ensurePipeline();
-  const northwind = await account("Northwind");
-  const contoso = await account("Contoso");
-  const deal = async (title: string, fields: Record<string, string>) =>
-    String(
-      (await call("create_crm_deal", { requestId: crypto.randomUUID(), title, ...fields })).record
-        .entityId,
-    );
-  const renewal = await deal("Renewal", {
-    companyEntityId: northwind,
-    stageId: first!.id,
-    expectedCloseDate: "2026-12-10",
-  });
-  await deal("Expansion", {
-    companyEntityId: northwind,
-    stageId: second!.id,
-    expectedCloseDate: "2026-12-31",
-  });
-  const pilot = await deal("Pilot", {
-    companyEntityId: contoso,
-    stageId: first!.id,
-    expectedCloseDate: "2027-01-15",
-  });
-  await deal("Undated", { companyEntityId: contoso, stageId: second!.id });
-  await call("update_crm_deal", {
-    requestId: crypto.randomUUID(),
-    entityId: pilot,
-    expectedVersion: 1,
-    outcome: "won",
-  });
-  await call("assign_crm_owner", {
-    requestId: crypto.randomUUID(),
-    entityId: renewal,
-    ownerActorEntityId: f.bob,
-    expectedOwnerActorEntityId: f.alice,
-    expectedVersion: 1,
-    accessDecision: "keep_restricted",
-  });
-  const titles = async (input: Parameters<typeof call>[1]) => {
-    const page = await call("list_crm_records", input);
-    return page.items.map((item) => z.string().parse(item.title)).sort();
-  };
-  // A deal filter returns deals only, without a kind.
-  expect(await titles({ stageId: first!.id })).toEqual(["Pilot", "Renewal"]);
-  expect(await titles({ outcome: "won" })).toEqual(["Pilot"]);
-  expect(await titles({ outcome: "open", companyEntityId: northwind })).toEqual([
-    "Expansion",
-    "Renewal",
-  ]);
-  // closeFrom is inclusive, closeBefore is exclusive, and a deal without a date matches neither.
-  expect(await titles({ closeFrom: "2026-12-10", closeBefore: "2026-12-31" })).toEqual(["Renewal"]);
-  expect(await titles({ closeFrom: "2026-12-31" })).toEqual(["Expansion", "Pilot"]);
-  // "owner" is the agent's owner; a person is named by actor ID.
-  expect(await titles({ ownerActorId: "owner" })).toEqual(["Expansion", "Pilot", "Undated"]);
-  expect(await titles({ ownerActorId: f.bob })).toEqual(["Renewal"]);
-  // A deal filter with another kind is refused, and the error names the fix.
-  const error = await rejection(call("list_crm_records", { kind: "company", outcome: "open" }));
-  expect(error).toBeInstanceOf(ValidationError);
-  expect(error.message).toContain("set kind to deal");
-  // A filtered list pages with its cursor.
-  const page = await call("list_crm_records", { outcome: "open", limit: 2 });
-  expect(page.items).toHaveLength(2);
-  const rest = await call("list_crm_records", {
-    outcome: "open",
-    limit: 2,
-    cursor: page.nextCursor!,
-  });
-  expect(rest.items).toHaveLength(1);
-  expect(rest.nextCursor).toBeNull();
 });
