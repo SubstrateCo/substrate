@@ -1,7 +1,8 @@
 /** Tunable runtime policy. Times are milliseconds; text limits count UTF-16 characters. */
 export const runtimeLimits = {
   host: {
-    sessionKeepAliveMs: 3 * 60_000,
+    sessionKeepAliveMs: 15 * 60_000,
+    maxIdleSessions: 4,
     interruptGraceMs: 15_000,
     nativeCloseWaitMs: 2_000,
     disconnectTimeoutMs: 30_000,
