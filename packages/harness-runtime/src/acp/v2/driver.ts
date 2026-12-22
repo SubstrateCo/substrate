@@ -134,6 +134,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
     }
     let resumed = false;
     try {
+      this.get(sessionId).turns.resume();
       const response = await send();
       resumed = true;
       return response;
@@ -141,7 +142,8 @@ class Sessions extends DriverSessions<SessionUpdate> {
       this.replaying.delete(sessionId);
       for (const child of this.replaying)
         if (this.associations.ownedRoot(child) === sessionId) this.replaying.delete(child);
-      if (!active && !resumed) this.associations.drop(sessionId);
+      if (!active && !resumed)
+        this.drop(sessionId, new HarnessError("disconnected", "The ACP session could not resume."));
     }
   }
 
@@ -277,18 +279,20 @@ class Sessions extends DriverSessions<SessionUpdate> {
       return;
     }
     if (SessionUpdate.isSubagentUpdate(update)) {
-      const root = this.associations.associate(sessionId, update.sessionId);
-      if (root && !this.replaying.has(sessionId))
-        this.handlers.update(root, this.progress.association(update));
-      if (root && !this.replaying.has(sessionId))
-        // Per-child controls and replacement patch semantics (:5637-5748).
-        this.cancellation.update(
-          { type: "subagent", sessionId: update.sessionId },
-          update.capabilities,
-          childActivity(update.state),
-        );
-      if (this.replaying.has(sessionId)) this.replaying.add(update.sessionId);
-      else if (root && update.state)
+      const root = this.associate(sessionId, update.sessionId, update);
+      if (!root) return;
+      if (this.replaying.has(sessionId)) {
+        this.replaying.add(update.sessionId);
+        return;
+      }
+      this.handlers.update(root, this.progress.association(update));
+      // Per-child controls and replacement patch semantics (:5637-5748).
+      this.cancellation.update(
+        { type: "subagent", sessionId: update.sessionId },
+        update.capabilities,
+        childActivity(update.state),
+      );
+      if (update.state)
         this.childState(root, update.sessionId, this.state(update.sessionId, update.state));
       return;
     }
@@ -414,7 +418,6 @@ function connectionV2(
     replayFrom,
   ) =>
     call(async () => {
-      sessions.get(sessionId).turns.resume();
       const request: ResumeSessionRequest = { sessionId, ...setupV2(setup) };
       if (replayFrom === "start") request.replayFrom = { type: "start" };
       const resumed = await sessions.resume(sessionId, replayFrom === "start", () =>
