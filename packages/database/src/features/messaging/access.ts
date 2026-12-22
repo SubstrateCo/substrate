@@ -336,6 +336,32 @@ export function visibleConversations(
 }
 
 /**
+ * Visibility predicate for a non-discussion conversation (`subject_entity_id IS NULL`) when the
+ * viewer is a human session whose own `messaging_participants` row is already joined.
+ * Equivalent to `and(liveApprovedParticipant(db), visibleConversations(db, scope),
+ * isNull(messagingConversations.subjectEntityId))` without planning unused discussion access
+ * subplans or re-scanning `messaging_participants`.
+ */
+export function visibleParticipantConversation(
+  db: DatabaseExecutor,
+  scope: { userId: string | SQLWrapper; organizationId: string | SQLWrapper },
+  conversation: typeof messagingConversations = messagingConversations,
+) {
+  return and(
+    liveApprovedParticipant(db, conversation),
+    eq(messagingParticipants.organizationId, scope.organizationId),
+    isNull(conversation.subjectEntityId),
+    or(
+      ne(conversation.kind, "agent_dm"),
+      and(
+        eq(conversation.organizationId, scope.organizationId),
+        eq(conversation.createdBy, scope.userId),
+      ),
+    ),
+  );
+}
+
+/**
  * Conversation visibility predicate reusing precomputed viewer/workspace access, disabled-app CTEs,
  * and an already-joined live `messaging_participants` row for the viewer's human actor.
  * Equivalent to `visibleConversations` without repeating correlated actor/member/app subqueries.

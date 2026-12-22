@@ -1,0 +1,1 @@
+CREATE INDEX "messaging_thread_read_positions_actor_idx" ON "messaging_thread_read_positions" USING btree ("actor_entity_id","conversation_id","thread_id");

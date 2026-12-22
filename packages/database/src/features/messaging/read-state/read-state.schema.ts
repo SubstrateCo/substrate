@@ -1,6 +1,6 @@
 import { actors } from "../../../core/actors/schema";
 import { messagingConversations, messagingMessages } from "../schema";
-import { foreignKey, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, index, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const messagingReadPositions = pgTable(
   "messaging_read_positions",
@@ -36,6 +36,12 @@ export const messagingThreadReadPositions = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.threadId, table.actorEntityId] }),
+    // Unread reply counts load an actor's thread read positions once (optionally scoped to one conversation).
+    index("messaging_thread_read_positions_actor_idx").on(
+      table.actorEntityId,
+      table.conversationId,
+      table.threadId,
+    ),
     foreignKey({
       name: "messaging_thread_read_positions_thread_fk",
       columns: [table.conversationId, table.threadId],
