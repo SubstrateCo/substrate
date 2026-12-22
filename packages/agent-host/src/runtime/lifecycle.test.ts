@@ -172,7 +172,11 @@ test("the owner's stop interrupts the live turn, which ends as cancelled without
   const turn = f.turns()[0]!;
   f.control.stop(turn.turnId);
   await f.hint();
-  expect(f.commands.at(-1)).toMatchObject({ type: "interrupt", turnId: turn.turnId });
+  expect(f.commands.at(-1)).toMatchObject({
+    type: "interrupt",
+    turnId: turn.turnId,
+    generation: turn.generation,
+  });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "interrupted" } });
   const finished = f.finished(turn.turnId);
   expect(finished).toMatchObject({ status: "cancelled", interruption: "stop" });

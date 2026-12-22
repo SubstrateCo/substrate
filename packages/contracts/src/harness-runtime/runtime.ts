@@ -113,6 +113,8 @@ export const harnessSessionRefSchema = z.object({
 export type HarnessSessionRef = z.infer<typeof harnessSessionRefSchema>;
 
 const session = { organizationId: harnessIdSchema, sessionId: z.string().min(1).max(200) };
+const generation = z.number().int().min(0);
+const turnControl = { ...session, turnId: z.uuid(), generation: generation.optional() };
 const inputId = z.string().min(1).max(200);
 const text = z.string().min(1).max(1_000_000);
 export const commandSchema = z.discriminatedUnion("type", [
@@ -145,7 +147,7 @@ export const commandSchema = z.discriminatedUnion("type", [
     type: z.literal("turn"),
     ...session,
     turnId: z.uuid(),
-    generation: z.number().int().min(0),
+    generation,
     mode: z.enum(turnKinds),
     input: z.strictObject({
       inputIds: z.array(inputId).min(1).max(64),
@@ -160,13 +162,12 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("steer"),
-    ...session,
-    turnId: z.uuid(),
+    ...turnControl,
     inputId,
     text,
     submissionId: z.string().min(1).max(255).optional(),
   }),
-  z.strictObject({ type: z.literal("interrupt"), ...session, turnId: z.uuid() }),
+  z.strictObject({ type: z.literal("interrupt"), ...turnControl }),
   z.strictObject({
     type: z.literal("respond"),
     ...session,
@@ -179,8 +180,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("inspect-session"), ...session }),
   z.strictObject({
     type: z.literal("cancel-work"),
-    ...session,
-    turnId: z.uuid(),
+    ...turnControl,
     target: harnessCancellationTargetSchema,
   }),
   z.strictObject({ type: z.literal("close"), ...session }),
