@@ -464,9 +464,33 @@ export function createTurnExecutor(
       session.origin?.threadId
     ) {
       const { conversationId, threadId } = session.origin;
-      const page = yield* runtimeCall(() =>
-        context.server.threadMessages(org, conversationId, threadId),
+      // A later reply may already be waiting for steering. Read only history preceding
+      // the last claimed reply, using the server's (createdAt, id) order.
+      const claimed = sources.messages.filter(
+        (message) => message.threadId === threadId || message.id === threadId,
       );
+      const anchor = claimed
+        .filter((message) => message.threadId === threadId)
+        .sort(
+          (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id),
+        )
+        .at(0);
+      const page =
+        !anchor && claimed.length
+          ? []
+          : yield* runtimeCall(async () => {
+              const history = await context.server.threadMessages(
+                org,
+                conversationId,
+                threadId,
+                anchor?.id,
+              );
+              return anchor
+                ? history
+                : history.filter(
+                    (message) => Date.parse(message.createdAt) < Date.parse(turn.createdAt),
+                  );
+            });
       // The native session already holds what the epoch saw: add only newer messages.
       const cursor = native.threadCursor === null ? null : Date.parse(native.threadCursor);
       const fresh =
@@ -480,13 +504,7 @@ export function createTurnExecutor(
       for (const message of snapshot.messages) messages.set(message.id, message);
       items.unshift(...snapshot.messages.map(threadContextItem));
       // Thread messages are context, not sources: the turn is placed under its own inputs.
-      threadSeenAt = newest([
-        ...page,
-        ...snapshot.messages,
-        ...sources.messages.filter(
-          (message) => message.threadId === threadId || message.id === threadId,
-        ),
-      ]);
+      threadSeenAt = newest([...snapshot.messages, ...claimed]);
     }
     return { sources, messages, inaccessible, remaining, items, threadSeenAt, reflection };
   });
@@ -756,8 +774,8 @@ export function createTurnExecutor(
       ),
     );
     // A replacement cannot inherit the old cursor until it receives the restored history.
-    if (!restoreThread && !isolated && main && opened.nativeSessionId !== native.nativeSessionId)
-      yield* recordSession;
+    const persistSession = !isolated && main && opened.nativeSessionId !== native.nativeSessionId;
+    if (!restoreThread && persistSession) yield* recordSession;
     const stopped = requestedStop();
     if (stopped) return yield* endUnstarted(ref, stopped);
     const place = session.destination ?? session.origin;
