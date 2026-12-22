@@ -82,6 +82,7 @@ function AudioAttachmentView({
   onTranscribe,
 }: AudioAttachmentProps & { available?: boolean; busy?: boolean; onTranscribe?: () => void }) {
   const transcript = attachment.transcription;
+  const isVoiceNote = attachment.filename.startsWith("Voice note ");
   const [expiredId, setExpiredId] = useState<string | null>(null);
   useEffect(() => {
     if (transcript?.status !== "processing") return;
@@ -152,23 +153,21 @@ function AudioAttachmentView({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {attachment.filename.startsWith("Voice note ")
-                    ? "Voice note"
-                    : attachment.filename}
-                  {" · "}
-                  {formatFileSize(attachment.size)}
-                </span>
-                {(transcript || busy) && (
-                  <span aria-live="polite" className="flex items-center gap-2">
-                    {(processing || busy) && <Spinner />}
-                    {processing || busy
-                      ? "Transcribing with Hex…"
-                      : "Transcript"}
-                  </span>
-                )}
-              </div>
+              {(!isVoiceNote || processing || busy) && (
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  {!isVoiceNote && (
+                    <span className="min-w-0 truncate">
+                      {attachment.filename} · {formatFileSize(attachment.size)}
+                    </span>
+                  )}
+                  {(processing || busy) && (
+                    <span aria-live="polite" className="flex items-center gap-2">
+                      <Spinner />
+                      Transcribing with Hex…
+                    </span>
+                  )}
+                </div>
+              )}
               {(completed || (!!transcript && !processing && !busy)) && (
                 <div aria-live="polite" className="space-y-1 pt-1">
                   {completed ? (
