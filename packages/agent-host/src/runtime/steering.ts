@@ -170,12 +170,10 @@ export function createSteering(
       }
       const { memory, enriched } = prepared.success;
       const input = {
-        time: new Date(context.now()).toISOString(),
+        steering: true as const,
         local: localTime(context.now()),
         session: state.session.kind,
         kind: state.kind,
-        attempt: state.attempt,
-        resume: null,
       };
       const text = renderEnvelope({
         ...input,
