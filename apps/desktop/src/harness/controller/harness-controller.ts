@@ -451,6 +451,12 @@ export function createHarnessController(options: {
         throw new HarnessCommandError("agent-not-home", error.message);
       if (error instanceof WorkspaceRejected)
         throw new HarnessCommandError("invalid-workspace", error.message);
+      if (
+        method === "synchronize" &&
+        error instanceof HarnessWorkerError &&
+        error.code === "invalid-config"
+      )
+        throw new HarnessCommandError(error.code);
       if (error instanceof HarnessWorkerError && error.code === "harness-busy")
         throw new HarnessCommandError(
           "harness-busy",

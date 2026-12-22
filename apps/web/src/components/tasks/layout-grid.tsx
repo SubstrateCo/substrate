@@ -21,6 +21,13 @@ import {
 import { cn } from "cn";
 import { GripVertical, MoveDiagonal2 } from "lucide-react";
 
+const arrowDirections = new Map<string, readonly [number, number]>([
+  ["ArrowLeft", [-1, 0]],
+  ["ArrowRight", [1, 0]],
+  ["ArrowUp", [0, -1]],
+  ["ArrowDown", [0, 1]],
+]);
+
 type Gesture = {
   id: string;
   mode: "move" | "resize";
@@ -294,12 +301,7 @@ export function TaskLayoutGrid({
                   cancel();
                   return;
                 }
-                const direction = {
-                  ArrowLeft: [-1, 0],
-                  ArrowRight: [1, 0],
-                  ArrowUp: [0, -1],
-                  ArrowDown: [0, 1],
-                }[event.key];
+                const direction = arrowDirections.get(event.key);
                 if (!direction) return;
                 event.preventDefault();
                 onSelect?.(id);
@@ -311,13 +313,13 @@ export function TaskLayoutGrid({
                     event.shiftKey
                       ? {
                           ...placement,
-                          w: Math.min(12 - placement.x, placement.w + direction[0]!),
-                          h: placement.h + direction[1]!,
+                          w: Math.min(12 - placement.x, placement.w + direction[0]),
+                          h: placement.h + direction[1],
                         }
                       : {
                           ...placement,
-                          x: placement.x + direction[0]!,
-                          y: placement.y + direction[1]!,
+                          x: placement.x + direction[0],
+                          y: placement.y + direction[1],
                         },
                   ),
                 );
@@ -357,12 +359,7 @@ export function TaskLayoutGrid({
                       cancel();
                       return;
                     }
-                    const direction = {
-                      ArrowLeft: [-1, 0],
-                      ArrowRight: [1, 0],
-                      ArrowUp: [0, -1],
-                      ArrowDown: [0, 1],
-                    }[event.key];
+                    const direction = arrowDirections.get(event.key);
                     if (!direction) return;
                     event.preventDefault();
                     event.stopPropagation();
@@ -370,8 +367,8 @@ export function TaskLayoutGrid({
                     onChange(
                       changeLayoutPlacement(section, id, {
                         ...placement,
-                        w: Math.min(12 - placement.x, placement.w + direction[0]!),
-                        h: placement.h + direction[1]!,
+                        w: Math.min(12 - placement.x, placement.w + direction[0]),
+                        h: placement.h + direction[1],
                       }),
                     );
                   }}

@@ -164,7 +164,8 @@ export function ConfiguredTaskList({
       })),
     },
   ];
-  const item = (task: Task, board: boolean) => {
+  const board = view === "board";
+  const item = (task: Task) => {
     const assignee = detail.actors.find((actor) => actor.entityId === task.assigneeActorEntityId);
     const pending = update.isPending && update.variables.taskEntityId === task.entityId;
     if (!board)
@@ -196,6 +197,24 @@ export function ConfiguredTaskList({
       />
     );
   };
+  const groupItems = groups.map((group) => (
+    <ConfiguredGroup
+      key={group.id}
+      group={group}
+      board={board}
+      disabled={
+        groupBy !== "state" ||
+        !canEdit ||
+        update.isPending ||
+        (!!active && !taskStateWrite(active, group.id))
+      }
+      onCreate={
+        canEdit && onCreate && creationTarget(group.id) ? () => startCreation(group.id) : undefined
+      }
+    >
+      {group.tasks.map(item)}
+    </ConfiguredGroup>
+  ));
   return (
     <section aria-label="Project tasks" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       <PageBody
@@ -250,53 +269,12 @@ export function ConfiguredTaskList({
               changeState(String(active.data.current?.taskId ?? active.id), String(over.id));
           }}
         >
-          {view === "board" ? (
+          {board ? (
             <div className="min-h-0 flex-1 overflow-auto p-6">
-              <Board aria-label="Tasks by status">
-                {groups.map((group) => (
-                  <ConfiguredGroup
-                    key={group.id}
-                    group={group}
-                    board
-                    disabled={
-                      groupBy !== "state" ||
-                      !canEdit ||
-                      update.isPending ||
-                      (!!active && !taskStateWrite(active, group.id))
-                    }
-                    onCreate={
-                      canEdit && onCreate && creationTarget(group.id)
-                        ? () => startCreation(group.id)
-                        : undefined
-                    }
-                  >
-                    {group.tasks.map((task) => item(task, true))}
-                  </ConfiguredGroup>
-                ))}
-              </Board>
+              <Board aria-label="Tasks by status">{groupItems}</Board>
             </div>
           ) : (
-            <div className="pb-6">
-              {groups.map((group) => (
-                <ConfiguredGroup
-                  key={group.id}
-                  group={group}
-                  disabled={
-                    groupBy !== "state" ||
-                    !canEdit ||
-                    update.isPending ||
-                    (!!active && !taskStateWrite(active, group.id))
-                  }
-                  onCreate={
-                    canEdit && onCreate && creationTarget(group.id)
-                      ? () => startCreation(group.id)
-                      : undefined
-                  }
-                >
-                  {group.tasks.map((task) => item(task, false))}
-                </ConfiguredGroup>
-              ))}
-            </div>
+            <div className="pb-6">{groupItems}</div>
           )}
           <DragOverlay dropAnimation={null}>
             {active && (

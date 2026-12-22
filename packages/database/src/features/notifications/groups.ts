@@ -88,6 +88,20 @@ function precomputedNotificationAccess(scope: SessionIdentity): PrecomputedAcces
   };
 }
 
+function notificationConversationVisible(scope: SessionIdentity, access: PrecomputedAccessColumns) {
+  return precomputedConversationVisible({
+    ...access,
+    userId: scope.userId,
+    memberCreatedAt: sql`va.member_created_at`,
+    ownParticipant: {
+      conversationId: sql`own_p.conversation_id`,
+      organizationId: sql`own_p.organization_id`,
+      consentedAt: sql`own_p.consented_at`,
+    },
+    agentActorEntityId: scope.actorEntityId,
+  });
+}
+
 function eligible(
   ctx: RepositoryContext,
   scope: SessionIdentity,
@@ -105,17 +119,7 @@ function eligible(
 ) {
   const keyFilter = groupKeyCondition(groupKey);
   const access = precomputedNotificationAccess(scope);
-  const conversationVisible = precomputedConversationVisible({
-    ...access,
-    userId: scope.userId,
-    memberCreatedAt: sql`va.member_created_at`,
-    ownParticipant: {
-      conversationId: sql`own_p.conversation_id`,
-      organizationId: sql`own_p.organization_id`,
-      consentedAt: sql`own_p.consented_at`,
-    },
-    agentActorEntityId: scope.actorEntityId,
-  });
+  const conversationVisible = notificationConversationVisible(scope, access);
   return sql`
     SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,
       ${notifications.readAt} AS read_at, ${notifications.kind} AS kind,
@@ -268,17 +272,7 @@ function recentAllGroupCandidatesCtes(
   }: { direct: boolean; kinds?: string; limit: number; windowLimit: number },
 ) {
   const access = precomputedNotificationAccess(scope);
-  const conversationVisible = precomputedConversationVisible({
-    ...access,
-    userId: scope.userId,
-    memberCreatedAt: sql`va.member_created_at`,
-    ownParticipant: {
-      conversationId: sql`own_p.conversation_id`,
-      organizationId: sql`own_p.organization_id`,
-      consentedAt: sql`own_p.consented_at`,
-    },
-    agentActorEntityId: scope.actorEntityId,
-  });
+  const conversationVisible = notificationConversationVisible(scope, access);
   return sql`
     recent_raw AS (
       SELECT ${notifications.id} AS id, ${notifications.createdAt} AS created_at,

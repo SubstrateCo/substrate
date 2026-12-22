@@ -1,4 +1,5 @@
 import { resolvePublicUrl, type ResolveAddresses } from "../../links/public-url";
+import { wakeHttpsOptions } from "./https-options";
 import type { WakeRequest } from "./request";
 import * as https from "node:https";
 
@@ -30,22 +31,7 @@ export function createWakeSender(resolve?: ResolveAddresses): SendWake {
     return new Promise<number>((resolveStatus, reject) => {
       const outgoing = https.request(
         target.url,
-        {
-          method: "POST",
-          agent: false,
-          signal: AbortSignal.timeout(timeoutMs),
-          maxHeaderSize: 16 * 1024,
-          family: target.address.family,
-          lookup: (_hostname, _options, callback) => {
-            callback(null, target.address.address, target.address.family);
-          },
-          headers: {
-            ...wake.headers,
-            "content-length": String(body.length),
-            "accept-encoding": "identity",
-            "user-agent": "Substrate-Wake/1.0",
-          },
-        },
+        wakeHttpsOptions(target, wake, body, AbortSignal.timeout(timeoutMs)),
         (response) => {
           resolveStatus(response.statusCode ?? 0);
           response.destroy();

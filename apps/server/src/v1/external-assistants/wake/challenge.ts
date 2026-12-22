@@ -1,4 +1,5 @@
 import { resolvePublicUrl, type ResolveAddresses } from "../../links/public-url";
+import { wakeHttpsOptions } from "./https-options";
 import type { WakeRequest } from "./request";
 import { standardWebhookHeaders } from "./standard-webhooks";
 import { randomBytes, timingSafeEqual } from "node:crypto";
@@ -39,22 +40,7 @@ export function createWakePoster(resolve?: ResolveAddresses): PostWake {
     return new Promise((resolveAnswer, reject) => {
       const outgoing = https.request(
         target.url,
-        {
-          method: "POST",
-          agent: false,
-          signal,
-          maxHeaderSize: 16 * 1024,
-          family: target.address.family,
-          lookup: (_hostname, _options, callback) => {
-            callback(null, target.address.address, target.address.family);
-          },
-          headers: {
-            ...wake.headers,
-            "content-length": String(body.length),
-            "accept-encoding": "identity",
-            "user-agent": "Substrate-Wake/1.0",
-          },
-        },
+        wakeHttpsOptions(target, wake, body, signal),
         (response) => {
           const chunks: Buffer[] = [];
           let size = 0;

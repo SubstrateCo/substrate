@@ -80,6 +80,14 @@ type Registration = ReturnType<typeof oauthRegistration>;
 const requiredScopes = (config: Registration) =>
   config.excelTenant ? config.scopes.filter((scope) => scope !== "offline_access") : config.scopes;
 
+function setTokenAudience(body: URLSearchParams, config: Registration, endpoint: string) {
+  if (config.excelTenant) {
+    body.set("scope", config.scopes.join(" "));
+  } else if (new URL(config.authorizationUrl).origin !== "https://accounts.google.com") {
+    body.set("resource", endpoint);
+  }
+}
+
 function encodeGrant(identity: Identity, grant: Grant) {
   return sealSecret(
     identity.organizationId,
@@ -306,11 +314,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
       redirect_uri: state.redirectUri,
       code_verifier: state.verifier,
     });
-    if (config.excelTenant) {
-      body.set("scope", config.scopes.join(" "));
-    } else if (new URL(config.authorizationUrl).origin !== "https://accounts.google.com") {
-      body.set("resource", connection.endpoint);
-    }
+    setTokenAudience(body, config, connection.endpoint);
     const token = await exchange(config, body, clientSecret(identity, connection.encryptedSecret));
     const grant = makeGrant(token, config);
     await repository.saveGrant(db, {
@@ -355,11 +359,7 @@ export function createManagedOAuth(repository: OAuthRepository = managedMcp, req
         grant_type: "refresh_token",
         refresh_token: grant.refreshToken,
       });
-      if (config.excelTenant) {
-        body.set("scope", config.scopes.join(" "));
-      } else if (new URL(config.authorizationUrl).origin !== "https://accounts.google.com") {
-        body.set("resource", connection.endpoint);
-      }
+      setTokenAudience(body, config, connection.endpoint);
       const token = await exchange(config, body, clientSecret(input, connection.encryptedSecret));
       const refreshed = makeGrant(token, config, grant);
       const encryptedGrant = encodeGrant(input, refreshed);
