@@ -2,7 +2,7 @@ import type { QuotaSnapshot, QuotaFailure } from "@substrate/contracts/harness-r
 
 import type { AcpProcess } from "../acp/connection/connection.ts";
 import type { JsonValue } from "../json.ts";
-import { fakeRecorder, promptText } from "./fake-agent-record.ts";
+import { fakeAuth, fakeNewSession, fakeRecorder, promptText } from "./fake-agent-record.ts";
 import {
   fakeAgentAppV2,
   fakeGate,
@@ -25,6 +25,7 @@ import {
   isMcpServerAcp,
   McpOverAcpCaller,
   type AuthMethod,
+  type InitialSessionConfigOption,
   type CreateElicitationResponse,
   type McpOutcome,
   type ElicitationSchema,
@@ -94,6 +95,7 @@ export interface FakeAgentScript {
   configOptions?: SessionConfigOption[];
   ignoreConfigChanges?: boolean;
   rejectTitle?: boolean;
+  newSessionUpdates?: { sessionId?: string; update: SessionUpdate }[];
   turns?: Record<string, FakeStep[]>;
   defaultTurn?: FakeStep[];
   stopReason?: StopReason;
@@ -139,8 +141,7 @@ function fakeAgentApp(
   changed: FakeRecordChanged,
 ) {
   const supported = script.protocolVersions ?? [1];
-  let authed = !script.requireAuth;
-  let sessions = 0;
+  const auth = fakeAuth(script, record, changed, () => RequestError.authRequired());
   let configOptions = structuredClone(script.configOptions ?? []);
   let running:
     | { sessionId: string; cancelled: boolean; cancel(): void; steer(): void; done: Promise<void> }
@@ -161,6 +162,18 @@ function fakeAgentApp(
     "method" in update
       ? client.notify(update.method, update.params)
       : client.notify("session/update", { sessionId, update });
+  const newSession = fakeNewSession(
+    script,
+    log,
+    auth.require,
+    (value: InitialSessionConfigOption) => {
+      configOptions = configOptions.map((option) =>
+        option.id === value.configId && option.type === "select" && !("type" in value)
+          ? { ...option, currentValue: value.value }
+          : option,
+      );
+    },
+  );
   const announceCommands = (client: AgentContext, sessionId: string) => {
     if (!script.commands) return;
     const commands = script.commands;
@@ -170,9 +183,6 @@ function fakeAgentApp(
         availableCommands: commands.map((name) => ({ name, description: name })),
       }).catch(() => {});
     }, 0);
-  };
-  const requireAuth = () => {
-    if (!authed) throw RequestError.authRequired();
   };
 
   async function run(client: AgentContext, sessionId: string, steps: FakeStep[]) {
@@ -322,61 +332,27 @@ function fakeAgentApp(
     })
     .onRequest("authenticate", async ({ params, client, requestId, signal }) => {
       log("authenticate", params);
-      if (script.authUrl) {
-        const answer = await client.request(
-          "elicitation/create",
-          {
-            mode: "url",
-            requestId,
-            ...script.authUrl,
-          },
-          { cancellationSignal: signal },
-        );
-        record.elicitations.push(answer);
-        changed();
-        if (answer.action !== "accept") throw RequestError.authRequired();
-        await client.notify("elicitation/complete", {
-          elicitationId: script.authUrl.elicitationId,
-        });
-      }
-      authed = true;
-      if (script.authAccounts)
-        await client.notify("auth/status_update", {
-          state: "authenticated",
-          accounts: script.authAccounts,
-        });
-      return {};
+      return auth.login(client, requestId, signal);
     })
     .onRequest("logout", ({ params }) => {
       log("logout", params);
-      authed = !script.requireAuth;
-      return {};
+      return auth.logout();
     })
     .onRequest("auth/status", ({ params }) => {
       log("auth/status", params);
-      return {
-        state: script.authState ?? (authed ? "authenticated" : "unauthenticated"),
-        accounts: script.authAccounts,
-      };
+      return auth.status();
     })
-    .onRequest("session/new", ({ params, client }) => {
-      log("session/new", params);
-      requireAuth();
-      if (!script.ignoreConfigChanges)
-        for (const value of params.configOptions ?? [])
-          configOptions = configOptions.map((option) =>
-            option.id === value.configId && option.type === "select" && !("type" in value)
-              ? { ...option, currentValue: value.value }
-              : option,
-          );
-      const sessionId = `fake-session-${++sessions}`;
+    .onRequest("session/new", async ({ params, client }) => {
+      const sessionId = newSession(params);
       declare(sessionId, params.mcpServers);
+      for (const entry of script.newSessionUpdates ?? [])
+        await send(client, entry.sessionId ?? sessionId, entry.update);
       announceCommands(client, sessionId);
       return { sessionId, configOptions };
     })
     .onRequest("session/load", async ({ params, client }) => {
       log("session/load", params);
-      requireAuth();
+      auth.require();
       declare(params.sessionId, params.mcpServers);
       await send(client, params.sessionId, {
         sessionUpdate: "agent_message_chunk",
@@ -391,7 +367,7 @@ function fakeAgentApp(
     })
     .onRequest("session/resume", ({ params, client }) => {
       log("session/resume", params);
-      requireAuth();
+      auth.require();
       declare(params.sessionId, params.mcpServers ?? []);
       announceCommands(client, params.sessionId);
       return { configOptions };
