@@ -488,11 +488,11 @@ export async function runScenario(
           return failure(error instanceof Error ? error : new Error(String(error)));
         }
       });
-      const found = toolOutputs(request, response);
+      const outputs = toolOutputs(request, response);
       const active = live.get(request.turn.turnId);
-      if (found && active && active.attempt === request.turn.attempt) {
+      if (outputs.length && active && active.attempt === request.turn.attempt) {
         const createdAt = new Date(now()).toISOString();
-        for (const output of found.outputs)
+        for (const output of outputs)
           active.transcript({ kind: "output", data: outputView(output, createdAt) });
       }
       return response;
