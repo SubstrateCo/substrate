@@ -1004,6 +1004,7 @@ test("Antigravity blocks for workspace MCP approval and routes interaction choic
         id: agentId,
         organizationId,
         name: "Scout",
+        instructions: "",
         harness: "antigravity",
         enabled: true,
         disabledApps: [],
@@ -1018,13 +1019,10 @@ test("Antigravity blocks for workspace MCP approval and routes interaction choic
     type: "request.opened",
     requestId: "mcp",
     kind: "permission",
-    data: {
-      options: permissionRequest.options,
-      toolCall: {
-        toolCallId: "t1",
-        title: "MCP Tool list_projects",
-        rawInput: { Arguments: {}, ServerName: "workspace", ToolName: "list_projects" },
-      },
+    payload: {
+      ...permissionRequest,
+      title: "MCP Tool list_projects",
+      detail: "Server: workspace\nTool: list_projects\nArguments: {}",
     },
   });
   const lastOpened = () =>
@@ -1047,15 +1045,29 @@ test("Antigravity blocks for workspace MCP approval and routes interaction choic
     response: { type: "approval", optionId: "allow" },
   });
   await f.hint();
-  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "mcp", response: "allow" });
+  expect(f.commands.at(-1)).toMatchObject({
+    type: "respond",
+    requestId: "mcp",
+    response: { type: "approval", optionId: "allow" },
+  });
 
   await f.emit(turn.turnId, {
     type: "request.opened",
     requestId: "choice",
     kind: "permission",
-    data: {
-      toolCall: { toolCallId: "interaction_123", title: "Which result label?" },
-      options: [{ optionId: "1", name: "Verified", kind: "allow_once" }],
+    payload: {
+      type: "questions",
+      title: "The agent has a question",
+      questions: [
+        {
+          id: "interaction_123",
+          header: "Question",
+          question: "Which result label?",
+          options: [{ label: "Verified", description: "" }],
+          multiSelect: false,
+          allowCustom: false,
+        },
+      ],
     },
   });
   expect(lastOpened()).toMatchObject({
@@ -1075,7 +1087,11 @@ test("Antigravity blocks for workspace MCP approval and routes interaction choic
     response: { type: "questions", answers: { interaction_123: ["Verified"] } },
   });
   await f.hint();
-  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "choice", response: "1" });
+  expect(f.commands.at(-1)).toMatchObject({
+    type: "respond",
+    requestId: "choice",
+    response: { type: "questions", answers: { interaction_123: ["Verified"] } },
+  });
   expect(f.closedRequests).toEqual(["delivered", "delivered"]);
 });
 
