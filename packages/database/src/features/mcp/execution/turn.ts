@@ -21,6 +21,10 @@ import {
   upstreamHeld,
 } from "../../agent-work/admission/activity";
 import { collaborationLive, liveDelegation } from "../../agent-work/admission/collaboration";
+import {
+  turnCollaborationBudgetAvailable,
+  turnToolBudgetAvailable,
+} from "../../agent-work/admission/goal-budget";
 import { currentTaskScope } from "../../agent-work/admission/task-scope";
 import { sourceFacts } from "../../agent-work/owner/activity-context";
 import { requirePlace } from "../../agent-work/place";
@@ -189,6 +193,8 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
         homeDeviceId: userAgents.homeDeviceId,
         callerDeviceId: desktopDevices.id,
         enabledApps: options.apps ? enabledOptionalApps : sql<null>`NULL`,
+        toolBudgetAvailable: turnToolBudgetAvailable(),
+        collaborationBudgetAvailable: turnCollaborationBudgetAvailable(),
       })
       .from(user)
       .innerJoin(member, agentWorkspace.member)
@@ -246,6 +252,8 @@ export const resolveAgentCallEffect = Effect.fn("resolveAgentCallEffect")(functi
       actorEntityId: workspace.actor.entityId,
     },
     enabledApps: row.enabledApps,
+    toolBudgetAvailable: row.toolBudgetAvailable,
+    collaborationBudgetAvailable: row.collaborationBudgetAvailable,
     live: () => liveTurnOf(row, context),
   };
 });
