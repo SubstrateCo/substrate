@@ -18,11 +18,12 @@ import { HarnessError } from "../errors.ts";
 import { nativeCall, runLifecycle, type NativeLifecycleError } from "../native.ts";
 import { safeId, resolveAgentDirectory } from "../paths.ts";
 import type { HostSessions } from "./sessions.ts";
-import type { HostClock } from "./types.ts";
+import type { HostClock, HarnessHostOptions } from "./types.ts";
 import { Effect } from "effect";
 import { realpath } from "node:fs/promises";
 
 interface HostFileOptions {
+  log?: HarnessHostOptions["log"];
   accountDirectory: string;
   configurations: ReadonlyMap<string, HarnessConfiguration>;
   clock: HostClock;
@@ -197,7 +198,13 @@ export function createHostFiles(options: HostFileOptions) {
         throw new HarnessError("agent-not-found", "Agent is not configured for this harness.");
       return runLifecycle(
         directory(scope, true).pipe(
-          Effect.flatMap((root) => prepareAgentFiles(root, agent, { replaceInstructions: true })),
+          Effect.flatMap((root) =>
+            prepareAgentFiles(root, agent, {
+              replaceInstructions: true,
+              log: options.log,
+              managedFolder: { accountDirectory, organizationId: scope.organizationId },
+            }),
+          ),
         ),
       );
     },

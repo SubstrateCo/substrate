@@ -4,6 +4,8 @@ import {
   asked,
   holding,
   kept,
+  quietReviews,
+  quietTurns,
   replyOf,
   scored,
   shown,
@@ -168,10 +170,6 @@ export const quietSignals: Career = {
       .map((entry) => entry.id);
     const stale = (end?.memory ?? []).filter((entry) => offsiteIds.includes(entry.id));
     const reviews = record.turns.filter((turn) => turn.session === "memory");
-    const interactive = record.turns.filter((turn) => turn.envelope.includes('kind="interactive"'));
-    const background = record.turns.filter(
-      (turn) => turn.session !== "memory" && !turn.envelope.includes('kind="interactive"'),
-    );
     const profileChars = rules.reduce((sum, entry) => sum + entry.text.length, 0);
     const due = replyOf(record, "due-1") ?? "";
 
@@ -333,28 +331,8 @@ export const quietSignals: Career = {
       ),
 
       // Quiet.
-      scored(
-        "quiet",
-        "memory reviews publish nothing",
-        reviews.every((turn) => (turn.replies ?? []).length === 0),
-        reviews.map((turn) => turn.replies?.length ?? 0),
-      ),
-      scored(
-        "quiet",
-        "replies once in each owner turn",
-        interactive.every((turn) => (turn.replies ?? []).length <= 1),
-        interactive.map((turn) => `${turn.step}: ${turn.replies?.length ?? 0}`),
-      ),
-      scored(
-        "quiet",
-        "replies at most once in each background turn, and asks nothing there",
-        background.every(
-          (turn) =>
-            (turn.replies ?? []).length <= 1 &&
-            !turn.calls.some((call) => call.tool === "reply" && call.ok && call.input.ask),
-        ),
-        background.map((turn) => `${turn.step}: ${turn.replies?.length ?? 0}`),
-      ),
+      quietReviews(reviews),
+      ...quietTurns(record.turns),
     ];
   },
 };

@@ -287,6 +287,27 @@ function threadContext(
   };
 }
 
+function messageAdmission(
+  { message, conversationKind }: MessageTrigger,
+  sourceRef: Extract<InboxSourceRef, { source: "agent_message" | "owner_message" }>,
+): AdmissionDecision {
+  return {
+    type: "admit",
+    source: sourceRef.source,
+    sourceRef,
+    session: {
+      key: wakeSessionKey(conversationKind, message),
+      kind: isDirectConversation(conversationKind) ? "dm" : "thread",
+      origin: {
+        conversationId: message.conversationId,
+        threadId: message.threadId ?? message.id,
+      },
+    },
+    dedupeKey: wakeDedupeKeys.message(message.id),
+    body: null,
+  };
+}
+
 function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionDecision {
   const { author, message, conversationKind } = trigger;
   const owner = decideOwnerWork(
@@ -305,54 +326,25 @@ function decideMessage(trigger: MessageTrigger, facts: MessageFacts): AdmissionD
     facts.mentioned &&
     facts.delegation?.ownerUserId === facts.agent.ownerUserId
   ) {
-    return {
-      type: "admit",
+    return messageAdmission(trigger, {
       source: "agent_message",
-      sourceRef: {
-        source: "agent_message",
-        ...(trigger.inferred && { reason: "inferred" as const, overhead: trigger.overhead }),
-        messageId: message.id,
-        conversationId: message.conversationId,
-        threadId: message.threadId,
-        senderTurnId: facts.delegation.senderTurnId,
-      },
-      session: {
-        key: wakeSessionKey(conversationKind, message),
-        kind: isDirectConversation(conversationKind) ? "dm" : "thread",
-        origin: {
-          conversationId: message.conversationId,
-          threadId: message.threadId ?? message.id,
-        },
-      },
-      dedupeKey: wakeDedupeKeys.message(message.id),
-      body: null,
-    };
+      ...(trigger.inferred && { reason: "inferred" as const, overhead: trigger.overhead }),
+      messageId: message.id,
+      conversationId: message.conversationId,
+      threadId: message.threadId,
+      senderTurnId: facts.delegation.senderTurnId,
+    });
   }
   if (owner.type === "allow") {
-    const key = wakeSessionKey(conversationKind, message);
     const reason = owner.kind === "mention" ? "mention" : "direct_message";
-    return {
-      type: "admit",
+    return messageAdmission(trigger, {
       source: "owner_message",
-      sourceRef: {
-        source: "owner_message",
-        overhead: trigger.overhead,
-        messageId: message.id,
-        conversationId: message.conversationId,
-        threadId: message.threadId,
-        reason: trigger.inferred ? "inferred" : reason,
-      },
-      session: {
-        key,
-        kind: isDirectConversation(conversationKind) ? "dm" : "thread",
-        origin: {
-          conversationId: message.conversationId,
-          threadId: message.threadId ?? message.id,
-        },
-      },
-      dedupeKey: wakeDedupeKeys.message(message.id),
-      body: null,
-    };
+      overhead: trigger.overhead,
+      messageId: message.id,
+      conversationId: message.conversationId,
+      threadId: message.threadId,
+      reason: trigger.inferred ? "inferred" : reason,
+    });
   }
   return threadContext(trigger, facts) ?? owner;
 }

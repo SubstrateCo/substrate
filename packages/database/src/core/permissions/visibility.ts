@@ -98,6 +98,31 @@ export interface JoinedEntityColumns {
   deletedAt: SQLWrapper;
 }
 
+function joinedEntityAccessBranches(
+  container: JoinedEntityColumns,
+  minimum: PermissionLevel,
+  types: readonly EntityType[] | undefined,
+  permissionActorId: () => SQLWrapper,
+  memberCondition: () => SQLWrapper,
+) {
+  const hasGrant = !types || types.some((type) => !isMemberEdited(type));
+  const hasMember = !types || types.some((type) => isMemberEdited(type));
+  const branches: SQL[] = [];
+  if (hasGrant)
+    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND EXISTS (
+      SELECT 1 FROM ${entityGrants} g
+      WHERE g.organization_id = ${container.organizationId}
+        AND g.entity_id = ${container.entityId}
+        AND g.actor_entity_id = ${permissionActorId()}
+        AND g.level >= ${permissionLevelLiteral(minimum)}
+    ))`);
+  if (hasMember)
+    branches.push(
+      sql`(${container.entityType} IN (${memberEditedTypes}) AND ${memberCondition()})`,
+    );
+  return branches;
+}
+
 /**
  * Visibility predicate for queries where the entity and its access container are already joined.
  * Avoids re-joining `entities` twice per row inside `readableCondition`.
@@ -109,26 +134,13 @@ export function readableJoinedEntity(
   minimum: PermissionLevel = "view",
   types?: readonly EntityType[],
 ) {
-  const hasGrant = !types || types.some((type) => !isMemberEdited(type));
-  const hasMember = !types || types.some((type) => isMemberEdited(type));
-  const branches: SQL[] = [];
-  if (hasGrant)
-    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND EXISTS (
-      SELECT 1 FROM ${entityGrants} g
-      WHERE g.organization_id = ${container.organizationId}
-        AND g.entity_id = ${container.entityId}
-        AND g.actor_entity_id = ${permissionActorEntityId(scope)}
-        AND g.level >= ${permissionLevelLiteral(minimum)}
-    ))`);
-  if (hasMember)
-    branches.push(
-      sql`(${container.entityType} IN (${memberEditedTypes}) AND ${organizationMemberCondition(
-        scope,
-        {
-          admin: minimum === "owner",
-        },
-      )})`,
-    );
+  const branches = joinedEntityAccessBranches(
+    container,
+    minimum,
+    types,
+    () => permissionActorEntityId(scope),
+    () => organizationMemberCondition(scope, { admin: minimum === "owner" }),
+  );
   if (!branches.length) return sql`false`;
   return sql`(${activeScopeActorCondition(scope)}
     AND ${entity.deletedAt} IS NULL
@@ -360,23 +372,13 @@ export function precomputedJoinedEntityReadable(
   minimum: PermissionLevel = "view",
   types?: readonly EntityType[],
 ) {
-  const hasGrant = !types || types.some((type) => !isMemberEdited(type));
-  const hasMember = !types || types.some((type) => isMemberEdited(type));
-  const branches: SQL[] = [];
-  if (hasGrant)
-    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND EXISTS (
-      SELECT 1 FROM ${entityGrants} g
-      WHERE g.organization_id = ${container.organizationId}
-        AND g.entity_id = ${container.entityId}
-        AND g.actor_entity_id = ${access.permissionActorId}
-        AND g.level >= ${permissionLevelLiteral(minimum)}
-    ))`);
-  if (hasMember)
-    branches.push(
-      sql`(${container.entityType} IN (${memberEditedTypes}) AND ${
-        minimum === "owner" ? access.isAdmin : access.isMember
-      })`,
-    );
+  const branches = joinedEntityAccessBranches(
+    container,
+    minimum,
+    types,
+    () => access.permissionActorId,
+    () => (minimum === "owner" ? access.isAdmin : access.isMember),
+  );
   if (!branches.length) return sql`false`;
   return sql`(${entity.deletedAt} IS NULL
     AND ${container.deletedAt} IS NULL

@@ -94,6 +94,7 @@ export function deferred<T = unknown>() {
 }
 
 interface FixtureHooks {
+  synchronize?: () => Promise<void>;
   /**
    * Replaces the controller's result of a command. Return undefined to keep the default. next
    * sends the command to the host, so a hook can let the command reach the host and then fail.
@@ -817,6 +818,7 @@ export async function runtimeFixture(
         harness: {
           synchronize: async () => {
             synchronizations.count++;
+            if (hooks.synchronize) await hooks.synchronize();
           },
           async execute<C extends HarnessCommand>(command: C) {
             commands.push(command);
