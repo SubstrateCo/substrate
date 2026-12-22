@@ -4,7 +4,7 @@ import { createHarnessHost } from "../host.ts";
 import { runLifecycle } from "../native.ts";
 import { agentDirectory } from "../paths.ts";
 import { prepareAgentFiles } from "./config.ts";
-import { syncClaudeSkills } from "./shared-layout.ts";
+import { prepareClaudeBridge, syncClaudeSkills } from "./shared-layout.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
@@ -230,6 +230,42 @@ test("conflicting instruction notes are not overwritten", async () => {
   await rejects(runLifecycle(prepareAgentFiles(directory, agent)), { code: "invalid-config" });
   expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toBe("Shared rules.");
   expect(await readFile(join(directory, "CLAUDE.md"), "utf8")).toBe("Different rules.");
+});
+
+test("first Claude setup keeps distinct notes separate and never imports the bridge into AGENTS.md", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id, "Research");
+  const shared = join(directory, "AGENTS.md");
+  const claude = join(directory, "CLAUDE.md");
+  await writeFile(shared, "Shared rules.");
+  await writeFile(claude, "Claude rules.");
+  const host = await createHarnessHost({ accountDirectory: root });
+  try {
+    await host.configure({ organizationId: "org-a", agents: [{ ...agent, harness: "claude" }] });
+    expect(await readFile(claude, "utf8")).toBe("@AGENTS.md\n\nClaude rules.");
+    const text = await readFile(shared, "utf8");
+    expect(text).toContain("Shared rules.");
+    expect(text).not.toContain("Claude rules.");
+    expect(text).not.toContain("@AGENTS.md");
+  } finally {
+    await host.dispose();
+  }
+});
+
+test("repair rejects another agent's folder even in the same account", async () => {
+  const other = await agentDirectory(root, "org-a", "another-agent");
+  const file = join(other, "CLAUDE.md");
+  await writeFile(file, "Other rules.");
+  await rejects(
+    runLifecycle(
+      prepareClaudeBridge(other, {
+        accountDirectory: root,
+        organizationId: "org-a",
+        agentId: agent.id,
+      }),
+    ),
+    { code: "invalid-config" },
+  );
+  expect(await readFile(file, "utf8")).toBe("Other rules.");
 });
 
 test("adoption rejects legacy skill junctions outside the agent folder", async () => {

@@ -79,6 +79,7 @@ export function createHarnessHost<Binding = unknown>(
       });
       const files = createHostFiles({
         accountDirectory,
+        log: options.log,
         configurations,
         clock,
         sessions,

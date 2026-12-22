@@ -2,10 +2,26 @@ import { managedInstructionsMarkers } from "@substrate/contracts/harness-runtime
 
 import { HarnessError } from "../errors.ts";
 import { nativeCall, type NativeLifecycleError } from "../native.ts";
-import { managedPath, readOptional } from "../paths.ts";
+import {
+  managedPath,
+  readOptional,
+  resolveAgentDirectory,
+  resolveKeeperDirectory,
+} from "../paths.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import { Effect, Semaphore } from "effect";
-import { cp, lstat, readFile, readdir, readlink, rename, symlink, unlink } from "node:fs/promises";
+import {
+  constants,
+  copyFile,
+  cp,
+  lstat,
+  readFile,
+  readdir,
+  readlink,
+  rename,
+  symlink,
+  unlink,
+} from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 const bridge = "@AGENTS.md\n";
@@ -51,17 +67,27 @@ function managedSkill(content: Buffer) {
 }
 
 /** Import once, before native paths become bridges. Preflight every conflict before writing. */
-export const adoptSharedLayout = Effect.fnUntraced(function* (folder: string) {
+export const adoptSharedLayout = Effect.fnUntraced(function* (
+  folder: string,
+  repairClaude = false,
+) {
   const marker = yield* managedPath(folder, ".agents/shared-layout-v1");
   if ((yield* nativeCall(() => readOptional(marker))) !== undefined) return;
   const shared = yield* managedPath(folder, "AGENTS.md");
   const claude = yield* managedPath(folder, "CLAUDE.md");
   const original = yield* nativeCall(() => readOptional(shared));
   const legacy = yield* nativeCall(() => readOptional(claude));
-  const oldClaude = legacy !== undefined && !isBridge(legacy) ? legacy : undefined;
+  let oldClaude = legacy !== undefined && !isBridge(legacy) ? legacy : undefined;
   const sharedNotes = original === undefined ? "" : notes(original).trim();
   const claudeNotes = oldClaude === undefined ? "" : notes(oldClaude).trim();
-  if (sharedNotes && claudeNotes && sharedNotes !== claudeNotes)
+  // Leave Claude-only notes for the bridge repair instead of importing them into shared rules.
+  if (
+    repairClaude &&
+    oldClaude !== undefined &&
+    (sharedNotes || /^@AGENTS\.md\r?$/m.test(oldClaude))
+  )
+    oldClaude = undefined;
+  else if (sharedNotes && claudeNotes && sharedNotes !== claudeNotes)
     return yield* Effect.fail(new AgentFileConflict("AGENTS.md / CLAUDE.md"));
 
   const files = new Map<string, { content: Buffer; source: string }>();
@@ -170,11 +196,41 @@ export const syncClaudeSkills = Effect.fnUntraced(function* (folder: string) {
   }
 }, layoutLock.withPermits(1));
 
-export const prepareClaudeBridge = Effect.fnUntraced(function* (folder: string) {
+export interface ManagedAgentFolder {
+  accountDirectory: string;
+  organizationId: string;
+  agentId: string;
+  keeper?: boolean;
+}
+
+export const prepareClaudeBridge = Effect.fnUntraced(function* (
+  folder: string,
+  owner?: ManagedAgentFolder,
+) {
   const target = yield* managedPath(folder, "CLAUDE.md");
   const previous = yield* nativeCall(() => readOptional(target));
-  if (previous !== undefined && !isBridge(previous))
+  if (previous === undefined) return yield* writeAtomic(target, bridge);
+  if (isBridge(previous)) return;
+  if (!owner) return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
+
+  // Only the account's assigned folder may replace an existing file, never the session workspace.
+  const { accountDirectory, organizationId, agentId } = owner;
+  const expected = owner.keeper
+    ? yield* resolveKeeperDirectory(accountDirectory, organizationId, agentId)
+    : yield* resolveAgentDirectory(accountDirectory, organizationId, agentId, undefined, false);
+  if (expected !== folder) return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
+  const custom = notes(previous).replace(/^[ \t]*@AGENTS\.md[ \t]*(?:\r?\n|$)/gm, "");
+  const shared = yield* managedPath(expected, "AGENTS.md");
+  const sharedText = yield* nativeCall(() => readOptional(shared));
+  const duplicate = sharedText !== undefined && notes(sharedText).trim() === custom.trim();
+  const next =
+    duplicate || !custom.trim() ? bridge : bridge + (custom.startsWith("\n") ? "" : "\n") + custom;
+  if (previous === next) return;
+  const backup = `.agents/backups/CLAUDE.${crypto.randomUUID()}.md`;
+  const path = yield* managedPath(expected, backup, false, true);
+  yield* nativeCall(() => copyFile(target, path, constants.COPYFILE_EXCL));
+  if ((yield* nativeCall(() => readOptional(path))) !== previous)
     return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
-  if (previous === undefined) yield* writeAtomic(target, bridge);
-  yield* syncClaudeSkills(folder);
-});
+  yield* writeAtomic(target, next);
+  return backup;
+}, layoutLock.withPermits(1));

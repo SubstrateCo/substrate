@@ -17,7 +17,13 @@ import {
 } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
-import { adoptSharedLayout, AgentFileConflict, prepareClaudeBridge } from "./shared-layout.ts";
+import {
+  adoptSharedLayout,
+  AgentFileConflict,
+  prepareClaudeBridge,
+  syncClaudeSkills,
+  type ManagedAgentFolder,
+} from "./shared-layout.ts";
 import { Effect, Result } from "effect";
 import { readFile, unlink, writeFile } from "node:fs/promises";
 
@@ -70,9 +76,15 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
     replaceInstructions?: boolean;
     managedPrefix?: string;
     resetInstructions?: boolean;
+    managedFolder?: Omit<ManagedAgentFolder, "agentId">;
+    log?: AcpDiagnosticLog;
   } = {},
 ) {
-  yield* adoptSharedLayout(folder);
+  const owner =
+    agent.harness === "claude" && options.managedFolder
+      ? { ...options.managedFolder, agentId: agent.id }
+      : undefined;
+  yield* adoptSharedLayout(folder, !!owner);
   const { replaceInstructions = false, managedPrefix } = options;
   const content = `${agent.instructions}\n`;
   const target = yield* managedPath(
@@ -83,7 +95,17 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
   );
   const previous = yield* nativeCall(() => readOptional(target));
   yield* writeManagedSkills(folder, agent);
-  if (agent.harness === "claude") yield* prepareClaudeBridge(folder);
+  if (agent.harness === "claude") {
+    const backup = yield* prepareClaudeBridge(folder, owner);
+    if (backup)
+      diagnosticLog(options.log)("harness.agent.claude-repaired", {
+        level: "info",
+        agentId: agent.id,
+        relativePath: "CLAUDE.md",
+        backup,
+      });
+    yield* syncClaudeSkills(folder);
+  }
   if (previous === undefined || replaceInstructions) {
     const next = mergeInstructions(
       options.resetInstructions ? undefined : previous,
@@ -96,7 +118,7 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
 export function prepareAgentFiles(
   folder: string,
   agent: HarnessAgent,
-  options?: Parameters<typeof prepareFiles>[2] & { log?: AcpDiagnosticLog },
+  options?: Parameters<typeof prepareFiles>[2],
 ) {
   return prepareFiles(folder, agent, options).pipe(
     Effect.tapError((error) =>
@@ -135,7 +157,12 @@ export const materialize = Effect.fnUntraced(function* (
         agent.id,
         agent.directoryName,
       );
-      const result = yield* Effect.result(prepareAgentFiles(folder, agent, { log }));
+      const result = yield* Effect.result(
+        prepareAgentFiles(folder, agent, {
+          log,
+          managedFolder: { accountDirectory, organizationId: config.organizationId },
+        }),
+      );
       if (Result.isFailure(result)) {
         if (!(result.failure instanceof AgentFileConflict))
           return yield* Effect.fail(result.failure);

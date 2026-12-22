@@ -218,7 +218,7 @@ const open = {
   mcpServers: [],
 };
 
-test("a Claude folder conflict blocks only that agent, including idle reuse, until repaired", async () => {
+test("a Claude skill conflict blocks only that agent, including idle reuse, until repaired", async () => {
   const logs: AcpDiagnosticFields[] = [];
   const f = await host({
     log: (event, fields) => {
@@ -230,7 +230,7 @@ test("a Claude folder conflict blocks only that agent, including idle reuse, unt
     organizationId: open.organizationId,
     agents: [agent({ harness: "claude" }), agent({ harness: "claude", id: other.agentId })],
   };
-  const path = join(root, "orgs", "org-a", agentId, "CLAUDE.md");
+  const path = join(root, "orgs", "org-a", agentId, ".claude", "skills", "custom");
   try {
     await f.host.configure(config);
     await f.host.execute(open);
@@ -249,14 +249,56 @@ test("a Claude folder conflict blocks only that agent, including idle reuse, unt
     });
     expect(await readFile(path, "utf8")).toBe("Private custom rules");
     expect(await readFile(shared, "utf8")).toBe("Shared custom rules");
-    expect(logs[0]).toMatchObject({ agentId, relativePath: "CLAUDE.md", code: "invalid-config" });
+    expect(logs[0]).toMatchObject({
+      agentId,
+      relativePath: ".claude/skills/custom",
+      code: "invalid-config",
+    });
     expect(JSON.stringify(logs)).not.toContain("Private custom rules");
     await rm(path);
     expect((await f.host.execute(open)).agentId).toBe(agentId);
-    expect(await readFile(path, "utf8")).toBe("@AGENTS.md\n");
     expect(await readFile(shared, "utf8")).toContain("Shared custom rules");
   } finally {
     await f.host.dispose();
+  }
+});
+
+test("Claude repairs only its managed instructions, preserving custom text and the workspace", async () => {
+  const project = await mkdtemp(join(tmpdir(), "opencode", "claude-workspace-"));
+  const repairs: AcpDiagnosticFields[] = [];
+  const f = await host({
+    log: (event, fields) => {
+      if (event === "harness.agent.claude-repaired") repairs.push(fields);
+    },
+  });
+  const folder = join(root, "orgs", "org-a", agentId);
+  const file = join(folder, "CLAUDE.md");
+  const custom = "Private Claude instructions.\r\n";
+  const config = { organizationId: open.organizationId, agents: [agent({ harness: "claude" })] };
+  try {
+    await writeFile(join(project, "CLAUDE.md"), "Project rules");
+    await writeFile(file, custom);
+    await f.host.configure(config);
+    await f.host.execute({ ...open, workspace: project });
+    await f.host.configure(config);
+    expect(await readFile(file, "utf8")).toBe(`@AGENTS.md\n\n${custom}`);
+    expect(await readFile(join(folder, "AGENTS.md"), "utf8")).not.toContain(custom);
+    expect(await readFile(join(project, "CLAUDE.md"), "utf8")).toBe("Project rules");
+    expect(await readdir(project)).toEqual(["CLAUDE.md"]);
+    expect(repairs).toHaveLength(1);
+    expect(repairs[0]).toMatchObject({ agentId, relativePath: "CLAUDE.md" });
+    expect(JSON.stringify(repairs)).not.toContain("Private Claude");
+    const backups = join(folder, ".agents", "backups");
+    const [backup] = await readdir(backups);
+    expect(await readFile(join(backups, backup!), "utf8")).toBe(custom);
+    await writeFile(file, "New notes\n@AGENTS.md\n@AGENTS.md\n");
+    await f.host.configure(config);
+    expect(await readFile(file, "utf8")).toBe("@AGENTS.md\n\nNew notes\n");
+    expect(await readdir(backups)).toHaveLength(2);
+    expect(await readFile(join(backups, backup!), "utf8")).toBe(custom);
+  } finally {
+    await f.host.dispose();
+    await rm(project, { recursive: true, force: true });
   }
 });
 
