@@ -39,11 +39,22 @@ import type {
   HarnessHostOptions,
   HostClock,
   LiveSession,
+  LiveTurn,
   OpeningSession,
   RuntimeHarnessHost,
   SessionLifecycle,
 } from "./types.ts";
 import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
+
+function matchesTurn(
+  turn: LiveTurn | undefined,
+  command: Extract<HarnessCommand, { type: "steer" | "interrupt" | "cancel-work" }>,
+) {
+  return (
+    turn?.turnId === command.turnId &&
+    (command.generation === undefined || turn.generation === command.generation)
+  );
+}
 
 interface SessionControllerOptions<Binding> extends Pick<
   HarnessHostOptions<Binding>,
@@ -320,7 +331,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     command: Extract<HarnessCommand, { type: "steer" | "cancel-work" }>,
   ) {
     const live = yield* session(command);
-    if (live.turn?.turnId !== command.turnId)
+    if (!matchesTurn(live.turn, command))
       return yield* Effect.fail(new HarnessError("turn-not-live", "That turn is not running."));
     return live;
   });
@@ -607,7 +618,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             return yield* Effect.fail(
               new HarnessError("no-live-turn", "No turn is running in this session."),
             );
-          if (live.state === "closing" || turn.turnId !== command.turnId)
+          if (live.state === "closing" || !matchesTurn(turn, command))
             return yield* Effect.fail(
               new HarnessError("no-live-turn", "That turn is not running."),
             );

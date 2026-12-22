@@ -462,6 +462,7 @@ test("a new message for the live session is steered, delivered, and read", async
   const steer = f.commands.find((command) => command.type === "steer");
   expect(steer).toMatchObject({
     turnId: turn.turnId,
+    generation: turn.generation,
     inputId: next.item.id,
     text: expect.stringContaining("Also this"),
   });

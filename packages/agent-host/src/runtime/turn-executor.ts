@@ -493,7 +493,6 @@ export function createTurnExecutor(
 
   function submitTurn(state: LiveTurn, input: { text: string; submissionId?: string }) {
     return state.native.submit({
-      generation: state.generation,
       mode: state.kind,
       input: {
         inputIds: state.items.map((item) => item.id),
@@ -764,7 +763,7 @@ export function createTurnExecutor(
     const place = session.destination ?? session.origin;
     const state: LiveTurn = {
       ...ref,
-      native: handle.turn(turn.id),
+      native: handle.turn(turn.id, turn.generation),
       session,
       kind: turn.kind,
       isolated,

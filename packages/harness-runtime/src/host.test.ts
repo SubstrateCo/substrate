@@ -540,6 +540,13 @@ test("the host can stop one listed terminal without interrupting its parent or a
     await received;
     const inspect = { type: "inspect-session" as const, ...scope };
     expect(await f.host.execute(inspect)).toMatchObject({ turnId, cancellable: [target] });
+    const stale = { ...scope, turnId, generation: turn.generation - 1 };
+    await rejects(f.host.execute({ ...command, ...stale }), { code: "turn-not-live" });
+    await rejects(
+      f.host.execute({ type: "steer", ...stale, inputId: crypto.randomUUID(), text: "Stop" }),
+      { code: "turn-not-live" },
+    );
+    await rejects(f.host.execute({ type: "interrupt", ...stale }), { code: "no-live-turn" });
     await rejects(f.host.execute({ ...command, organizationId: "org-b" }), {
       code: "not-connected",
     });
