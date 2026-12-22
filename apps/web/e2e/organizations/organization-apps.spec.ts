@@ -1,4 +1,4 @@
-import { createCrm } from "../../../server/integration/test-support/crm";
+import { createContactRecord } from "../../../server/integration/test-support/contacts";
 import { provisionWorkspaceSession } from "../../../server/integration/test-support/organizations";
 import { visit } from "../test-support/fixtures";
 import { project } from "../test-support/tasks";
@@ -22,9 +22,9 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await visit(user, undefined, "/settings/organization/apps");
   const apps = page.getByRole("region", { name: "Workspace apps", exact: true });
   const tasksSwitch = apps.getByRole("switch", { name: "Tasks", exact: true });
-  const crmSwitch = page.getByRole("switch", { name: "CRM", exact: true });
+  const tablesSwitch = page.getByRole("switch", { name: "Tables", exact: true });
   await expect(tasksSwitch).not.toBeChecked();
-  await expect(crmSwitch).not.toBeChecked();
+  await expect(tablesSwitch).not.toBeChecked();
   await expect(page.getByRole("region", { name: "Personal apps", exact: true })).toHaveCount(0);
   // The retired local mail app is gone; the only Inbox link is the notifications Inbox.
   await expect(
@@ -34,22 +34,26 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   ).toHaveAttribute("href", /^\/notifications(?:\?|$)/);
   for (const core of ["Messages", "Contacts", "Interactions", "Agents", "Files"])
     await expect(
-      apps.getByRole("region", { name: core, exact: true }).getByText("Required", { exact: true }),
+      apps
+        .getByRole("listitem")
+        .filter({ has: page.getByText(core, { exact: true }) })
+        .getByText("Required", { exact: true }),
     ).toBeVisible();
   await expect(apps.getByRole("switch", { name: "Files", exact: true })).toHaveCount(0);
-  // Contacts and companies are core: they open, without a CRM notice, before CRM is ever enabled.
-  const contact = await createCrm(account, { action: "createContact", displayName: "App contact" });
+  const contact = await createContactRecord(account, {
+    action: "createContact",
+    displayName: "App contact",
+  });
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });
   await expect(page.getByRole("heading", { name: "App contact", exact: true })).toBeVisible();
-  await expect(page.getByText("CRM is disabled", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Link company", exact: true })).toBeVisible();
   await page.keyboard.press("g");
   await page.keyboard.press("t");
   await expect(page).toHaveURL(/\/contacts/);
 
   await visit(user, undefined, "/settings/organization/apps");
-  await crmSwitch.click();
-  await expect(crmSwitch).toBeChecked();
+  await tablesSwitch.click();
+  await expect(tablesSwitch).toBeChecked();
   await expect(tasksSwitch).not.toBeChecked();
   await visit(user, undefined, "/tasks");
   await expect(page.getByRole("heading", { name: "Tasks is disabled", exact: true })).toBeVisible();
@@ -65,8 +69,8 @@ test("owner enables independent apps, confirms disable, and restores preserved p
   await expect(page.getByRole("tab", { name: "Tasks", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: "Projects", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await visit(user, undefined, "/crm");
-  await expect(page.getByRole("button", { name: "New deal", exact: true }).first()).toBeVisible();
+  await visit(user, undefined, "/tables");
+  await expect(page.getByRole("button", { name: "New table", exact: true }).first()).toBeVisible();
   await visit(user, undefined, "/contacts", { recordId: contact.entityId });
   await expect(page.getByRole("button", { name: "Link company", exact: true })).toBeVisible();
 
@@ -97,12 +101,12 @@ test("member can read but not change workspace apps", async ({ actors, client })
   const user = await client(actors.member);
   await visit(user, undefined, "/settings/organization/apps");
   await expect(user.page.getByRole("heading", { name: "Apps", exact: true })).toBeVisible();
-  await expect(user.page.getByRole("region", { name: "Tasks", exact: true })).toBeVisible();
   const workspace = user.page.getByRole("region", { name: "Workspace apps", exact: true });
+  const tasks = workspace
+    .getByRole("listitem")
+    .filter({ has: user.page.getByText("Tasks", { exact: true }) });
+  await expect(tasks.getByText("Enabled", { exact: true })).toBeVisible();
   await expect(workspace.getByRole("switch")).toHaveCount(0);
-  await expect(workspace.getByRole("region", { name: "Tasks", exact: true })).toContainText(
-    "Enabled",
-  );
   const settings = user.page.getByRole("navigation", { name: "Settings sections", exact: true });
   await expect(settings.getByRole("link", { name: "Apps", exact: true })).toBeVisible();
   await expect(settings.getByRole("link", { name: "Members", exact: true })).toHaveCount(0);

@@ -26,13 +26,13 @@ for (const prefix of ["/api/v1"]) {
         headers: { origin: appOrigin },
         data: {
           ...params,
-          enabledApps: ["messages", "contacts", "interactions", "agents", "files", "crm"],
+          enabledApps: ["messages", "contacts", "interactions", "agents", "files", "calendar"],
         },
       });
       expect(updated.status()).toBe(200);
       expect((await updated.json()).data).toEqual({
         ...params,
-        enabledApps: ["messages", "contacts", "interactions", "agents", "files", "crm"],
+        enabledApps: ["messages", "contacts", "interactions", "agents", "files", "calendar"],
       });
       const read = await member.request.get(path, { params });
       expect(read.status()).toBe(200);
@@ -42,7 +42,7 @@ for (const prefix of ["/api/v1"]) {
         "interactions",
         "agents",
         "files",
-        "crm",
+        "calendar",
       ]);
       expect((await outsider.request.get(path, { params })).status()).toBe(403);
       expect((await request.get(path, { params })).status()).toBe(401);
