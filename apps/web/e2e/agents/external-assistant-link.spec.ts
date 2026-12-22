@@ -66,8 +66,10 @@ test("one agents list fills both sidebar groups, and each kind's settings show o
   // An assistant's settings show its connection and no harness settings.
   await assistants.getByRole("link", { name: new RegExp(assistant.name) }).click();
   const external = user.page.getByRole("region", { name: "External assistant", exact: true });
-  await expect(external.getByRole("heading", { name: "Connection", exact: true })).toBeVisible();
-  await expect(external.getByRole("heading", { name: "Subscriptions", exact: true })).toBeVisible();
+  await expect(external.getByRole("tab", { name: "Subscriptions" })).toBeVisible();
+  await external.getByRole("tab", { name: "Settings" }).click();
+  await external.getByRole("link", { name: "Connection", exact: true }).click();
+  await expect(external.getByRole("region", { name: "Connection", exact: true })).toBeVisible();
   for (const harnessSetting of ["Model", "Memory model", "Running", "Routines", "Memory"])
     await expect(external.getByText(harnessSetting, { exact: true })).toHaveCount(0);
 
@@ -105,6 +107,7 @@ test("renaming either kind saves through the same agents route", async ({ accoun
 
   await visit(user, undefined, "/agents", { assistantId: assistant.id });
   const external = user.page.getByRole("region", { name: "External assistant", exact: true });
+  await external.getByRole("tab", { name: "Settings" }).click();
   const assistantRoute = await savedThrough(async () => {
     await external
       .getByRole("textbox", { name: "Name", exact: true })
