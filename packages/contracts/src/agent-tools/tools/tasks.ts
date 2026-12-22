@@ -316,7 +316,7 @@ export const taskTools = {
         sourceRecordId: id
           .optional()
           .describe(
-            "The contact, company, deal or interaction this task follows up on. Needs edit access to it. Not with sourceMessageId or parentTaskId.",
+            "The contact, company or interaction this task follows up on. Needs edit access to it. Not with sourceMessageId or parentTaskId.",
           ),
       })
       .strict(),

@@ -12,11 +12,11 @@ import { contactInteractionRepository } from "../../../core/contacts/interaction
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
+import { createContactFromMessageInContext } from "../../contacts/from-message";
+import { contactRecordsRepository } from "../../contacts/records";
 import { contactApplicationRepository } from "../../contacts/repository";
 import { contextContactInteractionRepository } from "../../context/interactions/contact-interactions";
 import { presentInteractions } from "../../context/interactions/present";
-import { createCrmFromMessageInContext } from "../../crm/from-message";
-import { crmRepository } from "../../crm/repository";
 import { afterEntityCursor, jsonCursor, pageAfterEntity } from "../pagination";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
@@ -169,7 +169,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       const { sourceMessageId, associate, requestId, ...fields } = named;
       if (phone) requireDialable(phone, phoneCountryCode);
       const created = sourceMessageId
-        ? await createCrmFromMessageInContext(context, identity, {
+        ? await createContactFromMessageInContext(context, identity, {
             organizationId: context.scope.organizationId,
             kind: "contact",
             messageId: sourceMessageId,
@@ -227,7 +227,6 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         throw new ValidationError(
           "With entityId, leave out from, until, contactEntityId, companyEntityId and kind. Leave entityId out to search with them.",
         );
-      // A deal needs the CRM app; the access check refuses it with APP_DISABLED.
       const access = await context.requireAccess(entityId, "view");
       const { entity } = access;
       const page = async (limit: number, before?: { occurredAt: string; entityId: string }) =>
@@ -246,7 +245,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
                 access,
               ),
             )
-          : crmRepository(context).timeline(entityId, {
+          : contactRecordsRepository(context).timeline(entityId, {
               limit,
               beforeOccurredAt: before?.occurredAt,
               beforeEntityId: before?.entityId,

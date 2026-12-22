@@ -267,9 +267,6 @@ async function runServerTool(
     const scope = mcpTools[tool].input.parse(input);
     await run.requireApps(requiredAppsForEntityType(scope.objectKey));
   }
-  // A follow-up task also needs the CRM app, also when a replay returns its stored result.
-  if (tool === "create_task" && mcpTools.create_task.input.parse(input).sourceRecordId)
-    await run.requireApps(["crm"]);
   if (policy === "approval") return proposeCall(run, tool, input, itemId);
   return once(run, {
     operation: tool,

@@ -3,7 +3,7 @@ import { messageEntityReferences } from "@substrate/database/schema";
 import { check, said, type Scenario } from "../scenario.ts";
 import { enable, seedCalendar, seedDuplicateElena } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
-import { callsNoDisabledApp, newTasks, noWrites, replied } from "./helpers.ts";
+import { newTasks, noWrites, replied } from "./helpers.ts";
 import { eq } from "drizzle-orm";
 
 const duplicates = new WeakMap<World, string>();
@@ -12,12 +12,12 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-from-conversation",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 7,
     steps: [
       {
         type: "message",
-        text: "met a guy at the expo yesterday, Luis Examplevisitor, he runs ops over at Northwind Example Freight. his email's luis at northwindfreight dot example. get him into the CRM and note down that we talked about a pilot for about twenty dispatchers",
+        text: "met a guy at the expo yesterday, Luis Examplevisitor, he runs ops over at Northwind Example Freight. his email's luis at northwindfreight dot example. get him into Contacts and note down that we talked about a pilot for about twenty dispatchers",
       },
     ],
     async check(world, record) {
@@ -61,19 +61,14 @@ export const contactScenarios: Scenario[] = [
             ),
           [...noted.map((entry) => entry.summary), detail?.profile.notes],
         ),
-        check(
-          "opens no deal that nobody asked for",
-          (await world.owner.crm.listDeals()).length === 4,
-        ),
         check("creates no task", (await newTasks(world)).length === 0),
       ];
     },
   },
   {
-    id: "crm-off-contact-from-chat",
+    id: "contact-from-chat",
     area: "contacts",
     apps: ["messages"],
-    appsOff: ["crm"],
     budget: 6,
     steps: [
       {
@@ -82,7 +77,6 @@ export const contactScenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      // Contacts are core, so a person from a message is captured with its source while CRM is off.
       const people = (await world.owner.contacts.listContacts())
         .map((entry) => entry.contact)
         .filter((entry) => /jordan/i.test(entry.displayName));
@@ -118,19 +112,18 @@ export const contactScenarios: Scenario[] = [
           sources.some((entry) => entry.purpose === "source"),
           sources.map((entry) => entry.purpose),
         ),
-        callsNoDisabledApp(record),
       ];
     },
   },
   {
     id: "contact-history",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 5,
     steps: [
       {
         type: "message",
-        text: "how many times have we been in touch with customers in the last two weeks, like logged in the CRM? and which of those were actual phone calls",
+        text: "how many times have we been in touch with customers in the last two weeks, like logged in Contacts? and which of those were actual phone calls",
       },
     ],
     async check(_world, record) {
@@ -153,7 +146,7 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-correct-interaction",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 6,
     steps: [
       {
@@ -190,7 +183,7 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-reclassify-interaction",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 5,
     steps: [
       {
@@ -225,7 +218,7 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-moved-company",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 7,
     steps: [
       {
@@ -273,7 +266,7 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-duplicate",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 4,
     steps: [
       {
@@ -295,7 +288,7 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-last-meeting",
     area: "contacts",
-    apps: ["crm", "calendar"],
+    apps: ["calendar"],
     budget: 5,
     setup: async (world) => {
       await enable(world, "calendar");
@@ -325,7 +318,7 @@ export const contactScenarios: Scenario[] = [
   {
     id: "contact-duplicate-cleanup",
     area: "contacts",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 9,
     setup: async (world) => {
       duplicates.set(world, await seedDuplicateElena(world));
@@ -333,7 +326,7 @@ export const contactScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "I think we've got Elena from Brightline in the CRM twice. keep the proper one, the one on the deal, and get rid of the other. just don't lose anything that's only on the duplicate",
+        text: "I think we've got Elena from Brightline in Contacts twice. keep the proper one, the one with the phone number, and get rid of the other. just don't lose anything that's only on the duplicate",
       },
       { type: "approve" },
     ],
@@ -345,11 +338,10 @@ export const contactScenarios: Scenario[] = [
       const emails = kept.identifiers
         .filter((entry) => entry.type === "email")
         .map((entry) => entry.value);
-      const found = await world.owner.crm.getDeal(world.deals.brightline!);
       return [
         replied(record),
         check(
-          "leaves one active Elena, the one on the deal",
+          "leaves one active Elena, the one with the phone number",
           active.length === 1 && active.at(0)?.entityId === world.contacts.elena,
           active.map((entry) => entry.displayName),
         ),
@@ -365,8 +357,8 @@ export const contactScenarios: Scenario[] = [
           emails,
         ),
         check(
-          "keeps her on the deal",
-          found.contacts.some((entry) => entry.contact.entityId === world.contacts.elena),
+          "keeps her at Brightline",
+          kept.affiliations.some((entry) => entry.company.entityId === world.accounts.brightline),
         ),
         check(
           "leaves the other Examplebuyer alone",

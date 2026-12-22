@@ -21,20 +21,8 @@ const f = setupDatabase();
 const { executeRaw, executeCommittedTool, executeAgentTool, turn, agentIdentity, fixture } =
   executionFixture(f);
 
-test("CRM MCP keeps the validated agent actor separate from human responsibility", async () => {
+test("MCP attributes interactions to the validated agent actor", async () => {
   const { call, actor } = await fixture();
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const company = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
-  const deal = await call("create_crm_deal", {
-    requestId: crypto.randomUUID(),
-    title: "Sale",
-    companyEntityId: company.record.entityId,
-    stageId: stage!.id,
-  });
-  expect(deal.record.ownerActorEntityId).toBe(f.alice);
   const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
@@ -59,7 +47,7 @@ test("CRM MCP keeps the validated agent actor separate from human responsibility
   expect(interaction.record).not.toHaveProperty("createdByActorEntityId");
 });
 
-test("CRM MCP interaction responses name the acting agent without private identifiers", async () => {
+test("MCP interaction responses name the acting agent without private identifiers", async () => {
   const { call, actor, agentId } = await fixture();
   await f.db
     .update(userAgents)
@@ -104,7 +92,7 @@ test("CRM MCP interaction responses name the acting agent without private identi
   }
 });
 
-test("CRM activity names the acting agent but hides private identifiers from coworkers", async () => {
+test("customer activity names the acting agent but hides private identifiers from coworkers", async () => {
   const { call, actor, agentId } = await fixture();
   await f.db
     .update(userAgents)
@@ -141,7 +129,7 @@ test("CRM activity names the acting agent but hides private identifiers from cow
   expect(serialized).not.toContain(actor.entityId);
 });
 
-test("CRM MCP contact wrappers record agent activity once per actual edit", async () => {
+test("MCP contact wrappers record agent activity once per actual edit", async () => {
   const { call, actor } = await fixture();
   const create = { requestId: crypto.randomUUID(), displayName: "Buyer" };
   const contact = await call("create_contact", create);
@@ -167,7 +155,7 @@ test("CRM MCP contact wrappers record agent activity once per actual edit", asyn
   ]);
 });
 
-test("CRM MCP contact writes retain committed context invalidation hints", async () => {
+test("MCP contact writes retain committed context invalidation hints", async () => {
   const { identity } = await fixture();
   const created = await executeCommittedTool(
     f.db,
@@ -200,7 +188,7 @@ test("CRM MCP contact writes retain committed context invalidation hints", async
   expect(updated.hints).toContainEqual(expected);
 });
 
-test("CRM MCP allows ordinary unattended writes only from the leased desktop", async () => {
+test("MCP allows ordinary unattended writes only from the leased desktop", async () => {
   const { identity } = await fixture();
   const input = { requestId: crypto.randomUUID(), name: "Northwind" };
   expect(
@@ -221,7 +209,7 @@ test("CRM MCP allows ordinary unattended writes only from the leased desktop", a
   expect(await f.db.select().from(agentRequests)).toHaveLength(0);
 });
 
-test("CRM interaction retries preserve a single manual interaction", async () => {
+test("customer interaction retries preserve a single manual interaction", async () => {
   const { call } = await fixture();
   const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
@@ -242,7 +230,7 @@ test("CRM interaction retries preserve a single manual interaction", async () =>
   expect(timeline.items[0]?.occurredAt).toBe("2026-11-12T10:00:00.000Z");
 });
 
-test("CRM follow-up replay returns its stored task only while the project it names stays readable", async () => {
+test("customer follow-up replay returns its stored task only while the project it names stays readable", async () => {
   const { call, project } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const bob = f.forActor(f.bob);
@@ -281,7 +269,7 @@ test("CRM follow-up replay returns its stored task only while the project it nam
   expect(await rejection(call("create_task", input))).toBeInstanceOf(AccessDeniedError);
 });
 
-test("CRM interaction pagination reaches the 51st entry with stable occurrence-time ties", async () => {
+test("customer interaction pagination reaches the 51st entry with stable occurrence-time ties", async () => {
   const { call } = await fixture();
   const repos = f.forActor(f.alice);
   const contact = await repos.contacts.create({ displayName: "Buyer" });
@@ -310,7 +298,7 @@ test("CRM interaction pagination reaches the 51st entry with stable occurrence-t
   expect(new Set(actual).size).toBe(51);
 });
 
-test("CRM lists give no cursor when the last page is exactly full", async () => {
+test("customer lists give no cursor when the last page is exactly full", async () => {
   const { call } = await fixture();
   const repos = f.forActor(f.alice);
   const contact = await repos.contacts.create({ displayName: "Buyer" });
@@ -327,30 +315,21 @@ test("CRM lists give no cursor when the last page is exactly full", async () => 
   expect(first.nextCursor).not.toBeNull();
 
   await repos.contacts.create({ displayName: "Second buyer" });
-  expect((await call("list_crm_records", { kind: "contact", limit: 2 })).nextCursor).toBeNull();
-  const page = await call("list_crm_records", { kind: "contact", limit: 1 });
+  expect((await call("list_contacts", { limit: 2 })).nextCursor).toBeNull();
+  const page = await call("list_contacts", { limit: 1 });
   expect(page.nextCursor).not.toBeNull();
 });
 
-test("a full CRM page learns that more follow from its own read", async () => {
+test("a full customer page learns that more follow from its own read", async () => {
   const { call } = await fixture();
   const repos = f.forActor(f.alice);
-  const [stage] = await repos.crm.ensurePipeline();
   for (const name of ["One", "Two"]) {
-    const company = await repos.companies.createCompany({ name });
+    await repos.companies.createCompany({ name });
     await repos.contacts.create({ displayName: name });
-    await repos.crm.createDeal({
-      title: name,
-      companyEntityId: company.entityId,
-      stageId: stage!.id,
-    });
   }
   const cases = [
     ["list_contacts", {}],
     ["list_companies", {}],
-    ["list_crm_records", { kind: "contact" }],
-    ["list_crm_records", { kind: "company" }],
-    ["list_crm_records", { kind: "deal" }],
   ] as const;
   // The turn's first call opens its session; measure later calls.
   await call("get_me", {});

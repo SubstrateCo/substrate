@@ -6,7 +6,7 @@ import type { World } from "../world/world.ts";
 /** Isolated installed definitions. Provisioning is not an agent capability. */
 export async function installCustomFields(
   world: World,
-  objectKey: "task" | "company" | "contact" | "deal",
+  objectKey: "task" | "company" | "contact",
   fields: TableColumn[],
 ) {
   await world.db.insert(objectExtensionSchemas).values({

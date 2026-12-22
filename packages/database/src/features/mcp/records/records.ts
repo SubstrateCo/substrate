@@ -33,15 +33,15 @@ import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
 import { mcpCalendarTools } from "../calendar";
-import { mcpCompanyTools } from "../crm/companies";
-import { mcpContactTools } from "../crm/contacts";
-import { mcpCrmTools } from "../crm/crm";
+import { mcpCompanyTools } from "../contacts/companies";
+import { mcpContactTools } from "../contacts/contacts";
 import { recordFiles } from "../files";
 import { iso, messageRef } from "../formatting";
 import { jsonCursor } from "../pagination";
 import { mcpTaskQueries } from "../projects/tasks";
 import { mcpInterfaceTools } from "../tables/interfaces";
 import { mcpTableTools } from "../tables/tables";
+import { linkSummary } from "./links";
 import { recordMetadata } from "./metadata";
 import { and, eq } from "drizzle-orm";
 
@@ -97,7 +97,14 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         project: () => mcpTaskQueries(ctx, identity).getProject({ projectId: recordId }),
         contact: () => mcpContactTools(ctx, identity).get({ entityId: recordId }),
         company: () => mcpCompanyTools(ctx, identity).get({ entityId: recordId }),
-        deal: () => mcpCrmTools(ctx, identity).get({ entityId: recordId }),
+        deal: async () => {
+          const crm = crmRepository(ctx);
+          const found = await crm.getDeal(recordId);
+          const stageName =
+            (await crm.pipeline()).find((stage) => stage.id === found.deal.stageId)?.name ?? null;
+          const record = { ...found, deal: { ...found.deal, stageName } };
+          return { record, linked: await linkSummary(ctx, identity, recordId) };
+        },
         contact_interaction: () => mcpContactTools(ctx, identity).getInteraction(recordId),
         table: () => mcpTableTools(ctx, identity).get({ tableId: recordId }),
         table_row: () =>

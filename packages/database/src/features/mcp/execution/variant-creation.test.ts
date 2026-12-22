@@ -5,7 +5,7 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { executionFixture } from "../../../testing/agent-work/execution";
 import { setupDatabase } from "../../../testing/database/database";
 import { provisionExtensionFields } from "../../objects/extensions/catalog";
-import { dealVariantScope, publishVariantCatalog } from "../../objects/variants/catalog";
+import { publishVariantCatalog } from "../../objects/variants/catalog";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -17,7 +17,7 @@ const context = () =>
     userId: "alice",
   });
 
-async function fields(objectKey: "task" | "deal", scopeId: string) {
+async function fields(scopeId: string) {
   const required = columnDefinition.parse({
     id: crypto.randomUUID(),
     name: "Region",
@@ -29,13 +29,13 @@ async function fields(objectKey: "task" | "deal", scopeId: string) {
     type: "text",
   });
   await provisionExtensionFields(context(), {
-    objectKey,
+    objectKey: "task",
     owner: "workspace",
     expectedSchemaVersion: 0,
     fields: [required, defaulted],
   });
   const variantId = crypto.randomUUID();
-  await publishVariantCatalog(context(), { objectKey, scopeId }, 0, {
+  await publishVariantCatalog(context(), { objectKey: "task", scopeId }, 0, {
     defaultVariantId: variantId,
     variants: [
       {
@@ -64,7 +64,7 @@ async function fields(objectKey: "task" | "deal", scopeId: string) {
 for (const explicit of [false, true]) {
   test(`task creation combines extensions with ${explicit ? "explicit" : "implicit default"} variants for every source`, async () => {
     const x = await fixture();
-    const configured = await fields("task", x.project.entityId);
+    const configured = await fields(x.project.entityId);
     const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
     const channel = await x.human.createConversation({ kind: "channel", name: "Requests" });
     const message = await x.human.sendMessage(channel.id, "Please follow up");
@@ -101,34 +101,3 @@ for (const explicit of [false, true]) {
     }
   });
 }
-
-test("deal creation combines implicit default requirements and extensions without applying defaults twice", async () => {
-  const x = await fixture();
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
-  const configured = await fields("deal", dealVariantScope.scopeId);
-  const channel = await x.human.createConversation({ kind: "channel", name: "Sales" });
-  const message = await x.human.sendMessage(channel.id, "New opportunity");
-  const sources: WorkspaceApiRequest["input"][] = [{}, { sourceMessageId: message.id }];
-  for (const source of sources) {
-    const input = {
-      requestId: crypto.randomUUID(),
-      title: "Sale",
-      stageId: stage!.id,
-      companyEntityId: company.entityId,
-      extensions: configured.extensions,
-      ...source,
-    };
-    const deal = await x.call("create_crm_deal", input);
-    expect(deal.extensions).toEqual({
-      schemaVersion: 1,
-      version: 1,
-      values: configured.extensions.set,
-    });
-    expect(
-      (await x.call("get_record", { recordId: deal.record.entityId, includeMetadata: true }))
-        .metadata?.variants?.selection,
-    ).toMatchObject({ variantId: configured.variantId, revision: 1, version: 1 });
-    expect(await x.call("create_crm_deal", input)).toEqual(deal);
-  }
-});

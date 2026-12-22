@@ -18,10 +18,9 @@ import {
 import { mcpAgentWorkTools, subscriptionTools } from "./agent-work/agent-work";
 import { mcpAgentTools } from "./agents";
 import { mcpCalendarTools } from "./calendar";
+import { mcpCompanyTools } from "./contacts/companies";
+import { mcpContactTools } from "./contacts/contacts";
 import { mcpContextQueries } from "./context";
-import { mcpCompanyTools } from "./crm/companies";
-import { mcpContactTools } from "./crm/contacts";
-import { mcpCrmTools } from "./crm/crm";
 import { chosenThread, type ServerTurn } from "./execution/turn";
 import { mcpFileTools, messageFiles, type FileContentReader } from "./files";
 import { createChannel } from "./messaging/channels";
@@ -76,7 +75,6 @@ export function serverToolHandlers(
   const queries = mcpTaskQueries(ctx, identity);
   const messaging = mcpMessagingQueries(ctx, identity);
   const search = mcpSearchQueries(ctx, identity);
-  const crm = () => mcpCrmTools(ctx, identity);
   const contacts = () => mcpContactTools(ctx, identity);
   const companies = () => mcpCompanyTools(ctx, identity);
   const tables = mcpTableTools(ctx, identity);
@@ -174,14 +172,6 @@ export function serverToolHandlers(
     list_calendars: () => calendar.list(),
     list_calendar_events: (value) => calendar.events(value),
     list_activity: (value) => records.activity(value),
-    get_crm_setup: async ({ includeMetadata }) => ({
-      ...(await crm().setup()),
-      ...(includeMetadata && { metadata: await creationMetadata(ctx, "deal") }),
-    }),
-    update_crm_settings: async (value) => crm().updateSettings(value),
-    list_crm_records: async (value) => crm().list(value),
-    create_crm_deal: async (value) => crm().createDeal(value),
-    update_crm_deal: async (value) => crm().updateDeal(value),
     list_contacts: async ({ includeMetadata, ...value }) => ({
       ...(await contacts().list(value)),
       ...(includeMetadata && { metadata: await creationMetadata(ctx, "contact") }),
@@ -228,7 +218,6 @@ export function serverToolHandlers(
     update_tasks: (value) => writes.updateTasks(value),
     create_project: (value) => writes.createProject(value),
     update_project: (value) => writes.updateProject(value),
-    assign_crm_owner: async (value) => crm().assignOwner(value),
     reply,
     edit_message: (value) => editOwnMessage(ctx, identity, agent, value),
     list_routines: () => own().listRoutines(),

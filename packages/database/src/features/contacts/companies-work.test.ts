@@ -2,7 +2,7 @@ import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { mcpCompanyTools } from "../mcp/crm/companies";
+import { mcpCompanyTools } from "../mcp/contacts/companies";
 import { companiesRepository } from "./companies";
 import { queryCompanyObjects } from "./company-objects";
 import { expect, test } from "bun:test";

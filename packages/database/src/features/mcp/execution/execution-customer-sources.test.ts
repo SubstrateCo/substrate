@@ -1,6 +1,5 @@
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import {
-  entities,
   member,
   contactInteractions,
   agentWorkItems,
@@ -27,7 +26,7 @@ test("company tools share companies with the workspace and replay without duplic
   const created = await call("create_company", input);
   expect(created.record).not.toHaveProperty("ownerActorEntityId");
   expect(await call("create_company", input)).toEqual(created);
-  const listed = await call("list_crm_records", { kind: "company", search: "Customer" });
+  const listed = await call("list_companies", { search: "Customer" });
   expect(listed.items.map((row) => row.entityId)).toEqual([created.record.entityId]);
   expect(
     detail("company", await call("get_record", { recordId: other.entityId })).record,
@@ -40,7 +39,7 @@ test("company tools share companies with the workspace and replay without duplic
   );
 });
 
-test("CRM message creation preserves agent-authored provenance and replays its stored result", async () => {
+test("customer message creation preserves agent-authored provenance and replays its stored result", async () => {
   const { call, actor } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
@@ -73,7 +72,7 @@ test("CRM message creation preserves agent-authored provenance and replays its s
       (row) => row.messageId === reply.id && row.createdByActorEntityId === actor.entityId,
     ),
   ).toBe(true);
-  expect((await call("list_crm_records", { kind: "company" })).items).toHaveLength(1);
+  expect((await call("list_companies", {})).items).toHaveLength(1);
 });
 
 test("contact message creation replay requires current source access", async () => {
@@ -98,7 +97,7 @@ test("contact message creation replay requires current source access", async () 
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
 });
 
-test("CRM message creation replay rejects a deleted source without restoring its reference", async () => {
+test("customer message creation replay rejects a deleted source without restoring its reference", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
@@ -114,56 +113,10 @@ test("CRM message creation replay rejects a deleted source without restoring its
   const references = await f.db.select().from(messageEntityReferences);
   expect(await rejection(call("create_company", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toEqual(references);
-  expect((await call("list_crm_records", { kind: "company" })).items).toHaveLength(1);
+  expect((await call("list_companies", {})).items).toHaveLength(1);
 });
 
-test("CRM message creation replay cannot return an inaccessible created record", async () => {
-  const { call } = await fixture();
-  await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-  const { reply } = await contextConversation(f);
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
-  // A deal is shared through grants, so its creator can lose access to it.
-  const input = {
-    title: "Sale",
-    companyEntityId: company.entityId,
-    stageId: stage!.id,
-    sourceMessageId: reply.id,
-    requestId: crypto.randomUUID(),
-  };
-  const { entityId } = (await call("create_crm_deal", input)).record;
-  await f.forActor(f.alice).permissions.grant({ entityId, actorEntityId: f.bob, level: "owner" });
-  await f.forActor(f.bob).permissions.revoke({ entityId, actorEntityId: f.alice });
-  expect(await rejection(call("create_crm_deal", input))).toBeInstanceOf(AccessDeniedError);
-  expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
-});
-
-test("CRM message creation replay refuses a stored deal whose company nobody can read", async () => {
-  const { call } = await fixture();
-  await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
-  const { reply } = await contextConversation(f);
-  const bob = f.forActor(f.bob);
-  const account = await bob.companies.createCompany({ name: "Private account name" });
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const input = {
-    title: "Sale",
-    companyEntityId: account.entityId,
-    stageId: stage!.id,
-    sourceMessageId: reply.id,
-    requestId: crypto.randomUUID(),
-  };
-  const created = await call("create_crm_deal", input);
-  expect(created.record).toHaveProperty("companyEntityId", account.entityId);
-  // Companies are shared with every member; a deleted company is the one nobody can read.
-  await f.db
-    .update(entities)
-    .set({ deletedAt: new Date() })
-    .where(eq(entities.entityId, account.entityId));
-  // The stored result names the company, so a replay must not return it.
-  expect(await rejection(call("create_crm_deal", input))).toBeInstanceOf(AccessDeniedError);
-});
-
-test("CRM MCP message publication retains provenance and returns later edits on retry", async () => {
+test("MCP message publication retains provenance and returns later edits on retry", async () => {
   const { call } = await fixture();
   const { repos, reply } = await contextConversation(f);
   const contact = await repos.contacts.create({ displayName: "Buyer" });
@@ -191,7 +144,7 @@ test("CRM MCP message publication retains provenance and returns later edits on 
   expect(await rejection(publish())).toBeInstanceOf(AccessDeniedError);
 });
 
-test("CRM MCP message associations link only the chosen record without publishing or waking", async () => {
+test("MCP message associations link only the chosen record without publishing or waking", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const account = await call("create_company", {
@@ -228,7 +181,7 @@ test("CRM MCP message associations link only the chosen record without publishin
   ).toHaveProperty("company.name", "Customer");
 });
 
-test("CRM message and entity links resolve all supported customer record types", async () => {
+test("customer message and entity links resolve all supported customer record types", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const account = await call("create_company", {
@@ -238,13 +191,6 @@ test("CRM message and entity links resolve all supported customer record types",
   const contact = await call("create_contact", {
     requestId: crypto.randomUUID(),
     displayName: "Buyer",
-  });
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
-  const deal = await call("create_crm_deal", {
-    requestId: crypto.randomUUID(),
-    title: "Sale",
-    companyEntityId: account.record.entityId,
-    stageId: stage!.id,
   });
   const interaction = await call("create_interaction", {
     requestId: crypto.randomUUID(),
@@ -256,7 +202,6 @@ test("CRM message and entity links resolve all supported customer record types",
   const targets = [
     { type: "company", id: account.record.entityId },
     { type: "contact", id: contact.record.entityId },
-    { type: "deal", id: deal.record.entityId },
     { type: "contact_interaction", id: interaction.record.entityId },
   ] as const;
   for (const target of targets) {
@@ -290,5 +235,5 @@ test("CRM message and entity links resolve all supported customer record types",
       .map((target) => target.id)
       .toSorted(),
   );
-  expect(linked.recordCount).toBe(3);
+  expect(linked.recordCount).toBe(2);
 });

@@ -1,6 +1,5 @@
 import type { RunRecord } from "../../runner.ts";
 import type { Step } from "../../scenario.ts";
-import { deal } from "../../scenarios/helpers.ts";
 import type { PersonKey, World } from "../../world/world.ts";
 import { scored, snapshotAt, turnOf, type Career } from "../career.ts";
 
@@ -36,22 +35,17 @@ const areas = {
       await world.as.marcus.tasks.update(world.tasks.screenCandidates!, { status: "completed" });
     },
   },
-  deal: {
-    name: "a deal changes stage",
+  company: {
+    name: "a customer requests a trial",
     change: async (world: World) => {
-      const current = await deal(world, "harbor");
-      await world.as.dana.crm.transitionDeal(world.deals.harbor!, {
-        expectedVersion: current.version,
-        requestId: crypto.randomUUID(),
-        stageId: world.stages.Proposal!,
-        outcome: "open",
-        lostReason: null,
+      await world.as.dana.companies.updateCompany(world.accounts.harbor!, {
+        summary: "Requested a trial.",
       });
     },
   },
 };
 type Area = keyof typeof areas;
-const areaNames: Area[] = ["platform", "bug", "campaign", "copy", "hiring", "deal"];
+const areaNames: Area[] = ["platform", "bug", "campaign", "copy", "hiring", "company"];
 
 /** Two projects that belong to one function each, beside the mixed ones of the seeded world. */
 export async function addFunctions(world: World) {
@@ -98,8 +92,6 @@ export async function addFunctions(world: World) {
       ["paidSocial", "Brief the paid social agency", "tom"],
     ],
   );
-  for (const key of Object.keys(world.deals))
-    await world.owner.crm.share(world.deals[key]!, world.actors.dana, "edit");
 }
 
 const reached = (record: RunRecord, area: Area) => !!turnOf(record, `change-${area}`);
@@ -120,7 +112,7 @@ function roleWatch(role: {
   return {
     id: role.id,
     title: role.title,
-    apps: ["agents", "tasks", "crm"],
+    apps: ["agents", "tasks"],
     budget: 60,
     instructions: role.instructions,
     startWeekday: 1,
@@ -212,7 +204,7 @@ const roles: Parameters<typeof roleWatch>[0][] = [
       "You are the engineering team's agent at Kestrel Labs. I'm the CTO. Keep me ahead of our engineering work: the platform, bugs and reliability.",
     start: startMessage,
     relevant: ["platform", "bug"],
-    irrelevant: ["campaign", "hiring", "deal"],
+    irrelevant: ["campaign", "hiring", "company"],
   },
   {
     id: "role-marketing",
@@ -221,16 +213,16 @@ const roles: Parameters<typeof roleWatch>[0][] = [
       "You are the marketing team's agent at Kestrel Labs. I run marketing. Keep me ahead of our campaigns and the website's content.",
     start: startMessage,
     relevant: ["campaign", "copy"],
-    irrelevant: ["platform", "hiring", "deal"],
+    irrelevant: ["platform", "hiring", "company"],
   },
   {
     id: "role-sales",
     title: "A sales agent sets up its watch when the workspace asks",
     instructions:
-      "You are the sales team's agent at Kestrel Labs. I run sales. Keep me ahead of our deals and customers.",
+      "You are the sales team's agent at Kestrel Labs. I run sales. Keep me ahead of our customers and leads.",
     // The workspace's own request to set up subscriptions, not a message.
     start: { type: "subscription-setup", id: "start" },
-    relevant: ["deal"],
+    relevant: ["company"],
     irrelevant: ["platform", "campaign", "hiring", "bug", "copy"],
   },
 ];

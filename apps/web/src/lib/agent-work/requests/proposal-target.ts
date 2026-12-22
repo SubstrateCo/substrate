@@ -65,7 +65,7 @@ function labelLink(lookups: ProposalLookups, label: RecordLabel): RecordLink | u
     return label.conversationId
       ? messageLink(organizationId, label.conversationId, label.id)
       : undefined;
-  // People, pipeline stages, task links and contact details have no page of their own.
+  // People, task links and contact details have no page of their own.
   const entityType = contextEntityTypes.find((type) => type === label.type);
   return entityType
     ? recordLink(organizationId, { entityType, entityId: label.id, location: label.location })
@@ -130,9 +130,7 @@ function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null |
   return label.type === "contact_interaction" ? "interaction" : "record";
 }
 
-const toolTargetTypes = (
-  tool: "archive_record" | "share_record" | "assign_crm_owner",
-): readonly RecordLabelType[] =>
+const toolTargetTypes = (tool: "archive_record" | "share_record"): readonly RecordLabelType[] =>
   mcpTools[tool].targets
     .flatMap((target) => target.type)
     .map((type): RecordLabelType => (type === "channel" ? "conversation" : type));
@@ -140,7 +138,6 @@ const toolTargetTypes = (
 const targetTypes = {
   archive_record: toolTargetTypes("archive_record"),
   share_record: toolTargetTypes("share_record"),
-  assign_crm_owner: toolTargetTypes("assign_crm_owner"),
 };
 
 type ToolInput<K extends keyof typeof mcpTools> = Omit<
@@ -218,10 +215,6 @@ const typedTools = {
   share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
     record: record(input.recordId, targetTypes.share_record),
     person: record(input.actorId, ["actor"]),
-  }),
-  assign_crm_owner: (input: ToolInput<"assign_crm_owner">, { record }: Resolver) => ({
-    record: record(input.entityId, targetTypes.assign_crm_owner),
-    person: record(input.ownerActorEntityId, ["actor"]),
   }),
 };
 

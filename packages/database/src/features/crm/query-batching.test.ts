@@ -5,7 +5,6 @@ import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { recordActivities } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
-import { mcpCrmTools } from "../mcp/crm/crm";
 import { requireDealRelations } from "./deals/deal-relations";
 import { expect, test } from "bun:test";
 import { inArray } from "drizzle-orm";
@@ -101,25 +100,6 @@ test("deal relation checks batch contacts and preserve archive and access rules"
   tracked.queries.length = 0;
   await repos.crm.createDeal({ title: "All buyers", stageId: stage!.id, ...input });
   expect(tracked.queries.length).toBe(writeCount);
-  const tools = mcpCrmTools(ctx, { userId: "alice", organizationId: f.orgA });
-  const replay = {
-    requestId: crypto.randomUUID(),
-    title: "Replay",
-    stageId: stage!.id,
-    companyEntityId: null,
-    primaryContactEntityId: null,
-    amount: null,
-    currency: null,
-    expectedCloseDate: null,
-    summary: "",
-    ...input,
-  };
-  tracked.queries.length = 0;
-  await tools.requireDealRelations({ ...replay, contactEntityIds: [contacts[0]!.entityId] });
-  const replayCount = tracked.queries.length;
-  tracked.queries.length = 0;
-  await tools.requireDealRelations(replay);
-  expect(tracked.queries.length).toBe(replayCount);
   await a.contacts.archive(contacts[0]!.entityId, true);
   expect(await rejection(requireDealRelations(ctx, input))).toMatchObject({
     name: "ValidationError",

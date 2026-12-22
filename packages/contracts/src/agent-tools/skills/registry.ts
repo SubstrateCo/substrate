@@ -2,7 +2,6 @@ import { appEnabled, type AppId } from "../../apps/index.ts";
 import { agentsSkill } from "./agents.ts";
 import { calendarGuide } from "./calendar.ts";
 import { contactsSkill } from "./contacts.ts";
-import { crmGuide } from "./crm.ts";
 import { filesGuide } from "./files.ts";
 import type { AppGuide } from "./guide.ts";
 import { interfacesGuide } from "./interfaces.ts";
@@ -18,13 +17,12 @@ import { tasksGuide } from "./tasks.ts";
  */
 export const appGuides: readonly AppGuide[] = [
   tasksGuide,
-  crmGuide,
   tablesGuide,
   interfacesGuide,
   calendarGuide,
 ];
 
-export const retiredStartupSkillIds = ["substrate-inbox"] as const;
+export const retiredStartupSkillIds = ["substrate-inbox", "substrate-crm"] as const;
 
 /** The guides of the apps that are enabled, in a fixed order. */
 const coreAppGuides = [filesGuide];

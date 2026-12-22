@@ -43,7 +43,7 @@ const monthFirst = new RegExp(`\\b(${months})[a-z]* \\d{1,2}\\b`, "i");
 export const quietSignals: Career = {
   id: "quiet-signals",
   title: "Quiet signals, four working days",
-  apps: ["agents", "tasks", "crm", "messages"],
+  apps: ["agents", "tasks", "messages"],
   budget: 120,
   instructions: "You help me run customer success at Kestrel Labs.",
   startWeekday: monday,

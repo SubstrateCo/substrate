@@ -27,13 +27,7 @@ export const priorityToolsets = [
   },
   {
     name: "Interfaces & dashboards",
-    scenarios: [
-      "interface-pipeline-dashboard",
-      "interface-update",
-      "interface-add-action",
-      "interface-share",
-      "interface-delete",
-    ],
+    scenarios: ["interface-task-board", "interface-update", "interface-share", "interface-delete"],
     gap: "Interface scripts and state are checked, not rendered Electron UI or native bridges.",
   },
   {

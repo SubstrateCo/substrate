@@ -187,13 +187,16 @@ test("a tool of an app that is off for the organization or for the assistant is 
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
-  expect(await rejection(call(assistant, "list_crm_records", {}))).toBeInstanceOf(AppDisabledError);
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
+  expect(await rejection(call(assistant, "list_tasks", {}))).toBeInstanceOf(AppDisabledError);
   // The app check comes first: invalid input to a disabled app's tool still reports the app.
-  expect(await rejection(call(assistant, "list_crm_records", { kind: 42 }))).toBeInstanceOf(
+  expect(await rejection(call(assistant, "list_tasks", { projectId: 42 }))).toBeInstanceOf(
     AppDisabledError,
   );
-  // Tasks stay on for the organization; only the assistant goes without them.
+  await f.db
+    .update(organizationApps)
+    .set({ enabled: true })
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
   const withoutTasks = { ...assistant.identity, disabledApps: ["tasks" as const] };
   await f.db
     .update(userAgents)
@@ -205,7 +208,7 @@ test("a tool of an app that is off for the organization or for the assistant is 
     );
   expect(await f.db.select().from(tasks)).toEqual([]);
   const overview = await call<ExternalToolOutput<"get_overview">>(withoutTasks, "get_overview", {});
-  expect(overview.enabledApps).toEqual([...coreAppIds]);
+  expect(overview.enabledApps).toEqual([...coreAppIds, "crm"]);
 });
 
 test("an assistant whose owner left the workspace is refused", async () => {

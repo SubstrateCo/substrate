@@ -248,8 +248,8 @@ test("the server explains discovery briefly, and tools keep their catalog hints"
   expect(tools.server.instructions).toContain("execute {name: 'search', input}");
   expect(tools.server.instructions).toContain("skills");
   expect(tools.server.instructions.length).toBeLessThan(350);
-  expect(tools.describe("list_crm_records")).toMatchObject({ readOnly: true, idempotent: true });
-  expect(tools.describe("create_crm_deal")).toMatchObject({ readOnly: false, idempotent: true });
+  expect(tools.describe("list_companies")).toMatchObject({ readOnly: true, idempotent: true });
+  expect(tools.describe("create_company")).toMatchObject({ readOnly: false, idempotent: true });
   expect(tools.describe("update_task")).toMatchObject({ readOnly: false, destructive: true });
   expect(tools.describe("not_a_tool")).toBeUndefined();
   expect(tools.describe("toString")).toBeUndefined();

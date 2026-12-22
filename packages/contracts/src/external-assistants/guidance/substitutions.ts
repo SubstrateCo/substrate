@@ -111,7 +111,8 @@ const deniedTools: readonly ExternalSubstitution[] = [
   {
     source: "substrate-agents",
     find: "Creation goes to the owner in Needs you in either work mode. Authorized edits apply directly. While approval is pending, don't ask again, retry, or claim success. After a stale proposal, read the current state before proposing a fresh change.",
-    replace: "Authorized edits apply directly. Change standing instructions only on your owner's request.",
+    replace:
+      "Authorized edits apply directly. Change standing instructions only on your owner's request.",
   },
   {
     source: "substrate-tasks",
@@ -155,18 +156,15 @@ const items: readonly ExternalSubstitution[] = [
       "- An item without a thread of its own, such as a subscription item, needs `to`. Pass `itemId` and `expectedRevision` to mark a subscription item handled.\n",
   },
   { source: "substrate-messaging", find: "the turn's thread", replace: "the item's thread" },
-  ...["substrate-records", "substrate-contacts", "substrate-crm"].map(
-    (source): ExternalSubstitution => ({ source, find: " in this turn", replace: "" }),
-  ),
+  ...["substrate-records", "substrate-contacts"].map((source): ExternalSubstitution => ({
+    source,
+    find: " in this turn",
+    replace: "",
+  })),
   {
     source: "substrate-tasks",
     find: "create the task next turn from the receipt",
     replace: "create the task from the receipt in the approval_result item",
-  },
-  {
-    source: "substrate-crm",
-    find: "the approval result turn",
-    replace: "the approval_result item",
   },
   {
     source: "substrate-records",
