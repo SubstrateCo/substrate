@@ -29,7 +29,7 @@ import { hasSetupPrompt } from "@/lib/external-assistants/setup-prompt";
 import { formatRelativeTime } from "@/lib/format/date";
 import { ChevronDown, ChevronRight, KeyRound, PowerOff } from "lucide-react";
 
-export const offReason = "Turn the assistant on to use this.";
+const offReason = "Turn the assistant on to use this.";
 
 function keyDescription({ keyPrefix, keyCreatedAt }: ExternalAssistantConfiguration["connection"]) {
   if (!keyPrefix) return connectionCopy.key.state;

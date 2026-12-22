@@ -7,7 +7,7 @@ import {
 import { id, requestId } from "./shared.ts";
 import { z } from "zod";
 
-export const configurationObjectKey = z.enum(variantObjectKeys);
+const configurationObjectKey = z.enum(variantObjectKeys);
 export const configurationDealScopeId = "00000000-0000-0000-0000-000000000000";
 
 const scope = {
@@ -50,7 +50,7 @@ export const publishObjectConfiguration = z
         ctx.addIssue({ ...issue, path: ["configuration", ...issue.path] });
   });
 
-export const objectConfigurationResult = z.object({
+const objectConfigurationResult = z.object({
   ...scope,
   configuration: z.union([
     projectTaskConfiguration,

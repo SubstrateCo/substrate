@@ -2,12 +2,7 @@ import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google
 
 import type { ReconnectResult } from "./reconnect";
 
-export type CalendarConnectionPhase =
-  | "idle"
-  | "opening"
-  | "browser"
-  | "refreshing"
-  | ReconnectResult;
+type CalendarConnectionPhase = "idle" | "opening" | "browser" | "refreshing" | ReconnectResult;
 
 export interface CalendarConnectionState {
   phase: CalendarConnectionPhase;

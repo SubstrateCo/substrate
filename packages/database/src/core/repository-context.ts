@@ -58,7 +58,7 @@ declare const authorizedAt: unique symbol;
 export type Authorized<T, Minimum extends PermissionLevel> = T & {
   readonly [authorizedAt]: AtLeast[Minimum];
 };
-export interface EntityContainer {
+interface EntityContainer {
   entityId: string;
   entityType: EntityType;
   archivedAt: Date | null;

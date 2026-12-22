@@ -22,8 +22,8 @@ export type ProviderMarkAsset = {
 };
 
 /** Enlargements a mark may use, in percent. `ProviderMark` draws each with a Tailwind scale. */
-export const providerMarkScales = [125, 150, 175, 200] as const;
-export type ProviderMarkScale = (typeof providerMarkScales)[number];
+const providerMarkScales = [125, 150, 175, 200] as const;
+type ProviderMarkScale = (typeof providerMarkScales)[number];
 
 /**
  * The providers' official marks, used unaltered; never recolour, redraw or crop them. Each file's

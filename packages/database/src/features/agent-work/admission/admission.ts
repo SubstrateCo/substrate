@@ -175,7 +175,7 @@ type ReflectTrigger = {
   through: string;
 };
 
-export type AdmissionAgent = {
+type AdmissionAgent = {
   actorId: string;
   organizationId: string;
   userAgentId: string;

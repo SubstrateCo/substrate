@@ -36,7 +36,7 @@ function openAssigned<T extends SelectedFields>(
 }
 
 /** The viewer's open tasks due by `today`, while the tasks app is on: Focus's due tasks. */
-export function dueTasks<T extends SelectedFields>(
+function dueTasks<T extends SelectedFields>(
   ctx: RepositoryContext,
   today: SQL | string,
   fields: T,

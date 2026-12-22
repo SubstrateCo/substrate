@@ -4,13 +4,8 @@ export interface FrameTask {
   write(now: number): void;
 }
 
-const SMALL_SIZE = 32;
 const CROWD = 40;
 const CROWD_SIZE = 64;
-
-export function avatarStride(size: number, running: number): number {
-  return size <= SMALL_SIZE || (running > CROWD && size <= CROWD_SIZE) ? 2 : 1;
-}
 
 export function webFrameSchedule(seed: number, size: () => number): FrameTask["due"] {
   // Pace by elapsed time rather than monitor refresh rate. Spread crowds across two

@@ -23,7 +23,7 @@ export const externalDescriptionChanges: readonly TextChange[] = [
 ];
 
 /** A server tool's description as an assistant reads it in search. */
-export function externalToolDescription(definition: ToolDefinition): string {
+function externalToolDescription(definition: ToolDefinition): string {
   const adapted = adaptText(definition.description, externalDescriptionChanges);
   return definition.approval === "owner" ? externalApprovalDescription(adapted) : adapted;
 }

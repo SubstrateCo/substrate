@@ -1,6 +1,6 @@
 import type { DictationAPI } from "@substrate/contracts/desktop/dictation-ipc";
 
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useEffect } from "react";
 
@@ -24,13 +24,4 @@ export function useDictationStatus(bridge: DictationAPI) {
     [bridge, client],
   );
   return useQuery(dictationOptions(bridge));
-}
-
-export function useDictationPreference(bridge: DictationAPI) {
-  const client = useQueryClient();
-  return useMutation({
-    meta: { errorMessage: "Couldn’t save your dictation preference." },
-    mutationFn: (enabled: boolean) => bridge.setEnabled(enabled),
-    onSuccess: (status) => client.setQueryData(queryKeys.desktopDictation, status),
-  });
 }

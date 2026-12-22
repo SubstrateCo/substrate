@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const prefix = "e2e-sha256:";
 
-export function isE2eDatabase(databaseURL: string) {
+function isE2eDatabase(databaseURL: string) {
   try {
     return new URL(databaseURL).pathname.endsWith("_e2e_test");
   } catch {

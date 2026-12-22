@@ -32,7 +32,7 @@ const spoken: Record<SetupLineState, string> = {
 const notConnectedReason = "Connect the assistant first.";
 
 /** Where the checklist sits: the new assistant flow sets things up in place; settings leads on. */
-export type ChecklistPlacement = "flow" | "settings";
+type ChecklistPlacement = "flow" | "settings";
 
 /** The test message line's control: send it, then wait for the reply. No timer: the list updates. */
 function TestMessageAction({

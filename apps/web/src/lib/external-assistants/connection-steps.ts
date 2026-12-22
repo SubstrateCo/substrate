@@ -12,7 +12,7 @@ import {
   webhookProblemCopy,
 } from "./connection-copy";
 
-export type SetupLineKey = "connected" | "instant" | "test";
+type SetupLineKey = "connected" | "instant" | "test";
 
 /**
  * done: done now. pending: not done yet. attention: not done, and the owner must act again, such
@@ -26,13 +26,7 @@ export type SetupLineState = "done" | "pending" | "attention" | "before";
  * server URL for a connector. create_key: create
  * a key. webhook: enter the webhook. send_test: send the test message. Null: nothing here.
  */
-export type SetupAction =
-  | "copy_prompt"
-  | "copy_url"
-  | "create_key"
-  | "webhook"
-  | "send_test"
-  | null;
+type SetupAction = "copy_prompt" | "copy_url" | "create_key" | "webhook" | "send_test" | null;
 
 export type SetupLine = {
   key: SetupLineKey;

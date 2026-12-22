@@ -101,7 +101,7 @@ export function defaultCacheDir(webDir: string) {
   }
 }
 
-export function specSlug(specPath: string) {
+function specSlug(specPath: string) {
   return specPath
     .replaceAll("\\", "/")
     .replace(/^e2e\//, "")

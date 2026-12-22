@@ -139,15 +139,4 @@ function ItemActions(props: Omit<React.ComponentProps<"div">, "className" | "sty
   );
 }
 
-function ItemFooter(props: Omit<React.ComponentProps<"div">, "className" | "style">) {
-  return (
-    <div
-      {...props}
-      data-slot="item-footer"
-      className="flex basis-full items-center justify-between gap-2"
-      style={undefined}
-    />
-  );
-}
-
-export { Item, ItemMedia, ItemContent, ItemActions, ItemTitle, ItemDescription, ItemFooter };
+export { Item, ItemMedia, ItemContent, ItemActions, ItemTitle, ItemDescription };

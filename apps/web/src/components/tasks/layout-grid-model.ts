@@ -1,6 +1,6 @@
 import type { TaskLayoutPlacement, TaskLayoutSection } from "@substrate/contracts/tasks/layouts";
 
-export const layoutGridColumns = 12;
+const layoutGridColumns = 12;
 export const layoutGridRowHeight = 32;
 export const layoutGridGap = 8;
 
