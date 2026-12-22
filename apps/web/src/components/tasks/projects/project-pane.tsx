@@ -26,7 +26,8 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
 import { PageBody, PageContent, PageTabBar } from "@/components/layout/page-layout";
-import { ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
+import { PageHeader, ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
+import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
@@ -65,6 +66,13 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   if (!detail) {
     return (
       <PageContent>
+        {mobile && (
+          <PageHeader
+            variant="pane"
+            title="Project"
+            leading={<PageMobileBackButton label="Back to projects" />}
+          />
+        )}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           <ResourceBoundary
             state={resource}
@@ -134,7 +142,7 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             header={
               <>
                 <ResponsivePageHeader
-                  collapseToMobileNav
+                  leading={<PageMobileBackButton label="Back to projects" />}
                   bordered={false}
                   icon={
                     <ProjectIcon

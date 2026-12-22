@@ -4,7 +4,6 @@ import { Navigate, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { ProjectForm } from "../projects/editor/project-settings";
-import { ProjectIcon } from "../projects/project-icon";
 import { ProjectPane } from "../projects/project-pane";
 import type { ProjectTab } from "../types";
 import { ProjectSidebar } from "./project-sidebar";
@@ -12,23 +11,19 @@ import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { ErrorState } from "@/components/feedback/states/error-state";
-import { PageBody, PageContent } from "@/components/layout/page-layout";
-import { IntentLink } from "@/components/links/intent-link";
+import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { Button } from "@/components/ui/button";
-import { Item, ItemActions, ItemContent, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { RestoreSelection } from "@/components/workspace/restore-selection";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { lastViewed, preferences, usePreference } from "@/lib/device-preferences";
-import { workLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
 import {
   projectQueryOptions,
   projectsQueryOptions,
   taskLocationQueryOptions,
 } from "@/queries/tasks/options";
-import { cn } from "cn";
-import { ArrowRight, FolderKanban, Plus, Unlink } from "lucide-react";
+import { FolderKanban, Plus, Unlink } from "lucide-react";
 
 export function TasksWorkspace({
   projectId,
@@ -98,7 +93,19 @@ export function TasksWorkspace({
   if (defaultSelection && selectedProjectId)
     return <RestoreSelection to="/tasks" id={selectedProjectId} />;
   return (
-    <>
+    <PageLayout
+      id="tasks"
+      aria-label="Tasks application"
+      mobileNavigation
+      mobileView={selectedProjectId || taskId ? "content" : "sidebar"}
+      onMobileBack={() =>
+        void navigate({
+          to: "/tasks",
+          search: { workspaceId: organizationId },
+          resetScroll: false,
+        })
+      }
+    >
       {relocatedProjectId && (
         <Navigate
           to="/tasks"
@@ -111,6 +118,7 @@ export function TasksWorkspace({
         selectedId={selectedProjectId}
         loading={projects.isPending}
         error={projects.error}
+        onRetry={unavailable ? undefined : () => void projects.refetch()}
         onCreate={openCreate}
         createButtonRef={createProjectButton}
         onSelect={() => setCreating(false)}
@@ -125,41 +133,7 @@ export function TasksWorkspace({
       ) : (
         <PageContent>
           <PageBody>
-            {projectList.length > 0 && (
-              <section aria-label="Choose a project" className="flex flex-col gap-6 md:hidden">
-                <ul>
-                  {projectList.map((project) => (
-                    <li key={project.entityId}>
-                      <Item asChild>
-                        <IntentLink
-                          {...workLink(organizationId, project.entityId)}
-                          intent={{
-                            organizationId,
-                            kind: "project",
-                            id: project.entityId,
-                            enabled: !!project.level,
-                          }}
-                        >
-                          <ItemMedia variant="icon">
-                            <ProjectIcon image={project.image} />
-                          </ItemMedia>
-                          <ItemContent>
-                            <ItemTitle>{project.name}</ItemTitle>
-                          </ItemContent>
-                          <ItemActions>
-                            <ArrowRight
-                              aria-hidden="true"
-                              className="size-4 text-muted-foreground"
-                            />
-                          </ItemActions>
-                        </IntentLink>
-                      </Item>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            <div className={cn("flex flex-1 flex-col", projectList.length > 0 && "max-md:hidden")}>
+            <div className="flex flex-1 flex-col">
               {phase.status === "error" && (
                 <ErrorState
                   title={unavailable ? "Projects unavailable" : "Couldn’t load projects"}
@@ -205,6 +179,6 @@ export function TasksWorkspace({
           onRestoreFocus={focusReturn.restore}
         />
       )}
-    </>
+    </PageLayout>
   );
 }

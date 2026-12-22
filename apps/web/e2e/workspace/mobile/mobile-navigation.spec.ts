@@ -60,7 +60,7 @@ test("phone app tabs stay fixed, fit, and reopen each app's last destination", a
   await expect(chatTab).toHaveAttribute("aria-current", "page");
   await allApps.tap();
   await apps.getByRole("link", { name: "Tasks", exact: true }).tap();
-  const projects = page.getByRole("region", { name: "Choose a project", exact: true });
+  const projects = page.getByRole("complementary", { name: "Projects", exact: true });
   await expect(projects).toBeVisible();
   expect(new URL(page.url()).searchParams.has("projectId")).toBe(false);
   await projects.getByRole("link", { name: selectedProject.name, exact: true }).tap();

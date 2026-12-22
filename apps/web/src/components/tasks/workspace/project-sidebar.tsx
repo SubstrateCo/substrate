@@ -11,22 +11,23 @@ import type { Project } from "../types";
 import { IconAction } from "@/components/feedback/actions/icon-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ListBody } from "@/components/feedback/list-body";
+import { ErrorState } from "@/components/feedback/states/error-state";
 import { SkeletonText } from "@/components/feedback/states/skeleton-text";
 import { actionRow, RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
   PageSidebar,
   PageSidebarContent,
   PageSidebarHeader,
+  PageToolbar,
 } from "@/components/layout/page-layout";
 import { IntentLink } from "@/components/links/intent-link";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
 import { workLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
@@ -39,6 +40,7 @@ export function ProjectSidebar({
   selectedId,
   loading,
   error,
+  onRetry,
   onCreate,
   onSelect,
   createButtonRef,
@@ -47,72 +49,72 @@ export function ProjectSidebar({
   selectedId?: string;
   loading: boolean;
   error?: Error | null;
+  onRetry?: () => void;
   onCreate: () => void;
   onSelect: (id: string) => void;
   createButtonRef?: Ref<HTMLButtonElement>;
 }) {
   const { organizationId } = useWorkspaceScope();
+  const mobile = !useMinWidth("md");
+  const [search, setSearch] = useState("");
+  const query = mobile ? search.trim().toLocaleLowerCase() : "";
+  const matches = (project: Project) => project.name.toLocaleLowerCase().includes(query);
   const archivedProjects =
     resourceState(useQuery(archivedProjectsQueryOptions(organizationId))).data ?? [];
   const restore = useProjectRestore(organizationId);
   const projectLink = (id: string) => workLink(organizationId, id);
-  const phase = listPhase({ items: projects, loading, error });
-  const selected = [...projects, ...archivedProjects].find((p) => p.entityId === selectedId);
-  const navItem = (project: Project, label: string) => ({
-    key: project.entityId,
-    label,
-    icon: <ProjectIcon image={project.image} />,
-    current: selectedId === project.entityId,
-    link: { ...projectLink(project.entityId), onClick: () => onSelect(project.entityId) },
-  });
+  const visibleArchived = archivedProjects.filter(matches);
+  const phase = listPhase({ items: projects.filter(matches), loading, error });
+  let emptyTitle = "No projects yet";
+  if (query) emptyTitle = "No matching projects";
+  else if (archivedProjects.length) emptyTitle = "No active projects";
   return (
-    <PageSidebar
-      aria-label="Projects"
-      mobileNavigation={
-        <MobileSectionNav
-          label="Projects"
-          current={selected?.name ?? "Projects"}
-          icon={selected && <ProjectIcon image={selected.image} />}
-          items={[
-            ...projects.map((p) => navItem(p, p.name)),
-            ...archivedProjects.map((p) => navItem(p, `${p.name} (Archived)`)),
-          ]}
-          menuFooter={
-            <DropdownMenuItem onSelect={onCreate}>
-              <Plus aria-hidden="true" />
-              New project
-            </DropdownMenuItem>
-          }
-          actions={
-            !selected && (
-              <IconAction label="New project" ref={createButtonRef} onClick={onCreate}>
-                <Plus aria-hidden="true" />
-              </IconAction>
-            )
-          }
-        />
-      }
-    >
+    <PageSidebar aria-label="Projects" mobileSurface="surface">
       <PageSidebarHeader
         title="Projects"
+        desktopOnly
         actions={
-          <IconAction label="New project" ref={createButtonRef} onClick={onCreate}>
+          <IconAction
+            label="New project"
+            ref={mobile ? undefined : createButtonRef}
+            onClick={onCreate}
+          >
             <Plus aria-hidden="true" />
           </IconAction>
         }
       />
-      {phase.status !== "error" && (
+      <div className="md:hidden">
+        <div className="sr-only">
+          <Heading level={1} variant="title">
+            Projects
+          </Heading>
+        </div>
+        <PageToolbar
+          variant="pane"
+          search={{ label: "Search projects", value: search, onChange: setSearch }}
+          actions={
+            <IconAction
+              label="New project"
+              ref={mobile ? createButtonRef : undefined}
+              onClick={onCreate}
+            >
+              <Plus aria-hidden="true" />
+            </IconAction>
+          }
+        />
+      </div>
+      {phase.status === "error" ? (
+        <div className="p-4 md:hidden">
+          <ErrorState title="Couldn’t load projects" onRetry={onRetry} />
+        </div>
+      ) : (
         <PageSidebarContent
-          variant={phase.status === "empty" && !archivedProjects.length ? "empty" : "list"}
+          variant={phase.status === "empty" && !visibleArchived.length ? "empty" : "list"}
         >
           <ListBody
             phase={phase}
             loading={
-              <div
-                role="status"
-                aria-label="Loading projects"
-                className="flex gap-0.5 overflow-x-auto md:flex-col"
-              >
+              <div role="status" aria-label="Loading projects" className="flex flex-col gap-0.5">
                 {[96, 128, 80].map((width) => (
                   <div
                     key={width}
@@ -134,16 +136,18 @@ export function ProjectSidebar({
             }
             error={null}
             empty={
-              <div className="flex flex-1 items-center justify-center px-2">
-                <ContentNotice
-                  variant="inline"
-                  title={archivedProjects.length ? "No active projects" : "No projects yet"}
-                />
-              </div>
+              query && visibleArchived.length ? null : (
+                <div className="flex flex-1 items-center justify-center px-2">
+                  <ContentNotice
+                    variant="inline"
+                    title={emptyTitle}
+                  />
+                </div>
+              )
             }
           >
             {(rows) => (
-              <div className="flex gap-0.5 overflow-x-auto md:flex-col">
+              <div className="flex flex-col gap-0.5">
                 {rows.map((project) => (
                   <ProjectNavItem
                     key={project.entityId}
@@ -157,15 +161,16 @@ export function ProjectSidebar({
               </div>
             )}
           </ListBody>
-          {archivedProjects.length > 0 && (
+          {visibleArchived.length > 0 && (
             <ArchivedProjects
               organizationId={organizationId}
-              projects={archivedProjects}
+              projects={visibleArchived}
               selectedId={selectedId}
               onSelect={onSelect}
               onRestore={restore.restore}
               restoringId={restore.pendingId}
               projectLink={projectLink}
+              searching={!!query}
             />
           )}
         </PageSidebarContent>
@@ -182,6 +187,7 @@ function ArchivedProjects({
   onRestore,
   restoringId,
   projectLink,
+  searching,
 }: {
   organizationId: string;
   projects: Project[];
@@ -190,6 +196,7 @@ function ArchivedProjects({
   onRestore: (id: string) => void;
   restoringId?: string;
   projectLink: (id: string) => LinkProps;
+  searching: boolean;
 }) {
   const containsSelected = projects.some((p) => p.entityId === selectedId);
   const [open, setOpen] = useState(
@@ -203,7 +210,7 @@ function ArchivedProjects({
   return (
     <Collapsible
       asChild
-      open={open}
+      open={searching || open}
       onOpenChange={(next) => {
         setOpen(next);
         preferences.archivedProjectsOpen.write(next);
@@ -273,6 +280,7 @@ function ProjectNavItem({
   link: LinkProps;
   fill?: boolean;
 }) {
+  const mobile = !useMinWidth("md");
   return (
     <div
       className={cn(
@@ -280,7 +288,7 @@ function ProjectNavItem({
         fill && "flex-1 shrink",
       )}
     >
-      <Button asChild variant="sidebar">
+      <Button asChild variant="sidebar" size={mobile ? "selection" : "default"}>
         <IntentLink
           {...link}
           intent={{
@@ -295,7 +303,8 @@ function ProjectNavItem({
           {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Inherit the Button size's row and column gaps while the native row owns start alignment. */}
           <span className="flex w-full min-w-0 items-center gap-[inherit]">
             <ProjectIcon image={project.image} />
-            <span className="truncate">{project.name}</span>
+            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+            {mobile && <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />}
           </span>
         </IntentLink>
       </Button>
