@@ -1343,6 +1343,7 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   await f.message({ body: "Who has the most open tasks?" });
   const turn = f.turns()[0]!;
   expect(turn.input.awaitFollowUp).toBe(true);
+  expect(turn.input.submissionId).toBe(`${turn.turnId}:1`);
   await f.emit(turn.turnId, { type: "text", text: "Marcus has the most, with 4." });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(turn.turnId)).toBeUndefined();
@@ -1350,8 +1351,9 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   expect(f.turns()[1]).toMatchObject({
     turnId: turn.turnId,
     context: turn.context,
-    input: { awaitFollowUp: true },
+    input: { awaitFollowUp: true, inputIds: turn.input.inputIds },
   });
+  expect(f.turns()[1]!.input.submissionId).toBeUndefined();
   expect(f.turns()[1]!.input.text).toContain("send the answer or a confirmed blocker with reply");
 
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
