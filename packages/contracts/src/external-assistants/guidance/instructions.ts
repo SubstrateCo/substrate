@@ -19,7 +19,7 @@ export const externalInstructionsHead =
   "Load workflows with get_skill. Find other operations with search, and run them with execute.";
 
 /** Right after the head, for an assistant that connects to several workspaces. */
-export const externalMultiServerSentence =
+const externalMultiServerSentence =
   "If you are connected to more than one Substrate server, choose the one whose workspace the request names; each server is one assistant in one workspace.";
 
 interface ExternalIdentity {

@@ -16,17 +16,6 @@ export function reviewThemes(theme: MeetingTheme): readonly MeetingTheme[] {
     : [theme];
 }
 
-/**
- * Chromium arguments for specs that send real media through the local SFU. The SFU advertises
- * only `127.0.0.1`, and Chromium gathers no loopback candidates by default. Windows rejects a send
- * from a LAN-bound socket to loopback, so ICE fails there without the loopback switch.
- */
-export const realMediaBrowserArgs = [
-  "--use-fake-device-for-media-stream",
-  "--autoplay-policy=no-user-gesture-required",
-  "--allow-loopback-in-peer-connection",
-];
-
 export async function meetingChannel(actor: Actor, members: Actor[] = [], name = "Product review") {
   return post<{ id: string; name: string }>(actor, "messaging/conversations", {
     kind: "channel",

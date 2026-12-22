@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 /** 32 random bytes as unpadded base64url (43 characters), like the key without its prefix. */
-export const signalTokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const signalTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 
 export function isSignalToken(value: string): boolean {
   return signalTokenPattern.test(value);

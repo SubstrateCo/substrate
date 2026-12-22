@@ -24,7 +24,7 @@ export interface StructureEdge {
  * A search condition over a type's non-title content columns, or `"title_only"` when the type has
  * no extra searchable content columns beyond `entities.title`.
  */
-export type ContentSearch = ((record: RecordKey, query: ContentQuery) => SQL) | "title_only";
+type ContentSearch = ((record: RecordKey, query: ContentQuery) => SQL) | "title_only";
 
 /**
  * What differs between record types in context reads. Everything else, such as the title, the

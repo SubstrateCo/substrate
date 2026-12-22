@@ -106,7 +106,7 @@ export async function readProjectTaskConfiguration(
   };
 }
 
-export function validateProjectTaskConfiguration(input: PublishProjectTaskConfiguration) {
+function validateProjectTaskConfiguration(input: PublishProjectTaskConfiguration) {
   const unique = (ids: string[], label: string) => {
     if (new Set(ids).size !== ids.length) throw new ValidationError(`Duplicate ${label}.`);
   };

@@ -1,6 +1,6 @@
 import { literalString, type AstNode, type NodeOf } from "@substrate/architecture-lint/ast";
 
-export type { AstNode, NodeOf, Rule } from "@substrate/architecture-lint/ast";
+export type { AstNode, Rule } from "@substrate/architecture-lint/ast";
 export { elementImport, elementName } from "@substrate/architecture-lint/ast";
 
 type OpeningElement = NodeOf<"JSXOpeningElement">;
@@ -18,7 +18,7 @@ export function attribute(element: OpeningElement, name: string): JsxAttribute |
   return undefined;
 }
 
-export function hasSpread(element: OpeningElement) {
+function hasSpread(element: OpeningElement) {
   return element.attributes.some((item) => item.type === "JSXSpreadAttribute");
 }
 
@@ -120,7 +120,7 @@ const TEXT_PASS_THROUGH = new Set<AstNode["type"]>([
   "BinaryExpression",
 ]);
 
-export function isRenderedChild(node: AstNode) {
+function isRenderedChild(node: AstNode) {
   for (let parent = node.parent; parent; parent = parent.parent) {
     if (parent.type === "JSXElement" || parent.type === "JSXFragment") return true;
     if (!TEXT_PASS_THROUGH.has(parent.type)) return false;
@@ -128,7 +128,7 @@ export function isRenderedChild(node: AstNode) {
   return false;
 }
 
-export function memberName(node: AstNode): string | undefined {
+function memberName(node: AstNode): string | undefined {
   if (node.type !== "MemberExpression" || node.computed) return undefined;
   return node.property.type === "Identifier" ? node.property.name : undefined;
 }

@@ -30,7 +30,7 @@ const none: Place = { conversationId: null, threadId: null, anchorMessageId: nul
 const expiry = () => new Date(Date.now() + externalRequestLimits.ttlMs);
 
 /** Tells the owner's clients that Needs you changed, and queues the owner's push alerts. */
-export function hintOwner(db: DatabaseExecutor, owner: { userId: string; organizationId: string }) {
+function hintOwner(db: DatabaseExecutor, owner: { userId: string; organizationId: string }) {
   effectsFor(db).hint({
     audience: realtimeKeys.user(owner.userId),
     domain: "agent-work",

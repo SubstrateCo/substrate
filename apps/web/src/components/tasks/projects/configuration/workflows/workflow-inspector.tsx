@@ -71,7 +71,7 @@ export function WorkflowSelect({
   );
 }
 
-export function RequiredFields({
+function RequiredFields({
   fields,
   value,
   disabled,

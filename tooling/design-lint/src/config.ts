@@ -132,7 +132,7 @@ export const designConfig = {
               '"{{className}}" restyles <RowActions>, which owns action spacing and reveal behavior. Use alwaysVisible for persistent actions and actionRow on the parent row.',
           },
           {
-            pattern: "^(PageContent|PageStack|PageTabBar|PageToolbar|SettingsRow)$",
+            pattern: "^(PageContent|PageTabBar|PageToolbar|SettingsRow)$",
             allow: ["layout"],
             message:
               '"{{className}}" restyles <{{component}}>, which owns its spacing and surface. Compose its content and use its props instead of overriding its appearance.',
