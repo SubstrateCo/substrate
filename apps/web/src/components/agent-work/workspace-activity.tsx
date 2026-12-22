@@ -123,7 +123,7 @@ function ActiveAgentRow({
                 organizationId={organizationId}
                 turn={turn}
                 onTranscript={onTranscript}
-                size="icon-sm"
+                size="icon-xs"
               />
             </div>
           ),

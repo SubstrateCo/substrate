@@ -54,7 +54,7 @@ export function WorkspaceAgentActivity({
             <li
               key={run.id}
               aria-label={run.label}
-              className="relative flex min-w-0 items-center gap-2 py-1 before:absolute before:top-0 before:-left-4.5 before:h-1/2 before:w-3 before:rounded-bl-md before:border-b before:border-l before:border-border after:absolute after:inset-y-0 after:-left-4.5 after:border-l after:border-border last:after:hidden"
+              className="relative flex min-h-7 min-w-0 items-center gap-2 py-0.5 before:absolute before:top-0 before:-left-4.5 before:h-1/2 before:w-3 before:rounded-bl-md before:border-b before:border-l before:border-border after:absolute after:inset-y-0 after:-left-4.5 after:border-l after:border-border last:after:hidden pointer-coarse:min-h-12"
             >
               <div className="min-w-0 flex-1">{run.location}</div>
               {run.status && (
