@@ -9,6 +9,7 @@ import {
   type ToolServerIdentity,
   type ToolServerScope,
 } from "../harness-runtime/mcp/tools.ts";
+import { inputErrorMessage } from "../results/input-error.ts";
 import {
   gatewayDescriptor,
   gatewayToolNames,
@@ -120,6 +121,18 @@ function errorHint(code: string) {
     errorHints.get(code) ??
     "Retry once. If it fails again, stop and report the error to your owner."
   );
+}
+
+function searchInputError(error: z.ZodError): string {
+  const message = inputErrorMessage(error, ["query"]);
+  const invalidQuery = error.issues.some(
+    (issue) =>
+      issue.path.length === 1 &&
+      issue.path[0] === "query" &&
+      issue.code === "invalid_type" &&
+      issue.expected === "string",
+  );
+  return invalidQuery ? `${message} To discover a tool, call Substrate search {name}.` : message;
 }
 
 /** A refused upload as the agent reads it: the cause, the path it gave, and where files may be. */
@@ -263,6 +276,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
         description: tool.description,
         preload: name === "reply" || name === "update_memory" || name === "save_handoff",
         input: published(name === "upload_file" ? uploadFilePathInput : tool.input, "input"),
+        inputError: name === "search" ? searchInputError : undefined,
         output: publishedOutput(name, tool.output),
         readOnly: tool.readOnly,
         destructive: tool.destructive ?? false,

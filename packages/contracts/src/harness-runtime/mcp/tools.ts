@@ -41,6 +41,8 @@ export interface ToolDescriptor {
   preload?: boolean;
   /** Both MCP servers validate call input with it before the provider receives the call. */
   input: z.ZodType<JsonObject>;
+  /** Safe correction for a rejected operation input; never include submitted values. */
+  inputError?(error: z.ZodError): string;
   /**
    * The result data, published as the tool's output schema so that code-mode harnesses can type
    * it. Leave it out when a result is not this object, such as a saved file or an image.

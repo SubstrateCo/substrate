@@ -79,3 +79,22 @@ test("execute selects an operation and parses its input with the operation's sch
   });
   expect(() => selectOperation(operations, { name: "missing", input: {} })).toThrow(DiscoveryError);
 });
+
+test("execute returns the provider's safe input correction only after validation fails", () => {
+  const corrected = new Map([
+    [
+      "operation",
+      {
+        ...tool("Operation."),
+        inputError: () => "Use a limit of at most 100.",
+      },
+    ],
+  ]);
+  expect(() => selectOperation(corrected, { name: "operation", input: { limit: 101 } })).toThrow(
+    new DiscoveryError("Use a limit of at most 100."),
+  );
+  expect(selectOperation(corrected, { name: "operation", input: { limit: 10 } })).toEqual({
+    name: "operation",
+    input: { limit: 10 },
+  });
+});
