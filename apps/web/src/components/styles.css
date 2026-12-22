@@ -328,8 +328,11 @@
       width: 0.5rem;
       background-color: transparent;
 
-      &:is(:hover, :focus-visible, :active) {
-        background: linear-gradient(var(--ring), var(--ring)) center / 2px 100% no-repeat;
+      &:is(:hover, :focus-visible, :active)::before {
+        content: "";
+        width: 2px;
+        height: 100%;
+        background-color: var(--ring);
       }
     }
   }
@@ -342,7 +345,6 @@
   & [data-slot="page-header"] [data-variant="title"] {
     font-size: 1rem;
     font-weight: var(--font-weight-semibold);
-    letter-spacing: -0.015em;
   }
 
   & [data-slot="page-sidebar"] [data-slot="page-header"] {
@@ -350,7 +352,7 @@
   }
 
   & [data-slot="page-sidebar"] :is([aria-current="page"], [data-active="true"]) {
-    background-image: linear-gradient(to right, var(--primary) 3px, transparent 3px);
+    box-shadow: inset 3px 0 var(--primary);
     font-weight: var(--font-weight-semibold);
   }
 }
