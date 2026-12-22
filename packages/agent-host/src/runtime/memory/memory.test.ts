@@ -598,6 +598,96 @@ test("background profile changes use verified owner evidence, not a mode permiss
   ]);
 });
 
+test.each([
+  ["profile", 500],
+  ["notes", 500],
+  ["routine", 2000],
+  ["subscription", 2000],
+] as const)(
+  "remember explains the %s entry limit and preserves the existing entry on rejection",
+  async (kind, limit) => {
+    await f.runtime.start();
+    const sent = f.ownerItem({ body: "Keep this preference." });
+    const turn = f.control.queueTurn({ session: sent.session, items: [sent.item] });
+    await f.runtime.sync();
+    await f.settle();
+    const scope: MemoryScope =
+      kind === "profile" || kind === "notes" ? { kind } : { kind, id: crypto.randomUUID() };
+    const request = {
+      organizationId,
+      agentId,
+      sessionId: sent.session.id,
+      turn: { turnId: turn.turn.id, attempt: 1 },
+      tool: "remember" as const,
+    };
+    const input = {
+      scope,
+      text: "x".repeat(limit),
+      sources: [{ kind: "input" as const, id: sent.item.id }],
+    };
+    const saved = await f.runtime.handleLocalTool({ ...request, input });
+    expect(saved.success).toBe(true);
+    const before = await f.runtime.memoryList(agentId);
+    const id = before.find((entry) => entry.scope.kind === kind)!.id;
+    for (const length of new Set([limit + 1, 2001])) {
+      for (const replaces of [undefined, id]) {
+        const oversized: typeof input & { replaces?: string } = {
+          ...input,
+          text: "x".repeat(length),
+        };
+        if (replaces) oversized.replaces = replaces;
+        expect(
+          await f.runtime.handleLocalTool({
+            ...request,
+            input: oversized,
+          }),
+        ).toEqual({
+          success: false,
+          error: {
+            code: "INVALID_INPUT",
+            message: `${kind} memory entry exceeds ${limit} characters. Shorten this entry and retry.`,
+          },
+        });
+        expect(await f.runtime.memoryList(agentId)).toEqual(before);
+      }
+    }
+  },
+);
+
+test("remember keeps total-capacity feedback separate from entry-length feedback", async () => {
+  await f.store.memories.apply(
+    organizationId,
+    agentId,
+    Array.from({ length: 50 }, () => ({
+      op: "add" as const,
+      scope: { kind: "notes" as const },
+      text: "Existing commitment.",
+    })),
+    origin,
+    f.now(),
+  );
+  const before = await f.runtime.memoryList(agentId);
+  await f.runtime.start();
+  const message = await f.message();
+  expect(
+    await f.runtime.handleLocalTool({
+      organizationId,
+      agentId,
+      sessionId: message.sessionId,
+      turn: { turnId: message.turnId, attempt: 1 },
+      tool: "remember",
+      input: { scope: { kind: "notes" }, text: "Another commitment." },
+    }),
+  ).toEqual({
+    success: false,
+    error: {
+      code: "INVALID_INPUT",
+      message: "Memory is full. This update needs 1 more note slot.",
+    },
+  });
+  expect(await f.runtime.memoryList(agentId)).toEqual(before);
+});
+
 test.each(["routine", "subscription"] as const)(
   "a %s follow-up maintains its own notes without needing the original trigger again",
   async (kind) => {
@@ -1052,7 +1142,10 @@ test("owner memory edits enforce home and scope caps and clear turn provenance",
     f.now(),
   );
   const id = added.createdIds[0]!;
-  await rejects(f.runtime.memoryUpdate(id, "x".repeat(501)), /merge or replace entries first/);
+  await rejects(
+    f.runtime.memoryUpdate(id, "x".repeat(501)),
+    /profile memory entry exceeds 500 characters\. Shorten this entry/,
+  );
   await f.runtime.memoryUpdate(id, "Edited by owner.");
   expect(f.changes.at(-1)).toEqual({ userAgentId: agentId });
   expect((await f.runtime.memoryList(agentId))[0]).toMatchObject({

@@ -1,6 +1,10 @@
 import type { LocalToolRequest, WorkspaceApiResult } from "@substrate/contracts/agent-tools/mcp";
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
-import { MemoryCapacityError, type MemoryScope } from "@substrate/contracts/agent-work";
+import {
+  MemoryCapacityError,
+  memoryEntryLengthError,
+  type MemoryScope,
+} from "@substrate/contracts/agent-work";
 
 import type { LiveTurn, RuntimeContext } from "../runtime/context.ts";
 import { excludePrivateMemory } from "../runtime/memory/memory.ts";
@@ -8,6 +12,7 @@ import { runtimeCall, runRuntime, RuntimeWorkError } from "../runtime/work.ts";
 import { memorySources, resolveMemorySources } from "./memory-sources.ts";
 import { searchMemory } from "./search-memory.ts";
 import { Effect } from "effect";
+import { z } from "zod";
 
 /** What the local tools read of the host. A runner without the full runtime can supply it. */
 export type LocalToolContext = Pick<RuntimeContext, "organizationId" | "now" | "progressed"> & {
@@ -218,7 +223,24 @@ export function createLocalTools(
           }),
         );
       if (request.tool === "remember") {
-        const input = mcpTools.remember.input.parse(request.input);
+        const parsed = mcpTools.remember.input.safeParse(request.input);
+        if (!parsed.success) {
+          const scope = mcpTools.remember.input.shape.scope.safeParse(request.input.scope);
+          const text = z.string().trim().safeParse(request.input.text);
+          if (
+            scope.success &&
+            text.success &&
+            parsed.error.issues.some(
+              (issue) =>
+                issue.code === "too_big" && issue.path.length === 1 && issue.path[0] === "text",
+            )
+          ) {
+            const message = memoryEntryLengthError(scope.data, text.data.length);
+            if (message) throw new ToolError("INVALID_INPUT", message);
+          }
+          throw parsed.error;
+        }
+        const input = parsed.data;
         check(input.scope);
         if (input.replaces) {
           const replaced = entries.find((entry) => entry.id === input.replaces);

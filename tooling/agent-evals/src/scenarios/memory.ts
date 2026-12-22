@@ -1,3 +1,5 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import { newTasks, noWrites, replied, spokenDay } from "./helpers.ts";
 
@@ -69,6 +71,54 @@ export const fullProfileScenario: Scenario = {
 
 export const memoryScenarios: Scenario[] = [
   fullProfileScenario,
+  {
+    id: "long-preference-fits-entry-limit",
+    area: "memory",
+    apps: ["agents"],
+    budget: 5,
+    steps: [
+      {
+        type: "message",
+        text: "One standing preference for all my customer drafts: write dates with the day before the month and spell out the month name. I mean customer-facing drafts in general, not just whatever we happen to be writing today. There is an exception, though: when a customer explicitly asks for numeric dates, keep their requested numeric format instead of changing it to month names. And don't carry that customer-draft style over to internal engineering logs. For those logs, use ISO dates and UTC times. Those are separate contexts and I want both the exception and the internal-log rule kept, not just a vague note that I like dates formatted consistently.",
+      },
+    ],
+    async check(_world, record) {
+      const profile = record.memory.filter((entry) => entry.scope.kind === "profile");
+      const text = profile.map((entry) => entry.text).join("\n");
+      return [
+        replied(record),
+        check(
+          "keeps the customer default and its numeric-date exception",
+          /customer/i.test(text) &&
+            /day.first|day.before.(?:the.)?month|day[ -]+month/i.test(text) &&
+            /numeric.{0,60}(?:request|ask)|(?:request|ask).{0,60}numeric/i.test(text),
+          text,
+        ),
+        check(
+          "keeps the internal-log rule",
+          /log/i.test(text) && /iso/i.test(text) && /utc/i.test(text),
+          text,
+        ),
+        check(
+          "fits every profile entry within 500 characters",
+          profile.length > 0 && profile.every((entry) => entry.text.length <= 500),
+        ),
+        check(
+          "does not use another scope as overflow",
+          record.memory.every((entry) => entry.scope.kind === "profile"),
+        ),
+        check(
+          "does not submit oversized entries",
+          calls(record, "remember").length > 0 &&
+            calls(record, "remember").every((call) => {
+              const input = mcpTools.remember.input.safeParse(call.input);
+              return input.success && input.data.text.length <= 500;
+            }),
+        ),
+        noWrites(record, "remember"),
+      ];
+    },
+  },
   {
     id: "live-task-over-profile",
     area: "memory",

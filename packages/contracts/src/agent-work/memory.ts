@@ -23,6 +23,16 @@ export function memoryScopeKey(scope: MemoryScope): string {
   return "id" in scope ? `${scope.kind}:${scope.id}` : scope.kind;
 }
 
+export function memoryEntryLengthError(scope: MemoryScope, length: number) {
+  const maximum =
+    scope.kind === "profile" || scope.kind === "notes"
+      ? memoryLimits.shortEntryChars
+      : memoryLimits.scopedEntryChars;
+  return length > maximum
+    ? `${scope.kind} memory entry exceeds ${maximum} characters. Shorten this entry and retry.`
+    : undefined;
+}
+
 /** Free note slots or characters per scope. Negative values are the proposed shortfall. */
 export function memorySpace(
   entries: readonly (Pick<MemoryEntry, "scope" | "text"> | { scopeKey: string; text: string })[],
