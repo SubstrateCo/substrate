@@ -450,9 +450,12 @@ export function createTurnExecutor(
       const message = messages.get(id);
       if (message) items.unshift(threadContextItem(message));
     }
-    const reflection =
-      session.kind === "memory" ? yield* prepareReflection(context, hostTurn, instructions) : null;
-    if (reflection) for (const item of items) item.body = reflection.text;
+    let reflection: LiveTurn["reflection"] = null;
+    if (session.kind === "memory") {
+      const { text, ...review } = yield* prepareReflection(context, hostTurn, instructions);
+      for (const item of items) item.body = text;
+      reflection = review;
+    }
     let threadSeenAt: string | null = null;
     if (
       (session.kind === "thread" || session.kind === "dm") &&
@@ -788,15 +791,7 @@ export function createTurnExecutor(
       outputs: [],
       answeredInPlace: false,
       nudged: false,
-      reflection: loaded.reflection
-        ? {
-            through: loaded.reflection.through,
-            entries: loaded.reflection.entries,
-            sources: loaded.reflection.sources,
-            private: loaded.reflection.private,
-            committed: loaded.reflection.committed,
-          }
-        : null,
+      reflection: loaded.reflection,
       events: deps.work.serial(),
       ended: Deferred.makeUnsafe<void>(),
     };
