@@ -775,12 +775,36 @@ test("an open of a session that closes after its live turn waits with session-cl
   }
 });
 
+test("concurrent opens and a warm follow-up share one native launch; a cold resume adds one", async () => {
+  const f = await host();
+  try {
+    const [first, concurrent] = await Promise.all([f.host.execute(open), f.host.execute(open)]);
+    expect(concurrent.nativeSessionId).toBe(first.nativeSessionId);
+    expect([first.disposition, concurrent.disposition].sort()).toEqual(["created", "reused"]);
+    const followUp = { ...open, nativeSessionId: first.nativeSessionId };
+    expect((await f.host.execute(followUp)).disposition).toBe("reused");
+    expect(f.native.state.resumes).toEqual([undefined]);
+    await f.host.execute({ ...open, type: "close" });
+    expect((await f.host.execute(followUp)).disposition).toBe("resumed");
+    expect(f.native.state.resumes).toEqual([undefined, first.nativeSessionId]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("open keeps session prefixes out of shared instructions and reports failed resumes", async () => {
   const f = await host();
   try {
     await f.host.configure({ organizationId: "org-a", agents: [agent({ harness: "opencode" })] });
     const ref = await f.host.execute({ ...open, nativeSessionId: "lost" });
-    expect(ref).toMatchObject({ nativeSessionId: "native-new", resumed: false });
+    expect(ref).toMatchObject({
+      nativeSessionId: "native-new",
+      resumed: false,
+      disposition: "fallback",
+    });
+    const reused = await f.host.execute({ ...open, nativeSessionId: ref.nativeSessionId });
+    expect(reused.disposition).toBe("reused");
+    expect(f.native.state.resumes).toEqual(["lost", undefined]);
     const instructions = await readFile(join(root, "orgs", "org-a", agentId, "AGENTS.md"), "utf8");
     expect(instructions).not.toContain("# Managed policy");
     expect(instructions).toContain("Work locally");
@@ -793,6 +817,7 @@ test("open keeps session prefixes out of shared instructions and reports failed 
       }),
       { code: "resume-failed" },
     );
+    expect(f.native.state.resumes).toEqual(["lost", undefined, "lost"]);
   } finally {
     await f.host.dispose();
   }

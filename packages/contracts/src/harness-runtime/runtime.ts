@@ -107,6 +107,8 @@ export const harnessSessionRefSchema = z.object({
   capabilities: adapterCapabilitiesSchema,
   /** False when a new native session started instead of resuming nativeSessionId. */
   resumed: z.boolean(),
+  /** How this open resolved. A fallback replaces a missing native session. */
+  disposition: z.enum(["created", "resumed", "reused", "fallback"]).optional(),
 });
 export type HarnessSessionRef = z.infer<typeof harnessSessionRefSchema>;
 

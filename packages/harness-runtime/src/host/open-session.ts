@@ -133,7 +133,9 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
         options.emit(scope, body, eventScope === "turn" ? live?.turn : undefined),
     };
     let adapter: SessionAdapter;
-    let resumed = Boolean(command.nativeSessionId);
+    let disposition: HarnessSessionRef["disposition"] = command.nativeSessionId
+      ? "resumed"
+      : "created";
     const connection = yield* Effect.result(
       options.connect(agent.harness, context, prefix, command.nativeSessionId),
     );
@@ -157,7 +159,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
         return yield* Effect.fail(connection.failure);
       log("harness.session.resume-fallback", { level: "warn", reason: "session-not-found" });
       adapter = yield* options.connect(agent.harness, context, prefix);
-      resumed = false;
+      disposition = "fallback";
     }
     const ref: HarnessSessionRef = {
       id: command.sessionId,
@@ -169,7 +171,8 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       get capabilities() {
         return adapter.capabilities;
       },
-      resumed,
+      resumed: disposition === "resumed",
+      disposition,
     };
     live = Object.assign(lifecycle, {
       diagnostics,

@@ -374,7 +374,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           command.nativeSessionId !== existing.ref.nativeSessionId);
       if (!stale && (existing.state === "idle" || existing.state === "running")) {
         existing.idleSince = clock.now();
-        return structuredClone(existing.ref);
+        return structuredClone({ ...existing.ref, disposition: "reused" as const });
       }
       if (!stale && existing.state === "draining")
         return yield* Effect.fail(
