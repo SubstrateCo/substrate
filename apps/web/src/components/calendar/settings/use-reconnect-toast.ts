@@ -39,9 +39,9 @@ export function useReconnectToast(
         });
         return;
       case "failed":
-        toast.error(`${provider} didn’t finish connecting`, {
+        toast.error(`Couldn’t confirm ${provider} calendar access`, {
           id: toastId,
-          description: "Nothing changed. Try again and allow access to your calendars.",
+          description: "Try again and allow access to your calendars.",
           duration: Number.POSITIVE_INFINITY,
           action: { label: "Try again", onClick: () => retry() },
           onDismiss: () => done(),
@@ -49,7 +49,7 @@ export function useReconnectToast(
         return;
       case "checking":
         // Our Spinner, not toast.loading: Sonner's loader wrapper overlaps the text when unstyled.
-        toast(`${provider} account connected`, {
+        toast(`Checking ${provider} calendar access`, {
           id: toastId,
           icon: createElement(Spinner),
           description: "Checking access to your calendars…",

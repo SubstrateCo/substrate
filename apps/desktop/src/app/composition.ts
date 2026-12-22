@@ -157,12 +157,14 @@ export function composeDesktop(options: {
       openExternal: options.openExternal ?? (() => {}),
       openEvent: options.openCalendarEvent ?? (() => {}),
     });
+  let realtimeChanges = 0;
   const socket = createRealtimeController({
     backend: options.backend,
     getCookie: () => options.getCookie(),
     onIncompatible: options.onRealtimeIncompatible,
     onHandshakeIncompatible: options.onRealtimeHandshakeIncompatible,
     emit: (event) => {
+      if (event.type === "change") realtimeChanges++;
       const settingsChanged =
         event.type === "change" && event.domain === "notification-preferences";
       if (event.type === "ready" || settingsChanged) alertPreferences.restart();
@@ -222,6 +224,7 @@ export function composeDesktop(options: {
   return {
     harness,
     workerRetention: () => Array.from(retention, (read) => read()),
+    realtimeChanges: () => realtimeChanges,
     agentWork,
     mcp,
     realtime,

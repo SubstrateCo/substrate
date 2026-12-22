@@ -9,7 +9,6 @@ import {
 } from "@/components/interactions/interaction-types";
 import { MobileSectionNav } from "@/components/layout/navigation/mobile-section-nav";
 import {
-  PageBody,
   PageContent,
   PageLayout,
   PageSidebar,
@@ -104,9 +103,7 @@ function InteractionsLayout() {
         </PageSidebarContent>
       </PageSidebar>
       <PageContent>
-        <PageBody>
-          <Outlet />
-        </PageBody>
+        <Outlet />
       </PageContent>
     </PageLayout>
   );

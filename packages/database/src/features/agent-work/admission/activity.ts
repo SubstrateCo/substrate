@@ -4,7 +4,11 @@ import { actors } from "../../../core/actors/schema";
 import { userAgents } from "../../../core/actors/user-agents.schema";
 import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { messagingMessages, messagingParticipants } from "../../messaging/schema";
+import {
+  messagingConversations,
+  messagingMessages,
+  messagingParticipants,
+} from "../../messaging/schema";
 import { invalidateUnstarted } from "../host/lifecycle/invalidation";
 import { agentSessions } from "../queue/sessions.schema";
 import { sourceRefSql } from "../queue/source-ref-sql";
@@ -255,6 +259,25 @@ export function attentionHold(db: DatabaseExecutor, phase: DeliveryPhase) {
     when ${agentWorkItems.source} = 'subscription_event' and not (${watchLive}) then 'source_held'
     when ${continuationLineageHeldPredicate()} then 'source_held'
     else null end`;
+}
+
+/**
+ * Equivalent to `attentionHold(db, "start") = 'budget_held'` for a queued `subscription_event`
+ * item with a `goal_turn_id` that is not collaboration-held. Skips unreachable branches
+ * (`liveDelegation`, `watchLive`, `continuationLineageHeld`) whose SQL would otherwise inflate
+ * every `heldReplies` and `accountAttention` plan.
+ */
+export function subscriptionBudgetHeld(
+  db: DatabaseExecutor,
+  conversationVisible?: (conversation: typeof messagingConversations) => SQLWrapper,
+) {
+  return and(
+    sql`not ${desktopDevices.backgroundPaused}`,
+    exhausted(agentWorkItems.sessionId, agentWorkItems.goalTurnId),
+    collaborationLive(db, agentWorkItems.collaborationRootTurnId, conversationVisible),
+    currentTaskScope(agentWorkItems.sessionId),
+    sql`not ${upstreamHeld(agentWorkItems)}`,
+  )!;
 }
 
 export function deliverable(

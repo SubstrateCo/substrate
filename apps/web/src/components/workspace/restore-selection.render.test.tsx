@@ -12,15 +12,15 @@ import { createContext, useContext } from "react";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, expect, test } from "bun:test";
 
-const { useRestoreSelection } = await import("./use-restore-selection");
+const { RestoreSelection } = await import("./restore-selection");
 
 afterEach(cleanup);
 
-async function fixture(to: Parameters<typeof useRestoreSelection>[0], initialUrl: string) {
+async function fixture(to: "/messages" | "/tasks", initialUrl: string) {
   const Selection = createContext<string | undefined>(undefined);
   function Page() {
-    useRestoreSelection(to, useContext(Selection));
-    return null;
+    const id = useContext(Selection);
+    return id ? <RestoreSelection to={to} id={id} /> : null;
   }
   const root = createRootRoute();
   const before = createRoute({ getParentRoute: () => root, path: "/before" });

@@ -121,8 +121,8 @@ test("published workflow, custom field, and rearranged layout stay attached to a
   const { page } = user;
   const settingsSection = (name: string) =>
     page
-      .getByRole("tablist", { name: "Project settings", exact: true })
-      .getByRole("tab", { name, exact: true });
+      .getByRole("navigation", { name: "Project settings", exact: true })
+      .getByRole("button", { name, exact: true });
 
   await visit(user, undefined, "/tasks");
   await page

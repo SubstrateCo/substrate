@@ -1,34 +1,21 @@
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 import { accessNotificationKinds } from "@substrate/contracts/notifications/alerts";
 
-import { entities } from "../../core/entities/schema";
-import type { RepositoryContext } from "../../core/repository-context";
+import {
+  precomputedEntityReadable,
+  type PrecomputedAccessColumns,
+} from "../../core/permissions/visibility";
 import { notifications } from "./schema";
-import { and, eq, exists, inArray, or, type SQLWrapper } from "drizzle-orm";
-
-/** Feed reads and attention counts must agree on which record types can be presented. */
-function visibleRecordTarget(ctx: RepositoryContext, entityId: SQLWrapper) {
-  return and(
-    ctx.readable(entityId),
-    exists(
-      ctx.db
-        .select({ id: entities.entityId })
-        .from(entities)
-        .where(
-          and(
-            eq(entities.organizationId, ctx.scope.organizationId),
-            eq(entities.entityId, entityId),
-            inArray(entities.entityType, contextEntityTypes),
-          ),
-        ),
-    ),
-  )!;
-}
+import { inArray, or, type SQLWrapper } from "drizzle-orm";
 
 /** Access notices remain as safe placeholders after access is lost. Other record notices do not. */
-export function visibleNotificationRecord(ctx: RepositoryContext) {
+export function precomputedNotificationRecordVisible(
+  access: PrecomputedAccessColumns,
+  kindColumn: SQLWrapper = notifications.kind,
+  entityIdColumn: SQLWrapper = notifications.entityId,
+) {
   return or(
-    inArray(notifications.kind, accessNotificationKinds),
-    visibleRecordTarget(ctx, notifications.entityId),
+    inArray(kindColumn, accessNotificationKinds),
+    precomputedEntityReadable(access, entityIdColumn, "view", contextEntityTypes),
   )!;
 }

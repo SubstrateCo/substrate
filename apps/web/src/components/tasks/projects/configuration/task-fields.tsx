@@ -8,7 +8,8 @@ import { ConfigurationSelect } from "./configuration-select";
 import { addTaskField, changeTaskFieldType, taskFieldHasDefaults } from "./field-draft";
 import { AppTable, createAppColumnHelper } from "@/components/data-table";
 import { Tag } from "@/components/feedback/badges/tag";
-import { SettingsCard, SettingsPanel, SettingsSection } from "@/components/layout/settings";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { SettingsCard, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -318,110 +319,107 @@ function FieldDetail({
       aria-label={`${field.name || "Unnamed field"} settings`}
       className="grid max-w-4xl min-w-0 flex-1 content-start gap-6"
     >
-      <SettingsPanel title={field.name || "Unnamed field"}>
-        <SettingsSection
-          title="Definition"
-          description={
-            !canManageFields && value.canEdit
-              ? "Only workspace owners and admins can create or rename custom fields."
-              : undefined
-          }
-        >
-          <SettingsCard>
-            <div className="grid gap-2">
-              <fieldset
-                disabled={!canManageFields || !value.canEdit}
-                className="flex min-w-0 flex-col gap-4 sm:flex-row"
-              >
-                <div className="min-w-0 flex-1">
-                  <Field>
-                    <FieldLabel htmlFor={`field-${field.id}`}>Field name</FieldLabel>
-                    <Input
-                      id={`field-${field.id}`}
-                      value={field.name}
-                      maxLength={200}
-                      aria-invalid={!field.name.trim()}
-                      aria-describedby={!field.name.trim() ? `field-${field.id}-error` : undefined}
-                      onChange={(event) => {
-                        if (!canManageFields || !value.canEdit) return;
-                        onChange({
-                          ...value,
-                          fields: value.fields.map((item) =>
-                            item.id === field.id ? { ...item, name: event.target.value } : item,
-                          ),
-                        });
-                      }}
-                    />
-                    {!field.name.trim() && (
-                      <FieldError id={`field-${field.id}-error`}>Enter a field name.</FieldError>
-                    )}
-                  </Field>
-                </div>
-                <div className="shrink-0 sm:w-48">
-                  <fieldset disabled={existing || hasDefaults}>
-                    <ConfigurationSelect
-                      label="Field type"
-                      value={field.type}
-                      options={fieldTypes}
-                      onChange={(type) => {
-                        if (!canChangeType) return;
-                        if (type === "text" || type === "number" || type === "boolean")
-                          onChange(changeTaskFieldType(value, field.id, type));
-                      }}
-                    />
-                  </fieldset>
-                </div>
-              </fieldset>
-              {existing ? (
-                <FieldDescription>Saved field types cannot change.</FieldDescription>
-              ) : (
-                hasDefaults && (
-                  <FieldDescription>
-                    Clear defaults before changing type. Re-enable unchecked task types to clear
-                    their defaults too.
-                  </FieldDescription>
-                )
-              )}
-            </div>
-          </SettingsCard>
-        </SettingsSection>
-        <SettingsSection title="Task type rules">
-          <div className="grid min-w-0 gap-3">
-            {!!saved.catalog.variants.length && (
-              <p id="saved-field-rules" className="text-sm text-muted-foreground">
-                {savedAssignments && "Saved assignments cannot be removed. "}
-                Requirements on saved task types need a migration.
-              </p>
+      <PageHeader title={field.name || "Unnamed field"} />
+      <SettingsSection
+        title="Definition"
+        description={
+          !canManageFields && value.canEdit
+            ? "Only workspace owners and admins can create or rename custom fields."
+            : undefined
+        }
+      >
+        <SettingsCard>
+          <div className="grid gap-2">
+            <fieldset
+              disabled={!canManageFields || !value.canEdit}
+              className="flex min-w-0 flex-col gap-4 sm:flex-row"
+            >
+              <div className="min-w-0 flex-1">
+                <Field>
+                  <FieldLabel htmlFor={`field-${field.id}`}>Field name</FieldLabel>
+                  <Input
+                    id={`field-${field.id}`}
+                    value={field.name}
+                    maxLength={200}
+                    aria-invalid={!field.name.trim()}
+                    aria-describedby={!field.name.trim() ? `field-${field.id}-error` : undefined}
+                    onChange={(event) => {
+                      if (!canManageFields || !value.canEdit) return;
+                      onChange({
+                        ...value,
+                        fields: value.fields.map((item) =>
+                          item.id === field.id ? { ...item, name: event.target.value } : item,
+                        ),
+                      });
+                    }}
+                  />
+                  {!field.name.trim() && (
+                    <FieldError id={`field-${field.id}-error`}>Enter a field name.</FieldError>
+                  )}
+                </Field>
+              </div>
+              <div className="shrink-0 sm:w-48">
+                <fieldset disabled={existing || hasDefaults}>
+                  <ConfigurationSelect
+                    label="Field type"
+                    value={field.type}
+                    options={fieldTypes}
+                    onChange={(type) => {
+                      if (!canChangeType) return;
+                      if (type === "text" || type === "number" || type === "boolean")
+                        onChange(changeTaskFieldType(value, field.id, type));
+                    }}
+                  />
+                </fieldset>
+              </div>
+            </fieldset>
+            {existing ? (
+              <FieldDescription>Saved field types cannot change.</FieldDescription>
+            ) : (
+              hasDefaults && (
+                <FieldDescription>
+                  Clear defaults before changing type. Re-enable unchecked task types to clear their
+                  defaults too.
+                </FieldDescription>
+              )
             )}
-            {!value.catalog.variants.some((variant) =>
-              variant.fields.some((item) => item.fieldId === field.id),
-            ) && <FieldError>Choose at least one task type before saving.</FieldError>}
-            <AppTable
-              name={`Task types for ${field.name}`}
-              columns={columns}
-              data={value.catalog.variants}
-              getRowId={(variant) => variant.id}
-              pagination={{ mode: "client", pageSize: 100 }}
-              empty={{ title: "No task types", icon: Type }}
-              renderMobileRow={(variant) => {
-                const row = controls(variant);
-                return (
-                  <div className="grid gap-3 py-2">
-                    <div className="flex min-h-11 items-center">{row.applies}</div>
-                    <Field orientation="horizontal">
-                      <FieldLabel htmlFor={`${field.id}-${variant.id}-required`}>
-                        Required
-                      </FieldLabel>
-                      {row.required}
-                    </Field>
-                    {row.defaultValue}
-                  </div>
-                );
-              }}
-            />
           </div>
-        </SettingsSection>
-      </SettingsPanel>
+        </SettingsCard>
+      </SettingsSection>
+      <SettingsSection title="Task type rules">
+        <div className="grid min-w-0 gap-3">
+          {!!saved.catalog.variants.length && (
+            <p id="saved-field-rules" className="text-sm text-muted-foreground">
+              {savedAssignments && "Saved assignments cannot be removed. "}
+              Requirements on saved task types need a migration.
+            </p>
+          )}
+          {!value.catalog.variants.some((variant) =>
+            variant.fields.some((item) => item.fieldId === field.id),
+          ) && <FieldError>Choose at least one task type before saving.</FieldError>}
+          <AppTable
+            name={`Task types for ${field.name}`}
+            columns={columns}
+            data={value.catalog.variants}
+            getRowId={(variant) => variant.id}
+            pagination={{ mode: "client", pageSize: 100 }}
+            empty={{ title: "No task types", icon: Type }}
+            renderMobileRow={(variant) => {
+              const row = controls(variant);
+              return (
+                <div className="grid gap-3 py-2">
+                  <div className="flex min-h-11 items-center">{row.applies}</div>
+                  <Field orientation="horizontal">
+                    <FieldLabel htmlFor={`${field.id}-${variant.id}-required`}>Required</FieldLabel>
+                    {row.required}
+                  </Field>
+                  {row.defaultValue}
+                </div>
+              );
+            }}
+          />
+        </div>
+      </SettingsSection>
     </section>
   );
 }

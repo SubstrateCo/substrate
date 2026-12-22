@@ -72,7 +72,6 @@ function pauseDescription(state: MuteState) {
 }
 
 export function AlertSettings({ preferences, pending, onChange }: AccountSettingsProps) {
-  const mobile = !useMinWidth("md");
   const pause = muteState(preferences.pausedUntil);
   const { schedule } = preferences;
   const scheduleDisabled = pending || !preferences.alertsEnabled;
@@ -81,14 +80,7 @@ export function AlertSettings({ preferences, pending, onChange }: AccountSetting
       schedule: { ...(schedule ?? defaultSchedule), ...change, timeZone: localTimeZone() },
     });
   return (
-    <SettingsSection
-      title="Alerts"
-      description={
-        mobile
-          ? "Alerts are system notifications in the desktop app and on devices with push notifications on. These settings apply across your devices. Every item stays in your notification feed, even when alerts are off."
-          : "Alerts are system notifications on this computer. Every item stays in your notification feed, even when alerts are off."
-      }
-    >
+    <SettingsSection title="Alerts">
       <SettingsCard divided>
         <SettingsToggle
           label="Show alerts"
@@ -219,10 +211,7 @@ export function WorkspaceAlertSettings({
 }) {
   const mute = muteState(preferences.mutedUntil);
   return (
-    <SettingsSection
-      title="This workspace"
-      description="These settings apply only to you, in this workspace."
-    >
+    <SettingsSection title="This workspace">
       <SettingsCard divided>
         <SettingsSelect
           label="Channels"

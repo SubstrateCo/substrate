@@ -90,6 +90,7 @@ await mock.module("../app/diagnostic-log.ts", () => ({
   createDiagnosticLog: () => () => {},
 }));
 const { setupScreenNotifications } = await import("./screen-notifications.ts");
+let overlayCreations = 0;
 const notifications = setupScreenNotifications({
   rendererURL,
   partition: "test",
@@ -97,6 +98,9 @@ const notifications = setupScreenNotifications({
   production: true,
   userData: join(tmpdir(), "opencode", `overlay-test-${process.pid}`),
   onWake() {},
+  onOverlayCreated() {
+    overlayCreations++;
+  },
 });
 notifications.center.post({
   id: "meeting",
@@ -140,7 +144,12 @@ async function scenario() {
       await interactive(true);
       notifications.center.retract("meeting");
       await interactive(false);
-      return { callsAfterBurst, calls: first.mouseCalls, removed: sender.removed };
+      return {
+        callsAfterBurst,
+        calls: first.mouseCalls,
+        removed: sender.removed,
+        overlayCreations,
+      };
     }
     case "wrong-document": {
       first.webContents.emit("did-finish-load");
@@ -174,7 +183,14 @@ async function scenario() {
         staleRejected = true;
       }
       const cards = await ready(second);
-      return { first: state(first), before, after: state(second), staleRejected, cards };
+      return {
+        first: state(first),
+        before,
+        after: state(second),
+        staleRejected,
+        cards,
+        overlayCreations,
+      };
     }
     case "load-failure":
       first.webContents.emit(

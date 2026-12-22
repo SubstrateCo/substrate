@@ -6,7 +6,12 @@ import { organizationConnections } from "../../core/connections/schema";
 import { entities } from "../../core/entities/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member } from "../../core/organizations/schema";
-import { entityReaders, readableCondition } from "../../core/permissions/visibility";
+import {
+  entityReaders,
+  precomputedEntityReadable,
+  readableCondition,
+  type PrecomputedAccessColumns,
+} from "../../core/permissions/visibility";
 import type { SessionIdentity } from "../../core/session/identity";
 import {
   AccessDeniedError,
@@ -328,6 +333,75 @@ export function visibleConversations(
       ),
     ),
   );
+}
+
+/**
+ * Conversation visibility predicate reusing precomputed viewer/workspace access, disabled-app CTEs,
+ * and an already-joined live `messaging_participants` row for the viewer's human actor.
+ * Equivalent to `visibleConversations` without repeating correlated actor/member/app subqueries.
+ */
+export function precomputedConversationVisible(
+  access: PrecomputedAccessColumns & {
+    userId: string | SQLWrapper;
+    memberCreatedAt: SQLWrapper;
+    ownParticipant: {
+      conversationId: SQLWrapper;
+      organizationId: SQLWrapper;
+      consentedAt: SQLWrapper;
+    };
+    agentActorEntityId?: string;
+  },
+  conversation: typeof messagingConversations = messagingConversations,
+) {
+  const agentParticipantCheck = access.agentActorEntityId
+    ? sql`AND EXISTS (
+        SELECT 1 FROM ${messagingParticipants} agent_dm_viewer
+        WHERE agent_dm_viewer.conversation_id = ${conversation.id}
+          AND agent_dm_viewer.actor_entity_id = ${access.agentActorEntityId}::uuid
+          AND agent_dm_viewer.left_at IS NULL
+      )`
+    : sql``;
+  return sql`(
+    (${conversation.kind} <> 'agent_dm' OR (
+      ${conversation.organizationId} = ${access.organizationId}
+      AND ${conversation.createdBy} = ${access.userId}
+      ${agentParticipantCheck}
+    ))
+    AND (
+      (${conversation.subjectEntityId} IS NOT NULL
+        AND ${conversation.organizationId} = ${access.organizationId}
+        AND ${access.isMember}
+        AND ${precomputedEntityReadable(access, conversation.subjectEntityId, "view")})
+      OR (${conversation.subjectEntityId} IS NULL AND (
+        (${conversation.kind} = 'channel' AND ${conversation.private} = false AND (
+          ${conversation.organizationId} = ${access.organizationId}
+          OR EXISTS (
+            SELECT 1 FROM ${messagingConnections}
+            JOIN ${organizationConnections}
+              ON ${connectedOrganizations(conversation.organizationId, messagingConnections.organizationId, true)}
+            WHERE ${messagingConnections.conversationId} = ${conversation.id}
+              AND ${messagingConnections.organizationId} = ${access.organizationId}
+              AND ${messagingConnections.disconnectedAt} IS NULL
+          )
+        ))
+        OR (${access.ownParticipant.conversationId} IS NOT NULL
+          AND ${access.ownParticipant.organizationId} = ${access.organizationId}
+          AND (
+            ${access.ownParticipant.organizationId} = ${conversation.organizationId}
+            OR (${access.ownParticipant.consentedAt} IS NOT NULL
+              AND ${access.memberCreatedAt} <= ${access.ownParticipant.consentedAt}
+              AND EXISTS (
+                SELECT 1 FROM ${messagingConnections}
+                JOIN ${organizationConnections}
+                  ON ${connectedOrganizations(conversation.organizationId, messagingConnections.organizationId, false)}
+                WHERE ${messagingConnections.conversationId} = ${access.ownParticipant.conversationId}
+                  AND ${messagingConnections.organizationId} = ${access.ownParticipant.organizationId}
+                  AND ${messagingConnections.disconnectedAt} IS NULL
+              ))
+          ))
+      ))
+    )
+  )`;
 }
 
 /** A person reads a record's discussion when they can read the record. Agents never do here. */

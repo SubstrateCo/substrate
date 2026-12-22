@@ -108,11 +108,6 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
     <>
       <SettingsSection
         title={tier === "personal" ? "Personal connections" : "Workspace connections"}
-        description={
-          tier === "personal"
-            ? "Owned by you. Available only to your agents in this workspace."
-            : "Published for this workspace. Each person signs in with their own account when needed."
-        }
         actions={
           canCreate && (
             <>

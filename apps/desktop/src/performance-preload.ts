@@ -1,3 +1,4 @@
+import { countAnimations } from "./app/animation-counts.ts";
 import { ipcRenderer, webFrame } from "electron";
 
 function inputAge(now: number, lastInput?: number) {
@@ -35,7 +36,7 @@ export function observeRenderer(surface: "workspace" | "meeting" | "overlay") {
       surface,
       pageAgeMs: Math.round(now),
       inputAge: inputAge(now, lastInput),
-      runningAnimations: document.getAnimations().filter((a) => a.playState === "running").length,
+      ...countAnimations(document.getAnimations()),
       longFrames,
       longFrameMs: Math.round(longFrameMs),
       heapKiB: memory && Math.round(memory.usedJSHeapSize / 1024),

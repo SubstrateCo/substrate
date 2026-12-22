@@ -1,0 +1,174 @@
+import { setupDatabase } from "../../testing/database/database";
+import { explainAnalyze, rowsVisited } from "../../testing/plans";
+import { recordQueries } from "../../testing/queries";
+import { messagingMessages } from "../messaging/schema";
+import { notifications } from "./schema";
+import { createFeedService } from "./service";
+import { expect, test } from "bun:test";
+import { sql } from "drizzle-orm";
+
+const f = setupDatabase();
+
+test("unread and first-page all group reads stay bounded as read history grows", async () => {
+  await f.verifyEmails();
+  const dm = await f.messaging("alice").createConversation({
+    kind: "dm",
+    emails: ["bob@example.com"],
+  });
+  const baseTime = "2026-01-01T00:00:00.000Z";
+  const totalHistory = 4000;
+  const unreadCount = 5;
+
+  // Bulk-insert 4,000 read + 5 unread notifications (matching the 400:1 scale used by
+  // retention-work.test.ts so full-table scans exceed index lookups regardless of ANALYZE jitter).
+  await f.db.execute(sql`
+    WITH made AS (
+      INSERT INTO messaging_messages (
+        author_organization_id, conversation_id, author_actor_entity_id, body, created_at
+      )
+      SELECT ${f.orgA}, ${dm.id}::uuid, ${f.alice}::uuid, 'Message ' || n,
+        ${baseTime}::timestamptz + (n * interval '1 second')
+      FROM generate_series(1, ${totalHistory + unreadCount}) n
+      RETURNING id, created_at
+    ), numbered AS (
+      SELECT id, created_at, row_number() OVER (ORDER BY created_at) AS rn FROM made
+    )
+    INSERT INTO notifications (
+      organization_id, recipient_actor_entity_id, kind, event_key, message_id, created_at, read_at
+    )
+    SELECT ${f.orgA}, ${f.bob}::uuid, 'message', 'msg:' || id::text, id, created_at,
+      CASE WHEN rn <= ${totalHistory} THEN created_at + interval '500 milliseconds' END
+    FROM numbered
+  `);
+
+  for (const table of ["notifications", "messaging_messages"])
+    await f.db.execute(sql`ANALYZE ${sql.identifier(table)}`);
+
+  // 1. Unread filter uses notification_unread_idx and does not scan read history.
+  const unreadRecorded = recordQueries();
+  const unreadFeed = createFeedService(unreadRecorded.db, {
+    userId: "bob",
+    organizationId: f.orgA,
+  });
+  const unreadPage = await unreadFeed.groups({ filter: "unread", limit: 20 });
+  expect(unreadPage.items).toHaveLength(unreadCount);
+  expect(unreadPage.nextCursor).toBeNull();
+  expect(unreadPage.items.every((item) => item.unreadCount === 1 && item.count === 1)).toBe(true);
+
+  const unreadGroupIdx = unreadRecorded.queries.findIndex((q) => q.includes("unread_seeds"));
+  expect(unreadGroupIdx).toBeGreaterThanOrEqual(0);
+  const unreadPlan = await explainAnalyze(
+    unreadRecorded.queries[unreadGroupIdx]!,
+    unreadRecorded.parameters[unreadGroupIdx]!,
+  );
+  expect(rowsVisited(unreadPlan, (node) => node["Relation Name"] === "notifications")).toBeLessThan(
+    100,
+  );
+
+  // 2. First-page "all" filter uses bounded recent window instead of grouping full history.
+  const allRecorded = recordQueries();
+  const allFeed = createFeedService(allRecorded.db, { userId: "bob", organizationId: f.orgA });
+  const allPage = await allFeed.groups({ filter: "all", limit: 20 });
+  expect(allPage.items).toHaveLength(20);
+  expect(allPage.nextCursor).not.toBeNull();
+  expect(allPage.items.slice(0, unreadCount).every((item) => item.unreadCount === 1)).toBe(true);
+  expect(allPage.items.slice(unreadCount).every((item) => item.unreadCount === 0)).toBe(true);
+
+  const allGroupIdx = allRecorded.queries.findIndex((q) => q.includes("recent_raw"));
+  expect(allGroupIdx).toBeGreaterThanOrEqual(0);
+  // Fast path succeeded without falling back to a second full-history grouping query.
+  expect(allRecorded.queries.filter((q) => q.includes("DISTINCT ON (group_key)"))).toHaveLength(1);
+  const allPlan = await explainAnalyze(
+    allRecorded.queries[allGroupIdx]!,
+    allRecorded.parameters[allGroupIdx]!,
+  );
+  expect(rowsVisited(allPlan, (node) => node["Relation Name"] === "notifications")).toBeLessThan(
+    450,
+  );
+});
+
+test("first-page all group reads fall back cleanly when one busy thread fills the recent window", async () => {
+  await f.verifyEmails();
+  const dm = await f.messaging("alice").createConversation({
+    kind: "dm",
+    emails: ["bob@example.com"],
+  });
+  const baseTime = new Date("2026-02-01T00:00:00.000Z").getTime();
+
+  const [olderRoot, busyRoot] = await f.db
+    .insert(messagingMessages)
+    .values([
+      {
+        authorOrganizationId: f.orgA,
+        conversationId: dm.id,
+        authorActorEntityId: f.alice,
+        body: "Older group",
+        createdAt: new Date(baseTime),
+      },
+      {
+        authorOrganizationId: f.orgA,
+        conversationId: dm.id,
+        authorActorEntityId: f.alice,
+        body: "Busy thread root",
+        createdAt: new Date(baseTime + 1000),
+      },
+    ])
+    .returning({ id: messagingMessages.id, createdAt: messagingMessages.createdAt });
+
+  // 70 replies exceeds the 64-row fast-path window for limit=2, forcing fallback to find olderRoot.
+  const replies = await f.db
+    .insert(messagingMessages)
+    .values(
+      Array.from({ length: 70 }, (_, index) => ({
+        authorOrganizationId: f.orgA,
+        conversationId: dm.id,
+        authorActorEntityId: f.alice,
+        threadId: busyRoot!.id,
+        body: `Reply ${index}`,
+        createdAt: new Date(baseTime + (index + 2) * 1000),
+      })),
+    )
+    .returning({ id: messagingMessages.id, createdAt: messagingMessages.createdAt });
+
+  await f.db.insert(notifications).values([
+    {
+      organizationId: f.orgA,
+      recipientActorEntityId: f.bob,
+      kind: "message",
+      eventKey: `msg:${olderRoot!.id}`,
+      messageId: olderRoot!.id,
+      createdAt: olderRoot!.createdAt,
+    },
+    {
+      organizationId: f.orgA,
+      recipientActorEntityId: f.bob,
+      kind: "message",
+      eventKey: `msg:${busyRoot!.id}`,
+      messageId: busyRoot!.id,
+      createdAt: busyRoot!.createdAt,
+    },
+    ...replies.map((reply) => ({
+      organizationId: f.orgA,
+      recipientActorEntityId: f.bob,
+      kind: "reply" as const,
+      eventKey: `reply:${reply.id}`,
+      messageId: reply.id,
+      createdAt: reply.createdAt,
+    })),
+  ]);
+
+  const feed = createFeedService(f.db, { userId: "bob", organizationId: f.orgA });
+  const page = await feed.groups({ filter: "all", limit: 2 });
+  expect(page.items).toHaveLength(2);
+  expect(page.nextCursor).toBeNull();
+  expect(page.items[0]).toMatchObject({
+    groupKey: `thread:${busyRoot!.id}`,
+    count: 71,
+    unreadCount: 71,
+  });
+  expect(page.items[1]).toMatchObject({
+    groupKey: `thread:${olderRoot!.id}`,
+    count: 1,
+    unreadCount: 1,
+  });
+});

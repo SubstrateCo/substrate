@@ -96,6 +96,15 @@ export const agentWorkItems = pgTable(
     index("agent_work_items_uncertain_idx")
       .on(table.organizationId, table.userAgentId)
       .where(sql`${table.status} = 'uncertain'`),
+    // Attention and Needs you read an owner's few uncertain or held subscription items directly.
+    index("agent_work_items_owner_uncertain_idx")
+      .on(table.ownerUserId, table.organizationId, table.createdAt, table.id)
+      .where(sql`${table.status} = 'uncertain'`),
+    index("agent_work_items_owner_pending_sub_idx")
+      .on(table.ownerUserId, table.organizationId)
+      .where(
+        sql`${table.status} = 'pending' AND ${table.turnId} IS NULL AND ${table.source} = 'subscription_event' AND ${table.agentHops} = 0`,
+      ),
     index("agent_work_items_session_idx").on(table.sessionId, table.status),
     // Wake, memory review and subscription review checks find an agent's few items of these
     // sources without reading its whole history.

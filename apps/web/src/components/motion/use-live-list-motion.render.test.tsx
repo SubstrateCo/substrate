@@ -1,9 +1,11 @@
 import "@/components/test-support";
-import { act, cleanup, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 
 const { useLiveListMotion } = await import("./use-live-list-motion");
 const { Button } = await import("@/components/ui/button");
+const { HeaderActivity } = await import("../agent-work/conversation/header-activity");
+const { WorkspaceAgentActivity } = await import("../agent-work/workspace-agent-activity");
 
 type Motion = {
   node: HTMLElement;
@@ -172,4 +174,51 @@ test("a nested membership change resizes the dropdown even when owner groups sta
     { height: "40px" },
     { height: "60px" },
   ]);
+});
+
+test("the mixed activity menu preserves agent enter and exit easing inside an existing owner group", async () => {
+  const owner = { userId: "owner", name: "Owner" };
+  const own = {
+    id: "own",
+    name: "Own agent",
+    avatar: null,
+    mood: "working" as const,
+    status: "Working",
+    owner,
+    row: <WorkspaceAgentActivity name="Own agent" avatar={null} runs={[]} status="Working" />,
+  };
+  const shared = {
+    id: "shared",
+    name: "Shared agent",
+    avatar: null,
+    mood: "working" as const,
+    status: "Working",
+    owner,
+  };
+  const view = render(<HeaderActivity agents={[own]} />);
+  await act(async () => {
+    fireEvent.click(view.getByRole("button", { name: "1 working" }));
+  });
+  expect(motions).toHaveLength(0);
+  view.rerender(<HeaderActivity agents={[own, shared]} />);
+  expect(
+    motions.some(
+      ({ node, frames }) =>
+        node.textContent === "Shared agentWorking" &&
+        frames[0]?.opacity === 0 &&
+        frames[1]?.opacity === 1,
+    ),
+  ).toBe(true);
+  motions = [];
+  view.rerender(<HeaderActivity agents={[own]} />);
+  expect(
+    motions.some(
+      ({ node, frames }) =>
+        node.inert &&
+        node.textContent === "Shared agentWorking" &&
+        frames[0]?.opacity === 1 &&
+        frames[1]?.opacity === 0,
+    ),
+  ).toBe(true);
+  expect(view.getByText("Own agent")).not.toBeNull();
 });

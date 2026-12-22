@@ -74,7 +74,10 @@ export function AgentDecisionDeck({
     <div className="flex min-h-0 flex-1">
       <nav
         aria-label="Agents needing you"
-        className="w-14 shrink-0 overflow-y-auto overscroll-contain border-r bg-inset p-1"
+        className={cn(
+          "w-14 shrink-0 overflow-y-auto overscroll-contain border-r bg-inset p-1",
+          groups.length === 1 && "max-md:hidden",
+        )}
       >
         <ul ref={rail} className="relative flex flex-col gap-1">
           {groups.map((agent) => (

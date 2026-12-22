@@ -21,7 +21,7 @@ import { AssistantPage } from "@/components/external-assistants/assistant-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout, PageView } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -29,7 +29,7 @@ import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import type { AgentSection, AgentSettingsPage } from "@/lib/agent-work/agent-sections";
-import { agentLink, assistantLink, messageLink } from "@/lib/navigation/record-links";
+import { agentLink, assistantLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { useNeedsYouAgents } from "@/queries/agent-work/needs-you";
 import { agentStatusOptions, needsYouOptions } from "@/queries/agent-work/server";
@@ -99,21 +99,21 @@ export function AgentsWorkspace(
         key={assistantId}
         assistantId={assistantId}
         onDeleted={onDeleted}
-        onOpenConversation={(conversationId) =>
-          void navigate(messageLink(organizationId, conversationId))
-        }
+        route={props}
       />
     );
   else if (selectedSection === "connections")
     content = (
-      <PageBody width="reading">
-        <PageHeader
-          leading={<PageMobileBackButton label="Back to agents" />}
-          title="Connections"
-          description="Set up a connection once, then choose which agents can use it in their settings."
-        />
+      <PageView
+        header={
+          <PageHeader
+            leading={<PageMobileBackButton label="Back to agents" />}
+            title="Connections"
+          />
+        }
+      >
         <ConnectionsManager key={organizationId} />
-      </PageBody>
+      </PageView>
     );
   else if (selectedSection === "marketplace")
     content = (
@@ -145,10 +145,7 @@ export function AgentsWorkspace(
             <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
               <Bot aria-hidden="true" className="size-5" />
             </span>
-            <PageHeader
-              title="Create your first agent"
-              description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
-            />
+            <PageHeader title="Create your first agent" />
             <Button type="button" onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />
               New agent
@@ -236,10 +233,9 @@ export function AgentsWorkspace(
             setCreating(false);
             go({ agentId: id });
           }}
-          onAssistantDone={(assistant, conversationId) => {
+          onAssistantDone={(assistant) => {
             setCreating(false);
-            if (conversationId) void navigate(messageLink(organizationId, conversationId));
-            else void navigate(assistantLink(organizationId, assistant.id));
+            void navigate(assistantLink(organizationId, assistant.id));
           }}
         />
       )}

@@ -35,7 +35,7 @@ import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { FilterBar } from "@/components/filters";
 import { SegmentedControl } from "@/components/forms/segmented-control";
 import { RowAction } from "@/components/layout/actions/row-actions";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { IntentLink } from "@/components/links/intent-link";
 import { Timestamp } from "@/components/time/timestamp";
@@ -162,152 +162,159 @@ export function FilesWorkspace({
     : (fileViews.find((item) => item.key === view)?.label ?? "All files");
   return (
     <>
-      {folderId && (
-        <div>
-          <BackLink>
-            <Link
-              to="/files"
-              search={{
-                workspaceId: organizationId,
-                folderId: folder.data?.parentFolderId ?? undefined,
-              }}
-            >
-              Back to parent folder
-            </Link>
-          </BackLink>
-        </div>
-      )}
-      <PageHeader
-        mobileSearch
-        title={title}
-        actions={
-          <>
-            {showStorage && (
-              <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
-            )}
-            {folderId && (
-              <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
-                <Info aria-hidden="true" />
-              </IconAction>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!canEdit}
-              onClick={() => {
-                mutations.create.reset();
-                setCreating(true);
-              }}
-            >
-              <Plus aria-hidden="true" />
-              New folder
-            </Button>
-            <PendingButton
-              size="sm"
-              pending={uploads.isPending}
-              disabled={!canEdit}
-              onClick={() => picker.current?.click()}
-            >
-              <Upload aria-hidden="true" />
-              Upload files
-            </PendingButton>
-          </>
-        }
-      />
-      <input
-        ref={picker}
-        type="file"
-        multiple
-        className="hidden"
-        aria-label="Choose files to upload"
-        onChange={(event) => {
-          upload(Array.from(event.target.files ?? []));
-          event.target.value = "";
-        }}
-      />
-      {showStorage && (
-        <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
-      )}
-      <FormMessage error={sizeError ?? uploads.error} />
-      <FileDropZone
-        label="Files"
-        disabled={!canEdit || uploads.isPending}
-        onFiles={upload}
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <PageSection>
-          <PageToolbar
-            search={{
-              label: "Search files",
-              placeholder: "Search files and folders",
-              value: query,
-              onChange: (value) => filter({ search: value || undefined }),
-            }}
-            filters={
-              <FilterBar
-                fields={fileFilterFields}
-                value={fileFilterValue(kind)}
-                onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
-              />
+      <PageView
+        header={
+          <PageHeader
+            leading={
+              folderId && (
+                <BackLink>
+                  <Link
+                    to="/files"
+                    search={{
+                      workspaceId: organizationId,
+                      folderId: folder.data?.parentFolderId ?? undefined,
+                    }}
+                  >
+                    Back to parent folder
+                  </Link>
+                </BackLink>
+              )
             }
+            mobileSearch
+            title={title}
             actions={
-              <SegmentedControl
-                aria-label="File layout"
-                iconOnly
-                value={layout}
-                options={layouts}
-                onValueChange={preferences.filesLayout.write}
-              />
+              <>
+                {showStorage && (
+                  <StorageUsageIndicator usage={storage.data} className="max-lg:hidden" />
+                )}
+                {folderId && (
+                  <IconAction label="Folder details" onClick={() => showDetails(folderId)}>
+                    <Info aria-hidden="true" />
+                  </IconAction>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!canEdit}
+                  onClick={() => {
+                    mutations.create.reset();
+                    setCreating(true);
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  New folder
+                </Button>
+                <PendingButton
+                  size="sm"
+                  pending={uploads.isPending}
+                  disabled={!canEdit}
+                  onClick={() => picker.current?.click()}
+                >
+                  <Upload aria-hidden="true" />
+                  Upload files
+                </PendingButton>
+              </>
             }
           />
-          {layout === "grid" ? (
-            <FilesGrid
-              items={items}
-              {...listState}
-              pager={pages.pager("Files", list.data?.nextCursor, list.isFetching)}
-              organizationId={organizationId}
-              actions={details}
-            />
-          ) : (
-            <AppTable
-              name="Files"
-              columns={fileColumns(organizationId)}
-              data={items}
-              getRowId={(item) => item.entityId}
-              {...listState}
-              pagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
-              rowActions={{ label: (item) => `Details for ${item.name}`, render: details }}
-              renderMobileRow={(item) => {
-                const Icon = fileIcon(item);
-                return (
-                  <Item>
-                    <FileVideoLink organizationId={organizationId} item={item}>
-                      <ItemMedia variant="icon">
-                        <Icon aria-hidden="true" />
-                      </ItemMedia>
-                    </FileVideoLink>
-                    <IntentLink
-                      {...fileLink(organizationId, item)}
-                      intent={recordIntent(organizationId, item)}
-                      aria-label={item.name}
-                      className="flex min-w-0 flex-1 items-center gap-2"
-                    >
-                      <ItemContent>
-                        <ItemTitle>{item.name}</ItemTitle>
-                        <ItemDescription>
-                          {item.entityType === "file_folder" ? "Folder" : formatFileSize(item.size)}{" "}
-                          · <Timestamp value={item.updatedAt} />
-                        </ItemDescription>
-                      </ItemContent>
-                      <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
-                    </IntentLink>
-                  </Item>
-                );
+        }
+      >
+        <input
+          ref={picker}
+          type="file"
+          multiple
+          className="hidden"
+          aria-label="Choose files to upload"
+          onChange={(event) => {
+            upload(Array.from(event.target.files ?? []));
+            event.target.value = "";
+          }}
+        />
+        {showStorage && (
+          <StorageUsageIndicator usage={storage.data} amounts className="-ml-1 lg:hidden" />
+        )}
+        <FormMessage error={sizeError ?? uploads.error} />
+        <FileDropZone
+          label="Files"
+          disabled={!canEdit || uploads.isPending}
+          onFiles={upload}
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <PageSection>
+            <PageToolbar
+              search={{
+                label: "Search files",
+                placeholder: "Search files and folders",
+                value: query,
+                onChange: (value) => filter({ search: value || undefined }),
               }}
+              filters={
+                <FilterBar
+                  fields={fileFilterFields}
+                  value={fileFilterValue(kind)}
+                  onValueChange={(value) => filter({ fileKind: fileKindFromFilterValue(value) })}
+                />
+              }
+              actions={
+                <SegmentedControl
+                  aria-label="File layout"
+                  iconOnly
+                  value={layout}
+                  options={layouts}
+                  onValueChange={preferences.filesLayout.write}
+                />
+              }
             />
-          )}
-        </PageSection>
-      </FileDropZone>
+            {layout === "grid" ? (
+              <FilesGrid
+                items={items}
+                {...listState}
+                pager={pages.pager("Files", list.data?.nextCursor, list.isFetching)}
+                organizationId={organizationId}
+                actions={details}
+              />
+            ) : (
+              <AppTable
+                name="Files"
+                columns={fileColumns(organizationId)}
+                data={items}
+                getRowId={(item) => item.entityId}
+                {...listState}
+                pagination={pages.tablePagination(list.data?.nextCursor, { pageSize: 50 })}
+                rowActions={{ label: (item) => `Details for ${item.name}`, render: details }}
+                renderMobileRow={(item) => {
+                  const Icon = fileIcon(item);
+                  return (
+                    <Item>
+                      <FileVideoLink organizationId={organizationId} item={item}>
+                        <ItemMedia variant="icon">
+                          <Icon aria-hidden="true" />
+                        </ItemMedia>
+                      </FileVideoLink>
+                      <IntentLink
+                        {...fileLink(organizationId, item)}
+                        intent={recordIntent(organizationId, item)}
+                        aria-label={item.name}
+                        className="flex min-w-0 flex-1 items-center gap-2"
+                      >
+                        <ItemContent>
+                          <ItemTitle>{item.name}</ItemTitle>
+                          <ItemDescription>
+                            {item.entityType === "file_folder"
+                              ? "Folder"
+                              : formatFileSize(item.size)}{" "}
+                            · <Timestamp value={item.updatedAt} />
+                          </ItemDescription>
+                        </ItemContent>
+                        <LockKeyhole aria-hidden="true" className="size-4 text-muted-foreground" />
+                      </IntentLink>
+                    </Item>
+                  );
+                }}
+              />
+            )}
+          </PageSection>
+        </FileDropZone>
+      </PageView>
       {creating && (
         <NameDialog
           title="New folder"

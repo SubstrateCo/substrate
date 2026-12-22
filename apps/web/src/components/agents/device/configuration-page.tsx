@@ -61,7 +61,6 @@ export function DesktopResourceBoundary(props: {
 
 export function BuiltInGroup(props: {
   title: string;
-  description: string;
   count: number;
   noun: string;
   children: ReactNode;
@@ -69,7 +68,7 @@ export function BuiltInGroup(props: {
   const id = useId();
   const items = `${props.count} ${props.count === 1 ? props.noun : `${props.noun}s`}`;
   return (
-    <SettingsSection title={props.title} description={props.description}>
+    <SettingsSection title={props.title}>
       <Collapsible asChild>
         <div className="group/builtin grid min-w-0 gap-3">
           <div className="-ml-2 flex justify-self-start">

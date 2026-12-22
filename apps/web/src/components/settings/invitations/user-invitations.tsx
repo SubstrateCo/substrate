@@ -39,10 +39,7 @@ export function UserInvitations() {
       </div>
     );
   return (
-    <SettingsPanel
-      title="Your invitations"
-      description="Invitations to join other workspaces, sent to your email address."
-    >
+    <SettingsPanel title="Your invitations">
       <AppTable
         name="Your invitations"
         columns={columns}

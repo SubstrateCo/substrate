@@ -40,6 +40,7 @@ import {
   conversationWorkOptions,
 } from "@/queries/agent-work/server";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
+import { useConversationMembers } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { useRealtimeLive } from "@/queries/realtime/health";
 import { Hash, MessageCircle, MessagesSquare } from "lucide-react";
@@ -74,33 +75,36 @@ function WorkspacePresence({
 }) {
   const publish = useContext(WorkspaceActivityContext);
   const { organizationId } = useWorkspaceScope();
+  const members =
+    useConversationMembers(organizationId, conversation, !!presence?.length) ??
+    conversation.members;
   const now = useNow((presence ?? []).some((entry) => entry.status === "queued"));
   const agents = useMemo(
     () =>
-      (presence ?? [])
-        .filter((entry) => entry.status === "running" || entry.status === "queued")
-        .map((entry): HeaderAgentActivity => {
-          const status = presenceStatus(entry, now);
-          const location = workspacePresenceLocation(organizationId, conversation, entry);
-          const Icon = presenceIcons[location.icon];
-          const member = conversation.members.find((m) => m.actorId === entry.agent.actorId);
-          const owner = conversation.members.find(
-            (m) => m.type === "human" && m.userId === member?.ownerUserId,
-          );
-          const queued = entry.status === "queued";
-          return {
-            id: entry.agent.actorId,
-            name: entry.agent.name,
-            avatar: entry.agent.avatar,
-            owner: owner?.userId
-              ? { userId: owner.userId, name: owner.name, image: owner.image }
-              : undefined,
-            mood: status.mood,
-            queued,
-            queueLabel: queued ? status.label : undefined,
-            status: (
-              <div className="flex min-w-0 flex-col gap-1">
-                {!queued && <span className="text-xs text-primary">{status.label}</span>}
+      (presence ?? []).map((entry): HeaderAgentActivity => {
+        const status = presenceStatus(entry, now);
+        const location = workspacePresenceLocation(organizationId, conversation, entry);
+        const Icon = presenceIcons[location.icon];
+        const member = members.find((m) => m.actorId === entry.agent.actorId);
+        const owner = members.find((m) => m.type === "human" && m.userId === member?.ownerUserId);
+        const queued = entry.status === "queued";
+        return {
+          id: entry.agent.actorId,
+          name: entry.agent.name,
+          avatar: entry.agent.avatar,
+          owner: owner?.userId
+            ? { userId: owner.userId, name: owner.name, image: owner.image }
+            : undefined,
+          mood: status.mood,
+          queued,
+          queueLabel: queued ? status.label : undefined,
+          status: status.label,
+          runs: [
+            {
+              id: `${conversation.id}:${entry.threadId ?? "main"}:${queued ? "queued" : "active"}`,
+              label: location.label,
+              status: entry.status !== "running" ? status.label : undefined,
+              location: (
                 <Link
                   {...location.link}
                   title={location.label}
@@ -114,11 +118,12 @@ function WorkspacePresence({
                   <Icon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{location.label.replace(/^#/, "")}</span>
                 </Link>
-              </div>
-            ),
-          };
-        }),
-    [presence, conversation, organizationId, now],
+              ),
+            },
+          ],
+        };
+      }),
+    [presence, conversation, members, organizationId, now],
   );
   useEffect(() => {
     publish?.(agents);

@@ -9,6 +9,7 @@ import { user } from "../../core/authentication/schema";
 import { entities } from "../../core/entities/schema";
 import { entityAppsEnabled } from "../../core/permissions/app-visibility";
 import { entityGrants } from "../../core/permissions/schema";
+import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { changeResourceAccess } from "../notifications/access-changes";
@@ -62,7 +63,7 @@ export function pendingAccessRequests(ctx: RepositoryContext) {
         eq(accessRequests.status, "pending"),
         eq(entities.accessEntityId, entities.entityId),
         isNull(entities.archivedAt),
-        ctx.readable(entities.entityId, "owner"),
+        readableJoinedEntity(ctx.scope, entities, entities, "owner"),
       ),
     );
 }

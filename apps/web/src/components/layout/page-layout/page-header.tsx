@@ -1,4 +1,4 @@
-import { useContext, type ComponentProps, type ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 
 import { MobileSectionActions } from "@/components/layout/navigation/mobile-section-nav";
 import { usePageMobileSectionActions } from "@/components/layout/page-layout/page-layout-context";
@@ -10,43 +10,15 @@ import { cva } from "class-variance-authority";
 import { ArrowLeft } from "lucide-react";
 import { Slot } from "radix-ui";
 
-const headerVariants = cva("flex shrink-0 justify-between", {
-  variants: {
-    variant: {
-      page: "flex-wrap items-start gap-x-4 gap-y-2",
-      pane: "h-12 items-center gap-2 px-4 max-md:h-auto max-md:min-h-12 max-md:py-2",
+const headerVariants = cva(
+  "flex h-12 shrink-0 items-center justify-between gap-2 px-4 max-md:h-auto max-md:min-h-12 max-md:py-2",
+  {
+    variants: {
+      bordered: { true: "border-b" },
+      desktopOnly: { true: "max-md:hidden" },
     },
-    bordered: { true: "" },
-    desktopOnly: { true: "max-md:hidden" },
   },
-  compoundVariants: [{ variant: "pane", bordered: true, class: "border-b" }],
-});
-
-const contentVariants = cva("min-w-0", {
-  variants: {
-    variant: {
-      // A short phone title keeps its actions beside it; a long one wraps them below.
-      page: "flex-1 basis-60 space-y-1 max-sm:basis-auto",
-      pane: "flex items-center gap-2",
-    },
-    leading: { true: "flex-1" },
-  },
-});
-
-const headingVariants = cva("min-w-0", {
-  variants: { variant: { page: "wrap-anywhere", pane: "" } },
-});
-
-const titleVariants = cva("min-w-0", {
-  variants: {
-    variant: { page: "", pane: "flex items-center gap-2 truncate" },
-    icon: { true: "flex items-center gap-2" },
-  },
-});
-
-const titleTextVariants = cva("", {
-  variants: { variant: { page: "min-w-0", pane: "truncate max-md:block max-md:min-w-0" } },
-});
+);
 
 const actionsVariants = cva("flex items-center", {
   variants: {
@@ -62,15 +34,6 @@ export function BackLink({ children }: { children: ReactNode }) {
         <Slot.Slottable>{children}</Slot.Slottable>
       </Button>
     </span>
-  );
-}
-
-export function ResponsivePageHeader(props: Omit<ComponentProps<typeof PageHeader>, "variant">) {
-  const desktop = useMinWidth("md");
-  return (
-    <div className="shrink-0 md:p-6">
-      <PageHeader {...props} variant={desktop ? "page" : "pane"} />
-    </div>
   );
 }
 
@@ -115,27 +78,29 @@ export function PageHeader({
     );
   }
   return (
-    <header data-slot="page-header" className={headerVariants({ variant, bordered, desktopOnly })}>
-      {leading}
-      <div className={contentVariants({ variant, leading: Boolean(leading) })}>
-        <div className={headingVariants({ variant })}>
-          <Heading level={1} variant={page ? "page" : "title"}>
-            <span className={titleVariants({ variant, icon: Boolean(icon) })}>
+    <>
+      <header data-slot="page-header" className={headerVariants({ bordered, desktopOnly })}>
+        {leading}
+        <div className="min-w-0 flex-1">
+          <Heading level={1} variant="title">
+            <span className="flex min-w-0 items-center gap-2">
               {icon}
-              <span className={titleTextVariants({ variant })}>{title}</span>
+              <span className="min-w-0 truncate">{title}</span>
             </span>
           </Heading>
         </div>
-        {page && description && (
-          <p className="text-sm wrap-anywhere text-muted-foreground">{description}</p>
+        {(actions || (mobileSearch && search)) && (
+          <div className={actionsVariants({ variant })}>
+            {mobileSearch && search}
+            {actions}
+          </div>
         )}
-      </div>
-      {(actions || (mobileSearch && search)) && (
-        <div className={actionsVariants({ variant })}>
-          {mobileSearch && search}
-          {actions}
+      </header>
+      {page && description && (
+        <div className="shrink-0 border-b px-4 py-2 text-sm wrap-anywhere text-muted-foreground">
+          {description}
         </div>
       )}
-    </header>
+    </>
   );
 }

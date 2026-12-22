@@ -112,6 +112,18 @@ test("deleting a project keeps its records but releases their files, discussion 
   await createStorageRepository(f.db, attachmentReferences).pruneUnusedFiles(
     new Date(Date.now() + 1000),
   );
+  expect(
+    (await f.db.select({ id: storedFiles.id }).from(storedFiles)).map((row) => row.id).sort(),
+  ).toEqual([taskFile.id, discussionFile.id, sharedFile.id].sort());
+  // The Files records are independent of the deleted project. Only deleting those records too
+  // releases the task-only bytes; the shared message continues to retain its attachment.
+  const saved = await alice.library.list({ view: "all", limit: 50 });
+  for (const record of saved.items)
+    if ((await alice.library.content(record.entityId)).id !== sharedFile.id)
+      await alice.library.delete(record.entityId);
+  await createStorageRepository(f.db, attachmentReferences).pruneUnusedFiles(
+    new Date(Date.now() + 1000),
+  );
   expect(await f.db.select({ id: storedFiles.id }).from(storedFiles)).toEqual([
     { id: sharedFile.id },
   ]);

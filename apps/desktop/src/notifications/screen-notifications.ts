@@ -16,6 +16,7 @@ export function setupScreenNotifications(options: {
   production: boolean;
   userData: string;
   onWake(): void;
+  onOverlayCreated?(): void;
 }) {
   const overlay = createOverlayWindow({
     ...options,

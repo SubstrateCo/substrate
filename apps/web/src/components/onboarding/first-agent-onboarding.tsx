@@ -14,20 +14,13 @@ import { Button } from "@/components/ui/button";
 import { harnessOptions } from "@/lib/agents/harness/harness-meta";
 import { ArrowLeft, Bot } from "lucide-react";
 
-const descriptions: Record<FirstAgentPath | "choose", string> = {
-  choose: "Choose where your agent runs.",
-  agent:
-    "An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval.",
-  assistant: "Connect your assistant. It works here with your access.",
-};
-
-function OnboardingHeader({ description }: { description: string }) {
+function OnboardingHeader() {
   return (
     <div className="grid justify-items-start gap-5">
       <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
         <Bot aria-hidden="true" className="size-5" />
       </span>
-      <PageHeader bordered={false} title="Set up your first agent" description={description} />
+      <PageHeader bordered={false} title="Set up your first agent" />
     </div>
   );
 }
@@ -70,7 +63,7 @@ function ChooseStep({
         else setError("Choose one to continue.");
       }}
     >
-      <OnboardingHeader description={descriptions.choose} />
+      <OnboardingHeader />
       <FirstAgentChoice
         value={value}
         noHarness={noHarness}
@@ -98,7 +91,7 @@ function AgentStep({
   const wizard = useNewAgentWizard(onCreated);
   return (
     <form {...wizard.formProps} className="mx-auto grid w-full max-w-2xl gap-6">
-      <OnboardingHeader description={descriptions.agent} />
+      <OnboardingHeader />
       {wizard.stepList}
       <p className="text-sm text-muted-foreground">{wizard.description}</p>
       <div className="grid min-w-0 gap-4">{wizard.fields}</div>
@@ -117,7 +110,7 @@ function AgentStep({
 function AssistantLayout(parts: ConnectAssistantFlowParts) {
   return (
     <form {...parts.formProps} className="mx-auto grid w-full max-w-2xl gap-6">
-      <OnboardingHeader description={descriptions.assistant} />
+      <OnboardingHeader />
       {parts.stepList}
       <p className="text-sm text-muted-foreground">{parts.description}</p>
       <div className="grid min-w-0 gap-4">{parts.body}</div>

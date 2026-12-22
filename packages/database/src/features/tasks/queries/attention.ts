@@ -1,6 +1,7 @@
 import { entities } from "../../../core/entities/schema";
 import { objectProjection } from "../../../core/objects/projection";
 import { appEnabledCondition } from "../../../core/permissions/app-visibility";
+import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { projectHeader } from "../../projects/record";
 import { liveTask } from "../access";
@@ -27,7 +28,7 @@ function openAssigned<T extends SelectedFields>(
         isNull(entities.archivedAt),
         isNull(projectHeader.archivedAt),
         liveTask(),
-        ctx.readable(projectHeader.entityId, "view", "project"),
+        readableJoinedEntity(ctx.scope, projectHeader, projectHeader, "view", ["project"]),
         notInArray(tasks.status, ["completed", "canceled"]),
         condition,
       ),

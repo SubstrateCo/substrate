@@ -82,7 +82,7 @@ test.each(["missing_scope", "lost", "restored"] as const)(
       if (state === "lost")
         expect(
           ui.getByText(
-            "Google still isn’t sharing these calendars. Reconnect with this account and allow access to your calendars.",
+            "Google still isn’t sharing these calendars. Reconnect and allow calendar access.",
           ),
         ).toBeDefined();
     } finally {

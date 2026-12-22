@@ -4,6 +4,7 @@ import { member, organization } from "../../schema";
 import { agentWorkFixture, deviceAgentWork } from "../../testing/agent-work/agent-work";
 import { dmTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
+import { planNodes, type PlanNode } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { readBaseline } from "../../testing/read-baseline";
 import { messagingMessages } from "../messaging/schema";
@@ -109,4 +110,59 @@ test("more pending agent requests do not add attention queries", async () => {
   const after = await read();
   expect(after.count).toBe(before.count + 3);
   expect(after.queries.length).toBeLessThanOrEqual(before.queries.length);
+});
+
+test("account attention stays constant-size and avoids JIT across many workspaces", async () => {
+  await f.verifyEmails();
+  const one = recordQueries();
+  expect((await accountAttention(one.db, "bob")).organizations).toHaveLength(1);
+  const oneMain = one.queries.reduce((a, b) => (a.length >= b.length ? a : b));
+  const oneMainIndex = one.queries.indexOf(oneMain);
+
+  const extraOrgs = ["org-3", "org-4", "org-5", "org-6", "org-7"];
+  await f.db
+    .insert(organization)
+    .values(extraOrgs.map((id) => ({ id, name: id.toUpperCase(), slug: id })));
+  await f.db.insert(member).values([
+    { id: "bob-b", userId: "bob", organizationId: f.orgB, role: "member" },
+    ...extraOrgs.map((organizationId, index) => ({
+      id: `bob-${index + 3}`,
+      userId: "bob",
+      organizationId,
+      role: index % 2 === 0 ? "admin" : "member",
+    })),
+  ]);
+  for (const organizationId of [f.orgB, ...extraOrgs])
+    await ensureHumanActor(f.db, { userId: "bob", organizationId });
+
+  const seven = recordQueries();
+  expect((await accountAttention(seven.db, "bob")).organizations).toHaveLength(7);
+  const sevenMain = seven.queries.reduce((a, b) => (a.length >= b.length ? a : b));
+  const sevenMainIndex = seven.queries.indexOf(sevenMain);
+
+  // Constant SQL text and parameter count across 1 vs 7 workspaces (O(1), not O(N) UNION ALL).
+  expect(sevenMain.length).toBe(oneMain.length);
+  expect(seven.parameters[sevenMainIndex]!.length).toBe(one.parameters[oneMainIndex]!.length);
+
+  // Verify the 7-workspace query plan under production planner/JIT settings.
+  type ExplainEntry = {
+    Plan: PlanNode & { "Total Cost": number };
+    JIT?: { Functions?: number };
+  };
+  const explain = await f.db.$client.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL jit = on");
+    await tx.unsafe("SET LOCAL jit_above_cost = 100000");
+    await tx.unsafe("SET LOCAL plan_cache_mode = auto");
+    const [row] = await tx.unsafe(
+      `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ${sevenMain}`,
+      // SAFETY: Drizzle recorded these exact bound parameters for `sevenMain`.
+      seven.parameters[sevenMainIndex] as never[],
+    );
+    // SAFETY: PostgreSQL `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` returns a one-element JSON plan array.
+    return row!["QUERY PLAN"][0] as ExplainEntry;
+  });
+
+  expect(planNodes(explain.Plan).length).toBeLessThan(400);
+  expect(explain.JIT?.Functions ?? 0).toBe(0);
+  expect(explain.Plan["Total Cost"]).toBeLessThan(1000);
 });

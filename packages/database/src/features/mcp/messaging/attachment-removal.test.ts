@@ -153,8 +153,9 @@ test("approved cleanup keeps the final, body, replies and shared references, wit
   expect(await f.db.select().from(agentRequests)).toHaveLength(0);
   const storage = createStorageRepository(f.db, attachmentReferences);
   await storage.pruneUnusedFiles(new Date(Date.now() + 1000));
+  // Removing message attachments does not remove their automatically indexed Files entries.
   expect((await f.db.select().from(storedFiles)).map((row) => row.id).sort()).toEqual(
-    [x.files[0]!.id, x.files[2]!.id].sort(),
+    x.files.map((file) => file.id).sort(),
   );
 });
 

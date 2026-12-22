@@ -226,19 +226,13 @@ export function MediaSettings({ userId }: { userId: string }) {
     );
   };
   return (
-    <SettingsPanel
-      title="Audio & video"
-      description="Device choices are saved for your account on this device only."
-    >
+    <SettingsPanel title="Audio & video">
       <UnsavedChangesGuard
         dirty={dirty}
         name="Audio & video"
         description="Your device choices are not saved."
       />
-      <SettingsSection
-        title="Devices"
-        description="Test device choices here. Save to apply them to current and future meetings."
-      >
+      <SettingsSection title="Devices">
         {!supported && (
           <p role="status" className="text-sm text-muted-foreground">
             Media devices are unavailable in this app environment.

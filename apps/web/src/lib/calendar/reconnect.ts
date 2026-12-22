@@ -21,10 +21,16 @@ export function reconnectResult(
   outcome: GoogleLinkOutcome,
   accounts: readonly CalendarAccountView[],
 ): ReconnectResult {
-  if (outcome === "failed") return "failed";
+  if (outcome === "failed" || accounts.length === 0) return "failed";
   if (accounts.some((account) => accountAccess(account) !== "ok")) return "still_lost";
   const checking = accounts.some((account) =>
     account.calendars.some((calendar) => calendar.syncing || calendar.syncStatus === "pending"),
   );
+  if (
+    accounts.some((account) =>
+      account.calendars.some((calendar) => calendar.syncStatus === "error"),
+    )
+  )
+    return "failed";
   return checking ? "checking" : "restored";
 }

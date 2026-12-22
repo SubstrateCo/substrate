@@ -10,7 +10,7 @@ import {
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { ColumnForm } from "./column-form";
 import { tableFilterFields, toTableFilters } from "./filters";
@@ -28,7 +28,7 @@ import { ErrorState } from "@/components/feedback/states/error-state";
 import { FilterBar } from "@/components/filters";
 import { OptionSelect } from "@/components/forms/option-select";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import { PageSection, PageStack, PageToolbar } from "@/components/layout/page-layout";
+import { PageSection, PageView, PageToolbar } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,7 @@ type PaneDialog =
   | { kind: "share" };
 
 export function TablePane({
+  back,
   organizationId,
   detail,
   viewId,
@@ -65,6 +66,7 @@ export function TablePane({
   onDeleted,
   pageSize: fixedPageSize,
 }: {
+  back?: ReactNode;
   organizationId: string;
   detail: TableDetail;
   viewId?: string;
@@ -172,62 +174,67 @@ export function TablePane({
   const ShareIcon = canManageAccess ? UserPlus : Users;
   const rowCount = `${table.rowCount.toLocaleString()} ${table.rowCount === 1 ? "row" : "rows"}`;
   return (
-    <PageStack label={table.name}>
-      <PageHeader
-        mobileSearch
-        title={table.name}
-        description={rowCount}
-        actions={
-          <>
-            {(canDelete || renamable) && (
-              <DropdownMenu>
-                <MoreActionsTrigger />
-                <DropdownMenuContent align="end">
-                  {renamable && (
-                    <DropdownMenuItem
-                      onSelect={() => openDialog({ kind: "renameView", view: renamable })}
-                    >
-                      <Pencil aria-hidden="true" />
-                      Rename view
-                    </DropdownMenuItem>
-                  )}
-                  {renamable && canDelete && <DropdownMenuSeparator />}
-                  {canDelete && (
-                    <DropdownMenuItem
-                      variant="destructive"
-                      onSelect={() => openDialog({ kind: "deleteTable" })}
-                    >
-                      <Trash2 aria-hidden="true" />
-                      Delete table
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-            <ResponsiveAction
-              label={canManageAccess ? "Share" : "View access"}
-              icon={<ShareIcon aria-hidden="true" />}
-              onClick={() => openDialog({ kind: "share" })}
-            />
-            {editable && (
-              <>
-                <ResponsiveAction
-                  label="Add column"
-                  icon={<BetweenVerticalEnd aria-hidden="true" />}
-                  onClick={() => openDialog({ kind: "column", baseVersion: table.schemaVersion })}
-                />
-                <ResponsiveAction
-                  label="New row"
-                  variant="default"
-                  icon={<Plus aria-hidden="true" />}
-                  disabled={mutation.isPending}
-                  onClick={() => writes.addRow(table.schemaVersion)}
-                />
-              </>
-            )}
-          </>
-        }
-      />
+    <PageView
+      scroll="content"
+      header={
+        <PageHeader
+          leading={back}
+          mobileSearch
+          title={table.name}
+          description={rowCount}
+          actions={
+            <>
+              {(canDelete || renamable) && (
+                <DropdownMenu>
+                  <MoreActionsTrigger />
+                  <DropdownMenuContent align="end">
+                    {renamable && (
+                      <DropdownMenuItem
+                        onSelect={() => openDialog({ kind: "renameView", view: renamable })}
+                      >
+                        <Pencil aria-hidden="true" />
+                        Rename view
+                      </DropdownMenuItem>
+                    )}
+                    {renamable && canDelete && <DropdownMenuSeparator />}
+                    {canDelete && (
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => openDialog({ kind: "deleteTable" })}
+                      >
+                        <Trash2 aria-hidden="true" />
+                        Delete table
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              <ResponsiveAction
+                label={canManageAccess ? "Share" : "View access"}
+                icon={<ShareIcon aria-hidden="true" />}
+                onClick={() => openDialog({ kind: "share" })}
+              />
+              {editable && (
+                <>
+                  <ResponsiveAction
+                    label="Add column"
+                    icon={<BetweenVerticalEnd aria-hidden="true" />}
+                    onClick={() => openDialog({ kind: "column", baseVersion: table.schemaVersion })}
+                  />
+                  <ResponsiveAction
+                    label="New row"
+                    variant="default"
+                    icon={<Plus aria-hidden="true" />}
+                    disabled={mutation.isPending}
+                    onClick={() => writes.addRow(table.schemaVersion)}
+                  />
+                </>
+              )}
+            </>
+          }
+        />
+      }
+    >
       <PageSection>
         <PageToolbar
           filters={
@@ -521,6 +528,6 @@ export function TablePane({
           }}
         />
       )}
-    </PageStack>
+    </PageView>
   );
 }

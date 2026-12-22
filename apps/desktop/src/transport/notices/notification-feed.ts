@@ -1,5 +1,6 @@
 import { agentAlert, type AgentAlert } from "@substrate/contracts/attention";
 import { contextEntityTypes } from "@substrate/contracts/context/input";
+import { notificationCursor } from "@substrate/contracts/context/notification-groups";
 import { storedConversationKind } from "@substrate/contracts/messaging/input";
 import { notificationKinds } from "@substrate/contracts/notifications/alerts";
 import { accountNotificationPreferences } from "@substrate/contracts/notifications/preferences";
@@ -12,7 +13,7 @@ import { z } from "zod";
 const feed = z.object({
   success: z.literal(true),
   data: z.object({
-    nextCursor: z.uuid().nullable(),
+    nextCursor: notificationCursor.nullable(),
     items: z.array(
       z.object({
         id: z.uuid(),
@@ -45,14 +46,14 @@ type FeedOptions = {
   fetchAPI: (url: string, init: RequestInit) => Promise<Response>;
 };
 
-/** The server's largest page of notifications. */
+/** The server's largest page of notification groups. */
 const pageSize = 20;
-/** Native alerts consider at most this many unread notifications, newest first. */
+/** Native alerts consider at most this many unread notification groups, newest first. */
 const unreadLimit = 100;
 
 /**
- * The newest unread notifications, at most `unreadLimit`. Native alerts show only unread ones and
- * retract an alert once it is read, so read rows are never needed.
+ * The newest unread notification groups, at most `unreadLimit`. Native alerts show only unread
+ * ones and retract an alert once it is read, so read groups are never needed.
  */
 export async function readNotificationFeed(
   options: FeedOptions,
@@ -62,7 +63,7 @@ export async function readNotificationFeed(
   const rows: MessageNotice[] = [];
   let after: string | null = null;
   do {
-    const url = new URL("/api/v1/context/notifications/page", options.backend);
+    const url = new URL("/api/v1/context/notifications/groups", options.backend);
     url.searchParams.set("organizationId", organizationId);
     url.searchParams.set("filter", "unread");
     url.searchParams.set("limit", String(pageSize));
@@ -71,11 +72,12 @@ export async function readNotificationFeed(
     const response = await options.fetchAPI(url.href, { method: "GET", redirect: "error", signal });
     if (!response.ok) throw new Error("Notifications unavailable.");
     const page = feed.parse(await response.json()).data;
+    if (!page.items.length) break;
     for (const { source, ...row } of page.items)
       rows.push({ ...row, sourceName: source?.name ?? null, sourceKind: source?.kind });
     after = page.nextCursor;
   } while (after && rows.length < unreadLimit);
-  return rows;
+  return rows.slice(0, unreadLimit);
 }
 
 const agentAlerts = z.object({ success: z.literal(true), data: z.array(agentAlert) });

@@ -1,5 +1,7 @@
+import { isPublicAddress, publicRequestBytes } from "../transport/public-web-fetch.ts";
 import type { Icon } from "@modelcontextprotocol/sdk/types.js";
 import { Effect } from "effect";
+import { isIP } from "node:net";
 
 /** The image types MCP clients must or should render (MCP Icon). */
 const imageTypes = new Map([
@@ -39,21 +41,28 @@ export type IconFetch = (
 const dataUri = (mimeType: string, bytes: Buffer) =>
   `data:${mimeType};base64,${bytes.toString("base64")}`;
 
+const fetchIcon: IconFetch = async (url, { signal }) => {
+  const response = await publicRequestBytes(
+    { url, method: "GET", headers: {} },
+    maxIconBytes,
+    fetchTimeoutMs,
+    signal,
+  );
+  return new Response(new Uint8Array(response.body), {
+    status: response.status,
+    headers: response.headers,
+  });
+};
+
 /**
  * The icon as a small data URI, so the renderer never loads images from a server. Only HTTPS
  * URLs and data URIs of the MCP image types are used. SVG is safe here: the renderer shows it in
  * an img element, which runs no scripts.
  *
- * With an origin, only an icon on that origin is downloaded: a server must not make this desktop
- * reach hosts the owner never chose, such as ones on the owner's network. A redirect is never
- * followed, so the checked URL is the one fetched.
+ * Icons may live on the provider's website or CDN. Connection-time DNS checks block private
+ * networks; requests send no credentials and never follow redirects.
  */
-export async function iconDataUri(
-  icon: Icon,
-  send: IconFetch = fetch,
-  origin?: string,
-  caller?: AbortSignal,
-) {
+export async function iconDataUri(icon: Icon, send: IconFetch = fetchIcon, caller?: AbortSignal) {
   const inline = /^data:([^;,]+);base64,([A-Za-z0-9+/=]+)$/.exec(icon.src);
   if (inline) {
     const mimeType = imageTypes.get(inline[1]!.toLowerCase());
@@ -63,7 +72,9 @@ export async function iconDataUri(
   }
   if (!URL.canParse(icon.src)) return undefined;
   const url = new URL(icon.src);
-  if (url.protocol !== "https:" || (origin !== undefined && url.origin !== origin))
+  const hostname = url.hostname.replace(/^\[|\]$/g, "");
+  const credentials = url.username || url.password;
+  if (url.protocol !== "https:" || credentials || (isIP(hostname) && !isPublicAddress(hostname)))
     return undefined;
   return Effect.runPromise(
     Effect.promise((signal) => download(icon.src, send, signal)).pipe(

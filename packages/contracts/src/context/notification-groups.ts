@@ -1,5 +1,5 @@
 import { utcTimestamp } from "../timestamps.ts";
-import { organizationId } from "../workspace";
+import { organizationId } from "../workspace.ts";
 import { z } from "zod";
 
 const position = z.object({ at: utcTimestamp, id: z.uuid() });
@@ -8,7 +8,7 @@ export function notificationPosition(value: string) {
   return position.parse(JSON.parse(value));
 }
 
-const cursor = z
+export const notificationCursor = z
   .string()
   .max(200)
   .refine((value) => {
@@ -26,7 +26,7 @@ const groupKey = z
   );
 const page = z.object({
   organizationId,
-  after: cursor.optional(),
+  after: notificationCursor.optional(),
   limit: z.coerce.number().int().min(1).max(20).default(20),
 });
 
@@ -50,6 +50,6 @@ export const notificationGroupEventsInput = page.extend({ groupKey, kinds });
 export const notificationGroupReadInput = z.object({
   organizationId,
   groupKey,
-  through: cursor,
+  through: notificationCursor,
   read: z.boolean().default(true),
 });

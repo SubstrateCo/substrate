@@ -1,4 +1,5 @@
 import type { IpcValue } from "@substrate/contracts/desktop/ipc";
+
 import type { IpcMainEvent, WebContents } from "electron";
 import { z } from "zod";
 
@@ -8,6 +9,16 @@ const activity = z.object({
   pageAgeMs: count,
   inputAge: z.enum(["none", "<10s", "<1m", "1m+"]),
   runningAnimations: count,
+  animationCounts: z
+    .object({
+      pulse: count,
+      spin: count,
+      toastBars: count,
+      otherCss: count,
+      transition: count,
+      web: count,
+    })
+    .optional(),
   longFrames: count,
   longFrameMs: count,
   heapKiB: count.optional(),
@@ -48,7 +59,11 @@ export function trackWindowEvents() {
   let everShown = false;
   let workspaceChanges = 0;
   let meetingChanges = 0;
+  let overlayCreations = 0;
   return {
+    overlayCreated: () => {
+      overlayCreations++;
+    },
     watch(window: NodeJS.EventEmitter, meeting: boolean) {
       function changed() {
         if (meeting) meetingChanges++;
@@ -66,6 +81,6 @@ export function trackWindowEvents() {
       window.on("blur", changed);
       window.on("closed", changed);
     },
-    snapshot: () => ({ everShown, workspaceChanges, meetingChanges }),
+    snapshot: () => ({ everShown, workspaceChanges, meetingChanges, overlayCreations }),
   };
 }

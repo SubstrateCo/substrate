@@ -54,6 +54,28 @@ test("reply posts in DM and channel threads, with its turn", async () => {
   });
 });
 
+test("an agent reply can link an exact standalone message in the owner's human DM", async () => {
+  const { alice, dm, call } = await mcpFixture(f);
+  const humanDm = await alice.createConversation({ kind: "dm", emails: ["bob@example.com"] });
+  const target = await alice.sendMessage(humanDm.id, "Pipeline review is Thursday");
+  const question = await alice.sendMessage(dm.id, "Find that message and link it");
+  const body = `Found it: @[message:${target.id}]`;
+  const sent = await call(
+    "reply",
+    { requestId: crypto.randomUUID(), body },
+    threadTurn(dm.id, question.id),
+  );
+  expect(await message(sent.messageId)).toMatchObject({ body, conversationId: dm.id });
+  expect((await f.context().messagePage([sent.messageId]))[0]?.messaging).toMatchObject([
+    {
+      kind: "message",
+      id: target.id,
+      conversationId: humanDm.id,
+      title: "Pipeline review is Thursday",
+    },
+  ]);
+});
+
 test("a reply hints the owner's agent work as caused by the home host", async () => {
   const x = await mcpFixture(f);
   const root = await x.alice.sendMessage(x.dm.id, "Please help");

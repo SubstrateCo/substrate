@@ -404,7 +404,7 @@ export const messagingTools = {
           .trim()
           .max(20000)
           .describe(
-            "Markdown. Use @[<type>:<id>] with exact tool IDs. For handoffs use @[agent:id] from read_thread.teammates (actorId), never plain @Name. Mention readers with @[person:id]. In owner DMs name others plainly. Cite messages without replies by conversation and author. Mentions grant no access.",
+            "Markdown. Use @[<type>:<id>] with exact tool IDs. For handoffs use @[agent:id] from read_thread.teammates (actorId), never plain @Name. Mention readers with @[person:id]. In owner DMs name others plainly. Link any readable message in this workspace with @[message:id], using its exact message ID, including standalone messages in DMs. Mentions grant no access.",
           ),
         attachments: z
           .array(fileSource)

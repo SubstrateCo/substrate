@@ -23,7 +23,7 @@ export function SettingsSection({
       className="grid min-w-0 gap-4"
     >
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1 basis-72 space-y-1 wrap-anywhere">
+        <div className="min-w-0 flex-1 basis-28 space-y-1 wrap-anywhere">
           <Heading level={2} variant="section" id={`${id}-title`}>
             {title}
           </Heading>

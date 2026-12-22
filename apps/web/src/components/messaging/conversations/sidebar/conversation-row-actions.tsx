@@ -117,7 +117,13 @@ function RowMenuItems({
       {agent?.agentId &&
         (agent.provider ? (
           <>
-            <Item onSelect={() => void navigate(assistantLink(organizationId, agent.agentId!))}>
+            <Item
+              onSelect={() =>
+                void navigate(
+                  assistantLink(organizationId, agent.agentId!, { settings: "overview" }),
+                )
+              }
+            >
               <Settings aria-hidden="true" /> Assistant settings
             </Item>
             <Separator />

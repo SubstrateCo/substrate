@@ -64,6 +64,10 @@ export const agentRoutines = pgTable(
       .on(table.nextFireAt)
       .where(sql`${table.enabled} AND ${table.nextFireAt} IS NOT NULL`),
     index("agent_routines_agent_idx").on(table.userAgentId, table.createdAt),
+    // Attention and Needs you find an owner's routines waiting for approval without scanning approved ones.
+    index("agent_routines_owner_unapproved_idx")
+      .on(table.ownerUserId, table.organizationId)
+      .where(sql`${table.approvedRevision} IS DISTINCT FROM ${table.revision}`),
     check(
       "agent_routines_text_check",
       sql`length(trim(${table.name})) BETWEEN 1 AND ${limit("name")} AND length(trim(${table.prompt})) BETWEEN 1 AND ${limit("prompt")} AND length(${table.cron}) BETWEEN 1 AND ${limit("cron")} AND length(${table.timezone}) BETWEEN 1 AND ${limit("timezone")}`,

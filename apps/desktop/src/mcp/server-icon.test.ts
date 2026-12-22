@@ -85,19 +85,22 @@ test("stop an unbounded icon at the first chunk over 100,000 bytes", async () =>
   expect(cancelled).toBe(true);
 });
 
-test("an icon on another origin than the server's is not downloaded", async () => {
+test("provider and CDN icons are downloaded, but private IPs and URL credentials are not", async () => {
   const served: string[] = [];
   const fetcher = async (url: string) => {
     served.push(url);
     return new Response(Buffer.from("png"), { headers: { "content-type": "image/png" } });
   };
-  const origin = "https://mcp.example";
-  expect(await iconDataUri({ src: "https://mcp.example/icon.png" }, fetcher, origin)).toBeDefined();
-  expect(await iconDataUri({ src: "https://192.168.1.1/x.png" }, fetcher, origin)).toBeUndefined();
-  expect(await iconDataUri({ src: "https://mcp.example:8443/x.png" }, fetcher, origin)).toBe(
-    undefined,
-  );
-  expect(served).toEqual(["https://mcp.example/icon.png"]);
+  expect(await iconDataUri({ src: "https://cdn.example/icon.png" }, fetcher)).toBeDefined();
+  expect(await iconDataUri({ src: "https://mcp.example/icon.png" }, fetcher)).toBeDefined();
+  for (const src of [
+    "https://192.168.1.1/x.png",
+    "https://127.0.0.1/x.png",
+    "https://[::1]/x.png",
+    "https://user:password@cdn.example/x.png",
+  ])
+    expect(await iconDataUri({ src }, fetcher)).toBeUndefined();
+  expect(served).toEqual(["https://cdn.example/icon.png", "https://mcp.example/icon.png"]);
 });
 
 test("a redirected icon is not followed", async () => {

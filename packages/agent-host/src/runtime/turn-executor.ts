@@ -40,7 +40,12 @@ import {
 } from "../turns/envelope.ts";
 import { turnOutcome } from "../turns/outcome.ts";
 import type { LiveTurn, RuntimeContext } from "./context.ts";
-import { classifyFailure, retryDelayMs, type AgentWorkFailure } from "./failures.ts";
+import {
+  classifyFailure,
+  retryDelayMs,
+  startupFailureMessage,
+  type AgentWorkFailure,
+} from "./failures.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
@@ -271,7 +276,7 @@ export function createTurnExecutor(
       (failures.attempts > unknownFailureRetries || now - failures.since >= unknownFailureWindowMs)
     ) {
       backoff.delete(turn.sessionId);
-      return yield* needsAttention(turn, "failed", "The agent's work could not start. Try again.");
+      return yield* needsAttention(turn, "failed", startupFailureMessage(failure.code));
     }
     const retryAfterSeconds =
       failure.kind === "outage" || failure.kind === "transient" ? failure.retryAfterSeconds : 0;
@@ -703,24 +708,10 @@ export function createTurnExecutor(
       const error = connection.failure;
       const failure = classifyFailure(error);
       if (failure.code === "resume-failed")
-        return yield* needsAttention(
-          ref,
-          "resume_failed",
-          "The agent's previous session could not resume.",
-        );
+        return yield* needsAttention(ref, "resume_failed", startupFailureMessage(failure.code));
       if (failure.kind === "outage" || failure.kind === "transient")
         return yield* retryLater(ref, error);
-      if (failure.code === "invalid-workspace")
-        return yield* needsAttention(
-          ref,
-          "failed",
-          "The agent's working folder is missing or can't be used. Choose another in its settings.",
-        );
-      return yield* needsAttention(
-        ref,
-        "failed",
-        "The agent could not start. Check its harness setup.",
-      );
+      return yield* needsAttention(ref, "failed", startupFailureMessage(failure.code));
     }
     const opened = connection.success;
     if (!isolated && session.kind !== "memory" && opened.nativeSessionId !== native.nativeSessionId)

@@ -87,8 +87,7 @@ export function AttachmentList({
                 {label}
                 {media && ` · ${attachment.contentType.split("/")[1]!.toUpperCase()}`}
                 {" · "}
-                {formatFileSize(attachment.size)} {media ? <br /> : "· "}
-                Unscanned file
+                {formatFileSize(attachment.size)}
               </ItemDescription>
             </ItemContent>
             {!media && !markdown && (

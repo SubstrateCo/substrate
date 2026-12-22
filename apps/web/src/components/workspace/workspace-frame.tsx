@@ -40,12 +40,14 @@ import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMinWidth } from "@/hooks/media/use-media-query";
+import { calendarHealth } from "@/lib/calendar/health";
 import { attentionBridge, windowBridge } from "@/lib/desktop/bridges";
 import { localTimeZone } from "@/lib/format/date";
 import { applyAppBadge } from "@/lib/push/app-badge";
 import { useAgentWorkBridgeSync } from "@/queries/agent-work/bridge/sync";
 import { needsYouOptions } from "@/queries/agent-work/server";
 import { attentionOptions } from "@/queries/attention/options";
+import { calendarSettingsOptions } from "@/queries/calendar/options";
 import { queryKeys } from "@/queries/keys";
 import { unreadCountsOptions } from "@/queries/messaging/unread/read-state";
 import { useUpdateAccountNotificationPreferences } from "@/queries/notifications/preferences";
@@ -102,11 +104,16 @@ export function WorkspaceFrame({
   useAppShortcuts();
   const attention = useDesktopAttention(userId, organizationId ?? null);
   useAccountTimeZone(userId, attention?.timeZone);
-  const showSearch = !!organizationId && !isAccessFailure(organization.error);
+  const hasWorkspaceAccess = !!organizationId && !isAccessFailure(organization.error);
   const realtimeContainerRef = useContext(RealtimeContainerContext);
   const [noticeLayer, setNoticeLayer] = useState<HTMLDivElement | null>(null);
   const [agentPresence, setAgentPresence] = useState<readonly HeaderAgentActivity[]>([]);
   const apps = useOrganizationApps();
+  const calendarIssue = useQuery({
+    ...calendarSettingsOptions(organizationId ?? ""),
+    enabled: hasWorkspaceAccess && apps.enabled("calendar"),
+    select: (settings) => calendarHealth(settings, false) !== null,
+  });
   const desktop = useMinWidth("md");
   const [chatPosition] = useState(createChatPositions);
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
@@ -121,6 +128,11 @@ export function WorkspaceFrame({
       unreadLabel: "unread messages",
     },
     agents: { unread: agentsNeedYou, unreadLabel: "needs you", dotTone: "warning" },
+    calendar: {
+      unread: !calendarIssue.error && !!calendarIssue.data,
+      unreadLabel: "sync needs attention",
+      dotTone: "warning",
+    },
   };
   const visibleApps = workspaceApps.filter(({ id }) => !isOptionalApp(id) || apps.enabled(id));
   const focusCount =
@@ -185,7 +197,7 @@ export function WorkspaceFrame({
                     inboxBadge={inboxBadge}
                     switcher={switcher}
                     userMenu={userMenu}
-                    searchable={showSearch}
+                    searchable={hasWorkspaceAccess}
                   />
                 ) : (
                   <MobileWorkspaceNav
@@ -194,7 +206,7 @@ export function WorkspaceFrame({
                     inboxBadge={inboxBadge}
                     switcher={switcher}
                     userMenu={userMenu}
-                    searchable={showSearch}
+                    searchable={hasWorkspaceAccess}
                   />
                 )}
                 <div
@@ -204,7 +216,7 @@ export function WorkspaceFrame({
                 >
                   {!desktop && <MobileWorkspaceHeader activityRef={setWorkspace} />}
                   <FloatingNoticeContext value={noticeLayer}>
-                    {showSearch && (
+                    {hasWorkspaceAccess && (
                       <WorkspaceTools
                         key={`tools:${organizationId}`}
                         organizationId={organizationId}
@@ -243,7 +255,8 @@ export function WorkspaceFrame({
                         >
                           <MobileWorkspaceControls
                             value={{
-                              search: !desktop && showSearch ? <MobileWorkspaceSearch /> : null,
+                              search:
+                                !desktop && hasWorkspaceAccess ? <MobileWorkspaceSearch /> : null,
                               switcher: desktop ? null : switcher,
                             }}
                           >

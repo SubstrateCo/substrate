@@ -4,13 +4,17 @@ import {
 } from "@substrate/contracts/external-assistants";
 
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 
-import { AssistantSettings, AssistantSettingsLoading, type CardChange } from "./assistant-settings";
+import { AssistantSettings, type CardChange } from "./assistant-settings";
+import { AssistantWorkspacePage } from "./assistant-workspace-page";
 import { ExternalKeyDialog } from "./key-dialog";
+import type { AgentWorkspaceRoute } from "@/components/agent-work/app/agent-workspace-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { assistantLink } from "@/lib/navigation/record-links";
 import { resourceState } from "@/lib/resource-state";
 import { agentCatalogQueryOptions } from "@/queries/agents/catalog";
 import {
@@ -19,7 +23,6 @@ import {
   useUpdateAgent,
 } from "@/queries/agents/mutations";
 import { useIssueExternalKey } from "@/queries/external-assistants/mutations";
-import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { Unlink } from "lucide-react";
 import { toast } from "sonner";
 
@@ -42,13 +45,17 @@ function cardChange<T>(
 export function AssistantPage({
   assistantId,
   onDeleted,
-  onOpenConversation,
+  route,
 }: {
   assistantId: string;
   onDeleted: () => void;
-  onOpenConversation: (conversationId: string) => void;
+  route: AgentWorkspaceRoute;
 }) {
   const { userId, organizationId } = useWorkspaceScope();
+  const navigate = useNavigate({ from: "/agents" });
+  const targetLink = (target: Partial<AgentWorkspaceRoute>) =>
+    assistantLink(organizationId, assistantId, target);
+  const go = (target: Partial<AgentWorkspaceRoute>) => void navigate(targetLink(target));
   // The agents' own list, hooks and removal: an assistant is an agent of kind external.
   const catalog = useQuery(agentCatalogQueryOptions(userId));
   const state = resourceState(catalog);
@@ -58,14 +65,13 @@ export function AssistantPage({
   const avatar = useAgentAvatarMutation(userId);
   const apps = useUpdateAgent(userId);
   const issueKey = useIssueExternalKey(userId);
-  const direct = useDirectMessage(organizationId);
   const keying = useStateDialog<ExternalAssistantConfiguration>();
   const found = state.data?.agents.find((item) => item.id === assistantId);
   const assistant = found?.kind === "external" ? found : undefined;
   const serverUrl = state.data?.serverUrl;
 
   if (!assistant || serverUrl === undefined) {
-    if (state.status === "loading") return <AssistantSettingsLoading />;
+    if (state.status === "loading") return <PaneState label="Loading assistant" />;
     if (state.status === "error" && state.error)
       return (
         <PaneState
@@ -85,49 +91,49 @@ export function AssistantPage({
   const id = assistant.id;
   return (
     <>
-      <AssistantSettings
-        key={id}
+      <AssistantWorkspacePage
         assistant={assistant}
-        mcpUrl={externalMcpUrl(serverUrl, id)}
-        enabled={cardChange(enabled, (value: boolean) => ({ id, enabled: value }))}
-        details={cardChange(details, (input) => input)}
-        avatar={{
-          pending: avatar.isPending,
-          error: avatar.error,
-          save: (value) => avatar.mutate({ id, avatar: value }),
-          reset: () => avatar.reset(),
-        }}
-        apps={cardChange(apps, (disabledApps: (typeof assistant)["disabledApps"]) => ({
-          id,
-          disabledApps,
-        }))}
-        opening={direct.isPending}
-        removing={remove.isPending}
-        removeError={remove.error}
-        onKey={(launcher) => keying.open(assistant, launcher)}
-        onOpenConversation={() =>
-          direct.mutate(
-            { agentIds: [id] },
-            {
-              onSuccess: (conversation) => onOpenConversation(conversation.id),
-              onError: () => toast.error("Couldn't open the conversation. Try again."),
-            },
-          )
-        }
-        onDelete={(onDone) =>
-          // The patched list drops the assistant and this view first, so mutate's own
-          // callbacks would not run.
-          void remove
-            .mutateAsync(id)
-            .then(() => {
-              toast.success("Assistant deleted.");
-              onDone();
-              onDeleted();
-            })
-            .catch(() => {})
-        }
-        onResetDelete={() => remove.reset()}
-      />
+        route={route}
+        onViewChange={(view) => go(view === "settings" ? { settings: "overview" } : { view })}
+        onMessage={(target) => go({ view: "messages", ...target })}
+        onSettings={() => go({ settings: "running" })}
+      >
+        <AssistantSettings
+          key={id}
+          assistant={assistant}
+          mcpUrl={externalMcpUrl(serverUrl, id)}
+          enabled={cardChange(enabled, (value: boolean) => ({ id, enabled: value }))}
+          details={cardChange(details, (input) => input)}
+          avatar={{
+            pending: avatar.isPending,
+            error: avatar.error,
+            save: (value) => avatar.mutate({ id, avatar: value }),
+            reset: () => avatar.reset(),
+          }}
+          apps={cardChange(apps, (disabledApps: (typeof assistant)["disabledApps"]) => ({
+            id,
+            disabledApps,
+          }))}
+          page={route.settings === "mcps" ? "running" : (route.settings ?? "overview")}
+          pageLink={(settings) => targetLink({ settings })}
+          removing={remove.isPending}
+          removeError={remove.error}
+          onKey={(launcher) => keying.open(assistant, launcher)}
+          onDelete={(onDone) =>
+            // The patched list drops the assistant and this view first, so mutate's own
+            // callbacks would not run.
+            void remove
+              .mutateAsync(id)
+              .then(() => {
+                toast.success("Assistant deleted.");
+                onDone();
+                onDeleted();
+              })
+              .catch(() => {})
+          }
+          onResetDelete={() => remove.reset()}
+        />
+      </AssistantWorkspacePage>
       {keying.value && (
         <ExternalKeyDialog
           assistantId={keying.value.id}

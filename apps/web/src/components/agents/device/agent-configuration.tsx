@@ -284,7 +284,6 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                 {configuration.data && (
                   <SettingsSection
                     title="Custom skills"
-                    description="Written by you, for this agent."
                     actions={
                       <>
                         <IconAction
@@ -355,7 +354,6 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                       ) : (
                         <li>
                           <ContentNotice
-                            variant="compact"
                             icon={searching ? Search : Sparkles}
                             title={searching ? "No matching skills" : "No custom skills yet"}
                             description={
@@ -377,12 +375,7 @@ function AgentSkillsConfiguration({ agentId, harness, homeDevice }: AgentConfigu
                   </SettingsSection>
                 )}
                 {(managedSkills.length > 0 || available) && (
-                  <BuiltInGroup
-                    title="Substrate skills"
-                    description="Included with Substrate. Updated with the app."
-                    count={managedSkills.length}
-                    noun="skill"
-                  >
+                  <BuiltInGroup title="Substrate skills" count={managedSkills.length} noun="skill">
                     <div className="grid gap-4">
                       <SettingsList label="Substrate skills">
                         {managedSkills.map((skill) => (

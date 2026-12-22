@@ -75,11 +75,6 @@ export function TaskWorkflows({
             <Heading level={3} variant="title">
               {workflow ? workflow.name || "Untitled workflow" : "Workflows"}
             </Heading>
-            {!workflow && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                Define statuses and rules, then assign a workflow to task types.
-              </p>
-            )}
           </div>
         </div>
         <div className="flex items-center gap-2">

@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PageBody } from "@/components/layout/page-layout";
 import { TablesWorkspace } from "@/components/tables/tables-workspace";
 import { z } from "zod";
 
@@ -19,14 +18,12 @@ export const Route = createFileRoute("/_authenticated/_frame/_workspace/tables/"
 function TablesRoute() {
   const { tableId, rowId, viewId, search, rows } = Route.useSearch();
   return (
-    <PageBody scroll={tableId || rowId ? "content" : "page"}>
-      <TablesWorkspace
-        tableId={tableId}
-        rowId={rowId}
-        viewId={viewId}
-        query={search ?? ""}
-        rows={rows}
-      />
-    </PageBody>
+    <TablesWorkspace
+      tableId={tableId}
+      rowId={rowId}
+      viewId={viewId}
+      query={search ?? ""}
+      rows={rows}
+    />
   );
 }

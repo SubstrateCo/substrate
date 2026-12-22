@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { toneBorder, toneFill } from "./tag-styles";
+import { useDecorativeMotion } from "@/components/motion/use-decorative-motion";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 
@@ -24,9 +25,12 @@ const tagVariants = cva(
 );
 
 function WorkingDot() {
+  const animate = useDecorativeMotion();
   return (
     <span aria-hidden="true" className="grid size-3 shrink-0 place-items-center">
-      <span className="size-1.5 rounded-full bg-primary motion-safe:animate-pulse" />
+      <span
+        className={cn("size-1.5 rounded-full bg-primary", animate && "motion-safe:animate-pulse")}
+      />
     </span>
   );
 }

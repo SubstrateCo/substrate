@@ -14,9 +14,6 @@ await mock.module("@tanstack/react-router", () => ({
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
 }));
-await mock.module("@/components/workspace/use-restore-selection", () => ({
-  useRestoreSelection: () => {},
-}));
 await mock.module("../projects/project-pane", () => ({
   ProjectPane: () => <p>Selected project</p>,
 }));

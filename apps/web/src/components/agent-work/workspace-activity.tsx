@@ -66,7 +66,7 @@ function ActiveAgentRow({
     <WorkspaceAgentActivity
       name={status.agent.name}
       avatar={avatar}
-      fallback={
+      status={
         activity.error ? (
           <Button variant="link" size="xs" onClick={() => void activity.refetch()}>
             Try again

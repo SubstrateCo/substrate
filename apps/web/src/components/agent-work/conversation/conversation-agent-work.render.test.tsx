@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { renderCounter } from "@/components/test-support";
 import type { Conversation } from "@/lib/messaging/conversations";
+import { queryKeys } from "@/queries/keys";
 import { render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
@@ -10,6 +11,7 @@ await mock.module("@/components/workspace/workspace-scope-context", () => ({
 }));
 const { ConversationAgentWork } = await import("./conversation-agent-work");
 const { useAgentWorkRenderer } = await import("./agent-work-context");
+const { WorkspaceActivityContext } = await import("../workspace-activity-context");
 
 const conversation: Conversation = {
   id: "conversation",
@@ -68,3 +70,76 @@ test("unrelated pane renders do not notify agent-work readers, but changed callb
   view.unmount();
   client.clear();
 });
+
+test.each([
+  ["running", "Working…"],
+  ["waiting", "Waiting"],
+  ["queued", "Queued"],
+])(
+  "shared channel presence (%s) resolves its owner from full members, not the agent-only sidebar preview",
+  (status, label) => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { enabled: false, staleTime: Infinity } },
+    });
+    const agent = {
+      actorId: "shared-agent",
+      name: "Coder",
+      avatar: null,
+      type: "agent" as const,
+      userId: null,
+      ownerUserId: "teammate",
+      agentId: null,
+      image: null,
+      provider: null,
+      organizationId: "org",
+      external: false,
+    };
+    const owner = {
+      ...agent,
+      actorId: "teammate-actor",
+      type: "human" as const,
+      userId: "teammate",
+      ownerUserId: null,
+      name: "Teammate",
+    };
+    client.setQueryData(queryKeys.conversationMembers("org", conversation.id), [agent, owner]);
+    client.setQueryData(queryKeys.agentWorkConversation("viewer", "org", conversation.id), {
+      turns: [],
+      items: [],
+      requests: [],
+      executionLimits: [],
+      presence: [
+        {
+          agent: { actorId: agent.actorId, name: agent.name, avatar: null },
+          status,
+          threadId: "thread",
+          anchorMessageId: "anchor",
+        },
+      ],
+    });
+    const publish = mock();
+    const view = render(
+      <QueryClientProvider client={client}>
+        <WorkspaceActivityContext value={publish}>
+          <ConversationAgentWork
+            conversation={{ ...conversation, members: [{ ...agent, ownerUserId: null }] }}
+            onTranscript={() => {}}
+          >
+            {null}
+          </ConversationAgentWork>
+        </WorkspaceActivityContext>
+      </QueryClientProvider>,
+    );
+    expect(publish.mock.calls.at(-1)?.[0]).toMatchObject([
+      {
+        id: "shared-agent",
+        owner: { userId: "teammate", name: "Teammate" },
+        status: label,
+        queued: status === "queued",
+        runs: [{ label: "#General › Thread" }],
+      },
+    ]);
+    view.unmount();
+    client.clear();
+  },
+);

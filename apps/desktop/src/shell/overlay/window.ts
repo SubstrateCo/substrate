@@ -25,6 +25,7 @@ export function createOverlayWindow(options: {
   preload: string;
   production: boolean;
   diagnostic: DiagnosticLog;
+  onOverlayCreated?(): void;
 }) {
   let window: BrowserWindow | undefined;
   let wanted = false;
@@ -92,6 +93,7 @@ export function createOverlayWindow(options: {
       settings.hiddenInMissionControl = true;
     }
     const created = new BrowserWindow(settings);
+    options.onOverlayCreated?.();
     created.setAlwaysOnTop(true, "screen-saver");
     created.setContentProtection(true);
     if (darwin)

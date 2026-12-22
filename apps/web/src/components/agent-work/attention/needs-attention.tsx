@@ -63,7 +63,7 @@ export function NeedsAttention({
     turn.attentionReason === "memory_capacity"
       ? memoryCapacityDetails(error ?? "Memory is full.")
       : null;
-  let description = attentionReasonText(turn.attentionReason, agentName);
+  let description = attentionReasonText(turn.attentionReason, agentName, error);
   if (quota)
     description = `${agentName} stopped because the provider’s usage limit was reached. Your work is kept. Retry when usage is available; a new session will not reset the limit.`;
   if (capacity)
@@ -77,7 +77,9 @@ export function NeedsAttention({
     <>
       {quota && turn.userAgentId && <QuotaLimit agentId={turn.userAgentId} failure={quota} />}
       <p className="text-sm wrap-anywhere">{description}</p>
-      {!capacity && error?.trim() && <TechnicalDetails>{error}</TechnicalDetails>}
+      {!capacity && error?.trim() && error.trim() !== description && (
+        <TechnicalDetails>{error}</TechnicalDetails>
+      )}
       {capacity && turn.userAgentId && (
         <div className="flex flex-wrap gap-3 text-sm text-primary">
           {capacity.scopes.map(({ kind, id }) => (

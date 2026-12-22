@@ -21,9 +21,8 @@ await mock.module("@/components/layout/sheet/use-panel-return", () => ({
 }));
 await mock.module("../event/calendar-event-panel", () => ({ CalendarEventPanel: () => null }));
 await mock.module("../settings/calendar-settings", () => ({ CalendarSettings: () => null }));
-const changesAt = () => {};
 await mock.module("@/hooks/timing/use-change-clock", () => ({
-  useChangeClock: () => ({ now: Date.parse("2026-12-10T10:00:00Z"), changesAt }),
+  ChangeClock: () => null,
 }));
 await mock.module("./calendar-month", () => ({
   CalendarMonth: ({ events }: { events: CalendarEventSummary[] }) => (

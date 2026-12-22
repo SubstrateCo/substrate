@@ -4,7 +4,7 @@ import type { GoogleLinkOutcome } from "@substrate/contracts/integrations/google
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useId, type ComponentProps } from "react";
+import { useId, useState, type ComponentProps } from "react";
 
 import { CalendarColorDot } from "../calendar-color";
 import { CalendarEventPanel } from "../event/calendar-event-panel";
@@ -36,7 +36,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
-import { useChangeClock } from "@/hooks/timing/use-change-clock";
+import { ChangeClock } from "@/hooks/timing/use-change-clock";
 import {
   eventRange,
   eventSpan,
@@ -175,7 +175,7 @@ function CalendarEvents({
     });
   const setHidden = (next: ReadonlySet<string>) =>
     search({ hidden: next.size ? [...next] : undefined });
-  const { now, changesAt } = useChangeClock();
+  const [now, setNow] = useState(Date.now);
   const anchor = viewAnchor(date, new Date(now));
   const days = visibleDays(view, anchor);
   const strip =
@@ -200,7 +200,6 @@ function CalendarEvents({
     ),
   );
   const ends = visible.map((event) => eventSpan(event).end.getTime());
-  useEffect(() => changesAt(ends), [changesAt, ends]);
   const today = startOfDay(new Date(now));
   const showsToday = days.some((day) => day.getTime() === today.getTime());
   const eventLink = (event: CalendarEventSummary) => ({
@@ -311,6 +310,7 @@ function CalendarEvents({
         />
       }
     >
+      <ChangeClock times={ends} onTick={setNow} />
       <Tabs
         variant="line"
         listLayout="fill"

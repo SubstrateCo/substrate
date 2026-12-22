@@ -18,7 +18,7 @@ import type { useRecordCollectionState } from "./use-record-collection-state";
 import { contactsExportUrl, crmExportUrl } from "@/api/exports";
 import { DownloadMenu } from "@/components/exports/download-menu";
 import { FilterBar, type FilterField } from "@/components/filters";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { RecordResourceBoundary } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
@@ -110,74 +110,81 @@ export function RecordCollection({
   };
   return (
     <>
-      <PageHeader
-        title={sectionLabels[kind]}
-        collapseToMobileNav
-        actions={
-          <>
-            {canExport && (
-              <DownloadMenu
-                label={`Download ${kind}`}
-                scope={`All matching ${kind}`}
-                urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
-              />
-            )}
-            {!emptyStateCreates && (
-              <Button size="sm" disabled={!onCreate} onClick={onCreate}>
-                <Plus aria-hidden />
-                New {singularLabels[kind]}
-              </Button>
-            )}
-          </>
+      <PageView
+        header={
+          <PageHeader
+            title={sectionLabels[kind]}
+            collapseToMobileNav
+            actions={
+              <>
+                {canExport && (
+                  <DownloadMenu
+                    label={`Download ${kind}`}
+                    scope={`All matching ${kind}`}
+                    urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                  />
+                )}
+                {!emptyStateCreates && (
+                  <Button size="sm" disabled={!onCreate} onClick={onCreate}>
+                    <Plus aria-hidden />
+                    New {singularLabels[kind]}
+                  </Button>
+                )}
+              </>
+            }
+          />
         }
-      />
-      <PageSection>
-        <PageToolbar
-          search={{
-            label: `Search ${kind}`,
-            placeholder: `Search ${kind}`,
-            value: search,
-            onChange: (value) => {
-              onFiltersChange({ search: value || undefined });
-              pages.reset();
-            },
-          }}
-          filters={
-            <FilterBar
-              fields={recordFilterFields}
-              value={recordFilterValue(archived)}
-              onValueChange={(value) => {
-                const next = archivedFromFilterValue(value);
-                if (next === archived) return;
-                onFiltersChange({ archived: next || undefined });
+      >
+        <PageSection>
+          <PageToolbar
+            search={{
+              label: `Search ${kind}`,
+              placeholder: `Search ${kind}`,
+              value: search,
+              onChange: (value) => {
+                onFiltersChange({ search: value || undefined });
                 pages.reset();
-              }}
-            />
-          }
-          actions={toolbarActions}
-        />
-        <RecordResourceBoundary
-          noun={kind}
-          state={state}
-          onRetry={onRetry}
-          loading={loading ?? <RecordList kind={kind} rows={[]} pagination={pagination} loading />}
-        >
-          {() =>
-            renderResults ? (
-              renderResults(filtered ? undefined : onCreate)
-            ) : (
-              <RecordList
-                kind={kind}
-                rows={rows}
-                fetching={fetching}
-                pagination={pagination}
-                filtered={filtered}
-                onCreate={onCreate}
+              },
+            }}
+            filters={
+              <FilterBar
+                fields={recordFilterFields}
+                value={recordFilterValue(archived)}
+                onValueChange={(value) => {
+                  const next = archivedFromFilterValue(value);
+                  if (next === archived) return;
+                  onFiltersChange({ archived: next || undefined });
+                  pages.reset();
+                }}
               />
-            )
-          }
-        </RecordResourceBoundary>
-      </PageSection>
+            }
+            actions={toolbarActions}
+          />
+          <RecordResourceBoundary
+            noun={kind}
+            state={state}
+            onRetry={onRetry}
+            loading={
+              loading ?? <RecordList kind={kind} rows={[]} pagination={pagination} loading />
+            }
+          >
+            {() =>
+              renderResults ? (
+                renderResults(filtered ? undefined : onCreate)
+              ) : (
+                <RecordList
+                  kind={kind}
+                  rows={rows}
+                  fetching={fetching}
+                  pagination={pagination}
+                  filtered={filtered}
+                  onCreate={onCreate}
+                />
+              )
+            }
+          </RecordResourceBoundary>
+        </PageSection>
+      </PageView>
       {creating && (
         <RecordEditor
           {...(kind === "deals" ? { kind, defaultCurrency } : { kind })}

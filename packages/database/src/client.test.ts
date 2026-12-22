@@ -20,6 +20,13 @@ test("idle read-only connections close after a minute; the main pool keeps its c
     expect(main.db.$client.options.idle_timeout).toBe(0);
     const [setting] = await readOnly.db.execute(sql`SHOW default_transaction_read_only`);
     expect(setting?.default_transaction_read_only).toBe("on");
+    for (const pool of [main, readOnly]) {
+      const [jit] = await pool.db.execute<{ setting: string; source: string }>(
+        sql`SELECT setting, source FROM pg_settings WHERE name = 'jit'`,
+      );
+      // Startup packet sets `source = 'client'`, overriding a production database's `jit = on`.
+      expect(jit).toEqual({ setting: "off", source: "client" });
+    }
   } finally {
     await Promise.all([readOnly.close(), main.close()]);
   }

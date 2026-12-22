@@ -133,6 +133,7 @@ function closed(events: HarnessEvent[]) {
 
 test("one synced worker drops to zero when idle and concurrent reads share one restored process", async () => {
   const children = [new FakeChild(), new FakeChild()];
+  const retention = new Set<() => WorkerRetention>();
   let forks = 0;
   const worker = createHarnessProcess(
     { fork: () => children[forks++]! },
@@ -141,7 +142,7 @@ test("one synced worker drops to zero when idle and concurrent reads share one r
     () => {},
     async () => ({ success: true, data: {} }),
     async () => ({ success: true, data: {} }),
-    { idleMs: 20 },
+    { idleMs: 20, retention },
   );
   const first = children[0]!;
   const second = children[1]!;
@@ -160,6 +161,9 @@ test("one synced worker drops to zero when idle and concurrent reads share one r
   };
   try {
     first.answer("initialize");
+    expect(Array.from(retention, (read) => read())).toEqual([
+      { activeRequests: 0, ownsJob: false, openSessions: false, idleTimerArmed: false },
+    ]);
     const sent = first.posted("configure");
     const configured = worker.request("configure", configuration);
     await sent;
@@ -174,8 +178,10 @@ test("one synced worker drops to zero when idle and concurrent reads share one r
     expect(first.killed).toBe(true);
     await worker.request("closeOrganization", "org-1");
     expect(forks).toBe(1);
+    expect(retention.size).toBe(0);
     const reads = Promise.all([worker.request("inspect"), worker.request("inspect")]);
     expect(forks).toBe(2);
+    expect(Array.from(retention, (read) => read())).toMatchObject([{ restoredBy: "inspect" }]);
     expect(second.sent[0]?.resume).toEqual([configuration]);
     second.answer("initialize");
     await new Promise((resolve) => setImmediate(resolve));
@@ -187,16 +193,100 @@ test("one synced worker drops to zero when idle and concurrent reads share one r
     await opening;
     second.answer("execute", {});
     await opened;
+    expect(Array.from(retention, (read) => read())).toEqual([
+      {
+        activeRequests: 0,
+        ownsJob: false,
+        openSessions: true,
+        idleTimerArmed: false,
+        restoredBy: "inspect",
+      },
+    ]);
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(second.sent.at(-1)?.method).toBe("execute");
     second.emit("message", { event: event("session", { type: "session.closed", reason: "idle" }) });
     await new Promise((resolve) => setTimeout(resolve, 40));
     expect(second.sent.at(-1)?.method).toBe("dispose");
+    expect(retention.size).toBe(0);
   } finally {
     worker.dispose();
     for (const child of children) child.kill();
   }
   await rejects(worker.request("inspect"), { code: "worker-stopped" });
+});
+
+test("each restoration records only its first request method, including before readiness", async () => {
+  const children = [new FakeChild(), new FakeChild(), new FakeChild()];
+  const retention = new Set<() => WorkerRetention>();
+  let forks = 0;
+  const worker = createHarnessProcess(
+    { fork: () => children[forks++]! },
+    "entry",
+    "private-account",
+    () => {},
+    async () => ({ success: true, data: {} }),
+    async () => ({ success: true, data: {} }),
+    { idleMs: 20, retention },
+  );
+  try {
+    children[0]!.answer("initialize");
+    const initialSent = children[0]!.posted("inspect");
+    const initial = worker.request("inspect");
+    await initialSent;
+    children[0]!.answer("inspect", []);
+    await initial;
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(retention.size).toBe(0);
+    children[0]!.answer("dispose");
+
+    const scan = worker.request("scanSkillPackages", {
+      organizationId: "private-organization",
+      agentId: "private-agent",
+      harness: "codex",
+    });
+    const inspection = worker.request("inspect");
+    expect(forks).toBe(2);
+    expect(Array.from(retention, (read) => read())).toEqual([
+      {
+        activeRequests: 2,
+        ownsJob: false,
+        openSessions: false,
+        idleTimerArmed: false,
+        restoredBy: "scanSkillPackages",
+      },
+    ]);
+    const scanSent = children[1]!.posted("scanSkillPackages");
+    children[1]!.answer("initialize");
+    await scanSent;
+    children[1]!.answer("scanSkillPackages", {});
+    children[1]!.answer("inspect", []);
+    await Promise.all([scan, inspection]);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(retention.size).toBe(0);
+    children[1]!.answer("dispose");
+
+    const sent = children[2]!.posted("execute");
+    const opening = worker.request("execute", open("private-session"));
+    expect(forks).toBe(3);
+    expect(Array.from(retention, (read) => read())).toMatchObject([{ restoredBy: "execute" }]);
+    children[2]!.answer("initialize");
+    await sent;
+    children[2]!.answer("execute", {});
+    await opening;
+    expect(Array.from(retention, (read) => read())).toEqual([
+      {
+        activeRequests: 0,
+        ownsJob: false,
+        openSessions: true,
+        idleTimerArmed: false,
+        restoredBy: "execute",
+      },
+    ]);
+  } finally {
+    worker.dispose();
+    for (const child of children) child.kill();
+  }
+  expect(retention.size).toBe(0);
 });
 
 for (const method of ["signIn", "installHarness"] as const) {

@@ -62,6 +62,7 @@ export function startPerformanceLog(options: {
   windowEvents?: ReturnType<typeof trackWindowEvents>["snapshot"];
   meetingVisible?: () => boolean;
   workerRetention?: () => WorkerRetention[] | undefined;
+  realtimeChanges?: () => number | undefined;
   renderers?: (at: number) => Promise<Awaited<ReturnType<typeof sampleRenderer>>[]>;
 }) {
   const sample = createPerformanceSampler();
@@ -80,6 +81,7 @@ export function startPerformanceLog(options: {
       meetingVisible: options.meetingVisible?.(),
       windowEvents: options.windowEvents?.(),
       workerRetention: options.workerRetention?.(),
+      realtimeChanges: options.realtimeChanges?.(),
       mainHeapKiB: Math.round(process.memoryUsage().heapUsed / 1024),
       workspaceCache: options.workspaceCache?.(),
       ...sample(options.metrics(), at),

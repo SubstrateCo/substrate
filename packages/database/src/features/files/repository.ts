@@ -11,6 +11,7 @@ import { messagingMessages } from "../messaging/schema";
 import { recordChangeHints } from "../realtime/routing";
 import { queryTaskSource } from "../tasks/queries/queries";
 import { taskRepository } from "../tasks/repository";
+import { createAttachmentFiles } from "./library/attachment-files";
 import { hintFileRecords } from "./library/hints";
 import { libraryFiles } from "./library/library.schema";
 import {
@@ -135,6 +136,7 @@ export function createAttachmentRepository(context: RepositoryContext) {
         if (existing.length + toAttach.length > MAX_ATTACHMENTS)
           throw tooManyFiles(access.entity.entityType);
         await publishFiles(ctx, access, toAttach);
+        await createAttachmentFiles(ctx, toAttach);
         await attach(ctx, entityId, toAttach, next);
         for (const hint of recordChangeHints(scope.organizationId, access.entity))
           ctx.effects.hint(hint);
@@ -147,7 +149,10 @@ export function createAttachmentRepository(context: RepositoryContext) {
         const attached = existing.find((file) => file.fileId === fileId);
         if (attached) return { id: attached.id, changed: false };
         if (existing.length >= MAX_ATTACHMENTS) throw tooManyFiles(access.entity.entityType);
-        if (!reused) await publishFiles(ctx, access, [fileId]);
+        if (!reused) {
+          await publishFiles(ctx, access, [fileId]);
+          await createAttachmentFiles(ctx, [fileId]);
+        }
         return attachOne(ctx, access, fileId, next);
       });
     },

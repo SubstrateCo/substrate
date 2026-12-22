@@ -30,6 +30,7 @@ test.concurrent("100 notification removals deliver every event with one initial 
     "meeting",
   ]);
   expect(result.callsAfterBurst).toBe(1);
+  expect(result.overlayCreations).toBe(1);
   expect(result.calls).toEqual([
     { ignore: true, forward: true },
     { ignore: false },
@@ -57,6 +58,7 @@ test.concurrent("late readiness cannot show a reminder that was already retracte
 
 test.concurrent("display changes wait for the replacement host and reject readiness from the old window", async () => {
   const result = await scenario("recreate");
+  expect(result.overlayCreations).toBe(2);
   expect(result.first).toEqual({ visible: false, destroyed: true, shown: 1 });
   expect(result.before).toEqual(hidden);
   expect(result.after).toEqual(visible);

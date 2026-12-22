@@ -128,11 +128,21 @@ export function agentLink(
   });
 }
 
-/** An external assistant's settings in the Agents app. */
-export function assistantLink(organizationId: string, assistantId: string) {
+/** An external assistant's messages in the Agents app. */
+export function assistantLink(
+  organizationId: string,
+  assistantId: string,
+  target?: {
+    view?: AgentView;
+    settings?: AgentSettingsPage;
+    messageId?: string;
+    turnId?: string;
+    subscriptionId?: string;
+  },
+) {
   return linkOptions({
     to: "/agents",
-    search: { workspaceId: organizationId, assistantId },
+    search: { workspaceId: organizationId, assistantId, ...target },
   });
 }
 

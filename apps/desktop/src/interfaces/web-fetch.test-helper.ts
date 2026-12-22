@@ -7,7 +7,10 @@ import https, { type RequestOptions } from "node:https";
 
 const scenario = process.argv[2];
 const image = process.argv[3] === "image";
-const byteLimit = image ? MAX_FILE_BYTES : interfaceRunLimits.fetchBytes;
+const icon = process.argv[3] === "icon";
+let byteLimit: number = interfaceRunLimits.fetchBytes;
+if (image) byteLimit = MAX_FILE_BYTES;
+if (icon) byteLimit = 100_000;
 const requests: string[] = [];
 let dnsLookups = 0;
 let allAnswersRequested = false;
@@ -64,9 +67,10 @@ const httpsMock = {
             return;
           }
           connections++;
-          const headers: Record<string, string> = image
-            ? { "content-type": scenario === "wrong-type" ? "text/html" : "image/png" }
-            : {};
+          const headers: Record<string, string> =
+            image || icon
+              ? { "content-type": scenario === "wrong-type" ? "text/html" : "image/png" }
+              : {};
           if (scenario === "private-redirect") headers.location = "https://127.0.0.1/private";
           const response = Object.assign(new EventEmitter(), {
             statusCode: scenario === "private-redirect" ? 302 : 200,
@@ -101,32 +105,43 @@ Object.assign(https, httpsMock);
 const target = new URL("./web-fetch.ts", import.meta.url);
 const { interfaceWebFetch }: typeof import("./web-fetch.ts") = await import(target.href);
 const { interfaceImageFetch } = await import("./image-fetch.ts");
-const result = await (
-  image
-    ? interfaceImageFetch(["public.example.test"], "https://public.example.test/data")
-    : interfaceWebFetch(["public.example.test"], {
-        url: "https://public.example.test/data",
-        method: "GET",
-        headers: {},
-      })
-).then(
-  (response) =>
-    "base64" in response
-      ? {
-          base64: scenario === "binary" ? response.base64 : undefined,
-          bodyBytes: Buffer.from(response.base64, "base64").byteLength,
-          contentType: response.contentType,
-        }
-      : {
-          status: response.status,
-          ok: response.ok,
-          headers: response.headers,
-          bodyBytes: Buffer.byteLength(response.body),
-          bodyCharacters: response.body.length,
-          body: scenario === "private-redirect" ? response.body : undefined,
-        },
-  (error: Error) => ({ error: error.message }),
-);
+const { iconDataUri } = await import("../mcp/server-icon.ts");
+async function runScenario() {
+  if (icon) {
+    const uri = await iconDataUri({ src: "https://public.example.test/data" });
+    return {
+      uri: scenario === "binary" ? uri : undefined,
+      bodyBytes: uri ? Buffer.from(uri.split(",")[1]!, "base64").byteLength : undefined,
+    };
+  }
+  return (
+    image
+      ? interfaceImageFetch(["public.example.test"], "https://public.example.test/data")
+      : interfaceWebFetch(["public.example.test"], {
+          url: "https://public.example.test/data",
+          method: "GET",
+          headers: {},
+        })
+  ).then(
+    (response) =>
+      "base64" in response
+        ? {
+            base64: scenario === "binary" ? response.base64 : undefined,
+            bodyBytes: Buffer.from(response.base64, "base64").byteLength,
+            contentType: response.contentType,
+          }
+        : {
+            status: response.status,
+            ok: response.ok,
+            headers: response.headers,
+            bodyBytes: Buffer.byteLength(response.body),
+            bodyCharacters: response.body.length,
+            body: scenario === "private-redirect" ? response.body : undefined,
+          },
+    (error: Error) => ({ error: error.message }),
+  );
+}
+const result = await runScenario();
 console.log(
   JSON.stringify({
     requests,

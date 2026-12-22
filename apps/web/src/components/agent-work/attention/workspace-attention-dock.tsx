@@ -30,11 +30,12 @@ import { StaleNotice } from "@/components/feedback/states/stale-notice";
 import { useWorkspaceDockBottom } from "@/components/layout/workspace/workspace-dock-context";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   useWorkspaceScope,
   WorkspaceScopeContext,
 } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { formatZonedDateTime } from "@/lib/format/date";
 import { resourceState } from "@/lib/resource-state";
 import { useRoutineActions } from "@/queries/agent-work/mutations";
@@ -126,6 +127,7 @@ export function WorkspaceAttentionDock({
   const [turn, setTurn] = useState<DeckTurn | null>(null);
   const selectedId = deck.agentId ? deck.pages[deck.agentId] : null;
   const bottom = useWorkspaceDockBottom();
+  const wide = useMinWidth("md");
   const panel = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -235,12 +237,20 @@ export function WorkspaceAttentionDock({
                 )}
               </Button>
             </PopoverTrigger>
+            {!wide && (
+              <PopoverAnchor asChild>
+                <div
+                  aria-hidden="true"
+                  className="fixed inset-x-3 bottom-(--phone-keyboard,0px) h-0"
+                />
+              </PopoverAnchor>
+            )}
             <PopoverContent
               forceMount={keepDrafts || undefined}
               ref={panel}
               side="top"
-              align="end"
-              sideOffset={8}
+              align={wide ? "end" : "center"}
+              sideOffset={wide ? 8 : 12}
               collisionPadding={12}
               variant="reference"
               width="content"
@@ -260,6 +270,7 @@ export function WorkspaceAttentionDock({
                 className={cn(
                   "flex max-h-(--radix-popover-content-available-height) min-h-0 w-120 max-w-full min-w-0 flex-col",
                   count > 0 && "h-116",
+                  count > 0 && "max-md:h-(--phone-dialog-height,100dvh)",
                 )}
               >
                 <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2">

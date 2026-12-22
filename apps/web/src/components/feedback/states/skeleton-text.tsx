@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 
+import { useDecorativeMotion } from "@/components/motion/use-decorative-motion";
 import { cn } from "cn";
 
 export function SkeletonText({
@@ -9,13 +10,15 @@ export function SkeletonText({
   width?: CSSProperties["width"];
   className?: string;
 }) {
+  const animate = useDecorativeMotion();
   return (
     <span
       aria-hidden="true"
       data-slot="skeleton"
       className={cn(
         // oxlint-disable-next-line shadcn/no-arbitrary-values -- The placeholder must follow the surrounding font size.
-        "inline-block h-[1em] max-w-full rounded-md bg-muted align-middle motion-safe:animate-pulse",
+        "inline-block h-[1em] max-w-full rounded-md bg-muted align-middle",
+        animate && "motion-safe:animate-pulse",
         className,
       )}
       // oxlint-disable-next-line shadcn/no-inline-styles -- Width is supplied by the caller at runtime.

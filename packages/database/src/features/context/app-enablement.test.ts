@@ -93,7 +93,11 @@ test("disabling Tasks hides direct IDs, discussion messages, search, backlinks, 
   ])
     expect(await rejection(operation())).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(a.projects.create({ name: "New" }))).toBeInstanceOf(AppDisabledError);
-  expect(await session.context.search({ query: "Secret" })).toEqual([]);
+  const saved = await a.library.list({ view: "all", limit: 50 });
+  // Files is a core app. The uploader's indexed file survives disabling Tasks, not its task context.
+  expect(await session.context.search({ query: "Secret" })).toEqual([
+    { id: saved.items[0]!.entityId, kind: "file", title: "secret.txt" },
+  ]);
   expect((await session.context.messagePage([reference.id]))[0]!.links).toEqual([]);
   expect(await a.links.list(contact.entityId)).toEqual([]);
   expect(await session.feed.list()).toEqual([]);

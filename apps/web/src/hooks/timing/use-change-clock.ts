@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { startVisibleClock } from "./clock";
 
@@ -16,25 +16,32 @@ export function nextChange(now: number, times: readonly number[]) {
   return next;
 }
 
-const sameTimes = (a: readonly number[], b: readonly number[]) =>
-  a.length === b.length && a.every((time, index) => time === b[index]);
-
 /**
- * A clock that moves only when the view changes: at the times the caller passes to `changesAt`
+ * A clock that moves only when the view changes: at the times the caller passes
  * (such as event ends) and at midnight. A view that needs every minute, such as a now line, keeps
  * its own clock in a leaf.
  */
-export function useChangeClock() {
+function useClockSchedule(times: readonly number[], onTick: (now: number) => void) {
+  const key = times.join(",");
+  useEffect(() => {
+    const deadlines = key ? key.split(",").map(Number) : [];
+    return startVisibleClock((at) => nextChange(at, deadlines), onTick);
+  }, [key, onTick]);
+}
+
+export function useChangeClock(times: readonly number[] = []) {
   const [now, setNow] = useState(Date.now);
-  const [times, setTimes] = useState<readonly number[]>([]);
-  useEffect(() => startVisibleClock((at) => nextChange(at, times), setNow), [times]);
-  const latest = useRef(times);
-  // Equal times set no state. Even a state update that resolves to the same value can render the
-  // caller again, and a caller that passes a new array from an effect would then loop.
-  const changesAt = useCallback((next: readonly number[]) => {
-    if (sameTimes(latest.current, next)) return;
-    latest.current = next;
-    setTimes(next);
-  }, []);
-  return { now, changesAt };
+  useClockSchedule(times, setNow);
+  return { now };
+}
+
+export function ChangeClock({
+  times,
+  onTick,
+}: {
+  times: readonly number[];
+  onTick: (now: number) => void;
+}) {
+  useClockSchedule(times, onTick);
+  return null;
 }

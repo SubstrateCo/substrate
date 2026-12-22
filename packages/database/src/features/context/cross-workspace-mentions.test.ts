@@ -1,6 +1,6 @@
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { AccessDeniedError } from "../../errors";
-import { actors, entities, member, notifications } from "../../schema";
+import { actors, entities, member, notifications, user } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { connectOrganizations } from "../../testing/messaging";
 import { rejection } from "../../testing/rejection";
@@ -12,9 +12,14 @@ import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
+const alicePicture = "/api/v1/files/pictures/avatar/alice?v=00000000-0000-4000-8000-000000000001";
+const outsiderPicture =
+  "/api/v1/files/pictures/avatar/outsider?v=00000000-0000-4000-8000-000000000002";
 
 async function setup(privateChannel: boolean) {
   await f.verifyEmails();
+  await f.db.update(user).set({ image: alicePicture }).where(eq(user.id, "alice"));
+  await f.db.update(user).set({ image: outsiderPicture }).where(eq(user.id, "outsider"));
   const hostScope = { userId: "alice", organizationId: f.orgA };
   const partnerScope = { userId: "outsider", organizationId: f.orgB };
   const host = createMessagingService(f.db, hostScope);
@@ -36,7 +41,7 @@ async function setup(privateChannel: boolean) {
 }
 
 for (const privateChannel of [false, true]) {
-  test(`cross-workspace mentions resolve in both directions in a ${privateChannel ? "private" : "public"} channel without exposing other workspace members`, async () => {
+  test(`cross-workspace mentions and pictures resolve in both directions in a ${privateChannel ? "private" : "public"} channel without exposing other workspace members`, async () => {
     const s = await setup(privateChannel);
     await f.db.insert(member).values({ id: "bob-b", userId: "bob", organizationId: f.orgB });
     const bobB = await ensureHumanActor(f.db, { userId: "bob", organizationId: f.orgB });
@@ -55,8 +60,12 @@ for (const privateChannel of [false, true]) {
       await rejection(s.host.sendMessage(s.channel.id, `@[person:${f.outsider}]`)),
     ).toBeInstanceOf(AccessDeniedError);
     await s.accept();
-    const hostPeople = (await s.search()).map((person) => person.id);
-    const partnerPeople = (await s.search(s.partnerContext)).map((person) => person.id);
+    const hostResults = await s.search();
+    const partnerResults = await s.search(s.partnerContext);
+    expect(hostResults.find((person) => person.id === f.outsider)?.image).toBe(outsiderPicture);
+    expect(partnerResults.find((person) => person.id === f.alice)?.image).toBe(alicePicture);
+    const hostPeople = hostResults.map((person) => person.id);
+    const partnerPeople = partnerResults.map((person) => person.id);
     expect(hostPeople).toContain(f.outsider);
     expect(hostPeople).not.toContain(bobB.entityId);
     expect(partnerPeople).toContain(f.alice);

@@ -22,14 +22,11 @@ import { homedAgentsOptions, localWorkEnabled } from "@/queries/agent-work/bridg
 import { memoryOptions, useMemoryActions } from "@/queries/agent-work/bridge/memory";
 import { Brain, Pencil, Trash2 } from "lucide-react";
 
-const scopeMeta: Record<MemoryEntry["scope"]["kind"], { title: string; description: string }> = {
-  profile: { title: "Profile", description: "Lasting rules for how you want things done." },
-  notes: { title: "Notes", description: "Working state for ongoing work. Each note expires." },
-  subscription: {
-    title: "Memory",
-    description: "What it learned while it watched this subscription.",
-  },
-  routine: { title: "Memory", description: "What it learned while it ran this routine." },
+const scopeMeta: Record<MemoryEntry["scope"]["kind"], { title: string }> = {
+  profile: { title: "Profile" },
+  notes: { title: "Notes" },
+  subscription: { title: "Memory" },
+  routine: { title: "Memory" },
 };
 
 type MemoryDialog = { kind: "edit" | "delete"; entry: MemoryEntry };
@@ -114,7 +111,7 @@ export function AgentMemory(props: {
 
   return (
     <div ref={region} tabIndex={-1} className="outline-none">
-      <SettingsSection title={meta.title} description={meta.description}>
+      <SettingsSection title={meta.title}>
         <DesktopResourceBoundary
           available={available || checking || !!homed.error}
           unavailableTitle={

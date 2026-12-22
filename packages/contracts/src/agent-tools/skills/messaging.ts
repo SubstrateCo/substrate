@@ -24,6 +24,7 @@ Use a token for a clickable mention. Plain @Name notifies nobody. If you cannot 
 | Agent | \`@[agent:<id>]\` | For a first handoff, use the participating agent's \`actorId\` from \`read_thread.teammates\`. |
 | Channel | \`@[channel:<id>]\` | Conversation ID |
 | Thread | \`@[thread:<id>]\` | Root message ID of a channel thread that has at least one reply |
+| Message | \`@[message:<id>]\` | Exact message ID from search or a message read; supports standalone messages and replies in DMs, groups and channels |
 
 Example: \`Updated @[contact:3f1c9a2e-8b7d-4c6a-9e5f-1a2b3c4d5e6f]. @[person:7d2e4f60-1b3c-4a5d-8e9f-0a1b2c3d4e5f] can you review?\`
 
@@ -35,8 +36,9 @@ What a mention does:
 Rules. If you break one, the whole message fails to send:
 
 - Write \`@[\` only as the start of a valid token. This applies inside code blocks too, so never quote the token syntax.
-- Saved files and folders use \`file\` and \`file_folder\`. Refer to single messages by conversation and author.
-- A channel mention needs a channel, not a DM or group. A thread mention needs a channel message that already has replies; for a message without replies, name the channel and the author instead.
+- Saved files and folders use \`file\` and \`file_folder\`.
+- A channel mention needs a channel, not a DM or group. A thread mention needs a channel message that already has replies. Use a message mention to link an exact message, including one without replies or in a DM. Use the message's ID, not its conversation or thread ID.
+- A message mention must name a live message you can read in this workspace. Readers see its label and can open it only with their own access. It grants no access and notifies nobody by itself.
 - Mention only people who can see the conversation.
 - Mention only records that you can read. The conversation must be in your organization. A mention grants no access to either end.
 - Use at most 25 mentions in one message.

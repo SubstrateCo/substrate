@@ -72,6 +72,7 @@ export type WorkerRetention = {
   ownsJob: boolean;
   openSessions: boolean;
   idleTimerArmed: boolean;
+  restoredBy?: Exclude<HarnessWorkerCall["method"], "initialize" | "dispose">;
 };
 
 export const makeHarnessProcess = Effect.fnUntraced(function* (
@@ -105,6 +106,7 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   onStatusChange?: (harness: HarnessKind) => void,
   lifecycle?: {
     resume?: HarnessConfiguration[];
+    restoredBy?: WorkerRetention["restoredBy"];
     configured(configuration: HarnessConfiguration): void;
     park(): void;
   },
@@ -170,12 +172,16 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let active = 0;
   let ownsJob = false;
-  const retention = () => ({
-    activeRequests: active,
-    ownsJob,
-    openSessions: !open.empty(),
-    idleTimerArmed: idleTimer !== undefined,
-  });
+  const retention = () => {
+    const state: WorkerRetention = {
+      activeRequests: active,
+      ownsJob,
+      openSessions: !open.empty(),
+      idleTimerArmed: idleTimer !== undefined,
+    };
+    if (lifecycle?.restoredBy) state.restoredBy = lifecycle.restoredBy;
+    return state;
+  };
   options.retention?.add(retention);
   function scheduleIdle() {
     if (!lifecycle || disposed) return;
@@ -463,7 +469,7 @@ export function createHarnessProcess(
 ): HarnessWorker {
   const configurations = new Map<string, HarnessConfiguration>();
   let disposed = false;
-  function start(resume?: HarnessConfiguration[]) {
+  function start(resume?: HarnessConfiguration[], restoredBy?: WorkerRetention["restoredBy"]) {
     const [processes, entry, directory, event, proxy, tools, options, credentials, auth, status] =
       args;
     return Effect.runSync(
@@ -480,6 +486,7 @@ export function createHarnessProcess(
         status,
         {
           resume,
+          restoredBy,
           configured(configuration) {
             if (disposed) return;
             if (configuration.agents.length)
@@ -500,7 +507,7 @@ export function createHarnessProcess(
     async request(method, ...args) {
       if (disposed) throw new HarnessWorkerError("worker-stopped");
       if (!worker && method === "closeOrganization") return;
-      worker ??= start([...configurations.values()]);
+      worker ??= start([...configurations.values()], method);
       return worker.request(method, ...args);
     },
     dispose() {

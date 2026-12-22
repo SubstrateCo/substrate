@@ -299,9 +299,7 @@ export function createMcpConnectionService(options: {
     signal: AbortSignal,
   ) {
     const icon = pickIcon(result.icons);
-    // A local command can reach any host itself; a remote server names icons on its own origin.
-    const origin = connection.transport === "stdio" ? undefined : new URL(connection.url).origin;
-    const uri = icon && (await iconDataUri(icon, options.fetchIcon, origin, signal));
+    const uri = icon && (await iconDataUri(icon, options.fetchIcon, signal));
     signal.throwIfAborted();
     await store.setIcon(organizationId, connection.id, uri ?? null);
   }

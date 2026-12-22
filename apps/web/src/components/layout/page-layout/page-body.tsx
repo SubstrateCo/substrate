@@ -4,7 +4,7 @@ import { cva } from "class-variance-authority";
 
 const frameVariants = cva("flex min-h-0 min-w-0 flex-1 flex-col", {
   variants: {
-    variant: { page: "p-4 sm:p-6", pane: "bg-surface" },
+    variant: { page: "p-4 sm:py-6", pane: "bg-surface" },
     scroll: {
       // Positioned, so that a visually hidden label inside scrolls with the content. Otherwise it
       // sizes against the page layout and makes that box scroll.

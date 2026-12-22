@@ -19,14 +19,16 @@ test("malformed and unsupported references are rejected", () => {
     expect(() => messageReferences(body)).toThrow("Invalid reference");
 });
 
-test("channel and thread references retain distinct structured identities", () => {
+test("channel, thread and message references retain distinct structured identities", () => {
   expect(
-    messageReferences(`See #general @[channel:${id}] @[thread:${id}] @[channel:${id}]`),
+    messageReferences(
+      `See #general @[channel:${id}] @[thread:${id}] @[message:${id}] @[channel:${id}]`,
+    ),
   ).toEqual([
     { kind: "channel", id },
     { kind: "thread", id },
+    { kind: "message", id },
   ]);
-  expect(() => messageReferences(`@[message:${id}]`)).toThrow("Invalid reference");
 });
 
 test("every record type that messages link to can be mentioned", () => {

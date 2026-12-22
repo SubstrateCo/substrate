@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 64;
+export const POLICY_VERSION = 65;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -133,6 +133,10 @@ const toolRules = `## Tools
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  65: {
+    messageLinks:
+      "Link a specific message with @[message:id], using its exact message ID from a tool. This includes standalone messages and replies in DMs, groups and channels in this workspace. Links grant no access; labels and destinations resolve with each reader's access. This replaces the old advice to cite standalone messages by conversation and author.",
+  },
   64: { approvals: approvalRules },
   63: { subscriptions: subscriptionRules, memory: memoryRules },
   62: { subscriptions: subscriptionRules, memory: memoryRules },

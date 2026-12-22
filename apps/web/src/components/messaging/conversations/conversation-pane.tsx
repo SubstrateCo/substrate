@@ -6,10 +6,9 @@ import {
 } from "@substrate/contracts/messaging/permissions";
 import { recordTypes } from "@substrate/contracts/records";
 
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Composer } from "../composer/composer";
 import { MessageList } from "../messages/list/message-list";
@@ -23,6 +22,7 @@ import {
   DiscussionSubjectIcon,
   DiscussionSubjectLink,
 } from "./conversation-source";
+import { ConversationTarget } from "./conversation-target";
 import {
   ConversationHeader,
   ConversationPeopleSheets,
@@ -57,22 +57,12 @@ import {
 } from "@/lib/messaging/conversations";
 import { messageThreadId } from "@/lib/messaging/message-navigation";
 import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
-import { messageLocationOptions } from "@/queries/context/links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useOpeningUnread } from "@/queries/messaging/unread/read-state";
-import { useConversationTarget } from "@/queries/messaging/use-conversation-target";
+import type { useConversationTarget } from "@/queries/messaging/use-conversation-target";
 import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 
-export function ConversationPane({
-  conversation,
-  messageId,
-  messageView,
-  turnId,
-  header,
-  onNavigate,
-  source,
-  sheet = false,
-}: {
+type ConversationPaneProps = {
   conversation: Conversation;
   messageId?: string;
   messageView?: "auto";
@@ -81,6 +71,35 @@ export function ConversationPane({
   onNavigate?: (target: { messageId?: string; turnId?: string }) => void;
   source?: MessageSource;
   sheet?: boolean;
+};
+
+export function ConversationPane(props: ConversationPaneProps) {
+  const { organizationId } = useWorkspaceScope();
+  return (
+    <ConversationTarget
+      organizationId={organizationId}
+      conversationId={props.conversation.id}
+      messageId={props.messageId}
+      messageView={props.messageView}
+      redirectMoved={!props.onNavigate}
+    >
+      {(target) => <ConversationView {...props} target={target} />}
+    </ConversationTarget>
+  );
+}
+
+function ConversationView({
+  conversation,
+  messageId,
+  messageView,
+  turnId,
+  header,
+  onNavigate,
+  source,
+  sheet = false,
+  target,
+}: ConversationPaneProps & {
+  target: ReturnType<typeof useConversationTarget>;
 }) {
   const { organizationId, userId } = useWorkspaceScope();
   const navigate = useNavigate();
@@ -105,25 +124,9 @@ export function ConversationPane({
     });
   };
 
-  const target = useConversationTarget(organizationId, conversation.id, messageId);
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
   const highlightedMessageId =
     messageView === "auto" || target.data?.message.threadId ? messageId : undefined;
-  const location = useQuery(
-    messageLocationOptions(organizationId, target.error ? messageId : undefined),
-  );
-  const relocatedConversationId =
-    target.error &&
-    !onNavigate &&
-    !location.isFetching &&
-    location.data?.conversationId !== conversation.id
-      ? location.data?.conversationId
-      : undefined;
-  useEffect(() => {
-    if (!relocatedConversationId || !messageId) return;
-    const link = messageLink(organizationId, relocatedConversationId, messageId);
-    void navigate({ ...link, search: { ...link.search, messageView }, replace: true });
-  }, [messageId, messageView, navigate, organizationId, relocatedConversationId]);
 
   const dialog = useStateDialog<
     { kind: "addMembers" } | { kind: "removeMember"; member: HeaderMember }
