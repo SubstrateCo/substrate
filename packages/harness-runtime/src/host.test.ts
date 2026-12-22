@@ -546,6 +546,16 @@ test("the host can stop one listed terminal without interrupting its parent or a
     await rejects(f.host.execute({ ...command, turnId: crypto.randomUUID() }), {
       code: "turn-not-live",
     });
+    await rejects(
+      f.host.execute({
+        type: "steer",
+        ...scope,
+        turnId: crypto.randomUUID(),
+        inputId: crypto.randomUUID(),
+        text: "Stop",
+      }),
+      { code: "turn-not-live" },
+    );
     await rejects(f.host.execute({ ...command, target: { ...target, sessionId: "foreign" } }), {
       code: "unsupported-capability",
     });
