@@ -159,7 +159,7 @@ export function itemPlacements(
   for (const item of items) {
     const ref = item.sourceRef;
     if (ref?.source !== "owner_message" || ref.conversationId !== conversationId) continue;
-    if (started.has(item.id)) continue;
+    if (started.has(item.id) && !item.steered && item.status !== "uncertain") continue;
     add(placements, ref.messageId, item);
   }
   return placements;

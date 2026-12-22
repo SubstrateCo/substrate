@@ -12,7 +12,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNo
 import { AgentHeaderStatus } from "../agent-header-status";
 import { QuotaLimit } from "../quota/quota-usage";
 import { RequestCard } from "../requests/request-card";
-import { TurnStatus } from "../turns/turn-work";
+import { InboxReceipt, TurnStatus } from "../turns/turn-work";
 import { WorkspaceActivityContext } from "../workspace-activity-context";
 import {
   AgentWorkContext,
@@ -26,12 +26,13 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useNow } from "@/hooks/timing/use-now";
 import {
   assistantRequestPlacements,
+  itemPlacements,
   turnPlacements,
 } from "@/lib/agent-work/conversation/placement";
 import { presenceStatus } from "@/lib/agent-work/conversation/presence";
 import { isWorkingTurn } from "@/lib/agent-work/conversation/working";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { agentHeaderStatus, turnMood, turnTone } from "@/lib/agent-work/status";
+import { agentHeaderStatus, interruptibleTurn, turnMood, turnTone } from "@/lib/agent-work/status";
 import { workspacePresenceLocation } from "@/lib/agent-work/workspace-location";
 import type { Conversation } from "@/lib/messaging/conversations";
 import {
@@ -145,8 +146,10 @@ export function ConversationAgentWork({
   const { data: catalog } = useQuery(agentCatalogQueryOptions(userId));
   const conversationsQuery = useQuery(conversationsQueryOptions(organizationId));
   const realtimeLive = useRealtimeLive(organizationId);
-  const work = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
-  const requests = useQuery(conversationRequestsOptions(userId, organizationId, conversation.id));
+  const { data: work } = useQuery(conversationWorkOptions(userId, organizationId, conversation.id));
+  const { data: requests } = useQuery(
+    conversationRequestsOptions(userId, organizationId, conversation.id),
+  );
   // Deleted agents retain conversation turns and requests, but have no live status.
   const hasHarnessAgent = catalog?.agents.some((agent) => agent.kind === "harness") ?? false;
   const statusQuery = useQuery({
@@ -165,12 +168,16 @@ export function ConversationAgentWork({
   const statusByAgent = new Map<string, AgentStatusView>();
   for (const status of statuses ?? [])
     if (!statusByAgent.has(status.userAgentId)) statusByAgent.set(status.userAgentId, status);
-  const turns = work.data?.turns ?? [];
-  const items = work.data?.items ?? [];
-  const limits = Map.groupBy(work.data?.executionLimits ?? [], (entry) => entry.anchorMessageId);
+  const turns = work?.turns ?? [];
+  const items = work?.items ?? [];
+  const receipts = itemPlacements(items, turns, conversation.id);
+  const interruptible = new Set(turns.filter(interruptibleTurn).map((turn) => turn.sessionId));
+  const sessions = new Map(work?.sessions?.map((session) => [session.id, session.userAgentId]));
+  const receiptAgent = (sessionId: string) => statusByAgent.get(sessions.get(sessionId) ?? "");
+  const limits = Map.groupBy(work?.executionLimits ?? [], (entry) => entry.anchorMessageId);
   const openRequests = new Map<string, AgentRequestView>();
-  const cards = assistantRequestPlacements(requests.data ?? [], conversation.id);
-  for (const request of requests.data ?? [])
+  const cards = assistantRequestPlacements(requests ?? [], conversation.id);
+  for (const request of requests ?? [])
     if (request.turnId && isOpenRequest(request) && !openRequests.has(request.turnId))
       openRequests.set(request.turnId, request);
   const openRequest = (turnId: string) => openRequests.get(turnId);
@@ -211,6 +218,23 @@ export function ConversationAgentWork({
 
     return {
       work: (message) => [
+        ...(receipts.get(message.id) ?? []).map((item) => {
+          const agent = receiptAgent(item.sessionId);
+          return (
+            <div key={item.id} className="min-w-0 px-4 py-1 sm:pl-16">
+              <InboxReceipt
+                item={item}
+                context={{
+                  agentName: agent?.agent.name ?? "the agent",
+                  device: agent?.device,
+                  ahead: 0,
+                  busy: false,
+                  canInterrupt: interruptible.has(item.sessionId),
+                }}
+              />
+            </div>
+          );
+        }),
         ...(cards.get(message.id) ?? []).map((request) => (
           <div key={request.id} className="min-w-0 px-4 py-1 sm:pl-16">
             <RequestCard request={request} />
@@ -244,7 +268,7 @@ export function ConversationAgentWork({
               onTranscript={onTranscript}
             />
           )),
-      pendingKey: [...limits.keys(), ...cards.keys()].sort().join("\n"),
+      pendingKey: [...limits.keys(), ...cards.keys(), ...receipts.keys()].sort().join("\n"),
       view: (messageId) => {
         const placed = placements.get(messageId) ?? [];
         const turn = replyTurn(messageId);
@@ -258,6 +282,10 @@ export function ConversationAgentWork({
           ],
           work: [
             organizationId,
+            ...(receipts.get(messageId) ?? []).flatMap((item) => {
+              const agent = receiptAgent(item.sessionId);
+              return [item, agent?.agent.name, agent?.device, interruptible.has(item.sessionId)];
+            }),
             ...(cards.get(messageId) ?? []),
             ...(limits.get(messageId) ?? []),
             ...placed,
@@ -271,7 +299,7 @@ export function ConversationAgentWork({
   useLayoutEffect(() => store.set(value), [store, value]);
   return (
     <AgentWorkHeaderContext.Provider value={header}>
-      <WorkspacePresence presence={work.data?.presence} conversation={conversation} />
+      <WorkspacePresence presence={work?.presence} conversation={conversation} />
       <AgentWorkContext.Provider value={store}>{children}</AgentWorkContext.Provider>
     </AgentWorkHeaderContext.Provider>
   );

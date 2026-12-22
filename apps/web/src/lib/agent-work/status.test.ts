@@ -74,15 +74,39 @@ describe("work mood", () => {
 });
 
 describe("inbox item labels", () => {
-  const context: ItemContext = { agentName: "Researcher", ahead: 0, busy: false };
+  const context: ItemContext = {
+    agentName: "Researcher",
+    ahead: 0,
+    busy: false,
+    canInterrupt: false,
+  };
 
   test("a held owner message waits for the busy agent and offers Send now", () => {
-    expect(itemStatus(item({ held: true }), context)).toEqual({
+    expect(itemStatus(item({ held: true }), { ...context, canInterrupt: true })).toEqual({
       tone: "idle",
-      label: "Waiting · Researcher is busy",
+      label: "Queued · Researcher is busy",
       sendNow: true,
       uncertain: false,
     });
+  });
+
+  test("only confirmed steering is labelled as added to the run", () => {
+    expect(itemStatus(item({ status: "submitted" }), context).label).toBe("Sending");
+    expect(itemStatus(item({ status: "submitted", steered: true }), context).label).toBe(
+      "Sending to current run",
+    );
+    expect(itemStatus(item({ status: "consumed", steered: true }), context).label).toBe(
+      "Added to run",
+    );
+    expect(itemStatus(item({ status: "confirmed_unconsumed" }), context).label).toBe("Queued");
+  });
+
+  test("busy work in another topic and passive context cannot be interrupted", () => {
+    expect(itemStatus(item({ held: true }), context).sendNow).toBe(false);
+    expect(
+      itemStatus(item({ held: true, source: "thread_context" }), { ...context, canInterrupt: true })
+        .sendNow,
+    ).toBe(false);
   });
 
   test("a queued message shows its place in line, or that other work runs first", () => {

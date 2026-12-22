@@ -216,6 +216,7 @@ export function AgentActivity({
       <WorkDetail
         key={selected.id}
         entry={selected}
+        currentTurns={first?.currentTurns ?? []}
         session={selectedSession}
         name={name}
         status={status}
