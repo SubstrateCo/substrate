@@ -19,7 +19,7 @@ import { prefixFilePath } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
 import type { SessionServers } from "../mcp/session-servers.ts";
-import { nativeCall, NativeLifecycleError } from "../native.ts";
+import { nativeCall, unwrapNativeError } from "../native.ts";
 import {
   resolveAgentDirectory,
   resolveKeeperDirectory,
@@ -139,10 +139,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
     );
     if (Result.isSuccess(connection)) adapter = connection.success;
     else {
-      const error =
-        connection.failure instanceof NativeLifecycleError
-          ? connection.failure.cause
-          : connection.failure;
+      const error = unwrapNativeError(connection.failure);
       if (!command.nativeSessionId) return yield* Effect.fail(connection.failure);
       log("harness.session.resume-failed", {
         level: "warn",
@@ -192,10 +189,9 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   }).pipe(
     Effect.onError((cause) =>
       Effect.sync(() => {
-        const error = Cause.squash(cause);
         log("harness.session.open-failed", {
           level: "error",
-          ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+          ...diagnosticError(unwrapNativeError(Cause.squash(cause))),
         });
       }),
     ),
