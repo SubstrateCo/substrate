@@ -165,7 +165,7 @@ function replySummary(conversationId: string, aliasName: string) {
   ), '{"count":0,"hasLiveReplies":false}'::json)`;
 }
 
-export function selectMessages(db: DatabaseExecutor, scope: SessionIdentity) {
+export function selectMessages(db: Pick<DatabaseExecutor, "select">, scope: SessionIdentity) {
   return joinActorProfile(
     joinSettler(
       db

@@ -1,15 +1,18 @@
 import { testDatabase } from "./database/connection";
 
-/** One node of `EXPLAIN (ANALYZE, FORMAT JSON)`. */
+/** One node of `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)`. */
 export type PlanNode = {
   "Node Type": string;
   "Relation Name"?: string;
+  "Index Name"?: string;
   Alias?: string;
   "Actual Rows": number;
   "Actual Loops": number;
   "Rows Removed by Filter"?: number;
   "Rows Removed by Index Recheck"?: number;
   "Rows Removed by Join Filter"?: number;
+  "Shared Hit Blocks"?: number;
+  "Shared Read Blocks"?: number;
   Plans?: PlanNode[];
 };
 
