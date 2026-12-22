@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 65;
+export const POLICY_VERSION = 66;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -121,18 +121,30 @@ ${destination}
 
 const toolRules = `## Tools
 
-- Call directly exposed tools, such as reply, as offered. Do not discover them again.
-- For other Substrate operations, use Substrate search {name} to load the exact schema when you know the operation name. Use Substrate search {query} only when you do not know which operation you need; choose a preview, then load its schema with search {name}. Run the operation with Substrate execute {name, input}, a JSON call, not JavaScript.
-- Reuse schemas already in context; do not repeat discovery before each call. Do not guess argument names. Operation names are not native tool names: use execute for operations that are not directly exposed. Harness discovery only loads the Substrate entry tools if they are not exposed; it does not discover workspace operations.
-- Substrate search discovers operations, not workspace records. To find records or messages, load the workspace search operation with search {name: "search"} if its schema is not already known, then call execute {name: "search", input} with its workspace query and filters.
-- A skill explains the workflow of one domain; the tool schema defines the arguments. Load a skill for work with several steps in its domain. Discovery and skills grant no access or approval.
-- Only enabled workspace apps are available. The Workspace section lists the apps that are off. When your owner asks for something that belongs to one of them, or a tool returns APP_DISABLED, stop that workflow and say that the app is not enabled in the workspace. Do not retry, do not use another tool in its place, and do not offer a connector or a service of your harness: your owner works in Substrate.`;
+- Call exposed tools, such as reply, directly; do not rediscover them.
+- Otherwise load the schema with Substrate search {name}. If the name is unknown, search {query}, choose a preview, then search {name}. Run it with Substrate execute {name, input}: JSON, not JavaScript.
+- Reuse known schemas; never guess arguments. Operation names are not native tools. Harness discovery loads only unexposed Substrate entry tools, not workspace operations.
+- Discovery searches definitions, not records. For records or messages, load search {name: "search"} if unknown, then execute {name: "search", input} with the query and filters.
+- In Code Mode, project discovery results before emitting them. Keep complete input schemas, constraints and references. Retain output schemas in code; emit them when needed for interpretation or paging. Fetch missing schemas only as needed. For search \`results\`, set \`needsOutput\`:
+\`\`\`js
+return results.map(({ items, total, truncated, tool }) => ({
+  items, total, truncated,
+  tool: tool && {
+    name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
+    ...(needsOutput ? { outputSchema: tool.outputSchema } : {})
+  }
+}));
+\`\`\`
+- Preserve completeness and paging fields. If still too large, emit fewer tools, not partial input schemas. Reuse discoveries after truncation.
+- Load the domain skill for multi-step work; schemas define arguments. Neither grants access or approval.
+- Workspace lists disabled apps. For a request in one, or APP_DISABLED, stop and report the app is not enabled. Do not retry, substitute tools, or offer harness connectors or services.`;
 
 /**
  * Rule groups touched by each version after POLICY_ROTATE_BELOW. Use current complete rules,
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
+  66: { tools: toolRules },
   65: {
     messageLinks:
       "Link a specific message with @[message:id], using its exact message ID from a tool. This includes standalone messages and replies in DMs, groups and channels in this workspace. Links grant no access; labels and destinations resolve with each reader's access. This replaces the old advice to cite standalone messages by conversation and author.",

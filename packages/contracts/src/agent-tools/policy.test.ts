@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 65,
-    hash: "d58a855c140757da312f2253ceaab0c46b7660bde8d2577cc8ab7b15c37dd243",
+    version: 66,
+    hash: "aa00314649c3496811254dac494a4bda5ac3f5bbbd8eab0f24a119fd9ab40048",
   });
 });
 
@@ -58,9 +58,9 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("Link a specific message with @[message:id]");
-  expect(latest).toContain("This replaces the old advice to cite standalone messages");
-  expect(latest).not.toContain("## Tools");
+  expect(latest).toContain("In Code Mode, project discovery results before emitting them");
+  expect(latest).toContain("Preserve completeness and paging fields.");
+  expect(latest).not.toContain("Link a specific message");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });
 
