@@ -98,6 +98,25 @@ export function AgentWorkspacePage({
     if (next === "settings") onSettingsChange("overview");
     else onViewChange(next);
   };
+  const tabs = desktop && (
+    <Tabs
+      value={selectedView}
+      onValueChange={(next) => {
+        const option = viewOptions.find((candidate) => candidate.value === next);
+        if (option) changeView(option.value);
+      }}
+      variant="line"
+      listLayout="fill"
+    >
+      <TabsList aria-label="Agent view">
+        {viewOptions.map((option) => (
+          <TabsTrigger key={option.value} value={option.value}>
+            {option.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  );
 
   let body: ReactNode;
   if (settings)
@@ -179,13 +198,13 @@ export function AgentWorkspacePage({
       aria-label="Agent"
       className="group/agent flex min-h-0 min-w-0 flex-1 flex-col bg-surface"
     >
-      <div className="shrink-0 max-md:group-has-[[data-slot=page-aside]]/agent:hidden">
+      <div className="@container/agent-header shrink-0 max-md:group-has-[[data-slot=page-aside]]/agent:hidden">
         <PageHeader
           variant="pane"
           bordered
           leading={<PageMobileBackButton label="Back to agents" />}
           title={
-            <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-md:flex-col max-md:flex-nowrap max-md:items-start max-md:gap-y-0">
+            <span className="flex min-w-0 flex-col items-start">
               <span className="max-w-full truncate">{agent.name}</span>
               {header && (
                 <AgentHeaderStatus
@@ -210,22 +229,24 @@ export function AgentWorkspacePage({
             </span>
           }
           actions={
-            (!desktop || (!settings && view === "messages")) && (
-              <>
-                {!desktop && (
-                  <OptionSelect
-                    value={selectedView}
-                    options={viewOptions}
-                    onChange={changeView}
-                    trigger={{
-                      "aria-label": "Agent view",
-                      variant: "ghost",
-                      touchTarget: "medium",
-                    }}
-                    content={{ position: "popper", align: "end", touchTarget: "medium" }}
-                  />
-                )}
-                {!settings && view === "messages" && (
+            <>
+              {desktop ? (
+                <div className="hidden @3xl/agent-header:block">{tabs}</div>
+              ) : (
+                <OptionSelect
+                  value={selectedView}
+                  options={viewOptions}
+                  onChange={changeView}
+                  trigger={{
+                    "aria-label": "Agent view",
+                    variant: "ghost",
+                    touchTarget: "medium",
+                  }}
+                  content={{ position: "popper", align: "end", touchTarget: "medium" }}
+                />
+              )}
+              <div className="@3xl/agent-header:w-7">
+                {selectedView === "messages" && (
                   <AgentConversationLinks
                     agentId={agent.id}
                     onMessage={(id) =>
@@ -233,31 +254,15 @@ export function AgentWorkspacePage({
                     }
                   />
                 )}
-              </>
-            )
+              </div>
+            </>
           }
         />
-        {desktop ? (
-          <Tabs
-            value={selectedView}
-            onValueChange={(next) => {
-              const option = viewOptions.find((candidate) => candidate.value === next);
-              if (option) changeView(option.value);
-            }}
-            variant="line"
-            listLayout="fill"
-          >
-            <PageTabBar>
-              <TabsList aria-label="Agent view">
-                {viewOptions.map((option) => (
-                  <TabsTrigger key={option.value} value={option.value}>
-                    {option.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </PageTabBar>
-          </Tabs>
-        ) : null}
+        {desktop && (
+          <div className="@3xl/agent-header:hidden">
+            <PageTabBar>{tabs}</PageTabBar>
+          </div>
+        )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">{body}</div>
     </section>

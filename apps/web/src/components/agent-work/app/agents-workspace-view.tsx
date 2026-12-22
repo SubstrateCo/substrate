@@ -21,7 +21,7 @@ import { AssistantPage } from "@/components/external-assistants/assistant-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { PageBody, PageContent, PageLayout, PageView } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -102,19 +102,7 @@ export function AgentsWorkspace(
         route={props}
       />
     );
-  else if (selectedSection === "connections")
-    content = (
-      <PageView
-        header={
-          <PageHeader
-            leading={<PageMobileBackButton label="Back to agents" />}
-            title="Connections"
-          />
-        }
-      >
-        <ConnectionsManager key={organizationId} />
-      </PageView>
-    );
+  else if (selectedSection === "connections") content = <ConnectionsManager key={organizationId} />;
   else if (selectedSection === "marketplace")
     content = (
       <AgentMarketplace

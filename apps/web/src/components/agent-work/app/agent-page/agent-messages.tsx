@@ -5,13 +5,11 @@ import { useQuery } from "@tanstack/react-query";
 import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ConversationLinks } from "@/components/links/conversation-links";
 import { ConversationPane } from "@/components/messaging/conversations/conversation-pane";
 import { MessageLoading } from "@/components/messaging/messages/message-loading";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useDirectMessage } from "@/queries/messaging/conversations/conversations";
 import { conversationsQueryOptions } from "@/queries/messaging/options";
 import { MessageCircle } from "lucide-react";
@@ -59,7 +57,6 @@ export function AgentMessages({
 }) {
   const { organizationId, conversations, conversation } = useAgentDirectConversation(agentId);
   const { mutate, isPending, error } = useDirectMessage(organizationId);
-  const desktop = useMinWidth("md");
   if (conversation)
     return (
       <ConversationPane
@@ -67,20 +64,7 @@ export function AgentMessages({
         conversation={conversation}
         messageId={messageId}
         turnId={turnId}
-        header={
-          desktop && (
-            <PageHeader
-              variant="pane"
-              title="Messages"
-              actions={
-                <ConversationLinks
-                  conversationId={conversation.id}
-                  onMessage={(id) => onNavigate({ messageId: id })}
-                />
-              }
-            />
-          )
-        }
+        header={null}
         onNavigate={onNavigate}
       />
     );

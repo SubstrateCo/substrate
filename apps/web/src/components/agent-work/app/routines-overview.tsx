@@ -223,13 +223,29 @@ export function RoutinesOverview({
   const filtered = !!needle || agentId !== "all" || dateRange !== "all";
   const nothingYet =
     !loading && !error && !filtered && routines.length === 0 && entries.length === 0;
+  const summary = !nothingYet && (
+    <span
+      role="group"
+      aria-label="Routine summary"
+      className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-normal text-muted-foreground"
+    >
+      {stats.map(([label, value]) => (
+        <span key={label} className="flex items-center gap-1">
+          <span className="font-medium text-foreground tabular-nums">
+            {loading || error ? "-" : value}
+          </span>
+          {label}
+        </span>
+      ))}
+    </span>
+  );
   let emptyTitle = routines.length > 0 ? "No routine runs yet" : "No routines yet";
   let emptyDescription =
     routines.length > 0
       ? "Your schedules are set up. Runs and results will appear here when scheduled work starts."
       : "Give an agent a schedule for recurring work. Its progress and results will appear here.";
   let emptyAction: ReactNode =
-    agents.length === 1 ? (
+    nothingYet && agents.length === 1 ? (
       <Button size="sm" onClick={() => onManage(agents[0]!.id)}>
         Manage routines
       </Button>
@@ -250,22 +266,13 @@ export function RoutinesOverview({
       resultsLabel="Routine runs"
       header={
         <PageHeader
-          title="Routines"
-          leading={<PageMobileBackButton label="Back to agents" />}
-          description={
-            !nothingYet && (
-              <span aria-label="Routine summary" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
-                {stats.map(([label, value]) => (
-                  <span key={label} className="flex items-center gap-1">
-                    <span className="font-medium text-foreground tabular-nums">
-                      {loading || error ? "-" : value}
-                    </span>
-                    <span>{label}</span>
-                  </span>
-                ))}
-              </span>
-            )
+          title={
+            <span className="flex items-center gap-4">
+              Routines
+              <span className="hidden @lg/overview:block">{summary}</span>
+            </span>
           }
+          leading={<PageMobileBackButton label="Back to agents" />}
           actions={
             nothingYet && emptyAction ? undefined : (
               <ManageRoutinesControl agents={agents} onManage={onManage} />
@@ -275,64 +282,63 @@ export function RoutinesOverview({
       }
       toolbar={
         !nothingYet && (
-          <div className="space-y-2">
-            <PageToolbar
-              search={{
-                label: "Search routine history",
-                placeholder: "Search runs on this page…",
-                value: search,
-                onChange: (value) => setFilters({ query: value || undefined }),
-              }}
-              filters={
-                <>
-                  <FilterBar
-                    aria-label="Routine filters"
-                    value={filterValue}
-                    onValueChange={(value) => {
-                      const id = value.agent?.values[0] ?? "all";
-                      const nextRange: RoutineDateRange =
-                        routineDateRanges.find((range) => range.value === value.date?.values[0])
-                          ?.value ?? "all";
-                      setFilters({
-                        agentFilter: id === "all" ? undefined : id,
-                        dateRange: nextRange === "all" ? undefined : nextRange,
-                        page: undefined,
-                      });
-                    }}
-                    onClear={clearFilters}
-                    fields={[
-                      optionField(
-                        "agent",
-                        "Agent",
-                        Bot,
-                        agents.map((agent) => ({
-                          value: agent.id,
-                          label: agent.name,
-                          icon: (
-                            <span aria-hidden>
-                              <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
-                            </span>
-                          ),
-                        })),
-                      ),
-                      optionField(
-                        "date",
-                        "Date",
-                        CalendarDays,
-                        routineDateRanges.filter((range) => range.value !== "all"),
-                      ),
-                    ]}
-                  />
-                  {needle && agentId === "all" && dateRange === "all" && (
-                    <Button variant="ghost" size="sm" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  )}
-                </>
-              }
-            />
-            <p className="text-xs text-muted-foreground">Date filters apply to past runs only.</p>
-          </div>
+          <PageToolbar
+            search={{
+              label: "Search routine history",
+              placeholder: "Search runs on this page…",
+              value: search,
+              onChange: (value) => setFilters({ query: value || undefined }),
+            }}
+            filters={
+              <>
+                <FilterBar
+                  aria-label="Routine filters"
+                  value={filterValue}
+                  onValueChange={(value) => {
+                    const id = value.agent?.values[0] ?? "all";
+                    const nextRange: RoutineDateRange =
+                      routineDateRanges.find((range) => range.value === value.date?.values[0])
+                        ?.value ?? "all";
+                    setFilters({
+                      agentFilter: id === "all" ? undefined : id,
+                      dateRange: nextRange === "all" ? undefined : nextRange,
+                      page: undefined,
+                    });
+                  }}
+                  onClear={clearFilters}
+                  fields={[
+                    optionField(
+                      "agent",
+                      "Agent",
+                      Bot,
+                      agents.map((agent) => ({
+                        value: agent.id,
+                        label: agent.name,
+                        icon: (
+                          <span aria-hidden>
+                            <AttentionAgentAvatar name={agent.name} avatar={agent.avatar} />
+                          </span>
+                        ),
+                      })),
+                    ),
+                    optionField(
+                      "date",
+                      "Past run date",
+                      CalendarDays,
+                      routineDateRanges.filter((range) => range.value !== "all"),
+                    ),
+                  ]}
+                />
+                {needle && agentId === "all" && dateRange === "all" && (
+                  <Button variant="ghost" size="sm" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                )}
+              </>
+            }
+          >
+            <span className="@lg/overview:hidden">{summary}</span>
+          </PageToolbar>
         )
       }
       footer={pagination && <Pager {...pagination} />}

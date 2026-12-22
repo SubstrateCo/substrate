@@ -184,11 +184,6 @@ export function AgentMarketplace({
                   onValueChange={setFilters}
                 />
               }
-              actions={
-                <span className="text-xs text-muted-foreground">
-                  {shown.length} {shown.length === 1 ? "agent" : "agents"}
-                </span>
-              }
             />
             {shown.length ? (
               <div className="grid min-w-0 gap-4 @2xl/marketplace:grid-cols-2 @5xl/marketplace:grid-cols-3">

@@ -15,7 +15,8 @@ import { modalDialogProps } from "@/components/feedback/dialogs/modal-dialog";
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { RowAction, RowActions } from "@/components/layout/actions/row-actions";
-import { SettingsList, SettingsSection } from "@/components/layout/settings";
+import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { SettingsList } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,7 +35,7 @@ import {
 } from "@/lib/agents/mcp/managed-presets";
 import { resourceState } from "@/lib/resource-state";
 import { managedMcpOptions, useManagedMcpMutations } from "@/queries/agents/managed-mcp";
-import { ChevronRight, Globe, KeyRound, LogOut, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, KeyRound, LogOut, Plus, Trash2 } from "lucide-react";
 import { z } from "zod";
 
 const rotateSecretSchema = z.object({ name: z.string().min(1, "Enter a secret.") });
@@ -103,34 +104,40 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
     for (const mutation of Object.values(mutations)) mutation.reset();
   };
   const accessError = mutations.remove.error ?? mutations.disconnect.error;
+  const connections = list.data?.connections.filter((connection) => connection.tier === tier);
 
   return (
     <>
-      <SettingsSection
-        title={tier === "personal" ? "Personal connections" : "Workspace connections"}
-        actions={
-          canCreate && (
-            <>
-              <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "setup" })}>
-                Add custom
-              </Button>
-              <Button size="sm" onClick={() => setDialog({ kind: "catalog" })}>
-                <Plus />
-                Browse catalog
-              </Button>
-            </>
-          )
-        }
-      >
+      <PageSection>
+        <PageToolbar
+          actions={
+            canCreate && (
+              <>
+                <Button size="sm" variant="outline" onClick={() => setDialog({ kind: "setup" })}>
+                  Add custom
+                </Button>
+                <Button size="sm" onClick={() => setDialog({ kind: "catalog" })}>
+                  <Plus />
+                  Browse catalog
+                </Button>
+              </>
+            )
+          }
+        >
+          <p className="min-w-40 flex-1 text-sm text-muted-foreground">
+            {tier === "personal"
+              ? "Only your agents can use these connections."
+              : "Workspace members can use these connections with their agents."}
+          </p>
+        </PageToolbar>
         <ResourceBoundary
           state={resourceState(list)}
           name="remote connections"
           variant="compact"
           onRetry={() => void list.refetch()}
         >
-          {(data) => {
-            const connections = data.connections.filter((connection) => connection.tier === tier);
-            return connections.length > 0 ? (
+          {() =>
+            connections?.length ? (
               <SettingsList label="Configured connections">
                 {connections.map((connection) => {
                   const entry = managedCatalogEntries.find(
@@ -218,12 +225,15 @@ export function ManagedMcpConnections({ tier }: { tier: "workspace" | "personal"
                   );
                 })}
               </SettingsList>
-            ) : (
-              <ContentNotice variant="compact" icon={Globe} title="No configured connections" />
-            );
-          }}
+            ) : null
+          }
         </ResourceBoundary>
-      </SettingsSection>
+      </PageSection>
+      {connections?.length === 0 && (
+        <div className="mt-auto pt-4">
+          <ContentNotice variant="inline" title="No configured connections" />
+        </div>
+      )}
       {dialog?.kind === "setup" && (
         <ManagedMcpSetupDialog
           tier={tier}
