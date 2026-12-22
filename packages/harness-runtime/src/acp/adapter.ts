@@ -42,7 +42,6 @@ const { setupTimeoutMs, closeTimeoutMs } = runtimeLimits.acp;
 interface LiveTurn {
   mode: TurnOptions["mode"];
   consumed: string[];
-  usage?: Usage;
   interrupted: boolean;
 }
 
@@ -153,7 +152,6 @@ class AcpAdapter {
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
       const model = this.client.currentModel;
       if (model) this.contextUsage.model = model;
-      if (this.turnState) this.turnState.usage = this.contextUsage;
       this.context.emit({ type: "usage.updated", usage: this.contextUsage }, this.scope());
       return;
     }
@@ -350,7 +348,6 @@ class AcpAdapter {
         mode: options.mode,
         consumed: [...input.inputIds],
         interrupted: false,
-        usage: this.contextUsage,
       };
       this.turnState = turn;
       yield* Effect.addFinalizer(() =>
@@ -407,7 +404,7 @@ class AcpAdapter {
             consumedInputIds: turn.consumed,
           };
       if (response.duplicate) return result;
-      const usage = { ...response.usage, ...turn.usage };
+      const usage = { ...response.usage, ...this.contextUsage };
       const model = this.client.currentModel;
       if (model) usage.model = model;
       if (Object.keys(usage).length) result.usage = usage;
