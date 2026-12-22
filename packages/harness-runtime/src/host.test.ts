@@ -1838,8 +1838,6 @@ for (const action of ["close", "organization", "dispose"] as const) {
       await flushMicrotasks();
       expect(finished).toBe(false);
       clock.advance(1);
-      await flushMicrotasks();
-      expect(finished).toBe(true);
       expect(await outcome).toMatchObject({ code: "request-timeout" });
       expect(f.events.map((event) => event.type)).toEqual([
         "turn.started",

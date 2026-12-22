@@ -107,8 +107,8 @@ export function createHarnessHost<Binding = unknown>(
       const readiness = createHarnessReadiness({
         now: () => clock.now(),
         detect: (harness) => inspectAgent(harness),
-        discover: (harness, directory, signal, launch) =>
-          discoverModels(harness, directory, signal, options.log, launch),
+        discover: (launch, directory, signal) =>
+          discoverModels(launch, directory, signal, options.log),
         latest: (harness) => updateChecks.latest(harness),
         isBusy: (harness) => sessions.harnessBusy(harness) || installs.running(harness),
         isUpdating: (harness) => installs.running(harness),

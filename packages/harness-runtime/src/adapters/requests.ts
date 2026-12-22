@@ -27,20 +27,18 @@ export class PendingRequests {
         signal?.removeEventListener("abort", abort);
         this.requests.delete(id);
       };
-      const abort = () => {
+      const reject = (error: Error) => {
         finish();
-        resume(Effect.fail(cancelled()));
+        resume(Effect.fail(error));
       };
+      const abort = () => reject(cancelled());
       this.requests.set(id, {
         resolve: (value) => {
           const parsed = parse(value);
           finish();
           resume(Effect.succeed(parsed));
         },
-        reject: (error) => {
-          finish();
-          resume(Effect.fail(error));
-        },
+        reject,
       });
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) abort();
@@ -75,6 +73,5 @@ export class PendingRequests {
   cancel(): void {
     for (const request of this.requests.values())
       request.reject(new HarnessError("disconnected", "Native connection ended."));
-    this.requests.clear();
   }
 }

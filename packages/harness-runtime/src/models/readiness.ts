@@ -32,10 +32,9 @@ export function createHarnessReadiness(options: {
   now(): number;
   detect(harness: HarnessKind): Lifecycle<AgentDetection>;
   discover(
-    harness: HarnessKind,
+    launch: AcpLaunch,
     directory: string,
     signal: AbortSignal,
-    launch: AcpLaunch,
   ): Lifecycle<HarnessModelCatalog>;
   latest(harness: HarnessKind): Lifecycle<string | undefined>;
   isBusy(harness: HarnessKind): boolean;
@@ -68,24 +67,20 @@ export function createHarnessReadiness(options: {
               }),
             ),
           );
-          const sources = {
-            detect: () => Effect.succeed(result),
-            latest: () => Effect.succeed(undefined),
-            isBusy: (kind: HarnessKind) => options.isBusy(kind),
-          };
-          const base = yield* inspectHarness(harness, sources).pipe(Effect.orDie);
           if (disposed || detections.get(harness) !== entry) return result;
+          const isBusy = () => options.isBusy(harness);
+          const base = inspectHarness(result, isBusy);
           entry.checkedAt = options.now();
           entry.inspection = { ...base, checkedAt: entry.checkedAt };
           changed(harness);
-          yield* inspectHarness(harness, {
-            ...sources,
-            latest: (kind) => options.latest(kind),
-          }).pipe(
-            Effect.map((enriched) => {
-              if (disposed || detections.get(harness) !== entry) return;
+          if (!base.available && !base.update) return result;
+          yield* options.latest(harness).pipe(
+            Effect.map((latest) => {
+              if (latest === undefined || disposed || detections.get(harness) !== entry) return;
+              const enriched = inspectHarness(result, isBusy, latest);
+              if (!enriched.update) return;
               entry.inspection = { ...enriched, checkedAt: entry.checkedAt };
-              if (base.update?.latest !== enriched.update?.latest) changed(harness);
+              changed(harness);
             }),
             Effect.ignore,
             Effect.forkIn(scope, { startImmediately: true }),
@@ -173,7 +168,7 @@ export function createHarnessReadiness(options: {
               return unavailable;
             }
             const catalog = yield* options
-              .discover(harness, directory, entry.controller.signal, launch)
+              .discover(launch, directory, entry.controller.signal)
               .pipe(Effect.catch(() => Effect.succeed(unavailable)));
             if (disposed || catalogs.get(key) !== entry) return unavailable;
             entry.expires = options.now() + (catalog.status === "unavailable" ? 0 : modelsFreshMs);
