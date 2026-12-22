@@ -140,6 +140,7 @@ test.each([
     };
     client.setQueryData(queryKeys.conversationMembers("org", conversation.id), [agent, owner]);
     client.setQueryData(queryKeys.agentWorkConversation("viewer", "org", conversation.id), {
+      sessions: [],
       turns: [],
       items: [],
       requests: [],

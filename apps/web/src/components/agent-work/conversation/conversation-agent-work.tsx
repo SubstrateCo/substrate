@@ -172,7 +172,7 @@ export function ConversationAgentWork({
   const items = work?.items ?? [];
   const receipts = itemPlacements(items, turns, conversation.id);
   const interruptible = new Set(turns.filter(interruptibleTurn).map((turn) => turn.sessionId));
-  const sessions = new Map(work?.sessions?.map((session) => [session.id, session.userAgentId]));
+  const sessions = new Map(work?.sessions.map((session) => [session.id, session.userAgentId]));
   const receiptAgent = (sessionId: string) => statusByAgent.get(sessions.get(sessionId) ?? "");
   const limits = Map.groupBy(work?.executionLimits ?? [], (entry) => entry.anchorMessageId);
   const openRequests = new Map<string, AgentRequestView>();
