@@ -124,7 +124,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
 
   update(sessionId: string, update: SessionUpdate) {
     if (update.sessionUpdate === "subagent_update") {
-      const root = this.associations.associate(sessionId, update.sessionId);
+      const root = this.associate(sessionId, update.sessionId, update);
       if (root) {
         let active: boolean | undefined;
         const state = update.state?.state;

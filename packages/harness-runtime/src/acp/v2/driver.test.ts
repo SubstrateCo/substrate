@@ -75,6 +75,212 @@ const textOf = (updates: AcpUpdate[]) =>
   updates.map((update) => (update.type === "text" ? update.text : "")).join("");
 const open = { cwd: "C:/agent", mcpServers: [] };
 
+test.each([1, 2])(
+  "v%i retains setup child ownership without authorizing a later turn",
+  async (version) => {
+    const child = {
+      sessionUpdate: "subagent_update" as const,
+      sessionId: "setup-child",
+      title: "Setup child",
+    };
+    const nested = { ...child, sessionId: "nested-child", title: "Nested child" };
+    const setup = [
+      { update: child },
+      { sessionId: child.sessionId, update: nested },
+      // A cycle cannot change the first child's parent.
+      { sessionId: nested.sessionId, update: child },
+      { sessionId: "foreign", update: { ...child, sessionId: "foreign-child", title: "Foreign" } },
+      {
+        sessionId: child.sessionId,
+        update: {
+          sessionUpdate: "agent_message_chunk" as const,
+          messageId: "private",
+          content: { type: "text" as const, text: "private child text" },
+        },
+      },
+    ];
+    const requests: unknown[] = [];
+    const d = driven(async (request) => {
+      requests.push(request.data);
+      return request.deny();
+    });
+    const f = await connect(
+      {
+        protocolVersions: [version],
+        newSessionUpdates: [
+          ...setup,
+          {
+            sessionId: nested.sessionId,
+            update: { sessionUpdate: "tool_call", toolCallId: "private", title: "Private tool" },
+          },
+        ],
+        v2: {
+          newSessionUpdates: [
+            ...setup,
+            {
+              sessionId: "foreign",
+              update: { sessionUpdate: "state_update", state: "running" },
+            },
+            {
+              sessionId: nested.sessionId,
+              update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "private",
+                title: "Private tool",
+              },
+            },
+            {
+              sessionId: "foreign",
+              update: {
+                sessionUpdate: "cursor_update",
+                cursorId: "private",
+                anchor: { type: "user_message", messageId: "private", position: "before" },
+              },
+            },
+          ],
+        },
+        defaultTurn: [
+          { permission: { sessionId: nested.sessionId, toolCallId: "before" } },
+          version === 1 ? { v1Update: child } : { v2Update: child },
+          { permission: { sessionId: nested.sessionId, toolCallId: "parent-only" } },
+          version === 1
+            ? { sessionId: child.sessionId, v1Update: nested }
+            : { sessionId: child.sessionId, v2Update: nested },
+          { permission: { sessionId: nested.sessionId, toolCallId: "after" } },
+        ],
+      },
+      d.handlers,
+    );
+    try {
+      const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+      expect(d.updates.filter((update) => update.type === "tool")).toEqual([
+        {
+          type: "tool",
+          toolCallId: 'acp:child:["setup-child","session","setup-child"]',
+          created: false,
+          kind: "subagent",
+          title: `Subagent · ${child.title}`,
+        },
+        {
+          type: "tool",
+          toolCallId: 'acp:child:["nested-child","session","nested-child"]',
+          created: false,
+          kind: "subagent",
+          title: `Subagent · ${nested.title}`,
+        },
+      ]);
+      expect(textOf(d.updates)).toBe("");
+      expect(d.updates.filter((update) => update.type === "cursor")).toEqual([]);
+      await runLifecycle(f.connection.prompt(opened.sessionId, "go"));
+      const toolCall = { toolCallId: "after" };
+      expect(requests).toMatchObject([version === 1 ? { toolCall } : { subject: { toolCall } }]);
+    } finally {
+      await f.live.close();
+    }
+  },
+);
+
+test("failed fresh v2 replay discards cursor and reducer state before retry", async () => {
+  const anchor = { type: "user_message" as const, messageId: "old", position: "before" };
+  const script: FakeAgentScript = {
+    protocolVersions: [2],
+    v2: {
+      rejectResume: true,
+      replay: [
+        { sessionUpdate: "cursor_update", cursorId: "one", anchor },
+        { sessionUpdate: "tool_call_update", toolCallId: "call", title: "stale" },
+      ],
+    },
+    defaultTurn: [
+      {
+        v2Update: {
+          sessionUpdate: "cursor_update",
+          cursorId: "one",
+          anchor: { ...anchor, messageId: "new" },
+        },
+      },
+      { text: "fresh", messageId: "answer" },
+      { tool: { id: "call", title: "Fresh tool" } },
+    ],
+  };
+  const d = driven();
+  const f = await connect(script, d.handlers);
+  try {
+    await rejects(runLifecycle(f.connection.loadSession("saved", open, AbortSignal.timeout(5000))));
+    script.v2!.rejectResume = false;
+    await runLifecycle(f.connection.resumeSession("saved", open, AbortSignal.timeout(5000)));
+    d.updates.length = 0;
+    await runLifecycle(f.connection.prompt("saved", "go"));
+    expect(d.updates).toContainEqual({
+      type: "cursor",
+      cursor: {
+        cursorId: "one",
+        anchor: { ...anchor, messageId: "new" },
+        capabilities: { fork: false },
+      },
+    });
+    expect(textOf(d.updates)).toBe("fresh");
+    expect(d.updates).toContainEqual({
+      type: "tool",
+      toolCallId: "call",
+      created: true,
+      title: "Fresh tool",
+      status: "pending",
+    });
+  } finally {
+    await f.live.close();
+  }
+});
+
+test("failed v2 resume preserves an already-open session", async () => {
+  const d = driven();
+  const f = await connect(
+    {
+      protocolVersions: [2],
+      v2: { rejectResume: true },
+      defaultTurn: [{ text: "still live" }],
+    },
+    d.handlers,
+  );
+  try {
+    const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+    await rejects(
+      runLifecycle(f.connection.loadSession(opened.sessionId, open, AbortSignal.timeout(5000))),
+    );
+    expect(await runLifecycle(f.connection.prompt(opened.sessionId, "go"))).toMatchObject({
+      stopReason: "end_turn",
+    });
+    expect(textOf(d.updates)).toBe("still live");
+  } finally {
+    await f.live.close();
+  }
+});
+
+test("a rejected replay association cannot suppress another open session", async () => {
+  const d = driven();
+  const f = await connect(
+    {
+      protocolVersions: [2],
+      v2: {
+        rejectResume: true,
+        replay: [{ sessionUpdate: "subagent_update", sessionId: "fake-session-1" }],
+      },
+      defaultTurn: [{ text: "independent" }],
+    },
+    d.handlers,
+  );
+  try {
+    const opened = await runLifecycle(f.connection.newSession(open, AbortSignal.timeout(5000)));
+    await rejects(runLifecycle(f.connection.loadSession("saved", open, AbortSignal.timeout(5000))));
+    expect(await runLifecycle(f.connection.prompt(opened.sessionId, "go"))).toMatchObject({
+      stopReason: "end_turn",
+    });
+    expect(textOf(d.updates)).toBe("independent");
+  } finally {
+    await f.live.close();
+  }
+});
+
 test("an agent that speaks v1 and v2 negotiates v2 on the first start", async () => {
   const f = await connect({ protocolVersions: dual }, driven().handlers);
   expect(f.connection.protocolVersion).toBe(2);
