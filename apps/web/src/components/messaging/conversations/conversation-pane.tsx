@@ -60,6 +60,7 @@ import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import type { useConversationTarget } from "@/queries/messaging/use-conversation-target";
+import { cn } from "cn";
 import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
 
 type ConversationPaneProps = {
@@ -125,6 +126,8 @@ function ConversationView({
   };
 
   const threadMessageId = messageThreadId(messageId, messageView, target.data);
+  const activeThreadId =
+    !turnId && threadMessageId ? (target.data?.root.id ?? threadMessageId) : undefined;
   const highlightedMessageId =
     messageView === "auto" || target.data?.message.threadId ? messageId : undefined;
 
@@ -336,9 +339,7 @@ function ConversationView({
         messages={timeline}
         linkedMessageId={messageId}
         highlightedMessageId={highlightedMessageId}
-        activeThreadId={
-          !turnId && threadMessageId ? (target.data?.root.id ?? threadMessageId) : undefined
-        }
+        activeThreadId={activeThreadId}
         header={
           timeline.length === 0 && (
             <div className="px-4 wrap-anywhere">
@@ -405,7 +406,15 @@ function ConversationView({
         <PageLayout key={blocked ? "blocked" : view} id="conversation" aria-label="Conversation">
           <PageContent role="region" aria-label={title}>
             <PageBody variant="pane" header={paneHeader} footer={blocked ? undefined : composer}>
-              {messageContent}
+              <div
+                className={cn(
+                  "contents",
+                  !activeThreadId &&
+                    "[&_[data-slot=markdown-code-block]]:mx-0 [&_[data-slot=markdown-diagram]]:mx-0",
+                )}
+              >
+                {messageContent}
+              </div>
             </PageBody>
           </PageContent>
           {!blocked && (
