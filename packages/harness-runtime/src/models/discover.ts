@@ -1,7 +1,6 @@
 import {
   harnessModelCatalogSchema,
   type HarnessAuthMethod,
-  type HarnessKind,
   type HarnessModel,
   type HarnessModelCatalog,
 } from "@substrate/contracts/harness-runtime";
@@ -10,16 +9,15 @@ import {
   acpAuthRequired,
   type AcpAuthStatus,
   type AcpConfigOption,
+  type AcpLaunch,
   type AcpPeer,
   type OpenAcpPeer,
 } from "../acp/api.ts";
-import type { AcpLaunch } from "../acp/api.ts";
 import {
   diagnosticError,
   diagnosticLog,
   type AcpDiagnosticLog,
 } from "../acp/connection/diagnostics.ts";
-import { requireAgent } from "../acp/detect/detect.ts";
 import { openAcpPeer } from "../acp/index.ts";
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
@@ -57,20 +55,15 @@ function authState(peer: AcpPeer, signal: AbortSignal) {
 }
 
 export function discoverAcpModels(
-  harness: HarnessKind,
+  launch: AcpLaunch,
   directory: string,
   signal: AbortSignal,
-  agents: { openPeer: OpenAcpPeer; requireAgent: typeof requireAgent } = {
-    openPeer: openAcpPeer,
-    requireAgent,
-  },
-  launch?: AcpLaunch,
+  openPeer: OpenAcpPeer,
 ): Lifecycle<Omit<HarnessModelCatalog, "harness">> {
   return Effect.scoped(
     Effect.gen(function* () {
-      const agent = launch ?? (yield* agents.requireAgent(harness));
       const peer = yield* Effect.acquireRelease(
-        agents.openPeer(agent, {
+        openPeer(launch, {
           cwd: directory,
           signal,
           // Discover URL login methods too. Only the dedicated sign-in peer presents requests.
@@ -104,21 +97,17 @@ export function discoverAcpModels(
 }
 
 export const discoverModels = Effect.fn("harness.discoverModels")(function* (
-  harness: HarnessKind,
+  launch: AcpLaunch,
   directory: string,
-  signal: AbortSignal = AbortSignal.timeout(discoveryTimeoutMs),
+  signal: AbortSignal,
   log?: AcpDiagnosticLog,
-  launch?: AcpLaunch,
 ): Effect.fn.Return<HarnessModelCatalog> {
+  const { harness } = launch;
   return yield* discoverAcpModels(
-    harness,
+    launch,
     directory,
     AbortSignal.any([signal, AbortSignal.timeout(discoveryTimeoutMs)]),
-    {
-      openPeer: (launch, options) => openAcpPeer(launch, { ...options, log }),
-      requireAgent,
-    },
-    launch,
+    (agent, options) => openAcpPeer(agent, { ...options, log }),
   ).pipe(
     Effect.map((catalog) => harnessModelCatalogSchema.parse({ harness, ...catalog })),
     Effect.catchCause((cause) => {

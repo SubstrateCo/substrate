@@ -20,7 +20,7 @@ import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { createStartupMcp } from "../mcp/mcp.ts";
 import { createSessionServers } from "../mcp/session-servers.ts";
-import { closeFailures, nativeCall, NativeLifecycleError } from "../native.ts";
+import { closeFailures, type Lifecycle, nativeCall, NativeLifecycleError } from "../native.ts";
 import { connectHarness } from "../registry.ts";
 import { hostDelay } from "./lifecycle.ts";
 import { folderKind, openNativeSession } from "./open-session.ts";
@@ -73,6 +73,12 @@ function closeResult(failures: NativeLifecycleError[], message: string) {
 function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folder"]) {
   const { managedSkills: _skills, tools, ...rest } = agent;
   return JSON.stringify({ ...rest, tools: tools?.[folderKind(folder)] ?? null });
+}
+
+function configurationChanged(live: LiveSession, configuration?: HarnessConfiguration) {
+  const { agentId, folder } = live.ref;
+  const next = configuration?.agents.find((agent) => agent.id === agentId && agent.enabled);
+  return !next || sessionDefinition(next, folder) !== sessionDefinition(live.agent, folder);
 }
 
 function injectedConnector(connect: ConnectNative): typeof connectHarness {
@@ -160,6 +166,12 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     ).pipe(Scope.provide(live.scope));
   }
 
+  function timeoutAfter(milliseconds: number, message: string) {
+    return hostDelay(clock, milliseconds).pipe(
+      Effect.andThen(Effect.fail(new HarnessError("request-timeout", message))),
+    );
+  }
+
   const closeSession = Effect.fn("harness.closeSession")(function* (
     live: LiveSession,
     reason: CloseReason,
@@ -174,15 +186,9 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
         yield* Scope.close(live.credentials, Exit.void);
         yield* live.adapter.disconnect().pipe(
           Effect.raceFirst(
-            hostDelay(clock, runtimeLimits.host.disconnectTimeoutMs).pipe(
-              Effect.andThen(
-                Effect.fail(
-                  new HarnessError(
-                    "request-timeout",
-                    "The native session did not disconnect in time.",
-                  ),
-                ),
-              ),
+            timeoutAfter(
+              runtimeLimits.host.disconnectTimeoutMs,
+              "The native session did not disconnect in time.",
             ),
           ),
           Effect.tapError((error) =>
@@ -266,12 +272,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           ),
           Effect.forkIn(live.scope, { startImmediately: true }),
         );
-      const current = configurations
-        .get(command.organizationId)
-        ?.agents.find((entry) => entry.id === agent.id && entry.enabled);
-      const changed =
-        !current ||
-        sessionDefinition(current, command.folder) !== sessionDefinition(agent, command.folder);
+      const changed = configurationChanged(live, configurations.get(command.organizationId));
       if (live.state === "closing" || disposed || changed) {
         yield* closeSession(live, changed ? "configuration" : "closed");
         return yield* Effect.fail(
@@ -405,19 +406,27 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       if (closing) yield* closing;
     }).pipe(
       Effect.raceFirst(
-        hostDelay(clock, nativeCloseWaitMs).pipe(
-          Effect.andThen(
-            Effect.fail(
-              new HarnessError(
-                "request-timeout",
-                "The native session did not finish opening and closing in time.",
-              ),
-            ),
-          ),
+        timeoutAfter(
+          nativeCloseWaitMs,
+          "The native session did not finish opening and closing in time.",
         ),
       ),
     );
   }
+
+  const closeSessions = Effect.fnUntraced(function* (
+    matches: (organizationId: string) => boolean,
+    close: (live: LiveSession) => Lifecycle<void>,
+  ) {
+    const pending = [...opening.values()].filter((entry) => matches(entry.organizationId));
+    for (const entry of pending) yield* cancelOpening(entry.lifecycle);
+    // A newly connected adapter can be in both maps until its open completes.
+    const closing = [...sessions.values()].filter(
+      (live) =>
+        matches(live.ref.organizationId) && !pending.some((entry) => entry.lifecycle === live),
+    );
+    return yield* closeFailures([...pending.map(waitForOpeningClose), ...closing.map(close)]);
+  });
 
   const reapEveryMs = Math.min(
     maxReapIntervalMs,
@@ -525,15 +534,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     configure: Effect.fnUntraced(function* (configuration: HarnessConfiguration) {
       for (const live of sessions.values()) {
         if (live.ref.organizationId !== configuration.organizationId) continue;
-        const next = configuration.agents.find(
-          (agent) => agent.id === live.ref.agentId && agent.enabled,
-        );
-        if (
-          next &&
-          sessionDefinition(next, live.ref.folder) ===
-            sessionDefinition(live.agent, live.ref.folder)
-        )
-          continue;
+        if (!configurationChanged(live, configuration)) continue;
         yield* closeWhenIdle(live, "configuration") ?? Effect.void;
       }
     }),
@@ -653,42 +654,27 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     }),
     closeOrganization: Effect.fnUntraced(function* (organizationId: string) {
       yield* assertOpen();
-      const pending = [...opening.values()].filter(
-        (entry) => entry.organizationId === organizationId,
+      const results = yield* closeSessions(
+        (id) => id === organizationId,
+        Effect.fnUntraced(function* (live: LiveSession) {
+          const idle = closeWhenIdle(live, "closed");
+          if (idle) return yield* idle;
+          yield* live.adapter
+            .interrupt()
+            .pipe(Effect.ignore, Effect.raceFirst(hostDelay(clock, nativeCloseWaitMs)));
+          yield* closeSession(live, "closed");
+        }),
       );
-      for (const entry of pending) yield* cancelOpening(entry.lifecycle);
-      const closing = [...sessions.values()].filter(
-        (live) =>
-          live.ref.organizationId === organizationId &&
-          !pending.some((entry) => entry.lifecycle === live),
-      );
-      const results = yield* closeFailures([
-        ...pending.map((entry) => waitForOpeningClose(entry)),
-        ...closing.map((live) =>
-          Effect.gen(function* () {
-            const idle = closeWhenIdle(live, "closed");
-            if (idle) return yield* idle;
-            yield* live.adapter
-              .interrupt()
-              .pipe(Effect.ignore, Effect.raceFirst(hostDelay(clock, nativeCloseWaitMs)));
-            yield* closeSession(live, "closed");
-          }),
-        ),
-      ]);
       yield* closeResult(results, "Harness sessions failed to close.");
     }),
     dispose: Effect.fnUntraced(
       function* () {
         disposed = true;
         yield* Fiber.interrupt(reaper);
-        const pending = [...opening.values()];
-        for (const entry of pending) yield* cancelOpening(entry.lifecycle);
-        const results = yield* closeFailures([
-          ...pending.map((entry) => waitForOpeningClose(entry)),
-          ...[...sessions.values()].flatMap((live) =>
-            pending.some((entry) => entry.lifecycle === live) ? [] : [closeSession(live, "closed")],
-          ),
-        ]);
+        const results = yield* closeSessions(
+          () => true,
+          (live) => closeSession(live, "closed"),
+        );
         sessions.clear();
         yield* Fiber.await(startupPrune);
         const cleanup = yield* closeFailures([...(mcp ? [mcp.close()] : []), servers.close()]);

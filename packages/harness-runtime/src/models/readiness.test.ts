@@ -37,9 +37,8 @@ function fixture(
         detections.push(harness);
         return options.detect?.(harness) ?? detected(harness, "3.0.0");
       }),
-    discover: (harness, directory, signal, launch) =>
+    discover: ({ harness }, directory, signal) =>
       nativeCall(async () => {
-        expect(launch.harness).toBe(harness);
         probes.push(`${harness}:${directory}`);
         return options.discover?.(harness, directory, signal) ?? ready(harness);
       }),
@@ -62,9 +61,13 @@ function fixture(
 test("cold readiness publishes one harness without waiting for a slow sibling or a release request", async () => {
   const slow = Promise.withResolvers<AgentDetection>();
   const release = Promise.withResolvers<string | undefined>();
+  const lookups: HarnessKind[] = [];
   const f = fixture({
     detect: async (harness) => (harness === "codex" ? slow.promise : detected(harness, "3.0.0")),
-    latest: () => release.promise,
+    latest: (harness) => {
+      lookups.push(harness);
+      return release.promise;
+    },
   });
   try {
     expect(await runLifecycle(f.state.inspect())).toEqual([]);
@@ -86,6 +89,12 @@ test("cold readiness publishes one harness without waiting for a slow sibling or
     slow.resolve(missing("codex"));
     await runLifecycle(f.state.models("codex", "account"));
     expect(f.probes).toEqual(["claude:account"]);
+    expect(lookups).not.toContain("codex");
+    const inspections = await runLifecycle(f.state.inspect());
+    expect(inspections.find((entry) => entry.harness === "claude")?.update).toMatchObject({
+      latest: "3.1.0",
+      required: false,
+    });
   } finally {
     release.resolve(undefined);
     slow.resolve(missing("codex"));
