@@ -54,7 +54,7 @@ interface Submission {
 interface InsertedMessage {
   turn?: number;
   observed: boolean;
-  afterIdle?: IdleStateUpdate;
+  afterIdle?: number;
   outcome?: Result.Result<AcpPromptResult, HarnessError>;
 }
 
@@ -66,6 +66,7 @@ interface Turn {
   run<A>(task: Effect.Effect<A>): Fiber.Fiber<A>;
   active: boolean;
   idle?: IdleStateUpdate;
+  idleSequence: number;
   /** Last known active children, scoped to this turn. */
   subagents: Set<string>;
   background: Set<string>;
@@ -158,6 +159,7 @@ export class SessionTurns {
       }
       turn.active = false;
       turn.idle = update;
+      turn.idleSequence++;
       turn.followUpPending =
         turn.awaitFollowUp && update.stopReason === "end_turn" && turn.subagents.size > 0;
       for (const submission of turn.submissions) {
@@ -180,17 +182,14 @@ export class SessionTurns {
   private snapshot(turn: Turn, background: BackgroundWork[] | null | undefined) {
     // Only a concrete parent snapshot supersedes child reports. Omission is unknown.
     if (!background) return;
-    turn.subagents = new Set(
-      background.filter(BackgroundWork.isSubagent).map((item) => item.sessionId),
-    );
-    turn.background = new Set(
-      background.flatMap((item) => {
-        if (BackgroundWork.isToolCall(item)) return [`tool_call:${item.toolCallId}`];
-        if (BackgroundWork.isTerminal(item)) return [`terminal:${item.terminalId}`];
-        if (BackgroundWork.isSubagent(item)) return [];
-        return [`unknown:${item.type}`];
-      }),
-    );
+    turn.subagents.clear();
+    turn.background.clear();
+    for (const item of background) {
+      if (BackgroundWork.isSubagent(item)) turn.subagents.add(item.sessionId);
+      else if (BackgroundWork.isToolCall(item)) turn.background.add(`tool_call:${item.toolCallId}`);
+      else if (BackgroundWork.isTerminal(item)) turn.background.add(`terminal:${item.terminalId}`);
+      else turn.background.add(`unknown:${item.type}`);
+    }
     if (turn.subagents.size) turn.heldForSubagents = true;
   }
 
@@ -206,7 +205,8 @@ export class SessionTurns {
     const turn = this.turn;
     const message: InsertedMessage = previous ?? { turn: turn?.id, observed: false };
     message.observed = true;
-    message.afterIdle = turn?.idle;
+    // Receipt history needs insertion order, not the idle's background and metadata.
+    message.afterIdle = turn?.idle ? turn.idleSequence : undefined;
     this.inserted.set(messageId, message);
     if (!turn) return;
     if (message.turn !== turn.id) return;
@@ -245,6 +245,7 @@ export class SessionTurns {
         deadline: (milliseconds, expire) =>
           fork(Effect.sleep(milliseconds).pipe(Effect.andThen(Effect.sync(expire)))),
         active: this.state === "active",
+        idleSequence: 0,
         subagents: new Set(),
         background: new Set(),
         heldForSubagents: false,
@@ -381,7 +382,7 @@ export class SessionTurns {
     }
     if (!previous) this.inserted.set(response.messageId, { turn: turn.id, observed: false });
     const lateSteer = submission.steer && !submission.idleAfterAck;
-    if (lateSteer && turn.idle === previous?.afterIdle) turn.idle = undefined;
+    if (lateSteer && turn.idle && turn.idleSequence === previous?.afterIdle) turn.idle = undefined;
     if (previous?.observed || submission.duplicate) {
       this.settle(turn, submission);
       return;
@@ -497,7 +498,8 @@ export class SessionTurns {
   }
 
   private complete(turn: Turn, result: AcpPromptResult) {
-    this.remember(turn, Result.succeed(result));
+    // Duplicate receipts return only the stop reason; usage belongs to the first completion.
+    this.remember(turn, Result.succeed({ stopReason: result.stopReason }));
     this.clear();
     this.log("acp.turn.ended", { level: "info", stopReason: result.stopReason });
     Deferred.doneUnsafe(turn.done, Effect.succeed(result));

@@ -202,6 +202,7 @@ class Sessions extends DriverSessions<SessionUpdate> {
     this.associations.clear();
     this.nested.clear();
     for (const entry of this.entries.values()) entry.turns.fail(error);
+    this.entries.clear();
   }
 
   run(sessionId: string, prompt: ReturnType<SessionTurns["runPrompt"]>) {
