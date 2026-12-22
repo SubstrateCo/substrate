@@ -85,7 +85,9 @@ async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
         and(
           eq(agentTurns.ownerUserId, identity.userId),
           eq(agentTurns.organizationId, identity.organizationId),
-          checkpoint ? collaborationCheckpointCondition : eq(agentTurns.status, "needs_attention"),
+          checkpoint
+            ? collaborationCheckpointCondition
+            : sql`${agentTurns.status} = 'needs_attention'`,
         ),
       )
       .orderBy(desc(agentTurns.createdAt), desc(agentTurns.id))
@@ -114,7 +116,7 @@ async function uncertainItems(db: DatabaseExecutor, identity: SessionIdentity) {
       and(
         eq(agentWorkItems.ownerUserId, identity.userId),
         eq(agentWorkItems.organizationId, identity.organizationId),
-        eq(agentWorkItems.status, "uncertain"),
+        sql`${agentWorkItems.status} = 'uncertain'`,
       ),
     )
     .orderBy(desc(agentWorkItems.createdAt), desc(agentWorkItems.id))
