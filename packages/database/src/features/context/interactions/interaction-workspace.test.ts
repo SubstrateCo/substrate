@@ -223,6 +223,19 @@ test("company interaction scope combines affiliations and links once and support
   expect(
     (await repo.contactInteractions.workspaceDirectory({ ...period, type: "companies" })).items,
   ).toMatchObject([{ entityId: account.entityId, count: 3, contacts: 2 }]);
+
+  await repo.contacts.removeAffiliation(affiliated.entityId, account.entityId);
+  expect((await repo.companies.getCompany(account.entityId)).contacts).toEqual([]);
+  expect(
+    (await repo.contactInteractions.workspaceTimeline(input)).items.map((row) => row.entityId).sort(),
+  ).toEqual(linked);
+  const personal = await repo.contactInteractions.workspaceTimeline({
+    ...period,
+    contactEntityId: affiliated.entityId,
+  });
+  expect(personal.items.map((row) => row.entityId).sort()).toEqual(
+    records.slice(0, 2).map((row) => row.entityId).sort(),
+  );
 });
 
 test("all-time timeline and repeat directory include older records but profile IDs cannot cross types or organizations", async () => {
