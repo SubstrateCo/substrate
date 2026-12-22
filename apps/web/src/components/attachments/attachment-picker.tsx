@@ -143,10 +143,7 @@ export function AttachmentDraftList({
           tabIndex={compact ? 0 : undefined}
           className={
             compact
-              ? cn(
-                  "flex w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  !uploads.items.some((item) => item.file.type.startsWith("audio/")) && "h-20",
-                )
+              ? "flex w-full min-w-0 items-start gap-2 overflow-x-auto overscroll-x-contain px-3 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring"
               : "grid gap-2"
           }
         >

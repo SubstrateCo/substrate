@@ -116,7 +116,7 @@ export function ReferenceEditor({
         enterkeyhint: "enter",
         autocapitalize: "sentences",
         class:
-          "min-h-20 max-h-[25dvh] overflow-y-auto px-3 py-2 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
+          "min-h-9 max-h-[25dvh] overflow-y-auto px-3 py-2 text-base whitespace-pre-wrap wrap-anywhere outline-none md:text-sm [&_p]:m-0",
       },
       handleDOMEvents: {
         keydown: (_view, event) => {
