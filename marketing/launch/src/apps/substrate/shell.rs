@@ -1,5 +1,5 @@
 //! Substrate shell: tokens, icons, the window frame and the page building blocks shared by
-//! every Substrate page wireframe (Messages, Tasks, CRM, Interactions, Agents, Calendar,
+//! every Substrate page wireframe (Messages, Tasks, Interactions, Agents, Calendar,
 //! Files). Pages import it as `super::shell`.
 //!
 //! Coordinates are logical px in the Substrate window (`kit::SUB_W` x `kit::SUB_H`,
@@ -202,7 +202,6 @@ pub enum Icon {
     Table2,
     Folder,
     LayoutDashboard,
-    Handshake,
     Activity,
     CalendarDays,
     Inbox,
@@ -257,14 +256,13 @@ pub enum Icon {
 
 impl Icon {
     /// Every icon, in declaration order (for the gallery).
-    pub const ALL: [Icon; 56] = [
+    pub const ALL: [Icon; 55] = [
         Icon::MessageSquare,
         Icon::Bot,
         Icon::ListTodo,
         Icon::Table2,
         Icon::Folder,
         Icon::LayoutDashboard,
-        Icon::Handshake,
         Icon::Activity,
         Icon::CalendarDays,
         Icon::Inbox,
@@ -360,13 +358,6 @@ fn shapes(icon: Icon) -> &'static [Sh] {
             R(14.0, 3.0, 7.0, 5.0, 1.0),
             R(14.0, 12.0, 7.0, 9.0, 1.0),
             R(3.0, 16.0, 7.0, 5.0, 1.0),
-        ],
-        Icon::Handshake => &[
-            P("m11 17 2 2a1 1 0 1 0 3-3"),
-            P("m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4"),
-            P("m21 3 1 11h-2"),
-            P("M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3"),
-            P("M3 4h8"),
         ],
         Icon::Activity => &[P("M22 12h-4l-3 9L9 3l-3 9H2")],
         Icon::CalendarDays => &[
@@ -853,7 +844,6 @@ pub enum ChipKind {
     /// A task: shows its live status icon in the status color.
     Task(TaskStatus),
     Project,
-    Deal,
     Contact,
     Company,
     Interaction,
@@ -874,7 +864,6 @@ impl ChipKind {
         match self {
             ChipKind::Task(s) => s.icon(),
             ChipKind::Project => Icon::FolderKanban,
-            ChipKind::Deal => Icon::Handshake,
             ChipKind::Contact => Icon::Contact,
             ChipKind::Company => Icon::Building2,
             ChipKind::Interaction => Icon::MessageSquare,
@@ -931,14 +920,13 @@ pub enum App {
     Tables,
     Files,
     Interfaces,
-    Crm,
     Interactions,
     Calendar,
 }
 
 impl App {
     /// Every app in rail order.
-    pub const ALL: [App; 11] = [
+    pub const ALL: [App; 10] = [
         App::Messages,
         App::Mail,
         App::Agents,
@@ -947,7 +935,6 @@ impl App {
         App::Tables,
         App::Files,
         App::Interfaces,
-        App::Crm,
         App::Interactions,
         App::Calendar,
     ];
@@ -963,7 +950,6 @@ impl App {
             App::Tables => Icon::Table2,
             App::Files => Icon::Folder,
             App::Interfaces => Icon::LayoutDashboard,
-            App::Crm => Icon::Handshake,
             App::Interactions => Icon::Activity,
             App::Calendar => Icon::CalendarDays,
         }
@@ -980,7 +966,6 @@ impl App {
             App::Tables => "Tables",
             App::Files => "Files",
             App::Interfaces => "Interfaces",
-            App::Crm => "CRM",
             App::Interactions => "Interactions",
             App::Calendar => "Calendar",
         }
@@ -994,7 +979,7 @@ impl App {
 /// Rail button size.
 pub const RAIL_ITEM: f32 = 36.0;
 const RAIL_ITEM_X: f32 = (RAIL_W - RAIL_ITEM) / 2.0;
-/// Gap between rail buttons (12 in the real app; 6 so that 11 apps fit the window).
+/// Gap between rail buttons (12 in the real app; 6 so that 10 apps fit the window).
 pub const RAIL_GAP: f32 = 6.0;
 const RAIL_STEP: f32 = RAIL_ITEM + RAIL_GAP;
 const RAIL_SWITCHER_Y: f32 = TITLE_H + 12.0;

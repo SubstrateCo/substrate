@@ -105,8 +105,8 @@ impl View {
     /// The story record at stage Negotiation, amount $36,000.
     pub fn story() -> Self {
         Self {
-            name: format!("{} - 40 seats", cast::CLIENT_DEAL),
-            account: cast::CLIENT_DEAL,
+            name: format!("{} - 40 seats", cast::CLIENT_SIGNED),
+            account: cast::CLIENT_SIGNED,
             close_date: "Nov 28",
             owner: cast::SALES,
             amount: "$36,000".to_owned(),

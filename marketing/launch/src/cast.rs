@@ -34,7 +34,7 @@ impl Person {
 pub const YOU: Person = Person { name: "Maharshi Patel", role: "Engineering", avatar: None, color: "#5b7fd6" };
 /// Asks for the status of an engineering task.
 pub const ENGINEER: Person = Person { name: "Adit Patel", role: "Engineering", avatar: None, color: "#c2674a" };
-/// Asks for a CRM update.
+/// Asks for help after a customer signs.
 pub const SALES: Person = Person { name: "Jim Halpert", role: "Sales", avatar: Some("jim.jpg"), color: "#3f9c84" };
 /// Asks when we last talked to a client.
 pub const SUCCESS: Person = Person { name: "Dwight Schrute", role: "Customer success", avatar: Some("dwight.jpg"), color: "#a45bb5" };
@@ -74,5 +74,5 @@ pub fn agent_named(name: &str) -> Option<Agent> {
 }
 
 /// Client companies named in the requests. Invented; replace as needed.
-pub const CLIENT_DEAL: &str = "Halcyon Labs";
+pub const CLIENT_SIGNED: &str = "Halcyon Labs";
 pub const CLIENT_TALK: &str = "Northwind Freight";
