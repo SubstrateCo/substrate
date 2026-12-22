@@ -1,14 +1,14 @@
 import type { ActivityActor } from "@substrate/contracts/activity";
 import { agentAvatarCode } from "@substrate/contracts/agents";
 
-import { actors } from "../../../core/actors/schema";
-import { userAgents } from "../../../core/actors/user-agents.schema";
-import { user } from "../../../core/authentication/schema";
+import { actors } from "../../core/actors/schema";
+import { userAgents } from "../../core/actors/user-agents.schema";
+import { user } from "../../core/authentication/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { alias, type PgSelectQueryBuilder } from "drizzle-orm/pg-core";
 
-export function joinCrmActorPerson<T extends PgSelectQueryBuilder>(query: T) {
-  const person = alias(actors, "crm_actor_person");
+export function joinActivityActorPerson<T extends PgSelectQueryBuilder>(query: T) {
+  const person = alias(actors, "activity_actor_person");
   return query
     .leftJoin(userAgents, and(eq(actors.type, "agent"), eq(userAgents.id, actors.userAgentId)))
     .leftJoin(
@@ -22,7 +22,7 @@ export function joinCrmActorPerson<T extends PgSelectQueryBuilder>(query: T) {
     .leftJoin(user, eq(user.id, person.userId));
 }
 
-export function crmActorView(
+export function activityActorView(
   type: ActivityActor["type"],
   personName: string | null,
   agentName: string | null,

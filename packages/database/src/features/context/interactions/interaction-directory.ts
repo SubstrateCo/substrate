@@ -18,7 +18,7 @@ import { headerOn } from "../../../core/entities/header";
 import { entities } from "../../../core/entities/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { containsText } from "../../../core/search/matching";
-import { interactionScope } from "../../crm/activity/timeline";
+import { companyInteractionScope } from "./company-scope";
 import { interactionCalendarFilter } from "./interaction-calendar-filter";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -48,7 +48,7 @@ export async function interactionDirectoryPage(
   const interactionsOf =
     value.type === "people"
       ? hasParticipant(context, eq(interactionParticipants.contactEntityId, contacts.entityId))
-      : interactionScope(context, "company", companies.entityId);
+      : companyInteractionScope(context, companies.entityId);
   const participant = alias(interactionParticipants, "directory_participant");
   const rows = await db
     .select({
