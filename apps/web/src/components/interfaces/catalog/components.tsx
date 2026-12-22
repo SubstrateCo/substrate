@@ -1,7 +1,8 @@
 import type { JsonValue } from "@substrate/contracts/harness-runtime";
-import type {
-  InterfaceComponentName,
-  InterfaceComponentProps,
+import {
+  interfaceCatalog,
+  type InterfaceComponentName,
+  type InterfaceComponentProps,
 } from "@substrate/contracts/interfaces/catalog";
 
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -343,6 +344,10 @@ export function DataTableView({ element }: CatalogProps<"DataTable">) {
 
 export function RecordLinkView({ element }: CatalogProps<"RecordLink">) {
   const { organizationId } = useWorkspaceScope();
+  // Saved interfaces can outlive the record types they link to.
+  const { entityType } = interfaceCatalog.RecordLink.props.shape;
+  if (!entityType.safeParse(element.props.entityType).success)
+    return <span className="truncate text-sm">{element.props.label}</span>;
   return (
     <Link
       {...recordLink(organizationId, element.props)}
