@@ -2,7 +2,13 @@ import type { TurnAttentionReason } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { agentSessions, agentTurns, agentWorkItems, userAgents } from "../../../schema";
+import {
+  agentSessions,
+  agentTurns,
+  agentWorkItems,
+  desktopDevices,
+  userAgents,
+} from "../../../schema";
 import { hostWork, ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { insertTurn, routineTurn } from "../../../testing/agent-work/turns";
@@ -114,6 +120,24 @@ test("retry waits while another turn holds the same session", async () => {
   expect(await rejection(x.owner.retryTurn(x.turnId))).toBeInstanceOf(ConflictError);
   expect(await rejection(x.owner.startFresh(x.turnId))).toBeInstanceOf(ConflictError);
   expect((await x.turnRow(x.turnId)).status).toBe("needs_attention");
+});
+
+test("one task at a time waits for existing work from another agent before retry or start fresh", async () => {
+  const x = await running();
+  await x.attention();
+  await insertTurn(f.db, await x.sibling("Reports"), routineTurn(null));
+  await f.db
+    .update(desktopDevices)
+    .set({ oneTaskAtATime: true })
+    .where(eq(desktopDevices.id, x.identity.deviceId));
+  expect(await rejection(x.owner.retryTurn(x.turnId))).toBeInstanceOf(ConflictError);
+  expect(await rejection(x.owner.startFresh(x.turnId))).toBeInstanceOf(ConflictError);
+  await f.db
+    .update(desktopDevices)
+    .set({ oneTaskAtATime: false })
+    .where(eq(desktopDevices.id, x.identity.deviceId));
+  await x.owner.retryTurn(x.turnId);
+  expect((await x.turnRow(x.turnId)).status).toBe("assigned");
 });
 
 test("retry and start-fresh respect the agent limit across independent sessions", async () => {

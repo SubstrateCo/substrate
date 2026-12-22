@@ -356,6 +356,33 @@ test("independent sessions share the agent folder and run concurrently", async (
   expect((await x.claim()).map((turn) => turn.session.key)).toEqual([first!.session.key]);
 });
 
+test("one task at a time prioritizes direct work and queues other agents until the desktop is free", async () => {
+  const x = await hostFixture(f);
+  await f.db
+    .update(desktopDevices)
+    .set({ oneTaskAtATime: true })
+    .where(eq(desktopDevices.id, x.identity.deviceId));
+  const sibling = await x.sibling("Reports");
+  const routine = await x.session(
+    { key: sessionKeys.routine(crypto.randomUUID()), kind: "routine" },
+    sibling,
+  );
+  await x.item(routine, routineRef());
+  await x.alice.sendMessage(x.dm.id, "Direct request");
+  const turns = await x.claim();
+  expect(turns.map(({ turn }) => turn.kind)).toEqual(["interactive"]);
+  expect(await x.claim()).toEqual([]);
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed" })
+    .where(eq(agentTurns.id, turns[0]!.turn.id));
+  const another = await x.session({ key: sessionKeys.routine(crypto.randomUUID()), kind: "routine" });
+  await x.item(another, routineRef());
+  const claimed = (await Promise.all([x.claim(), x.claim()])).flat();
+  expect(claimed).toHaveLength(1);
+  expect(await x.claim()).toEqual([]);
+});
+
 test("agents share a desktop but each reserves its own third slot for direct requests", async () => {
   const x = await hostFixture(f);
   const agents = [x.agent, ...(await Promise.all(["B", "C", "D"].map((name) => x.sibling(name))))];
