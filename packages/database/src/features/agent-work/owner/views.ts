@@ -507,7 +507,12 @@ export async function agentActivity(
           )
           .orderBy(asc(agentWorkItems.createdAt), asc(agentWorkItems.id)),
         db
-          .select({ id: desktopDevices.id, name: desktopDevices.name, online: deviceOnline })
+          .select({
+            id: desktopDevices.id,
+            name: desktopDevices.name,
+            online: deviceOnline,
+            oneTaskAtATime: desktopDevices.oneTaskAtATime,
+          })
           .from(userAgents)
           .innerJoin(
             actors,
@@ -585,12 +590,16 @@ export async function agentActivity(
     groups.set(key, items);
   }
   const device = home[0] ?? null;
-  const agentSlots = availableSlots(
-    deviceTurns.flatMap((turn) =>
-      turn.userAgentId === userAgentId ? [{ slot: turn.executionSlot }] : [],
-    ),
-    agent.maxConcurrentTurns,
-  );
+  const deviceBusy =
+    device?.oneTaskAtATime && deviceTurns.some((turn) => turn.leaseDeviceId === device.id);
+  const agentSlots = deviceBusy
+    ? []
+    : availableSlots(
+        deviceTurns.flatMap((turn) =>
+          turn.userAgentId === userAgentId ? [{ slot: turn.executionSlot }] : [],
+        ),
+        agent.maxConcurrentTurns,
+      );
   const views = await turnViews(ctx, identity, turns, sessions, visible, turnItems, sources);
   const now = new Date();
   const queue = [...groups.values()].map((items) => {

@@ -17,6 +17,7 @@ import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticStartAllowedEffect } from "../../admission/device-budget";
+import { oneTaskAtATime } from "../../device/home";
 import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
@@ -256,6 +257,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
           'executionSlot', ${agentTurns.executionSlot}
         )), '[]'::jsonb)`,
         hasObjectBindings: hasObjectWorkBindings(identity),
+        exclusiveDevice: oneTaskAtATime(identity.deviceId),
       })
       .from(agentTurns)
       .where(
@@ -273,6 +275,10 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     ),
     ownerTurns: live,
   });
+  const exclusiveDevice = occupancy!.exclusiveDevice;
+  // Let existing work drain. The partial unique index handles racing claims and retries.
+  if (exclusiveDevice && live.some((turn) => turn.leaseDeviceId === identity.deviceId))
+    return done();
   const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
   const rows = yield* step(() =>
     itemsWithSessions(db)
@@ -364,6 +370,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
               (group.session.kind === "memory" ? null : id),
             folderKey: folder,
             executionSlot,
+            exclusiveDevice,
             kind: prepared.interactive ? "interactive" : "unattended",
             handoff: prepared.handoff,
             resetGeneration: group.session.resetGeneration,
@@ -399,6 +406,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     );
     yield* step(() => setSessionStatus(db, group.session.id, "work", now));
     claimed.push(turn.id);
+    if (exclusiveDevice) break;
   }
   if (claimed.length)
     effectsFor(db).hint({

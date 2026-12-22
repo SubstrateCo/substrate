@@ -18,7 +18,7 @@ import {
   violatedConstraint,
 } from "../../../errors";
 import { collaborationHeld } from "../admission/collaboration";
-import { homeDeviceOf } from "../device/home";
+import { homeDeviceOf, oneTaskAtATime } from "../device/home";
 import { backgroundSlot } from "../host/claims/claim";
 import { availableAgentSlotsEffect } from "../host/claims/execution-slots";
 import { liveStatuses, type TurnRow } from "../host/held-turn";
@@ -142,32 +142,43 @@ export const rerun = Effect.fn("rerun")(function* (
   const home = yield* step(() => homeDeviceOf(db, turn.userAgentId));
   if (!home)
     return yield* failWork(new ValidationError("Choose a desktop to run this agent first."));
-  const [live] = yield* step(() =>
+  const [occupancy] = yield* step(() =>
     db
-      .select({ id: agentTurns.id })
+      .select({
+        exclusiveDevice: oneTaskAtATime(home),
+        sessionBusy: sql<boolean>`count(*) filter (where ${agentTurns.sessionId} = ${turn.sessionId}) > 0`,
+        deviceBusy: sql<boolean>`count(*) filter (where ${agentTurns.leaseDeviceId} = ${home}) > 0`,
+      })
       .from(agentTurns)
       .where(
         and(
-          eq(agentTurns.sessionId, turn.sessionId),
+          eq(agentTurns.ownerUserId, turn.ownerUserId),
           inArray(agentTurns.status, liveStatuses),
           ne(agentTurns.id, turn.id),
         ),
-      )
-      .limit(1),
+      ),
   );
-  if (live) return yield* failWork(new ConflictError(busy));
+  if (occupancy!.sessionBusy) return yield* failWork(new ConflictError(busy));
+  if (occupancy!.exclusiveDevice && occupancy!.deviceBusy) {
+    if (options.automatic) return false;
+    return yield* failWork(
+      new ConflictError(
+        "This desktop runs one task at a time. Try again when the current task finishes.",
+      ),
+    );
+  }
   const [executionSlot] = yield* availableAgentSlotsEffect(db, turn.userAgentId);
   if (
     options.automatic &&
     (executionSlot === undefined || !backgroundSlot(executionSlot, agent.limit))
   )
     return false;
-  if (executionSlot === undefined)
-    return yield* failWork(new ConflictError("The agent is at its concurrency limit."));
+  if (executionSlot === undefined) return yield* failWork(new ConflictError(busy));
   const values: Partial<typeof agentTurns.$inferInsert> = {
     status: turnMachine.events.retry.to,
     interruption: options.automatic ? "app" : null,
     executionSlot,
+    exclusiveDevice: occupancy!.exclusiveDevice,
     attempt: turn.attempt + 1,
     startedAt: null,
     usage: null,
@@ -196,9 +207,11 @@ export const rerun = Effect.fn("rerun")(function* (
     Effect.mapError((error) => {
       if (
         error.cause instanceof Error &&
-        ["agent_turns_live_session_unique", "agent_turns_live_agent_slot_unique"].includes(
-          violatedConstraint(error.cause) ?? "",
-        )
+        [
+          "agent_turns_live_session_unique",
+          "agent_turns_live_agent_slot_unique",
+          "agent_turns_live_exclusive_device_unique",
+        ].includes(violatedConstraint(error.cause) ?? "")
       )
         return new WorkFailure({ cause: new ConflictError(busy) });
       return error;
