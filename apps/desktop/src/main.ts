@@ -309,6 +309,7 @@ function main() {
         !meetingWindow.isMinimized(),
       windowEvents: windowEvents.snapshot,
       workerRetention: () => services?.workerRetention(),
+      realtimeChanges: () => services?.realtimeChanges(),
       renderers: async (at) =>
         Promise.all(
           BrowserWindow.getAllWindows().map((window) => sampleRenderer(window.webContents, at)),
@@ -322,6 +323,8 @@ function main() {
       },
     });
     app.once("will-quit", diagnostics.stop);
+    powerMonitor.on("suspend", () => timing("system-suspend"));
+    powerMonitor.on("resume", () => timing("system-resume"));
     tray.setContextMenu(
       Menu.buildFromTemplate([
         { label: `Open ${identity.name}`, click: showWindow },
@@ -495,6 +498,7 @@ function main() {
         const screenNotifications: ScreenNotifications | undefined = smokeTest
           ? undefined
           : setupScreenNotifications({
+              onOverlayCreated: windowEvents.overlayCreated,
               rendererURL,
               partition: sessionPartition,
               preload: fileURLToPath(
