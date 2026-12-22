@@ -16,20 +16,17 @@ export function outputView(output: TurnOutput, createdAt: string): TurnEventData
 export function toolOutputs(
   request: WorkspaceApiRequest,
   result: WorkspaceApiResult,
-): { turnId: string; outputs: TurnOutput[] } | null {
+): TurnOutput[] {
   if (!result.success) {
     const { code, requestId } = result.error;
-    if (code !== approvalPendingCode || !requestId) return null;
-    return {
-      turnId: request.turn.turnId,
-      outputs: [{ kind: "request", id: requestId, requestKind: "proposal" }],
-    };
+    if (code !== approvalPendingCode || !requestId) return [];
+    return [{ kind: "request", id: requestId, requestKind: "proposal" }];
   }
   const definition: ToolDefinition = mcpTools[request.tool];
   const { creates } = definition;
-  if (!definition.publishes && !creates) return null;
+  if (!definition.publishes && !creates) return [];
   const parsed = definition.output.safeParse(result.data);
-  if (!parsed.success) return null;
+  if (!parsed.success) return [];
   const data = fields.parse(parsed.data);
   const outputs: TurnOutput[] = [];
   // A tool that creates one of several types does not say which; the owner's turn view does.
@@ -54,5 +51,5 @@ export function toolOutputs(
       outputs.push({ kind: "request", id: id.data, requestKind: publication.requestKind });
     }
   }
-  return outputs.length ? { turnId: request.turn.turnId, outputs } : null;
+  return outputs;
 }
