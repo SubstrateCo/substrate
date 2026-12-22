@@ -1,11 +1,28 @@
 import { isPublicAddress } from "@substrate/contracts/urls/public-address";
 
 import { lookup } from "node:dns/promises";
+import type { RequestOptions } from "node:http";
 import { isIP } from "node:net";
 
 type Address = { address: string; family: number };
 export type ResolveAddresses = (hostname: string) => Promise<Address[]>;
 export type PublicTarget = { url: URL; address: Address };
+
+/** Pin the connection to the checked address while preserving the URL host for TLS. */
+export function pinnedRequestOptions(
+  { address }: PublicTarget,
+  signal: AbortSignal,
+): RequestOptions {
+  return {
+    agent: false,
+    signal,
+    maxHeaderSize: 16 * 1024,
+    family: address.family,
+    lookup: (_hostname, _options, callback) => {
+      callback(null, address.address, address.family);
+    },
+  };
+}
 
 function publicAddress({ address, family }: Address) {
   return isIP(address) === family && isPublicAddress(address);

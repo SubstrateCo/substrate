@@ -1,4 +1,4 @@
-import type { PublicTarget } from "./public-url";
+import { pinnedRequestOptions, type PublicTarget } from "./public-url";
 import * as http from "node:http";
 import * as https from "node:https";
 
@@ -13,13 +13,7 @@ export function requestPage(target: PublicTarget, signal: AbortSignal): Promise<
       target.url,
       {
         method: "GET",
-        agent: false,
-        signal,
-        maxHeaderSize: 16 * 1024,
-        family: target.address.family,
-        lookup: (_hostname, _options, callback) => {
-          callback(null, target.address.address, target.address.family);
-        },
+        ...pinnedRequestOptions(target, signal),
         headers: {
           accept: "text/html, application/xhtml+xml, application/json",
           "accept-encoding": "identity",
