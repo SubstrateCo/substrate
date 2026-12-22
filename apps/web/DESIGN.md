@@ -110,7 +110,7 @@ flowchart LR
   - A warning that a later query discovers sits in fixed chrome, such as a toolbar link with the details in its tooltip, not a banner above the content.
   - An `InlineNotice` renders with the data it describes. When the state changes, the notice changes its text in place; a second banner is never added beside it.
 - **`AppTable`** is every table; it owns loading, errors, sorting, the frame, and the pager. Pass `columns` (`createAppColumnHelper<T>().columns([...])`), `data`, `getRowId`, a specific `empty`, and `pagination` (`mode: "server"` for API pages). Give short columns `meta.width`; dates use `dateTimeColumn`; amounts use `meta.align: "end"` with `NumberCell`. The first column links to the record (`tableLink`). Icon row actions go in `rowActions`, labelled buttons in a `meta.controls` column.
-- **Boards** are `Board` > `BoardColumn` > `BoardCard` for the task board and the CRM pipeline. The whole card is the target (`boardCardTarget`); controls in a card sit above it with `relative z-10`. A board with more pages shows `Pager` under it.
+- **Boards** are `Board` > `BoardColumn` > `BoardCard` for the task board. The whole card is the target (`boardCardTarget`); controls in a card sit above it with `relative z-10`. A board with more pages shows `Pager` under it.
 - **Task status and priority** show only through `TaskStatusIcon` and `TaskPriorityIcon`, with colour on the icon only. Selects and menus use `taskStatusOptions` and `taskPriorityOptions`. Edit them in place with `TaskProperties`.
 - **`InvitationStatus`** shows one human state per invitation; a pending invitation past its expiry reads "Expired".
 
@@ -134,11 +134,10 @@ One icon per concept, from `lucide-react`. Lint blocks the common synonyms (`Tra
 | Channel / private           | `Hash` / `LockKeyhole`     | DM / group                   | `MessageCircle` / `Users`    |
 | Project                     | `FolderKanban`             | Task (kind)                  | `ListTodo`                   |
 | Agent                       | `Bot`                      | Person                       | `UserRound`                  |
-| Contact                     | `Contact`                  | Account                      | `Building2`                  |
-| Deal                        | `Handshake`                | Interaction                  | `MessageSquare`              |
+| Contact                     | `Contact`                  | Company                      | `Building2`                  |
 | Thread                      | `MessagesSquare`           | Message                      | `MessageSquareText`          |
 | Theme light / dark / system | `Sun` / `Moon` / `Monitor` | New topic                    | `MessageSquarePlus`          |
-| Move task (to a project)    | `FolderInput`              | Move deal (to a stage)       | `ArrowRightLeft`             |
+| Move task (to a project)    | `FolderInput`              | Interaction                  | `MessageSquare`              |
 | Open a picker or select     | `ChevronDown`              | Go to an in-app page         | `ArrowRight` (trailing)      |
 | Customize a panel or view   | `SlidersHorizontal`        |                              |                              |
 
@@ -147,7 +146,7 @@ Record kinds take their icon and singular label from `entityKinds` in `component
 ### Action placement
 
 - **Icon-only buttons** have an `aria-label` (lint checks it) and a `Tooltip` with the same words: `TooltipTrigger asChild` around the button, or `DropdownMenuTrigger asChild` inside `TooltipTrigger asChild` for a menu. The tooltip may add a `Kbd` group, and the `aria-label` may append the object ("Unlink Launch plan").
-- **Create** in pane and sidebar headers is a ghost `icon-sm` `Plus` (`icon-xs` in board column headers). In page headers, empty states, and form footers it is one labelled primary button ("New deal").
+- **Create** in pane and sidebar headers is a ghost `icon-sm` `Plus` (`icon-xs` in board column headers). In page headers, empty states, and form footers it is one labelled primary button ("New task").
 - **Row actions** (edit, delete, remove, resend) are icon buttons in `RowActions`, with `group/row` on the row. Delete is `RowAction destructive`. Labelled buttons ("Approve", "Disconnect") are not row actions and stay visible.
 - **Pane tools** (edit, copy link, close, more) are ghost `icon-sm` buttons in a plain `role="group"` `flex gap-0.5`, not joined outline buttons.
 - **Conversation names** put `conversationKindIcon` beside the bare name; running text uses `conversationLabel`.
@@ -177,4 +176,4 @@ Do not reserve empty space for content that may not appear (hidden action rows, 
 ## 7. Copy
 
 - Sentence case everywhere: "Not started", "No priority", "Project access". Labels come from maps such as `tasks/task-cues/task-labels.ts`.
-- Create actions: the trigger and dialog title say "New <thing>", and the submit says "Create <thing>". An edit dialog submits with "Save". A domain verb is only for actions that do not create: "Link account", "Move deal", "Share deal", "Start conversation".
+- Create actions: the trigger and dialog title say "New <thing>", and the submit says "Create <thing>". An edit dialog submits with "Save". A domain verb is only for actions that do not create: "Link account", "Move task", "Share project", "Start conversation".

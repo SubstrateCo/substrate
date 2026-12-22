@@ -5,7 +5,7 @@ See [Data access and new systems](../../docs/data-layer.md) for the built-in/cus
 ## Layout
 
 - Put shared primitives in `src/core/<domain>/`: authentication, organizations, actors, entities, permissions, contacts, and links.
-- Put feature code in `src/features/<feature>/`, such as email, calendar, messaging, tasks, CRM, and files.
+- Put feature code in `src/features/<feature>/`, such as email, calendar, messaging, tasks, and files.
 - Each domain owns its table definitions, repositories, input contracts, and colocated tests. Split them into focused files as the domain grows.
 - Core must not import feature implementations. Features may depend on core and on explicit references to other features.
 - `src/schema/index.ts` is the schema export registry for Drizzle and applications. Keep repository composition outside individual domains.
@@ -26,21 +26,15 @@ flowchart BT
 
     Chat["Chat"]
     Agents["Agent conversations"]
-    CRM["CRM<br/>Deals · Pipeline"]
 
     Foundation --> Messaging
     Foundation --> Contacts
     Foundation --> Files
     Foundation --> Tasks
-    Foundation --> CRM
 
     Messaging --> Chat
     Messaging --> Agents
     Messaging -->|"Record discussions"| Tasks
-    Messaging -->|"Source context"| CRM
-
-    Contacts -->|"Contacts & timelines"| CRM
-    Tasks -->|"Follow-ups"| CRM
 
     Files -->|"Attachments"| Messaging
     Files -->|"Attachments"| Tasks

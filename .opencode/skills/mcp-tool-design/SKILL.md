@@ -42,25 +42,24 @@ Some harnesses show no fields for a tool whose input is a union. The agent then 
 
 ### 2. An update changes only the supplied fields
 
-A replace-all update loses data. An agent sent `contactEntityIds: []` to change a deal's amount, and the deal lost its contact.
+A replace-all update can lose data. For example, an agent changing a task's title could clear its due date.
 
-- Bad: "Replace deal fields. Read first and preserve unchanged values."
+- Bad: "Replace task fields. Read first and preserve unchanged values."
 - Good: every field optional; the handler reads the record and merges. Say when a list field replaces the whole list.
 
 ### 3. One owner intent, one call
 
 Count the calls for the most common request. Each extra call costs time and is a chance to fail.
 
-- A filter instead of a loop: `list_tasks` without `projectId` reads all projects; `list_crm_records` without `kind` searches all kinds.
+- A filter instead of a loop: `list_tasks` without `projectId` reads all projects.
 - Create with its parts: `create_contact` takes email, phone, company and title.
-- A default instead of a lookup: `update_crm_deal` keeps the stage when `stageId` is left out; `update_task` moves a task to the top level of a new project when `parentTaskId` is left out.
+- A default instead of a lookup: `update_task` moves a task to the top level of a new project when `parentTaskId` is left out.
 - An alias instead of an ID: an assignee is `"owner"`, `"me"` or an actor ID.
 
 ### 4. A result carries what the next step needs
 
 If agents call a second tool after yours in most runs, put that field in your result.
 
-- A deal shows `stageName`, not only `stageId`.
 - A task search hit shows status, priority, due date and project.
 - A project hit shows `archived`. Without it, an agent asked the owner to choose between a live and an archived project.
 - `list_assignees` lists everyone, with `assignable`. When it listed only current members, agents could not find the person to share a project with.
@@ -70,7 +69,7 @@ If agents call a second tool after yours in most runs, put that field in your re
 A bare "Not found" or "Invalid reference" makes the agent search for other IDs or give up.
 
 - Bad: `Invalid reference.`
-- Good: `Invalid reference @[deal:…]. A message can mention only a task, project, person, agent, channel or thread… Write anything else as plain text.`
+- Good: `Invalid reference @[company:…]. A message can mention only a task, project, person, agent, channel or thread… Write anything else as plain text.`
 
 Throw `ValidationError` with the fix for input the agent can correct. Keep `AccessDeniedError` for records, so that existence does not leak.
 
@@ -79,8 +78,8 @@ Throw `ValidationError` with the fix for input the agent can correct. Keep `Acce
 The agent often reads only the description and the schema.
 
 - State the purpose, the defaults, and the one thing that goes wrong.
-- Bad: "Mention records only with @[kind:uuid] tokens." Agents then wrote `@[deal:…]`, which does not exist.
-- Good: "You can mention a task, project or person as @[task:id]… Write companies, contacts and deals by name."
+- Bad: "Mention records only with @[kind:uuid] tokens." This invites unsupported tokens such as `@[company:…]`.
+- Good: "You can mention a task, project or person as @[task:id]… Write companies and contacts by name."
 - If two tools overlap, say which one to use, or merge them. Agents ran `search_names` and `search_content` for the same words until they became one `search` with a `match` option.
 - A core tool must not name a tool of an optional app. Write "the read tool of its app".
 
@@ -121,7 +120,7 @@ The agent knows only the turn input. The envelope carries the owner's local time
 Some harnesses run code that calls our tools (code mode), and interface scripts call them as `substrate.<tool>`. Code composes general tools; it cannot compose a tool that does not exist for its type. Every tool also costs context in every session.
 
 - One verb for every record type: `archive_record`, `delete_record` and `share_record` take a `recordId` and dispatch on its type. The handler refuses an unsupported type with a `ValidationError` that names the supported ones. Do not add `archive_<type>`.
-- A variant is a field, not a tool: a source message is `sourceMessageId` on the create tool, a follow-up is `sourceRecordId` on `create_task`, a move is `projectId` in `update_task` changes, a stage change is `stageId` in `update_crm_deal`.
+- A variant is a field, not a tool: a source message is `sourceMessageId` on the create tool, a follow-up is `sourceRecordId` on `create_task`, and a move is `projectId` in `update_task` changes.
 - A filter, not a second list tool: `list_contacts` takes `email` and `phone`; `list_interactions` without `entityId` searches the workspace.
 - One paging shape: input `cursor`, output `nextCursor` (an opaque string, `null` on the last page). Use `jsonCursor` or `afterEntityCursor` in `pagination.ts`.
 - A typed object output: the runtime publishes `output` as the MCP output schema when it is a `z.object`, so code can read fields without guessing. A top-level union (as in `get_record`) is not published; avoid one for a new tool. Prefer a typed schema to `z.record(z.string(), z.json())`.
