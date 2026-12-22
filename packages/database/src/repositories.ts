@@ -1,5 +1,6 @@
 import type { ActivityPageOptions } from "@substrate/contracts/activity";
 import { billingNotice } from "@substrate/contracts/billing";
+import type { ContactFromMessageInput } from "@substrate/contracts/contacts/from-message";
 import type { CrmFromMessageInput } from "@substrate/contracts/crm/from-message";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
@@ -39,6 +40,8 @@ import { createFocusRepository } from "./features/attention/focus";
 import { accountAttention } from "./features/attention/summary";
 import { calendarRepository } from "./features/calendar/repository";
 import { companiesRepository } from "./features/contacts/companies";
+import { createContactFromMessageInContext } from "./features/contacts/from-message";
+import { contactRecordsRepository } from "./features/contacts/records";
 import { contactApplicationRepository } from "./features/contacts/repository";
 import { contextContactInteractionRepository } from "./features/context/interactions/contact-interactions";
 import { createContextRepository } from "./features/context/service";
@@ -161,6 +164,7 @@ export class ActorRepositories {
   private _projects?: ReturnType<typeof projectRepository>;
   private _tasks?: ReturnType<typeof taskRepository>;
   private _crm?: ReturnType<typeof crmRepository>;
+  private _contactRecords?: ReturnType<typeof contactRecordsRepository>;
   private _calendar?: ReturnType<typeof calendarRepository>;
   private _tables?: ReturnType<typeof tablesRepository>;
   private _interfaces?: ReturnType<typeof interfacesRepository>;
@@ -206,6 +210,9 @@ export class ActorRepositories {
   }
   get crm() {
     return (this._crm ??= crmRepository(this.repositoryContext));
+  }
+  get contactRecords() {
+    return (this._contactRecords ??= contactRecordsRepository(this.repositoryContext));
   }
   get calendar() {
     return (this._calendar ??= calendarRepository(this.repositoryContext));
@@ -254,6 +261,11 @@ class WorkspaceRepositories extends ActorRepositories {
   private _agentWork?: ReturnType<typeof createAgentWorkReadRepository>;
   private _organizations?: ReturnType<typeof organizationRepository>;
   private _connections?: ReturnType<typeof connectionRepository>;
+  private _contactFromMessage?: {
+    create: (
+      input: ContactFromMessageInput,
+    ) => ReturnType<typeof createContactFromMessageInContext>;
+  };
   private _crmFromMessage?: {
     create: (input: CrmFromMessageInput) => ReturnType<typeof createCrmFromMessageInContext>;
   };
@@ -351,6 +363,12 @@ class WorkspaceRepositories extends ActorRepositories {
     }
     return this._connections;
   }
+  get contactFromMessage() {
+    return (this._contactFromMessage ??= {
+      create: (input: ContactFromMessageInput) =>
+        createContactFromMessageInContext(this.workspaceContext, this.identity, input),
+    });
+  }
   get crmFromMessage() {
     return (this._crmFromMessage ??= {
       create: (input: CrmFromMessageInput) =>
@@ -396,7 +414,10 @@ function standalone(
       return work(new WorkspaceRepositories(current.context, identity, current, true));
     });
   function domain<
-    K extends Exclude<keyof WorkspaceRepositories, "transaction" | "crmFromMessage">,
+    K extends Exclude<
+      keyof WorkspaceRepositories,
+      "transaction" | "crmFromMessage" | "contactFromMessage"
+    >,
     R extends keyof WorkspaceRepositories[K],
   >(key: K, reads: readonly R[]) {
     return commitWrites(repositories[key], reads, (work) => transaction((tx) => work(tx[key])));
@@ -463,6 +484,7 @@ function standalone(
       "timeline",
       "requireExportAccess",
     ]),
+    contactRecords: domain("contactRecords", ["followUps", "timeline", "requireExportAccess"]),
     calendar: domain("calendar", [
       "settings",
       "events",

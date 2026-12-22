@@ -1,8 +1,78 @@
-import { concurrently, rejected, result } from "../test-support/api";
-import { createCrm, readCrm, writeCrm } from "../test-support/crm";
+import { concurrently, rejected, result, tasks } from "../test-support/api";
+import {
+  createContactRecord,
+  readContactRecord,
+  writeContactRecord,
+} from "../test-support/contacts";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
+
+test("a contact timeline pages through interactions with equal timestamps", async ({
+  actors: { owner: sharedOwner },
+  workspace,
+}) => {
+  const [owner] = await workspace(sharedOwner);
+  const { entityId } = await createContactRecord(owner, {
+    action: "createContact",
+    displayName: "Customer",
+  });
+  const occurredAt = "2026-11-12T12:00:00.000Z";
+  const ids = [];
+  for (const summary of ["Introduction", "Questions"]) {
+    const interaction = await createContactRecord(owner, {
+      action: "createInteraction",
+      participants: [entityId],
+      kind: "call",
+      occurredAt,
+      summary,
+    });
+    ids.push(interaction.entityId);
+  }
+  const [first, second] = ids.sort().reverse();
+  const query = { entityId, limit: "1" };
+  expect(await result(await readContactRecord(owner, "timeline", query))).toMatchObject([
+    { entityId: first },
+  ]);
+  expect(
+    await result(
+      await readContactRecord(owner, "timeline", {
+        ...query,
+        beforeOccurredAt: occurredAt,
+        beforeEntityId: first!,
+      }),
+    ),
+  ).toMatchObject([{ entityId: second }]);
+});
+
+test("a company follow-up is visible only to readers of its project", async ({
+  actors: { owner: sharedOwner, member: sharedMember },
+  workspace,
+}) => {
+  const [owner, member] = await workspace(sharedOwner, sharedMember);
+  const { entityId } = await createContactRecord(owner, {
+    action: "createCompany",
+    name: "Client",
+  });
+  const projectEntityId = await tasks.create(owner, { action: "createProject", name: "Private" });
+  const task = await createContactRecord(owner, {
+    action: "createFollowUp",
+    entityId,
+    projectEntityId,
+    title: "Call back",
+    dueDate: "2026-11-14",
+    requestId: crypto.randomUUID(),
+    consentToTaskAudience: true,
+  });
+  expect(await result(await readContactRecord(owner, "follow-ups", { entityId }))).toMatchObject({
+    tasks: [{ entityId: task.entityId, title: "Call back" }],
+    nextAction: { entityId: task.entityId },
+  });
+  expect(await result(await readContactRecord(member, "follow-ups", { entityId }))).toMatchObject({
+    tasks: [],
+    nextAction: null,
+  });
+});
 
 test("Contacts owns profiles and Context owns interactions, shared with members and isolated from other organizations", async ({
   actors: { owner: sharedOwner, member: sharedMember, outsider },
@@ -10,11 +80,11 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
   request: anonymous,
 }) => {
   const [owner, member] = await workspace(sharedOwner, sharedMember);
-  const contact = await createCrm(owner, {
+  const contact = await createContactRecord(owner, {
     action: "createContact",
     displayName: "Private contact",
   });
-  const interaction = await createCrm(owner, {
+  const interaction = await createContactRecord(owner, {
     action: "createInteraction",
     participants: [contact.entityId],
     kind: "call",
@@ -24,19 +94,21 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
   await concurrently(
     async () =>
       expect(
-        await result(await readCrm(owner, "contact", { entityId: contact.entityId })),
+        await result(await readContactRecord(owner, "contact", { entityId: contact.entityId })),
       ).toMatchObject({ profile: { entityId: contact.entityId, displayName: "Private contact" } }),
     async () =>
       expect(
-        await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
+        await result(
+          await readContactRecord(owner, "interactions", { contactEntityId: contact.entityId }),
+        ),
       ).toMatchObject([{ entityId: interaction.entityId, summary: "Private call summary" }]),
     async () =>
       expect(
-        await result(await readCrm(member, "contact", { entityId: contact.entityId })),
+        await result(await readContactRecord(member, "contact", { entityId: contact.entityId })),
       ).toMatchObject({ profile: { displayName: "Private contact" }, level: "edit" }),
   );
   await result(
-    await writeCrm(member, {
+    await writeContactRecord(member, {
       action: "updateInteraction",
       entityId: interaction.entityId,
       summary: "Corrected call summary",
@@ -45,16 +117,19 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
   await concurrently(
     async () =>
       expect(
-        await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
+        await result(
+          await readContactRecord(owner, "interactions", { contactEntityId: contact.entityId }),
+        ),
       ).toMatchObject([{ entityId: interaction.entityId, summary: "Corrected call summary" }]),
     async () =>
-      rejected(await readCrm(outsider, "contact", { entityId: contact.entityId }), [
+      rejected(await readContactRecord(outsider, "contact", { entityId: contact.entityId }), [
         "Private contact",
       ]),
     async () =>
-      rejected(await readCrm(outsider, "interactions", { contactEntityId: contact.entityId }), [
-        "Corrected call summary",
-      ]),
+      rejected(
+        await readContactRecord(outsider, "interactions", { contactEntityId: contact.entityId }),
+        ["Corrected call summary"],
+      ),
     async () =>
       expect(
         (
@@ -72,7 +147,7 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
       ),
     async () =>
       rejected(
-        await writeCrm(outsider, {
+        await writeContactRecord(outsider, {
           action: "updateInteraction",
           entityId: interaction.entityId,
           summary: "Changed",
@@ -91,10 +166,10 @@ test("Contacts owns profiles and Context owns interactions, shared with members 
     }),
   );
   await concurrently(
-    async () => expect(await result(await readCrm(owner, "contacts"))).toEqual([]),
+    async () => expect(await result(await readContactRecord(owner, "contacts"))).toEqual([]),
     async () =>
       expect(
-        await result(await readCrm(owner, "contacts", { archived: "archived" })),
+        await result(await readContactRecord(owner, "contacts", { archived: "archived" })),
       ).toMatchObject([{ contact: { entityId: contact.entityId } }]),
   );
 });
