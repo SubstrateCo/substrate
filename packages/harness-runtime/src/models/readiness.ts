@@ -17,7 +17,7 @@ const modelsFreshMs = 5 * 60_000;
 interface Detection {
   checkedAt: number;
   task: Fiber.Fiber<AgentDetection>;
-  inspection?: HarnessInspection;
+  inspection?: ReturnType<typeof inspectHarness>;
 }
 
 interface Catalog {
@@ -68,8 +68,7 @@ export function createHarnessReadiness(options: {
             ),
           );
           if (disposed || detections.get(harness) !== entry) return result;
-          const isBusy = () => options.isBusy(harness);
-          const base = inspectHarness(result, isBusy);
+          const base = inspectHarness(result);
           entry.checkedAt = options.now();
           entry.inspection = { ...base, checkedAt: entry.checkedAt };
           changed(harness);
@@ -77,7 +76,7 @@ export function createHarnessReadiness(options: {
           yield* options.latest(harness).pipe(
             Effect.map((latest) => {
               if (latest === undefined || disposed || detections.get(harness) !== entry) return;
-              const enriched = inspectHarness(result, isBusy, latest);
+              const enriched = inspectHarness(result, latest);
               if (!enriched.update) return;
               entry.inspection = { ...enriched, checkedAt: entry.checkedAt };
               changed(harness);
@@ -134,8 +133,8 @@ export function createHarnessReadiness(options: {
       return harnessKinds.flatMap((harness) => {
         const entry = detections.get(harness)?.inspection;
         if (!entry) return [];
-        const snapshot = { ...entry };
-        if (entry.update) snapshot.update = { ...entry.update, busy: options.isBusy(harness) };
+        const { update, ...snapshot } = entry;
+        if (update) return [{ ...snapshot, update: { ...update, busy: options.isBusy(harness) } }];
         return [snapshot];
       });
     }),
