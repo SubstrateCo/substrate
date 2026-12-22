@@ -21,6 +21,7 @@ import type {
   HostStore,
   Logger,
 } from "../ports.ts";
+import type { NativeTurn } from "./harness.ts";
 import type { RuntimeLane, RuntimeTask } from "./work.ts";
 import type { Deferred } from "effect";
 
@@ -55,6 +56,7 @@ export type TurnOutput =
   | { kind: "request"; id: string; requestKind: Exclude<AgentRequestKind, "permission"> };
 
 export interface LiveTurn {
+  native: NativeTurn;
   turnId: string;
   sessionId: string;
   userAgentId: string;

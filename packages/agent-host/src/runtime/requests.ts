@@ -46,18 +46,6 @@ export function createRequestBridge(
       Effect.catch(() => Effect.sync(() => context.log("Could not close an agent request."))),
     );
 
-  function respond(live: LiveTurn, requestId: string, response: AgentRequestResponse | null) {
-    return runtimeCall(() =>
-      context.harness.execute({
-        type: "respond",
-        organizationId: context.organizationId,
-        sessionId: live.sessionId,
-        requestId,
-        response,
-      }),
-    );
-  }
-
   function stillWaits(turnId: string) {
     return [...open.values()].some((entry) => entry.turnId === turnId);
   }
@@ -71,7 +59,7 @@ export function createRequestBridge(
     open.delete(key(request.turnId, request.nativeRequestId));
     request.timer();
     const delivered = yield* Effect.isSuccess(
-      respond(request.live, request.nativeRequestId, response),
+      request.live.native.respond(request.nativeRequestId, response),
     );
     if (request.serverId)
       yield* closeBestEffort(
@@ -92,9 +80,13 @@ export function createRequestBridge(
     opened: Effect.fn("agentHost.openRequest")(function* (live: LiveTurn, event: RequestOpened) {
       const { payload } = event;
       if (payload.type === "unsupported") {
-        yield* respond(live, event.requestId, null).pipe(
-          Effect.catch(() => Effect.sync(() => context.log("Could not decline an agent request."))),
-        );
+        yield* live.native
+          .respond(event.requestId, null)
+          .pipe(
+            Effect.catch(() =>
+              Effect.sync(() => context.log("Could not decline an agent request.")),
+            ),
+          );
         yield* append(live, [
           {
             kind: "error",
@@ -144,7 +136,7 @@ export function createRequestBridge(
         if (open.get(entry) === request) {
           open.delete(entry);
           request.timer();
-          yield* respond(live, event.requestId, denyResponse(payload)).pipe(Effect.ignore);
+          yield* live.native.respond(event.requestId, denyResponse(payload)).pipe(Effect.ignore);
         }
         yield* append(live, [
           {

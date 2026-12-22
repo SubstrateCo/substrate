@@ -19,7 +19,6 @@ import {
 } from "@substrate/contracts/agent-work";
 import { interruptionNote, type HostTurn } from "@substrate/contracts/agent-work/control";
 import {
-  type HarnessCommand,
   type HarnessEvent,
   type HarnessFolder,
   type TurnResult,
@@ -46,6 +45,7 @@ import {
   startupFailureMessage,
   type AgentWorkFailure,
 } from "./failures.ts";
+import { harnessSession } from "./harness.ts";
 import { MemoryBudget, MemoryBudgetError } from "./memory/budget.ts";
 import { excludePrivateMemory, prepareMemoryChanges, scopedSnapshot } from "./memory/memory.ts";
 import { prepareReflection } from "./memory/reflection.ts";
@@ -120,9 +120,7 @@ export function createTurnExecutor(
     runtimeCall(() => context.store.events.append(org, turn, events, context.now()));
 
   const closeNative = (sessionId: string) =>
-    runtimeCall(() =>
-      context.harness.execute({ type: "close", organizationId: org, sessionId }),
-    ).pipe(Effect.ignore);
+    harnessSession(context, sessionId).close().pipe(Effect.ignore);
 
   const progress = Effect.fnUntraced(function* (state: TurnContext, input: HostProgress) {
     const status = yield* Effect.result(
@@ -491,27 +489,21 @@ export function createTurnExecutor(
   });
 
   function submitTurn(state: LiveTurn, input: { text: string; submissionId?: string }) {
-    return runtimeCall(() =>
-      context.harness.execute({
-        type: "turn",
-        organizationId: org,
-        sessionId: state.sessionId,
+    return state.native.submit({
+      generation: state.generation,
+      mode: state.kind,
+      input: {
+        inputIds: state.items.map((item) => item.id),
+        ...input,
+        awaitFollowUp: needsReply(state),
+      },
+      context: {
         turnId: state.turnId,
-        generation: state.generation,
-        mode: state.kind,
-        input: {
-          inputIds: state.items.map((item) => item.id),
-          ...input,
-          awaitFollowUp: needsReply(state),
-        },
-        context: {
-          turnId: state.turnId,
-          attempt: state.attempt,
-          localTools: availableLocalTools(state),
-          managedTools: state.session.kind !== "memory" && !state.handoff,
-        },
-      }),
-    );
+        attempt: state.attempt,
+        localTools: availableLocalTools(state),
+        managedTools: state.session.kind !== "memory" && !state.handoff,
+      },
+    });
   }
 
   const start = Effect.fn("agentHost.start")(function* (hostTurn: HostTurn) {
@@ -698,10 +690,8 @@ export function createTurnExecutor(
     const laterEpoch = native.epoch > 0;
     const requireResume =
       Boolean(native.nativeSessionId) && (laterEpoch || turn.handoff || recovery);
-    const open: Extract<HarnessCommand, { type: "open" }> = {
-      type: "open",
-      organizationId: org,
-      sessionId: session.id,
+    const handle = harnessSession(context, session.id);
+    const open: Parameters<typeof handle.open>[0] = {
       agentId: session.userAgentId,
       folder: folderOf(session),
       epoch: native.epoch,
@@ -718,7 +708,7 @@ export function createTurnExecutor(
     if (isolated && main) open.fresh = true;
     else if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     if (!context.transportAvailable()) return;
-    const connection = yield* Effect.result(runtimeCall(() => context.harness.execute(open)));
+    const connection = yield* Effect.result(handle.open(open));
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
@@ -744,6 +734,7 @@ export function createTurnExecutor(
     const place = session.destination ?? session.origin;
     const state: LiveTurn = {
       ...ref,
+      native: handle.turn(turn.id),
       session,
       kind: turn.kind,
       isolated,
@@ -1184,14 +1175,7 @@ export function createTurnExecutor(
   ): Effect.fn.Return<InterruptResult> {
     const state = live.get(turnId);
     if (!state) return "gone";
-    return yield* runtimeCall(() =>
-      context.harness.execute({
-        type: "interrupt",
-        organizationId: org,
-        sessionId: state.sessionId,
-        turnId,
-      }),
-    ).pipe(
+    return yield* state.native.interrupt().pipe(
       Effect.map((receipt): InterruptResult => {
         state.stillQueued.push(...(receipt.stillQueuedInputIds ?? []));
         return "sent";
