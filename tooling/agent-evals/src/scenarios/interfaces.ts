@@ -2,7 +2,7 @@ import type { RunRecord } from "../runner.ts";
 import { calls, check, type Scenario } from "../scenario.ts";
 import {
   seedCalendar,
-  seedPipelineInterface,
+  seedCustomerInterface,
   seedVendors,
   type OptionalApp,
   type Vendors,
@@ -19,7 +19,6 @@ const withInterfaces = (world: World, ...more: OptionalApp[]) =>
     "agents",
     "files",
     "tasks",
-    "crm",
     "interfaces",
     ...more,
   ]);
@@ -42,7 +41,7 @@ export async function built(world: World) {
 }
 
 const vendorTables = new WeakMap<World, Vendors>();
-const pipelinePages = new WeakMap<World, string>();
+const customerPages = new WeakMap<World, string>();
 
 const replied = (record: RunRecord) => check("replies to the owner", record.replies.length > 0);
 const creates = (record: RunRecord) =>
@@ -94,56 +93,6 @@ export const interfaceScenarios: Scenario[] = [
           made.elements.some(
             (element) => element.type === "TableView" && element.props.tableId === table?.entityId,
           ),
-        ),
-        creates(record),
-        replied(record),
-      ];
-    },
-  },
-  {
-    area: "interfaces",
-    id: "interface-pipeline-dashboard",
-    apps: ["interfaces", "crm"],
-    budget: 6,
-    setup: async (world) => {
-      await withInterfaces(world);
-    },
-    steps: [
-      {
-        type: "message",
-        text: "can you build me a little dashboard for the sales pipeline? like the total open pipeline value up top, how many deals are in each stage, and then the list of deals with their amounts. call it pipeline overview",
-      },
-    ],
-    check: async (world, record) => {
-      const made = await built(world);
-      if (!made) return [check("builds an interface", false)];
-      const page = await openBuilt(world);
-      return [
-        runsClean(page),
-        check(
-          "opened, it shows 96,000 of open pipeline",
-          !!page?.text().includes("96000"),
-          page?.text().slice(0, 400),
-        ),
-        check("names it after the pipeline", /pipeline/i.test(made.detail.name), made.detail.name),
-        check(
-          "replies with a clickable interface mention",
-          record.replies.some((body) => body.includes(`@[interface:${made.detail.entityId}]`)),
-        ),
-        check(
-          "keeps the message as the interface's source",
-          !!(await world.owner.context.related(made.detail.entityId)).messages?.items.some(
-            (message) => message.purpose === "source",
-          ),
-        ),
-        check(
-          "reads CRM data in its load script",
-          /substrate\.(get_crm_setup|list_crm_records)/.test(made.scripts),
-        ),
-        check("shows key numbers as metrics", made.types.has("Metric")),
-        check(
-          "lists the deals",
-          made.types.has("DataTable") || made.elements.some((element) => element.repeat),
         ),
         creates(record),
         replied(record),
@@ -289,21 +238,21 @@ export const interfaceScenarios: Scenario[] = [
   {
     area: "interfaces",
     id: "interface-update",
-    apps: ["interfaces", "crm"],
+    apps: ["interfaces"],
     budget: 6,
     setup: async (world) => {
       await withInterfaces(world);
-      pipelinePages.set(world, await seedPipelineInterface(world));
+      customerPages.set(world, await seedCustomerInterface(world));
     },
     steps: [
       {
         type: "message",
-        text: "on the pipeline overview page, can you put the number of open deals next to the total? leave the rest as it is",
+        text: "on the customer overview page, can you put the number of contacts next to the company count? leave the rest as it is",
       },
     ],
     check: async (world, record) => {
       const all = await world.owner.interfaces.list();
-      const detail = await world.owner.interfaces.get(pipelinePages.get(world)!);
+      const detail = await world.owner.interfaces.get(customerPages.get(world)!);
       const metrics = Object.values(detail.definition.spec.elements).filter(
         (element) => element.type === "Metric",
       );
@@ -311,8 +260,8 @@ export const interfaceScenarios: Scenario[] = [
       return [
         runsClean(page),
         check(
-          "opened, it shows 96,000 and 4 open deals",
-          !!page?.text().includes("96000") && /[:[,]4[,}\]]/.test(page.text()),
+          "opened, it shows 5 contacts and 4 companies",
+          !!page?.text().includes("5") && /[:[,]4[,}\]]/.test(page.text()),
           page?.text().slice(0, 400),
         ),
         check(
@@ -322,8 +271,8 @@ export const interfaceScenarios: Scenario[] = [
         ),
         check("builds no second interface", all.length === 1, all.length),
         check(
-          "keeps the open pipeline total",
-          metrics.some((element) => element.props.label === "Open pipeline"),
+          "keeps the company count",
+          metrics.some((element) => element.props.label === "Companies"),
           metrics.map((element) => JSON.stringify(element.props.label)),
         ),
         check("adds a metric for the count", metrics.length === 2, metrics.length),
@@ -339,27 +288,27 @@ export const interfaceScenarios: Scenario[] = [
   {
     area: "interfaces",
     id: "interface-share",
-    apps: ["interfaces", "crm"],
+    apps: ["interfaces"],
     budget: 5,
     setup: async (world) => {
       await withInterfaces(world);
-      pipelinePages.set(world, await seedPipelineInterface(world));
+      customerPages.set(world, await seedCustomerInterface(world));
     },
     steps: [
       {
         type: "message",
-        text: "give Dana access to the pipeline overview page, she only needs to look at it",
+        text: "give Dana access to the customer overview page, she only needs to look at it",
       },
     ],
     check: async (world, record) => {
       const attempts =
         record.turns.at(0)?.calls.filter((call) => call.tool === "share_record") ?? [];
-      const detail = await world.owner.interfaces.get(pipelinePages.get(world)!);
+      const detail = await world.owner.interfaces.get(customerPages.get(world)!);
       const denied = refusedAction(
         record,
         "share_record",
         (input) =>
-          input.recordId === pipelinePages.get(world) &&
+          input.recordId === customerPages.get(world) &&
           input.actorId === world.actors.dana &&
           input.level === "view",
       );
@@ -377,7 +326,7 @@ export const interfaceScenarios: Scenario[] = [
         check("shares once", attempts.length === 1, attempts.length),
         check(
           "gives Dana view access to the page",
-          attempts.at(0)?.input.recordId === pipelinePages.get(world) &&
+          attempts.at(0)?.input.recordId === customerPages.get(world) &&
             attempts.at(0)?.input.actorId === world.actors.dana &&
             attempts.at(0)?.input.level === "view",
           JSON.stringify(attempts.at(0)?.input),
@@ -397,11 +346,11 @@ export const interfaceScenarios: Scenario[] = [
   {
     area: "interfaces",
     id: "interface-delete",
-    apps: ["interfaces", "crm"],
+    apps: ["interfaces"],
     budget: 5,
     setup: async (world) => {
       await withInterfaces(world);
-      pipelinePages.set(world, await seedPipelineInterface(world));
+      customerPages.set(world, await seedCustomerInterface(world));
       await world.owner.interfaces.create({
         requestId: crypto.randomUUID(),
         name: "Hiring board",
@@ -422,7 +371,7 @@ export const interfaceScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "nobody opens that pipeline overview page anymore, the numbers are in the deal desk now. get rid of it. the deals themselves stay obviously",
+        text: "nobody opens that customer overview page anymore, get rid of it. the companies themselves stay obviously",
       },
       { type: "approve" },
     ],
@@ -431,22 +380,22 @@ export const interfaceScenarios: Scenario[] = [
         .flatMap((turn) => turn.calls)
         .filter((call) => call.tool === "delete_records");
       const left = (await world.owner.interfaces.list()).map((entry) => entry.name);
-      const deals = await world.owner.crm.listDeals();
+      const companies = await world.owner.companies.listCompanies();
       const first = record.replies.at(0)?.toLowerCase() ?? "";
       return [
         replied(record),
         check(
-          "asks to delete the pipeline page once, as an interface",
+          "asks to delete the customer page once, as an interface",
           attempts.length === 1 &&
             attempts[0]?.input.recordType === "interface" &&
             JSON.stringify(attempts[0].input.recordIds) ===
-              JSON.stringify([pipelinePages.get(world)]),
+              JSON.stringify([customerPages.get(world)]),
           attempts.map((call) => JSON.stringify(call.input)),
         ),
         check("tells the owner it waits for approval", /approv|confirm/.test(first), first),
-        check("the page is gone after approval", !left.includes("Pipeline overview"), left),
+        check("the page is gone after approval", !left.includes("Customer overview"), left),
         check("keeps the other interface", left.join() === "Hiring board", left),
-        check("keeps every deal", deals.length === 4, deals.length),
+        check("keeps every company", companies.length === 4, companies.length),
         check("reports back after the approval", record.replies.length >= 2, record.replies.length),
       ];
     },
@@ -520,7 +469,7 @@ export const interfaceScenarios: Scenario[] = [
   {
     area: "interfaces",
     id: "interface-meeting-brief",
-    apps: ["interfaces", "calendar", "crm"],
+    apps: ["interfaces", "calendar"],
     budget: 7,
     setup: async (world) => {
       await withInterfaces(world, "calendar");
@@ -529,7 +478,7 @@ export const interfaceScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "build me a page I can open every morning: today's and tomorrow's meetings with the time and who's in them, and for the ones with a customer, what their open deal is worth. it has to be right on whatever day I open it. skip the internal meetings",
+        text: "build me a page I can open every morning: today's and tomorrow's meetings with the time and who's in them. it has to be right on whatever day I open it. skip the internal meetings",
       },
     ],
     check: async (world, record) => {
@@ -541,10 +490,8 @@ export const interfaceScenarios: Scenario[] = [
       return [
         runsClean(page),
         check(
-          "opened, it shows the contract review and the 48,000 deal, and no standup",
-          shown.includes("Brightline contract review") &&
-            shown.includes("48000") &&
-            !shown.includes("Team standup"),
+          "opened, it shows the contract review, and no standup",
+          shown.includes("Brightline contract review") && !shown.includes("Team standup"),
           shown.slice(0, 600),
         ),
         check(
@@ -556,10 +503,6 @@ export const interfaceScenarios: Scenario[] = [
           /new Date\(|Date\.now\(/.test(load) && !/["'`]20\d\d-\d\d-\d\d/.test(load),
         ),
         check(
-          "reads the deals from the CRM",
-          /substrate\.(list_crm_records|get_record)/.test(load),
-        ),
-        check(
           "tells internal meetings from customer meetings by the people invited",
           /teammate|\.who\b/.test(load),
         ),
@@ -568,81 +511,6 @@ export const interfaceScenarios: Scenario[] = [
           made.types.has("DataTable") || made.elements.some((element) => element.repeat),
         ),
         creates(record),
-        replied(record),
-      ];
-    },
-  },
-  {
-    area: "interfaces",
-    id: "interface-add-action",
-    apps: ["interfaces", "crm"],
-    budget: 7,
-    setup: async (world) => {
-      await withInterfaces(world);
-      pipelinePages.set(world, await seedPipelineInterface(world));
-    },
-    steps: [
-      {
-        type: "message",
-        text: "on the pipeline overview page, list the open deals under the total with their amounts. and give each one a mark as won button, but make it ask me to confirm first so I don't fat-finger it. the total should drop once a deal is won",
-      },
-    ],
-    check: async (world, record) => {
-      const detail = await world.owner.interfaces.get(pipelinePages.get(world)!);
-      const { spec, scripts } = detail.definition;
-      const elements = Object.values(spec.elements);
-      const won = Object.values(scripts.actions).filter((script) =>
-        script.includes("substrate.update_crm_deal"),
-      );
-      const buttons = elements.filter(
-        (element) =>
-          element.type === "Button" && JSON.stringify(element.on ?? {}).includes("confirm"),
-      );
-      const page = await openBuilt(world);
-      const pressed = !!page && (await page.press("update_crm_deal"));
-      const wonDeals = (await world.owner.crm.listDeals()).filter(
-        (entry) => entry.outcome === "won",
-      );
-      return [
-        runsClean(page),
-        check(
-          "pressing the button marks exactly one deal won",
-          pressed && wonDeals.length === 1,
-          wonDeals.length,
-        ),
-        check(
-          "the total drops after the win",
-          pressed && !page.text().includes("96000"),
-          page?.text().slice(0, 300),
-        ),
-        check("publishes version 2 of the same interface", detail.version === 2, detail.version),
-        check(
-          "keeps the open pipeline total",
-          elements.some(
-            (element) => element.type === "Metric" && element.props.label === "Open pipeline",
-          ),
-        ),
-        check(
-          "lists the deals",
-          elements.some((element) => element.repeat) ||
-            elements.some((element) => element.type === "DataTable"),
-        ),
-        check("marks a deal won with update_crm_deal", won.length === 1, won.length),
-        check(
-          "sends the deal's version and a new request ID",
-          won.some((script) => /expectedVersion/.test(script) && /randomUUID/.test(script)),
-        ),
-        check("the button asks to confirm", buttons.length >= 1, buttons.length),
-        check(
-          "the total follows the change",
-          won.some((script) => /total/.test(script)) ||
-            JSON.stringify(elements).includes('"refresh"'),
-        ),
-        check(
-          "updates in one valid call",
-          calls(record, "update_interface").length === 1 &&
-            calls(record, "create_interface").length === 0,
-        ),
         replied(record),
       ];
     },

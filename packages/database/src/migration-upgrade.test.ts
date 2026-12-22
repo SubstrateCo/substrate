@@ -21,14 +21,14 @@ test("0010 databases upgrade to the record platform without losing data or store
       "// substrate.get_project(input)",
       "const task = await substrate.get_task({ taskId: state.taskId });",
       "const project = await substrate.get_project(input);",
-      "const deal = await substrate.get_crm_record(input);",
+      "const account = await substrate.get_crm_record(input);",
       "const contact = await substrate.get_contact(input);",
       "const company = await substrate.get_company(input);",
       "const interaction = await substrate.get_interaction(input);",
       "const table = await substrate.get_table(input);",
       "const view = await substrate.get_interface(input);",
       "const event = await substrate.get_calendar_event(input);",
-      "return { task, project, deal, contact, company, interaction, table, view, event };",
+      "return { task, project, account, contact, company, interaction, table, view, event };",
     ].join("\n");
     const oldDefinition = {
       ...definition,
@@ -60,6 +60,8 @@ test("0010 databases upgrade to the record platform without losing data or store
     const partner = "upgrade-partner";
     const channel = crypto.randomUUID();
     const subscription = crypto.randomUUID();
+    const typeWatch = crypto.randomUUID();
+    const taskVariant = crypto.randomUUID();
     // 0031 requires each agent's organization, which deployments fill in by hand after 0030.
     await upgrade(
       {
@@ -72,9 +74,6 @@ test("0010 databases upgrade to the record platform without losing data or store
         // 0035 swaps the id primary keys of join tables for composite keys and drops columns.
         after: "0034_solid_earthquake",
         run: async () => {
-          await sql`INSERT INTO crm_deal_contacts
-            (organization_id, deal_entity_id, contact_entity_id, is_primary)
-            VALUES (${s.org}, ${s.deal}, ${s.ada}, true), (${s.org}, ${s.deal}, ${s.bo}, false)`;
           await sql`INSERT INTO calendar_event_attendees
             (organization_id, event_entity_id, email, normalized_email, response_status)
             VALUES (${s.org}, ${s.event}, 'Ada@Example.com', 'ada@example.com', 'accepted')`;
@@ -83,7 +82,7 @@ test("0010 databases upgrade to the record platform without losing data or store
             VALUES (${s.org}, ${s.table}, ${s.row}, ${s.columns[1]!}, ${s.alice})`;
           await sql`INSERT INTO table_row_references
             (organization_id, table_entity_id, row_entity_id, column_id, referenced_entity_id, position)
-            VALUES (${s.org}, ${s.table}, ${s.row}, ${s.columns[2]!}, ${s.deal}, 0)`;
+            VALUES (${s.org}, ${s.table}, ${s.row}, ${s.columns[2]!}, ${s.company}, 0)`;
           await sql`INSERT INTO organization (id, name, slug)
             VALUES (${partner}, 'Partner', 'upgrade-partner')`;
           await sql`INSERT INTO organization_connections
@@ -109,8 +108,69 @@ test("0010 databases upgrade to the record platform without losing data or store
             FROM actors a WHERE a.type = 'agent'`;
         },
       },
+      {
+        after: "0095_desktop_one_task",
+        run: async () => {
+          // Only 0011 needs this receipt to recover the task's source link.
+          await sql`DELETE FROM idempotent_requests WHERE request_id = ${s.requestIds.followUp!}`;
+          await sql`INSERT INTO crm_settings (organization_id, pipeline_version)
+            VALUES (${s.org}, 1), (${partner}, 1)`;
+          await sql`INSERT INTO crm_stages (organization_id, name, position)
+            SELECT organization_id, name, position FROM crm_settings CROSS JOIN
+              (VALUES ('Qualification', 0), ('Discovery', 1), ('Proposal', 2), ('Negotiation', 3))
+              AS stages(name, position)`;
+          await sql`INSERT INTO member (id, organization_id, user_id, role)
+            VALUES ('owner', ${s.org}, 'alice', 'owner')`;
+          await sql`INSERT INTO organization_apps (organization_id, app_id, enabled)
+            VALUES (${s.org}, 'crm', true), (${partner}, 'crm', true), (${s.org}, 'tasks', true)`;
+          await sql`UPDATE user_agents SET disabled_apps = '["tasks"]'`;
+          await sql`INSERT INTO notification_workspace_preferences (organization_id, user_id, assignments)
+            VALUES (${s.org}, 'alice', false)`;
+          await sql`INSERT INTO agent_subscriptions (id, organization_id, user_agent_id,
+              agent_actor_entity_id, owner_user_id, scope, entity_types, groups, changed_fields,
+              status, created_by, instructions, destination_conversation_id)
+            SELECT ${typeWatch}, organization_id, user_agent_id, agent_actor_entity_id,
+              owner_user_id, 'type', '["company","task"]', '["content","comments"]',
+              '["title"]', status, created_by, instructions, destination_conversation_id
+            FROM agent_subscriptions WHERE id = ${subscription}`;
+          await sql`INSERT INTO object_variant_catalogs (organization_id, object_key, scope_id, catalog)
+            VALUES (${s.org}, 'task', ${s.project}, '{"variants":[],"lifecycles":[]}')`;
+          await sql`INSERT INTO object_variant_records
+            (organization_id, object_key, scope_id, entity_id, variant_id, revision)
+            VALUES (${s.org}, 'task', ${s.project}, ${s.task}, ${taskVariant}, 1)`;
+        },
+      },
     );
 
+    expect([...(await sql`SELECT name, slug FROM organization ORDER BY slug`)]).toEqual([
+      { name: "Upgrade", slug: "upgrade" },
+      { name: "Partner", slug: "upgrade-partner" },
+    ]);
+    expect([
+      ...(await sql`SELECT user_id, role FROM member WHERE organization_id = ${s.org}`),
+    ]).toEqual([{ user_id: "alice", role: "owner" }]);
+    expect(
+      await sql`SELECT * FROM organization_apps
+      WHERE organization_id = ${s.org} AND app_id = 'tasks' AND enabled`,
+    ).toHaveLength(1);
+    expect((await sql`SELECT disabled_apps FROM user_agents`)[0]!.disabled_apps).toContain("tasks");
+    expect(
+      (
+        await sql`SELECT assignments FROM notification_workspace_preferences
+      WHERE organization_id = ${s.org} AND user_id = 'alice'`
+      )[0]!.assignments,
+    ).toBe(false);
+    const [watch] = await sql`SELECT entity_types, groups, changed_fields FROM agent_subscriptions
+      WHERE id = ${typeWatch}`;
+    expect(watch).toEqual({
+      entity_types: ["company", "task"],
+      groups: ["content", "comments"],
+      changed_fields: ["title"],
+    });
+    expect([
+      ...(await sql`SELECT variant_id, scope_id FROM object_variant_records
+      WHERE entity_id = ${s.task}`),
+    ]).toEqual([{ variant_id: taskVariant, scope_id: s.project }]);
     expect([
       ...(await sql`SELECT contact_entity_id, value, normalized_value, is_primary
       FROM contact_identifiers ORDER BY created_at`),
@@ -163,13 +223,6 @@ test("0010 databases upgrade to the record platform without losing data or store
       archived_at: new Date(s.date),
       archived_by_actor_entity_id: s.alice,
       responsible_actor_entity_id: null,
-      created_by_actor_entity_id: s.alice,
-    });
-    expect(header(s.deal)).toMatchObject({
-      title: "Renewal",
-      archived_at: null,
-      archived_by_actor_entity_id: null,
-      responsible_actor_entity_id: s.bob,
       created_by_actor_entity_id: s.alice,
     });
     expect(header(s.calendar)).toMatchObject({
@@ -324,12 +377,6 @@ test("0010 databases upgrade to the record platform without losing data or store
     expect([
       ...(await sql`SELECT company_entity_id, contact_entity_id FROM contact_affiliations`),
     ]).toEqual([{ company_entity_id: s.company, contact_entity_id: s.ada }]);
-    expect([...(await sql`SELECT company_entity_id FROM crm_deals`)]).toEqual([
-      { company_entity_id: s.company },
-    ]);
-    expect(
-      activity.find((row) => row.entity_id === s.deal && row.action === "updated")?.changed_fields,
-    ).toEqual(["title", "company", "amount"]);
     expect([...(await sql`SELECT entity_id FROM contact_interactions ORDER BY entity_id`)]).toEqual(
       [s.kept, s.single].sort().map((entity_id) => ({ entity_id })),
     );
@@ -400,13 +447,6 @@ test("0010 databases upgrade to the record platform without losing data or store
     ]);
 
     expect([
-      ...(await sql`SELECT contact_entity_id, is_primary FROM crm_deal_contacts
-      WHERE deal_entity_id = ${s.deal} ORDER BY is_primary DESC`),
-    ]).toEqual([
-      { contact_entity_id: s.ada, is_primary: true },
-      { contact_entity_id: s.bo, is_primary: false },
-    ]);
-    expect([
       ...(await sql`SELECT event_entity_id, normalized_email FROM calendar_event_attendees`),
     ]).toEqual([{ event_entity_id: s.event, normalized_email: "ada@example.com" }]);
     expect([...(await sql`SELECT row_entity_id, actor_entity_id FROM table_row_actors`)]).toEqual([
@@ -414,7 +454,7 @@ test("0010 databases upgrade to the record platform without losing data or store
     ]);
     expect([
       ...(await sql`SELECT row_entity_id, referenced_entity_id FROM table_row_references`),
-    ]).toEqual([{ row_entity_id: s.row, referenced_entity_id: s.deal }]);
+    ]).toEqual([{ row_entity_id: s.row, referenced_entity_id: s.company }]);
     expect([
       ...(await sql`SELECT conversation_id, organization_id, disconnected_at FROM messaging_connections`),
     ]).toEqual([{ conversation_id: channel, organization_id: partner, disconnected_at: null }]);
@@ -427,7 +467,7 @@ test("0010 databases upgrade to the record platform without losing data or store
         ORDER BY array_position(c.conkey, a.attnum)), ',') AS key
       FROM pg_constraint c JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
       WHERE c.contype = 'p' AND c.conrelid::regclass::text IN ('agent_turn_source_messages',
-        'crm_deal_contacts', 'calendar_event_attendees', 'table_row_actors',
+        'calendar_event_attendees', 'table_row_actors',
         'table_row_references', 'interface_versions')
       GROUP BY c.conrelid ORDER BY 1`),
     ]).toEqual([
@@ -436,7 +476,6 @@ test("0010 databases upgrade to the record platform without losing data or store
         table: "calendar_event_attendees",
         key: "organization_id,event_entity_id,normalized_email",
       },
-      { table: "crm_deal_contacts", key: "organization_id,deal_entity_id,contact_entity_id" },
       { table: "interface_versions", key: "organization_id,interface_entity_id,version" },
       {
         table: "table_row_actors",

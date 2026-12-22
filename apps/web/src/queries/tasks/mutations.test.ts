@@ -90,7 +90,7 @@ test("changing project task labels invalidates its activity without refreshing u
 
 test("deleting a parent invalidates follow-ups for its descendants and unloaded lists, not other projects", async () => {
   const client = new QueryClient();
-  const followUps = [...queryKeys.crm("org"), "follow-ups"];
+  const followUps = [...queryKeys.contactRecords("org"), "follow-ups"];
   const descendant = [...followUps, "descendant"];
   const otherProject = [...followUps, "other"];
   const unloaded = [...followUps, "unloaded"];

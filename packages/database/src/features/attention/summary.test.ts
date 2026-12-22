@@ -247,33 +247,6 @@ test("a task due today counts in the account's own time zone", async () => {
   expect(await accountAttention(f.db, "bob")).toEqual(inA(0, "Pacific/Honolulu"));
 });
 
-test("an overdue open deal counts and a won deal does not", async () => {
-  await f.verifyEmails();
-  const alice = f.forActor(f.alice);
-  const stages = await alice.crm.ensurePipeline();
-  const company = await alice.companies.createCompany({ name: "Acme" });
-  const deal = (title: string, expectedCloseDate: string) =>
-    alice.crm.createDeal({
-      title,
-      companyEntityId: company.entityId,
-      stageId: stages[0]!.id,
-      expectedCloseDate,
-    });
-  await deal("Late", dateIn("UTC", -2));
-  await deal("Closes today", dateIn("UTC"));
-  const won = await deal("Won", dateIn("UTC", -2));
-  expect(await accountAttention(f.db, "alice")).toEqual(inA(2));
-  await alice.crm.transitionDeal(won.entityId, {
-    expectedVersion: won.version,
-    requestId: crypto.randomUUID(),
-    stageId: won.stageId,
-    outcome: "won",
-    lostReason: null,
-  });
-  expect(await accountAttention(f.db, "alice")).toEqual(inA(1));
-  expect(await accountAttention(f.db, "bob")).toEqual(inA(0));
-});
-
 test("a routine awaiting approval counts until it is approved or ends", async () => {
   const fixture = await agentWorkFixture(f);
   const { agent } = fixture;

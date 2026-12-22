@@ -219,7 +219,7 @@ test("removing a link needs edit on a task the link touches", async () => {
   expect(await fixture.db.select().from(entityLinks)).toEqual([]);
 });
 
-test("a task's link to a CRM record is not a task relation", async () => {
+test("a task's link to a directory record is not a task relation", async () => {
   const { alice, shared, open } = await twoProjects();
   const contact = await alice.contacts.create({ displayName: "Customer" });
   const link = await alice.links.create({

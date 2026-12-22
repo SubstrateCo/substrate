@@ -62,10 +62,10 @@ describe("subscription targets", () => {
         subscription({
           scope: "type",
           scopeRecord: null,
-          entityTypes: ["task", "deal", "project"],
+          entityTypes: ["task", "company", "project"],
         }),
       ),
-    ).toEqual({ kind: "text", text: "All tasks, deals, and projects" });
+    ).toEqual({ kind: "text", text: "All tasks, companies, and projects" });
     expect(subscriptionTarget(subscription({ scope: "responsible", scopeRecord: null }))).toEqual({
       kind: "text",
       text: "Records it is responsible for",

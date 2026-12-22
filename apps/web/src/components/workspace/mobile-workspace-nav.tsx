@@ -1,5 +1,3 @@
-import type { AppId } from "@substrate/contracts/apps";
-
 import { Link, useLocation, type LinkProps } from "@tanstack/react-router";
 
 import { useRef, useState } from "react";
@@ -7,7 +5,6 @@ import { useRef, useState } from "react";
 import { contactsApp, notificationsApp, workspaceApps } from "./apps/workspace-apps";
 import type { AppBadge, WorkspaceNavigationProps } from "./workspace-navigation";
 import { DesktopUpdateRail } from "@/components/desktop-updates/desktop-updates";
-import { Tag } from "@/components/feedback/badges/tag";
 import { useWorkspaceSearch } from "@/components/search/workspace-search-request";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +15,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { cn } from "cn";
 import { ChevronRight, Hand, LayoutGrid, Search, Settings } from "lucide-react";
 
@@ -32,7 +28,6 @@ function Destination({
   search,
 }: {
   app: {
-    id?: AppId;
     label: string;
     to: NonNullable<LinkProps["to"]>;
     icon: App["icon"];
@@ -44,8 +39,6 @@ function Destination({
 }) {
   // Not a default parameter: a default read from another prop stops the React Compiler.
   const label = labelProp ?? app.label;
-  const experimental = app.id !== undefined && isExperimentalApp(app.id);
-  const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   const Icon = app.icon;
   return (
     <div className="grid min-w-0 flex-1 shrink-0 grid-cols-1">
@@ -55,10 +48,8 @@ function Destination({
           search={search}
           activeOptions={{ includeSearch: false }}
           activeProps={{ "aria-current": "page" }}
-          aria-label={
-            badge?.unread ? `${accessibleLabel}, ${badge.unreadLabel ?? "unread"}` : accessibleLabel
-          }
-          title={accessibleLabel}
+          aria-label={badge?.unread ? `${label}, ${badge.unreadLabel ?? "unread"}` : label}
+          title={label}
           onClick={onSelect}
         >
           {/* oxlint-disable-next-line shadcn/no-arbitrary-values -- Native content must inherit the Button size gap. */}
@@ -76,7 +67,6 @@ function Destination({
               )}
             </span>
             <span className="mt-1 w-full truncate text-xs">{label}</span>
-            {experimental && <Tag size="sm">Experimental</Tag>}
           </span>
         </Link>
       </Button>

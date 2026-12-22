@@ -308,10 +308,10 @@ test("a message page shows its linked records and their locations, in any organi
   const client = new QueryClient();
   const page = queryAt(client, queryKeys.messagePage("other", "conversation", ["message"]), [
     { links: [{ entityId: "task", location: "project" }] },
-    { links: [{ entityId: "deal", location: null }] },
+    { links: [{ entityId: "company", location: null }] },
   ]);
   expect(messagePageCache.owns(page.queryKey)).toBe(true);
-  expect(messagePageCache.shows(page)).toEqual({ links: ["task", "project", "deal"] });
+  expect(messagePageCache.shows(page)).toEqual({ links: ["task", "project", "company"] });
   expect(messagePageCache.owns(queryKeys.related("org", "task"))).toBe(false);
   expect(messagePageCache.shows(queryAt(client, queryKeys.messagePage("org", "c", ["m"])))).toEqual(
     {},

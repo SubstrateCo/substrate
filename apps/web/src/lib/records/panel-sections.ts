@@ -39,7 +39,7 @@ export const panelSections = {
   ],
   contact: [
     { id: "contactMethods", label: "Contact methods" },
-    { id: "related", label: "Companies and deals" },
+    { id: "related", label: "Companies" },
     { id: "interactions", label: "Interaction history" },
     { id: "meetings", label: "Meetings" },
     { id: "followUps", label: "Follow-ups" },
@@ -50,16 +50,7 @@ export const panelSections = {
     { id: "activity", label: "Activity" },
   ],
   company: [
-    { id: "related", label: "People and deals" },
-    { id: "followUps", label: "Follow-ups" },
-    { id: "interactions", label: "Customer interactions" },
-    { id: "attachments", label: "Attachments" },
-    { id: "discussion", label: "Discussion" },
-    { id: "relatedDiscussions", label: "Related discussions" },
-    { id: "links", label: "Linked records" },
-    { id: "activity", label: "Activity" },
-  ],
-  deal: [
+    { id: "related", label: "People" },
     { id: "followUps", label: "Follow-ups" },
     { id: "interactions", label: "Customer interactions" },
     { id: "attachments", label: "Attachments" },
@@ -92,7 +83,6 @@ export const panelNouns: Record<RecordPanelType, string> = {
   task: "task",
   contact: "contact",
   company: "company",
-  deal: "deal",
   interaction: "interaction",
   calendar_event: "event",
 };

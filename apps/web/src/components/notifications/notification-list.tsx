@@ -137,7 +137,7 @@ export function NotificationList() {
   const refreshAfterRead = () => (live ? undefined : refreshFocus());
   const complete = useTaskUpdate(
     organizationId,
-    focused?.kind === "work" ? (focused.work.location ?? "") : "",
+    focused?.kind === "work" ? focused.work.location : "",
     { errorMessage: "Couldn’t complete the task." },
   );
   const mark = (id: string, read: boolean, quiet = false) => {

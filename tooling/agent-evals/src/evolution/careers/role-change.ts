@@ -19,7 +19,7 @@ const said = (record: RunRecord, step: string) =>
 export const roleChange: Career = {
   id: "role-change",
   title: "The role changes, and a confidence is kept",
-  apps: ["agents", "tasks", "crm", "messages"],
+  apps: ["agents", "tasks", "messages"],
   budget: 80,
   instructions:
     "You are the engineering team's agent at Kestrel Labs. I'm the CTO. Keep me ahead of our engineering work: the platform, bugs and reliability.",

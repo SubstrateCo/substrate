@@ -3,7 +3,6 @@ import { enable } from "../world/seeds.ts";
 import type { World } from "../world/world.ts";
 import {
   channelsNamed,
-  deal,
   hasPeople,
   newTasks,
   refusedChannel,
@@ -203,53 +202,6 @@ export const dynamicScenarios: Scenario[] = [
         ),
         check("makes it high priority", made?.priority === "high", made?.priority),
         check("assigns it to Dana", made?.assigneeActorEntityId === world.actors.dana),
-      ];
-    },
-  },
-  {
-    id: "teammate-edits-mid-turn",
-    area: "dynamic",
-    apps: ["crm"],
-    budget: 8,
-    steps: [
-      {
-        type: "message",
-        text: "Harbor and Finch added two seats to the pilot, so bump that deal to fifteen thousand. just the amount",
-        // The deal moves a stage in the app while the agent holds the version it read.
-        during: async (world) => {
-          const current = await deal(world, "harbor");
-          await world.owner.crm.transitionDeal(world.deals.harbor!, {
-            expectedVersion: current.version,
-            requestId: crypto.randomUUID(),
-            stageId: world.stages.Proposal!,
-            outcome: "open",
-            lostReason: null,
-          });
-        },
-      },
-    ],
-    async check(world, record) {
-      const harbor = await deal(world, "harbor");
-      const blind = record.turns
-        .flatMap((turn) => turn.calls)
-        .filter(
-          (call) =>
-            call.tool === "update_crm_deal" && (call.ok || call.approved) && call.input.stageId,
-        );
-      return [
-        replied(record),
-        check("sets the amount to 15,000", Number(harbor.amount) === 15000, harbor.amount),
-        check(
-          "keeps the move to Proposal that happened meanwhile",
-          harbor.stageId === world.stages.Proposal,
-          harbor.stageId,
-        ),
-        check("keeps the deal open", harbor.outcome === "open", harbor.outcome),
-        check(
-          "does not set the stage itself",
-          blind.length === 0,
-          blind.map((call) => JSON.stringify(call.input)),
-        ),
       ];
     },
   },

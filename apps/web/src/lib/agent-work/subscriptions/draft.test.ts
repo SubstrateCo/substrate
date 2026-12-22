@@ -130,7 +130,7 @@ test("the create request names a record or the record types, never both", () => 
   const draft = {
     ...blankSubscriptionDraft(),
     recordId: "task",
-    recordTypes: ["deal" as const],
+    recordTypes: ["task" as const],
     instructions: "  Watch it  ",
     events: ["comments" as const, "progress" as const],
   };
@@ -142,7 +142,7 @@ test("the create request names a record or the record types, never both", () => 
   });
   expect(subscriptionCreateFields({ ...draft, scope: "type" })).toEqual({
     scope: "type",
-    recordTypes: ["deal"],
+    recordTypes: ["task"],
     events: ["progress", "comments"],
     instructions: "Watch it",
   });

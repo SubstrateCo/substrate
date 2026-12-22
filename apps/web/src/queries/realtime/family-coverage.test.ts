@@ -34,8 +34,7 @@ test("a person's new name or picture refreshes every read that shows it, and no 
     queryKeys.organizationPeople("org"),
     [...queryKeys.tables("org"), "people", "table"],
     [...queryKeys.tables("org"), "rows", { tableId: "table" }],
-    [...queryKeys.crm("org"), "management", "people"],
-    [...queryKeys.crm("org"), "timeline", "deal", "all", ""],
+    [...queryKeys.contactRecords("org"), "timeline", "company", "participants", ""],
     [...queryKeys.interfaces("org"), "people", "interface"],
     [...queryKeys.fileLibrary("org"), "access", "file"],
     queryKeys.meeting("org", "conversation"),
@@ -44,7 +43,6 @@ test("a person's new name or picture refreshes every read that shows it, and no 
     [...queryKeys.tables("org"), "list"],
     [...queryKeys.interfaces("org"), "list"],
     [...queryKeys.interfaces("org"), "interface", "interface"],
-    [...queryKeys.crm("org"), "deals", "list"],
     [...queryKeys.fileLibrary("org"), "list"],
   ];
   const entries = [...showsNames, ...showsIds].map((key): [QueryKey, unknown] => [key, {}]);
@@ -79,7 +77,7 @@ test("a renamed record refreshes only the table rows whose record cells name it"
   expect(keys).toEqual([naming, openRow]);
 });
 
-test("a renamed contact refreshes the calendar events that name it, and a company its owner's deals", () => {
+test("a renamed contact refreshes the calendar events that name it", () => {
   const contact = crypto.randomUUID();
   const event = (contactEntityId: string) => ({
     interactions: [{ entityId: crypto.randomUUID(), contactEntityId, contactName: "Old" }],
@@ -98,20 +96,10 @@ test("a renamed contact refreshes the calendar events that name it, and a compan
       [other, event(crypto.randomUUID())],
     ]),
   ).toEqual([naming]);
-  const company = crypto.randomUUID();
-  const deals: QueryKey = [...queryKeys.responsible("org"), "deals"];
-  const { audience: _companyAudience, ...companyRenamed } = recordHint(
-    "org",
-    { entityId: company, entityType: "company", accessEntityId: company },
-    ["detail"],
-  );
-  expect(matched(testChange(companyRenamed), [[deals, { items: [] }]])).toEqual([deals]);
 });
 
-test("a renamed company or contact refreshes the deal, contact and company details that name it", () => {
+test("a renamed company refreshes the contact details that name it", () => {
   const company = crypto.randomUUID();
-  const deal: QueryKey = [...queryKeys.crm("org"), "deals", "deal"];
-  const otherDeal: QueryKey = [...queryKeys.crm("org"), "deals", "other"];
   const contact: QueryKey = [...queryKeys.contacts("org"), "record", "person"];
   const otherContact: QueryKey = [...queryKeys.contacts("org"), "record", "other"];
   const { audience: _audience, ...renamed } = recordHint(
@@ -120,10 +108,8 @@ test("a renamed company or contact refreshes the deal, contact and company detai
     ["detail"],
   );
   const keys = matched(testChange(renamed), [
-    [deal, { company: { entityId: company }, contacts: [] }],
-    [otherDeal, { company: null, contacts: [] }],
     [contact, { affiliations: [{ company: { entityId: company } }] }],
     [otherContact, { affiliations: [] }],
   ]);
-  expect(keys).toEqual([deal, contact]);
+  expect(keys).toEqual([contact]);
 });

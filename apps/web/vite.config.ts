@@ -76,7 +76,7 @@ export default defineConfig(({ mode }) => {
                 id: "/messages",
                 name: "Substrate",
                 short_name: "Substrate",
-                description: "Messages, tasks, agents and CRM in one workspace.",
+                description: "Messages, tasks, agents and contacts in one workspace.",
                 start_url: "/messages",
                 scope: "/",
                 related_applications: [{ platform: "webapp", url: "/manifest.webmanifest" }],

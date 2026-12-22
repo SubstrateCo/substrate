@@ -78,13 +78,6 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
     VALUES (${org}, ${company}, ${alice}, 'owner'), (${org}, ${company}, ${bob}, 'view')`;
   await sql`INSERT INTO crm_affiliations (organization_id, contact_entity_id, account_entity_id)
     VALUES (${org}, ${ada}, ${company})`;
-  const stage = crypto.randomUUID();
-  await sql`INSERT INTO crm_stages (id, organization_id, name, position)
-    VALUES (${stage}, ${org}, 'New', 0)`;
-  const deal = await entity("deal");
-  await sql`INSERT INTO crm_deals
-    (entity_id, organization_id, entity_type, title, account_entity_id, owner_actor_entity_id, stage_id)
-    VALUES (${deal}, ${org}, 'deal', 'Renewal', ${company}, ${bob}, ${stage})`;
   const discussion = crypto.randomUUID();
   const group = crypto.randomUUID();
   await sql`INSERT INTO messaging_conversations
@@ -143,10 +136,6 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
       { kind: "record", entityType: "contact", entityId: ada },
     ],
     [
-      { kind: "crm", entityType: "deal", id: deal },
-      { kind: "record", entityType: "deal", entityId: deal },
-    ],
-    [
       { kind: "deleted", entityType: "contact_interaction", id: task },
       { kind: "record", entityType: "contact_interaction", entityId: task, deleted: true },
     ],
@@ -184,7 +173,6 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
   for (const [id, type] of [
     [ada, "contact"],
     [company, "account"],
-    [deal, "deal"],
   ] as const)
     await sql`INSERT INTO record_activity_events
       (organization_id, entity_id, entity_type, actor_entity_id, action, created_at)
@@ -195,8 +183,7 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
   const contactEvent = crypto.randomUUID();
   await sql`INSERT INTO record_activity_events
     (id, organization_id, entity_id, entity_type, actor_entity_id, action, changed_fields)
-    VALUES (${contactEvent}, ${org}, ${ada}, 'contact', ${alice}, 'updated', '["notes"]'),
-      (${crypto.randomUUID()}, ${org}, ${deal}, 'deal', ${alice}, 'updated', '["title","account","amount"]')`;
+    VALUES (${contactEvent}, ${org}, ${ada}, 'contact', ${alice}, 'updated', '["notes"]')`;
   const table = await entity("table");
   const numbers = await entity("table");
   await sql`INSERT INTO data_tables (entity_id, organization_id, name)
@@ -324,7 +311,6 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
     project,
     task,
     company,
-    deal,
     calendar,
     event,
     discussion,

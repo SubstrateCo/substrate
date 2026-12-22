@@ -47,9 +47,9 @@ pub fn story() -> Vec<messages::Message> {
         )
         .by(AGENT_ENG),
         // 2
-        Message::person(SALES, "10:38 AM", vec![mention(AGENT_SALES), text(&format!(" update the {CLIENT_DEAL} deal, they signed for 40 seats"))]),
+        Message::person(SALES, "10:38 AM", vec![mention(AGENT_SALES), text(&format!(" {CLIENT_SIGNED} signed for 40 seats. create an onboarding task?"))]),
         // 3
-        Message::agent("10:38 AM", vec![text("Done. "), chip(ChipKind::Deal, CLIENT_DEAL), text(" is Won at $48,000.")]).by(AGENT_SALES),
+        Message::agent("10:38 AM", vec![text("Created "), chip(ChipKind::Task(TaskStatus::NotStarted), &format!("Onboard {CLIENT_SIGNED}")), text(".")]).by(AGENT_SALES),
         // 4: the one that matters. This time it is caught.
         Message::person(SUCCESS, "11:55 AM", vec![mention(AGENT_SALES), text(&format!(" {client} needs the SSO pricing by 5 today or they walk"))]),
         // 5
@@ -78,7 +78,7 @@ pub fn story() -> Vec<messages::Message> {
         // 14
         Message::agent("3:10 PM", vec![text("Moved. "), chip(ChipKind::Event, "Design review"), text(" is now Thursday at 3:00 PM.")]).by(AGENT_OPS),
         // 15: the mirror of the 5:01 mail in the first telling.
-        Message::agent("4:12 PM", vec![chip(ChipKind::Company, CLIENT_TALK), text(" signed for 120 seats. I moved "), chip(ChipKind::Deal, CLIENT_TALK), text(" to Won.")]).by(AGENT_SALES),
+        Message::agent("4:12 PM", vec![chip(ChipKind::Company, CLIENT_TALK), text(" signed for 120 seats.")]).by(AGENT_SALES),
         // 16
         Message::agent("6:01 PM", vec![text("All six requests are done. "), text(client), text(" signed. Nothing left to review.")]).by(AGENT_OPS),
     ]
@@ -159,13 +159,13 @@ fn write_script() -> Act2 {
     b.t = asked + 5.2;
     time(&b, &mut clock, 9, 6);
 
-    // ---- 10:38. The deal.
+    // ---- 10:38. Customer onboarding.
     b.wait(0.25);
     time(&b, &mut clock, 10, 38);
     arrivals[2] = b.t;
     pending[3] = b.t + 0.4;
     arrivals[3] = b.t + 1.5;
-    touches.push((b.t + 0.6, App::Crm));
+    touches.push((b.t + 0.6, App::Tasks));
     b.wait(2.7);
     time(&b, &mut clock, 10, 39);
 
@@ -233,7 +233,6 @@ fn write_script() -> Act2 {
     notices.push(Notice { at: b.t, kind: ToastKind::MailGood, title: "Dale Whitfield", text: "Signed. Send over the contract." });
     b.sound(Sound::Chime);
     touches.push((b.t, App::Mail));
-    touches.push((b.t + 0.7, App::Crm));
     arrivals[15] = b.t + 0.8;
     b.cue("signed");
     b.wait(2.5);
@@ -347,7 +346,7 @@ impl Act2 {
                         w if w < 3.0 => "Opening pull request #1287",
                         _ => "Moving the task to In review",
                     },
-                    3 => "Moving the deal to Won",
+                    3 => "Creating the onboarding task",
                     5 => match working {
                         w if w < 0.8 => "Reading: Re: SSO pricing",
                         _ => "Drafting the reply with pricing",
@@ -411,7 +410,7 @@ impl Act2 {
                 let view = agents::View {
                     selected: agents::ROW_FIX,
                     fix_state: agents::WorkState::Working,
-                    deal_state: agents::WorkState::Hidden,
+                    onboard_state: agents::WorkState::Hidden,
                     find_state: agents::WorkState::Hidden,
                     progress: run * (agents::ENTRIES as f32 - 1.0),
                     elapsed_s: 1 + ((t - self.pending[1]) * 12.0) as u32,

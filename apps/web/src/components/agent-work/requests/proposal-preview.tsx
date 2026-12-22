@@ -288,22 +288,6 @@ export function ProposalPreview({ target }: { target: ProposalTarget }) {
           ]}
         />
       );
-    case "assign_crm_owner":
-      return (
-        <PropertyRows
-          rows={[
-            ["Action", "Make someone responsible for a record"],
-            ["Record", rec(target.record, "record")],
-            ["Person", rec(target.person, "person")],
-            [
-              "Access",
-              target.input.accessDecision === "keep_restricted"
-                ? "Don't share the record"
-                : "Only if they can already open it",
-            ],
-          ]}
-        />
-      );
     case "generic":
       return (
         <PropertyRows

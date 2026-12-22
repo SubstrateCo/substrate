@@ -63,7 +63,7 @@ test("generic record reads and archive actions use a channel's shared identity",
   }
 });
 
-test.each(["deal", "table"] as const)(
+test.each(["table"] as const)(
   "get_record of a %s checks its access once in get_record and once in the domain read",
   async (recordType) => {
     await f.verifyEmails();
@@ -326,7 +326,7 @@ test("generic verbs reject a record type they do not cover and name the types th
   const cases = [
     [
       () => tools.archive({ requestId, recordId: event.entityId, archived: true }),
-      "archive_record does not work for a calendar_event. It works for task, project, contact, company, deal, channel.",
+      "archive_record does not work for a calendar_event. It works for task, project, contact, company, channel.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -334,7 +334,7 @@ test("generic verbs reject a record type they do not cover and name the types th
     ],
     [
       () => tools.share({ requestId, recordId: contact.entityId, actorId: f.bob, level: "view" }),
-      "share_record does not work for a contact. It works for project, deal, table, interface, file, file_folder.",
+      "share_record does not work for a contact. It works for project, table, interface, file, file_folder.",
     ],
   ] as const;
   for (const [call, message] of cases) {
@@ -370,7 +370,7 @@ test("archive_record archives a task, and list_tasks leaves it out unless asked"
   expect(await listed()).toContainEqual([task.entityId, false]);
 });
 
-test("archive_record archives and restores CRM records at once", async () => {
+test("archive_record archives and restores companies and contacts at once", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const ctx = ownerContext();
@@ -389,29 +389,6 @@ test("archive_record archives and restores CRM records at once", async () => {
     expect(await archive(false)).toEqual({ recordId: made.entityId, type, archived: false });
     expect(await archivedAt(made.entityId)).toBeNull();
   }
-});
-
-test("share_record grants and revokes a person's access to a deal", async () => {
-  const fixture = await mcpFixture(f);
-  const turn = dmTurn(fixture.dm.id);
-  const deal = await recordFixtures.deal(ownerContext());
-  const level = async () =>
-    (
-      await f.db
-        .select({ level: entityGrants.level })
-        .from(entityGrants)
-        .where(and(eq(entityGrants.entityId, deal.entityId), eq(entityGrants.actorEntityId, f.bob)))
-    )[0]?.level;
-  const share = (value: "view" | null) =>
-    fixture.call(
-      "share_record",
-      { requestId: crypto.randomUUID(), recordId: deal.entityId, actorId: f.bob, level: value },
-      turn,
-    );
-  expect(await share("view")).toEqual({ recordId: deal.entityId, actorId: f.bob, level: "view" });
-  expect(await level()).toBe("view");
-  expect(await share(null)).toEqual({ recordId: deal.entityId, actorId: f.bob, level: null });
-  expect(await level()).toBeUndefined();
 });
 
 test("blocks links two tasks only", async () => {

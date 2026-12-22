@@ -29,9 +29,9 @@ test("calendar events and interfaces are records that people link and mention", 
 test("the mention token names every linkable record type and the non-record kinds", () => {
   const id = "12345678-1234-1234-1234-123456789abc";
   const kinds = [
-    ...`@[deal:${id}] @[person:${id}] @[thread:${id}]`.matchAll(referenceTokenPattern),
+    ...`@[company:${id}] @[person:${id}] @[thread:${id}]`.matchAll(referenceTokenPattern),
   ].map((match) => referenceKindOf(match[1]!));
-  expect(kinds).toEqual(["deal", "person", "thread"]);
+  expect(kinds).toEqual(["company", "person", "thread"]);
   expect([...`@[unsupported:${id}]`.matchAll(referenceTokenPattern)]).toEqual([]);
 });
 
@@ -45,6 +45,6 @@ test("every linkable record type can be found by search, which the link dialog u
   expect(contextEntityTypes.filter((type) => !kinds.includes(type))).toEqual([]);
 });
 
-test("only tasks, deals and table rows opt into variants, in registry order", () => {
-  expect(variantObjectKeys).toEqual(["task", "deal", "table_row"]);
+test("only tasks and table rows opt into variants, in registry order", () => {
+  expect(variantObjectKeys).toEqual(["task", "table_row"]);
 });

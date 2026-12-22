@@ -162,10 +162,8 @@ test("empty project discussions do not download the conversation list", async ({
   expect(await requests.take("empty-project-discussions")).toEqual(["GET /api/v1/context/related"]);
 });
 
-test("tasks and the deals board read each list once", async ({ account, client }) => {
+test("tasks read each list once", async ({ account, client }) => {
   await storeTimeZone(account);
-  // The window's first pipeline read creates the default stages without a hint, so it reads each
-  // CRM view once even in a fresh workspace.
   const work = await project(account);
   const window = await client(account);
   const requests = requestsOf(window);
@@ -178,17 +176,6 @@ test("tasks and the deals board read each list once", async ({ account, client }
       "GET /api/v1/tasks/project",
       "GET /api/v1/tasks/projects",
       "GET /api/v1/tasks/projects?archived",
-    ].sort(),
-  );
-
-  await visit(window, undefined, "/crm", { section: "deals" });
-  await expect(window.page.getByRole("radio", { name: "Pipeline", exact: true })).toBeVisible();
-  expect(await requests.take("deals-cold-load")).toEqual(
-    [
-      ...shell,
-      "GET /api/v1/crm/board",
-      "GET /api/v1/crm/pipeline",
-      "GET /api/v1/crm/settings",
     ].sort(),
   );
 });

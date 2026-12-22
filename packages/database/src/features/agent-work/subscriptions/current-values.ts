@@ -3,7 +3,6 @@ import { variantObjectKeys } from "@substrate/contracts/records";
 import { objectField, type ObjectRecord } from "../../../core/objects";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { crmDealsRepository } from "../../crm/deals/deals";
 import { readObjectExtensions } from "../../objects/extensions/repository";
 import { tablesRepository } from "../../tables/repository";
 import { taskRepository } from "../../tasks/repository";
@@ -41,11 +40,7 @@ export async function filterCurrentValues(
         const objectKey = variantObjectKeys.find((key) => key === definitionId);
         if (!objectKey || objectKey === "table_row")
           throw new ValidationError("Current conditions require a variant-capable definition.");
-        if (needsNative)
-          native =
-            objectKey === "task"
-              ? await taskRepository(reader).get(entityId)
-              : (await crmDealsRepository(reader).getDeal(entityId)).deal;
+        if (needsNative) native = await taskRepository(reader).get(entityId);
         values = extensionIds.length
           ? (
               await readObjectExtensions(reader, {

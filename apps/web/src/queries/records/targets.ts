@@ -28,11 +28,17 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
   const calendar = record.entityType === "calendar" || record.entityType === "calendar_event";
   if (calendar && record.aspects.includes("detail"))
     targets.push({ queryKey: [...queryKeys.calendar(organizationId), "interaction-sources"] });
-  const crmRecord = record.entityType === "company" || record.entityType === "deal";
-  if (crmRecord && record.aspects.includes("related"))
-    targets.push({ queryKey: [...queryKeys.crm(organizationId), "follow-ups", record.entityId] });
-  if (crmRecord && (record.aspects.includes("activity") || record.aspects.includes("related")))
-    targets.push({ queryKey: [...queryKeys.crm(organizationId), "timeline", record.entityId] });
+  if (record.entityType === "company" && record.aspects.includes("related"))
+    targets.push({
+      queryKey: queryKeys.contactRecord(organizationId, "follow-ups", record.entityId),
+    });
+  if (
+    record.entityType === "company" &&
+    (record.aspects.includes("activity") || record.aspects.includes("related"))
+  )
+    targets.push({
+      queryKey: queryKeys.contactRecord(organizationId, "timeline", record.entityId),
+    });
   if (record.entityType === "task" && record.aspects.includes("detail"))
     targets.push({ queryKey: queryKeys.task(organizationId, record.entityId) });
   if (record.entityType === "file" && record.aspects.includes("detail"))
@@ -55,7 +61,6 @@ export function recordTargets(organizationId: string, record: RecordDetail): Que
       { queryKey: queryKeys.messagePages(organizationId), linksTo: [record.entityId] },
       ...referencingRowTargets(organizationId, [record.entityId]),
       { queryKey: [...queryKeys.calendar(organizationId), "event"], linksTo: [record.entityId] },
-      { queryKey: [...queryKeys.crm(organizationId), "deals"], linksTo: [record.entityId] },
       { queryKey: queryKeys.contacts(organizationId), linksTo: [record.entityId] },
       { queryKey: queryKeys.notificationGroupLists(organizationId) },
       { queryKey: queryKeys.notificationEvents(organizationId) },

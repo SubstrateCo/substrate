@@ -104,7 +104,7 @@ fn kit_sheet_body<'a>(ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
         {person_avatar(ctx, &cast::YOU, 0.0, 6.0, 20.0)}
         <text x="28" y={PROP_BASELINE} font-size="14" font-weight={kit::REGULAR} fill={FOREGROUND}>{cast::YOU.name}</text>
     </g>);
-    let (c, _) = chip(ctx, ChipKind::Deal, cast::CLIENT_DEAL, 0.0, PROP_BASELINE);
+    let (c, _) = chip(ctx, ChipKind::Company, cast::CLIENT_SIGNED, 0.0, PROP_BASELINE);
 
     let mut y = 0.0;
     let title = fframes::svgr!(<text x="0" y="20" font-size="18" font-weight={kit::MEDIUM} fill={FOREGROUND}>"Fix checkout retry bug"</text>);
@@ -116,7 +116,7 @@ fn kit_sheet_body<'a>(ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
         {property_row(ctx, 0.0, y + 32.0, w, "Priority", prio_val)}
         {property_row(ctx, 0.0, y + 64.0, w, "Assignee", assignee_val)}
         {property_row(ctx, 0.0, y + 96.0, w, "Due date", prop_text("Fri, Dec 11"))}
-        {property_row(ctx, 0.0, y + 128.0, w, "Deal", c)}
+        {property_row(ctx, 0.0, y + 128.0, w, "Company", c)}
     </g>);
     y += 172.0;
     let sec = section_title(ctx, 0.0, y, "Tags and buttons", Some("4"));
@@ -168,13 +168,12 @@ fn kit_sheet_body<'a>(ctx: &FFramesContext<'a, '_>) -> Svgr<'a> {
 /// The left half of the kit reference (main pane): chips on text lines, status icons,
 /// avatars, logo.
 fn kit_main<'a>(ctx: &FFramesContext<'a, '_>, x: f32, y: f32) -> Svgr<'a> {
-    let kinds: [(ChipKind, &str); 15] = [
+    let kinds: [(ChipKind, &str); 14] = [
         (ChipKind::Task(TaskStatus::NotStarted), "Not started task"),
         (ChipKind::Task(TaskStatus::InProgress), "Checkout retry bug"),
         (ChipKind::Task(TaskStatus::InReview), "In review task"),
         (ChipKind::Task(TaskStatus::Completed), "Completed task"),
         (ChipKind::Task(TaskStatus::Canceled), "Canceled task"),
-        (ChipKind::Deal, cast::CLIENT_DEAL),
         (ChipKind::Company, cast::CLIENT_TALK),
         (ChipKind::Contact, cast::SUCCESS.name),
         (ChipKind::Person, cast::ENGINEER.first()),

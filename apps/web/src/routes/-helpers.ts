@@ -1,7 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { redirect } from "@tanstack/react-router";
 
-import type { CrmSection } from "@/components/crm-records/record-kinds";
 import type { PageSidebarNavItem } from "@/components/layout/page-layout/page-sidebar-nav";
 import { isMobileBrowser } from "@/lib/browser/platform";
 import type { ContactsSection } from "@/lib/contacts/sections";
@@ -29,12 +28,7 @@ export async function preloadDesktopRelease({
     });
 }
 
-type SectionByRoute = {
-  "/contacts": ContactsSection;
-  "/crm": CrmSection;
-};
-
-export function redirectToSection(section: ContactsSection | CrmSection): never {
+export function redirectToSection(section: ContactsSection): never {
   throw redirect({
     to: ".",
     search: (previous) => ({ ...previous, section }),
@@ -43,11 +37,11 @@ export function redirectToSection(section: ContactsSection | CrmSection): never 
   });
 }
 
-export function sectionNavItems<To extends keyof SectionByRoute>(
-  to: To,
+export function sectionNavItems(
+  to: "/contacts",
   organizationId: string,
-  currentSection: SectionByRoute[To] | undefined,
-  sections: readonly { value: SectionByRoute[To]; label: string; icon: LucideIcon }[],
+  currentSection: ContactsSection | undefined,
+  sections: readonly { value: ContactsSection; label: string; icon: LucideIcon }[],
 ): PageSidebarNavItem[] {
   return sections.map(({ value, label, icon }) => ({
     key: value,

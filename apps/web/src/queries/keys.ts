@@ -254,7 +254,7 @@ export const queryKeys = {
       projectEntityId,
       ...(taskEntityId ? [taskEntityId] : []),
     ] as const,
-  crm: workspaceKey("crm"),
+  contactRecords: workspaceKey("contact-records"),
   contacts: workspaceKey("contacts"),
   calendar: workspaceKey("calendar"),
   calendarSettings: workspaceKey("calendar", "settings"),
@@ -262,24 +262,8 @@ export const queryKeys = {
   calendarEvent: (organizationId: string, entityId: string) =>
     [...queryKeys.calendar(organizationId), "event", entityId] as const,
   contactInteractions: workspaceKey("context", "contact-interactions"),
-  crmList: (
-    organizationId: string,
-    kind: string,
-    search: string,
-    archived: boolean,
-    afterEntityId?: string,
-  ) =>
-    [
-      ...queryKeys.crm(organizationId),
-      kind,
-      "list",
-      search,
-      archived,
-      afterEntityId ?? "",
-    ] as const,
-  crmRecord: (organizationId: string, kind: string, entityId: string) =>
-    [...queryKeys.crm(organizationId), kind, entityId] as const,
-  crmPipeline: workspaceKey("crm", "pipeline"),
+  contactRecord: (organizationId: string, kind: string, entityId: string) =>
+    [...queryKeys.contactRecords(organizationId), kind, entityId] as const,
   projects: workspaceKey("tasks", "projects"),
   taskConfiguration: workspaceItem("tasks", "configuration"),
   archivedProjects: workspaceKey("tasks", "projects", "archived"),

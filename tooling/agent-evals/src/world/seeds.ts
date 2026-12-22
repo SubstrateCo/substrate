@@ -16,7 +16,7 @@ import { eq } from "drizzle-orm";
 
 export type OptionalApp = "calendar" | "tables" | "interfaces";
 
-/** Turns optional apps on, next to the tasks and CRM apps of every world. */
+/** Turns optional apps on, next to the Tasks app of every world. */
 export const enable = (world: World, ...apps: OptionalApp[]) =>
   world.owner.organizations.updateApps([
     "messages",
@@ -25,7 +25,6 @@ export const enable = (world: World, ...apps: OptionalApp[]) =>
     "agents",
     "files",
     "tasks",
-    "crm",
     ...apps,
   ]);
 
@@ -411,12 +410,12 @@ export async function rowsBy(world: World, tableId: string, columnId: string) {
   );
 }
 
-/** Creates the Pipeline overview interface: one metric with the value of the open deals. */
-export async function seedPipelineInterface(world: World) {
+/** Creates the Customer overview interface with a company count. */
+export async function seedCustomerInterface(world: World) {
   const { result } = await world.owner.interfaces.create({
     requestId: crypto.randomUUID(),
-    name: "Pipeline overview",
-    description: "Open pipeline value.",
+    name: "Customer overview",
+    description: "Company count.",
     definition: {
       spec: {
         root: "page",
@@ -427,17 +426,15 @@ export async function seedPipelineInterface(world: World) {
           total: {
             type: "Metric",
             props: {
-              label: "Open pipeline",
+              label: "Companies",
               value: { $state: "/total" },
-              format: "currency",
-              currency: "USD",
             },
             children: [],
           },
         },
       },
       scripts: {
-        load: 'const page = await substrate.list_crm_records({ kind: "deal" })\nconst open = page.items.filter((deal) => deal.outcome === "open")\nreturn { total: open.reduce((sum, deal) => sum + Number(deal.amount ?? 0), 0) }',
+        load: "const page = await substrate.list_companies({})\nreturn { total: page.items.length }",
         actions: {},
       },
       network: { hosts: [] },

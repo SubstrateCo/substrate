@@ -9,13 +9,13 @@ test("each workspace counts under its own actor, access, apps and agent work", a
   await attentionScenario(f);
   // A: 2 open requests + the retired agent's request + the newest 100 turns + Ops, whose turn
   // is not listed + the item outside a listed turn + 1 direct message + the assigned, overdue
-  // task + the overdue deal + the routine awaiting approval + the sharing request.
+  // task + the routine awaiting approval + the sharing request.
   // B: 1 turn; its channel message is not for Alice. C: nothing. D: Alice's actor is disabled.
   // The account adds the invitation to E.
   const expected = {
-    count: 112,
+    count: 111,
     organizations: [
-      { organizationId: f.orgA, count: 110 },
+      { organizationId: f.orgA, count: 109 },
       { organizationId: f.orgB, count: 1 },
       { organizationId: orgC, count: 0 },
     ],

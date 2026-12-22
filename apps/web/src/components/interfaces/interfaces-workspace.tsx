@@ -137,7 +137,7 @@ function InterfaceList({
       <ContentNotice
         icon={LayoutDashboard}
         title="No interfaces yet"
-        description="Ask an agent to build one. For example: “Make me a dashboard of open deals by stage, with a button to mark one won.”"
+        description="Ask an agent to build one. For example: “Make me a dashboard of open tasks by project, with a button to mark one complete.”"
       />
     );
   }

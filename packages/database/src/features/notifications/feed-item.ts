@@ -2,7 +2,6 @@ import type { PermissionLevel } from "@substrate/contracts/access/levels";
 import type { ActivityAction } from "@substrate/contracts/activity";
 import type { AgentAvatarCode } from "@substrate/contracts/agents";
 import type { ContextEntityType } from "@substrate/contracts/context/input";
-import type { DealOutcome } from "@substrate/contracts/crm/input";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import type { ConversationKind } from "@substrate/contracts/messaging/input";
 import type { NotificationKind } from "@substrate/contracts/notifications/alerts";
@@ -41,8 +40,8 @@ export interface FeedRow {
   alert: boolean;
   /** The action of the change a record notice is about, when its activity event is known. */
   activityAction: ActivityAction | null;
-  /** The record's current task status or deal outcome. */
-  recordState: TaskStatus | DealOutcome | null;
+  /** The record's current task status. */
+  recordState: TaskStatus | null;
   accessLevel?: PermissionLevel | null;
   reactionEmoji?: string | null;
 }
@@ -52,14 +51,11 @@ export interface FeedRow {
  * names how the record ended only while it is still in that state.
  */
 function recordChange({ activityAction, recordState }: FeedRow) {
-  if (activityAction === "assignee_changed" || activityAction === "owner_changed")
-    return "reassigned" as const;
+  if (activityAction === "assignee_changed") return "reassigned" as const;
   if (
     activityAction === "status_changed" &&
     (recordState === "completed" || recordState === "canceled")
   )
-    return recordState;
-  if (activityAction === "stage_changed" && (recordState === "won" || recordState === "lost"))
     return recordState;
   return "updated" as const;
 }

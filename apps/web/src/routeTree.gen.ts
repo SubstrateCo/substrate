@@ -32,7 +32,6 @@ import { Route as PublicOauthConsentRouteImport } from './routes/_public/oauth/c
 import { Route as AuthenticatedFrameWorkspaceAgentsRouteImport } from './routes/_authenticated/_frame/_workspace/agents'
 import { Route as AuthenticatedFrameWorkspaceCalendarRouteRouteImport } from './routes/_authenticated/_frame/_workspace/calendar/route'
 import { Route as AuthenticatedFrameWorkspaceContactsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/route'
-import { Route as AuthenticatedFrameWorkspaceCrmRouteRouteImport } from './routes/_authenticated/_frame/_workspace/crm/route'
 import { Route as AuthenticatedFrameWorkspaceFilesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/files/route'
 import { Route as AuthenticatedFrameWorkspaceInteractionsRouteRouteImport } from './routes/_authenticated/_frame/_workspace/interactions/route'
 import { Route as AuthenticatedFrameWorkspaceInterfacesRouteRouteImport } from './routes/_authenticated/_frame/_workspace/interfaces/route'
@@ -48,7 +47,6 @@ import { Route as AuthenticatedStandaloneSetupCompleteRouteImport } from './rout
 import { Route as AuthenticatedStandaloneShareDraftIdRouteImport } from './routes/_authenticated/_standalone/share/$draftId'
 import { Route as AuthenticatedFrameWorkspaceCalendarIndexRouteImport } from './routes/_authenticated/_frame/_workspace/calendar/index'
 import { Route as AuthenticatedFrameWorkspaceContactsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/contacts/index'
-import { Route as AuthenticatedFrameWorkspaceCrmIndexRouteImport } from './routes/_authenticated/_frame/_workspace/crm/index'
 import { Route as AuthenticatedFrameWorkspaceFilesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/files/index'
 import { Route as AuthenticatedFrameWorkspaceInteractionsIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interactions/index'
 import { Route as AuthenticatedFrameWorkspaceInterfacesIndexRouteImport } from './routes/_authenticated/_frame/_workspace/interfaces/index'
@@ -188,12 +186,6 @@ const AuthenticatedFrameWorkspaceContactsRouteRoute =
     path: '/contacts',
     getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
   } as any)
-const AuthenticatedFrameWorkspaceCrmRouteRoute =
-  AuthenticatedFrameWorkspaceCrmRouteRouteImport.update({
-    id: '/crm',
-    path: '/crm',
-    getParentRoute: () => AuthenticatedFrameWorkspaceRouteRoute,
-  } as any)
 const AuthenticatedFrameWorkspaceFilesRouteRoute =
   AuthenticatedFrameWorkspaceFilesRouteRouteImport.update({
     id: '/files',
@@ -283,12 +275,6 @@ const AuthenticatedFrameWorkspaceContactsIndexRoute =
     id: '/',
     path: '/',
     getParentRoute: () => AuthenticatedFrameWorkspaceContactsRouteRoute,
-  } as any)
-const AuthenticatedFrameWorkspaceCrmIndexRoute =
-  AuthenticatedFrameWorkspaceCrmIndexRouteImport.update({
-    id: '/',
-    path: '/',
-    getParentRoute: () => AuthenticatedFrameWorkspaceCrmRouteRoute,
   } as any)
 const AuthenticatedFrameWorkspaceFilesIndexRoute =
   AuthenticatedFrameWorkspaceFilesIndexRouteImport.update({
@@ -433,7 +419,6 @@ export interface FileRoutesByFullPath {
   '/oauth/consent': typeof PublicOauthConsentRoute
   '/calendar': typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
-  '/crm': typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
   '/files': typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
   '/interactions': typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren
   '/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren
@@ -456,7 +441,6 @@ export interface FileRoutesByFullPath {
   '/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
   '/calendar/': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   '/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
-  '/crm/': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   '/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
@@ -501,7 +485,6 @@ export interface FileRoutesByTo {
   '/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
   '/calendar': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   '/contacts': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
-  '/crm': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   '/files': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/interactions': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
@@ -539,7 +522,6 @@ export interface FileRoutesById {
   '/_public/oauth/consent': typeof PublicOauthConsentRoute
   '/_authenticated/_frame/_workspace/calendar': typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/contacts': typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
-  '/_authenticated/_frame/_workspace/crm': typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/files': typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/interactions': typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren
   '/_authenticated/_frame/_workspace/interfaces': typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren
@@ -563,7 +545,6 @@ export interface FileRoutesById {
   '/_authenticated/_frame/settings/user/preferences': typeof AuthenticatedFrameSettingsUserPreferencesRoute
   '/_authenticated/_frame/_workspace/calendar/': typeof AuthenticatedFrameWorkspaceCalendarIndexRoute
   '/_authenticated/_frame/_workspace/contacts/': typeof AuthenticatedFrameWorkspaceContactsIndexRoute
-  '/_authenticated/_frame/_workspace/crm/': typeof AuthenticatedFrameWorkspaceCrmIndexRoute
   '/_authenticated/_frame/_workspace/files/': typeof AuthenticatedFrameWorkspaceFilesIndexRoute
   '/_authenticated/_frame/_workspace/interactions/': typeof AuthenticatedFrameWorkspaceInteractionsIndexRoute
   '/_authenticated/_frame/_workspace/interfaces/': typeof AuthenticatedFrameWorkspaceInterfacesIndexRoute
@@ -597,7 +578,6 @@ export interface FileRouteTypes {
     | '/oauth/consent'
     | '/calendar'
     | '/contacts'
-    | '/crm'
     | '/files'
     | '/interactions'
     | '/interfaces'
@@ -620,7 +600,6 @@ export interface FileRouteTypes {
     | '/settings/user/preferences'
     | '/calendar/'
     | '/contacts/'
-    | '/crm/'
     | '/files/'
     | '/interactions/'
     | '/interfaces/'
@@ -665,7 +644,6 @@ export interface FileRouteTypes {
     | '/settings/user/preferences'
     | '/calendar'
     | '/contacts'
-    | '/crm'
     | '/files'
     | '/interactions'
     | '/interfaces'
@@ -702,7 +680,6 @@ export interface FileRouteTypes {
     | '/_public/oauth/consent'
     | '/_authenticated/_frame/_workspace/calendar'
     | '/_authenticated/_frame/_workspace/contacts'
-    | '/_authenticated/_frame/_workspace/crm'
     | '/_authenticated/_frame/_workspace/files'
     | '/_authenticated/_frame/_workspace/interactions'
     | '/_authenticated/_frame/_workspace/interfaces'
@@ -726,7 +703,6 @@ export interface FileRouteTypes {
     | '/_authenticated/_frame/settings/user/preferences'
     | '/_authenticated/_frame/_workspace/calendar/'
     | '/_authenticated/_frame/_workspace/contacts/'
-    | '/_authenticated/_frame/_workspace/crm/'
     | '/_authenticated/_frame/_workspace/files/'
     | '/_authenticated/_frame/_workspace/interactions/'
     | '/_authenticated/_frame/_workspace/interfaces/'
@@ -910,13 +886,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
     }
-    '/_authenticated/_frame/_workspace/crm': {
-      id: '/_authenticated/_frame/_workspace/crm'
-      path: '/crm'
-      fullPath: '/crm'
-      preLoaderRoute: typeof AuthenticatedFrameWorkspaceCrmRouteRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceRouteRoute
-    }
     '/_authenticated/_frame/_workspace/files': {
       id: '/_authenticated/_frame/_workspace/files'
       path: '/files'
@@ -1021,13 +990,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/contacts/'
       preLoaderRoute: typeof AuthenticatedFrameWorkspaceContactsIndexRouteImport
       parentRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRoute
-    }
-    '/_authenticated/_frame/_workspace/crm/': {
-      id: '/_authenticated/_frame/_workspace/crm/'
-      path: '/'
-      fullPath: '/crm/'
-      preLoaderRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRouteImport
-      parentRoute: typeof AuthenticatedFrameWorkspaceCrmRouteRoute
     }
     '/_authenticated/_frame/_workspace/files/': {
       id: '/_authenticated/_frame/_workspace/files/'
@@ -1202,21 +1164,6 @@ const AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren =
     AuthenticatedFrameWorkspaceContactsRouteRouteChildren,
   )
 
-interface AuthenticatedFrameWorkspaceCrmRouteRouteChildren {
-  AuthenticatedFrameWorkspaceCrmIndexRoute: typeof AuthenticatedFrameWorkspaceCrmIndexRoute
-}
-
-const AuthenticatedFrameWorkspaceCrmRouteRouteChildren: AuthenticatedFrameWorkspaceCrmRouteRouteChildren =
-  {
-    AuthenticatedFrameWorkspaceCrmIndexRoute:
-      AuthenticatedFrameWorkspaceCrmIndexRoute,
-  }
-
-const AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren =
-  AuthenticatedFrameWorkspaceCrmRouteRoute._addFileChildren(
-    AuthenticatedFrameWorkspaceCrmRouteRouteChildren,
-  )
-
 interface AuthenticatedFrameWorkspaceFilesRouteRouteChildren {
   AuthenticatedFrameWorkspaceFilesIndexRoute: typeof AuthenticatedFrameWorkspaceFilesIndexRoute
 }
@@ -1310,7 +1257,6 @@ const AuthenticatedFrameWorkspaceTasksRouteRouteWithChildren =
 interface AuthenticatedFrameWorkspaceRouteRouteChildren {
   AuthenticatedFrameWorkspaceCalendarRouteRoute: typeof AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren
   AuthenticatedFrameWorkspaceContactsRouteRoute: typeof AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren
-  AuthenticatedFrameWorkspaceCrmRouteRoute: typeof AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren
   AuthenticatedFrameWorkspaceFilesRouteRoute: typeof AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren
   AuthenticatedFrameWorkspaceInteractionsRouteRoute: typeof AuthenticatedFrameWorkspaceInteractionsRouteRouteWithChildren
   AuthenticatedFrameWorkspaceInterfacesRouteRoute: typeof AuthenticatedFrameWorkspaceInterfacesRouteRouteWithChildren
@@ -1327,8 +1273,6 @@ const AuthenticatedFrameWorkspaceRouteRouteChildren: AuthenticatedFrameWorkspace
       AuthenticatedFrameWorkspaceCalendarRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceContactsRouteRoute:
       AuthenticatedFrameWorkspaceContactsRouteRouteWithChildren,
-    AuthenticatedFrameWorkspaceCrmRouteRoute:
-      AuthenticatedFrameWorkspaceCrmRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceFilesRouteRoute:
       AuthenticatedFrameWorkspaceFilesRouteRouteWithChildren,
     AuthenticatedFrameWorkspaceInteractionsRouteRoute:

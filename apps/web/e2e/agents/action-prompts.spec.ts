@@ -1,5 +1,5 @@
 import { result } from "../../../server/integration/test-support/api";
-import { createCrm } from "../../../server/integration/test-support/crm";
+import { createContactRecord } from "../../../server/integration/test-support/contacts";
 import { createAgent } from "../test-support/agents/agent-work";
 import { post, test, visit, type Actor } from "../test-support/fixtures";
 import { expect } from "@playwright/test";
@@ -52,7 +52,7 @@ test("contextual action chips retain their record IDs through editing and sendin
   client,
 }) => {
   const agent = await createDefaultAgent(account, "Customer helper");
-  const contact = await createCrm(account, {
+  const contact = await createContactRecord(account, {
     action: "createContact",
     displayName: "Jamie Rivera",
   });

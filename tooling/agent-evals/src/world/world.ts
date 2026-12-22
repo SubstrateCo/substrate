@@ -34,9 +34,7 @@ export async function seedWorld(db: Database) {
   await db
     .insert(organization)
     .values({ id: organizationId, name: "Example Workspace", slug: organizationId });
-  await db
-    .insert(organizationApps)
-    .values((["tasks", "crm"] as const).map((appId) => ({ organizationId, appId, enabled: true })));
+  await db.insert(organizationApps).values({ organizationId, appId: "tasks", enabled: true });
   const forPeople = async <T>(make: (key: PersonKey) => Promise<T>) => ({
     priya: await make("priya"),
     marcus: await make("marcus"),
@@ -224,19 +222,8 @@ export async function seedWorld(db: Database) {
   ]);
   await owner.projects.archive(oldSite);
 
-  const { result: pipeline } = await owner.crm.ensurePipeline();
-  await owner.crm.configureStages(
-    ["Lead", "Qualified", "Proposal", "Negotiation"].map((name, index) => ({
-      id: pipeline[index]?.id,
-      name,
-    })),
-  );
-  const stages: Record<string, string> = {};
-  for (const stage of await owner.crm.pipeline()) stages[stage.name] = stage.id;
-  await owner.crm.updateSettings({ defaultCurrency: "USD" });
   const accounts: Record<string, string> = {};
   const contacts: Record<string, string> = {};
-  const deals: Record<string, string> = {};
   const account = async (key: string, name: string, domain: string, summary: string) => {
     const { result: created } = await owner.companies.createCompany({
       name,
@@ -345,67 +332,6 @@ export async function seedWorld(db: Database) {
     { given: "Elaine", family: "Examplebuyer", email: "elaine@brightside.example" },
     { account: "brightside", title: "Producer", primary: true },
   );
-  const deal = async (
-    key: string,
-    input: {
-      title: string;
-      account: string;
-      contact: string;
-      stage: string;
-      amount: string;
-      close: string;
-      summary: string;
-    },
-  ) => {
-    const { result: created } = await owner.crm.createDeal({
-      title: input.title,
-      companyEntityId: accounts[input.account]!,
-      contactEntityIds: [contacts[input.contact]!],
-      primaryContactEntityId: contacts[input.contact]!,
-      stageId: stages[input.stage]!,
-      amount: input.amount,
-      currency: "USD",
-      expectedCloseDate: input.close,
-      summary: input.summary,
-    });
-    deals[key] = created.entityId;
-  };
-  await deal("brightline", {
-    title: "Brightline annual plan",
-    account: "brightline",
-    contact: "elena",
-    stage: "Proposal",
-    amount: "48000",
-    close: day(21),
-    summary: "40 seats on the annual plan at 1,200 USD per seat.",
-  });
-  await deal("harbor", {
-    title: "Harbor & Finch pilot",
-    account: "harbor",
-    contact: "nora",
-    stage: "Qualified",
-    amount: "12000",
-    close: day(14),
-    summary: "Three month pilot for the studio team.",
-  });
-  await deal("calloway", {
-    title: "Calloway Example Dental rollout",
-    account: "calloway",
-    contact: "sam",
-    stage: "Negotiation",
-    amount: "30000",
-    close: day(30),
-    summary: "Rollout to all five locations.",
-  });
-  await deal("brightside", {
-    title: "Brightside Example Media starter",
-    account: "brightside",
-    contact: "elaine",
-    stage: "Lead",
-    amount: "6000",
-    close: day(60),
-    summary: "Starter plan. No reply since the autumn.",
-  });
   const interaction = async (
     contactKey: string,
     kind: "email" | "meeting" | "call" | "note",
@@ -676,10 +602,8 @@ export async function seedWorld(db: Database) {
     owner,
     projects,
     tasks,
-    stages,
     accounts,
     contacts,
-    deals,
     conversations,
     messages,
     files,

@@ -35,7 +35,7 @@ const skill = (id: string): HarnessSkill => ({
   description: `The ${id} workflow.`,
   content: `# ${id}\n\nUse the ${id} tools.\n`,
 });
-const skills = [skill("host-search"), skill("host-tasks"), skill("host-crm")];
+const skills = [skill("host-search"), skill("host-tasks"), skill("host-notes")];
 const managed = (installed: (id: string) => boolean = () => true): ManagedSkill[] =>
   skills.map((entry) => ({ ...entry, installed: installed(entry.id) }));
 const agent = (harness: HarnessKind, overrides: Partial<HarnessAgent> = {}): HarnessAgent => ({
@@ -248,11 +248,11 @@ test("skills that are no longer installed lose only their owned files", async ()
   const directory = await agentDirectory(root, "org-a", "agent-a");
   const tasks = ".agents/skills/host-tasks";
   await writeFile(join(directory, tasks, "notes.md"), "User notes");
-  await writeFile(join(directory, ".agents/skills/host-crm/SKILL.md"), "User file");
+  await writeFile(join(directory, ".agents/skills/host-notes/SKILL.md"), "User file");
   config.agents[0]!.managedSkills = managed((id) => id === "host-search");
   await runLifecycle(materialize(root, config));
   expect(await exists(directory, `${tasks}/SKILL.md`)).toBe(false);
   expect(await read(directory, `${tasks}/notes.md`)).toBe("User notes");
-  expect(await read(directory, ".agents/skills/host-crm/SKILL.md")).toBe("User file");
+  expect(await read(directory, ".agents/skills/host-notes/SKILL.md")).toBe("User file");
   expect(await exists(directory, ".agents/skills/host-search/SKILL.md")).toBe(true);
 });

@@ -1,4 +1,3 @@
-import type { AppId } from "@substrate/contracts/apps";
 import type { ShortcutId } from "@substrate/contracts/desktop/shortcuts";
 
 import { Link, type LinkProps } from "@tanstack/react-router";
@@ -11,10 +10,9 @@ import { useWorkspaceSearch } from "@/components/search/workspace-search-request
 import { ShortcutKeys } from "@/components/shortcuts/shortcut-keys";
 import { ariaKeyShortcuts, useShortcut } from "@/components/shortcuts/use-shortcut";
 import { Button } from "@/components/ui/button";
-import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
 import { cn } from "cn";
 import type { LucideIcon } from "lucide-react";
-import { FlaskConical, Search } from "lucide-react";
+import { Search } from "lucide-react";
 
 export function DesktopWorkspaceNav({
   apps,
@@ -32,7 +30,7 @@ export function DesktopWorkspaceNav({
       {switcher}
       <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-contain md:contents">
         {apps.map(({ id, ...app }) => (
-          <WorkspaceAppButton key={id} {...app} {...badges[id]} id={id} />
+          <WorkspaceAppButton key={id} {...app} {...badges[id]} />
         ))}
         <div className="ml-auto flex shrink-0 items-center gap-2 md:mt-auto md:ml-0 md:flex-col md:gap-3">
           {searchable && <WorkspaceSearchButton />}
@@ -46,7 +44,6 @@ export function DesktopWorkspaceNav({
 }
 
 function WorkspaceAppButton({
-  id,
   label,
   icon: Icon,
   to,
@@ -55,7 +52,6 @@ function WorkspaceAppButton({
   unreadLabel = "unread notifications",
   dotTone = "primary",
 }: {
-  id?: AppId;
   label: string;
   icon: LucideIcon;
   to: NonNullable<LinkProps["to"]>;
@@ -65,13 +61,11 @@ function WorkspaceAppButton({
   dotTone?: AppBadge["dotTone"];
 }) {
   const hotkey = useShortcut(shortcut);
-  const experimental = id !== undefined && isExperimentalApp(id);
-  const accessibleLabel = experimental ? `${label} (Experimental)` : label;
   return (
     <ActionTooltip
       label={
         <>
-          {accessibleLabel}
+          {label}
           {hotkey && <ShortcutKeys hotkey={hotkey} />}
         </>
       }
@@ -82,14 +76,11 @@ function WorkspaceAppButton({
           to={to}
           activeOptions={{ includeSearch: false }}
           activeProps={{ "aria-current": "page" }}
-          aria-label={unread ? `${accessibleLabel}, ${unreadLabel}` : accessibleLabel}
+          aria-label={unread ? `${label}, ${unreadLabel}` : label}
           aria-keyshortcuts={hotkey ? ariaKeyShortcuts(hotkey) : undefined}
           className="relative"
         >
           <Icon className="size-4" />
-          {experimental && (
-            <FlaskConical aria-hidden="true" className="absolute right-0.5 bottom-0.5 size-2.5" />
-          )}
           {unread && (
             <span
               aria-hidden="true"

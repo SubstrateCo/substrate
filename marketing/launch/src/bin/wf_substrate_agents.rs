@@ -42,7 +42,7 @@ fn draw<'a>(ctx: &FFramesContext<'a, '_>, view: &View, sheet: bool) -> Svgr<'a> 
 fn running(t: f32) -> View {
     let end = 4.4;
     let mut v = View::story();
-    v.deal_state = WorkState::Hidden;
+    v.onboard_state = WorkState::Hidden;
     v.progress = kit::span(t, 0.3, end) * (ENTRIES - 1) as f32;
     v.elapsed_s = (kit::span(t, 0.0, end) * 48.0).round() as u32;
     v.pulse = (t * 1.25).fract();
@@ -64,7 +64,7 @@ fn shot_working<'a>(ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
 
 fn shot_mid<'a>(ctx: &FFramesContext<'a, '_>, _t: f32) -> Svgr<'a> {
     let mut v = View::story();
-    v.deal_state = WorkState::Hidden;
+    v.onboard_state = WorkState::Hidden;
     v.fix_state = WorkState::Working;
     v.progress = 5.6;
     v.elapsed_s = 21;
@@ -74,7 +74,7 @@ fn shot_mid<'a>(ctx: &FFramesContext<'a, '_>, _t: f32) -> Svgr<'a> {
 
 fn shot_needs_you<'a>(ctx: &FFramesContext<'a, '_>, _t: f32) -> Svgr<'a> {
     let mut v = View::story();
-    v.deal_state = WorkState::NeedsYou;
+    v.onboard_state = WorkState::NeedsYou;
     v.approval_row = 1.0;
     v.needs_you = 1;
     draw(ctx, &v, false)
@@ -86,7 +86,7 @@ fn shot_sheet_working<'a>(ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
 
 fn shot_sheet_done<'a>(ctx: &FFramesContext<'a, '_>, _t: f32) -> Svgr<'a> {
     let mut v = View::story();
-    v.deal_state = WorkState::Hidden;
+    v.onboard_state = WorkState::Hidden;
     draw(ctx, &v, true)
 }
 

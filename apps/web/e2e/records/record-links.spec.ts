@@ -1,5 +1,5 @@
 import { result } from "../../../server/integration/test-support/api";
-import { createCrm } from "../../../server/integration/test-support/crm";
+import { createContactRecord } from "../../../server/integration/test-support/contacts";
 import { conversation, post, visit } from "../test-support/fixtures";
 import { project } from "../test-support/tasks";
 import { test } from "../test-support/workspace-fixtures";
@@ -18,7 +18,7 @@ test("message record picking keeps only failed selections after a partial multi-
     projectEntityId: work.entityId,
     title: "Review the multi-record launch",
   });
-  const company = await createCrm(account, {
+  const company = await createContactRecord(account, {
     action: "createCompany",
     name: "Multi-record launch customer",
     requestId: crypto.randomUUID(),

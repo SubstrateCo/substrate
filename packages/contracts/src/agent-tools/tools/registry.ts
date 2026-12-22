@@ -6,7 +6,6 @@ import { calendarTools } from "./calendar.ts";
 import { companyTools } from "./companies.ts";
 import { contactTools } from "./contacts.ts";
 import { contextTools } from "./context.ts";
-import { crmTools } from "./crm.ts";
 import { fileLibraryTools } from "./file-library.ts";
 import { fileTools } from "./files.ts";
 import { interfaceTools } from "./interfaces.ts";
@@ -23,7 +22,6 @@ import { z } from "zod";
 type ToolScope = "server" | "local";
 
 const serverTools = {
-  ...required(crmTools, ["crm"]),
   ...contactTools,
   ...companyTools,
   ...contextTools,

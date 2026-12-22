@@ -12,6 +12,7 @@ import { ActorRepositories } from "../../repositories";
 import { insertAgentActor } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
+import { recordFixtures } from "../../testing/records";
 import { rejection } from "../../testing/rejection";
 import { queryProjects } from "./queries";
 import { projects } from "./schema";
@@ -142,13 +143,9 @@ test("project sharing claims the project once and keeps grant rules", async () =
   const alice = f.forActor(f.alice);
   const project = await alice.projects.create({ name: "Shared" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Child" });
-  const buyer = await alice.contacts.createContact({ displayName: "Buyer" });
-  const [stage] = await alice.crm.ensurePipeline();
-  const account = await alice.crm.createDeal({
-    title: "Not a project",
-    contactEntityIds: [buyer.entityId],
-    stageId: stage!.id,
-  });
+  const account = await recordFixtures.table(
+    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
+  );
   const { db, queries } = recordQueries();
   const repos = new ActorRepositories(db, { organizationId: f.orgA, actorEntityId: f.alice });
   const shared = await repos.transaction((tx) =>

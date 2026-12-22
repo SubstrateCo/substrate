@@ -7,7 +7,7 @@ import { compileObjectQuery, normalizeObjectPatch, prepareObjectPatch } from "..
 import { organizationApps } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { expect, test } from "bun:test";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 
@@ -52,12 +52,7 @@ test("company native projections stay identical in list, detail, writes and affi
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(
-      and(
-        eq(organizationApps.organizationId, f.orgA),
-        inArray(organizationApps.appId, ["tables", "crm"]),
-      ),
-    );
+    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tables")));
   const updated = await f.forActor(f.bob).companies.updateCompany(company.entityId, {
     name: "Changed",
     domain: company.domain,

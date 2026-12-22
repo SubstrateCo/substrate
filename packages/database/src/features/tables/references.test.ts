@@ -45,7 +45,7 @@ beforeEach(async () => {
     .onConflictDoNothing();
 });
 
-async function tableWith(column = recordColumn(["project", "deal"])) {
+async function tableWith(column = recordColumn(["project", "calendar_event"])) {
   const table = await repo().create(
     createTable.parse({ requestId: requestId(), name: "Tracker", columns: [column] }),
   );
@@ -208,9 +208,9 @@ test("writers need edit on the table and view on each new record; readers see lo
 test("deleted records and records of disabled apps leave the cell; archived ones cannot be added", async () => {
   const { table, column, write } = await tableWith();
   const gone = await project("Gone");
-  const deal = await recordFixtures.deal(context());
+  const event = await recordFixtures.calendar_event(context());
   const { rows } = await write([
-    { action: "create", values: { [column.id]: [gone.entityId, deal.entityId] } },
+    { action: "create", values: { [column.id]: [gone.entityId, event.entityId] } },
   ]);
   const row = rows[0]!;
   await f.db
@@ -220,7 +220,9 @@ test("deleted records and records of disabled apps leave the cell; archived ones
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
+    .where(
+      and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "calendar")),
+    );
   expect((await repo().getRow(table.entityId, row.entityId)).values).toEqual({});
   const empty = await repo().query(
     queryRows.parse({
@@ -234,7 +236,7 @@ test("deleted records and records of disabled apps leave the cell; archived ones
       action: "update",
       rowId: row.entityId,
       expectedVersion: 1,
-      set: { [column.id]: [gone.entityId, deal.entityId] },
+      set: { [column.id]: [gone.entityId, event.entityId] },
     },
   ]);
   expect(updated.rows[0]!.values).toEqual({});

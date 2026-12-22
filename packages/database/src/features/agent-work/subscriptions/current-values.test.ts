@@ -141,34 +141,34 @@ test("extension equality reads current typed cells and distinguishes an empty ce
   ).toEqual(new Set());
 });
 
-test("deal equality uses the native reader and deduplicates repeated subjects", async () => {
-  const deal = await recordFixtures.deal(writer());
+test("task equality uses the native reader and deduplicates repeated subjects", async () => {
+  const task = await recordFixtures.task(writer());
   const recorded = recordQueries();
   const reader = RepositoryContext.forRead(recorded.db, {
     organizationId: f.orgA,
     actorEntityId: f.alice,
   });
-  const conditions = [{ fieldId: "title", operator: "current_equals", value: deal.title }] as const;
-  expect(await filterCurrentValues(reader, "deal", conditions, [deal])).toEqual(
-    new Set([deal.entityId]),
+  const conditions = [{ fieldId: "title", operator: "current_equals", value: task.title }] as const;
+  expect(await filterCurrentValues(reader, "task", conditions, [task])).toEqual(
+    new Set([task.entityId]),
   );
   const single = recorded.queries.length;
   recorded.queries.length = 0;
   expect(
     await filterCurrentValues(
       reader,
-      "deal",
+      "task",
       conditions,
-      Array.from({ length: 50 }, () => deal),
+      Array.from({ length: 50 }, () => task),
     ),
-  ).toEqual(new Set([deal.entityId]));
+  ).toEqual(new Set([task.entityId]));
   expect(recorded.queries).toHaveLength(single);
   expect(
     await filterCurrentValues(
       reader,
-      "deal",
+      "task",
       [{ fieldId: "title", operator: "current_equals", value: "Different" }],
-      [deal],
+      [task],
     ),
   ).toEqual(new Set());
 });

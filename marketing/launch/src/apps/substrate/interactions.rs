@@ -104,7 +104,7 @@ pub fn node_tile_center(i: usize) -> (f32, f32) {
     (MAIN_X + TILE / 2.0, node_y(i) + 20.0)
 }
 
-/// Stat tile `i` (0 Last contact, 1 Interactions, 2 Open deals, 3 People): x, y, w, h.
+/// Stat tile `i` (0 Last contact, 1 Interactions, 2 Open tasks, 3 People): x, y, w, h.
 pub fn stat_rect(i: usize) -> (f32, f32, f32, f32) {
     let w = (RIGHT - MAIN_X - 3.0 * STATS_GAP) / 4.0;
     (MAIN_X + i as f32 * (w + STATS_GAP), STATS_Y, w, STATS_H)
@@ -423,7 +423,7 @@ fn header<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
 }
 
 fn stats<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
-    let data = [("Last contact", "Oct 14"), ("Interactions", "12"), ("Open deals", "1"), ("People", "3")];
+    let data = [("Last contact", "Oct 14"), ("Interactions", "12"), ("Open tasks", "1"), ("People", "3")];
     let tiles: Vec<Svgr> = data
         .iter()
         .enumerate()
@@ -566,7 +566,7 @@ pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
         {flash_svg}
         {shell::property_row(ctx, 0.0, SH_PROPS_Y, w, "Last contact", shell::prop_text("Oct 14"))}
         {shell::property_row(ctx, 0.0, SH_PROPS_Y + shell::PROP_ROW_H, w, "Owner", owner)}
-        {shell::property_row(ctx, 0.0, SH_PROPS_Y + 2.0 * shell::PROP_ROW_H, w, "Open deals", shell::prop_text("1"))}
+        {shell::property_row(ctx, 0.0, SH_PROPS_Y + 2.0 * shell::PROP_ROW_H, w, "Open tasks", shell::prop_text("1"))}
     </g>);
 
     // Timeline (first three interactions).

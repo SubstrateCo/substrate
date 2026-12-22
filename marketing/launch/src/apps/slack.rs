@@ -185,7 +185,7 @@ pub fn story_messages() -> Vec<Message> {
         Message::new(cast::ENGINEER, "9:02 AM", format!("hey {}, what's the status of the checkout retry bug?", cast::YOU.first())),
         Message::new(cast::YOU, "9:02 AM", "it's in Linear, let me check"),
         Message::new(cast::YOU, "9:06 AM", "fixed. PR #1287 is up"),
-        Message::new(cast::SALES, "9:07 AM", format!("can you update the {} deal? they signed for 40 seats", cast::CLIENT_DEAL)),
+        Message::new(cast::SALES, "9:07 AM", format!("can you update the {} deal? they signed for 40 seats", cast::CLIENT_SIGNED)),
         Message::new(cast::YOU, "9:09 AM", "done, marked it Closed Won"),
         Message::new(cast::SUCCESS, "9:10 AM", format!("when did we last talk to {talk}?")),
         Message::new(cast::YOU, "9:13 AM", "Oct 14. they asked about SSO pricing"),

@@ -269,7 +269,7 @@ test("Inbox removal preserves agents and their remaining app preferences", async
     .split("--> statement-breakpoint")
     .find((statement) => statement.includes('UPDATE "user_agents"'));
   expect(backfill).toBeDefined();
-  const preferences = [["inbox", "crm", "tasks"], ["inbox"], ["crm"], []];
+  const preferences = [["inbox", "tasks"], ["inbox"], ["tasks"], []];
   await f.db.insert(userAgents).values(
     preferences.map((disabledApps, index) => ({
       userId: "alice",
@@ -284,9 +284,9 @@ test("Inbox removal preserves agents and their remaining app preferences", async
   );
   await f.db.execute(sql.raw(backfill!));
   const remaining: (typeof userAgents.$inferSelect)["disabledApps"][] = [
-    ["crm", "tasks"],
+    ["tasks"],
     [],
-    ["crm"],
+    ["tasks"],
     [],
   ];
   expect(

@@ -8,7 +8,7 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
-import { dealVariantScope, publishVariantCatalog } from "../../objects/variants/catalog";
+import { publishVariantCatalog } from "../../objects/variants/catalog";
 import { recordMetadata } from "./metadata";
 import { expect, test } from "bun:test";
 
@@ -28,7 +28,7 @@ const catalog = (): VariantCatalog => {
   };
 };
 
-for (const type of ["project", "task", "deal", "table", "table_row"] as const) {
+for (const type of ["project", "task", "table", "table_row"] as const) {
   test(`unconfigured ${type} metadata issues no separate variant catalog reads`, async () => {
     await mcpFixture(f);
     const made = await recordFixtures[type](context());
@@ -90,16 +90,9 @@ test("project metadata supplies a task catalog and task metadata supplies its se
   );
 });
 
-test("deal/table record metadata exposes only configured catalogs", async () => {
+test("table record metadata exposes only configured catalogs", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
-  const dealCatalog = catalog();
-  await publishVariantCatalog(context(), dealVariantScope, 0, dealCatalog);
-  const deal = await recordFixtures.deal(context());
-  expect(
-    (await fixture.call("get_record", { recordId: deal.entityId, includeMetadata: true }, turn))
-      .metadata?.variants,
-  ).toMatchObject({ catalog: dealCatalog, revision: 1 });
   const table = await recordFixtures.table(context());
   expect(
     (await fixture.call("get_record", { recordId: table.entityId, includeMetadata: true }, turn))

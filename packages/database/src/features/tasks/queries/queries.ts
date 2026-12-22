@@ -1,5 +1,5 @@
-import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { joinActorAccount, joinedActorName } from "../../../core/actors/joined-profile";
 import { actors } from "../../../core/actors/schema";
@@ -79,7 +79,7 @@ type TaskQueryInput = QueryPage & {
   /** Omitted: tasks of every active project the reader can open. */
   projectEntityId?: string;
   /** Archived tasks are left out unless this asks for them. */
-  archived?: RecordArchiveFilter;
+  archived?: RecordArchiveState;
   statuses?: TaskStatus[];
   assigneeActorEntityId?: string;
   parentTaskEntityId?: string | null;

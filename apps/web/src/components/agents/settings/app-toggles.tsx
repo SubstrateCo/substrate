@@ -8,7 +8,6 @@ import { useOrganizationApps } from "@/components/workspace/apps/organization-ap
 
 const appCopy: Record<AgentOptionalAppId, { label: string; description: string }> = {
   tasks: { label: "Tasks", description: "Create, update and assign tasks and projects." },
-  crm: { label: "CRM", description: "Work with accounts, deals and pipeline stages." },
 };
 
 /**
@@ -41,13 +40,12 @@ export function AppToggles({
               id={`${id}-app-${app}`}
               checked={!disabledApps.includes(app)}
               disabled={pending}
-              onCheckedChange={(enabled) =>
-                onChange(
-                  enabled
-                    ? disabledApps.filter((disabled) => disabled !== app)
-                    : [...disabledApps, app],
-                )
-              }
+              onCheckedChange={(enabled) => {
+                const next = new Set(disabledApps);
+                if (enabled) next.delete(app);
+                else next.add(app);
+                onChange([...next]);
+              }}
             />
           </li>
         ))}

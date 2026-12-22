@@ -14,16 +14,6 @@ test("customer write tools accept versioned scalar patches without changing nati
     ["update_company", { requestId, entityId, summary: "Keep" }],
     ["create_contact", { requestId, displayName: "Customer" }],
     ["update_contact", { requestId, entityId, notes: "Keep" }],
-    [
-      "create_crm_deal",
-      {
-        requestId,
-        title: "Sale",
-        stageId: crypto.randomUUID(),
-        companyEntityId: crypto.randomUUID(),
-      },
-    ],
-    ["update_crm_deal", { requestId, entityId, expectedVersion: 1 }],
   ] as const;
   for (const [tool, native] of cases) {
     const plain = mcpTools[tool].input.parse(native);

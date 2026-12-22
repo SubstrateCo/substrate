@@ -5,7 +5,7 @@ import type { SessionIdentity } from "../../../core/session/identity";
 import { ValidationError } from "../../../errors";
 import { agentActions } from "../../agent-work/actions";
 import { resolveActor } from "../../agent-work/actor-alias";
-import { crmRepository } from "../../crm/repository";
+import { contactRecordsRepository } from "../../contacts/records";
 import { readScalarExtensions } from "../record-extensions";
 import { mcpTaskQueries } from "./tasks";
 
@@ -47,7 +47,7 @@ export function agentWrites(
             );
           const { sourceRecordId, projectId, assigneeActorId, ...fields } = native;
           // Asking for the follow-up is the owner's approval of its text for the project's readers.
-          task = await crmRepository(tx).createFollowUp({
+          task = await contactRecordsRepository(tx).createFollowUp({
             ...fields,
             variantExtensions: extensions,
             entityId: sourceRecordId,

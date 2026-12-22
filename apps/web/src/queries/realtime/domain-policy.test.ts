@@ -53,11 +53,13 @@ test("every workspace change refreshes attention except presence, records and me
   );
 });
 
-test("only deal record changes refresh attention, since a deal can become overdue", async () => {
-  const record = (entityType: "deal" | "task") =>
-    change("records", "org", { entityType, entityId: "record", aspects: ["detail"] });
-  expect(await refreshesAttention(record("deal"))).toBe(true);
-  expect(await refreshesAttention(record("task"))).toBe(false);
+test("task record hints alone do not refresh attention", async () => {
+  const record = change("records", "org", {
+    entityType: "task",
+    entityId: "record",
+    aspects: ["detail"],
+  });
+  expect(await refreshesAttention(record)).toBe(false);
 });
 
 test("agent activity and reactions do not refresh attention", async () => {

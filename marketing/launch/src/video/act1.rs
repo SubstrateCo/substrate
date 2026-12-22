@@ -44,7 +44,7 @@ fn story() -> Vec<(cast::Person, String)> {
         (ENGINEER, format!("hey {}, what's the status of the checkout retry bug?", YOU.first())),
         (YOU, "it's in Linear, checking".to_owned()),
         (YOU, "fixed. PR #1287 is up".to_owned()),
-        (SALES, format!("can you update the {CLIENT_DEAL} deal? they signed for 40 seats")),
+        (SALES, format!("can you update the {CLIENT_SIGNED} deal? they signed for 40 seats")),
         (YOU, "done, Closed Won".to_owned()),
         // The one that matters. It gets buried.
         (SUCCESS, format!("{client} needs the SSO pricing by 5 today or they walk. can you send it?")),

@@ -1,8 +1,6 @@
-import { organizationApps } from "../../../core/apps/schema";
 import { contactIdentifiers } from "../../../core/contacts/schema";
 import { entityLinks } from "../../../core/links/schema";
 import { setupDatabase } from "../../../testing/database/database";
-import { crmStages } from "../../crm/schema";
 import { beforeEach, expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -10,14 +8,6 @@ const f = setupDatabase();
 beforeEach(async () => {
   await f.verifyEmails();
 });
-
-const stage = async (organizationId: string, name: string) =>
-  (
-    await f.db
-      .insert(crmStages)
-      .values({ organizationId, name, position: 100 })
-      .returning({ id: crmStages.id })
-  )[0]!.id;
 
 const identifier = async (organizationId: string, contactEntityId: string, value: string) =>
   (
@@ -52,7 +42,6 @@ test("labels name each kind of record the reader can open, with its project or c
   const message = await messaging.sendMessage(channel.id, "Ship it on Friday");
   const contact = await bob.contacts.create({ displayName: "Ada Park" });
   const email = await identifier(f.orgA, contact.entityId, "ada@example.com");
-  const negotiation = await stage(f.orgA, "Negotiation");
 
   const ids = [
     project.entityId,
@@ -63,7 +52,6 @@ test("labels name each kind of record the reader can open, with its project or c
     f.alice,
     contact.entityId,
     email,
-    negotiation,
   ];
   const items = await (await f.forSession("bob")).context.recordLabels(ids);
   expect(items).toEqual([
@@ -117,13 +105,6 @@ test("labels name each kind of record the reader can open, with its project or c
       location: null,
       conversationId: null,
     },
-    {
-      id: negotiation,
-      type: "pipeline_stage",
-      title: "Negotiation",
-      location: null,
-      conversationId: null,
-    },
   ]);
 });
 
@@ -149,7 +130,6 @@ test("hidden records, other organizations' records and unknown IDs are left out"
   const otherProject = await outside.projects.create({ name: "Other org" });
   const otherContact = await outside.contacts.create({ displayName: "Outside contact" });
   const otherEmail = await identifier(f.orgB, otherContact.entityId, "outside@example.com");
-  const otherStage = await stage(f.orgB, "Other stage");
 
   const ids = [
     secret.entityId,
@@ -160,7 +140,6 @@ test("hidden records, other organizations' records and unknown IDs are left out"
     otherProject.entityId,
     otherContact.entityId,
     otherEmail,
-    otherStage,
     f.outsider,
     crypto.randomUUID(),
   ];
@@ -174,16 +153,4 @@ test("hidden records, other organizations' records and unknown IDs are left out"
     privateChannel.id,
     privateMessage.id,
   ]);
-});
-
-test("pipeline stages are named only while CRM is enabled", async () => {
-  const negotiation = await stage(f.orgA, "Negotiation");
-  const labels = async () =>
-    (await (await f.forSession("bob")).context.recordLabels([negotiation])).map((item) => item.id);
-  expect(await labels()).toEqual([negotiation]);
-  await f.db
-    .update(organizationApps)
-    .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
-  expect(await labels()).toEqual([]);
 });

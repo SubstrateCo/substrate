@@ -728,7 +728,7 @@ test("a link refreshes every cached project and task history", async () => {
   }
 });
 
-test("task creation and project edits refresh their work and notifications, not CRM follow-ups or other work", async () => {
+test("task creation and project edits refresh their work and notifications, not follow-ups or other work", async () => {
   const cases: { input: TasksWrite; id: string; read: Record<string, number> }[] = [
     {
       input: {
@@ -769,9 +769,8 @@ test("task creation and project edits refresh their work and notifications, not 
       catalog: { key: queryKeys.projects("org") },
       taskActivity: { key: queryKeys.activity("org", taskId) },
       projectActivity: { key: queryKeys.activity("org", "source") },
-      followUps: { key: [...queryKeys.crm("org"), "follow-ups", "deal"] },
+      followUps: { key: [...queryKeys.contactRecords("org"), "follow-ups", "contact"] },
       notifications: { key: queryKeys.notifications("org") },
-      pipeline: { key: queryKeys.crmPipeline("org") },
       search: { key: [...queryKeys.search("org"), "term"] },
       otherWorkspace: { key: queryKeys.project("other", "project"), data: { tasks: [] } },
     });
@@ -782,7 +781,6 @@ test("task creation and project edits refresh their work and notifications, not 
         otherProject: 0,
         followUps: 0,
         notifications: 1,
-        pipeline: 0,
         search: 0,
         otherWorkspace: 0,
       });
@@ -830,12 +828,12 @@ test("sharing a project resets discussions and refreshes its tasks' references l
   }
 });
 
-test("removing a task link refreshes every project, history and backlink, not CRM follow-ups", async () => {
+test("removing a task link refreshes every project, history and backlink, not follow-ups", async () => {
   const fixture = mount({
     otherProject: { key: queryKeys.project("org", "other"), data: { tasks: [] } },
     otherActivity: { key: queryKeys.activity("org", "other") },
     otherRelated: { key: queryKeys.related("org", "other") },
-    followUps: { key: [...queryKeys.crm("org"), "follow-ups", "deal"] },
+    followUps: { key: [...queryKeys.contactRecords("org"), "follow-ups", "contact"] },
     catalog: { key: queryKeys.projects("org") },
     notifications: { key: queryKeys.notifications("org") },
   });
@@ -1001,15 +999,16 @@ test("task writes read only the views their write can change", async () => {
         data: [{ subject: { entityId: "source", location: null } }],
       },
       followUps: {
-        key: [...queryKeys.crm("org"), "follow-ups", "deal"],
+        key: [...queryKeys.contactRecords("org"), "follow-ups", "contact"],
         data: { tasks: [{ entityId: taskId, projectEntityId: "source" }] },
       },
       otherFollowUps: {
-        key: [...queryKeys.crm("org"), "follow-ups", "company"],
+        key: [...queryKeys.contactRecords("org"), "follow-ups", "company"],
         data: { tasks: [{ entityId: "elsewhere", projectEntityId: "elsewhere" }] },
       },
-      crmTimeline: { key: [...queryKeys.crm("org"), "timeline", "deal", "all", null] },
-      crmPipeline: { key: queryKeys.crmPipeline("org") },
+      companyTimeline: {
+        key: [...queryKeys.contactRecords("org"), "timeline", "contact", "all", null],
+      },
       notificationGroups: { key: [...queryKeys.notificationGroupLists("org"), "all"] },
       notificationEvents: { key: queryKeys.notificationEvents("org", "group") },
       notificationUnread: { key: queryKeys.notificationUnread("org") },

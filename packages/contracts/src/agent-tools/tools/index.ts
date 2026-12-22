@@ -17,7 +17,6 @@ export type { ScalarExtensionWrite } from "./extensions.ts";
 export { fileTextPage } from "./files.ts";
 export { linkKinds, linkPreview } from "./links.ts";
 export {
-  configurationDealScopeId,
   publishCatalogConfiguration,
   publishObjectConfiguration,
   readObjectConfiguration,

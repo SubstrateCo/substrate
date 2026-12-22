@@ -76,20 +76,20 @@ test("record hints map only the named aspects of one record", () => {
       id: crypto.randomUUID(),
       organizationId: "org",
       domain: "records",
-      entityType: "deal",
-      entityId: "deal",
+      entityType: "company",
+      entityId: "company",
       location: null,
       aspects: ["activity", "related", "attachments", "discussion"],
     },
     "user",
   );
   expect(targets).toEqual([
-    { queryKey: queryKeys.activity("org", "deal") },
-    { queryKey: queryKeys.related("org", "deal") },
-    { queryKey: queryKeys.recordAttachments("org", "deal") },
-    { queryKey: queryKeys.recordDiscussion("org", "deal") },
-    { queryKey: [...queryKeys.crm("org"), "follow-ups", "deal"] },
-    { queryKey: [...queryKeys.crm("org"), "timeline", "deal"] },
+    { queryKey: queryKeys.activity("org", "company") },
+    { queryKey: queryKeys.related("org", "company") },
+    { queryKey: queryKeys.recordAttachments("org", "company") },
+    { queryKey: queryKeys.recordDiscussion("org", "company") },
+    { queryKey: [...queryKeys.contactRecords("org"), "follow-ups", "company"] },
+    { queryKey: [...queryKeys.contactRecords("org"), "timeline", "company"] },
   ]);
 });
 
@@ -100,11 +100,11 @@ test("record invalidation leaves other records, aspects and workspaces fresh", a
     queryKeys.activity("org", "two"),
     queryKeys.activity("other", "one"),
     queryKeys.related("org", "one"),
-    queryKeys.crmRecord("org", "deals", "one"),
+    companyOptions("org", "one").queryKey,
   ];
   for (const key of [changed, ...untouched]) client.setQueryData(key, []);
   try {
-    await invalidateRecord(client, "org", "deal", "one", ["activity"]);
+    await invalidateRecord(client, "org", "company", "one", ["activity"]);
     expect(client.getQueryState(changed)?.isInvalidated).toBe(true);
     for (const key of untouched) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
   } finally {
@@ -112,12 +112,9 @@ test("record invalidation leaves other records, aspects and workspaces fresh", a
   }
 });
 
-test("child details use their actual container and never treat a deal as a project", () => {
+test("child details use their actual container", () => {
   expect(recordAspectKey("org", "task", "task", "detail", "project")).toEqual(
     queryKeys.project("org", "project"),
-  );
-  expect(recordAspectKey("org", "deal", "deal", "detail", "deal")).toEqual(
-    queryKeys.crmRecord("org", "deals", "deal"),
   );
   expect(recordAspectKey("org", "table_row", "row", "detail", "table")).toEqual([
     ...queryKeys.tables("org"),
@@ -126,7 +123,7 @@ test("child details use their actual container and never treat a deal as a proje
   ]);
 });
 
-test("company hints reach the core company queries, not CRM account keys", () => {
+test("company hints reach the core company queries", () => {
   expect(recordListKey("org", "company")).toEqual(
     collectionOptions("org", "companies").queryKey.slice(0, 4),
   );
@@ -179,8 +176,8 @@ test("related hints refresh both paged record groups and the message context", a
 
 test("a related interaction refreshes its company's rollup without refreshing another company", async () => {
   const client = new QueryClient();
-  const changed = [...queryKeys.crm("org"), "timeline", "company"];
-  const other = [...queryKeys.crm("org"), "timeline", "other"];
+  const changed = [...queryKeys.contactRecords("org"), "timeline", "company"];
+  const other = [...queryKeys.contactRecords("org"), "timeline", "other"];
   client.setQueryData(changed, []);
   client.setQueryData(other, []);
   try {

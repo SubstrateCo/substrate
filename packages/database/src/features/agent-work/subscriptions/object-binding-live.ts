@@ -83,7 +83,7 @@ function objectBindingPredicate(
                   where lc->>'id'=v->>'lifecycleId'
                 ))
                 and coalesce(v->>'retired','false')='false'
-                and (vc.object_key='deal' or ${readable(sql`vc.scope_id`)})
+                and ${readable(sql`vc.scope_id`)}
                 and not exists (
                   select 1 from (values (vf->>'fromStateId'), (vf->>'toStateId')) requested(id)
                   where requested.id is not null and not exists (

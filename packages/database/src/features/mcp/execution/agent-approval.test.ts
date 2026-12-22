@@ -22,7 +22,7 @@ test("background creation waits for the owner, keeps the desktop and runtime and
     .set({
       model: "custom",
       memoryModel: "cheap",
-      disabledApps: ["crm"],
+      disabledApps: ["tasks"],
       maxConcurrentTurns: 1,
       executionLimits: { ...defaultExecutionLimits, starts: 2, tools: null },
     })
@@ -52,7 +52,7 @@ test("background creation waits for the owner, keeps the desktop and runtime and
     model: null,
     memoryModel: null,
     instructions: input.instructions,
-    disabledApps: ["crm"],
+    disabledApps: ["tasks"],
     maxConcurrentTurns: 1,
     executionLimits: { ...defaultExecutionLimits, starts: 2 },
   });

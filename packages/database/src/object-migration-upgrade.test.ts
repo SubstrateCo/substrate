@@ -192,7 +192,8 @@ test("0088 databases preserve populated tables and ordered references through th
     });
 
     const after = await legacyData(sql);
-    for (const [table, rows] of Object.entries(before)) expect(after[table]).toEqual(rows);
+    for (const [table, rows] of Object.entries(before))
+      if (rows.length) expect(after[table]).toEqual(rows);
     expect(await triggers(sql)).toEqual(beforeTriggers);
     const [history] =
       await sql`SELECT count(*)::integer AS count FROM drizzle.__drizzle_migrations`;

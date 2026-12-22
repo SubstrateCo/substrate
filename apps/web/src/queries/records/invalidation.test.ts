@@ -5,19 +5,19 @@ import { domainTargets, invalidateTargets } from "../targets";
 import { invalidateRecordWrite } from "./invalidation";
 import { expect, test } from "bun:test";
 
-test("CRM writes refresh customer details, tasks, and related context only in their workspace", async () => {
+test("Contact writes refresh customer details, tasks, and related context only in their workspace", async () => {
   const client = new QueryClient();
   const affected = [
     [...queryKeys.contacts("workspace"), "companies"],
     [...queryKeys.contacts("workspace"), "record", "person"],
     [...queryKeys.contactInteractions("workspace"), "person"],
-    queryKeys.crmRecord("workspace", "deals", "deal"),
-    queryKeys.activity("workspace", "deal"),
+    queryKeys.contactRecord("workspace", "follow-ups", "company"),
+    queryKeys.activity("workspace", "company"),
     queryKeys.related("workspace", "person"),
     queryKeys.project("workspace", "project"),
   ];
   const foreign = [
-    queryKeys.crmRecord("other", "deals", "deal"),
+    queryKeys.contactRecord("other", "follow-ups", "company"),
     queryKeys.contacts("other"),
     queryKeys.contactInteractions("other"),
   ];
@@ -31,10 +31,10 @@ test("CRM writes refresh customer details, tasks, and related context only in th
   }
 });
 
-test("task changes refresh derived CRM follow-ups without touching another workspace", async () => {
+test("task changes refresh derived follow-ups without touching another workspace", async () => {
   const client = new QueryClient();
-  const followUps = [...queryKeys.crm("workspace"), "follow-ups", "deal"];
-  const foreign = [...queryKeys.crm("other"), "follow-ups", "deal"];
+  const followUps = [...queryKeys.contactRecords("workspace"), "follow-ups", "company"];
+  const foreign = [...queryKeys.contactRecords("other"), "follow-ups", "company"];
   client.setQueryData(followUps, { nextAction: { dueDate: "2026-11-13" } });
   client.setQueryData(foreign, { nextAction: null });
   try {

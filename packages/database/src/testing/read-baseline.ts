@@ -7,8 +7,6 @@ const reference = {
   "contact detail, one email": [1.875, 2.295],
   "contact list, 100 contacts": [1.501, 1.715],
   "contact search, 1000 contacts + 50000 tasks": [5.739, 6.064],
-  "deal list, 20 deals": [2.432, 4.037],
-  "pipeline board, 250 visible of 300 deals": [2.969, 4.164],
   "link summary, 1 record": [3.678, 5.566],
   "link summary, 4 records": [3.391, 6.013],
   "thread preview, 60 replies": [10.615, 12.904],

@@ -94,10 +94,9 @@ async function fillRecordDetails(
         SELECT entity_id AS id FROM entities
         WHERE organization_id = ${org} AND entity_type = ${type} ORDER BY created_at LIMIT 1`)
     )[0]!.id;
-  const [contact, company, deal, event, project, task] = [
+  const [contact, company, event, project, task] = [
     await first("contact"),
     await first("company"),
-    await first("deal"),
     await first("calendar_event"),
     await first("project"),
     await first("task"),
@@ -137,10 +136,8 @@ async function fillRecordDetails(
   const [taskScope] = await db.execute<{ id: string }>(sql`
     SELECT access_entity_id AS id FROM entities
     WHERE organization_id = ${org} AND entity_id = ${task}`);
-  // Include workspace and container scopes in the purge fixture.
   for (const [objectKey, scopeId, entityId] of [
     ["task", taskScope!.id, task],
-    ["deal", "00000000-0000-0000-0000-000000000000", deal],
     ["table_row", cell!.table, cell!.row],
   ] as const) {
     const variantId = crypto.randomUUID();
@@ -234,9 +231,6 @@ async function fillRecordDetails(
     ), affiliation AS (
       INSERT INTO contact_affiliations (organization_id, contact_entity_id, company_entity_id)
       VALUES (${org}, ${contact}, ${company})
-    ), deal_contact AS (
-      INSERT INTO crm_deal_contacts (organization_id, deal_entity_id, contact_entity_id)
-      VALUES (${org}, ${deal}, ${contact})
     ), attendee AS (
       INSERT INTO calendar_event_attendees
         (organization_id, event_entity_id, email, normalized_email, response_status)

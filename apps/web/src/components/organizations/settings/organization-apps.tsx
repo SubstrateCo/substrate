@@ -14,10 +14,6 @@ import { ResourceBoundary } from "@/components/feedback/states/resource-boundary
 import { SettingsList, SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import {
-  experimentalAppsDescription,
-  isExperimentalApp,
-} from "@/components/workspace/apps/experimental-apps";
 import { contactsApp, workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { resourceState } from "@/lib/resource-state";
 import {
@@ -58,13 +54,8 @@ const catalogEntries: readonly [id: AppId, description: string, skill?: string][
   ],
   [
     "tasks",
-    "Plan projects, assign tasks, and track work. Includes Projects and CRM follow-up tasks.",
+    "Plan projects, assign tasks, and track work. Includes Projects and follow-up tasks.",
     "substrate-tasks",
-  ],
-  [
-    "crm",
-    "Manage accounts, deals, and customer relationships. Enable independently of Tasks.",
-    "substrate-crm",
   ],
   [
     "calendar",
@@ -77,23 +68,13 @@ const catalog = catalogEntries.map(([id, description, skill]) => {
   return { id, label: app.label, icon: app.icon, description, skill };
 });
 
-const catalogSections = [
-  { title: "Workspace apps", entries: catalog.filter((entry) => !isExperimentalApp(entry.id)) },
-  {
-    title: "Experimental",
-    description: experimentalAppsDescription,
-    entries: catalog.filter((entry) => isExperimentalApp(entry.id)),
-  },
-];
-
 const disableCopy: Record<OptionalAppId, string> = {
   interfaces:
     "Interfaces will be unavailable to everyone in this organization, and agents cannot build them. Their definitions and the records they show are preserved. Enable Interfaces again to restore access.",
   tables:
     "Tables and their rows will be unavailable to everyone in this organization. Existing data is preserved. Enable Tables again to restore access.",
   tasks:
-    "Tasks, Projects, and CRM follow-up tasks will be unavailable to everyone in this organization. Existing projects and tasks are preserved. Enable Tasks again to restore access.",
-  crm: "Accounts and deals will be unavailable to everyone in this organization. Existing CRM data is preserved. Contacts, interactions and Tasks stay available. Enable CRM again to restore access.",
+    "Tasks, Projects, and follow-up tasks will be unavailable to everyone in this organization. Existing projects and tasks are preserved. Enable Tasks again to restore access.",
   calendar:
     "Calendar and calendar settings will be unavailable to everyone in this organization. Contacts and interactions from past meetings are preserved. Enable Calendar again to restore access.",
 };
@@ -131,94 +112,77 @@ export function OrganizationApps({
         name="apps"
         onRetry={() => void settings.refetch()}
       >
-        {(data) =>
-          catalogSections.map((section) =>
-            section.entries.length === 0 ? null : (
-              <SettingsSection
-                key={section.title}
-                title={section.title}
-                description={section.description}
-              >
-                <SettingsList label={`${section.title} list`}>
-                  {section.entries.map(({ id, label, icon: Icon, description, skill }) => {
-                    const controlId = `organization-app-${id}`;
-                    const optional = isOptionalApp(id);
-                    const enabled = data.enabledApps.includes(id);
-                    return (
-                      <CatalogRow
-                        key={id}
-                        picture={<Icon aria-hidden />}
-                        name={
-                          <>
-                            {optional && canManage ? (
-                              <Label htmlFor={controlId}>{label}</Label>
-                            ) : (
-                              label
-                            )}
-                            {isExperimentalApp(id) && <Tag>Experimental</Tag>}
-                          </>
-                        }
-                        detail={description}
-                        actions={
-                          <>
-                            {skill && (
-                              <ul
-                                aria-label={`${label} agent support`}
-                                className="flex items-center gap-1"
-                              >
-                                {[
-                                  {
-                                    Icon: Blocks,
-                                    text: `MCP enabled. Agents can read and change ${label} through MCP tools.`,
-                                  },
-                                  {
-                                    Icon: Sparkles,
-                                    text: `Skill included. Agents get the ${skill} skill, a guide to working in ${label}.`,
-                                  },
-                                ].map(({ Icon: SupportIcon, text }) => (
-                                  <li key={text}>
-                                    <ActionTooltip label={text}>
-                                      <span
-                                        tabIndex={0}
-                                        role="img"
-                                        aria-label={text}
-                                        className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                                      >
-                                        <SupportIcon className="size-4" aria-hidden />
-                                      </span>
-                                    </ActionTooltip>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                            <div className="flex w-20 justify-end">
-                              {!optional && <Tag>Required</Tag>}
-                              {optional && !canManage && (
-                                <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>
-                              )}
-                              {optional && canManage && (
-                                <Switch
-                                  id={controlId}
-                                  checked={enabled}
-                                  disabled={pending}
-                                  onCheckedChange={(checked) => {
-                                    disable.reset();
-                                    if (checked) change(id, true);
-                                    else setDisabling({ id, label });
-                                  }}
-                                />
-                              )}
-                            </div>
-                          </>
-                        }
-                      />
-                    );
-                  })}
-                </SettingsList>
-              </SettingsSection>
-            ),
-          )
-        }
+        {(data) => (
+          <SettingsSection title="Workspace apps">
+            <SettingsList label="Workspace apps list">
+              {catalog.map(({ id, label, icon: Icon, description, skill }) => {
+                const controlId = `organization-app-${id}`;
+                const optional = isOptionalApp(id);
+                const enabled = data.enabledApps.includes(id);
+                return (
+                  <CatalogRow
+                    key={id}
+                    picture={<Icon aria-hidden />}
+                    name={
+                      optional && canManage ? <Label htmlFor={controlId}>{label}</Label> : label
+                    }
+                    detail={description}
+                    actions={
+                      <>
+                        {skill && (
+                          <ul
+                            aria-label={`${label} agent support`}
+                            className="flex items-center gap-1"
+                          >
+                            {[
+                              {
+                                Icon: Blocks,
+                                text: `MCP enabled. Agents can read and change ${label} through MCP tools.`,
+                              },
+                              {
+                                Icon: Sparkles,
+                                text: `Skill included. Agents get the ${skill} skill, a guide to working in ${label}.`,
+                              },
+                            ].map(({ Icon: SupportIcon, text }) => (
+                              <li key={text}>
+                                <ActionTooltip label={text}>
+                                  <span
+                                    tabIndex={0}
+                                    role="img"
+                                    aria-label={text}
+                                    className="flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                                  >
+                                    <SupportIcon className="size-4" aria-hidden />
+                                  </span>
+                                </ActionTooltip>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <div className="flex w-20 justify-end">
+                          {!optional && <Tag>Required</Tag>}
+                          {optional && !canManage && <Tag>{enabled ? "Enabled" : "Disabled"}</Tag>}
+                          {optional && canManage && (
+                            <Switch
+                              id={controlId}
+                              checked={enabled}
+                              disabled={pending}
+                              onCheckedChange={(checked) => {
+                                disable.reset();
+                                if (checked) change(id, true);
+                                else setDisabling({ id, label });
+                              }}
+                            />
+                          )}
+                        </div>
+                      </>
+                    }
+                  />
+                );
+              })}
+            </SettingsList>
+          </SettingsSection>
+        )}
       </ResourceBoundary>
       {disabling && (
         <ConfirmDialog

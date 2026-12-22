@@ -10,10 +10,6 @@ import { createContactsExportRoutes } from "./v1/contacts/export-routes";
 import { createContactsRoutes } from "./v1/contacts/routes";
 import { createContactInteractionsRoutes } from "./v1/context/interactions-routes";
 import { createContextRoutes } from "./v1/context/routes";
-import { createCrmExportRoutes } from "./v1/crm/export-routes";
-import { createCrmFromMessageRoutes } from "./v1/crm/from-message-routes";
-import { createCrmManagementRoutes } from "./v1/crm/management-routes";
-import { createCrmRoutes } from "./v1/crm/routes";
 import { createExternalAssistantOAuthRoutes } from "./v1/external-assistants/oauth-routes";
 import { createExternalAssistantRoutes } from "./v1/external-assistants/routes";
 import { createAttachmentRoutes } from "./v1/files/attachment-routes";
@@ -59,16 +55,12 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/tables", createTablesRoutes(services.tables, scopes))
     .route("/interfaces", createInterfacesRoutes(services.interfaces, scopes))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
-    .route("/crm", createCrmExportRoutes(services.crm, scopes))
-    .route("/crm", createCrmManagementRoutes(services.crm, scopes))
-    .route("/crm", createCrmRoutes(services.crm, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))
     .route("/contacts", createContactsRoutes(services.contacts, scopes))
     .route(
       "/context/interactions",
       createContactInteractionsRoutes(services.contactInteractions, scopes),
     )
-    .route("/crm", createCrmFromMessageRoutes(services.crmFromMessage, scopes))
     .route("/calendar", createCalendarRoutes(services.calendar, scopes))
     .route("/integrations", createIntegrationRoutes(services.integrations, scopes))
     .route("/messaging", createMessagingRoutes(services.messaging, scopes))

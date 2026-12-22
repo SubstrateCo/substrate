@@ -1,6 +1,7 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { variantCatalog } from "@substrate/contracts/objects/variants";
 import { columnDefinition } from "@substrate/contracts/tables/input";
+import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import { objectExtensionValues } from "@substrate/database/schema";
 
 import { commit } from "../../../../packages/database/src/core/effects.ts";
@@ -10,6 +11,7 @@ import { readVariantMetadata } from "../../../../packages/database/src/features/
 import { calls, check, type Scenario, type Step } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { installCustomFields } from "./custom-data-helpers.ts";
+import { newTasks } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
 type Path = "create" | "complete" | "missing-evidence" | "skip-review";
@@ -282,6 +284,50 @@ function taskVariantScenario(path: Path): Scenario {
 }
 
 export const taskVariantScenarios: Scenario[] = [
+  {
+    id: "add-bug-type",
+    area: "records",
+    apps: ["tasks"],
+    budget: 6,
+    steps: [
+      {
+        type: "message",
+        text: "In Website Relaunch, add a task type called Bug. Give it the same workflow and layout as Task, and keep Task as the default. Just set up the type for now, don't file a bug.",
+      },
+    ],
+    async check(world, record) {
+      const projectId = world.projects.website!;
+      const defaults = standardTaskConfiguration(projectId);
+      const task = defaults.catalog.variants[0]!;
+      const saved = await world.owner.projects.taskConfiguration(projectId);
+      const bug = saved.catalog.variants.find((variant) => variant.name === "Bug");
+      const operations = calls(record, "read_object_configuration", "publish_object_configuration")
+        .filter(({ input }) => input.objectKey === "task" && input.scopeId === projectId)
+        .map(({ tool }) => tool);
+      return [
+        check(
+          "reads the project's configuration before publishing the change",
+          operations[0] === "read_object_configuration" &&
+            operations.includes("publish_object_configuration"),
+          operations,
+        ),
+        check(
+          "saves Bug with the existing Task workflow and layout",
+          !!bug &&
+            !bug.retired &&
+            bug.lifecycleId === task.lifecycleId &&
+            saved.layoutByVariant[bug.id] === defaults.layoutByVariant[task.id],
+        ),
+        check(
+          "keeps Task as the default and adds only one type",
+          saved.catalog.defaultVariantId === task.id &&
+            saved.catalog.variants.length === 2 &&
+            saved.catalog.variants.some((item) => item.id === task.id && item.name === "Task"),
+        ),
+        check("creates no task", (await newTasks(world)).length === 0),
+      ];
+    },
+  },
   taskVariantScenario("create"),
   taskVariantScenario("complete"),
   taskVariantScenario("missing-evidence"),

@@ -30,7 +30,7 @@ export function subscriptionSource({
 export const eventGroupLabels: Record<EventGroup, string> = {
   lifecycle: "Created or archived",
   responsibility: "Responsibility changes",
-  progress: "Status or stage",
+  progress: "Status",
   content: "Field edits",
   related: "Links and follow-ups",
   comments: "Comments",
@@ -51,7 +51,7 @@ export function subscriptionCreatorLabel(createdBy: SubscriptionCreator, agentNa
 
 const list = new Intl.ListFormat("en-US", { type: "conjunction" });
 
-/** The record types a type scope names, as running text: "All tasks and deals". */
+/** The record types a type scope names, as running text: "All tasks and companies". */
 function describeRecordTypes(types: readonly EntityType[]) {
   return `All ${list.format(types.map((type) => recordTypes[type].plural.toLowerCase()))}`;
 }

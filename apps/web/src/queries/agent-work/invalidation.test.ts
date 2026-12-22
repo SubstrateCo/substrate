@@ -222,8 +222,8 @@ describe("agent-work mutation invalidation", () => {
     expect(matched(shown, unknown)).toEqual(shown);
   });
 
-  test("an approved CRM call refreshes CRM records and contacts, not messages", () => {
-    const crm = [queryKeys.crmRecord("org", "deals", target), queryKeys.contacts("org")];
+  test("an approved interaction deletion refreshes contact records, not messages", () => {
+    const records = [queryKeys.contactRecord("org", "timeline", target), queryKeys.contacts("org")];
     const keys = agentWorkInvalidations("user", "org", {
       kind: "approved",
       action: {
@@ -231,7 +231,7 @@ describe("agent-work mutation invalidation", () => {
         input: { recordType: "contact_interaction", recordIds: [target] },
       },
     });
-    expect(matched([...crm, queryKeys.messages("org", target)], keys)).toEqual(crm);
+    expect(matched([...records, queryKeys.messages("org", target)], keys)).toEqual(records);
   });
 });
 

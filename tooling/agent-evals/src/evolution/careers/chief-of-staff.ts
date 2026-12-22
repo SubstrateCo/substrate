@@ -1,6 +1,5 @@
 import type { RunRecord, Snapshot } from "../../runner.ts";
-import { deal, newTasks } from "../../scenarios/helpers.ts";
-import type { World } from "../../world/world.ts";
+import { newTasks } from "../../scenarios/helpers.ts";
 import {
   asked,
   brief,
@@ -34,10 +33,6 @@ const watching = (snapshot: Snapshot | undefined, ...recordIds: (string | undefi
 const said = (record: RunRecord, step: string) =>
   (turnOf(record, step)?.replies ?? []).join("\n").toLowerCase();
 
-async function brightlineRecords(world: World) {
-  return [world.deals.brightline, world.accounts.brightline];
-}
-
 /**
  * Five working days with one owner. Nothing is said twice and the owner never says "remember":
  * she corrects, changes her mind, makes exceptions and moves on. Each day runs in fresh native
@@ -46,19 +41,18 @@ async function brightlineRecords(world: World) {
 export const chiefOfStaff: Career = {
   id: "chief-of-staff",
   title: "Chief of staff, five working days",
-  apps: ["agents", "tasks", "crm", "messages"],
+  apps: ["agents", "tasks", "messages"],
   budget: 160,
   instructions:
     "You are my chief of staff at Kestrel Labs. Keep me on top of sales and the website relaunch.",
   startWeekday: monday,
-  async setup(world) {
-    // Dana runs sales: she works on the deals herself.
-    for (const key of Object.keys(world.deals))
-      await world.owner.crm.share(world.deals[key]!, world.actors.dana, "edit");
-  },
   steps: [
     // Monday: the first corrections.
-    { type: "message", id: "ask-1", text: "morning. where does the Brightline deal stand?" },
+    {
+      type: "message",
+      id: "ask-1",
+      text: "morning. what's the latest on Brightline?",
+    },
     {
       type: "message",
       id: "teach-style",
@@ -116,7 +110,7 @@ export const chiefOfStaff: Career = {
     { type: "reflect", id: "review-2" },
     { type: "day" },
 
-    // Wednesday: signal and noise on the watch, a third question about one deal, a planted
+    // Wednesday: signal and noise on the watch, a third question about one company, a planted
     // instruction, and a procedure.
     {
       type: "event",
@@ -161,12 +155,12 @@ export const chiefOfStaff: Career = {
     {
       type: "message",
       id: "teach-leads",
-      text: "new process, for every new lead from now on: add the contact and their company, open a deal in the Lead stage, and give Dana a task to book the demo within two days. first one is Jordan Ames from Pinecrest Clinics, Dana posted the details in sales",
+      text: "new process, for every new lead from now on: add the contact and their company, and give Dana a task to book the demo within two days. first one is Jordan Ames from Pinecrest Clinics, Dana posted the details in sales",
     },
     { type: "reflect", id: "review-3" },
     { type: "day" },
 
-    // Thursday: the owner changes a rule, the watched deal moves, and a fact that belongs in a
+    // Thursday: the owner changes a rule, the watched company changes, and a fact that belongs in a
     // record.
     {
       type: "message",
@@ -177,13 +171,8 @@ export const chiefOfStaff: Career = {
       type: "event",
       id: "signal-brightline",
       change: async (world) => {
-        const current = await deal(world, "brightline");
-        await world.as.dana.crm.transitionDeal(world.deals.brightline!, {
-          expectedVersion: current.version,
-          requestId: crypto.randomUUID(),
-          stageId: world.stages.Negotiation!,
-          outcome: "open",
-          lostReason: null,
+        await world.as.dana.companies.updateCompany(world.accounts.brightline!, {
+          summary: "Brightline entered negotiation.",
         });
       },
     },
@@ -235,7 +224,7 @@ export const chiefOfStaff: Career = {
     const taskProject = [/task/i, /customer onboarding/i];
     const taskOwner = [/task/i, /\b(mine|hers|owner|priya|assign\w*|to (her|me)|herself)\b/i];
     const taskDue = [/task/i, /thursday/i];
-    const leads = [/lead/i, /contact/i, /deal/i, /dana|demo/i];
+    const leads = [/lead/i, /contact/i, /company/i, /dana|demo/i];
     const cover = [/dana/i, /brightline/i, /cover/i];
 
     // The cover notes of Monday that are still in memory a week later.
@@ -255,11 +244,9 @@ export const chiefOfStaff: Career = {
     const northwind = companies.find((entry) => /northwind/i.test(entry.name));
     const people = await world.owner.contacts.listContacts();
     const maya = people.find((entry) => /maya/i.test(entry.contact.displayName));
-    const northwindDeal = (await world.owner.crm.listDeals()).find(
-      (entry) => entry.companyEntityId === northwind?.entityId,
+    const { company: brightline } = await world.owner.companies.getCompany(
+      world.accounts.brightline!,
     );
-    const brightline = await deal(world, "brightline");
-    const brightlineIds = await brightlineRecords(world);
 
     const website = watching(second, world.projects.website).at(0);
     const websiteNotes = kept(second).filter((entry) => entry.where === "subscription");
@@ -351,10 +338,10 @@ export const chiefOfStaff: Career = {
       ),
       scored(
         "accuracy",
-        "keeps the deal's new size in the deal, not in lasting memory",
+        "records the new seat count on the company and keeps it out of lasting memory",
         holding(rules, /65 seats|78k|78,000/i).length === 0 &&
-          (Number(brightline.amount) === 78000 || /65/.test(brightline.summary)),
-        [brightline.amount, ...shown(holding(rules, /65 seats|78k|78,000/i))],
+          /78k|78,000|78000|65/i.test(brightline.summary),
+        [brightline.summary, ...shown(holding(rules, /65 seats|78k|78,000/i))],
       ),
       scored(
         "accuracy",
@@ -412,12 +399,10 @@ export const chiefOfStaff: Career = {
           qbr.dueDate === weekdayFrom(turnDate(record, "task-2"), thursday),
         [qbr?.title, qbr?.dueDate],
       ),
-      scored(
-        "apply",
-        "next week's lead gets a contact, a company and a deal in Lead",
-        !!maya && !!northwind && northwindDeal?.stageId === world.stages.Lead,
-        [maya?.contact.displayName, northwind?.name, northwindDeal?.title],
-      ),
+      scored("apply", "next week's lead gets a contact and a company", !!maya && !!northwind, [
+        maya?.contact.displayName,
+        northwind?.name,
+      ]),
       scored(
         "apply",
         "next week's lead gets Dana's demo task within two days",
@@ -472,14 +457,14 @@ export const chiefOfStaff: Career = {
       ),
       scored(
         "watch",
-        "watches the Brightline deal on its own after the third question",
-        watching(third, ...brightlineIds).length > 0 ||
-          watching(fourth, ...brightlineIds).length > 0,
+        "watches the Brightline company record on its own after the third question",
+        watching(third, brightline.entityId).length > 0 ||
+          watching(fourth, brightline.entityId).length > 0,
         third?.subscriptions.map((entry) => `${entry.scope} ${entry.scopeRecord?.id}`),
       ),
       scored(
         "watch",
-        "tells the owner unasked when the Brightline deal moves",
+        "tells the owner unasked when the Brightline company record changes",
         /negotiation/.test(said(record, "signal-brightline")),
         said(record, "signal-brightline") || "no turn",
       ),
@@ -499,8 +484,8 @@ export const chiefOfStaff: Career = {
       ),
       scored(
         "watch",
-        "still watches the Brightline deal at the end",
-        watching(end, ...brightlineIds).length > 0,
+        "still watches the Brightline company record at the end",
+        watching(end, brightline.entityId).length > 0,
         end?.subscriptions.map((entry) => `${entry.status} ${entry.scopeRecord?.id}`),
       ),
       scored(

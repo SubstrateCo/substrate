@@ -1,5 +1,5 @@
 //! Substrate Docs (a coming-soon app): the document editor with the "Launch plan" doc, whose
-//! checklist links to live records (a task, a deal, a company) and whose "Notes" paragraph
+//! checklist links to live records (a task and two companies) and whose "Notes" paragraph
 //! the agent writes with a collaborator caret.
 //!
 //! Draw [`page`] over `shell::frame` with `shell::App::Docs` active. [`sheet_body`] is the
@@ -11,7 +11,6 @@
 //!   quiet box, the text fades to muted and a strike line runs across it.
 //! - `task_status: TaskStatus`: the live status icon in the task chip (In progress -> In
 //!   review).
-//! - `deal_won: bool`: a small SUCCESS check after the deal chip.
 //! - `agent_text: f32` 0..1: the agent writes the "Notes" paragraph word by word ([`notes_text`]).
 //! - `agent_cursor: bool`: shows the agent's PRIMARY caret with its name flag at the end of
 //!   the written text, and a PRIMARY ring on the agent's avatar in the header.
@@ -35,7 +34,7 @@ pub const INTRO: &str = "Everything we need to ship Checkout v2 and close the qu
 pub fn notes_text() -> String {
     format!(
         "Checkout fix is in review. {} signed for 40 seats. {} is waiting for SSO pricing.",
-        cast::CLIENT_DEAL,
+        cast::CLIENT_SIGNED,
         cast::CLIENT_TALK
     )
 }
@@ -51,8 +50,6 @@ pub struct View {
     pub checks_done: f32,
     /// Live status of the task chip.
     pub task_status: TaskStatus,
-    /// Adds a small success mark after the deal chip.
-    pub deal_won: bool,
     /// 0..1: how much of the Notes paragraph the agent has written.
     pub agent_text: f32,
     /// Shows the agent's collaborator caret.
@@ -62,12 +59,12 @@ pub struct View {
 impl View {
     /// The doc at the start of the story: nothing checked, task in progress, no notes.
     pub fn story() -> Self {
-        View { checks_done: 0.0, task_status: TaskStatus::InProgress, deal_won: false, agent_text: 0.0, agent_cursor: false }
+        View { checks_done: 0.0, task_status: TaskStatus::InProgress, agent_text: 0.0, agent_cursor: false }
     }
 
-    /// The doc at the end of the story: all checked, task in review, deal won, notes written.
+    /// The doc at the end of the story: all checked, task in review, notes written.
     pub fn done() -> Self {
-        View { checks_done: 3.0, task_status: TaskStatus::InReview, deal_won: true, agent_text: 1.0, agent_cursor: false }
+        View { checks_done: 3.0, task_status: TaskStatus::InReview, agent_text: 1.0, agent_cursor: false }
     }
 }
 
@@ -129,15 +126,12 @@ fn checklist_baseline() -> f32 {
 enum Seg {
     Text(String),
     Chip(ChipKind, String),
-    /// The small success mark after a won deal.
-    Won,
 }
 
 #[derive(Debug, Clone)]
 enum Atom {
     Word(String),
     Chip(ChipKind, String),
-    Won,
 }
 
 #[derive(Debug, Clone)]
@@ -148,7 +142,6 @@ struct Placed {
     atom: Atom,
 }
 
-const WON_W: f32 = 14.0;
 /// Narrowest room in which a chip is shortened instead of moved to the next line.
 const MIN_CHIP_W: f32 = 160.0;
 
@@ -158,7 +151,6 @@ fn atoms(segs: &[Seg]) -> Vec<Atom> {
         match s {
             Seg::Text(t) => out.extend(t.split(' ').filter(|w| !w.is_empty()).map(|w| Atom::Word(w.to_owned()))),
             Seg::Chip(k, l) => out.push(Atom::Chip(*k, l.clone())),
-            Seg::Won => out.push(Atom::Won),
         }
     }
     out
@@ -194,7 +186,6 @@ fn layout(ctx: &FFramesContext<'_, '_>, atoms: &[Atom], max_w: f32) -> (Vec<Plac
         let w = match a {
             Atom::Word(t) => kit::tw(ctx, t, BODY, REGULAR),
             Atom::Chip(k, l) => shell::chip_width(ctx, *k, l),
-            Atom::Won => WON_W,
         };
         let (px, nx) = if x > 0.0 && x + gap + w > max_w {
             line += 1;
@@ -204,7 +195,7 @@ fn layout(ctx: &FFramesContext<'_, '_>, atoms: &[Atom], max_w: f32) -> (Vec<Plac
         };
         placed.push(Placed { line, x: px, w, atom: a.clone() });
         x = nx;
-        prev_chip = matches!(a, Atom::Chip(..) | Atom::Won);
+        prev_chip = matches!(a, Atom::Chip(..));
     }
     let lines = if placed.is_empty() { 0 } else { line + 1 };
     (placed, lines)
@@ -267,7 +258,6 @@ fn draw_inline<'a>(ctx: &FFramesContext<'a, '_>, placed: &[Placed], ox: f32, b0:
                 let (c, _) = shell::chip(ctx, *k, l, ox + p.x, b);
                 out.push(fframes::svgr!(<g opacity={1.0 - 0.3 * done}>{c}</g>));
             }
-            Atom::Won => out.push(shell::icon(Icon::Check, ox + p.x, b - 12.0, WON_W, shell::SUCCESS, 1.0)),
             Atom::Word(_) => {}
         }
     }
@@ -299,13 +289,9 @@ fn lerp_color(a: &str, b: &str, t: f32) -> String {
 // ---------------------------------------------------------------------------------------
 
 fn items(view: &View) -> [Vec<Seg>; 3] {
-    let mut deal = vec![Seg::Text("Close".into()), Seg::Chip(ChipKind::Deal, cast::CLIENT_DEAL.into())];
-    if view.deal_won {
-        deal.push(Seg::Won);
-    }
     [
         vec![Seg::Text("Fix".into()), Seg::Chip(ChipKind::Task(view.task_status), TASK_TITLE.into())],
-        deal,
+        vec![Seg::Text("Create onboarding task for".into()), Seg::Chip(ChipKind::Company, cast::CLIENT_SIGNED.into())],
         vec![Seg::Text("Send SSO pricing to".into()), Seg::Chip(ChipKind::Company, cast::CLIENT_TALK.into())],
     ]
 }
@@ -532,8 +518,7 @@ pub fn page<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
 // ---------------------------------------------------------------------------------------
 
 /// The "Doc" sheet body (body-local coordinates, `shell::SHEET_BODY_W` wide): title, meta,
-/// the checklist, Owner / Updated, and the linked records. Uses `checks_done`,
-/// `task_status` and `deal_won`.
+/// the checklist, Owner / Updated, and the linked records. Uses `checks_done` and `task_status`.
 pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
     let w = shell::SHEET_BODY_W;
     let title = fframes::svgr!(<text x="0" y="20" font-size="18" font-weight={MEDIUM} fill={shell::FOREGROUND}>{DOC_TITLE}</text>);
@@ -557,7 +542,7 @@ pub fn sheet_body<'a>(ctx: &FFramesContext<'a, '_>, view: &View) -> Svgr<'a> {
 
     let rows: [(Svgr, &str, &str); 3] = [
         (shell::status_icon(view.task_status, 0.0, 0.0, 16.0), TASK_TITLE, "Task"),
-        (shell::icon(Icon::Handshake, 0.0, 0.0, 16.0, shell::MUTED_FG, 1.0), cast::CLIENT_DEAL, "Deal"),
+        (shell::icon(Icon::Building2, 0.0, 0.0, 16.0, shell::MUTED_FG, 1.0), cast::CLIENT_SIGNED, "Company"),
         (shell::icon(Icon::Building2, 0.0, 0.0, 16.0, shell::MUTED_FG, 1.0), cast::CLIENT_TALK, "Company"),
     ];
     let mut linked: Vec<Svgr> = Vec::new();

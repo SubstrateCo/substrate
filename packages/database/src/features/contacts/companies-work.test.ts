@@ -2,7 +2,7 @@ import { RepositoryContext } from "../../core/repository-context";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
-import { mcpCompanyTools } from "../mcp/crm/companies";
+import { mcpCompanyTools } from "../mcp/contacts/companies";
 import { companiesRepository } from "./companies";
 import { queryCompanyObjects } from "./company-objects";
 import { expect, test } from "bun:test";
@@ -24,12 +24,6 @@ test("MCP company patches read scalars once and never hydrate related collection
     title: "Buyer",
     isPrimary: true,
   });
-  const [stage] = await owner.crm.ensurePipeline();
-  await owner.crm.createDeal({
-    title: "Renewal",
-    stageId: stage!.id,
-    companyEntityId: company.entityId,
-  });
   const tracked = recordQueries();
   const context = new RepositoryContext(tracked.db, {
     organizationId: f.orgA,
@@ -43,8 +37,7 @@ test("MCP company patches read scalars once and never hydrate related collection
   });
   expect(saved.record).toEqual({ ...company, name: "Renamed" });
   expect(tracked.queries.filter((query) => selectsFrom(query, "companies"))).toHaveLength(1);
-  for (const table of ["contact_affiliations", "crm_deals"])
-    expect(tracked.queries.filter((query) => selectsFrom(query, table))).toEqual([]);
+  expect(tracked.queries.filter((query) => selectsFrom(query, "contact_affiliations"))).toEqual([]);
   expect((await owner.activity.list(company.entityId)).items[0]).toMatchObject({
     action: "updated",
     changedFields: ["name"],

@@ -1,30 +1,38 @@
-import type {
-  CompanyWrite,
-  contactFromMessage,
-  ContactWrite,
-} from "@substrate/contracts/contacts/input";
+import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
+import type { ContactRecordWrite, contactTimeline } from "@substrate/contracts/contacts/records";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { WorkspaceScope } from "../../shared/scope/types";
 import { serviceResult } from "../../shared/service-result";
-import { exportCrm } from "../crm/export";
+import { exportContacts } from "./export";
 import type { z } from "zod";
 
 export function createContactsService(deps: { publish: CommittedPublisher }) {
   return {
-    export: exportCrm,
+    export: exportContacts,
+    timeline: (scope: WorkspaceScope, input: z.output<typeof contactTimeline>) =>
+      serviceResult(() => scope.repositories.contactRecords.timeline(input.entityId, input)),
+    followUps: (scope: WorkspaceScope, id: string) =>
+      serviceResult(() => scope.repositories.contactRecords.followUps(id)),
+    createFollowUp: (scope: WorkspaceScope, input: ContactRecordWrite) =>
+      serviceResult(async () =>
+        deps.publish(
+          await scope.repositories.transaction((repos) =>
+            repos.contactRecords.createFollowUp(input),
+          ),
+        ),
+      ),
     list: (
       scope: WorkspaceScope,
       input: Parameters<WorkspaceScope["repositories"]["contacts"]["listContacts"]>[0],
     ) => serviceResult(() => scope.repositories.contacts.contactListPage(input)),
     get: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contacts.getContact(id)),
-    fromMessage: (scope: WorkspaceScope, input: z.output<typeof contactFromMessage>) =>
+    fromMessage: (scope: WorkspaceScope, input: ContactFromMessage) =>
       serviceResult(async () =>
         deps.publish(
-          await scope.repositories.transaction((repos) =>
-            repos.crmFromMessage.create({ ...input, kind: "contact" }),
-          ),
+          await scope.repositories.transaction((repos) => repos.contactFromMessage.create(input)),
         ),
       ),
     mutate: (scope: WorkspaceScope, input: ContactWrite) =>

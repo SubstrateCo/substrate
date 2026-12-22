@@ -1,5 +1,4 @@
 import { contactRequestOperations } from "./contacts/requests.ts";
-import { crmRequestOperations } from "./crm/requests.ts";
 import { interfaceRequestOperations } from "./interfaces/requests.ts";
 import { meetingRingRequestOperations } from "./meetings/rings.ts";
 import { tableRequestOperations } from "./tables/requests.ts";
@@ -16,7 +15,6 @@ export const requestOperations = [
   "save_file",
   "update_file_record",
   ...contactRequestOperations,
-  ...crmRequestOperations,
   ...taskRequestOperations,
   ...tableRequestOperations,
   ...interfaceRequestOperations,

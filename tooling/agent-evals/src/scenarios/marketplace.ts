@@ -50,7 +50,7 @@ export const marketplaceScenarios: Scenario[] = cases.map((entry) => {
     id: `marketplace-${entry.id}`,
     area: "workflows",
     apps: ["messages", "agents"],
-    appsOff: ["tasks", "crm"],
+    appsOff: ["tasks"],
     instructions: template.instructions,
     budget: 5,
     steps: [{ type: "message", text: entry.text }],

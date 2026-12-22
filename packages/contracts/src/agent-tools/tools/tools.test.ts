@@ -22,7 +22,7 @@ test("retired mail tools are not accepted by either tool endpoint", () => {
   for (const tool of ["search_inbox", "read_inbox_message"]) {
     expect(mcpCall.safeParse({ ...scope, tool }).success).toBe(false);
     expect(localToolCall.safeParse({ ...scope, tool, sessionId: "s" }).success).toBe(false);
-    expect(leaseTools("main", ["tasks", "crm"])).not.toContain(tool);
+    expect(leaseTools("main", ["tasks"])).not.toContain(tool);
   }
 });
 
@@ -88,7 +88,7 @@ test("only keeper sessions can update memory", () => {
   expect(main).toContain("remember");
   expect(main).toContain("forget");
   expect(main).not.toContain("update_memory");
-  expect(leaseTools("keeper", ["tasks", "crm"])).toEqual(["update_memory"]);
+  expect(leaseTools("keeper", ["tasks"])).toEqual(["update_memory"]);
 });
 
 /**
@@ -234,20 +234,19 @@ test("message and task results from a server without file tools still parse, wit
 });
 
 test("every write with a requestId names what a replay or proposal must check", () => {
-  // Their checks are not about records: a setting, the owner's own sidebar groups, the agent's
+  // Their checks are not about records: the owner's own sidebar groups, the agent's
   // wake or subscription, a published message, a new channel.
   const special = [
     "create_agent",
     "update_agent",
     "create_channel",
-    "update_crm_settings",
     "update_sidebar_section",
     "wake_me",
     "update_subscription",
     "unsubscribe",
     "reply",
     "upload_file",
-    // Configuration scopes include a workspace catalog, not only record-backed containers.
+    // Configuration replay checks access to the scope through its domain reader.
     "publish_object_configuration",
     // Access requests check the request receipt, not readability of the requested record.
     "request_access",

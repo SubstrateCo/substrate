@@ -25,8 +25,6 @@ export function recordListKey(
       return queryKeys.contactInteractions(organizationId);
     case "company":
       return [...queryKeys.contacts(organizationId), "companies"];
-    case "deal":
-      return [...queryKeys.crm(organizationId), "deals", "list"];
     case "table":
       return [...queryKeys.tables(organizationId), "list"];
     case "table_row":
@@ -70,8 +68,6 @@ function recordDetailKey(
       return [...queryKeys.contactInteractions(organizationId), "record", entityId];
     case "company":
       return [...queryKeys.contacts(organizationId), "company", entityId];
-    case "deal":
-      return queryKeys.crmRecord(organizationId, "deals", entityId);
     case "calendar_event":
       return queryKeys.calendarEvent(organizationId, entityId);
     case "table":

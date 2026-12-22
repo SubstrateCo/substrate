@@ -2,7 +2,7 @@ import { hashKey, QueryClient, QueryObserver, type QueryKey } from "@tanstack/re
 
 import { queryKeys } from "../keys";
 import { collectionOptions } from "../records/collection";
-import { recordAspectKey, recordListKey } from "../records/keys";
+import { recordAspectKey } from "../records/keys";
 import { invalidateCompanyWrite, invalidateContactWrite } from "./mutations";
 import { expect, test } from "bun:test";
 
@@ -20,8 +20,7 @@ async function readsAfter(
     const index = hashes.indexOf(event.query.queryHash);
     if (index >= 0) reads[index]!++;
   });
-  const data = () =>
-    Object.assign([], { contacts: [], affiliations: [], deals: [], company: null });
+  const data = () => Object.assign([], { contacts: [], affiliations: [] });
   const stops = keys.map((queryKey) =>
     new QueryObserver(client, {
       queryKey,
@@ -45,7 +44,6 @@ async function readsAfter(
 const unrelated = [
   [...queryKeys.contacts("org"), "record", "someone"],
   queryKeys.contactInteractions("org"),
-  recordListKey("org", "deal"),
   queryKeys.tasks("org"),
   queryKeys.calendar("org"),
   queryKeys.messagePages("org"),

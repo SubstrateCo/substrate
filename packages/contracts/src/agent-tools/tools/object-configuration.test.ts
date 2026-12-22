@@ -1,9 +1,5 @@
 import { standardTaskConfiguration } from "../../tasks/configuration.ts";
-import {
-  configurationDealScopeId,
-  publishObjectConfiguration,
-  readObjectConfiguration,
-} from "./object-configuration.ts";
+import { publishObjectConfiguration, readObjectConfiguration } from "./object-configuration.ts";
 import { externalServerTools, leaseTools, mcpTools, toolCallPolicy } from "./registry.ts";
 import { expect, test } from "bun:test";
 
@@ -24,17 +20,16 @@ test("configuration tools exclude human-backed interfaces but remain available t
   }
 });
 
-test("configuration scope uses a project, table or the workspace deal catalog, never a guessed default", () => {
+test("configuration scope uses a project or table, never a guessed default", () => {
   for (const objectKey of ["task", "table_row"] as const) {
     expect(readObjectConfiguration.parse({ objectKey, scopeId })).toEqual({ objectKey, scopeId });
     expect(
-      readObjectConfiguration.safeParse({ objectKey, scopeId: configurationDealScopeId }).success,
+      readObjectConfiguration.safeParse({
+        objectKey,
+        scopeId: "00000000-0000-0000-0000-000000000000",
+      }).success,
     ).toBe(false);
   }
-  expect(
-    readObjectConfiguration.parse({ objectKey: "deal", scopeId: configurationDealScopeId }),
-  ).toEqual({ objectKey: "deal", scopeId: configurationDealScopeId });
-  expect(readObjectConfiguration.safeParse({ objectKey: "deal", scopeId }).success).toBe(false);
   expect(readObjectConfiguration.safeParse({ objectKey: "contact", scopeId }).success).toBe(false);
   expect(readObjectConfiguration.safeParse({ objectKey: "task" }).success).toBe(false);
 });
@@ -62,26 +57,23 @@ test("task publication preserves the complete native fields and layouts contract
 });
 
 test("other scoped catalogs require a revision and reject native task configuration", () => {
-  for (const objectKey of ["deal", "table_row"] as const) {
-    const input = {
-      requestId,
-      objectKey,
-      scopeId: objectKey === "deal" ? configurationDealScopeId : scopeId,
-      configuration: { expectedRevision: 0, catalog },
-    };
-    expect(publishObjectConfiguration.parse(input)).toEqual(input);
+  const input = {
+    requestId,
+    objectKey: "table_row" as const,
+    scopeId,
+    configuration: { expectedRevision: 0, catalog },
+  };
+  expect(publishObjectConfiguration.parse(input)).toEqual(input);
+  expect(
+    publishObjectConfiguration.safeParse({ ...input, configuration: nativeConfiguration }).success,
+  ).toBe(false);
+  for (const expectedRevision of [undefined, -1, 1.5])
     expect(
-      publishObjectConfiguration.safeParse({ ...input, configuration: nativeConfiguration })
-        .success,
+      publishObjectConfiguration.safeParse({
+        ...input,
+        configuration: { catalog, expectedRevision },
+      }).success,
     ).toBe(false);
-    for (const expectedRevision of [undefined, -1, 1.5])
-      expect(
-        publishObjectConfiguration.safeParse({
-          ...input,
-          configuration: { catalog, expectedRevision },
-        }).success,
-      ).toBe(false);
-  }
 });
 
 test("publication rejects caller-controlled risk, approvals and read-only revision fields", () => {

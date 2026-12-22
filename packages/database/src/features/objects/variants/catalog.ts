@@ -14,8 +14,6 @@ import {
 import { validateVariantCatalog } from "../../../core/objects/variants/rules";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
-import { crmStages } from "../../crm/schema";
-import { claimCrmPipeline } from "../../crm/settings/pipeline";
 import { tasks } from "../../tasks/tasks.schema";
 import { authorizedObjectDefinition } from "../definitions";
 import { claimExtensionSchema, readExtensionSchema } from "../extensions/catalog";
@@ -27,20 +25,13 @@ export type VariantScope = {
   scopeId: string;
 };
 
-export const dealVariantScope = {
-  objectKey: "deal",
-  scopeId: "00000000-0000-0000-0000-000000000000",
-} as const satisfies VariantScope;
-
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function validateScope(scope: VariantScope) {
   if (
     !variantObjectKeys.includes(scope.objectKey) ||
     !uuid.test(scope.scopeId) ||
-    (scope.objectKey === "deal"
-      ? scope.scopeId !== dealVariantScope.scopeId
-      : scope.scopeId === dealVariantScope.scopeId)
+    scope.scopeId === "00000000-0000-0000-0000-000000000000"
   )
     throw new ValidationError("Invalid variant scope.");
 }
@@ -63,10 +54,6 @@ export async function authorizeVariantScope(
   const actor = await ctx.requireActiveActor();
   await requireAppsEnabled(ctx, requiredAppsForEntityType(scope.objectKey));
   if (write && actor.type !== (agent ? "agent" : "human")) throw new AccessDeniedError();
-  if (scope.objectKey === "deal") {
-    if (write) await ctx.requireOrganizationAdmin({ human: !agent });
-    return;
-  }
   const access = await ctx.requireAccess(scope.scopeId, write ? "owner" : "view", {
     type: scope.objectKey === "task" ? "project" : "table",
   });
@@ -76,7 +63,7 @@ export async function authorizeVariantScope(
   }
 }
 
-/** Server-only. A catalog is readable only through its authorized workspace or container. */
+/** Server-only. A catalog is readable only through its authorized container. */
 export async function readVariantCatalog(
   ctx: RepositoryContext,
   scope: VariantScope,
@@ -181,22 +168,6 @@ async function publicationDefinition(ctx: RepositoryContext, scope: VariantScope
   return { definition: extensionDefinition(ctx.scope.organizationId, schema), schema };
 }
 
-async function categories(ctx: RepositoryContext, scope: VariantScope, catalog: VariantCatalog) {
-  if (scope.objectKey === "task") return taskStatusValues;
-  if (scope.objectKey === "table_row") return ["open", "completed", "canceled"];
-  const stages = await ctx.db
-    .select({ id: crmStages.id, retired: crmStages.retired })
-    .from(crmStages)
-    .where(eq(crmStages.organizationId, ctx.scope.organizationId));
-  // Historical mappings must survive a rename after the stage and state retire.
-  const active = new Set(
-    catalog.lifecycles.flatMap(({ states }) =>
-      states.filter((state) => !state.retired).map((state) => state.category),
-    ),
-  );
-  return stages.filter((stage) => !stage.retired || !active.has(stage.id)).map((stage) => stage.id);
-}
-
 /** Trusted server entry point. Publication never migrates or rewrites record values. */
 export function publishVariantCatalog(
   ctx: RepositoryContext,
@@ -265,7 +236,11 @@ export async function validateVariantCatalogPublication(
         schema: options.schema,
       }
     : await publicationDefinition(tx, scope);
-  validateVariantCatalog(parsed.data, definition, await categories(tx, scope, parsed.data));
+  validateVariantCatalog(
+    parsed.data,
+    definition,
+    scope.objectKey === "task" ? taskStatusValues : ["open", "completed", "canceled"],
+  );
   const standard =
     scope.objectKey === "task" ? standardTaskConfiguration(scope.scopeId).catalog : undefined;
   // Archived tasks also keep virtual memberships; only deleted tasks can be ignored.
@@ -350,8 +325,6 @@ function publishCatalog(
     // Enforce the same write-context boundary as native commands before any raw catalog write.
     void tx.effects;
     await authorizeVariantScope(tx, scope, true, agent);
-    if (scope.objectKey === "deal" && !(await claimCrmPipeline(tx)))
-      throw new ConflictError("The pipeline changed. Try again.");
     const {
       previous,
       schema,

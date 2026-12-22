@@ -6,6 +6,5 @@ export const frontierScenarios = [
   "frontier-table-paginated-bulk",
   "frontier-task-provenance-after-handoff",
   "frontier-frozen-shortlist",
-  "frontier-forecast-revisions",
   "frontier-declined-replacement",
 ];

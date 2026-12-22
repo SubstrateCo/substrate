@@ -341,7 +341,7 @@ test("owners cannot read or change each other's agents", async () => {
     enabled: false,
     maxConcurrentTurns: 2,
     executionLimits,
-    disabledApps: ["crm"],
+    disabledApps: ["tasks"],
     substrateGuide: false,
   });
   expect(updated).toMatchObject({
@@ -350,14 +350,14 @@ test("owners cannot read or change each other's agents", async () => {
     model: "test-model",
     memoryModel: "memory-model",
     enabled: false,
-    disabledApps: ["crm"],
+    disabledApps: ["tasks"],
     substrateGuide: false,
   });
   expect((await owner.list()).agents[0]).toMatchObject({
     memoryModel: "memory-model",
     maxConcurrentTurns: 2,
     executionLimits,
-    disabledApps: ["crm"],
+    disabledApps: ["tasks"],
     substrateGuide: false,
   });
 });

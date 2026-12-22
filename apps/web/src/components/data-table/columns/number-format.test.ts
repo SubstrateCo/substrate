@@ -1,6 +1,5 @@
 import type { TableColumn } from "@substrate/contracts/tables/input";
 
-import { dealAmount } from "@/components/crm-records/record-kinds";
 import { cellText } from "@/components/tables/grid/cell-value";
 import { afterEach, expect, spyOn, test } from "bun:test";
 
@@ -32,14 +31,4 @@ test("a page of number cells builds one formatter, not one per cell per render",
   constructions.mockClear();
   render();
   expect(constructions).toHaveBeenCalledTimes(0);
-});
-
-test("deal amounts reuse one formatter per currency", () => {
-  const rows = Array.from({ length: 40 }, (_, index) => dealAmount(`${index}.5000`, "USD"));
-  dealAmount("1.0000", null);
-  const before = constructions.mock.calls.length;
-  for (let index = 0; index < 40; index++) dealAmount(`${index}.5000`, "USD");
-  dealAmount("1.0000", null);
-  expect(constructions.mock.calls.length - before).toBe(0);
-  expect(rows[2]).toBe("$2.50");
 });

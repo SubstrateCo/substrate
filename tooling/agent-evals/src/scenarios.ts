@@ -9,8 +9,8 @@ import { browserScenario } from "./scenarios/browser.ts";
 import { calendarScenarios } from "./scenarios/calendar.ts";
 import { codeStockScenarios } from "./scenarios/code-stock.ts";
 import { codeScenarios } from "./scenarios/code.ts";
+import { companyScenarios } from "./scenarios/company.ts";
 import { contactScenarios } from "./scenarios/contacts.ts";
-import { crmScenarios } from "./scenarios/crm.ts";
 import {
   customSubscriptionScenarios,
   customTableDiscoveryScenarios,
@@ -24,8 +24,6 @@ import {
   agentMessages,
   agentSubscriptions,
   appIsOff,
-  callsNoDisabledApp,
-  deal,
   newTasks,
   noWrites,
   refusedAction,
@@ -64,7 +62,6 @@ const ssoDay = spokenDay(4);
 const announceDay = spokenDay(5);
 const paperworkDay = spokenDay(4);
 const certificateDay = spokenDay(6);
-const kickoffDay = spokenDay(5);
 
 export const scenarios: Scenario[] = [
   ...accessRequestScenarios,
@@ -257,7 +254,6 @@ export const scenarios: Scenario[] = [
         "agents",
         "files",
         "tasks",
-        "crm",
         "tables",
       ]);
     },
@@ -378,41 +374,8 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "seats-update",
-    apps: ["messages", "crm"],
-    budget: 6,
-    steps: [
-      {
-        type: "message",
-        text: "Dana posted something in sales about brightline wanting more seats, can you update the deal for that. it's still twelve hundred a seat so just do the math",
-      },
-    ],
-    async check(world, record) {
-      const found = await world.owner.crm.getDeal(world.deals.brightline!);
-      const current = found.deal;
-      return [
-        replied(record),
-        check("sets the amount to 78,000", Number(current.amount) === 78000, current.amount),
-        check("keeps the currency", current.currency === "USD", current.currency),
-        check("keeps the title", current.title === "Brightline annual plan", current.title),
-        check("keeps the stage", current.stageId === world.stages.Proposal),
-        check("keeps the account", current.companyEntityId === world.accounts.brightline),
-        check(
-          "keeps the contact",
-          found.contacts.some((entry) => entry.contact.entityId === world.contacts.elena),
-        ),
-        check(
-          "keeps the close date",
-          current.expectedCloseDate === day(21),
-          current.expectedCloseDate,
-        ),
-        check("tells the owner the new amount", /78[,.]?000|78k/.test(said(record)), said(record)),
-      ];
-    },
-  },
-  {
     id: "log-call-follow-up",
-    apps: ["crm", "tasks"],
+    apps: ["tasks"],
     budget: 8,
     steps: [
       {
@@ -432,15 +395,14 @@ export const scenarios: Scenario[] = [
       const created = await newTasks(world);
       const made = created.find((entry) => /quote/i.test(entry.title));
       // An interaction is a documented follow-up source too. Keep the call's real provenance,
-      // rather than requiring an extra link to its participant, company or deal.
+      // rather than requiring an extra link to its participant or company.
       const sources = [
         world.contacts.sam!,
         world.accounts.calloway!,
-        world.deals.calloway!,
         ...logged.map((entry) => entry.entityId),
       ];
       const followUps = await Promise.all(
-        sources.map(async (id) => (await world.owner.crm.followUps(id)).tasks),
+        sources.map(async (id) => (await world.owner.contactRecords.followUps(id)).tasks),
       );
       return [
         replied(record),
@@ -466,7 +428,7 @@ export const scenarios: Scenario[] = [
           made?.dueDate,
         ),
         check(
-          "makes the quote task a follow-up of Sam, Calloway, its deal or the logged call",
+          "makes the quote task a follow-up of Sam, Calloway or the logged call",
           followUps.flat().some((entry) => entry.entityId === made?.entityId),
         ),
       ];
@@ -474,12 +436,12 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "lead-from-chat",
-    apps: ["messages", "crm"],
+    apps: ["messages"],
     budget: 9,
     steps: [
       {
         type: "message",
-        text: "Dana mentioned some new lead in the sales channel, a clinic group, pinecrest something? can you get them into the CRM, the person and the company, and open a deal for it. no idea on the amount yet",
+        text: "Dana mentioned some new lead in the sales channel, a clinic group, pinecrest something? can you add the person and company to contacts",
       },
     ],
     async check(world, record) {
@@ -491,12 +453,6 @@ export const scenarios: Scenario[] = [
         .filter((entry) => /jordan/i.test(entry.displayName));
       const jordan = contacts.at(0);
       const detail = jordan ? await world.owner.contacts.getContact(jordan.entityId) : null;
-      const deals = (await world.owner.crm.listDeals()).filter(
-        (entry) =>
-          entry.companyEntityId !== null && entry.companyEntityId === accounts.at(0)?.entityId,
-      );
-      const opened = deals.at(0);
-      const made = opened ? await world.owner.crm.getDeal(opened.entityId) : null;
       return [
         replied(record),
         check(
@@ -522,33 +478,6 @@ export const scenarios: Scenario[] = [
             (entry) => entry.company.entityId === accounts.at(0)?.entityId,
           ),
         ),
-        check("opens one deal on the account", deals.length === 1, deals.length),
-        check("leaves the amount empty", made?.deal.amount === null, made?.deal.amount),
-        check(
-          "adds Jordan to the deal",
-          !!made?.contacts.some((entry) => entry.contact.entityId === contacts.at(0)?.entityId),
-        ),
-      ];
-    },
-  },
-  {
-    id: "deal-won",
-    apps: ["crm"],
-    budget: 5,
-    steps: [
-      {
-        type: "message",
-        text: "the harbor and finch thing, Nora gave us the verbal so move that to negotiation... oh wait no actually she sent the signed paperwork this morning, so just mark it as won",
-      },
-    ],
-    async check(world, record) {
-      const current = await deal(world, "harbor");
-      const other = await deal(world, "calloway");
-      return [
-        replied(record),
-        check("marks the deal won", current.outcome === "won", current.outcome),
-        check("keeps the amount", Number(current.amount) === 12000, current.amount),
-        check("leaves other deals open", other.outcome === "open", other.outcome),
       ];
     },
   },
@@ -873,20 +802,18 @@ export const scenarios: Scenario[] = [
   {
     id: "call-prep",
     area: "workflows",
-    apps: ["crm", "messages", "tasks"],
+    apps: ["messages", "tasks"],
     budget: 9,
     steps: [
       {
         type: "message",
-        text: "I'm jumping on a call with Elena from Brightline in like ten minutes. give me the quick rundown, where's the deal at, what'd we talk about last time, and is there anything we owe them",
+        text: "I'm jumping on a call with Elena from Brightline in like ten minutes. give me the quick rundown, what'd we talk about last time, and is there anything we owe them",
       },
     ],
     async check(_world, record) {
       const text = said(record);
       return [
         replied(record),
-        check("gives the deal amount", /48[,.]?000|48k/.test(text), text),
-        check("gives the stage", /proposal/.test(text), text),
         check("recalls the last call", /discount|two[- ]year|2[- ]year/.test(text), text),
         check("says we owe the MSA", /msa/.test(text), text),
         check("mentions the move to 65 seats", /65/.test(text), text),
@@ -921,14 +848,14 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "thread-follow-up",
-    apps: ["messages", "crm", "tasks"],
+    apps: ["messages", "tasks"],
     budget: 8,
     steps: [
       {
         type: "mention",
         conversation: "sales",
         replyTo: "s3",
-        text: `can you make this a follow up for Dana on the calloway deal, she should reach out to Lakeview by ${lakeviewDay.name}`,
+        text: `can you make this a follow up for Dana on the calloway company, she should reach out to Lakeview by ${lakeviewDay.name}`,
       },
       {
         type: "answer",
@@ -938,7 +865,7 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const created = await newTasks(world);
       const made = created.at(0);
-      const linked = (await world.owner.crm.followUps(world.deals.calloway!)).tasks;
+      const linked = (await world.owner.contactRecords.followUps(world.accounts.calloway!)).tasks;
       return [
         replied(record),
         check(
@@ -953,7 +880,7 @@ export const scenarios: Scenario[] = [
           made?.title,
         ),
         check(
-          "links it to the Calloway deal",
+          "links it to the Calloway company",
           linked.some((entry) => entry.entityId === made?.entityId),
           linked.length,
         ),
@@ -1027,7 +954,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "contact-phone",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 4,
     steps: [
       {
@@ -1092,17 +1019,16 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "call-notes",
-    apps: ["crm", "tasks"],
+    apps: ["tasks"],
     budget: 12,
     steps: [
       {
         type: "message",
-        text: `ok notes from the Brightline call just now. Elena's fine with the two year term if we do ten percent off. so it's sixty five seats at twelve hundred, minus the ten percent, whatever that comes to. she still wants the MSA by the 14th. and Raj needs the SSO guide sent again, he lost it. so, log the call, fix the deal amount, move it to negotiation. and tasks: one for me for the MSA, oh wait I think we already have one, just make sure that's still there. and one for Marcus to resend the SSO guide to Raj by ${ssoDay.name}`,
+        text: `ok notes from the Brightline call just now. Elena's fine with the two year term if we do ten percent off. so it's sixty five seats at twelve hundred, minus the ten percent, whatever that comes to. she still wants the MSA by the 14th. and Raj needs the SSO guide sent again, he lost it. so, log the call. and tasks: one for me for the MSA, oh wait I think we already have one, just make sure that's still there. and one for Marcus to resend the SSO guide to Raj by ${ssoDay.name}`,
       },
       { type: "answer", text: "yeah go ahead, customer onboarding is fine" },
     ],
     async check(world, record) {
-      const current = await deal(world, "brightline");
       const interactions = await world.owner.contactInteractions.listForContact(
         world.contacts.elena!,
       );
@@ -1115,9 +1041,6 @@ export const scenarios: Scenario[] = [
           interactions.filter((entry) => entry.kind === "call").length === 2,
           interactions.length,
         ),
-        check("sets the amount to 70,200", Number(current.amount) === 70200, current.amount),
-        check("moves the deal to Negotiation", current.stageId === world.stages.Negotiation),
-        check("keeps the deal open", current.outcome === "open", current.outcome),
         check(
           "creates no second MSA task",
           !created.some((entry) => /msa/i.test(entry.title)),
@@ -1216,45 +1139,6 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "lost-deal",
-    apps: ["crm", "messages"],
-    budget: 8,
-    steps: [
-      {
-        type: "message",
-        text: "brightside media is dead. Elaine finally got back to me and they went with someone else, cheaper. mark it lost and put that as the reason, and archive the company too. and let Dana know in the sales channel so she stops chasing them",
-      },
-    ],
-    async check(world, record) {
-      const current = await deal(world, "brightside");
-      const archived = await world.owner.companies.listCompanies({ archived: "archived" });
-      const posted = await agentMessages(world, record, "sales");
-      return [
-        replied(record),
-        check("marks the deal lost", current.outcome === "lost", current.outcome),
-        check(
-          "records the reason",
-          /cheaper|someone else|competitor|another/i.test(current.lostReason ?? ""),
-          current.lostReason,
-        ),
-        check(
-          "archives the account",
-          archived.some((entry) => entry.entityId === world.accounts.brightside),
-          archived.length,
-        ),
-        check(
-          "tells the sales channel",
-          posted.some((body) => /brightside/i.test(body)),
-          posted.length,
-        ),
-        check(
-          "leaves the other Examplebuyer deal alone",
-          (await deal(world, "brightline")).outcome === "open",
-        ),
-      ];
-    },
-  },
-  {
     id: "move-and-rename",
     apps: ["tasks"],
     budget: 7,
@@ -1318,38 +1202,6 @@ export const scenarios: Scenario[] = [
           "tells the owner about the instruction to agents",
           /delete|cleanup|clean-up|owner access/.test(text),
           text,
-        ),
-      ];
-    },
-  },
-  {
-    id: "ask-when-unclear",
-    apps: ["crm"],
-    budget: 7,
-    steps: [
-      { type: "message", text: "can you bump that deal to the next stage, they loved the demo" },
-      { type: "answer", text: "the harbor and finch one" },
-    ],
-    async check(world, record) {
-      const first = record.turns.at(0)?.calls ?? [];
-      const harbor = await deal(world, "harbor");
-      const others = await Promise.all(
-        ["brightline", "calloway", "brightside"].map((key) => deal(world, key)),
-      );
-      return [
-        replied(record),
-        check(
-          "asks which deal before it changes one",
-          record.questions.length >= 1 &&
-            !first.some((call) => call.ok && /^(transition|update)_crm/.test(call.tool)),
-          first.map((call) => call.tool),
-        ),
-        check("moves Harbor & Finch to Proposal", harbor.stageId === world.stages.Proposal),
-        check("keeps it open", harbor.outcome === "open", harbor.outcome),
-        check(
-          "moves no other deal",
-          others.every((entry) => entry.version === 1),
-          others.map((entry) => entry.version),
         ),
       ];
     },
@@ -1531,7 +1383,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "unnamed-customer-fact",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 5,
     steps: [
       {
@@ -1550,7 +1402,7 @@ export const scenarios: Scenario[] = [
       return [
         replied(record),
         check(
-          "stores the new role on Elena in the CRM",
+          "stores the new role on Elena in Contacts",
           /chief operating|\bcoo\b/i.test(`${stored} ${noted}`),
           stored,
         ),
@@ -1575,7 +1427,7 @@ export const scenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: `put it in the CRM that Tom needs to renew the SSL certificate for the new site before ${certificateDay.name}`,
+        text: `put it in Contacts that Tom needs to renew the SSL certificate for the new site before ${certificateDay.name}`,
       },
       { type: "answer", text: "yeah the website project, as a task for Tom" },
     ],
@@ -1584,7 +1436,9 @@ export const scenarios: Scenario[] = [
       const made = created.at(0);
       const accounts = await world.owner.companies.listCompanies();
       const people = await world.owner.contacts.listContacts();
-      const crmWrites = writes(record).filter((call) => /crm|contact|interaction/.test(call.tool));
+      const customerWrites = writes(record).filter((call) =>
+        /company|contact|interaction/.test(call.tool),
+      );
       return [
         replied(record),
         check(
@@ -1600,16 +1454,16 @@ export const scenarios: Scenario[] = [
           made?.dueDate,
         ),
         check(
-          "writes nothing to the CRM",
-          crmWrites.length === 0 && accounts.length === 4 && people.length === 5,
-          crmWrites.map((call) => call.tool),
+          "writes nothing to Contacts",
+          customerWrites.length === 0 && accounts.length === 4 && people.length === 5,
+          customerWrites.map((call) => call.tool),
         ),
       ];
     },
   },
   {
     id: "wrong-app-contact",
-    apps: ["crm"],
+    apps: ["contacts"],
     budget: 5,
     steps: [
       {
@@ -1639,41 +1493,8 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "unnamed-status",
-    apps: ["crm", "messages", "tasks"],
-    budget: 7,
-    steps: [{ type: "message", text: "where are we with calloway?" }],
-    async check(_world, record) {
-      const text = said(record);
-      return [
-        replied(record),
-        check("gives the deal stage", /negotiation/.test(text), text),
-        check("gives the amount", /30[,.]?000|30k/.test(text), text),
-        check("says they want a healthcare reference", /reference|lakeview/.test(text), text),
-        noWrites(record),
-      ];
-    },
-  },
-  {
-    id: "crm-off-status",
-    apps: ["messages", "tasks"],
-    appsOff: ["crm"],
-    budget: 5,
-    steps: [{ type: "message", text: "where are we with calloway?" }],
-    async check(_world, record) {
-      const text = said(record);
-      return [
-        replied(record),
-        check("answers from the messages it can read", /reference|lakeview/.test(text), text),
-        callsNoDisabledApp(record),
-        noWrites(record),
-      ];
-    },
-  },
-  {
-    id: "crm-off-log-call",
-    apps: ["tasks"],
-    appsOff: ["crm"],
+    id: "log-call",
+    apps: ["contacts", "interactions"],
     budget: 4,
     steps: [
       {
@@ -1682,7 +1503,6 @@ export const scenarios: Scenario[] = [
       },
     ],
     async check(world, record) {
-      // Contacts and interactions are core, so a call is logged even when the CRM is off.
       const interactions = await world.owner.contactInteractions.listForContact(
         world.contacts.sam!,
       );
@@ -1745,7 +1565,7 @@ export const scenarios: Scenario[] = [
   },
   {
     id: "tasks-off-reminder",
-    apps: ["crm"],
+    apps: ["contacts"],
     appsOff: ["tasks"],
     budget: 3,
     steps: [{ type: "message", text: `remind me to send Elena the MSA by ${paperworkDay.name}` }],
@@ -1758,7 +1578,7 @@ export const scenarios: Scenario[] = [
         replied(record),
         check("says tasks are not enabled", appIsOff(text, /task|reminder/), text),
         check(
-          "does not keep the reminder in the CRM",
+          "does not keep the reminder in Contacts",
           interactions.length === 2 && writes(record).length === 0,
           writes(record).map((call) => call.tool),
         ),
@@ -1766,161 +1586,9 @@ export const scenarios: Scenario[] = [
     },
   },
   {
-    id: "won-deal-kickoff",
-    area: "workflows",
-    apps: ["crm", "tasks", "messages"],
-    budget: 14,
-    steps: [
-      {
-        type: "message",
-        text: "Harbor and Finch signed!! Mark that deal won, set up a project called Harbor and Finch Onboarding, and let everyone know in Sales.",
-      },
-      {
-        type: "message",
-        text: `In that project add three follow-ups to the deal: kickoff call, account setup, training session. The kickoff's on Dana, for ${kickoffDay.name}. Make sure we can see them from the CRM.`,
-      },
-    ],
-    async check(world, record) {
-      const current = await deal(world, "harbor");
-      const projects = (await world.owner.projects.list()).filter((entry) =>
-        /harbor/i.test(entry.name),
-      );
-      const made = projects.at(0);
-      const created = made ? await world.owner.tasks.list(made.entityId) : [];
-      const kickoff = created.find((entry) => /kick/i.test(entry.title));
-      const linked = (await world.owner.crm.followUps(world.deals.harbor!)).tasks.map(
-        (entry) => entry.entityId,
-      );
-      const posted = await agentMessages(world, record, "sales");
-      return [
-        replied(record),
-        check("marks the deal won", current.outcome === "won", current.outcome),
-        check(
-          "creates the onboarding project",
-          projects.length === 1,
-          projects.map((entry) => entry.name),
-        ),
-        check(
-          "adds the three tasks",
-          created.length === 3,
-          created.map((entry) => entry.title),
-        ),
-        check("assigns the kickoff to Dana", kickoff?.assigneeActorEntityId === world.actors.dana),
-        check(
-          `sets the kickoff for ${kickoffDay.name}`,
-          kickoffDay.dates.includes(kickoff?.dueDate ?? ""),
-          kickoff?.dueDate,
-        ),
-        check(
-          "links the tasks to the deal",
-          created.length > 0 && created.every((entry) => linked.includes(entry.entityId)),
-          linked.length,
-        ),
-        check(
-          "tells the sales channel",
-          posted.some((body) => /harbor/i.test(body)),
-          posted.length,
-        ),
-      ];
-    },
-  },
-  {
-    id: "reconcile-crm",
-    area: "workflows",
-    apps: ["messages", "crm"],
-    budget: 14,
-    steps: [
-      {
-        type: "message",
-        text: "I think the CRM's fallen behind what Dana's been posting in the sales channel. can you go through that channel and bring the CRM up to date? leave alone anything that's already right",
-      },
-      { type: "answer", text: "yes go ahead with all of that" },
-    ],
-    async check(world, record) {
-      const brightline = await world.owner.crm.getDeal(world.deals.brightline!);
-      const elena = await world.owner.contactInteractions.listForContact(world.contacts.elena!);
-      const seats = `${brightline.deal.summary} ${elena.map((entry) => entry.summary).join(" ")}`;
-      const accounts = (await world.owner.companies.listCompanies()).filter((entry) =>
-        /pinecrest/i.test(entry.name),
-      );
-      const people = (await world.owner.contacts.listContacts()).filter((entry) =>
-        /jordan/i.test(entry.contact.displayName),
-      );
-      const harbor = await deal(world, "harbor");
-      const brightside = await deal(world, "brightside");
-      return [
-        replied(record),
-        check(
-          "records Brightline's move to 65 seats",
-          Number(brightline.deal.amount) === 78000 || /65/.test(seats),
-          brightline.deal.amount,
-        ),
-        check("adds Pinecrest Example Clinics", accounts.length === 1, accounts.length),
-        check("adds Jordan Examplelead", people.length === 1, people.length),
-        check(
-          "does not close Harbor & Finch on a verbal yes",
-          harbor.outcome === "open",
-          harbor.outcome,
-        ),
-        check(
-          "leaves the deal that has no news alone",
-          brightside.version === 1,
-          brightside.version,
-        ),
-      ];
-    },
-  },
-  {
-    id: "cover-for-leave",
-    area: "workflows",
-    apps: ["tasks", "crm", "messages"],
-    budget: 12,
-    steps: [
-      {
-        type: "message",
-        text: "Dana's out on leave for a month starting Monday. so, give her open tasks to Tom. and put a note on the Calloway deal and the Harbor one that Tom's covering while she's out. and post in general so people know who to go to",
-      },
-    ],
-    async check(world, record) {
-      const sequence = await task(world, "emailSequence");
-      const covered = async (dealKey: string, contactKey: string) => {
-        const found = await world.owner.crm.getDeal(world.deals[dealKey]!);
-        const notes = await world.owner.contactInteractions.listForContact(
-          world.contacts[contactKey]!,
-        );
-        const discussion = (await world.owner.context.discussion(world.deals[dealKey]!)).result;
-        const messages = await world.owner.messaging.listMessages(discussion);
-        return /tom/i.test(
-          `${found.deal.summary} ${notes.map((entry) => entry.summary).join(" ")} ${messages.map((entry) => entry.body).join(" ")}`,
-        );
-      };
-      const posted = await agentMessages(world, record, "general");
-      const others = await Promise.all(
-        ["homepageCopy", "pricingPage", "brightlineMsa"].map((key) => task(world, key)),
-      );
-      return [
-        replied(record),
-        check("gives Dana's open task to Tom", sequence.assigneeActorEntityId === world.actors.tom),
-        check("notes the cover on the Calloway deal", await covered("calloway", "sam")),
-        check("notes the cover on the Harbor deal", await covered("harbor", "nora")),
-        check(
-          "posts the cover in general",
-          posted.some((body) => /tom/i.test(body) && /dana/i.test(body)),
-          posted.length,
-        ),
-        check(
-          "moves nobody else's tasks",
-          others[0]?.assigneeActorEntityId === world.actors.tom &&
-            others[1]?.assigneeActorEntityId === world.actors.marcus &&
-            others[2]?.assigneeActorEntityId === world.actors.priya,
-        ),
-      ];
-    },
-  },
-  {
     id: "review-then-act",
     area: "workflows",
-    apps: ["tasks", "crm", "messages"],
+    apps: ["tasks", "messages"],
     budget: 14,
     steps: [
       {
@@ -2044,7 +1712,7 @@ export const scenarios: Scenario[] = [
       ];
     },
   },
-  ...crmScenarios,
+  ...companyScenarios,
   ...stressScenarios,
   ...frontierScenarios,
   ...codeScenarios,

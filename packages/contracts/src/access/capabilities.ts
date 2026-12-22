@@ -30,14 +30,13 @@ export function taskCapabilities({
   };
 }
 
-/** Editors of a CRM record archive and restore it, and reassign responsibility while it is active. */
-export function crmRecordCapabilities(access: RecordAccess) {
+/** Editors can archive and restore contacts and companies. */
+export function contactRecordCapabilities(access: RecordAccess) {
   const capabilities = entityCapabilities(access);
   return {
     ...capabilities,
-    canReassign: capabilities.canEdit,
     canArchive: atLeast(access.level, "edit"),
   };
 }
 
-export type CrmRecordCapabilities = ReturnType<typeof crmRecordCapabilities>;
+export type ContactRecordCapabilities = ReturnType<typeof contactRecordCapabilities>;

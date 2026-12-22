@@ -19,7 +19,6 @@ test("temporary records open the exact record over the current app and preserve 
     "task",
     "company",
     "contact",
-    "deal",
     "contact_interaction",
     "calendar_event",
     "table_row",
@@ -87,10 +86,10 @@ test("app deep links preserve their original workspace and exact targets", () =>
   });
 });
 
-test("a conversation opened from a CRM record keeps that source", () => {
+test("a conversation opened from a company keeps that source", () => {
   expect(
-    messageLink("team", "conversation", undefined, { type: "deal", entityId: "renewal" }).search,
-  ).toMatchObject({ conversationId: "conversation", sourceType: "deal", sourceId: "renewal" });
+    messageLink("team", "conversation", undefined, { type: "company", entityId: "acme" }).search,
+  ).toMatchObject({ conversationId: "conversation", sourceType: "company", sourceId: "acme" });
 });
 
 test("external assistant navigation stays in its workspace and replaces the previous view", () => {

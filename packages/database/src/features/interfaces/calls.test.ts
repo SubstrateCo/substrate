@@ -39,7 +39,7 @@ async function setup() {
   const column = columnDefinition.parse({ id: crypto.randomUUID(), name: "Stage", type: "text" });
   const tables = tablesRepository(context(f.alice));
   const table = await tables.create(
-    createTable.parse({ requestId: crypto.randomUUID(), name: "Deals", columns: [column] }),
+    createTable.parse({ requestId: crypto.randomUUID(), name: "Orders", columns: [column] }),
   );
   const { rows } = await tables.mutate(
     mutateRows.parse({
@@ -52,7 +52,7 @@ async function setup() {
   const board = await interfacesRepository(context(f.alice)).create(
     createInterface.parse({
       requestId: crypto.randomUUID(),
-      name: "Deals board",
+      name: "Orders board",
       definition: { spec: { root: "page", elements: { page: { type: "Separator" } } } },
     }),
   );

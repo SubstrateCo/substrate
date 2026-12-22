@@ -758,7 +758,7 @@ test("an enabled app the agent stops using rotates its epoch", async () => {
 test("an agent that goes without an app the organization has off keeps its epoch", async () => {
   const f = await started();
   const sent = await f.message();
-  f.catalog[0]!.disabledApps = ["crm"];
+  f.catalog[0]!.disabledApps = ["tasks"];
   f.runtime.agentsChanged();
   await f.settle();
   const after = await f.store.nativeSessions.get(organizationId, sent.sessionId);

@@ -16,7 +16,6 @@ const hits = [
   { id: "task", kind: "task", location: "project" },
   { id: "project", kind: "project" },
   { id: "acme", kind: "company" },
-  { id: "renewal", kind: "deal" },
   { id: "maya", kind: "contact" },
   { id: "reply", kind: "message", conversationId: "launch" },
   { id: "leads", kind: "table" },
@@ -34,7 +33,6 @@ test("results hide records whose app is off", () => {
     searchResultItems(hits, "team", enabled(...apps)).map((item) => item.id);
   expect(kinds()).toEqual(["acme", "maya", "reply"]);
   expect(kinds("tasks")).toEqual(["task", "project", "acme", "maya", "reply"]);
-  expect(kinds("crm")).toEqual(["acme", "renewal", "maya", "reply"]);
   expect(kinds("tables")).toEqual(["acme", "maya", "reply", "leads", "lead"]);
   expect(kinds("calendar", "interfaces")).toEqual(["acme", "maya", "reply", "review", "board"]);
 });
@@ -50,12 +48,11 @@ const overlay = (record: string): ReturnType<typeof destination> => ({
 });
 
 test("work records open in the overlay while containers and messages open in their app", () => {
-  const all = enabled("tasks", "crm", "tables", "calendar", "interfaces");
+  const all = enabled("tasks", "tables", "calendar", "interfaces");
   expect(searchResultItems(hits, "team", all).map((i) => destination(i.link))).toEqual([
     overlay("task"),
     workLink("team", "project"),
     overlay("acme"),
-    overlay("renewal"),
     overlay("maya"),
     messageLink("team", "launch", "reply"),
     tableLink("team", "leads"),
@@ -65,7 +62,7 @@ test("work records open in the overlay while containers and messages open in the
   ]);
 });
 
-test("a person and their interactions open the exact record also when CRM is off", () => {
+test("a person and their interactions open the exact record", () => {
   const people = [
     { id: "maya", kind: "contact" },
     { id: "call", kind: "contact_interaction", location: "maya" },

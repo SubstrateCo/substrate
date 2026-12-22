@@ -10,7 +10,7 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-import { followUpsCache } from "../crm/options";
+import { followUpsCache } from "../contact-records/options";
 import { queryKeys } from "../keys";
 import { conversationListCache } from "../messaging/options";
 import { realtimeHealth } from "../realtime/health";
@@ -329,7 +329,7 @@ function removedWorkResets(
  */
 function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[] {
   const { action } = input;
-  const followUps = [...queryKeys.crm(organizationId), "follow-ups"];
+  const followUps = [...queryKeys.contactRecords(organizationId), "follow-ups"];
   const locations = [...queryKeys.tasks(organizationId), "location"];
   const descriptions = [...queryKeys.tasks(organizationId), "task"];
   const attachments = queryKeys.recordAttachments(organizationId);
@@ -378,7 +378,7 @@ function followUpTargets(
 ): QueryTarget[] {
   return client
     .getQueryCache()
-    .findAll({ queryKey: [...queryKeys.crm(organizationId), "follow-ups"] })
+    .findAll({ queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] })
     .filter((query) => {
       const followUps = followUpsCache.read(query);
       return !followUps || followUps.tasks.some(matches);

@@ -1,6 +1,6 @@
 import { appIds, type AppId } from "../apps/index.ts";
 import { harnessConfiguration, type RuntimeAgentDefinition } from "./configuration.ts";
-import { startupSkills } from "./skills/registry.ts";
+import { retiredStartupSkillIds, startupSkills } from "./skills/registry.ts";
 import { expect, test } from "bun:test";
 
 const definition: RuntimeAgentDefinition = {
@@ -52,7 +52,7 @@ test("the guide prepends Substrate's instructions, and enabled apps install thei
   expect(installed).not.toContain("substrate-inbox");
   expect(agent.managedSkills.map((skill) => skill.id)).toEqual([
     ...startupSkills.map((skill) => skill.id),
-    "substrate-inbox",
+    ...retiredStartupSkillIds,
   ]);
   expect(agent.managedSkills.find((skill) => skill.id === "substrate-inbox")).toMatchObject({
     installed: false,
@@ -85,17 +85,17 @@ test("without the guide the agent runs on its own instructions and keeps its too
 });
 
 test("a disabled app removes its skill and tools, and the core tools stay", () => {
-  const agent = runtimeAgent({ disabledApps: ["tasks"] }, ["tasks", "crm"]);
+  const agent = runtimeAgent({ disabledApps: ["tasks"] }, ["tasks"]);
   const installed = agent.managedSkills.filter((skill) => skill.installed).map((skill) => skill.id);
   expect(installed).not.toContain("substrate-tasks");
-  expect(installed).toContain("substrate-crm");
+  expect(installed).toContain("substrate-contacts");
   expect(agent.tools?.main).not.toContain("create_task");
-  expect(agent.tools?.main).toContain("create_crm_deal");
+  expect(agent.tools?.main).toContain("create_contact");
   for (const core of ["reply", "save_handoff", "get_me", "search", "delete_records"])
     expect(agent.tools?.main).toContain(core);
 });
 
 test("disabling an app the organization has not enabled changes nothing", () => {
-  const disabled = runtimeAgent({ disabledApps: ["crm"] }, ["tasks"]);
-  expect(disabled).toEqual(runtimeAgent({}, ["tasks"]));
+  const disabled = runtimeAgent({ disabledApps: ["tasks"] }, []);
+  expect(disabled).toEqual(runtimeAgent({}, []));
 });

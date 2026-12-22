@@ -4,7 +4,6 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import { extensionObjectKeys } from "../../../core/objects/extensions/definition";
 import { calendarRecordAdapters } from "../../calendar/record-adapters";
 import { contactRecordAdapters } from "../../contacts/record-adapters";
-import { crmRecordAdapters } from "../../crm/record-adapters";
 import { attachedFilesEdge, fileRecordAdapters } from "../../files/record-adapters";
 import { interfaceRecordAdapters } from "../../interfaces/record-adapters";
 import { messagingRecordAdapters } from "../../messaging/record-adapters";
@@ -29,7 +28,6 @@ import { sql, type SQLWrapper } from "drizzle-orm";
 const recordAdapters = {
   ...taskRecordAdapters,
   ...contactRecordAdapters,
-  ...crmRecordAdapters,
   ...calendarRecordAdapters,
   ...tableRecordAdapters,
   ...interfaceRecordAdapters,

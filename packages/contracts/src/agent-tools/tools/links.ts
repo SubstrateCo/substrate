@@ -19,7 +19,7 @@ export const messageRecord = z.object({ type: recordType, id, title: z.string(),
 
 const linkedMessage = messageRef.extend({ author: actor, ...excerpt, createdAt: timestamp, kind });
 
-/** The explicit links of a task, project or CRM record that the reader can see. */
+/** The explicit links of a task, project or customer record that the reader can see. */
 export const recordLinks = z
   .object({
     messages: z
@@ -46,8 +46,8 @@ export const recordLinks = z
     recordCount: z.number().int().describe("All linked records you can read."),
   })
   .describe(
-    "Explicit links you can read. Structural relationships, such as a deal's company, are in the record itself. A link never grants access.",
+    "Explicit links you can read. Structural relationships, such as a task's project, are in the record itself. A link never grants access.",
   );
 
-/** The detail of a contact, company or deal. */
+/** The detail of a contact or company. */
 export const linkedRecordDetail = z.object({ record: jsonRecord, linked: recordLinks });

@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { ReactNode } from "react";
 
-import { followUpsOptions } from "../crm/options";
+import { followUpsOptions } from "../contact-records/options";
 import { queryKeys } from "../keys";
 import { discussionPreviewOptions } from "../messaging/options";
 import { useRecordSectionsPending } from "./detail-readiness";

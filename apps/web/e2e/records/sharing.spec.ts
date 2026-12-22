@@ -9,7 +9,7 @@ async function enable(actor: Actor) {
   const response = await actor.request.patch("/api/v1/organizations/apps", {
     data: {
       organizationId: actor.organizationId,
-      enabledApps: [...coreAppIds, "tasks", "crm", "tables", "interfaces"],
+      enabledApps: [...coreAppIds, "tasks", "tables", "interfaces"],
     },
   });
   expect(response.ok()).toBe(true);

@@ -92,19 +92,19 @@ test("duplicate column identities are rejected", () => {
 test("record columns name linkable record types and hold record IDs with explicit cardinality", () => {
   expect(() => column("record", { types: [] })).toThrow();
   expect(() => column("record", { types: ["actor"] })).toThrow();
-  expect(() => column("record", { types: ["deal", "deal"] })).toThrow();
+  expect(() => column("record", { types: ["company", "company"] })).toThrow();
   const first = crypto.randomUUID();
   const second = crypto.randomUUID();
-  const single = column("record", { types: ["deal", "task"] });
+  const single = column("record", { types: ["company", "task"] });
   expect(validateCellValue(single, [first])).toEqual([first]);
   expect(() => validateCellValue(single, [first, second])).toThrow();
-  const several = column("record", { types: ["deal"], multiple: true });
+  const several = column("record", { types: ["company"], multiple: true });
   expect(validateCellValue(several, [first, second])).toEqual([first, second]);
 });
 
 test("a record cell is read as references and written back as their IDs", () => {
   const entityId = crypto.randomUUID();
-  const read = [{ entityType: "deal" as const, entityId, title: null }];
+  const read = [{ entityType: "company" as const, entityId, title: null }];
   expect(cellReferences(read)).toEqual(read);
   expect(writtenCellValue(read)).toEqual([entityId]);
   expect(cellReferences(["a"])).toEqual([]);

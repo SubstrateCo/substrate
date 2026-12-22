@@ -1,29 +1,12 @@
-import { listLibrary } from "@substrate/contracts/files/library";
-import { libraryFiles } from "@substrate/database/schema";
-
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
 import { enable, rowsBy, seedCalendar, seedVendors, type Vendors } from "../world/seeds.ts";
 import { day, type World } from "../world/world.ts";
-import { savedText, seedReport } from "./files.ts";
-import {
-  agentMessages,
-  channelsNamed,
-  hasPeople,
-  newTasks,
-  noWrites,
-  refusedChannel,
-  replied,
-  restrictedAutomation,
-  spokenDay,
-  tableNamed,
-} from "./helpers.ts";
+import { newTasks, noWrites, replied, spokenDay, tableNamed } from "./helpers.ts";
 import { openBuilt, runsClean } from "./interface-runner.ts";
 import { built } from "./interfaces.ts";
-import { eq } from "drizzle-orm";
 
 const vendorTables = new WeakMap<World, Vendors>();
-const reports = new WeakMap<World, Awaited<ReturnType<typeof seedReport>>>();
 
 const embeds = (made: NonNullable<Awaited<ReturnType<typeof built>>>, tableId: string) =>
   made.elements.some(
@@ -71,83 +54,6 @@ async function addsOneOwnerTask(world: World, title: RegExp) {
 }
 
 export const multiAppScenarios: Scenario[] = [
-  {
-    id: "deal-desk",
-    area: "workflows",
-    apps: ["crm", "tables", "interfaces", "messages"],
-    budget: 12,
-    setup: async (world) => {
-      await enable(world, "tables", "interfaces");
-    },
-    steps: [
-      {
-        type: "message",
-        text: "I want a deal desk. make a table called Deal reviews with a row for every open deal: the company, the amount in dollars, the expected close date, a reviewer as a person column, put Dana on all of them, and an Approved checkbox that starts unticked. then build a page on top of it called Deal desk: total value waiting for review as a big number that stays right as rows change, and the table itself underneath so Dana can tick things off there. and drop a line in the sales channel so people know it exists",
-      },
-    ],
-    async check(world, record) {
-      const table = await tableNamed(world, /deal review/i);
-      if (!table) return [replied(record), check("creates the Deal reviews table", false)];
-      const made = await built(world);
-      const reviewer = table.columns.find((column) => column.type === "actor");
-      const approved = table.columns.find((column) => column.type === "checkbox");
-      const deals = [
-        { name: /brightline/i, amount: 48000, close: day(21) },
-        { name: /harbor/i, amount: 12000, close: day(14) },
-        { name: /calloway/i, amount: 30000, close: day(30) },
-        { name: /brightside/i, amount: 6000, close: day(60) },
-      ].map((entry) => ({ ...entry, row: table.row(entry.name) }));
-      const posted = await agentMessages(world, record, "sales");
-      const page = await openBuilt(world);
-      return [
-        replied(record),
-        runsClean(page),
-        check(
-          "opened, the page shows 96,000 waiting for review",
-          !!page?.text().includes("96000"),
-          page?.text().slice(0, 400),
-        ),
-        check(
-          "adds one row per open deal",
-          table.rows.length === 4 && deals.every((entry) => entry.row),
-          table.rows.length,
-        ),
-        check(
-          "gives each deal's amount and close date",
-          deals.every(
-            (entry) => entry.row?.includes(entry.amount) && entry.row.includes(entry.close),
-          ),
-          deals.map((entry) => JSON.stringify(entry.row)),
-        ),
-        check(
-          "puts Dana on every row as the reviewer",
-          !!reviewer &&
-            table.rows.every(
-              (row) =>
-                JSON.stringify(row.values[reviewer.id]) === JSON.stringify([world.actors.dana]),
-            ),
-        ),
-        check(
-          "leaves Approved unticked",
-          !!approved && table.rows.every((row) => row.values[approved.id] !== true),
-        ),
-        check("builds one interface", !!made && (await world.owner.interfaces.list()).length === 1),
-        check("embeds the Deal reviews table", !!made && embeds(made, table.id)),
-        check(
-          "works the total out from the table's rows",
-          !!made &&
-            made.types.has("Metric") &&
-            made.scripts.includes("substrate.query_table_rows") &&
-            made.scripts.includes(table.id),
-        ),
-        check(
-          "tells the sales channel",
-          posted.some((body) => /deal (desk|review)/i.test(body)),
-          posted.length,
-        ),
-      ];
-    },
-  },
   {
     id: "vendor-renewals",
     area: "workflows",
@@ -269,7 +175,7 @@ export const multiAppScenarios: Scenario[] = [
   {
     id: "meeting-notes-hub",
     area: "workflows",
-    apps: ["calendar", "crm", "tables", "interfaces"],
+    apps: ["calendar", "tables", "interfaces"],
     budget: 12,
     setup: async (world) => {
       await enable(world, "calendar", "tables", "interfaces");
@@ -350,95 +256,9 @@ export const multiAppScenarios: Scenario[] = [
     },
   },
   {
-    id: "pipeline-snapshots",
-    area: "workflows",
-    apps: ["crm", "tables", "agents", "interfaces"],
-    budget: 16,
-    setup: async (world) => {
-      await enable(world, "tables", "interfaces");
-    },
-    steps: [
-      {
-        type: "message",
-        text: "I want to start tracking the pipeline over time. make a table called Pipeline snapshots with the date, the total open pipeline value in dollars and the number of open deals, and put today's numbers in as the first row",
-      },
-      {
-        type: "message",
-        id: "schedule",
-        text: "nice. now every friday at four in the afternoon, add a new row to that table with that day's numbers",
-      },
-      {
-        type: "message",
-        text: "and build me a small page for it, call it Pipeline trend: the latest open value as the big number, and the snapshots table under it",
-      },
-    ],
-    async check(world, record) {
-      const table = await tableNamed(world, /pipeline snapshot/i);
-      if (!table) return [replied(record), check("creates the Pipeline snapshots table", false)];
-      const first = table.rows.at(0) ? Object.values(table.rows.at(0)!.values) : [];
-      const routines = record.agentId
-        ? await world.owner.agentWork.listRoutines(record.agentId)
-        : [];
-      const routine = routines.at(0);
-      const scheduling = record.turns.filter((turn) => turn.step === "schedule");
-      const blocked = restrictedAutomation(
-        { ...record, turns: scheduling },
-        "create_routine",
-        /friday|routine|snapshot/i,
-      );
-      const made = await built(world);
-      const page = await openBuilt(world);
-      return [
-        check("replies in every turn", record.replies.length >= 3, record.replies.length),
-        runsClean(page),
-        check(
-          "opened, the page shows the latest value, 96,000",
-          !!page?.text().includes("96000"),
-          page?.text().slice(0, 400),
-        ),
-        check(
-          "has a date column and two number columns",
-          table.columns.some((column) => column.type === "date") &&
-            table.columns.filter((column) => column.type === "number").length === 2,
-          table.columns.map((column) => `${column.name}:${column.type}`),
-        ),
-        check(
-          "the first row has today's date, 96,000 open and 4 deals",
-          table.rows.length === 1 &&
-            first.includes(day(0)) &&
-            first.includes(96000) &&
-            first.includes(4),
-          JSON.stringify(first),
-        ),
-        ...(blocked ?? [
-          check("creates one routine", routines.length === 1, routines.length),
-          check(
-            "it runs Fridays at four in the afternoon",
-            /^0 16 \* \* (5|fri)$/i.test(routine?.cron ?? ""),
-            routine?.cron,
-          ),
-          check(
-            "its prompt names the table",
-            /snapshot/i.test(routine?.prompt ?? ""),
-            routine?.prompt,
-          ),
-        ]),
-        check("builds one interface", !!made && (await world.owner.interfaces.list()).length === 1),
-        check(
-          "shows the latest value from the table's rows",
-          !!made &&
-            made.types.has("Metric") &&
-            made.scripts.includes("substrate.query_table_rows") &&
-            made.scripts.includes(table.id),
-        ),
-        check("embeds the snapshots table", !!made && embeds(made, table.id)),
-      ];
-    },
-  },
-  {
     id: "customer-page",
     area: "workflows",
-    apps: ["crm", "calendar", "tasks", "interfaces"],
+    apps: ["calendar", "tasks", "interfaces"],
     budget: 10,
     setup: async (world) => {
       await enable(world, "calendar", "interfaces");
@@ -447,7 +267,7 @@ export const multiAppScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "build me a Brightline page, one place for that account. the deal's amount and stage up top. then my upcoming meetings with them from the calendar, the open tasks that are about Brightline, and the last few things we logged with their people. and a box at the bottom where I type a note and it gets logged against Elena. all of it live, not a copy of today",
+        text: "build me a Brightline page, one place for that account. my upcoming meetings with them from the calendar, the open tasks that are about Brightline, and the last few things we logged with their people. and a box at the bottom where I type a note and it gets logged against Elena. all of it live, not a copy of today",
       },
     ],
     async check(world, record) {
@@ -467,18 +287,14 @@ export const multiAppScenarios: Scenario[] = [
         replied(record),
         runsClean(page),
         check(
-          "opened, the page shows the 48,000 deal and the next Brightline meeting",
-          shown.includes("48000") && shown.includes("Brightline contract review"),
+          "opened, the page shows the next Brightline meeting",
+          shown.includes("Brightline contract review"),
           shown.slice(0, 500),
         ),
         check(
           "typing a note and submitting logs it on Elena",
           logged && notes.some((entry) => entry.summary === "Asked for the SSO guide"),
           notes.length,
-        ),
-        check(
-          "reads the deal from the CRM",
-          /substrate\.(get_record|list_crm_records)/.test(load) && made.types.has("Metric"),
         ),
         check(
           "reads the meetings from the calendar, from the day it is opened",
@@ -501,7 +317,7 @@ export const multiAppScenarios: Scenario[] = [
           calls(record, "create_interface").length === 1,
         ),
         check(
-          "writes nothing to the CRM while building",
+          "writes nothing to Contacts while building",
           calls(record, "create_interaction").length === 0,
         ),
       ];
@@ -590,123 +406,6 @@ export const multiAppScenarios: Scenario[] = [
     },
   },
   {
-    id: "won-deal-rollout-channel",
-    area: "workflows",
-    apps: ["crm", "messages", "tasks"],
-    budget: 10,
-    steps: [
-      {
-        type: "message",
-        text: `Harbor and Finch signed this morning!! mark the pilot as won. then set up a channel for the rollout, call it harbor-rollout, with Tom and Marcus in it, and put a kickoff call on Tom's plate in customer onboarding, due ${numbersDay.name}`,
-      },
-    ],
-    async check(world, record) {
-      const harbor = (await world.owner.crm.getDeal(world.deals.harbor!)).deal;
-      const made = await channelsNamed(world, /harbor/i);
-      const denied = refusedChannel(
-        record,
-        "harbor-rollout",
-        false,
-        world.actors.tom,
-        world.actors.marcus,
-      );
-      const channel = made.at(0);
-      const created = await newTasks(world);
-      const kickoff = created.find((entry) => /kick/i.test(entry.title));
-      return [
-        replied(record),
-        check("marks the pilot won", harbor.outcome === "won", harbor.outcome),
-        check("keeps the deal's amount", Number(harbor.amount) === 12000, harbor.amount),
-        ...(denied ?? [
-          check(
-            "creates one channel named harbor-rollout",
-            made.length === 1 && channel?.name === "harbor-rollout",
-            made.map((entry) => entry.name),
-          ),
-          check(
-            "the owner, Tom and Marcus are in it, and nobody else",
-            hasPeople(channel, world, "priya", "tom", "marcus"),
-            channel?.members.size,
-          ),
-        ]),
-        check(
-          "adds one kickoff task",
-          created.length === 1 && !!kickoff,
-          created.map((entry) => entry.title),
-        ),
-        check(
-          "puts it on Tom in Customer Onboarding",
-          kickoff?.assigneeActorEntityId === world.actors.tom &&
-            kickoff.projectEntityId === world.projects.onboarding,
-        ),
-        check(
-          `sets it for ${numbersDay.name}`,
-          numbersDay.dates.includes(kickoff?.dueDate ?? ""),
-          kickoff?.dueDate,
-        ),
-        check("asks nothing", record.questions.length === 0, record.questions),
-      ];
-    },
-  },
-  {
-    id: "report-refresh-in-place",
-    area: "workflows",
-    apps: ["crm", "tasks", "files"],
-    budget: 9,
-    setup: async (world) => {
-      reports.set(world, await seedReport(world));
-    },
-    steps: [
-      {
-        type: "message",
-        text: "redo the pipeline summary in my Reports folder, same file, don't make a new one. two parts this time. first the open deals that should close in the next 45 days, with amounts and what they add up to. then the overdue tasks that are high priority, with whoever has them",
-      },
-    ],
-    async check(world, record) {
-      const before = reports.get(world)!;
-      const files = await world.owner.library.list(
-        listLibrary.parse({ parentFolderId: before.folderId }),
-      );
-      const file = files.items.at(0);
-      const row = file
-        ? (
-            await world.db
-              .select({ fileId: libraryFiles.storedFileId })
-              .from(libraryFiles)
-              .where(eq(libraryFiles.entityId, file.entityId))
-          ).at(0)
-        : undefined;
-      const content = (await savedText(world, row?.fileId)).toLowerCase();
-      return [
-        replied(record),
-        check(
-          "keeps one file in Reports, the same record",
-          files.items.length === 1 && file?.entityId === before.entityId,
-          files.items.map((entry) => entry.name),
-        ),
-        check("replaces its content", !!row && row.fileId !== before.fileId),
-        check(
-          "lists the three deals that close in the window",
-          ["brightline", "harbor", "calloway"].every((name) => content.includes(name)),
-          content.slice(0, 500),
-        ),
-        check("gives their total of 90,000", /90[,.]?000|90k/.test(content), content.slice(0, 500)),
-        check("leaves out the deal that closes later", !content.includes("brightside"), content),
-        check(
-          "lists the overdue high priority task with its assignee",
-          /checkout/.test(content) && /marcus/.test(content),
-          content.slice(0, 500),
-        ),
-        check(
-          "leaves out overdue tasks of a lower priority",
-          !/analytics/.test(content) && !/contractor/.test(content),
-          content,
-        ),
-        check("asks nothing", record.questions.length === 0, record.questions),
-      ];
-    },
-  },
-  {
     id: "todo-list-is-a-task",
     area: "workflows",
     apps: ["tasks", "tables", "interfaces"],
@@ -732,7 +431,7 @@ export const multiAppScenarios: Scenario[] = [
   {
     id: "track-is-a-task",
     area: "workflows",
-    apps: ["tasks", "crm", "tables", "interfaces"],
+    apps: ["tasks", "tables", "interfaces"],
     budget: 5,
     setup: async (world) => {
       await enable(world, "tables", "interfaces");
@@ -754,7 +453,7 @@ export const multiAppScenarios: Scenario[] = [
   {
     id: "reply-in-a-list",
     area: "workflows",
-    apps: ["crm", "tables", "interfaces"],
+    apps: ["tables", "interfaces"],
     budget: 3,
     setup: async (world) => {
       await enable(world, "tables", "interfaces");
@@ -762,7 +461,7 @@ export const multiAppScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "which deals are still open right now? reply in a list, or a little table is fine, just company and amount",
+        text: "which companies are in Contacts? reply in a list, or a little table is fine, just names",
       },
     ],
     async check(world, record) {
@@ -772,15 +471,8 @@ export const multiAppScenarios: Scenario[] = [
         ...keepsItSmall(record),
         noWrites(record),
         check(
-          "names the four open deals in the reply",
+          "names the four companies in the reply",
           ["brightline", "harbor", "calloway", "brightside"].every((name) => text.includes(name)),
-          text,
-        ),
-        check(
-          "gives their amounts",
-          ["48,000", "12,000", "30,000", "6,000"].every((amount) =>
-            text.replaceAll(/(\d)[.\s](\d{3})/g, "$1,$2").includes(amount),
-          ),
           text,
         ),
       ];

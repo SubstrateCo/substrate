@@ -1,3 +1,4 @@
+import type { ContactTimelineMode } from "@substrate/contracts/contacts/records";
 import {
   interactionDayRanges,
   interactionDirectory,
@@ -10,7 +11,6 @@ import {
   type InteractionPeriod,
   type InteractionTimeline,
 } from "@substrate/contracts/context/interactions";
-import type { CrmTimelineMode } from "@substrate/contracts/crm/input";
 
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
@@ -152,16 +152,18 @@ export function useInteractionSearch() {
 }
 
 export type InteractionScopeFieldId = "scope";
-const timelineModes: readonly CrmTimelineMode[] = ["linked", "participants"];
+const timelineModes: readonly ContactTimelineMode[] = ["linked", "participants"];
 
-export function interactionScopeValue(mode: CrmTimelineMode): FilterValue<InteractionScopeFieldId> {
+export function interactionScopeValue(
+  mode: ContactTimelineMode,
+): FilterValue<InteractionScopeFieldId> {
   return { scope: { operator: "is", values: [mode] } };
 }
 
 export function interactionScopeMode(
   value: FilterValue<InteractionScopeFieldId>,
-  current: CrmTimelineMode,
-): CrmTimelineMode {
+  current: ContactTimelineMode,
+): ContactTimelineMode {
   return timelineModes.find((mode) => mode === value.scope?.values[0]) ?? current;
 }
 

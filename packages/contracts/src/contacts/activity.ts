@@ -1,7 +1,8 @@
 import type { ActivityEventGroup } from "../activity/groups.ts";
 
-/** What a contact's activity records about its interactions. */
+/** Activity for interactions and follow-up tasks. */
 export const contactActivityActions = [
+  "follow_up_created",
   "interaction_created",
   "interaction_updated",
   "interaction_deleted",
@@ -9,6 +10,7 @@ export const contactActivityActions = [
 type ContactActivityAction = (typeof contactActivityActions)[number];
 
 export const contactActivityLabels = {
+  follow_up_created: "Created follow-up task",
   interaction_created: "Recorded customer interaction",
   interaction_updated: "Updated customer interaction",
   interaction_deleted: "Deleted customer interaction",
@@ -16,6 +18,7 @@ export const contactActivityLabels = {
 
 /** The event group each contact action belongs to, for agent subscriptions. */
 export const contactActivityGroups = {
+  follow_up_created: "related",
   interaction_created: "related",
   interaction_updated: "related",
   interaction_deleted: "related",

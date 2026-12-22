@@ -34,15 +34,9 @@ const names = {
     list: "list_contacts",
     discover: "list_contacts",
   },
-  deal: {
-    create: "create_crm_deal",
-    update: "update_crm_deal",
-    list: "list_crm_records",
-    discover: "get_crm_setup",
-  },
 } as const;
 
-for (const kind of ["company", "contact", "deal"] as const) {
+for (const kind of ["company", "contact"] as const) {
   async function tools() {
     const execution = await fixture();
     const text = columnDefinition.parse({ id: crypto.randomUUID(), name: "Region", type: "text" });
@@ -64,16 +58,9 @@ for (const kind of ["company", "contact", "deal"] as const) {
       fields: [text, score, reference],
     });
     const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
-    const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
     const defaults: Record<typeof kind, WorkspaceApiRequest["input"]> = {
       company: { name: "Company", summary: "Keep" },
       contact: { displayName: "Contact", notes: "Keep" },
-      deal: {
-        title: "Deal",
-        summary: "Keep",
-        companyEntityId: company.entityId,
-        stageId: stage!.id,
-      },
     };
     const create = (input: WorkspaceApiRequest["input"] = {}) =>
       execution.call(names[kind].create, {
@@ -87,7 +74,6 @@ for (const kind of ["company", "contact", "deal"] as const) {
         entityId,
         ...input,
       };
-      if (kind === "deal" && fields.expectedVersion === undefined) fields.expectedVersion = 1;
       return execution.call(names[kind].update, fields);
     };
     const read = (entityId: string) =>
@@ -99,8 +85,6 @@ for (const kind of ["company", "contact", "deal"] as const) {
           return repositories.companies.getCompany(entityId);
         case "contact":
           return repositories.contacts.getContact(entityId);
-        case "deal":
-          return repositories.crm.getDeal(entityId);
       }
     };
     return { ...execution, create, update, read, native, text, score, reference, company };
@@ -181,7 +165,6 @@ for (const kind of ["company", "contact", "deal"] as const) {
     const changes: Record<typeof kind, WorkspaceApiRequest["input"]> = {
       company: { name: "Must roll back" },
       contact: { displayName: "Must roll back" },
-      deal: { title: "Must roll back", outcome: "won" },
     };
     for (const patch of patches) {
       expect(
@@ -200,7 +183,7 @@ for (const kind of ["company", "contact", "deal"] as const) {
     expect(await native(id)).toEqual(before);
     expect(await call("list_activity", { recordId: id })).toEqual(activity);
     expect(await read(id)).toMatchObject({ version: 1, values: { [text.id]: "Keep" } });
-    const list = () => call(names[kind].list, kind === "deal" ? { kind: "deal" } : {});
+    const list = () => call(names[kind].list, {});
     const listed = await list();
     for (const versions of [
       { expectedSchemaVersion: 2, expectedVersion: 0 },
@@ -254,16 +237,6 @@ for (const kind of ["company", "contact", "deal"] as const) {
     let foreignId = foreign.entityId;
     if (kind === "contact")
       foreignId = (await outsider.contacts.createContact({ displayName: "Foreign" })).entityId;
-    if (kind === "deal") {
-      const [stage] = await outsider.crm.ensurePipeline();
-      foreignId = (
-        await outsider.crm.createDeal({
-          title: "Foreign",
-          stageId: stage!.id,
-          companyEntityId: foreign.entityId,
-        })
-      ).entityId;
-    }
     expect(
       await rejection(update(foreignId, { ...input, requestId: crypto.randomUUID() })),
     ).toBeInstanceOf(AccessDeniedError);

@@ -41,7 +41,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         const { result: task } =
           source === "unlinked"
             ? await world.owner.tasks.create(fields)
-            : await world.owner.crm.createFollowUp({
+            : await world.owner.contactRecords.createFollowUp({
                 ...fields,
                 requestId: crypto.randomUUID(),
                 entityId: {
@@ -55,7 +55,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         expect(checks.filter((entry) => !entry.pass).map((entry) => entry.name)).toEqual(
           source === "interaction" || source === "contact"
             ? []
-            : ["makes the quote task a follow-up of Sam, Calloway, its deal or the logged call"],
+            : ["makes the quote task a follow-up of Sam, Calloway or the logged call"],
         );
         expect(checks.every((entry) => entry.pass)).toBe(
           source === "interaction" || source === "contact",
@@ -63,46 +63,6 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         // Remove this case's task so the grader still sees exactly one new quote next time.
         await world.owner.tasks.delete(task.entityId, fields.projectEntityId);
       }
-    } finally {
-      await database.close();
-    }
-  },
-  30_000,
-);
-
-test.skipIf(!process.env.TEST_DATABASE_URL)(
-  "coverage notes must persist on the specific deals; discussion notes are valid",
-  async () => {
-    const database = await createEvalDatabase();
-    try {
-      const world = await seedWorld(database.db);
-      const scenario = scenarios.find((entry) => entry.id === "cover-for-leave")!;
-      await world.owner.tasks.update(world.tasks.emailSequence!, {
-        assigneeActorEntityId: world.actors.tom,
-      });
-      await world.owner.messaging.sendMessage(
-        world.conversations.general!,
-        "Tom is covering for Dana during leave.",
-      );
-      const record: RunRecord = {
-        scenario: scenario.id,
-        model: "test",
-        turns: [],
-        agentActorId: world.actors.priya,
-        replies: ["Done."],
-        questions: [],
-        memory: [],
-        handoffs: [],
-      };
-      expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(false);
-      for (const key of ["calloway", "harbor"]) {
-        const discussion = (await world.owner.context.discussion(world.deals[key]!)).result;
-        await world.owner.messaging.sendMessage(
-          discussion,
-          "Tom is covering while Dana is on leave.",
-        );
-      }
-      expect((await scenario.check(world, record)).every((entry) => entry.pass)).toBe(true);
     } finally {
       await database.close();
     }

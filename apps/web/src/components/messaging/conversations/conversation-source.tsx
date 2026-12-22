@@ -3,12 +3,10 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { CrmRecordSheet } from "@/components/crm/deals/deal-detail";
 import { discussionConversationName } from "@/components/discussions/conversation-name";
 import { RecordOverlayLink } from "@/components/interactions/interaction-link";
 import { entityKinds } from "@/components/records/entity-kinds";
 import { TaskRecordSheet } from "@/components/tasks/detail/task-record-sheet";
-import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import type { Conversation } from "@/lib/messaging/conversations";
 import { messageLink, recordLink, type MessageSource } from "@/lib/navigation/record-links";
@@ -56,10 +54,8 @@ function RecordSheetLink({ children }: { children: string }) {
 }
 
 export function ConversationSource({ source }: { source: MessageSource }) {
-  const crm = useOrganizationApps().enabled("crm");
-  const shown = source.type !== "deal" || crm;
-  const name = useSourceName(source, shown);
-  if (!shown || !name) return null;
+  const name = useSourceName(source);
+  if (!name) return null;
   const { icon, label } = entityKinds[source.type];
   return (
     <ConversationContextBar
@@ -79,35 +75,25 @@ function SourceLink({ source, name }: { source: MessageSource; name: string }) {
         {name}
       </RecordOverlayLink>
     );
-  if (source.type === "company")
-    return (
-      <Link
-        to="."
-        search={(previous) => ({ ...previous, record: source.entityId })}
-        resetScroll={false}
-        className={linkClassName}
-      >
-        {name}
-      </Link>
-    );
-  return <RecordSheetLink>{name}</RecordSheetLink>;
+  return (
+    <Link
+      to="."
+      search={(previous) => ({ ...previous, record: source.entityId })}
+      resetScroll={false}
+      className={linkClassName}
+    >
+      {name}
+    </Link>
+  );
 }
 
-function useSourceName(source: MessageSource, enabled: boolean) {
+function useSourceName(source: MessageSource) {
   const { organizationId } = useWorkspaceScope();
-  const labels = useQuery(recordLabelsOptions(organizationId, enabled ? [source.entityId] : []));
+  const labels = useQuery(recordLabelsOptions(organizationId, [source.entityId]));
   return labels.data?.find((label) => label.id === source.entityId)?.title;
 }
 
 type Subject = NonNullable<Conversation["subject"]>;
-
-/** The CRM record a sheet over the conversation shows: the discussion's record or the source. */
-function crmSheetRecord(subject: Subject | null, source?: MessageSource) {
-  if (subject?.entityType === "deal")
-    return { kind: subject.entityType, entityId: subject.entityId };
-  if (subject || source?.type !== "deal") return null;
-  return { kind: source.type, entityId: source.entityId };
-}
 
 /** The icon of a record discussion's record. */
 export function DiscussionSubjectIcon({ subject }: { subject: Subject }) {
@@ -116,14 +102,12 @@ export function DiscussionSubjectIcon({ subject }: { subject: Subject }) {
 }
 
 /**
- * A link to a record discussion's record. Tasks and deals open in a sheet over the
+ * A link to a record discussion's record. Tasks open in a sheet over the
  * conversation; other records open their own page.
  */
 export function DiscussionSubjectLink({ subject }: { subject: Subject }) {
-  const crm = useOrganizationApps().enabled("crm");
   const { organizationId } = useWorkspaceScope();
-  const inSheet =
-    (subject.entityType === "task" && !!subject.location) || (crm && !!crmSheetRecord(subject));
+  const inSheet = subject.entityType === "task" && !!subject.location;
   if (inSheet) return <RecordSheetLink>{subject.title}</RecordSheetLink>;
   return (
     <Link {...recordLink(organizationId, subject)} className={linkClassName}>
@@ -157,16 +141,13 @@ export function DiscussionOrigin({ subject }: { subject: Subject }) {
 
 export function ConversationRecordSheet({
   conversation,
-  source,
   open,
   onClose,
 }: {
   conversation: Conversation;
-  source?: MessageSource;
   open: boolean;
   onClose: () => void;
 }) {
-  const crm = useOrganizationApps().enabled("crm");
   const { subject } = conversation;
   if (subject?.entityType === "task" && subject.location)
     return (
@@ -176,7 +157,5 @@ export function ConversationRecordSheet({
         onClose={onClose}
       />
     );
-  const record = crmSheetRecord(subject, source);
-  if (!crm || !record) return null;
-  return <CrmRecordSheet record={open ? record : null} onClose={onClose} />;
+  return null;
 }

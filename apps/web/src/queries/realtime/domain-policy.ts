@@ -58,8 +58,7 @@ export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
     { queryKey: queryKeys.organizationPeople(organizationId) },
     { queryKey: tablePeopleKey(organizationId) },
     { queryKey: [...queryKeys.tables(organizationId), "rows"] },
-    { queryKey: [...queryKeys.crm(organizationId), "management", "people"] },
-    { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
+    { queryKey: [...queryKeys.contactRecords(organizationId), "timeline"] },
     { queryKey: [...queryKeys.interfaces(organizationId), "people"] },
     { queryKey: [...queryKeys.fileLibrary(organizationId), "access"] },
     { queryKey: queryKeys.meetings(organizationId) },
@@ -253,8 +252,7 @@ const domainPolicy = {
             rowIds,
           })
         : [],
-    // A deal's owner, expected close and outcome decide whether it is overdue for its owner.
-    attention: (event) => event.entityType === "deal",
+    attention: quiet,
     route: false,
     lane: batched,
   },

@@ -33,8 +33,9 @@ test("an organization without settings has only the required apps", async () => 
     "files",
   ]);
   expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
-  expect(await rejection(requireAppEnabled(context(), "crm"))).toBeInstanceOf(AppDisabledError);
-  expect(await rejection(requireAppEnabled(context(), "tasks"))).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(requireAppEnabled(context(), "calendar"))).toBeInstanceOf(
+    AppDisabledError,
+  );
 });
 
 test("app rows reject missing organizations", async () => {
@@ -50,7 +51,7 @@ test("app rows reject missing organizations", async () => {
 });
 
 test("owners and admins update their organization, members read but cannot update", async () => {
-  const apps = ["messages", "contacts", "interactions", "agents", "files", "crm"] as const;
+  const apps = ["messages", "contacts", "interactions", "agents", "files", "calendar"] as const;
   await f.db.transaction((tx) => repository(context(tx)).update([...apps]));
   expect(await repository(context(), "bob").get()).toEqual({
     organizationId: f.orgA,
@@ -77,7 +78,6 @@ test("owners and admins update their organization, members read but cannot updat
     "agents",
     "files",
     "tasks",
-    "crm",
   ]);
   await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
   await f.db.transaction((tx) =>
@@ -131,7 +131,6 @@ test("invalid settings and rolled-back updates leave apps unchanged", async () =
     "agents",
     "files",
     "tasks",
-    "crm",
   ]);
 });
 
@@ -147,15 +146,18 @@ test("batched app checks use one settings read, or no queries for no apps", asyn
   const { db, queries } = recordQueries();
   await requireAppsEnabled(context(db), []);
   expect(queries).toEqual([]);
-  await requireAppsEnabled(context(db), ["crm", "tasks"]);
+  await f.db
+    .insert(organizationApps)
+    .values({ organizationId: f.orgA, appId: "calendar", enabled: true });
+  await requireAppsEnabled(context(db), ["calendar", "tasks"]);
   expect(queries).toHaveLength(1);
   expect(queries[0]).toContain('from "organization_apps"');
-  for (const app of ["crm", "tasks"] as const) {
+  for (const app of ["calendar", "tasks"] as const) {
     await f.db
       .update(organizationApps)
       .set({ enabled: false })
       .where(eq(organizationApps.appId, app));
-    expect(await rejection(requireAppsEnabled(context(db), ["crm", "tasks"]))).toBeInstanceOf(
+    expect(await rejection(requireAppsEnabled(context(db), ["calendar", "tasks"]))).toBeInstanceOf(
       AppDisabledError,
     );
     await f.db
@@ -199,14 +201,14 @@ test("concurrent updates leave the settings of one whole update", async () => {
         "interactions",
         "agents",
         "files",
-        "crm",
+        "calendar",
       ]),
     ]);
     expect(results.map((result) => result.status)).toEqual(["fulfilled", "fulfilled"]);
     const enabled = await enabledApps(context());
     expect([
       ["messages", "contacts", "interactions", "agents", "files", "tasks"],
-      ["messages", "contacts", "interactions", "agents", "files", "crm"],
+      ["messages", "contacts", "interactions", "agents", "files", "calendar"],
     ]).toContainEqual(enabled);
   }
 });

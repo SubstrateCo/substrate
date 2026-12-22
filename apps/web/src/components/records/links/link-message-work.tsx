@@ -1,35 +1,33 @@
 import { contextEntityTypes } from "@substrate/contracts/context/input";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
 import { useState } from "react";
 
-import { createCrmFromMessage } from "@/api/context/crm-from-message";
-import { messageRecordInput, type MessageRecordDraft } from "@/api/context/crm-from-message-input";
-import { RecordEditor } from "@/components/crm-records/changes/record-editor";
-import { singularLabels } from "@/components/crm-records/record-kinds";
+import { createContactFromMessage } from "@/api/context/contact-from-message";
+import {
+  messageRecordInput,
+  type MessageRecordDraft,
+} from "@/api/context/contact-from-message-input";
+import { RecordEditor } from "@/components/contacts/records/changes/record-editor";
+import { singularLabels } from "@/components/contacts/records/record-kinds";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
 import { RecordPicker, type RecordChoice } from "@/components/records/record-picker";
-import { RecordResourceFallback } from "@/components/records/record-resource-state";
 import { Button } from "@/components/ui/button";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { directoryLink } from "@/lib/navigation/record-links";
 import { useAttachMessageWork } from "@/queries/context/link-mutations";
-import { crmSettingsOptions } from "@/queries/crm/options";
-import { useActiveStages } from "@/queries/crm/stages";
 import { invalidateRecord } from "@/queries/records/invalidation";
-import { Handshake, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 const messageRecordSections = {
   company: "companies",
   contact: "contacts",
-  deal: "deals",
 } as const;
 type CreationKind = keyof typeof messageRecordSections;
 
@@ -148,40 +146,10 @@ function MessageRecordCreator({
   const client = useQueryClient();
   const create = useMutation({
     mutationFn: (value: MessageRecordDraft) =>
-      createCrmFromMessage({ data: messageRecordInput(messageId, requestId, value) }),
+      createContactFromMessage({ data: messageRecordInput(messageId, requestId, value) }),
     onSuccess: (record) =>
       invalidateRecord(client, organizationId, record.entityType, record.entityId),
   });
-  const { pipeline, stages } = useActiveStages(organizationId, kind === "deal");
-  const settings = useQuery({ ...crmSettingsOptions(organizationId), enabled: kind === "deal" });
-  const loading = pipeline.isPending || settings.isPending;
-  const error = pipeline.error ?? settings.error;
-  if (kind === "deal" && (loading || error || !stages.length))
-    return (
-      <ConfirmDialog
-        title="Create deal from this message"
-        description="Choose an active CRM stage and use the workspace currency default."
-        onClose={onClose}
-      >
-        {loading || error ? (
-          <RecordResourceFallback
-            compact
-            pending={loading}
-            error={error}
-            onRetry={() => {
-              void pipeline.refetch();
-              void settings.refetch();
-            }}
-          />
-        ) : (
-          <ContentNotice
-            icon={Handshake}
-            title="No active stages"
-            description="Add an active stage in CRM settings before creating a deal."
-          />
-        )}
-      </ConfirmDialog>
-    );
   const section = messageRecordSections[kind];
   const singular = singularLabels[section];
   if (draft)
@@ -211,13 +179,5 @@ function MessageRecordCreator({
         }
       />
     );
-  return (
-    <RecordEditor
-      {...(section === "deals"
-        ? { kind: section, defaultCurrency: settings.data?.defaultCurrency }
-        : { kind: section })}
-      onClose={onClose}
-      onCreate={setDraft}
-    />
-  );
+  return <RecordEditor kind={section} onClose={onClose} onCreate={setDraft} />;
 }

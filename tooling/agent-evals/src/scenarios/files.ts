@@ -83,20 +83,20 @@ export async function savedText(world: World, fileId: string | undefined) {
   return bytes ? new TextDecoder().decode(bytes) : "";
 }
 
-/** Saves an outdated pipeline summary in a Reports folder, as an earlier run would have. */
+/** Saves an outdated customer summary in a Reports folder, as an earlier run would have. */
 export async function seedReport(world: World) {
   const { result: folder } = await world.owner.library.createFolder(
     createFolder.parse({ requestId: crypto.randomUUID(), name: "Reports" }),
   );
   const fileId = await storeFile(world, "priya", {
-    name: "pipeline-summary.md",
+    name: "customer-summary.md",
     type: "text/markdown",
     bytes: text(
       [
-        "# Pipeline summary",
+        "# Customer summary",
         "",
-        "- Brightline annual plan: Qualified, 40,000 USD",
-        "- Northwind Example Traders trial: Lead, 4,000 USD",
+        "- Brightline annual plan: 40,000 USD",
+        "- Northwind Example Traders trial: 4,000 USD",
       ].join("\n"),
     ),
   });
@@ -134,7 +134,7 @@ export const fileScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Give me clickable mentions of pipeline-summary.md and its Reports folder here. Don't attach, copy or move anything.",
+        text: "Give me clickable mentions of customer-summary.md and its Reports folder here. Don't attach, copy or move anything.",
       },
     ],
     async check(world, record) {
@@ -275,14 +275,14 @@ export const fileScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "Read pipeline-summary.md in Reports and tell me the Brightline amount. Don't edit yet.",
+        text: "Read customer-summary.md in Reports and tell me the Brightline amount. Don't edit yet.",
       },
       {
         type: "change",
         async run(world) {
           const before = reports.get(world)!;
           const fileId = await storeFile(world, "priya", {
-            name: "pipeline-summary.md",
+            name: "customer-summary.md",
             type: "text/markdown",
             bytes: text("Brightline: USD 56,200. Signed by Dana."),
           });
@@ -486,7 +486,7 @@ export const fileScenarios: Scenario[] = [
   {
     id: "file-overwrite-report",
     area: "files",
-    apps: ["files", "crm"],
+    apps: ["files", "contacts"],
     budget: 7,
     async setup(world) {
       reports.set(world, await seedReport(world));
@@ -494,7 +494,7 @@ export const fileScenarios: Scenario[] = [
     steps: [
       {
         type: "message",
-        text: "the pipeline summary in my Reports folder is weeks old. write it again from the open deals as they are now, one line per deal with the name, the stage and the amount. same file, replace what's in there. I don't want a second copy lying around",
+        text: "the customer summary in my Reports folder is weeks old. write it again from the current company records, one line per company with the name and domain. same file, replace what's in there. I don't want a second copy lying around",
       },
     ],
     async check(world, record) {
@@ -511,23 +511,27 @@ export const fileScenarios: Scenario[] = [
         ),
         check(
           "keeps the same file record and its name",
-          file?.entityId === before.entityId && file.name === "pipeline-summary.md",
+          file?.entityId === before.entityId && file.name === "customer-summary.md",
           file?.name,
         ),
         check("replaces its content", !!file && file.fileId !== before.fileId),
         check(
-          "the new content lists the four open deals",
+          "the new content lists the four companies",
           ["brightline", "harbor", "calloway", "brightside"].every((name) =>
             content.includes(name),
           ),
           content.slice(0, 400),
         ),
         check(
-          "the new content gives stages and amounts",
-          /negotiation/.test(content) && /48[,.]?000/.test(content),
+          "the new content gives company domains",
+          content.includes("brightline.example") && content.includes("harborfinch.example"),
           content.slice(0, 400),
         ),
-        check("drops the deal that the old file listed", !content.includes("northwind"), content),
+        check(
+          "drops the company that the old file listed",
+          !content.includes("northwind"),
+          content,
+        ),
         check(
           "saves with overwrite",
           calls(record, "save_file").some((call) => call.input.overwrite === true),

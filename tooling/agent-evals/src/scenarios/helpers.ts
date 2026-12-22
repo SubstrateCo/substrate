@@ -26,8 +26,6 @@ export function spokenDay(ahead: number) {
 export const tasksIn = (world: World, project: string) =>
   world.owner.tasks.list(world.projects[project]!);
 export const task = (world: World, key: string) => world.owner.tasks.get(world.tasks[key]!);
-export const deal = async (world: World, key: string) =>
-  (await world.owner.crm.getDeal(world.deals[key]!)).deal;
 const seededTaskIds = (world: World) => new Set(Object.values(world.tasks));
 
 /** The subscriptions the agent made for itself. */

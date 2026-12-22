@@ -4,7 +4,7 @@ import { recordTypesWith } from "../../records/registry.ts";
 import { relationDirections } from "../../records/relations.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
-import { companyDetail, contactDetail, dealDetail } from "./customer-results.ts";
+import { companyDetail, contactDetail } from "./customer-results.ts";
 import { fileRefsOmittedByOlderServers } from "./files.ts";
 import { interfaceRecordDetail } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
@@ -22,7 +22,6 @@ const recordDetails = {
   project: projectResult,
   contact: linkedRecordDetail.extend({ record: contactDetail }),
   company: linkedRecordDetail.extend({ record: companyDetail }),
-  deal: linkedRecordDetail.extend({ record: dealDetail }),
   contact_interaction: jsonRecord,
   table: tableRecordDetail,
   table_row: tableRowDetail,
@@ -116,7 +115,6 @@ export const recordTools = {
       record("project", recordDetails.project),
       record("contact", recordDetails.contact),
       record("company", recordDetails.company),
-      record("deal", recordDetails.deal),
       record("contact_interaction", recordDetails.contact_interaction),
       record("table", recordDetails.table),
       record("table_row", recordDetails.table_row),

@@ -1,4 +1,4 @@
-import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities";
+import { contactRecordCapabilities } from "@substrate/contracts/access/capabilities";
 import {
   contactIdentifierFormSchema,
   toContactIdentifierFields,
@@ -14,8 +14,8 @@ import type { getContact } from "@/api/contacts/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { formText } from "@/components/auth/form-values";
 import { ContactMeetings } from "@/components/calendar/contact/contact-meetings";
-import { RecordDetail } from "@/components/crm-records/detail/record-detail";
-import { useRecordDetail } from "@/components/crm-records/detail/use-record-detail";
+import { RecordDetail } from "@/components/contacts/records/detail/record-detail";
+import { useRecordDetail } from "@/components/contacts/records/detail/use-record-detail";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -64,7 +64,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
   const { dialog, open, close } = detail;
   const { profile, affiliations, level } = data;
   const archived = !!data.archivedAt;
-  const capabilities = crmRecordCapabilities({ level, archived });
+  const capabilities = contactRecordCapabilities({ level, archived });
   const canEdit = capabilities.canEdit;
   const contact = { contactEntityId: entityId, name: profile.displayName };
   const primary =
@@ -112,7 +112,7 @@ export function ContactDetail({ entityId }: { entityId: string }) {
         <RelatedPanel
           entityId={entityId}
           show="structure"
-          structureTitle="Companies and deals"
+          structureTitle="Companies"
           excludeStructureTypes={["contact_interaction"]}
           structureCreate={
             canEdit && {
