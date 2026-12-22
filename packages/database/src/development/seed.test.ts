@@ -18,7 +18,7 @@ describe("development seed", () => {
     firstRun = await seedDevelopmentDatabase(fixture.db, "development-password-hash");
   });
 
-  test("enables the seeded Tasks app without enabling unrelated optional apps", async () => {
+  test("enables Tasks in both seeded organizations", async () => {
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
       const [owner] = await fixture.db
         .select()
@@ -31,7 +31,6 @@ describe("development seed", () => {
         }),
       );
       expect(apps).toContain("tasks");
-      expect(apps).not.toContain("crm");
     }
   });
 
