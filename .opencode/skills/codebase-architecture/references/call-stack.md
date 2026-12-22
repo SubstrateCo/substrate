@@ -78,15 +78,15 @@ POST /api/invoices/:id/send                                         src/invoices
 ## Example: permission frames
 
 ```text
-POST /api/v1/crm/sharing                                            v1/crm/routes.ts:L40
+POST /api/v1/tasks/sharing                                          v1/tasks/routes.ts:L40
   mw      scopes.workspace("json")                                  shared/scope.ts
     authz   session, membership, active actor
-  svc     crm.share(scope, input)                                   v1/crm/service.ts
-    db      crm.share(entityId, actorId, level)                     features/crm/access/sharing.ts
-      authz   requireAppEnabled(crm)
+  svc     tasks.share(scope, input)                                 v1/tasks/service.ts
+    db      tasks.share(entityId, actorId, level)                   features/tasks/access/sharing.ts
+      authz   requireAppEnabled(tasks)
         !! P2 duplicate: requireAccess already raises AppDisabledError
       authz   requireStructuralAccess(id, "owner")                  core/repository-context.ts
-      authz   if entityType not account|deal → deny
+      authz   if entityType not project|task → deny
         !! P2 duplicate: pass { type } to requireAccess
       db      select previous grant
         !! P2 duplicate: changePermission reads it; use its beforeChange hook

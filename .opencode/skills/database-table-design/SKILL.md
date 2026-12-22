@@ -4,7 +4,7 @@ description: >
   Design and change Substrate database tables and the links between records. Use
   before you add or change a table, column, foreign key, index, entity type,
   relation type, or join table in packages/database, and when you decide how two
-  records connect across apps (tasks, CRM, contacts, messaging, projects): "add
+  records connect across apps (tasks, contacts, messaging, projects): "add
   a table", "store X", "link X to Y", "new entity type", "track history", "make
   this idempotent", "where did this record come from".
 ---
@@ -21,7 +21,7 @@ The primitives:
 - **Access container and grants:** one permission model for all record types.
 - **Relationships:** structure, `entity_links`, and `message_entity_references`.
 
-A task made from a message keeps a reference to that message. A deal mentioned in a channel gets a backlink. A person or an agent who opens a record can follow these connections to all the related work that they are permitted to see.
+A task made from a message keeps a reference to that message. A project mentioned in a channel gets a backlink. A person or an agent who opens a record can follow these connections to all the related work that they are permitted to see.
 
 Design rules that follow:
 
@@ -54,8 +54,8 @@ Each relationship uses exactly one mechanism. Take the first row that fits.
 
 | Question | Mechanism | Examples |
 | --- | --- | --- |
-| Does it define where a record belongs or who is responsible for it? Does it have its own fields? | **Structure:** a foreign key or join table in the owning domain | task → project, assignee, `crm_deal_contacts` |
-| Are two entities related, but neither one belongs to the other? | **Record context:** `entity_links` | a task about a deal |
+| Does it define where a record belongs or who is responsible for it? Does it have its own fields? | **Structure:** a foreign key or join table in the owning domain | task → project, assignee |
+| Are two entities related, but neither one belongs to the other? | **Record context:** `entity_links` | a task about a company |
 | Is one end a message? | **Message context:** `message_entity_references` | a task created from a message |
 
 Messages are not entities, so they cannot use `entity_links`.
@@ -150,7 +150,7 @@ foreignKey({
 
 **Join table**
 
-A join table is not an entity. It has `organization_id`, one composite foreign key for each end, and the pair as its primary key, with no separate `id`. Copy `crm_deal_contacts` in `features/crm/schema.ts`.
+A join table is not an entity. It has `organization_id`, one composite foreign key for each end, and the pair as its primary key, with no separate `id`.
 
 **Reference cells**
 
@@ -189,7 +189,7 @@ An enum value alone is not an implemented domain. A new type needs all of these:
 
 Context reads (`related()` and `searchRecords` in `features/context/records/`) work the same for every type. The adapter holds only what differs (`RecordAdapter` in `features/context/records/adapter.ts`):
 
-- `structure`: each structural edge, as a SQL query of related entity IDs, such as task to project or deal to its contacts. `related()` pages them and checks access on each ID, so the query does not.
+- `structure`: each structural edge, as a SQL query of related entity IDs, such as task to project. `related()` pages them and checks access on each ID, so the query does not.
 - `contentSearch`: a condition over the type's non-title content columns, such as a description, or `"title_only"`. Search matches `entities.title` for every type, so leave the title out—and match any GIN `searchDocument(...)` index expression verbatim.
 - `status`, and `messages` (records or conversations whose messages also show on this one), only when the type has them.
 
