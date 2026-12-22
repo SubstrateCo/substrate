@@ -10,8 +10,8 @@ import { interactionOrigins, interactionTypes, participantNames } from "./intera
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { RecordAttachments } from "@/components/attachments/record-attachments";
 import { MeetingSourceLink } from "@/components/calendar/meeting-source-link";
-import { FollowUps } from "@/components/crm-records/detail/follow-ups";
-import { useFollowUps } from "@/components/crm-records/detail/use-follow-ups";
+import { FollowUps } from "@/components/contacts/records/detail/follow-ups";
+import { useFollowUps } from "@/components/contacts/records/detail/use-follow-ups";
 import { RecordDiscussion } from "@/components/discussions/record-discussion";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
 import { Tag } from "@/components/feedback/badges/tag";

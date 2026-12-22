@@ -179,8 +179,8 @@ test("related hints refresh both paged record groups and the message context", a
 
 test("a related interaction refreshes its company's rollup without refreshing another company", async () => {
   const client = new QueryClient();
-  const changed = [...queryKeys.crm("org"), "timeline", "company"];
-  const other = [...queryKeys.crm("org"), "timeline", "other"];
+  const changed = queryKeys.contactRecord("org", "timeline", "company");
+  const other = queryKeys.contactRecord("org", "timeline", "other");
   client.setQueryData(changed, []);
   client.setQueryData(other, []);
   try {

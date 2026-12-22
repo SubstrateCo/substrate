@@ -66,6 +66,7 @@ const covered = [
   queryKeys.crmPipeline("org"),
   [...queryKeys.crm("org"), "settings"],
   [...queryKeys.crm("org"), "follow-ups", "deal"],
+  [...queryKeys.contactRecords("org"), "follow-ups", "company"],
   [...queryKeys.contacts("org"), "list"],
   [...queryKeys.contacts("org"), "record", "contact"],
   [...queryKeys.contacts("org"), "company", "company"],
@@ -81,6 +82,7 @@ const uncovered = [
   queryKeys.meeting("org", "conversation"),
   // Interaction writes hint their contacts, not the deals and companies that list them.
   [...queryKeys.crm("org"), "timeline", "deal"],
+  [...queryKeys.contactRecords("org"), "timeline", "company"],
   queryKeys.recordLabels("org", ["record"]),
   queryKeys.search("org"),
   queryKeys.managedConversations("org"),

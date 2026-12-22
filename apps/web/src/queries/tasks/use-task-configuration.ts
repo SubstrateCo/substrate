@@ -34,6 +34,7 @@ export function usePublishTaskConfiguration(organizationId: string, projectEntit
         }),
         client.invalidateQueries({ queryKey: queryKeys.tables(organizationId) }),
         client.invalidateQueries({ queryKey: [...queryKeys.crm(organizationId), "follow-ups"] }),
+        client.invalidateQueries({ queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] }),
         client.invalidateQueries({ queryKey: queryKeys.activity(organizationId, projectEntityId) }),
       ]);
     },

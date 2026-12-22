@@ -1,4 +1,5 @@
-import type { contactsExport, crmRecordExport } from "@substrate/contracts/crm/input";
+import type { contactsExport } from "@substrate/contracts/contacts/records";
+import type { crmRecordExport } from "@substrate/contracts/crm/input";
 import type { projectExport } from "@substrate/contracts/tasks/input";
 import type { AppType } from "@substrate/server/api";
 

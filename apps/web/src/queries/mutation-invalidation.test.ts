@@ -1005,7 +1005,7 @@ test("task writes read only the views their write can change", async () => {
         data: { tasks: [{ entityId: taskId, projectEntityId: "source" }] },
       },
       otherFollowUps: {
-        key: [...queryKeys.crm("org"), "follow-ups", "company"],
+        key: queryKeys.contactRecord("org", "follow-ups", "company"),
         data: { tasks: [{ entityId: "elsewhere", projectEntityId: "elsewhere" }] },
       },
       crmTimeline: { key: [...queryKeys.crm("org"), "timeline", "deal", "all", null] },

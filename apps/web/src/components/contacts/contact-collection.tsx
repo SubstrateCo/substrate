@@ -3,9 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import {
   RecordCollection,
   type CollectionFiltersProps,
-} from "@/components/crm-records/collection/record-collection";
-import type { CrmListRow } from "@/components/crm-records/collection/record-list";
-import { useRecordCollectionState } from "@/components/crm-records/collection/use-record-collection-state";
+} from "@/components/contacts/records/collection/record-collection";
+import type { ContactListRow } from "@/components/contacts/records/collection/record-list";
+import { useRecordCollectionState } from "@/components/contacts/records/collection/use-record-collection-state";
 import { resourceState } from "@/lib/resource-state";
 import { collectionOptions } from "@/queries/records/collection";
 
@@ -26,7 +26,7 @@ export function ContactCollection({
     ),
     enabled: !debounced.pending,
   });
-  const rows: CrmListRow[] | undefined = Array.isArray(query.data)
+  const rows: ContactListRow[] | undefined = Array.isArray(query.data)
     ? query.data.flatMap((row) => {
         if ("contact" in row) {
           const { entityId, displayName, notes } = row.contact;

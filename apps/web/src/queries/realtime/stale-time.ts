@@ -59,6 +59,7 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
     case "file-library":
       return true;
     case "crm":
+    case "contact-records":
       return part !== "timeline";
     default:
       return false;

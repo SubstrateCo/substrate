@@ -36,6 +36,7 @@ test("a person's new name or picture refreshes every read that shows it, and no 
     [...queryKeys.tables("org"), "rows", { tableId: "table" }],
     [...queryKeys.crm("org"), "management", "people"],
     [...queryKeys.crm("org"), "timeline", "deal", "all", ""],
+    [...queryKeys.contactRecords("org"), "timeline", "company", "participants", ""],
     [...queryKeys.interfaces("org"), "people", "interface"],
     [...queryKeys.fileLibrary("org"), "access", "file"],
     queryKeys.meeting("org", "conversation"),
