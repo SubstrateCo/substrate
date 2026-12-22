@@ -64,3 +64,18 @@ test("each contact and company write hints the readers of what it changes", asyn
     "detail",
   );
 });
+
+test("a follow-up hints the company activity and tasks", async () => {
+  const { contactRecords } = await f.forSession("alice");
+  const company = await f.forActor(f.alice).companies.createCompany({ name: "Customer" });
+  const project = await f.forActor(f.alice).projects.create({ name: "Accounts" });
+  const followUp = await contactRecords.createFollowUp({
+    requestId: crypto.randomUUID(),
+    entityId: company.entityId,
+    projectEntityId: project.entityId,
+    title: "Call back",
+    consentToTaskAudience: true,
+  });
+  expect(aspectsOf(followUp.hints, company.entityId)).toContain("activity");
+  expect(followUp.hints.some((hint) => hint.domain === "tasks")).toBe(true);
+});
