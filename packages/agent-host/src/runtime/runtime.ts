@@ -55,21 +55,18 @@ export function createAgentWorkRuntime(
   let due: (() => void) | undefined;
   let reflecting: Fiber.Fiber<void> | undefined;
 
+  const active = () => !draining && !stopped && base.transportAvailable();
   const context: RuntimeContext = {
     ...base,
-    transportAvailable: () => !draining && !stopped && base.transportAvailable(),
+    transportAvailable: active,
     harness: {
       synchronize: () =>
-        !context.transportAvailable()
+        !active()
           ? Promise.reject(new TypeError("Agent transport is suspended."))
           : base.harness.synchronize(),
       closeOrganization: (organizationId) => base.harness.closeOrganization(organizationId),
       execute(command) {
-        if (
-          command.type !== "close" &&
-          command.type !== "interrupt" &&
-          !context.transportAvailable()
-        )
+        if (command.type !== "close" && command.type !== "interrupt" && !active())
           return Promise.reject(new TypeError("Agent transport is suspended."));
         return base.harness.execute(command);
       },
@@ -148,8 +145,6 @@ export function createAgentWorkRuntime(
       cause: new Error("Memory entry not found on this desktop."),
     });
   });
-
-  const active = () => !draining && !stopped && context.transportAvailable();
 
   const cycle = Effect.fn("agentHost.cycle")(function* () {
     yield* receipts.flush();
