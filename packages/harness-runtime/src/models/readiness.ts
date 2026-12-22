@@ -101,10 +101,14 @@ export function createHarnessReadiness(options: {
     }
   }
 
-  function invalidate(harness: HarnessKind) {
+  function clearCache(harness: HarnessKind) {
     detections.get(harness)?.task.interruptUnsafe();
     detections.delete(harness);
     invalidateModels(harness);
+  }
+
+  function invalidate(harness: HarnessKind) {
+    clearCache(harness);
     changed(harness);
   }
 
@@ -122,12 +126,7 @@ export function createHarnessReadiness(options: {
     }),
     inspect: Effect.fnUntraced(function* (refresh = false): Effect.fn.Return<HarnessInspection[]> {
       if (disposed) return [];
-      if (refresh)
-        for (const harness of harnessKinds) {
-          detections.get(harness)?.task.interruptUnsafe();
-          detections.delete(harness);
-          invalidateModels(harness);
-        }
+      if (refresh) for (const harness of harnessKinds) clearCache(harness);
       for (const harness of harnessKinds)
         if (!options.isUpdating(harness)) yield* detection(harness);
       return harnessKinds.flatMap((harness) => {
