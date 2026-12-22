@@ -10,7 +10,8 @@ import {
   type QueryKey,
 } from "@tanstack/react-query";
 
-import { followUpsCache } from "../crm/options";
+import { followUpsCache } from "../contact-records/options";
+import { followUpsCache as dealFollowUpsCache } from "../crm/options";
 import { queryKeys } from "../keys";
 import { conversationListCache } from "../messaging/options";
 import { realtimeHealth } from "../realtime/health";
@@ -329,7 +330,10 @@ function removedWorkResets(
  */
 function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[] {
   const { action } = input;
-  const followUps = [...queryKeys.crm(organizationId), "follow-ups"];
+  const followUps = [
+    [...queryKeys.contactRecords(organizationId), "follow-ups"],
+    [...queryKeys.crm(organizationId), "follow-ups"],
+  ];
   const locations = [...queryKeys.tasks(organizationId), "location"];
   const descriptions = [...queryKeys.tasks(organizationId), "task"];
   const attachments = queryKeys.recordAttachments(organizationId);
@@ -339,7 +343,7 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
   const labels = queryKeys.messagePages(organizationId);
   const discussions = queryKeys.conversations(organizationId);
   const recordNames = queryKeys.recordLabels(organizationId);
-  const unmoved = [followUps, locations, attachments, descriptions];
+  const unmoved = [...followUps, locations, attachments, descriptions];
   switch (action) {
     case "createProject":
     case "addTaskLink":
@@ -353,7 +357,7 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
     case "restoreProject":
       return [...unmoved, activity, notifications, recordNames];
     case "updateTask":
-      return input.description === undefined ? unmoved : [followUps, locations, attachments];
+      return input.description === undefined ? unmoved : [...followUps, locations, attachments];
     case "archiveTask":
     case "restoreTask":
       return [...unmoved, recordNames];
@@ -364,7 +368,7 @@ function unchangedByWrite(input: TasksWrite, organizationId: string): QueryKey[]
     case "deleteProject":
     case "deleteTask":
     case "moveTask":
-      return [followUps];
+      return followUps;
   }
 }
 
@@ -376,11 +380,13 @@ function followUpTargets(
   organizationId: string,
   matches: (task: FollowUpTask) => boolean,
 ): QueryTarget[] {
-  return client
-    .getQueryCache()
-    .findAll({ queryKey: [...queryKeys.crm(organizationId), "follow-ups"] })
+  const cache = client.getQueryCache();
+  return [
+    ...cache.findAll({ queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] }),
+    ...cache.findAll({ queryKey: [...queryKeys.crm(organizationId), "follow-ups"] }),
+  ]
     .filter((query) => {
-      const followUps = followUpsCache.read(query);
+      const followUps = followUpsCache.read(query) ?? dealFollowUpsCache.read(query);
       return !followUps || followUps.tasks.some(matches);
     })
     .map(({ queryKey }) => ({ queryKey, exact: true }));

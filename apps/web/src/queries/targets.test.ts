@@ -271,10 +271,12 @@ test("task edits refresh CRM follow-ups without reloading the pipeline or the in
   const client = new QueryClient();
   const affected = [
     [...queryKeys.crm("org"), "follow-ups", "deal"],
+    [...queryKeys.contactRecords("org"), "follow-ups", "company"],
     queryKeys.project("org", "project"),
   ];
   const quiet = [
     [...queryKeys.crm("org"), "timeline", "deal"],
+    [...queryKeys.contactRecords("org"), "timeline", "company"],
     queryKeys.crmPipeline("org"),
     queryKeys.crmList("org", "deals", "", false),
     [...queryKeys.crmList("org", "deals", "", false), "pipeline"],

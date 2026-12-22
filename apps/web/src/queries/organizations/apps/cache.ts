@@ -7,6 +7,7 @@ export async function clearAppData(client: QueryClient, organizationId: string, 
   const prefixes = [
     queryKeys.tasks(organizationId),
     queryKeys.crm(organizationId),
+    queryKeys.contactRecords(organizationId),
     queryKeys.contacts(organizationId),
     queryKeys.context(organizationId),
     queryKeys.messaging(organizationId),

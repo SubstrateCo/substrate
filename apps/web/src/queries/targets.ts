@@ -349,6 +349,7 @@ function workTargets(
   const statusOnly = taskAspects?.length === 1;
   const shared: QueryTarget[] = [
     { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
+    { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
   ];
@@ -620,6 +621,7 @@ export function domainTargets(
         return workTargets(organizationId, detail.projectId, detail.taskIds, detail.taskAspects);
       return [
         { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
+        { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
         { queryKey: queryKeys.tasks(organizationId) },
         { queryKey: queryKeys.recordAttachments(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },
@@ -642,6 +644,7 @@ export function domainTargets(
         { queryKey: queryKeys.contacts(organizationId) },
         { queryKey: queryKeys.contactInteractions(organizationId) },
         { queryKey: queryKeys.crm(organizationId) },
+        { queryKey: queryKeys.contactRecords(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },
         { queryKey: queryKeys.related(organizationId) },
         { queryKey: queryKeys.messagePages(organizationId) },

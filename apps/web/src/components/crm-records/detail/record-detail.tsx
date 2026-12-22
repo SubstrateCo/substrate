@@ -33,6 +33,7 @@ import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { recordPrompt } from "@/lib/agents/action-prompt";
 import { directoryLink } from "@/lib/navigation/record-links";
+import { crmTimelineOptions } from "@/queries/crm/options";
 import { useArchiveRecord } from "@/queries/records/archive";
 import { Archive, RotateCcw, UserPlus, UserRound } from "lucide-react";
 
@@ -169,7 +170,11 @@ export function RecordDetail({
           <FollowUps entityId={entityId} name={name} kind={entityType} canCreate={canEdit} />
         )}
         {kind !== "contacts" && (
-          <InteractionRollup entityId={entityId} initialMode={interactionScope} />
+          <InteractionRollup
+            entityId={entityId}
+            initialMode={interactionScope}
+            timelineOptions={crmTimelineOptions}
+          />
         )}
         <RecordAttachments entityType={entityType} entityId={entityId} canEdit={canEdit} />
         <RecordDiscussion entityId={entityId} archived={archived} />

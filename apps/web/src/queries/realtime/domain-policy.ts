@@ -60,6 +60,7 @@ export function profileTargets(organizationId: string): RealtimeQueryTarget[] {
     { queryKey: [...queryKeys.tables(organizationId), "rows"] },
     { queryKey: [...queryKeys.crm(organizationId), "management", "people"] },
     { queryKey: [...queryKeys.crm(organizationId), "timeline"] },
+    { queryKey: [...queryKeys.contactRecords(organizationId), "timeline"] },
     { queryKey: [...queryKeys.interfaces(organizationId), "people"] },
     { queryKey: [...queryKeys.fileLibrary(organizationId), "access"] },
     { queryKey: queryKeys.meetings(organizationId) },
