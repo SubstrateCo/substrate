@@ -11,16 +11,13 @@ import { WorkspaceLinkBoundary } from "@/components/workspace/workspace-link-bou
 import { WorkspaceRecordSheet } from "@/components/workspace/workspace-record-sheet";
 import { WorkspaceScopeContext } from "@/components/workspace/workspace-scope-context";
 import { loadActiveOrganization, preloadOrganizationApps } from "@/routes/-app-window-shell";
+import { redirectToWorkspace, workspaceSearch } from "@/routes/-helpers";
 import { z } from "zod";
 
 /** The meeting window. A workspace window opens it; it never shows the workspace frame. */
 export const Route = createFileRoute("/_authenticated/meeting")({
   component: MeetingRoute,
-  validateSearch: z.object({
-    workspaceId: z.string().min(1).max(200).optional(),
-    contactId: z.uuid().optional(),
-    interactionId: z.uuid().optional(),
-    record: z.uuid().optional(),
+  validateSearch: workspaceSearch.extend({
     conversationId: z.uuid(),
     threadId: z.uuid().optional(),
     callId: z.uuid().optional(),
@@ -34,14 +31,7 @@ export const Route = createFileRoute("/_authenticated/meeting")({
     const activeOrganization = await loadActiveOrganization(context.queryClient, context.session);
     if (!activeOrganization) throw redirect({ to: "/organizations" });
     const { organizationId } = activeOrganization;
-    if (!search.workspaceId)
-      throw redirect({
-        to: ".",
-        search: (previous) => ({ ...previous, workspaceId: organizationId }),
-        hash: true,
-        replace: true,
-        resetScroll: false,
-      });
+    if (!search.workspaceId) redirectToWorkspace(organizationId);
     return { activeOrganization, organizationId, userId: context.session.user.id };
   },
   loader: async ({ context }) => preloadOrganizationApps(context.queryClient, context.session),

@@ -6,6 +6,24 @@ import { isMobileBrowser } from "@/lib/browser/platform";
 import type { ContactsSection } from "@/lib/contacts/sections";
 import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
 import type { LucideIcon } from "lucide-react";
+import { z } from "zod";
+
+export const workspaceSearch = z.object({
+  workspaceId: z.string().min(1).max(200).optional(),
+  contactId: z.uuid().optional(),
+  interactionId: z.uuid().optional(),
+  record: z.uuid().optional(),
+});
+
+export function redirectToWorkspace(workspaceId: string): never {
+  throw redirect({
+    to: ".",
+    search: (previous) => ({ ...previous, workspaceId }),
+    hash: true,
+    replace: true,
+    resetScroll: false,
+  });
+}
 
 export function pick<T extends object, K extends keyof T>(
   source: T,
