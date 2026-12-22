@@ -585,10 +585,14 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       if (failures.length) return yield* failures[0];
       yield* action(root);
     }, Effect.scoped),
-    configure: Effect.fnUntraced(function* (configuration: HarnessConfiguration) {
+    configure: Effect.fnUntraced(function* (
+      configuration: HarnessConfiguration,
+      conflicts: ReadonlySet<string>,
+    ) {
       for (const live of sessions.values()) {
         if (live.ref.organizationId !== configuration.organizationId) continue;
-        if (!configurationChanged(live, configuration)) continue;
+        if (!conflicts.has(live.ref.agentId) && !configurationChanged(live, configuration))
+          continue;
         yield* closeWhenIdle(live, "configuration") ?? Effect.void;
       }
     }),

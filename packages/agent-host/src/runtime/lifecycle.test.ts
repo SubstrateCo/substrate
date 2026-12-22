@@ -465,6 +465,45 @@ test("after an app restart, blocking requests of the dead turn are closed as orp
   expect(f.closedRequests).toEqual(["orphaned"]);
 });
 
+test("configuration errors reach the owner before starting or retrying a turn", async () => {
+  const f = await started();
+  f.hooks.synchronize = async () => {
+    throw Object.assign(new Error("private details"), { code: "invalid-config" });
+  };
+  const sent = await f.message();
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    attentionReason: "failed",
+    error: expect.stringContaining("invalid-config"),
+  });
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+  expect(opens(f)).toHaveLength(0);
+});
+
+test("a temporary worker outage during synchronization requeues the message", async () => {
+  const f = await started();
+  f.hooks.synchronize = async () => {
+    throw new CodeError("worker-stopped");
+  };
+  const sent = await f.message();
+  expect(f.control.turns.get(sent.turnId)!.items[0]!.status).toBe("pending");
+  expect(f.hostCalls("retryLater").map((call) => call.body)).toEqual([
+    { attempt: 1, delayMs: 5_000 },
+  ]);
+});
+
+test("a file conflict on open points the owner to local diagnostics without retrying", async () => {
+  const f = await started();
+  f.hooks.command = (command) =>
+    command.type === "open" ? Promise.reject(new CodeError("invalid-config")) : undefined;
+  const sent = await f.message();
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    error: expect.stringContaining("acp.log"),
+  });
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+});
+
 test("an outage while loading messages retries later with backoff, without asking the owner", async () => {
   const f = await started();
   f.outage.sources = true;

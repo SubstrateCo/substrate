@@ -9,6 +9,7 @@ import { cp, lstat, readFile, readdir, readlink, rename, symlink, unlink } from 
 import { join, resolve } from "node:path";
 
 const bridge = "@AGENTS.md\n";
+const isBridge = (text: string) => /^@AGENTS\.md(?:\r?\n)?$/.test(text);
 const layoutLock = Semaphore.makeUnsafe(1);
 const entries = (path: string) =>
   readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
@@ -30,11 +31,16 @@ function notes(text: string) {
     : text;
 }
 
-function conflict(path: string) {
-  return new HarnessError(
-    "invalid-config",
-    `Different agent files conflict at ${path}. Merge the custom content into AGENTS.md or .agents/skills and remove the old conflicting copy, then retry. Originals have not been overwritten.`,
-  );
+export class AgentFileConflict extends HarnessError {
+  readonly relativePath: string;
+
+  constructor(path: string) {
+    super(
+      "invalid-config",
+      `Different agent files conflict at ${path}. Merge the custom content into AGENTS.md or .agents/skills and remove the old conflicting copy, then retry. Originals have not been overwritten.`,
+    );
+    this.relativePath = path;
+  }
 }
 
 function managedSkill(content: Buffer) {
@@ -52,11 +58,11 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (folder: string) {
   const claude = yield* managedPath(folder, "CLAUDE.md");
   const original = yield* nativeCall(() => readOptional(shared));
   const legacy = yield* nativeCall(() => readOptional(claude));
-  const oldClaude = legacy !== undefined && legacy !== bridge ? legacy : undefined;
+  const oldClaude = legacy !== undefined && !isBridge(legacy) ? legacy : undefined;
   const sharedNotes = original === undefined ? "" : notes(original).trim();
   const claudeNotes = oldClaude === undefined ? "" : notes(oldClaude).trim();
   if (sharedNotes && claudeNotes && sharedNotes !== claudeNotes)
-    return yield* Effect.fail(conflict("AGENTS.md / CLAUDE.md"));
+    return yield* Effect.fail(new AgentFileConflict("AGENTS.md / CLAUDE.md"));
 
   const files = new Map<string, { content: Buffer; source: string }>();
   const collect = Effect.fnUntraced(function* (
@@ -81,7 +87,7 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (folder: string) {
         if (existing && !existing.equals(content)) {
           if (entry.name === "SKILL.md" && managedSkill(existing) && managedSkill(content))
             continue;
-          return yield* Effect.fail(conflict(to));
+          return yield* Effect.fail(new AgentFileConflict(to));
         }
         if (!existing) files.set(to, { content, source: from });
       } else
@@ -151,7 +157,7 @@ export const syncClaudeSkills = Effect.fnUntraced(function* (folder: string) {
     const path = join(native, entry.name);
     const expected = join(shared, entry.name);
     if (!entry.isSymbolicLink() || resolve(yield* nativeCall(() => readlink(path))) !== expected)
-      return yield* Effect.fail(conflict(`.claude/skills/${entry.name}`));
+      return yield* Effect.fail(new AgentFileConflict(`.claude/skills/${entry.name}`));
     if (!names.has(entry.name)) yield* nativeCall(() => unlink(path));
   }
   for (const name of names) {
@@ -167,8 +173,8 @@ export const syncClaudeSkills = Effect.fnUntraced(function* (folder: string) {
 export const prepareClaudeBridge = Effect.fnUntraced(function* (folder: string) {
   const target = yield* managedPath(folder, "CLAUDE.md");
   const previous = yield* nativeCall(() => readOptional(target));
-  if (previous !== undefined && previous !== bridge)
-    return yield* Effect.fail(conflict("CLAUDE.md"));
+  if (previous !== undefined && !isBridge(previous))
+    return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
   if (previous === undefined) yield* writeAtomic(target, bridge);
   yield* syncClaudeSkills(folder);
 });

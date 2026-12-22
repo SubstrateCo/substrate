@@ -75,6 +75,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
     {
       replaceInstructions: true,
       resetInstructions: keeper,
+      log: options.log,
     },
   );
   const prefix =

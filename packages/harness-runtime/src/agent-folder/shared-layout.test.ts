@@ -214,6 +214,15 @@ test("Claude links never accept an outside target and stale owned links can be r
   await rejects(lstat(link), { code: "ENOENT" });
 });
 
+test("a Windows line ending on the Claude bridge does not block the agent", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const claude = { ...agent, harness: "claude" as const };
+  await runLifecycle(prepareAgentFiles(directory, claude));
+  await writeFile(join(directory, "CLAUDE.md"), "@AGENTS.md\r\n");
+  await runLifecycle(prepareAgentFiles(directory, claude));
+  expect(await readFile(join(directory, "CLAUDE.md"), "utf8")).toBe("@AGENTS.md\r\n");
+});
+
 test("conflicting instruction notes are not overwritten", async () => {
   const directory = await agentDirectory(root, "org-a", agent.id);
   await writeFile(join(directory, "AGENTS.md"), "Shared rules.");

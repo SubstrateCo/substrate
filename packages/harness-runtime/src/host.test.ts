@@ -218,6 +218,48 @@ const open = {
   mcpServers: [],
 };
 
+test("a Claude folder conflict blocks only that agent, including idle reuse, until repaired", async () => {
+  const logs: AcpDiagnosticFields[] = [];
+  const f = await host({
+    log: (event, fields) => {
+      if (event === "harness.agent.file-conflict") logs.push(fields);
+    },
+  });
+  const other = { ...open, agentId: crypto.randomUUID(), sessionId: "session-b" };
+  const config = {
+    organizationId: open.organizationId,
+    agents: [agent({ harness: "claude" }), agent({ harness: "claude", id: other.agentId })],
+  };
+  const path = join(root, "orgs", "org-a", agentId, "CLAUDE.md");
+  try {
+    await f.host.configure(config);
+    await f.host.execute(open);
+    await writeFile(path, "Private custom rules");
+    const shared = join(root, "orgs", "org-a", agentId, "AGENTS.md");
+    await writeFile(shared, "Shared custom rules");
+    await f.host.configure(config);
+    await rejects(f.host.execute(open), { code: "invalid-config" });
+    await f.host.execute(other);
+    await f.host.execute({ ...turn, sessionId: other.sessionId });
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    f.native.state.finish!({ status: "completed" });
+    expect(await completed).toMatchObject({
+      sessionId: other.sessionId,
+      result: { status: "completed" },
+    });
+    expect(await readFile(path, "utf8")).toBe("Private custom rules");
+    expect(await readFile(shared, "utf8")).toBe("Shared custom rules");
+    expect(logs[0]).toMatchObject({ agentId, relativePath: "CLAUDE.md", code: "invalid-config" });
+    expect(JSON.stringify(logs)).not.toContain("Private custom rules");
+    await rm(path);
+    expect((await f.host.execute(open)).agentId).toBe(agentId);
+    expect(await readFile(path, "utf8")).toBe("@AGENTS.md\n");
+    expect(await readFile(shared, "utf8")).toContain("Shared custom rules");
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("a session's host server names the agent and the workspace from its configuration", async () => {
   const native = fakeNative();
   const { provider } = testToolProvider();

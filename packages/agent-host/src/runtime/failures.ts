@@ -129,6 +129,10 @@ export function startupFailureMessage(code: string | undefined): string {
       message =
         "The agent software is missing. Install it on the agent's home desktop, then retry.";
       break;
+    case "invalid-config":
+      message =
+        "Check the agent's instructions and skills on its home desktop. Resolve any file conflicts listed in acp.log, then retry.";
+      break;
     case "invalid-model":
       message =
         "The selected model is not available. Choose another model in the agent's settings, then retry.";
