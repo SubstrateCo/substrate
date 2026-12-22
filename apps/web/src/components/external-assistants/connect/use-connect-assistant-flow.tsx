@@ -205,6 +205,13 @@ export function useConnectAssistantFlow({
   if (step === 2 && !key && keyError) primaryLabel = "Try again";
   if (step === 3) primaryLabel = setup?.complete ? "Done" : "Open the conversation";
 
+  const loadingServerUrl = (
+    <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Spinner aria-hidden="true" />
+      Loading the server URL.
+    </p>
+  );
+
   const body = (
     <FieldSet disabled={pending}>
       {step === 0 && <ProviderChoice value={provider} onValueChange={setProvider} />}
@@ -249,54 +256,51 @@ export function useConnectAssistantFlow({
           />
         </>
       )}
-      {step === 2 && created && signsIn && !confirmingLeave && (
+      {step === 2 && created && !confirmingLeave && (
         <ConnectOrder>
-          <ConnectOrderItem number={1} title="Copy this URL.">
-            {mcpUrl ? (
-              <ServerUrlReveal value={mcpUrl} />
-            ) : (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Spinner aria-hidden="true" />
-                Loading the server URL.
-              </p>
-            )}
-          </ConnectOrderItem>
           <ConnectOrderItem
-            number={2}
-            title={`In ${appLabel(created.provider)}, add a connector with this URL.`}
-          />
-          <ConnectOrderItem number={3} title="Sign in to Substrate and allow the connection." />
-        </ConnectOrder>
-      )}
-      {step === 2 && created && !signsIn && !confirmingLeave && (
-        <ConnectOrder>
-          <ConnectOrderItem number={1} title="Paste this URL into your assistant’s connector.">
-            {mcpUrl ? (
-              <ServerUrlReveal value={mcpUrl} />
-            ) : (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Spinner aria-hidden="true" />
-                Loading the server URL.
-              </p>
-            )}
-          </ConnectOrderItem>
-          <ConnectOrderItem
-            number={2}
-            title="Paste this key into its secure form. You can’t see it again."
+            number={1}
+            title={signsIn ? "Copy this URL." : "Paste this URL into your assistant’s connector."}
           >
-            {key ? (
-              <KeyReveal value={key} />
-            ) : (
-              <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                {keyPending && <Spinner aria-hidden="true" />}
-                {keyPending ? "Creating the key." : "No key yet."}
-              </p>
-            )}
-            <FormMessage error={keyError} errorDescription="We couldn't create a key. Try again." />
+            {mcpUrl ? <ServerUrlReveal value={mcpUrl} /> : loadingServerUrl}
           </ConnectOrderItem>
-          <ConnectOrderItem number={3} title="Paste the setup prompt into its chat.">
-            <div>{mcpUrl && <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />}</div>
-          </ConnectOrderItem>
+          {signsIn ? (
+            <>
+              <ConnectOrderItem
+                number={2}
+                title={`In ${appLabel(created.provider)}, add a connector with this URL.`}
+              />
+              <ConnectOrderItem number={3} title="Sign in to Substrate and allow the connection." />
+            </>
+          ) : (
+            <>
+              <ConnectOrderItem
+                number={2}
+                title="Paste this key into its secure form. You can’t see it again."
+              >
+                {key ? (
+                  <KeyReveal value={key} />
+                ) : (
+                  <p
+                    role="status"
+                    className="flex items-center gap-2 text-sm text-muted-foreground"
+                  >
+                    {keyPending && <Spinner aria-hidden="true" />}
+                    {keyPending ? "Creating the key." : "No key yet."}
+                  </p>
+                )}
+                <FormMessage
+                  error={keyError}
+                  errorDescription="We couldn't create a key. Try again."
+                />
+              </ConnectOrderItem>
+              <ConnectOrderItem number={3} title="Paste the setup prompt into its chat.">
+                <div>
+                  {mcpUrl && <SetupPromptButton provider={created.provider} mcpUrl={mcpUrl} />}
+                </div>
+              </ConnectOrderItem>
+            </>
+          )}
         </ConnectOrder>
       )}
       {step === 3 && live && setup && !confirmingLeave && (
@@ -311,10 +315,7 @@ export function useConnectAssistantFlow({
               onTestSent={() => setTestSent(true)}
             />
           ) : (
-            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Spinner aria-hidden="true" />
-              Loading the server URL.
-            </p>
+            loadingServerUrl
           )}
           <FormMessage
             error={direct.error}
