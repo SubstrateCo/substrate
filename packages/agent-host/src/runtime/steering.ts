@@ -57,17 +57,11 @@ export function createSteering(
       return false;
     }
     const sent = yield* Effect.result(
-      runtimeCall(() =>
-        context.harness.execute({
-          type: "steer",
-          organizationId: org,
-          sessionId: state.sessionId,
-          turnId: state.turnId,
-          inputId: itemId,
-          text,
-          submissionId: `${state.turnId}:${state.attempt}:${itemId}`,
-        }),
-      ),
+      state.native.steer({
+        inputId: itemId,
+        text,
+        submissionId: `${state.turnId}:${state.attempt}:${itemId}`,
+      }),
     );
     if (Result.isFailure(sent)) {
       const code = classifyFailure(sent.failure).code;
@@ -211,16 +205,12 @@ export function createSteering(
     if (!context.transportAvailable() || state.stopping || state.released) return;
     if (state.kind !== "unattended" || state.wrappedUp || !state.capabilities.steer) return;
     state.wrappedUp = true;
-    yield* runtimeCall(() =>
-      context.harness.execute({
-        type: "steer",
-        organizationId: org,
-        sessionId: state.sessionId,
-        turnId: state.turnId,
+    yield* state.native
+      .steer({
         inputId: crypto.randomUUID(),
         text: wrapUpNote,
-      }),
-    ).pipe(Effect.ignore);
+      })
+      .pipe(Effect.ignore);
     yield* executor.append(state, [{ kind: "note", data: { text: wrapUpNote } }]);
     yield* executor.progress(state, { attempt: state.attempt, wrappedUp: true });
   });
