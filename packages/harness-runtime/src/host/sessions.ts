@@ -328,6 +328,10 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
   const openSession = Effect.fnUntraced(function* (
     command: Extract<HarnessCommand, { type: "open" }>,
   ) {
+    if (command.fresh && (command.nativeSessionId || command.requireResume || command.replayFrom))
+      return yield* Effect.fail(
+        new HarnessError("resume-failed", "A fresh session cannot resume."),
+      );
     if (command.replayFrom && !command.nativeSessionId)
       return yield* Effect.fail(
         new HarnessError(
@@ -362,6 +366,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           ),
         );
       const stale =
+        command.fresh ||
         existing.epoch !== command.epoch ||
         existing.mcpServers !== JSON.stringify(command.mcpServers) ||
         existing.workspace !== command.workspace ||

@@ -114,25 +114,31 @@ const session = { organizationId: harnessIdSchema, sessionId: z.string().min(1).
 const inputId = z.string().min(1).max(200);
 const text = z.string().min(1).max(1_000_000);
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("open"),
-    ...session,
-    agentId: harnessIdSchema,
-    folder: harnessFolderSchema,
-    nativeSessionId: z.string().min(1).max(500).optional(),
-    epoch: z.number().int().min(0),
-    requireResume: z.boolean().optional(),
-    /** Explicit ACP v2 history replay. Requires nativeSessionId and never starts a new session. */
-    replayFrom: z.literal("start").optional(),
-    prefix: z.string().max(100_000),
-    /**
-     * An absolute folder the session works in instead of its own folder. The session's folder
-     * still holds its instructions and skills and joins the session as an extra root.
-     */
-    workspace: z.string().min(1).max(4096).optional(),
-    /** The MCP connections the agent uses, passed to the harness at session setup. */
-    mcpServers: z.array(harnessMcpServerSchema).max(maxHarnessMcpServers),
-  }),
+  z
+    .strictObject({
+      type: z.literal("open"),
+      ...session,
+      /** Replace any matching session even when its epoch has not changed. */
+      fresh: z.literal(true).optional(),
+      agentId: harnessIdSchema,
+      folder: harnessFolderSchema,
+      nativeSessionId: z.string().min(1).max(500).optional(),
+      epoch: z.number().int().min(0),
+      requireResume: z.boolean().optional(),
+      /** Explicit ACP v2 history replay. Requires nativeSessionId and never starts a new session. */
+      replayFrom: z.literal("start").optional(),
+      prefix: z.string().max(100_000),
+      /**
+       * An absolute folder the session works in instead of its own folder. The session's folder
+       * still holds its instructions and skills and joins the session as an extra root.
+       */
+      workspace: z.string().min(1).max(4096).optional(),
+      /** The MCP connections the agent uses, passed to the harness at session setup. */
+      mcpServers: z.array(harnessMcpServerSchema).max(maxHarnessMcpServers),
+    })
+    .refine(
+      (open) => !open.fresh || !(open.nativeSessionId || open.requireResume || open.replayFrom),
+    ),
   z.strictObject({
     type: z.literal("turn"),
     ...session,
