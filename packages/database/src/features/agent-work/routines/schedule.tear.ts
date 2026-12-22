@@ -1,9 +1,10 @@
+import { ConflictError } from "../../../errors";
 import { hostFixture } from "../../../testing/agent-work/host";
 import { freshDatabase } from "../../../testing/database/database";
 import { startTurn } from "../host/lifecycle/lifecycle";
 import { createRoutine, requireRoutine, updateRoutine } from "./routines";
 import { fireDueRoutines } from "./scheduler";
-import { assert, choice, host, test } from "@anomaly/tear/mbt";
+import { assert, choice, expect, host, test } from "@anomaly/tear/mbt";
 
 const now = new Date("2026-03-07T09:00:00Z");
 
@@ -48,15 +49,17 @@ const schedule = host<Awaited<ReturnType<typeof open>>, Action, null, Snapshot>(
           startTurn(tx, x.identity, turnId, { attempt: 1, droppedItemIds: [] }, now),
         );
     } else {
-      await x.run(async (tx) =>
-        updateRoutine(
-          tx,
-          await requireRoutine(tx, x.owner, id),
-          { enabled: op === "resume" },
-          "owner",
-          now,
-        ),
-      );
+      const enabled = op === "resume";
+      try {
+        await x.run(async (tx) =>
+          updateRoutine(tx, await requireRoutine(tx, x.owner, id), { enabled }, "owner", now),
+        );
+      } catch (error) {
+        // Two simultaneous edits can race. The winner must have applied the requested state.
+        if (!(error instanceof ConflictError)) throw error;
+        const current = await x.run((tx) => requireRoutine(tx, x.owner, id));
+        expect(current.enabled, "concurrent-edit-applied").toEqual(enabled);
+      }
     }
     return null;
   },

@@ -75,28 +75,3 @@ test.each([
   expect([...keys.keys()]).toEqual(["moved"]);
   expect(apply(rows, keys)).toEqual(["lower", "moved", "upper"]);
 });
-
-test("repeated generated sidebar moves preserve every conversation and the requested order", () => {
-  let rows: SidebarOrdered[] = Array.from({ length: 12 }, (_, index) => ({
-    id: `conversation-${index}`,
-    sidebarSortKey: null,
-  }));
-  let seed = 42;
-  const pick = (length: number) => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed % length;
-  };
-  for (let move = 0; move < 500; move++) {
-    const moved = rows[pick(rows.length)]!;
-    const rest = rows.filter(({ id }) => id !== moved.id);
-    const at = pick(rest.length + 1);
-    const after = at ? rest[at - 1]!.id : null;
-    const keys = placeInSidebarOrder(rows, moved.id, after)!;
-    const expected = rest.map(({ id }) => id);
-    expected.splice(at, 0, moved.id);
-    rows = rows
-      .map((row) => ({ ...row, sidebarSortKey: keys.get(row.id) ?? row.sidebarSortKey }))
-      .sort(compareSidebarOrder);
-    expect(rows.map(({ id }) => id)).toEqual(expected);
-  }
-});

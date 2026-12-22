@@ -90,7 +90,7 @@ export default {
       drizzle: { config: ["drizzle.config.ts", "workspace-cache.drizzle.config.ts"] },
     },
     "packages/contracts": {
-      entry: [],
+      entry: ["src/**/*.tear.ts"],
       project: productionSources("src/**/*.{js,ts}"),
     },
     "packages/database": {
