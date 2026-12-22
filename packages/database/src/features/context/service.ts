@@ -28,7 +28,7 @@ import { related, type RelatedOptions } from "./records/related";
 import { messageEntityReferences } from "./schema";
 import { contextSearch } from "./search";
 import type { SourceMessage } from "./source";
-import { and, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 interface ReferenceTarget {
@@ -166,23 +166,27 @@ export function createContextRepository(context: RepositoryContext, scope: Sessi
     const ids = [...new Set(targets.map((target) => target.messageId))];
     if (!ids.length) return [];
     const thread = alias(messagingMessages, "thread");
-    const rows = await selectMessages(db, scope)
+    const targetIds = db.$with("target_ids").as(
+      db
+        .select({ id: sql<string>`requested.id`.as("id") })
+        .from(sql`unnest(${sql.param(ids)}::uuid[]) AS requested(id)`)
+        .union(
+          db
+            .select({ id: sql<string>`${thread.threadId}`.as("id") })
+            .from(thread)
+            .where(
+              and(sql`${thread.id} = ANY(${sql.param(ids)}::uuid[])`, isNotNull(thread.threadId)),
+            ),
+        ),
+    );
+    const rows = await selectMessages(db.with(targetIds), scope)
       .innerJoin(
         messagingConversations,
         eq(messagingConversations.id, messagingMessages.conversationId),
       )
       .where(
         and(
-          or(
-            inArray(messagingMessages.id, ids),
-            inArray(
-              messagingMessages.id,
-              db
-                .select({ id: thread.threadId })
-                .from(thread)
-                .where(and(inArray(thread.id, ids), isNotNull(thread.threadId))),
-            ),
-          ),
+          sql`${messagingMessages.id} = ANY(ARRAY(SELECT "id" FROM ${targetIds}))`,
           visibleConversations(db, scope),
         ),
       );
