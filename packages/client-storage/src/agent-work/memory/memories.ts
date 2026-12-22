@@ -1,5 +1,6 @@
 import {
   MemoryCapacityError,
+  memoryEntryLengthError,
   memorySpace,
   memoryLimits,
   memoryOperationSchema,
@@ -72,12 +73,8 @@ function view(row: MemoryRow): MemoryEntry {
 }
 
 function validateText(scope: MemoryScope, text: string) {
-  const cap =
-    scope.kind === "profile" || scope.kind === "notes"
-      ? memoryLimits.shortEntryChars
-      : memoryLimits.scopedEntryChars;
-  if (text.length > cap)
-    throw new Error(`Memory entry exceeds ${cap} characters; merge or replace entries first.`);
+  const error = memoryEntryLengthError(scope, text.length);
+  if (error) throw new Error(error);
 }
 
 function expiry(scope: MemoryScope, expiresAt: string | undefined, now: number) {
