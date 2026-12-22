@@ -47,6 +47,8 @@ export function MeetingWorkspaceProvider({
         setSelection((current) =>
           current && sameMeetingScope(current, message.scope) ? current : message.scope,
         );
+      } else if (message.type === "ended" && message.windowId === activeWindowId.current) {
+        setSelection(null);
       } else if (message.type === "closed" && message.windowId === activeWindowId.current) {
         closed();
       } else if (
@@ -84,8 +86,9 @@ export function MeetingWorkspaceProvider({
         sounds,
         openMeeting(organizationId, conversation, threadId, callId, durationMinutes, ringId) {
           const scope = { organizationId, conversationId: conversation.id, threadId };
-          if (selection && !sameMeetingScope(selection, scope)) return;
-          if (selection) {
+          const currentSelection = meetingWindow.current?.closed ? null : selection;
+          if (currentSelection && !sameMeetingScope(currentSelection, scope)) return;
+          if (currentSelection) {
             (meetingWindow.current ?? window.open("", meetingWindowName))?.focus();
             return;
           }

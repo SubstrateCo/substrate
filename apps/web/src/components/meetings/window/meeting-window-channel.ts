@@ -7,7 +7,7 @@ export type MeetingWindowMessage =
   | { type: "query" }
   | { type: "preview-ready" | "answer"; userId: string; callId: string }
   | { type: "active"; scope: MessageLocation; windowId: string }
-  | { type: "closed"; windowId: string }
+  | { type: "closed" | "ended"; windowId: string }
   | { type: "navigate"; href: string };
 
 export const meetingWindowHeartbeatMs = 5_000;

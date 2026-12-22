@@ -55,7 +55,8 @@ export function MeetingWindow({
   const [windowId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     const scope = { organizationId, conversationId, threadId };
-    const announce = () => channel.post({ type: "active", scope, windowId });
+    const announce = () =>
+      channel.post(ended ? { type: "ended", windowId } : { type: "active", scope, windowId });
     const channel = openMeetingWindowChannel((msg) => msg.type === "query" && announce());
     announce();
     const alive = setInterval(announce, meetingWindowHeartbeatMs);
@@ -75,7 +76,7 @@ export function MeetingWindow({
       window.removeEventListener("pagehide", closed);
       channel.close();
     };
-  }, [conversationId, organizationId, router, threadId, windowId]);
+  }, [conversationId, ended, organizationId, router, threadId, windowId]);
 
   let content;
   if (conversation) {
