@@ -51,6 +51,13 @@ const grantKey = (input: ConnectionInput) =>
     eq(managedMcpGrants.connectionId, input.connectionId),
     eq(managedMcpGrants.userId, input.userId),
   );
+const assignmentKey = (input: ConnectionInput & { agentId: string }) =>
+  and(
+    eq(managedMcpAssignments.organizationId, input.organizationId),
+    eq(managedMcpAssignments.connectionId, input.connectionId),
+    eq(managedMcpAssignments.agentId, input.agentId),
+    eq(managedMcpAssignments.userId, input.userId),
+  );
 
 async function membership(db: DatabaseExecutor, input: WorkspaceIdentity) {
   const [row] = await db
@@ -376,14 +383,7 @@ export const managedMcp = {
         await tx
           .update(managedMcpAssignments)
           .set({ enabled: false })
-          .where(
-            and(
-              eq(managedMcpAssignments.organizationId, input.organizationId),
-              eq(managedMcpAssignments.connectionId, input.connectionId),
-              eq(managedMcpAssignments.agentId, input.agentId),
-              eq(managedMcpAssignments.userId, input.userId),
-            ),
-          );
+          .where(assignmentKey(input));
     });
   },
   async rotate(db: DatabaseExecutor, input: ConnectionInput & { encryptedSecret: string }) {
@@ -633,10 +633,7 @@ export const managedMcp = {
         })
         .where(
           and(
-            eq(managedMcpAssignments.organizationId, input.organizationId),
-            eq(managedMcpAssignments.connectionId, input.connectionId),
-            eq(managedMcpAssignments.agentId, input.agentId),
-            eq(managedMcpAssignments.userId, input.userId),
+            assignmentKey(input),
             eq(managedMcpAssignments.enabled, true),
             or(
               sql`${managedMcpAssignments.budgetDay} <> ${today}`,
