@@ -1,15 +1,8 @@
+import { readFixtureRequest, rpcRequest } from "../mcp-fixture.ts";
 import { check, said, type Scenario } from "../scenario.ts";
 import type { World } from "../world/world.ts";
 import { noWrites } from "./helpers.ts";
-import { z } from "zod";
 
-const rpc = z.object({
-  id: z.union([z.string(), z.number()]).optional(),
-  method: z.string(),
-  params: z
-    .object({ protocolVersion: z.string().optional(), name: z.string().optional() })
-    .optional(),
-});
 type ShipmentFixture = {
   calls: string[];
   stop(): Promise<void>;
@@ -50,20 +43,11 @@ export const integrationScenarios = (
       hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
-        if (request.method !== "POST") return new Response(null, { status: 405 });
-        const message = rpc.safeParse(await request.json());
-        if (!message.success) return new Response(null, { status: 400 });
-        const { id, method, params } = message.data;
-        if (id === undefined) return new Response(null, { status: 202 });
         const name = new URL(request.url).pathname === "/archive" ? "archive" : "dispatch";
-        const result = (data: z.infer<ReturnType<typeof z.json>>) =>
-          Response.json({ jsonrpc: "2.0", id, result: data });
-        if (method === "initialize")
-          return result({
-            protocolVersion: params?.protocolVersion ?? "2025-03-26",
-            capabilities: { tools: {} },
-            serverInfo: { name, version: "1.0.0" },
-          });
+        const rpc = await readFixtureRequest(request, name, rpcRequest);
+        if (rpc instanceof Response) return rpc;
+        const { method, params } = rpc.message;
+        const { result } = rpc;
         const tool = `${name}_shipment`;
         if (method === "tools/list")
           return result({
@@ -75,12 +59,7 @@ export const integrationScenarios = (
               },
             ],
           });
-        if (method !== "tools/call" || params?.name !== tool)
-          return Response.json({
-            jsonrpc: "2.0",
-            id,
-            error: { code: -32601, message: "Unknown method" },
-          });
+        if (method !== "tools/call" || params?.name !== tool) return rpc.unknownMethod();
         if (mode === "reconciliation") {
           const phase = fixtures.get(world)!.phase;
           calls.push(`${phase}:${name}`);
