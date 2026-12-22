@@ -1,6 +1,7 @@
 import type { Lifecycle } from "@substrate/contracts/objects/variants";
 
 import { arrangeWorkflowGraph } from "./workflow-arrangement";
+import type { XYPosition } from "@xyflow/react";
 
 type WorkflowPositions = ReturnType<typeof arrangeWorkflowGraph>;
 
@@ -8,11 +9,10 @@ export function arrangeWorkflow(lifecycle: Lifecycle): WorkflowPositions {
   return arrangeWorkflowGraph(lifecycle);
 }
 
-type Point = { x: number; y: number };
-type Obstacle = Point & { id: string; width: number; height: number };
+type Obstacle = XYPosition & { id: string; width: number; height: number };
 type Rectangle = { left: number; right: number; top: number; bottom: number };
 
-function blocks(a: Point, b: Point, box: Rectangle) {
+function blocks(a: XYPosition, b: XYPosition, box: Rectangle) {
   return a.y === b.y
     ? a.y > box.top &&
         a.y < box.bottom &&
@@ -26,7 +26,12 @@ function blocks(a: Point, b: Point, box: Rectangle) {
 
 // A rectilinear visibility grid includes every obstacle boundary. Direction is
 // part of the search state so a shorter zigzag does not beat a legible route.
-function findRoute(start: Point, end: Point, boxes: Rectangle[], lane?: number): Point[] | null {
+function findRoute(
+  start: XYPosition,
+  end: XYPosition,
+  boxes: Rectangle[],
+  lane?: number,
+): XYPosition[] | null {
   const xs = [...new Set([start.x, end.x, ...boxes.flatMap((box) => [box.left, box.right])])].sort(
     (a, b) => a - b,
   );
@@ -65,7 +70,7 @@ function findRoute(start: Point, end: Point, boxes: Rectangle[], lane?: number):
     const index = Math.floor(current / 2);
     const point = points[index]!;
     if (index === endIndex) {
-      const result: Point[] = [];
+      const result: XYPosition[] = [];
       let cursor: number | undefined = current;
       while (cursor !== undefined) {
         result.push(points[Math.floor(cursor / 2)]!);
@@ -100,8 +105,8 @@ function findRoute(start: Point, end: Point, boxes: Rectangle[], lane?: number):
   return null;
 }
 
-function simplify(points: Point[]) {
-  const result: Point[] = [];
+function simplify(points: XYPosition[]) {
+  const result: XYPosition[] = [];
   for (const point of points) {
     if (result.at(-1)?.x === point.x && result.at(-1)?.y === point.y) continue;
     while (result.length > 1) {
@@ -115,7 +120,7 @@ function simplify(points: Point[]) {
   return result;
 }
 
-function renderRoute(points: Point[], cornerRadius = 8) {
+function renderRoute(points: XYPosition[], cornerRadius = 8) {
   const first = points[0]!;
   let path = `M ${first.x} ${first.y}`;
   let label = first;
@@ -160,12 +165,12 @@ export function routeWorkflowEdge({
   sourceId,
   targetId,
 }: {
-  source: Point;
-  target: Point;
+  source: XYPosition;
+  target: XYPosition;
   obstacles: Obstacle[];
   sourceId: string;
   targetId: string;
-}): { path: string; label: Point } {
+}): { path: string; label: XYPosition } {
   const ids = [...new Set([...obstacles.map((box) => box.id), sourceId, targetId])].sort();
   const laneIndex = ids.indexOf(sourceId) * ids.length + ids.indexOf(targetId);
   for (const clearance of [24, 8, 0]) {
@@ -193,7 +198,7 @@ export function routeWorkflowEdge({
       continue;
     if (boxes.some((box, index) => obstacles[index]!.id !== targetId && blocks(end, target, box)))
       continue;
-    let middle: Point[] | null;
+    let middle: XYPosition[] | null;
     if (target.x <= source.x) {
       const lane =
         Math.min(source.y, target.y, ...boxes.map((box) => box.top)) - 32 - laneIndex * 12;

@@ -1,5 +1,5 @@
 import "@/components/test-support";
-import type { CalendarSettingsView } from "@substrate/contracts/calendar";
+import type { CalendarSettingsView, CalendarView } from "@substrate/contracts/calendar";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -20,7 +20,7 @@ await mock.module("@/api/calendar/requests", () => ({
 }));
 const { useCalendarConnection } = await import("./use-calendar-connection");
 
-function settings(syncStatus: "active" | "reauth_required"): CalendarSettingsView {
+function settings(syncStatus: CalendarView["syncStatus"]): CalendarSettingsView {
   return {
     providers: ["google"],
     detachedCalendars: [],
