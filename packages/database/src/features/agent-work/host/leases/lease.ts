@@ -3,13 +3,14 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 import { userAgents } from "../../../../core/actors/user-agents.schema";
 import { effectsFor } from "../../../../core/effects";
 import type { DatabaseExecutor } from "../../../../core/executor";
+import { inStates } from "../../machine-sql";
 import { hintTurnPresence, isPresent } from "../../presence/presence";
 import { agentTurns } from "../../turns/turns.schema";
 import { step, runWorkflow } from "../../workflow";
 import { liveStatuses } from "../held-turn";
 import { endLostTurnEffect } from "../lifecycle/recovery";
 import { leaseGraceMs, leaseUntil } from "./lease-time";
-import { and, eq, gt, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, lte, or, sql } from "drizzle-orm";
 import { Effect, DateTime } from "effect";
 
 export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = new Date()) {
@@ -22,7 +23,7 @@ export async function renewLeases(db: DatabaseExecutor, deviceId: string, now = 
         turnAgent,
         eq(userAgents.homeDeviceId, deviceId),
         eq(agentTurns.leaseDeviceId, deviceId),
-        inArray(agentTurns.status, liveStatuses),
+        inStates(agentTurns.status, liveStatuses),
         gt(agentTurns.leaseExpiresAt, new Date(now.getTime() - leaseGraceMs)),
       ),
     );
@@ -46,7 +47,7 @@ export const turnAgent = eq(userAgents.id, agentTurns.userAgentId);
 export function expiredLease(now: Date) {
   const graceEnd = new Date(now.getTime() - leaseGraceMs);
   return and(
-    inArray(agentTurns.status, liveStatuses),
+    inStates(agentTurns.status, liveStatuses),
     isNotNull(agentTurns.leaseExpiresAt),
     lte(agentTurns.leaseExpiresAt, now),
     or(
@@ -108,7 +109,7 @@ export const endMovedLeasesEffect = Effect.fn("AgentWork.endMovedLeases")(functi
       .where(
         and(
           eq(agentTurns.userAgentId, userAgentId),
-          inArray(agentTurns.status, liveStatuses),
+          inStates(agentTurns.status, liveStatuses),
           sql`${agentTurns.leaseDeviceId} IS DISTINCT FROM ${homeDeviceId}`,
         ),
       ),

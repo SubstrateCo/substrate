@@ -119,6 +119,7 @@ const agentRunSettings = z.object({
       online: z.boolean(),
       current: z.boolean(),
       backgroundPaused: z.boolean(),
+      oneTaskAtATime: z.boolean(),
     })
     .nullable(),
   proactiveEnabled: z.boolean(),

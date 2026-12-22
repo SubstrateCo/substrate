@@ -86,21 +86,6 @@ export function useLiveRefs<Options>(options: Options) {
   return { controllerRef, refreshRef, optionsRef };
 }
 
-export function useControllerSync(
-  ref: Ref<AgentAvatarHandle> | undefined,
-  controller: RefObject<AvatarController | null>,
-  refresh: RefObject<(() => void) | null>,
-  model: ReturnType<typeof useAvatarModel>,
-) {
-  const { input, live } = model;
-  useLayoutEffect(() => {
-    controller.current?.update(input, performance.now());
-    refresh.current?.();
-  }, [controller, refresh, input, live]);
-
-  useAvatarHandle(ref, controller);
-}
-
 export function useAvatarHandle(
   ref: Ref<AgentAvatarHandle> | undefined,
   controller: RefObject<AvatarController | null>,

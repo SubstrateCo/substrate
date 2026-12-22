@@ -1,23 +1,22 @@
 import { HarnessError } from "../errors.ts";
-import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
 import { Effect } from "effect";
 import { randomUUID } from "node:crypto";
 
 const { requestTimeoutMs } = runtimeLimits.requests;
 
-export class PendingRequests {
+export class PendingRequests<Answer> {
   private readonly requests = new Map<
     string,
     {
-      resolve(value: JsonValue | undefined): void;
+      resolve(value: Answer): void;
       reject(error: Error): void;
     }
   >();
 
   request<R>(
     emit: (id: string) => void,
-    parse: (value: JsonValue | undefined) => R,
+    parse: (value: Answer) => R,
     signal?: AbortSignal,
   ): Promise<R> {
     const id = randomUUID();
@@ -27,20 +26,18 @@ export class PendingRequests {
         signal?.removeEventListener("abort", abort);
         this.requests.delete(id);
       };
-      const abort = () => {
+      const reject = (error: Error) => {
         finish();
-        resume(Effect.fail(cancelled()));
+        resume(Effect.fail(error));
       };
+      const abort = () => reject(cancelled());
       this.requests.set(id, {
         resolve: (value) => {
           const parsed = parse(value);
           finish();
           resume(Effect.succeed(parsed));
         },
-        reject: (error) => {
-          finish();
-          resume(Effect.fail(error));
-        },
+        reject,
       });
       signal?.addEventListener("abort", abort, { once: true });
       if (signal?.aborted) abort();
@@ -63,7 +60,7 @@ export class PendingRequests {
       ),
     );
   }
-  respond(id: string, value: JsonValue | undefined): void {
+  respond(id: string, value: Answer): void {
     const request = this.requests.get(id);
     if (!request)
       throw new HarnessError(
@@ -75,6 +72,5 @@ export class PendingRequests {
   cancel(): void {
     for (const request of this.requests.values())
       request.reject(new HarnessError("disconnected", "Native connection ended."));
-    this.requests.clear();
   }
 }

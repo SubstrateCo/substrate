@@ -29,8 +29,8 @@ export async function refreshLimitWarnings(db: DatabaseExecutor, agentId: string
     .where(
       and(
         eq(agentWorkItems.userAgentId, agentId),
-        eq(agentWorkItems.status, "pending"),
-        eq(agentWorkItems.source, "subscription_event"),
+        sql`${agentWorkItems.status} = 'pending'`,
+        sql`${agentWorkItems.source} = 'subscription_event'`,
         isNotNull(agentWorkItems.goalTurnId),
         isNotNull(agentSubscriptions.automaticSlot),
       ),
@@ -76,7 +76,7 @@ export function heldReplies(
         eq(agentSubscriptions.id, sourceRefSql.subscriptionIdUuid),
         conversationId ? eq(agentSubscriptions.scopeConversationId, conversationId) : undefined,
         isNotNull(agentSubscriptions.automaticSlot),
-        eq(agentSubscriptions.status, "active"),
+        sql`${agentSubscriptions.status} = 'active'`,
         eq(agentSubscriptions.revision, sourceRefSql.revision),
         sql`(${agentSubscriptions.expiresAt} is null or ${agentSubscriptions.expiresAt} > now())`,
       ),
@@ -100,14 +100,14 @@ export function heldReplies(
     )
     .where(
       and(
-        eq(agentWorkItems.status, "pending"),
+        sql`${agentWorkItems.status} = 'pending'`,
         identity ? eq(agentWorkItems.ownerUserId, identity.userId) : undefined,
         identity ? eq(agentWorkItems.organizationId, identity.organizationId) : undefined,
         isNull(agentWorkItems.turnId),
-        eq(agentWorkItems.source, "subscription_event"),
-        eq(agentWorkItems.agentHops, 0),
+        sql`${agentWorkItems.source} = 'subscription_event'`,
+        sql`${agentWorkItems.agentHops} = 0`,
         sql`not ${collaborationHeld(agentWorkItems.collaborationRootTurnId)}`,
-        eq(userAgents.enabled, true),
+        sql`${userAgents.enabled} = true`,
         isNull(userAgents.deletedAt),
         subscriptionBudgetHeld(db, conversationVisible),
       ),

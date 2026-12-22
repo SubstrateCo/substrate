@@ -65,40 +65,24 @@ function agents(probe: () => Promise<AcpConfigOption[]>, status?: () => Promise<
     logout: () => Effect.void,
     close: () => Effect.void,
   };
-  return { openPeer: () => Effect.succeed(peer), requireAgent: () => Effect.succeed(launch) };
+  return () => Effect.succeed(peer);
 }
 
-const discover = (deps: ReturnType<typeof agents>) =>
-  runLifecycle(discoverAcpModels("claude", ".", AbortSignal.timeout(1000), deps));
+const discover = (openPeer: ReturnType<typeof agents>) =>
+  runLifecycle(discoverAcpModels(launch, ".", AbortSignal.timeout(1000), openPeer));
 
 describe("ACP model discovery", () => {
-  test("a launch resolved by readiness starts ACP without a second CLI detection", async () => {
-    const deps = agents(async () => modelOptions);
-    let detections = 0;
-    let opens = 0;
+  test("opens one ACP peer with the launch resolved by readiness", async () => {
+    const openPeer = agents(async () => modelOptions);
+    const launches: AcpLaunch[] = [];
     const result = await runLifecycle(
-      discoverAcpModels(
-        "claude",
-        ".",
-        AbortSignal.timeout(1000),
-        {
-          ...deps,
-          requireAgent: () => {
-            detections++;
-            return Effect.succeed(launch);
-          },
-          openPeer: (resolved) => {
-            opens++;
-            expect(resolved).toEqual(launch);
-            return deps.openPeer();
-          },
-        },
-        launch,
-      ),
+      discoverAcpModels(launch, ".", AbortSignal.timeout(1000), (resolved) => {
+        launches.push(resolved);
+        return openPeer();
+      }),
     );
     expect(result.status).toBe("ready");
-    expect(detections).toBe(0);
-    expect(opens).toBe(1);
+    expect(launches).toEqual([launch]);
   });
   test("passes account display data through the desktop model catalog", async () => {
     const accounts = [{ label: "Claude Max", email: "me@example.com", active: true }];

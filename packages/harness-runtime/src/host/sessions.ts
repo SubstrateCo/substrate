@@ -20,7 +20,13 @@ import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
 import { createStartupMcp } from "../mcp/mcp.ts";
 import { createSessionServers } from "../mcp/session-servers.ts";
-import { closeFailures, nativeCall, NativeLifecycleError } from "../native.ts";
+import {
+  closeFailures,
+  type Lifecycle,
+  nativeCall,
+  NativeLifecycleError,
+  unwrapNativeError,
+} from "../native.ts";
 import { connectHarness } from "../registry.ts";
 import { hostDelay } from "./lifecycle.ts";
 import { folderKind, openNativeSession } from "./open-session.ts";
@@ -33,11 +39,22 @@ import type {
   HarnessHostOptions,
   HostClock,
   LiveSession,
+  LiveTurn,
   OpeningSession,
   RuntimeHarnessHost,
   SessionLifecycle,
 } from "./types.ts";
 import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
+
+function matchesTurn(
+  turn: LiveTurn | undefined,
+  command: Extract<HarnessCommand, { type: "steer" | "interrupt" | "cancel-work" }>,
+) {
+  return (
+    turn?.turnId === command.turnId &&
+    (command.generation === undefined || turn.generation === command.generation)
+  );
+}
 
 interface SessionControllerOptions<Binding> extends Pick<
   HarnessHostOptions<Binding>,
@@ -75,28 +92,45 @@ function sessionDefinition(agent: HarnessAgent, folder: HarnessSessionRef["folde
   return JSON.stringify({ ...rest, tools: tools?.[folderKind(folder)] ?? null });
 }
 
+function configurationChanged(live: LiveSession, configuration?: HarnessConfiguration) {
+  const { agentId, folder } = live.ref;
+  const next = configuration?.agents.find((agent) => agent.id === agentId && agent.enabled);
+  return !next || sessionDefinition(next, folder) !== sessionDefinition(live.agent, folder);
+}
+
 function injectedConnector(connect: ConnectNative): typeof connectHarness {
   return (harness, context, prefix, resumeId) =>
     nativeCall(() => connect(harness, context, prefix, resumeId)).pipe(
-      Effect.map(
-        (adapter) =>
-          ({
-            get capabilities() {
-              return adapter.capabilities;
-            },
-            nativeSessionId: adapter.nativeSessionId,
-            turn: (input, options) => nativeCall(() => adapter.turn(input, options)),
-            interrupt: () => nativeCall(() => adapter.interrupt()),
-            disconnect: () => nativeCall(() => adapter.disconnect()),
-            respond: (id, response) => nativeCall(() => adapter.respond(id, response)),
-            steer: adapter.steer && ((input) => nativeCall(() => adapter.steer!(input))),
-            compact: adapter.compact && (() => nativeCall(() => adapter.compact!())),
-            inspect: adapter.inspect && (() => nativeCall(() => adapter.inspect!())),
-            cancelWork:
-              adapter.cancelWork && ((target) => nativeCall(() => adapter.cancelWork!(target))),
-            closed: adapter.closed && nativeCall(() => adapter.closed!),
-          }) satisfies SessionAdapter,
-      ),
+      Effect.map((adapter) => {
+        let compactCommands = 0;
+        async function compact() {
+          compactCommands++;
+          try {
+            await adapter.compact!();
+          } finally {
+            compactCommands--;
+          }
+        }
+        return {
+          get capabilities() {
+            return adapter.capabilities;
+          },
+          get compacting() {
+            return compactCommands > 0 || adapter.compacting;
+          },
+          nativeSessionId: adapter.nativeSessionId,
+          turn: (input, options) => nativeCall(() => adapter.turn(input, options)),
+          interrupt: () => nativeCall(() => adapter.interrupt()),
+          disconnect: () => nativeCall(() => adapter.disconnect()),
+          respond: (id, response) => nativeCall(() => adapter.respond(id, response)),
+          steer: adapter.steer && ((input) => nativeCall(() => adapter.steer!(input))),
+          compact: adapter.compact && (() => nativeCall(compact)),
+          inspect: adapter.inspect && (() => nativeCall(() => adapter.inspect!())),
+          cancelWork:
+            adapter.cancelWork && ((target) => nativeCall(() => adapter.cancelWork!(target))),
+          closed: adapter.closed && nativeCall(() => adapter.closed!),
+        } satisfies SessionAdapter;
+      }),
     );
 }
 
@@ -160,6 +194,12 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     ).pipe(Scope.provide(live.scope));
   }
 
+  function timeoutAfter(milliseconds: number, message: string) {
+    return hostDelay(clock, milliseconds).pipe(
+      Effect.andThen(Effect.fail(new HarnessError("request-timeout", message))),
+    );
+  }
+
   const closeSession = Effect.fn("harness.closeSession")(function* (
     live: LiveSession,
     reason: CloseReason,
@@ -174,22 +214,16 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
         yield* Scope.close(live.credentials, Exit.void);
         yield* live.adapter.disconnect().pipe(
           Effect.raceFirst(
-            hostDelay(clock, runtimeLimits.host.disconnectTimeoutMs).pipe(
-              Effect.andThen(
-                Effect.fail(
-                  new HarnessError(
-                    "request-timeout",
-                    "The native session did not disconnect in time.",
-                  ),
-                ),
-              ),
+            timeoutAfter(
+              runtimeLimits.host.disconnectTimeoutMs,
+              "The native session did not disconnect in time.",
             ),
           ),
           Effect.tapError((error) =>
             Effect.sync(() =>
               live.log("harness.session.close-failed", {
                 level: "error",
-                ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+                ...diagnosticError(unwrapNativeError(error)),
               }),
             ),
           ),
@@ -266,12 +300,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           ),
           Effect.forkIn(live.scope, { startImmediately: true }),
         );
-      const current = configurations
-        .get(command.organizationId)
-        ?.agents.find((entry) => entry.id === agent.id && entry.enabled);
-      const changed =
-        !current ||
-        sessionDefinition(current, command.folder) !== sessionDefinition(agent, command.folder);
+      const changed = configurationChanged(live, configurations.get(command.organizationId));
       if (live.state === "closing" || disposed || changed) {
         yield* closeSession(live, changed ? "configuration" : "closed");
         return yield* Effect.fail(
@@ -309,9 +338,22 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     return live;
   });
 
+  const sessionForTurn = Effect.fnUntraced(function* (
+    command: Extract<HarnessCommand, { type: "steer" | "cancel-work" }>,
+  ) {
+    const live = yield* session(command);
+    if (!matchesTurn(live.turn, command))
+      return yield* Effect.fail(new HarnessError("turn-not-live", "That turn is not running."));
+    return live;
+  });
+
   const openSession = Effect.fnUntraced(function* (
     command: Extract<HarnessCommand, { type: "open" }>,
   ) {
+    if (command.fresh && (command.nativeSessionId || command.requireResume || command.replayFrom))
+      return yield* Effect.fail(
+        new HarnessError("resume-failed", "A fresh session cannot resume."),
+      );
     if (command.replayFrom && !command.nativeSessionId)
       return yield* Effect.fail(
         new HarnessError(
@@ -346,6 +388,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           ),
         );
       const stale =
+        command.fresh ||
         existing.epoch !== command.epoch ||
         existing.mcpServers !== JSON.stringify(command.mcpServers) ||
         existing.workspace !== command.workspace ||
@@ -353,7 +396,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           command.nativeSessionId !== existing.ref.nativeSessionId);
       if (!stale && (existing.state === "idle" || existing.state === "running")) {
         existing.idleSince = clock.now();
-        return structuredClone(existing.ref);
+        return structuredClone({ ...existing.ref, disposition: "reused" as const });
       }
       if (!stale && existing.state === "draining")
         return yield* Effect.fail(
@@ -405,17 +448,33 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       if (closing) yield* closing;
     }).pipe(
       Effect.raceFirst(
-        hostDelay(clock, nativeCloseWaitMs).pipe(
-          Effect.andThen(
-            Effect.fail(
-              new HarnessError(
-                "request-timeout",
-                "The native session did not finish opening and closing in time.",
-              ),
-            ),
-          ),
+        timeoutAfter(
+          nativeCloseWaitMs,
+          "The native session did not finish opening and closing in time.",
         ),
       ),
+    );
+  }
+
+  const closeSessions = Effect.fnUntraced(function* (
+    matches: (organizationId: string) => boolean,
+    close: (live: LiveSession) => Lifecycle<void>,
+  ) {
+    const pending = [...opening.values()].filter((entry) => matches(entry.organizationId));
+    for (const entry of pending) yield* cancelOpening(entry.lifecycle);
+    // A newly connected adapter can be in both maps until its open completes.
+    const closing = [...sessions.values()].filter(
+      (live) =>
+        matches(live.ref.organizationId) && !pending.some((entry) => entry.lifecycle === live),
+    );
+    return yield* closeFailures([...pending.map(waitForOpeningClose), ...closing.map(close)]);
+  });
+
+  const isIdle = (live: LiveSession) => live.state === "idle" && !live.adapter.compacting;
+  function reapIfStillIdle(live: LiveSession) {
+    const { idleSince } = live;
+    return Effect.suspend(() =>
+      isIdle(live) && live.idleSince === idleSince ? closeSession(live, "idle") : Effect.void,
     );
   }
 
@@ -428,10 +487,14 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
       while (!disposed) {
         yield* hostDelay(clock, reapEveryMs);
         const now = clock.now();
-        const idle = [...sessions.values()].filter(
-          (live) => !live.turn && now - live.idleSince >= keepAliveMs,
+        const idle = [...sessions.values()]
+          .filter(isIdle)
+          .sort((a, b) => a.idleSince - b.idleSince);
+        const excess = idle.length - runtimeLimits.host.maxIdleSessions;
+        const evictions = idle.filter(
+          (live, index) => index < excess || now - live.idleSince >= keepAliveMs,
         );
-        if (idle.length) yield* closeFailures(idle.map((live) => closeSession(live, "idle")));
+        if (evictions.length) yield* closeFailures(evictions.map(reapIfStillIdle));
       }
     }),
     background,
@@ -525,15 +588,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     configure: Effect.fnUntraced(function* (configuration: HarnessConfiguration) {
       for (const live of sessions.values()) {
         if (live.ref.organizationId !== configuration.organizationId) continue;
-        const next = configuration.agents.find(
-          (agent) => agent.id === live.ref.agentId && agent.enabled,
-        );
-        if (
-          next &&
-          sessionDefinition(next, live.ref.folder) ===
-            sessionDefinition(live.agent, live.ref.folder)
-        )
-          continue;
+        if (!configurationChanged(live, configuration)) continue;
         yield* closeWhenIdle(live, "configuration") ?? Effect.void;
       }
     }),
@@ -554,11 +609,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           return;
         }
         case "steer": {
-          const live = yield* session(command);
-          if (live.turn?.turnId !== command.turnId)
-            return yield* Effect.fail(
-              new HarnessError("turn-not-live", "That turn is not running."),
-            );
+          const live = yield* sessionForTurn(command);
           if (!live.adapter.capabilities.steer || !live.adapter.steer)
             return yield* Effect.fail(
               new HarnessError("steer-unsupported", "This harness cannot steer a live turn."),
@@ -577,7 +628,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             return yield* Effect.fail(
               new HarnessError("no-live-turn", "No turn is running in this session."),
             );
-          if (live.state === "closing" || turn.turnId !== command.turnId)
+          if (live.state === "closing" || !matchesTurn(turn, command))
             return yield* Effect.fail(
               new HarnessError("no-live-turn", "That turn is not running."),
             );
@@ -594,7 +645,13 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
             );
           if (live.turn)
             return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
-          yield* live.adapter.compact();
+          yield* live.adapter.compact().pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                live.idleSince = clock.now();
+              }),
+            ),
+          );
           return;
         }
         case "inspect-session": {
@@ -618,11 +675,7 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
           });
         }
         case "cancel-work": {
-          const live = yield* session(command);
-          if (live.turn?.turnId !== command.turnId)
-            return yield* Effect.fail(
-              new HarnessError("turn-not-live", "That turn is not running."),
-            );
+          const live = yield* sessionForTurn(command);
           if (!live.adapter.cancelWork)
             return yield* Effect.fail(
               new HarnessError(
@@ -653,42 +706,27 @@ export const createHostSessions = Effect.fn("harness.sessions")(function* <Bindi
     }),
     closeOrganization: Effect.fnUntraced(function* (organizationId: string) {
       yield* assertOpen();
-      const pending = [...opening.values()].filter(
-        (entry) => entry.organizationId === organizationId,
+      const results = yield* closeSessions(
+        (id) => id === organizationId,
+        Effect.fnUntraced(function* (live: LiveSession) {
+          const idle = closeWhenIdle(live, "closed");
+          if (idle) return yield* idle;
+          yield* live.adapter
+            .interrupt()
+            .pipe(Effect.ignore, Effect.raceFirst(hostDelay(clock, nativeCloseWaitMs)));
+          yield* closeSession(live, "closed");
+        }),
       );
-      for (const entry of pending) yield* cancelOpening(entry.lifecycle);
-      const closing = [...sessions.values()].filter(
-        (live) =>
-          live.ref.organizationId === organizationId &&
-          !pending.some((entry) => entry.lifecycle === live),
-      );
-      const results = yield* closeFailures([
-        ...pending.map((entry) => waitForOpeningClose(entry)),
-        ...closing.map((live) =>
-          Effect.gen(function* () {
-            const idle = closeWhenIdle(live, "closed");
-            if (idle) return yield* idle;
-            yield* live.adapter
-              .interrupt()
-              .pipe(Effect.ignore, Effect.raceFirst(hostDelay(clock, nativeCloseWaitMs)));
-            yield* closeSession(live, "closed");
-          }),
-        ),
-      ]);
       yield* closeResult(results, "Harness sessions failed to close.");
     }),
     dispose: Effect.fnUntraced(
       function* () {
         disposed = true;
         yield* Fiber.interrupt(reaper);
-        const pending = [...opening.values()];
-        for (const entry of pending) yield* cancelOpening(entry.lifecycle);
-        const results = yield* closeFailures([
-          ...pending.map((entry) => waitForOpeningClose(entry)),
-          ...[...sessions.values()].flatMap((live) =>
-            pending.some((entry) => entry.lifecycle === live) ? [] : [closeSession(live, "closed")],
-          ),
-        ]);
+        const results = yield* closeSessions(
+          () => true,
+          (live) => closeSession(live, "closed"),
+        );
         sessions.clear();
         yield* Fiber.await(startupPrune);
         const cleanup = yield* closeFailures([...(mcp ? [mcp.close()] : []), servers.close()]);

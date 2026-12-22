@@ -83,7 +83,6 @@ export function useNewAgentWizard(onCreated: (id: string) => void | Promise<void
           harness,
           model,
           enabled: true,
-          maxConcurrentTurns: 3,
           disabledApps: [],
           substrateGuide: true,
         }),

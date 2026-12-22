@@ -17,6 +17,8 @@ import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { activeChannel } from "../../../messaging/channel-record";
 import { deliverable } from "../../admission/activity";
 import { automaticStartAllowedEffect } from "../../admission/device-budget";
+import { oneTaskAtATime } from "../../device/home";
+import { inStates } from "../../machine-sql";
 import {
   claimableStatuses,
   setItemStatusEffect,
@@ -105,7 +107,7 @@ function homedEnabledAgents(db: DatabaseExecutor, identity: ResolvedDeviceIdenti
       and(
         eq(userAgents.userId, identity.userId),
         eq(userAgents.homeDeviceId, identity.deviceId),
-        eq(userAgents.enabled, true),
+        sql`${userAgents.enabled} = true`,
         isNull(userAgents.deletedAt),
         eq(actors.organizationId, identity.organizationId),
         activeActorCondition(),
@@ -134,7 +136,7 @@ export function homelessWithWork(
           and(
             eq(agentWorkItems.userAgentId, userAgents.id),
             eq(agentWorkItems.organizationId, identity.organizationId),
-            inArray(agentWorkItems.status, claimableStatuses),
+            inStates(agentWorkItems.status, claimableStatuses),
             lte(agentWorkItems.availableAt, now),
           ),
         ),
@@ -148,7 +150,7 @@ export function claimableItem(db: DatabaseExecutor, identity: ResolvedDeviceIden
     eq(agentWorkItems.organizationId, identity.organizationId),
     eq(agentWorkItems.ownerUserId, identity.userId),
     inArray(agentWorkItems.userAgentId, homedEnabledAgents(db, identity)),
-    inArray(agentWorkItems.status, claimableStatuses),
+    inStates(agentWorkItems.status, claimableStatuses),
     inArray(agentWorkItems.source, startingSources),
     deliverable(db, identity.deviceId),
     lte(agentWorkItems.availableAt, now),
@@ -255,10 +257,11 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
           'executionSlot', ${agentTurns.executionSlot}
         )), '[]'::jsonb)`,
         hasObjectBindings: hasObjectWorkBindings(identity),
+        exclusiveDevice: oneTaskAtATime(identity.deviceId),
       })
       .from(agentTurns)
       .where(
-        and(eq(agentTurns.ownerUserId, identity.userId), inArray(agentTurns.status, liveStatuses)),
+        and(eq(agentTurns.ownerUserId, identity.userId), inStates(agentTurns.status, liveStatuses)),
       ),
   );
   if (occupancy!.hasObjectBindings)
@@ -272,6 +275,10 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     ),
     ownerTurns: live,
   });
+  const exclusiveDevice = occupancy!.exclusiveDevice;
+  // Let existing work drain. The partial unique index handles racing claims and retries.
+  if (exclusiveDevice && live.some((turn) => turn.leaseDeviceId === identity.deviceId))
+    return done();
   const busy = new Set([...live.map((turn) => turn.sessionId), ...(options.busySessionIds ?? [])]);
   const rows = yield* step(() =>
     itemsWithSessions(db)
@@ -288,7 +295,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
         .innerJoin(agentSessions, eq(agentSessions.id, agentTurns.sessionId))
         .where(
           and(
-            eq(agentTurns.status, "needs_attention"),
+            sql`${agentTurns.status} = 'needs_attention'`,
             ne(agentSessions.kind, "memory"),
             inArray(agentTurns.sessionId, [...new Set(rows.map((row) => row.session.id))]),
           ),
@@ -363,6 +370,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
               (group.session.kind === "memory" ? null : id),
             folderKey: folder,
             executionSlot,
+            exclusiveDevice,
             kind: prepared.interactive ? "interactive" : "unattended",
             handoff: prepared.handoff,
             resetGeneration: group.session.resetGeneration,
@@ -398,6 +406,7 @@ export const claimTurnIdsEffect = Effect.fn("claimTurnIds")(function* (
     );
     yield* step(() => setSessionStatus(db, group.session.id, "work", now));
     claimed.push(turn.id);
+    if (exclusiveDevice) break;
   }
   if (claimed.length)
     effectsFor(db).hint({

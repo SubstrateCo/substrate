@@ -30,7 +30,11 @@ import {
   ValidationError,
 } from "../../../errors";
 import { accessRequests } from "../../access-requests/schema";
-import { chargeTool } from "../../agent-work/admission/goal-budget";
+import {
+  chargeToolEffect,
+  collaborationLimitReachedMessage,
+  goalLimitReachedMessage,
+} from "../../agent-work/admission/goal-budget";
 import { proposalInput } from "../../agent-work/requests/proposals";
 import { agentRequests } from "../../agent-work/requests/requests.schema";
 import { step, failWork, runWorkflow, type WorkFailure } from "../../agent-work/workflow";
@@ -206,17 +210,19 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
         )
       : undefined;
   const propose = decision.type === "propose" || configurationPlan?.destructive === true;
-  if (!existing)
-    yield* step(() =>
-      chargeTool(
-        tx,
-        live.sessionId,
-        propose,
-        live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
-          ? live.collaborationRootTurnId
-          : undefined,
-      ),
-    );
+  const collaborationRootId =
+    live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
+      ? live.collaborationRootTurnId
+      : undefined;
+  // Non-locking budget pre-check fails already-exhausted calls before running side effects or I/O.
+  // The guarded `chargeToolEffect` UPDATE runs at the end of the transaction right before COMMIT,
+  // avoiding row-lock contention on `agent_turns` while `handler(input)` executes.
+  if (!existing) {
+    if (!call.toolBudgetAvailable)
+      return yield* failWork(new ValidationError(goalLimitReachedMessage));
+    if (collaborationRootId && !call.collaborationBudgetAvailable)
+      return yield* failWork(new ConflictError(collaborationLimitReachedMessage));
+  }
   if (!existing && propose) {
     const action = proposalInput(input);
     const proposalId = yield* proposeToolCallEffect(
@@ -227,6 +233,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
       { tool, input: action },
     );
     if (key) yield* step(() => saveRequestResult(tx, key, { approvalPending: proposalId }));
+    yield* chargeToolEffect(tx, live.sessionId, true, collaborationRootId);
     return { tool, pending: { requestId: proposalId } };
   }
   // SAFETY: the handler for `tool` takes McpInput<K>.
@@ -242,8 +249,11 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
       stored: existing.result,
       result,
     });
-  else if (key)
-    yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
+  else {
+    if (key)
+      yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
+    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId);
+  }
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
 });

@@ -309,8 +309,7 @@ export function normalizeAcpRequest(
 type ElicitationValue = string | number | boolean | string[];
 
 /**
- * What the ACP adapter's respond() accepts: the selected permission optionId (null cancels the
- * request), or an elicitation response. The adapter validates it again.
+ * Native permission option (null cancels) or elicitation result for the ACP driver.
  */
 export type AcpResponse =
   | string
@@ -343,7 +342,7 @@ function fieldValue(field: FormField, values: string[]): ElicitationValue | unde
 }
 
 /**
- * Converts a shared answer to the value the ACP adapter's respond() accepts. Empty answers, as on
+ * Converts a shared answer to the value the ACP driver accepts. Empty answers, as on
  * expiry, and answers that miss a required field decline the form. Typed text for a select field
  * with a companion goes to the companion field and counts as an answer.
  */

@@ -8,7 +8,7 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { useContinueItem, useDiscardItem } from "@/queries/agent-work/mutations";
 import { TriangleAlert } from "lucide-react";
 
-const units = { starts: "starts", tools: "tool calls", minutes: "minutes" };
+const units = { starts: "attempt", tools: "tool call", minutes: "minute" };
 
 export function ExecutionLimit({
   warning,
@@ -40,7 +40,7 @@ export function ExecutionLimit({
                   disabled={dismiss.isPending || !canContinue}
                   onClick={() => resume.mutate(owner.itemId)}
                 >
-                  Continue anyway
+                  Continue working
                 </PendingButton>
                 <PendingButton
                   size="sm"
@@ -56,10 +56,10 @@ export function ExecutionLimit({
           )
         }
       >
-        <span className="block font-medium wrap-anywhere">{name} reached an execution limit</span>
+        <span className="block font-medium wrap-anywhere">{name} paused this request</span>
         <span className="block text-muted-foreground">
           {owner
-            ? `This task reached its limit of ${owner.limit} ${units[owner.reason]}. Continue with a fresh budget for this request only.`
+            ? `This request reached its safety limit of ${owner.limit} ${units[owner.reason]}${owner.limit === 1 ? "" : "s"}. Continuing resets the limits for this request only.`
             : "The agent’s owner can continue this request."}
         </span>
       </InlineNotice>

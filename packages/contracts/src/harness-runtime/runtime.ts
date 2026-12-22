@@ -4,7 +4,12 @@ import type { HarnessInspection, HarnessNativeConfiguration, HarnessSkill } from
 import { harnessMcpServerSchema, maxHarnessMcpServers } from "./mcp/connections.ts";
 import type { HarnessModelCatalog } from "./models.ts";
 import { quotaFailureSchema, quotaSnapshotSchema } from "./quota.ts";
-import { nativeRequestKinds } from "./requests.ts";
+import {
+  agentRequestResponse,
+  approvalRequestPayload,
+  nativeRequestKinds,
+  questionsRequestPayload,
+} from "./requests.ts";
 import {
   harnessCancellationTargetSchema,
   type HarnessSessionInspection,
@@ -102,37 +107,47 @@ export const harnessSessionRefSchema = z.object({
   capabilities: adapterCapabilitiesSchema,
   /** False when a new native session started instead of resuming nativeSessionId. */
   resumed: z.boolean(),
+  /** How this open resolved. A fallback replaces a missing native session. */
+  disposition: z.enum(["created", "resumed", "reused", "fallback"]).optional(),
 });
 export type HarnessSessionRef = z.infer<typeof harnessSessionRefSchema>;
 
 const session = { organizationId: harnessIdSchema, sessionId: z.string().min(1).max(200) };
+const generation = z.number().int().min(0);
+const turnControl = { ...session, turnId: z.uuid(), generation: generation.optional() };
 const inputId = z.string().min(1).max(200);
 const text = z.string().min(1).max(1_000_000);
 export const commandSchema = z.discriminatedUnion("type", [
-  z.strictObject({
-    type: z.literal("open"),
-    ...session,
-    agentId: harnessIdSchema,
-    folder: harnessFolderSchema,
-    nativeSessionId: z.string().min(1).max(500).optional(),
-    epoch: z.number().int().min(0),
-    requireResume: z.boolean().optional(),
-    /** Explicit ACP v2 history replay. Requires nativeSessionId and never starts a new session. */
-    replayFrom: z.literal("start").optional(),
-    prefix: z.string().max(100_000),
-    /**
-     * An absolute folder the session works in instead of its own folder. The session's folder
-     * still holds its instructions and skills and joins the session as an extra root.
-     */
-    workspace: z.string().min(1).max(4096).optional(),
-    /** The MCP connections the agent uses, passed to the harness at session setup. */
-    mcpServers: z.array(harnessMcpServerSchema).max(maxHarnessMcpServers),
-  }),
+  z
+    .strictObject({
+      type: z.literal("open"),
+      ...session,
+      /** Replace any matching session even when its epoch has not changed. */
+      fresh: z.literal(true).optional(),
+      agentId: harnessIdSchema,
+      folder: harnessFolderSchema,
+      nativeSessionId: z.string().min(1).max(500).optional(),
+      epoch: z.number().int().min(0),
+      requireResume: z.boolean().optional(),
+      /** Explicit ACP v2 history replay. Requires nativeSessionId and never starts a new session. */
+      replayFrom: z.literal("start").optional(),
+      prefix: z.string().max(100_000),
+      /**
+       * An absolute folder the session works in instead of its own folder. The session's folder
+       * still holds its instructions and skills and joins the session as an extra root.
+       */
+      workspace: z.string().min(1).max(4096).optional(),
+      /** The MCP connections the agent uses, passed to the harness at session setup. */
+      mcpServers: z.array(harnessMcpServerSchema).max(maxHarnessMcpServers),
+    })
+    .refine(
+      (open) => !open.fresh || !(open.nativeSessionId || open.requireResume || open.replayFrom),
+    ),
   z.strictObject({
     type: z.literal("turn"),
     ...session,
     turnId: z.uuid(),
-    generation: z.number().int().min(0),
+    generation,
     mode: z.enum(turnKinds),
     input: z.strictObject({
       inputIds: z.array(inputId).min(1).max(64),
@@ -147,28 +162,25 @@ export const commandSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("steer"),
-    ...session,
-    turnId: z.uuid(),
+    ...turnControl,
     inputId,
     text,
     submissionId: z.string().min(1).max(255).optional(),
   }),
-  z.strictObject({ type: z.literal("interrupt"), ...session, turnId: z.uuid() }),
+  z.strictObject({ type: z.literal("interrupt"), ...turnControl }),
   z.strictObject({
     type: z.literal("respond"),
     ...session,
     requestId: z.string().min(1).max(500),
-    response: z
-      .json()
-      .optional()
-      .refine((value) => value === undefined || JSON.stringify(value).length <= 100000),
+    response: agentRequestResponse
+      .nullable()
+      .refine((value) => JSON.stringify(value).length <= 100000),
   }),
   z.strictObject({ type: z.literal("compact"), ...session }),
   z.strictObject({ type: z.literal("inspect-session"), ...session }),
   z.strictObject({
     type: z.literal("cancel-work"),
-    ...session,
-    turnId: z.uuid(),
+    ...turnControl,
     target: harnessCancellationTargetSchema,
   }),
   z.strictObject({ type: z.literal("close"), ...session }),
@@ -231,7 +243,11 @@ const harnessEventBodySchema = z.discriminatedUnion("type", [
     type: z.literal("request.opened"),
     requestId: z.string(),
     kind: z.enum(nativeRequestKinds),
-    data: z.unknown(),
+    payload: z.discriminatedUnion("type", [
+      approvalRequestPayload,
+      questionsRequestPayload,
+      z.strictObject({ type: z.literal("unsupported"), reason: z.enum(["secret", "unsupported"]) }),
+    ]),
   }),
   /** The native agent withdrew an open request, or it timed out, before the host answered. */
   z.object({ type: z.literal("request.closed"), requestId: z.string() }),

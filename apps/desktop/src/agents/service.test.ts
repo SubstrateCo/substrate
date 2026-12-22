@@ -242,6 +242,7 @@ async function serviceFixture(
             online: true,
             current: true,
             backgroundPaused: false,
+            oneTaskAtATime: false,
           },
           proactiveEnabled: true,
         })),

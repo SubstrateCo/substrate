@@ -42,6 +42,7 @@ describe("desktop harness local configuration", () => {
           online: true,
           current: i % 2 === 0,
           backgroundPaused: false,
+          oneTaskAtATime: false,
         },
         proactiveEnabled: true,
       }))

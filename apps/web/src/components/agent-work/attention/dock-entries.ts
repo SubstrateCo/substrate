@@ -34,7 +34,7 @@ export function dockEntries(data: AgentNeedsYou | undefined): DockEntry[] {
     ...(data?.limits ?? []).map((held): DockEntry => ({
       kind: "limit",
       id: `limit:${held.id}`,
-      subject: "Review an execution limit",
+      subject: "Review a paused request",
       createdAt: held.createdAt,
       held,
     })),

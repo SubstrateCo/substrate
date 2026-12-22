@@ -66,7 +66,7 @@ import {
 
 const hiddenRequestTitle = "A request you can’t open";
 /** A proposal whose record is gone can only be dismissed: the owner could open it, so say so. */
-export const proposalDeletedNotice = "The record was deleted. This request can no longer run.";
+const proposalDeletedNotice = "The record was deleted. This request can no longer run.";
 
 const labelBatch = 50;
 

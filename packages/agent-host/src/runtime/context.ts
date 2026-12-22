@@ -8,12 +8,7 @@ import type {
 } from "@substrate/contracts/agent-work";
 import type { HostItem, HostSession } from "@substrate/contracts/agent-work/control";
 import type { AgentWorkChange } from "@substrate/contracts/agent-work/desktop";
-import type {
-  AdapterCapabilities,
-  HarnessKind,
-  TurnKind,
-  Usage,
-} from "@substrate/contracts/harness-runtime";
+import type { AdapterCapabilities, TurnKind, Usage } from "@substrate/contracts/harness-runtime";
 import type { EntityType } from "@substrate/contracts/records";
 
 import type {
@@ -26,6 +21,7 @@ import type {
   HostStore,
   Logger,
 } from "../ports.ts";
+import type { NativeTurn } from "./harness.ts";
 import type { RuntimeLane, RuntimeTask } from "./work.ts";
 import type { Deferred } from "effect";
 
@@ -60,12 +56,11 @@ export type TurnOutput =
   | { kind: "request"; id: string; requestKind: Exclude<AgentRequestKind, "permission"> };
 
 export interface LiveTurn {
+  native: NativeTurn;
   turnId: string;
   sessionId: string;
   userAgentId: string;
   session: HostSession;
-  folderKey: string;
-  harness: HarnessKind;
   kind: TurnKind;
   isolated: boolean;
   ownerRecovery: boolean;
@@ -74,7 +69,6 @@ export interface LiveTurn {
   generation: number;
   epoch: number;
   handoff: boolean;
-  autoContinue: boolean;
   capabilities: AdapterCapabilities;
   items: HostItem[];
   steered: Set<string>;

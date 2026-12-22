@@ -1,0 +1,3 @@
+ALTER TABLE "desktop_devices" ADD COLUMN "one_task_at_a_time" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_turns" ADD COLUMN "exclusive_device" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "agent_turns_live_exclusive_device_unique" ON "agent_turns" USING btree ("lease_device_id") WHERE "agent_turns"."exclusive_device" AND "agent_turns"."status" IN ('assigned', 'running', 'waiting', 'stopping');

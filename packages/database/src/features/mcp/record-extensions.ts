@@ -22,7 +22,7 @@ export async function readScalarExtensions(
   return { ...result, values: rowValues.parse(result.values) };
 }
 
-export async function writeScalarExtensions(
+async function writeScalarExtensions(
   ctx: RepositoryContext,
   objectKey: ExtensionObjectKey,
   entityId: string,

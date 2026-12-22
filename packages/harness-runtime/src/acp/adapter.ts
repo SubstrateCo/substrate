@@ -1,5 +1,6 @@
 import type {
   AdapterCapabilities,
+  AgentRequestResponse,
   HarnessCancellationTarget,
   TurnInput,
   TurnResult,
@@ -10,7 +11,6 @@ import { harnessSessionInspectionSchema } from "@substrate/contracts/harness-run
 import { PendingRequests } from "../adapters/requests.ts";
 import type { AdapterContext, SessionAdapter, TurnOptions } from "../adapters/types.ts";
 import { HarnessError } from "../errors.ts";
-import type { JsonValue } from "../json.ts";
 import { runtimeLimits } from "../limits.ts";
 import { nativeCall, NativeLifecycleError, type Lifecycle } from "../native.ts";
 import type { AcpConnectOptions, AcpPeerCapabilities } from "./api.ts";
@@ -29,6 +29,12 @@ import type {
 } from "./driver.ts";
 import { acpToolServer, type AcpToolServer } from "./mcp-provider.ts";
 import { quotaFailure } from "./quota.ts";
+import {
+  acpRequestData,
+  acpRequestResponse,
+  asksForSecret,
+  normalizeAcpRequest,
+} from "./requests/requests.ts";
 import { AcpTranscript } from "./transcript.ts";
 import { Deferred, Effect, Result, type Scope } from "effect";
 import { randomUUID } from "node:crypto";
@@ -42,7 +48,6 @@ const { setupTimeoutMs, closeTimeoutMs } = runtimeLimits.acp;
 interface LiveTurn {
   mode: TurnOptions["mode"];
   consumed: string[];
-  usage?: Usage;
   interrupted: boolean;
 }
 
@@ -108,11 +113,11 @@ function acpMcpServers(
 
 class AcpAdapter {
   private readonly connectionId = randomUUID();
-  private readonly requests = new PendingRequests();
+  private readonly requests = new PendingRequests<AgentRequestResponse | null>();
   private readonly transcript: AcpTranscript;
   readonly client = new AcpClient((update) => this.update(update));
   private turnState: LiveTurn | undefined;
-  private compacting = false;
+  private compactCommandActive = false;
   private readonly compactions = new Set<string>();
   private contextUsage: Usage | undefined;
   private closed = false;
@@ -139,6 +144,8 @@ class AcpAdapter {
     return this.client.connection;
   }
 
+  private readonly isCompacting = () => this.compactCommandActive || this.compactions.size > 0;
+
   private scope() {
     return this.turnState ? "turn" : "session";
   }
@@ -153,7 +160,6 @@ class AcpAdapter {
       this.contextUsage = { contextUsed: update.used, contextWindow: update.size };
       const model = this.client.currentModel;
       if (model) this.contextUsage.model = model;
-      if (this.turnState) this.turnState.usage = this.contextUsage;
       this.context.emit({ type: "usage.updated", usage: this.contextUsage }, this.scope());
       return;
     }
@@ -172,15 +178,29 @@ class AcpAdapter {
     this.flush();
     let requestId: string | undefined;
     try {
+      const data = acpRequestData.parse(request.data);
+      const payload = normalizeAcpRequest(request.kind, data) ?? {
+        type: "unsupported" as const,
+        reason:
+          request.kind === "input" && asksForSecret(data)
+            ? ("secret" as const)
+            : ("unsupported" as const),
+      };
       return await this.requests.request(
         (id) => {
           requestId = id;
           this.context.emit(
-            { type: "request.opened", kind: request.kind, requestId: id, data: request.data },
+            { type: "request.opened", kind: request.kind, requestId: id, payload },
             "turn",
           );
         },
-        (response) => request.parse(response),
+        (response) => {
+          if (!response || payload.type === "unsupported")
+            return request.parse(request.kind === "permission" ? null : { action: "decline" });
+          if (response.type !== payload.type)
+            throw new HarnessError("invalid-response", "Answer does not match the request.");
+          return request.parse(acpRequestResponse(request.kind, data, response));
+        },
         signal,
       );
     } catch {
@@ -344,13 +364,12 @@ class AcpAdapter {
         return yield* Effect.fail(
           new HarnessError("disconnected", "The ACP agent connection ended."),
         );
-      if (this.turnState || this.compacting || this.compactions.size)
+      if (this.turnState || this.isCompacting())
         return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
       const turn: LiveTurn = {
         mode: options.mode,
         consumed: [...input.inputIds],
         interrupted: false,
-        usage: this.contextUsage,
       };
       this.turnState = turn;
       yield* Effect.addFinalizer(() =>
@@ -407,7 +426,7 @@ class AcpAdapter {
             consumedInputIds: turn.consumed,
           };
       if (response.duplicate) return result;
-      const usage = { ...response.usage, ...turn.usage };
+      const usage = { ...response.usage, ...this.contextUsage };
       const model = this.client.currentModel;
       if (model) usage.model = model;
       if (Object.keys(usage).length) result.usage = usage;
@@ -453,14 +472,14 @@ class AcpAdapter {
       return yield* Effect.fail(
         new HarnessError("compact-unsupported", "This agent lists no compact command."),
       );
-    if (this.turnState || this.compacting || this.compactions.size)
+    if (this.turnState || this.isCompacting())
       return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
-    this.compacting = true;
+    this.compactCommandActive = true;
     try {
       yield* this.connection.prompt(this.client.sessionId, "/compact");
       this.flush();
     } finally {
-      this.compacting = false;
+      this.compactCommandActive = false;
     }
   });
 
@@ -508,16 +527,16 @@ class AcpAdapter {
     return {};
   });
 
-  private respond(requestId: string, response: JsonValue | undefined) {
-    this.requests.respond(requestId, response);
-  }
-
   adapter(disconnect: () => Lifecycle<void>): SessionAdapter {
+    const { isCompacting } = this;
     const connection = this.connection;
     const commands = this.client.commands;
     const adapter: SessionAdapter = {
       get capabilities(): AdapterCapabilities {
         return adapterCapabilities(connection.capabilities, commands);
+      },
+      get compacting() {
+        return isCompacting();
       },
       nativeSessionId: this.client.sessionId,
       turn: (input, options) => this.turn(input, options),
@@ -527,7 +546,7 @@ class AcpAdapter {
       interrupt: () => this.interrupt(),
       respond: (requestId, response) =>
         Effect.try({
-          try: () => this.respond(requestId, response),
+          try: () => this.requests.respond(requestId, response),
           catch: (cause) => new NativeLifecycleError({ cause }),
         }),
       disconnect,

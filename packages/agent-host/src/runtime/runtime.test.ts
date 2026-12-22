@@ -178,6 +178,25 @@ test("a message the owner can no longer see is dropped at start and runs no turn
   expect(f.turns()).toEqual([]);
 });
 
+test("a reply arriving after claim enters the running turn only through steering", async () => {
+  const f = await started({ capabilities: { steer: true, steerEvidence: true } });
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  f.hooks.sources = async () => {
+    f.hooks.sources = undefined;
+    const late = f.ownerItem({ ...thread, body: "Use the revised figures" });
+    f.control.waiting.push(late.item);
+  };
+  const first = await f.message({ ...thread, body: "Make a chart" });
+  expect(f.turnCommand(first.turnId).input.text).not.toContain("Use the revised figures");
+  await f.hint();
+  const updates = f.commands.filter((command) => command.type === "steer");
+  expect(updates).toHaveLength(1);
+  expect(updates[0]).toMatchObject({
+    turnId: first.turnId,
+    text: expect.stringContaining(">Use the revised figures</item>"),
+  });
+});
+
 test("a thread turn adds only the thread messages its session has not seen", async () => {
   const f = await started();
   const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
@@ -200,6 +219,40 @@ test("a thread turn adds only the thread messages its session has not seen", asy
   await f.advance(1_000);
   const third = await f.message({ ...thread, body: "Third ask" });
   expect(f.turnCommand(third.turnId).input.text).toContain(">Earlier reply</item>");
+});
+
+test("same-time replies and earlier unseen context survive a later steer", async () => {
+  const f = await started({ capabilities: { steer: true, steerEvidence: true } });
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  const first = await f.message({ ...thread, body: "Draft the report" });
+  f.threadReply({ ...thread, body: "Same timestamp" });
+  await f.advance(1_000);
+  f.threadReply({ ...thread, body: "Earlier passive reply" });
+  await f.advance(1_000);
+  const next = f.ownerItem({ ...thread, body: "Include budget" });
+  f.control.waiting.push(next.item);
+  await f.hint();
+  await f.emit(first.turnId, { type: "input.consumed", inputId: next.item.id });
+  await f.completeWithReply(first.turnId);
+  const followUp = await f.message({ ...thread, body: "Revise it" });
+  const text = f.turnCommand(followUp.turnId).input.text;
+  expect(text).toContain(">Same timestamp</item>");
+  expect(text).toContain(">Earlier passive reply</item>");
+  expect(text).not.toContain("Include budget");
+  expect(text).not.toContain("Draft the report");
+});
+
+test("thread history reaches beyond one page without relaying it on the next turn", async () => {
+  const f = await started();
+  const thread = { conversationId: crypto.randomUUID(), threadId: crypto.randomUUID() };
+  for (let i = 0; i < 60; i++) f.threadReply({ ...thread, body: `Note ${i}` });
+  const first = await f.message({ ...thread, body: "Summarize" });
+  const text = f.turnCommand(first.turnId).input.text;
+  expect(text).toContain(">Note 0</item>");
+  expect(text).toContain(">Note 59</item>");
+  await f.completeWithReply(first.turnId);
+  const next = await f.message({ ...thread, body: "Revise it" });
+  expect(f.turnCommand(next.turnId).input.text).not.toContain(">Note ");
 });
 
 test("a fresh DM session restores only its own thread, including follow-ups", async () => {
@@ -462,6 +515,7 @@ test("a new message for the live session is steered, delivered, and read", async
   const steer = f.commands.find((command) => command.type === "steer");
   expect(steer).toMatchObject({
     turnId: turn.turnId,
+    generation: turn.generation,
     inputId: next.item.id,
     text: expect.stringContaining("Also this"),
   });
@@ -823,7 +877,7 @@ test.each(["interactive", "unattended"] as const)(
       type: "request.opened",
       requestId: "n1",
       kind: "permission",
-      data: permissionRequest,
+      payload: permissionRequest,
     });
     const opened = f.requestPosts.find((post) => post.method === "openRequest")!.body;
     expect(opened).toMatchObject({ turnId: turn.turnId, nativeRequestId: "n1", mode: "blocking" });
@@ -841,7 +895,7 @@ test.each(["interactive", "unattended"] as const)(
     expect(f.commands.at(-1)).toMatchObject({
       type: "respond",
       requestId: "n1",
-      response: "allow",
+      response: { type: "approval", optionId: "allow" },
     });
     expect(f.status(turn.turnId)).toBe("running");
 
@@ -849,23 +903,32 @@ test.each(["interactive", "unattended"] as const)(
       type: "request.opened",
       requestId: "n2",
       kind: "permission",
-      data: permissionRequest,
+      payload: permissionRequest,
     });
     await f.advance(10 * 60_000);
-    expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n2", response: "deny" });
+    expect(f.commands.at(-1)).toMatchObject({
+      type: "respond",
+      requestId: "n2",
+      response: { type: "approval", optionId: "deny" },
+    });
     expect(f.closedRequests).toEqual(["delivered", "expired"]);
     await f.emit(turn.turnId, {
       type: "request.opened",
       requestId: "question",
       kind: "input",
-      data: {
-        mode: "form",
-        message: "Which name?",
-        requestedSchema: {
-          type: "object",
-          properties: { name: { type: "string", title: "Name" } },
-          required: ["name"],
-        },
+      payload: {
+        type: "questions",
+        title: "Which name?",
+        questions: [
+          {
+            id: "name",
+            header: "Name",
+            question: "Name",
+            options: [],
+            multiSelect: false,
+            allowCustom: true,
+          },
+        ],
       },
     });
     expect(
@@ -886,23 +949,19 @@ test.each(["interactive", "unattended"] as const)(
     expect(f.commands.at(-1)).toMatchObject({
       type: "respond",
       requestId: "question",
-      response: { action: "accept", content: { name: "Ada" } },
+      response: { type: "questions", answers: { name: ["Ada"] } },
     });
     const beforeSecret = f.requestPosts.filter((post) => post.method === "openRequest").length;
     await f.emit(turn.turnId, {
       type: "request.opened",
       requestId: "secret",
       kind: "input",
-      data: {
-        mode: "form",
-        message: "Connect",
-        requestedSchema: { properties: { key: { type: "string", title: "API key" } } },
-      },
+      payload: { type: "unsupported", reason: "secret" },
     });
     expect(f.commands.at(-1)).toMatchObject({
       type: "respond",
       requestId: "secret",
-      response: { action: "decline" },
+      response: null,
     });
     expect(f.requestPosts.filter((post) => post.method === "openRequest")).toHaveLength(
       beforeSecret,
@@ -928,9 +987,13 @@ test("a blocking request that the server cannot open is denied at once", async (
     type: "request.opened",
     requestId: "n1",
     kind: "permission",
-    data: permissionRequest,
+    payload: permissionRequest,
   });
-  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n1", response: "deny" });
+  expect(f.commands.at(-1)).toMatchObject({
+    type: "respond",
+    requestId: "n1",
+    response: { type: "approval", optionId: "deny" },
+  });
   expect(f.status(turn.turnId)).toBe("running");
 });
 
@@ -1125,7 +1188,7 @@ test("an awaited answer is read on the backstop, and every cycle once its reques
     type: "request.opened",
     requestId: "n1",
     kind: "permission",
-    data: permissionRequest,
+    payload: permissionRequest,
   });
   const reads = () => f.requestPosts.filter((post) => post.method === "requestAnswers").length;
   const before = reads();
@@ -1148,7 +1211,11 @@ test("an awaited answer is read on the backstop, and every cycle once its reques
   });
   await f.advance(30_000);
   await f.tick();
-  expect(f.commands.at(-1)).toMatchObject({ type: "respond", requestId: "n1", response: "allow" });
+  expect(f.commands.at(-1)).toMatchObject({
+    type: "respond",
+    requestId: "n1",
+    response: { type: "approval", optionId: "allow" },
+  });
 });
 
 test("native output outside our turns is a note on the session's latest turn", async () => {
@@ -1343,6 +1410,7 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   await f.message({ body: "Who has the most open tasks?" });
   const turn = f.turns()[0]!;
   expect(turn.input.awaitFollowUp).toBe(true);
+  expect(turn.input.submissionId).toBe(`${turn.turnId}:1`);
   await f.emit(turn.turnId, { type: "text", text: "Marcus has the most, with 4." });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(turn.turnId)).toBeUndefined();
@@ -1350,8 +1418,9 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   expect(f.turns()[1]).toMatchObject({
     turnId: turn.turnId,
     context: turn.context,
-    input: { awaitFollowUp: true },
+    input: { awaitFollowUp: true, inputIds: turn.input.inputIds },
   });
+  expect(f.turns()[1]!.input.submissionId).toBeUndefined();
   expect(f.turns()[1]!.input.text).toContain("send the answer or a confirmed blocker with reply");
 
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });

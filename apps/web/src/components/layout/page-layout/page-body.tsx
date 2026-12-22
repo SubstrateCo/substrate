@@ -73,15 +73,3 @@ export function PageSection({ children }: { children: ReactNode }) {
     </div>
   );
 }
-
-export function PageStack({ children, label }: { children: ReactNode; label?: string }) {
-  return (
-    <section
-      data-slot="page-stack"
-      aria-label={label}
-      className={columnVariants({ variant: "page", width: "full", scroll: "content" })}
-    >
-      {children}
-    </section>
-  );
-}

@@ -10,6 +10,7 @@ import type { DatabaseExecutor } from "../../../../core/executor";
 import type { ResolvedDeviceIdentity } from "../../../../core/session/device";
 import { attentionHold } from "../../admission/activity";
 import { nextAutomaticStart } from "../../admission/device-budget";
+import { inStates } from "../../machine-sql";
 import { claimableStatuses } from "../../queue/items";
 import { agentSessions } from "../../queue/sessions.schema";
 import { agentWorkItems } from "../../queue/work-items.schema";
@@ -20,7 +21,7 @@ import { expiredLease, turnAgent } from "../leases/lease";
 import { steerTurnsWithChangesEffect } from "../steering/steer";
 import { hostTurnsWhere } from "../views";
 import { claimableItem, claimTurnIdsEffect, homelessWithWork } from "./claim";
-import { and, eq, exists, gt, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 
 function leasedToDevice(identity: ResolvedDeviceIdentity) {
@@ -28,7 +29,7 @@ function leasedToDevice(identity: ResolvedDeviceIdentity) {
     eq(agentTurns.leaseDeviceId, identity.deviceId),
     eq(agentTurns.ownerUserId, identity.userId),
     eq(agentTurns.organizationId, identity.organizationId),
-    inArray(agentTurns.status, liveStatuses),
+    inStates(agentTurns.status, liveStatuses),
   );
 }
 
@@ -56,10 +57,10 @@ function nextAvailableMs(db: DatabaseExecutor, identity: ResolvedDeviceIdentity,
         eq(userAgents.userId, identity.userId),
         eq(userAgents.organizationId, identity.organizationId),
         isNull(userAgents.deletedAt),
-        eq(userAgents.enabled, true),
+        sql`${userAgents.enabled} = true`,
         or(eq(userAgents.homeDeviceId, identity.deviceId), isNull(userAgents.homeDeviceId)),
         sql`(${attentionHold(db, "claim")}) is null`,
-        inArray(agentWorkItems.status, claimableStatuses),
+        inStates(agentWorkItems.status, claimableStatuses),
         gt(ready, now.toISOString()),
       ),
     );

@@ -29,7 +29,7 @@ export const eventErrorCodes = {
 } as const;
 
 /** The one event: work waits in the assistant's inbox. IDs and the reason only, no content. */
-export const assistantWakeDescriptor = {
+const assistantWakeDescriptor = {
   name: wakeEventName,
   description:
     "New work waits in your Substrate inbox: a message, mention, decision or answer for you. The event names the inbox item; read it with get_inbox and get_item_context, then handle it. Events missed during an interruption are not sent again, so also check get_inbox on a schedule.",

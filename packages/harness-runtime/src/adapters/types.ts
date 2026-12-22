@@ -1,5 +1,6 @@
 import type {
   AdapterCapabilities,
+  AgentRequestResponse,
   HarnessAgent,
   HarnessCancellationTarget,
   HarnessEventBody,
@@ -12,7 +13,6 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
-import type { JsonValue } from "../json.ts";
 import type { McpLease } from "../mcp/mcp.ts";
 import type { Lifecycle } from "../native.ts";
 import type { HostTools } from "./tool-label.ts";
@@ -74,38 +74,34 @@ export interface TurnOptions {
   mode: TurnKind;
 }
 
-export interface NativeAdapter {
+type AdapterResult<A, Mode> = Mode extends "promise" ? Promise<A> : Lifecycle<A>;
+
+interface Adapter<Mode extends "promise" | "effect"> {
   readonly capabilities: AdapterCapabilities;
   readonly nativeSessionId: string;
   /** Resolves when the native turn ends. Events stream through AdapterContext.emit meanwhile. */
-  turn(input: TurnInput, options: TurnOptions): Promise<TurnResult>;
-  steer?(input: { inputId: string; text: string; submissionId?: string }): Promise<void>;
-  compact?(): Promise<void>;
+  turn(input: TurnInput, options: TurnOptions): AdapterResult<TurnResult, Mode>;
+  steer?(input: {
+    inputId: string;
+    text: string;
+    submissionId?: string;
+  }): AdapterResult<void, Mode>;
+  /** Native compaction can continue after a turn or compact command returns. */
+  readonly compacting?: boolean;
+  compact?(): AdapterResult<void, Mode>;
   /** Read-only, on-demand native status and timeline positions. */
-  inspect?(): Promise<HarnessSessionInspection>;
-  cancelWork?(target: HarnessCancellationTarget): Promise<void>;
-  interrupt(): Promise<InterruptReceipt>;
-  /** The host has checked that the response is JSON. The adapter parses its shape. */
-  respond(requestId: string, response: JsonValue | undefined): Promise<void>;
-  disconnect(): Promise<void>;
+  inspect?(): AdapterResult<HarnessSessionInspection, Mode>;
+  cancelWork?(target: HarnessCancellationTarget): AdapterResult<void, Mode>;
+  interrupt(): AdapterResult<InterruptReceipt, Mode>;
+  respond(requestId: string, response: AgentRequestResponse | null): AdapterResult<void, Mode>;
+  disconnect(): AdapterResult<void, Mode>;
   /**
    * Resolves when the native process or connection ends by itself. The host then closes the
    * session with session.closed { native_exited }.
    */
-  readonly closed?: Promise<void>;
+  readonly closed?: AdapterResult<void, Mode>;
 }
 
 /** The host lifts injected Promise adapters once, at the package boundary. */
-export interface SessionAdapter {
-  readonly capabilities: AdapterCapabilities;
-  readonly nativeSessionId: string;
-  turn(input: TurnInput, options: TurnOptions): Lifecycle<TurnResult>;
-  steer?(input: { inputId: string; text: string; submissionId?: string }): Lifecycle<void>;
-  compact?(): Lifecycle<void>;
-  inspect?(): Lifecycle<HarnessSessionInspection>;
-  cancelWork?(target: HarnessCancellationTarget): Lifecycle<void>;
-  interrupt(): Lifecycle<InterruptReceipt>;
-  respond(requestId: string, response: JsonValue | undefined): Lifecycle<void>;
-  disconnect(): Lifecycle<void>;
-  readonly closed?: Lifecycle<void>;
-}
+export type NativeAdapter = Adapter<"promise">;
+export type SessionAdapter = Adapter<"effect">;

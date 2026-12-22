@@ -20,7 +20,7 @@ import { expect } from "bun:test";
 import { eq } from "drizzle-orm";
 
 /** An external agent's view, or the test fails. */
-export function externalView(view: AgentView): ExternalAssistantConfiguration {
+function externalView(view: AgentView): ExternalAssistantConfiguration {
   if (view.kind !== "external") throw new Error(`Agent ${view.id} is not external.`);
   return view;
 }

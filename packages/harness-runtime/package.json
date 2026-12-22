@@ -8,6 +8,7 @@
     "./requests": "./src/acp/requests/requests.ts",
     "./paths": "./src/paths.ts",
     "./loopback": "./src/mcp/loopback.ts",
+    "./open-sessions": "./src/host/open-sessions.ts",
     "./skill-updates": "./src/agent-folder/skill-updates.ts"
   },
   "scripts": {

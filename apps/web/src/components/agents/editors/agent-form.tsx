@@ -9,7 +9,6 @@ import { revalidateLogic, useForm } from "@tanstack/react-form";
 
 import { useId, useState } from "react";
 
-import { ExecutionLimitFields } from "./execution-limit-fields";
 import { InstructionsField } from "./instructions-field";
 import { ModelPicker } from "@/components/agents/model-picker/model-picker";
 import { HarnessSetup, RuntimeChoice } from "@/components/agents/runtime/runtime-choice";
@@ -19,8 +18,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { FormTextField } from "@/components/forms/form-text-field";
 import { LabeledField } from "@/components/forms/labeled-field";
 import { SettingsDetail, SettingsFormCard, SettingsToggle } from "@/components/layout/settings";
-import { Input } from "@/components/ui/input";
-import { agentFields, limitsChanged } from "@/lib/agents/agent-fields";
+import { agentFields } from "@/lib/agents/agent-fields";
 import { harnessLabel } from "@/lib/agents/harness/harness-meta";
 
 const modelFields = [
@@ -33,20 +31,12 @@ const modelFields = [
   },
 ] as const;
 
-const scalarKeys = [
-  "name",
-  "harness",
-  "model",
-  "memoryModel",
-  "instructions",
-  "maxConcurrentTurns",
-] as const;
+const scalarKeys = ["name", "harness", "model", "memoryModel", "instructions"] as const;
 
 function definitionChanged(values: SaveAgentInput, saved: SaveAgentInput) {
   return (
     scalarKeys.some((key) => (values[key] ?? undefined) !== (saved[key] ?? undefined)) ||
-    (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true) ||
-    limitsChanged(values.executionLimits, saved.executionLimits)
+    (values.substrateGuide ?? true) !== (saved.substrateGuide ?? true)
   );
 }
 
@@ -109,11 +99,9 @@ export function AgentForm(props: {
     harness: agent.harness,
     model: agent.model,
     memoryModel: agent.memoryModel,
-    maxConcurrentTurns: agent.maxConcurrentTurns,
     enabled: agent.enabled,
     disabledApps: agent.disabledApps,
     substrateGuide: agent.substrateGuide,
-    executionLimits: agent.executionLimits,
   };
   const form = useForm({
     defaultValues,
@@ -131,8 +119,6 @@ export function AgentForm(props: {
           harness: fields.harness,
           model: fields.model ?? null,
           memoryModel: fields.memoryModel ?? null,
-          maxConcurrentTurns: fields.maxConcurrentTurns,
-          executionLimits: fields.executionLimits,
           substrateGuide: fields.substrateGuide,
         },
         { onSuccess: () => form.reset(value) },
@@ -232,51 +218,6 @@ export function AgentForm(props: {
                 />
               </SettingsDetail>
             ))}
-            <SettingsDetail title="Capacity">
-              <form.Field name="maxConcurrentTurns">
-                {(field) => (
-                  <>
-                    <SettingsToggle
-                      id={`${formId}-unlimited`}
-                      label="Unlimited concurrent turns"
-                      description="Run as many conversations and memory reviews as needed. Each conversation runs one turn at a time."
-                      checked={field.state.value === null}
-                      disabled={busy}
-                      onCheckedChange={(unlimited) =>
-                        field.handleChange(unlimited ? null : (agent.maxConcurrentTurns ?? 3))
-                      }
-                    />
-                    {field.state.value !== null && (
-                      <LabeledField
-                        id={`${formId}-concurrency`}
-                        label="Max concurrent turns"
-                        description="Limits of 3 or more reserve one slot for direct requests. Lowering the limit lets current turns finish."
-                        invalid={!field.state.meta.isValid}
-                        errors={field.state.meta.errors}
-                        renderControl={({ id, invalid, describedBy }) => (
-                          <Input
-                            id={id}
-                            type="number"
-                            min={1}
-                            step={1}
-                            disabled={busy}
-                            value={
-                              field.state.value == null || Number.isNaN(field.state.value)
-                                ? ""
-                                : field.state.value
-                            }
-                            onBlur={field.handleBlur}
-                            onChange={(event) => field.handleChange(event.target.valueAsNumber)}
-                            aria-invalid={invalid}
-                            aria-describedby={describedBy}
-                          />
-                        )}
-                      />
-                    )}
-                  </>
-                )}
-              </form.Field>
-            </SettingsDetail>
             <SettingsDetail title="Instructions">
               <form.Subscribe
                 selector={(state) =>
@@ -313,16 +254,6 @@ export function AgentForm(props: {
                 )}
               </form.Field>
             </SettingsDetail>
-            <form.Field name="executionLimits">
-              {(field) => (
-                <ExecutionLimitFields
-                  limits={field.state.value ?? agent.executionLimits}
-                  onChange={field.handleChange}
-                  onBlur={field.handleBlur}
-                  disabled={busy}
-                />
-              )}
-            </form.Field>
           </SettingsFormCard>
         );
       }}

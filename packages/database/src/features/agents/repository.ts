@@ -99,7 +99,7 @@ export function agentSaveError(error: Error): never {
  * fields through it. `shown` says whether members see the change: the agent's name, look or whether
  * it is on, read from the update's RETURNING old.*.
  */
-export async function writeOwnAgent(
+async function writeOwnAgent(
   db: DatabaseExecutor,
   owner: AgentOwner,
   id: string,
@@ -187,7 +187,7 @@ export async function insertOwnAgent(
  * requests are cancelled, and its direct conversations are deleted. Its actor stays, so the
  * messages it wrote keep their author. In the caller's transaction.
  */
-export async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: string) {
+async function removeOwnAgent(tx: DatabaseExecutor, owner: AgentOwner, id: string) {
   const { row } = await writeOwnAgent(tx, owner, id, {
     deletedAt: new Date(),
     enabled: false,
@@ -260,6 +260,7 @@ export function createAgentRepository(
             name: desktopDevices.name,
             online: deviceOnline,
             backgroundPaused: desktopDevices.backgroundPaused,
+            oneTaskAtATime: desktopDevices.oneTaskAtATime,
           },
           ...externalConnectionColumns,
         })
@@ -339,7 +340,11 @@ export function createAgentRepository(
     const [device] = yield* step(() =>
       db
         .update(desktopDevices)
-        .set({ backgroundPaused: input.backgroundPaused })
+        .set(
+          "oneTaskAtATime" in input
+            ? { oneTaskAtATime: input.oneTaskAtATime }
+            : { backgroundPaused: input.backgroundPaused },
+        )
         .where(
           and(
             eq(desktopDevices.id, input.deviceId),
@@ -360,7 +365,7 @@ export function createAgentRepository(
         .returning({ id: desktopDevices.id }),
     );
     if (!device) return yield* failWork(new AccessDeniedError());
-    if (input.backgroundPaused)
+    if ("backgroundPaused" in input && input.backgroundPaused)
       yield* step(() =>
         discardObservations(
           db,

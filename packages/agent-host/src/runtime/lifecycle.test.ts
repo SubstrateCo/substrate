@@ -172,7 +172,11 @@ test("the owner's stop interrupts the live turn, which ends as cancelled without
   const turn = f.turns()[0]!;
   f.control.stop(turn.turnId);
   await f.hint();
-  expect(f.commands.at(-1)).toMatchObject({ type: "interrupt", turnId: turn.turnId });
+  expect(f.commands.at(-1)).toMatchObject({
+    type: "interrupt",
+    turnId: turn.turnId,
+    generation: turn.generation,
+  });
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "interrupted" } });
   const finished = f.finished(turn.turnId);
   expect(finished).toMatchObject({ status: "cancelled", interruption: "stop" });
@@ -191,6 +195,19 @@ test("Send now interrupts the live turn, which ends as interrupted with its resu
     interruption: "owner",
     resume: interruptionNote("owner"),
   });
+});
+
+test("a native turn already gone at interrupt finishes once without waiting for the deadline", async () => {
+  const f = await started();
+  const { turnId } = await f.message();
+  f.hooks.command = (command) =>
+    command.type === "interrupt" ? Promise.reject(new CodeError("no-live-turn")) : undefined;
+  f.control.stop(turnId);
+  await f.hint();
+  expect(f.finished(turnId)).toMatchObject({ status: "cancelled", interruption: "stop" });
+  expect(f.scheduled().timers).toBe(0);
+  await f.advance(20_000);
+  expect(f.hostCalls("finish").filter((call) => call.turnId === turnId)).toHaveLength(1);
 });
 
 test("a stop that the host never answers closes the native session after 20 s, as cancelled", async () => {
@@ -442,11 +459,7 @@ test("after an app restart, blocking requests of the dead turn are closed as orp
     type: "request.opened",
     requestId: "n1",
     kind: "permission",
-    data: {
-      sessionId: "native",
-      toolCall: { toolCallId: "call-1", title: "ls", rawInput: {} },
-      options: [{ optionId: "allow", name: "Allow", kind: "allow_once" }],
-    },
+    payload: permissionRequest,
   });
   await f.restart();
   expect(f.closedRequests).toEqual(["orphaned"]);
@@ -508,6 +521,51 @@ test("a failure without a known code stops retrying after 6 backoffs and needs t
     status: "needs_attention",
     attentionReason: "failed",
   });
+});
+
+test("a missing native session restores visible thread history once in the recorded and submitted turn", async () => {
+  const f = await started();
+  const first = await f.message({ body: "Original question" });
+  await f.completeWithReply(first.turnId);
+  const thread = { conversationId: first.conversationId, threadId: first.messageId };
+  f.threadReply({ ...thread, body: "Earlier reply" });
+  const hidden = f.threadReply({ ...thread, body: "Revoked reply" });
+  await f.advance(1_000);
+  const second = await f.message({ dmReplyTo: first, body: "First follow-up" });
+  await f.completeWithReply(second.turnId);
+  f.revokeMessage(hidden);
+  await f.advance(1_000);
+  f.threadReply({ ...thread, body: "Latest reply" });
+  f.hooks.command = (command, next) => {
+    if (command.type !== "open") return;
+    delete command.nativeSessionId;
+    command.fresh = true;
+    return next().then((ref) => {
+      if (ref && "nativeSessionId" in ref) ref.disposition = "fallback";
+      return ref;
+    });
+  };
+  const sent = await f.message({ dmReplyTo: first, body: "Current request" });
+  f.hooks.command = undefined;
+  const text = f.turnCommand(sent.turnId).input.text;
+  for (const body of [
+    "Original question",
+    "Earlier reply",
+    "First follow-up",
+    "Latest reply",
+    "Current request",
+  ])
+    expect(text.split(`>${body}</item>`)).toHaveLength(2);
+  expect(text).not.toContain("Revoked reply");
+  const [run] = await f.store.turnRuns.forTurn(organizationId, sent.turnId);
+  expect(run.envelope).toBe(text);
+  expect(f.hostCalls("start").filter((call) => call.turnId === sent.turnId)).toMatchObject([
+    { body: { sourceMessages: [{ messageId: sent.messageId }] } },
+  ]);
+  await f.completeWithReply(sent.turnId);
+  const next = await f.message({ dmReplyTo: first });
+  expect(opens(f).at(-1)?.nativeSessionId).toBe("native-2");
+  expect(f.turnCommand(next.turnId).input.text).not.toContain("Original question");
 });
 
 test("a native session that cannot resume needs the owner", async () => {
@@ -865,7 +923,7 @@ test("shutdown drains an answer delivery before closing its native session", asy
     type: "request.opened",
     requestId: "permission-1",
     kind: "permission",
-    data: permissionRequest,
+    payload: permissionRequest,
   });
   f.answer({
     requestId: "server-1",
@@ -1308,7 +1366,7 @@ test("an answer delivered before openRequest returns closes the request as deliv
     type: "request.opened",
     requestId: "permission-race",
     kind: "permission",
-    data: permissionRequest,
+    payload: permissionRequest,
   });
   await entered.promise;
   f.answer({

@@ -659,6 +659,20 @@
       "when": 1797886405623,
       "tag": "0093_busy_vector",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1797958345437,
+      "tag": "0094_amazing_famine",
+      "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1797961868215,
+      "tag": "0095_desktop_one_task",
+      "breakpoints": true
     }
   ]
 }

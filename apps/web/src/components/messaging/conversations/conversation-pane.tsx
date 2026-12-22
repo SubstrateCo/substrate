@@ -381,7 +381,11 @@ function ConversationView({
       {conversation.canPost ? (
         <Composer
           conversationId={conversation.id}
-          label={`Message ${conversationTextLabel(conversation)}`}
+          label={
+            conversation.kind === "agent_dm"
+              ? `Start a new topic with ${conversationTextLabel(conversation)}`
+              : `Message ${conversationTextLabel(conversation)}`
+          }
         />
       ) : (
         <p className="px-4 py-3 text-sm text-muted-foreground">

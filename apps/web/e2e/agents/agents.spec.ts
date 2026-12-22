@@ -50,7 +50,10 @@ test("selecting an agent opens its existing messages and settings keep the conve
   await expect(
     user.page.getByRole("article").filter({ hasText: "Prepare the launch review" }),
   ).toBeVisible();
-  const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
+  const editor = user.page.getByRole("textbox", {
+    name: `Start a new topic with ${agent.name}`,
+    exact: true,
+  });
   await editor.fill("Review the checklist next");
   await openSettings(user.page);
   await expect(user.page.getByLabel("Agent name", { exact: true })).toHaveValue(agent.name);
@@ -121,7 +124,10 @@ test("an agent without a DM waits for Start conversation, and a disabled agent a
     await expect(start).toBeVisible();
     expect(await list()).toHaveLength(0);
     await start.click();
-    const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
+    const editor = user.page.getByRole("textbox", {
+      name: `Start a new topic with ${agent.name}`,
+      exact: true,
+    });
     await expect(editor).toBeVisible();
     await expect(user.page.getByRole("article")).toHaveCount(0);
     const created = await list();
@@ -153,11 +159,11 @@ test("an agent without a DM waits for Start conversation, and a disabled agent a
     await closeSettings(user.page);
     await user.page.getByRole("button", { name: "Start conversation", exact: true }).click();
     await expect(
-      user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
+      user.page.getByRole("textbox", { name: `Start a new topic with ${name}`, exact: true }),
     ).toBeVisible();
     await user.page.reload();
     await expect(
-      user.page.getByRole("textbox", { name: `Message ${name}`, exact: true }),
+      user.page.getByRole("textbox", { name: `Start a new topic with ${name}`, exact: true }),
     ).toBeVisible();
   });
 });

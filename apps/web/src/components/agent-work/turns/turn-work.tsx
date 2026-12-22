@@ -26,7 +26,7 @@ import {
 } from "@/lib/agent-work/status";
 import { useSendNow } from "@/queries/agent-work/mutations";
 import { cn } from "cn";
-import { Check, CircleAlert, Clock, FileText, Square, X, type LucideIcon } from "lucide-react";
+import { Check, CircleAlert, FileText, Square, X, type LucideIcon } from "lucide-react";
 
 type TurnProps = {
   turn: AgentWorkTurnView;
@@ -133,7 +133,9 @@ export function InboxReceiptView({
   const [confirming, setConfirming] = useState(false);
   return (
     <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-      <Clock aria-hidden="true" className="size-3.5 shrink-0" />
+      {tone === "attention" ? (
+        <CircleAlert aria-hidden="true" className="size-3.5 shrink-0" />
+      ) : null}
       <span
         role="status"
         className={cn("tabular-nums", tone === "attention" && "font-medium text-warning-text")}
@@ -179,7 +181,7 @@ export function InboxReceiptView({
       {confirming && onSendNow && (
         <ConfirmDialog
           title="Send now?"
-          description="Stops the current work and starts again with this message."
+          description="Stops the current run for this topic and queues this message for a new run."
           confirmLabel="Send now"
           pending={sending}
           onConfirm={() => {

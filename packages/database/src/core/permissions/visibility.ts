@@ -20,6 +20,20 @@ import { alias } from "drizzle-orm/pg-core";
 
 type ScopeExpression = Parameters<typeof permissionActorEntityId>[0];
 
+const permissionLevelLiterals = {
+  view: "'view'::permission_level",
+  comment: "'comment'::permission_level",
+  edit: "'edit'::permission_level",
+  owner: "'owner'::permission_level",
+} as const satisfies Record<PermissionLevel, string>;
+
+function permissionLevelLiteral(level: PermissionLevel) {
+  if (!Object.hasOwn(permissionLevelLiterals, level)) {
+    throw new Error(`Invalid permission level: ${String(level)}`);
+  }
+  return sql.raw(permissionLevelLiterals[level]);
+}
+
 function typeList(types: readonly EntityType[]) {
   return sql.raw(types.length ? types.map((type) => `'${type}'`).join(", ") : "NULL");
 }
@@ -104,7 +118,7 @@ export function readableJoinedEntity(
       WHERE g.organization_id = ${container.organizationId}
         AND g.entity_id = ${container.entityId}
         AND g.actor_entity_id = ${permissionActorEntityId(scope)}
-        AND g.level >= ${minimum}::permission_level
+        AND g.level >= ${permissionLevelLiteral(minimum)}
     ))`);
   if (hasMember)
     branches.push(
@@ -170,7 +184,7 @@ function grantReachesCondition(
       AND gc.deleted_at IS NULL AND gc.entity_type ${containers}
     JOIN ${entityGrants} gg ON gg.organization_id = gc.organization_id AND gg.entity_id = gc.entity_id
       AND gg.actor_entity_id = ${permissionActorEntityId(scope)}
-      AND gg.level >= ${minimum}::permission_level
+      AND gg.level >= ${permissionLevelLiteral(minimum)}
     WHERE ge.organization_id = ${scope.organizationId} AND ge.entity_id = ${entityId}
       AND ge.deleted_at IS NULL ${type ? sql`AND ge.entity_type = ${type}` : sql``}
       AND ${entityAppsEnabled(scope.organizationId, sql`ge.entity_type`)}
@@ -355,7 +369,7 @@ export function precomputedJoinedEntityReadable(
       WHERE g.organization_id = ${container.organizationId}
         AND g.entity_id = ${container.entityId}
         AND g.actor_entity_id = ${access.permissionActorId}
-        AND g.level >= ${minimum}::permission_level
+        AND g.level >= ${permissionLevelLiteral(minimum)}
     ))`);
   if (hasMember)
     branches.push(
@@ -399,7 +413,7 @@ export function precomputedEntityReadable(
           WHERE g.organization_id = rc.organization_id
             AND g.entity_id = rc.entity_id
             AND g.actor_entity_id = ${access.permissionActorId}
-            AND g.level >= ${minimum}::permission_level
+            AND g.level >= ${permissionLevelLiteral(minimum)}
         ))
       )
   )`;

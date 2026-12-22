@@ -1,6 +1,12 @@
 import { userAgents } from "../../../core/actors/user-agents.schema";
+import { desktopDevices } from "../../../core/devices/schema";
 import type { DatabaseExecutor } from "../../../core/executor";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
+
+export function oneTaskAtATime(deviceId: string) {
+  return sql<boolean>`(select ${desktopDevices.oneTaskAtATime} from ${desktopDevices}
+    where ${desktopDevices.id} = ${deviceId})`;
+}
 
 export async function homeDeviceOf(db: DatabaseExecutor, userAgentId: string) {
   const [agent] = await db

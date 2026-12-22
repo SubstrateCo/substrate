@@ -55,21 +55,18 @@ export function createAgentWorkRuntime(
   let due: (() => void) | undefined;
   let reflecting: Fiber.Fiber<void> | undefined;
 
+  const active = () => !draining && !stopped && base.transportAvailable();
   const context: RuntimeContext = {
     ...base,
-    transportAvailable: () => !draining && !stopped && base.transportAvailable(),
+    transportAvailable: active,
     harness: {
       synchronize: () =>
-        !context.transportAvailable()
+        !active()
           ? Promise.reject(new TypeError("Agent transport is suspended."))
           : base.harness.synchronize(),
       closeOrganization: (organizationId) => base.harness.closeOrganization(organizationId),
       execute(command) {
-        if (
-          command.type !== "close" &&
-          command.type !== "interrupt" &&
-          !context.transportAvailable()
-        )
+        if (command.type !== "close" && command.type !== "interrupt" && !active())
           return Promise.reject(new TypeError("Agent transport is suspended."));
         return base.harness.execute(command);
       },
@@ -148,8 +145,6 @@ export function createAgentWorkRuntime(
       cause: new Error("Memory entry not found on this desktop."),
     });
   });
-
-  const active = () => !draining && !stopped && context.transportAvailable();
 
   const cycle = Effect.fn("agentHost.cycle")(function* () {
     yield* receipts.flush();
@@ -301,7 +296,9 @@ export function createAgentWorkRuntime(
         yield* timers.close;
         yield* control.close;
         executor.markStopping("retire");
-        yield* executor.end([...executor.live.keys()], "retire", () =>
+        yield* executor.end(
+          [...executor.live.values()],
+          "retire",
           runtimeCall(() => context.harness.closeOrganization(org)).pipe(
             Effect.catch(() =>
               Effect.sync(() => context.log("Could not close the organization's agent sessions.")),
@@ -388,16 +385,16 @@ export function createAgentWorkRuntime(
             held.approvals.set(decided.requestId, "received");
             yield* receipts.record(held, { kind: "approval", id: decided.requestId });
           }
-          const found = toolOutputs(request, result);
-          if (!found) return;
-          const state = executor.live.get(found.turnId);
+          const outputs = toolOutputs(request, result);
+          if (!outputs.length) return;
+          const state = executor.live.get(request.turn.turnId);
           if (!state || state.attempt !== request.turn.attempt) return;
           const createdAt = new Date(context.now()).toISOString();
           // A thread answer can deliberately start a top-level message
           // in its origin channel, but a post to another thread or destination is not an answer.
           if (request.tool === "reply") {
             const origin = state.session.origin ?? state.session.destination;
-            state.answeredInPlace ||= found.outputs.some(
+            state.answeredInPlace ||= outputs.some(
               (output) =>
                 output.kind === "message" &&
                 output.conversationId === origin?.conversationId &&
@@ -411,10 +408,10 @@ export function createAgentWorkRuntime(
                     output.threadId === null)),
             );
           }
-          state.outputs.push(...found.outputs);
+          state.outputs.push(...outputs);
           yield* executor.append(
             state,
-            found.outputs.map((output) => ({
+            outputs.map((output) => ({
               kind: "output" as const,
               data: outputView(output, createdAt),
             })),

@@ -158,7 +158,7 @@
   --ts-chart-tooltip-border-radius: var(--radius);
   --ts-chart-tooltip-shadow: var(--elevation-floating);
   --radius: 0.5rem;
-  --sidebar: oklch(0.963 0.003 255);
+  --sidebar: oklch(0.942 0.008 255);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: oklch(0.985 0 0);
@@ -171,7 +171,7 @@
   --success: oklch(0.43 0.1 165);
   --warning: oklch(0.6 0.15 62);
   --warning-text: oklch(0.5 0.12 60);
-  --rail: oklch(0.94 0.004 255);
+  --rail: oklch(0.875 0.009 255);
   --rail-foreground: oklch(0.38 0.01 255);
   --destructive-solid: oklch(0.54 0.21 27);
   --row-hover: oklch(0.25 0.01 255 / 5%);
@@ -223,7 +223,7 @@
   --chart-4: oklch(0.76 0.1 40);
   --chart-5: oklch(0.8 0.11 80);
   --chart-6: oklch(0.7 0.004 255);
-  --sidebar: oklch(0.195 0.004 255);
+  --sidebar: oklch(0.265 0.009 255);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
@@ -298,6 +298,102 @@
     html {
       overscroll-behavior-y: none;
     }
+  }
+}
+
+/* Keep the work canvas, navigation, and controls on distinct, quiet layers. */
+[data-slot="page-layout"]:has([data-page-outlet]) {
+  --border: color-mix(in oklch, var(--foreground) 17%, var(--surface));
+  background-color: var(--background);
+
+  & [data-slot="page-sidebar"] {
+    --row-selected: color-mix(in oklch, var(--primary) 18%, var(--sidebar));
+  }
+
+  @media (width >= 64rem) {
+    padding: 0.5rem;
+
+    & [data-slot="page-sidebar"],
+    & [data-page-outlet] {
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius) * 1.4);
+    }
+
+    & [data-page-outlet] {
+      background-color: var(--surface);
+      box-shadow: var(--elevation-raised);
+    }
+
+    & > [data-slot="resizable-panel-group"] > [data-slot="resizable-handle"] {
+      width: 0.5rem;
+      background-color: transparent;
+
+      &:is(:hover, :focus-visible, :active)::before {
+        content: "";
+        width: 2px;
+        height: 100%;
+        background-color: var(--ring);
+      }
+    }
+  }
+
+  & [data-slot="page-content"] [data-slot="page-header"]:has([data-variant="title"]),
+  & [data-slot="page-aside"] {
+    background-color: var(--card);
+  }
+
+  & [data-slot="page-header"] [data-variant="title"] {
+    font-size: 1rem;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  & [data-slot="page-sidebar"] [data-slot="page-header"] {
+    box-shadow: inset 0 -1px var(--border);
+  }
+
+  & [data-slot="page-sidebar"] :is([aria-current="page"], [data-active="true"]) {
+    box-shadow: inset 3px 0 var(--primary);
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+[class~="group/header"] {
+  background-color: color-mix(in oklch, var(--foreground) 8%, var(--surface));
+  box-shadow: inset 0 1px var(--surface-highlight);
+
+  & [aria-expanded] > span {
+    font-weight: var(--font-weight-semibold);
+  }
+
+  & + ul > li + li {
+    border-top: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+  }
+}
+
+[data-slot="page-layout"][aria-label="Calendar"] {
+  & [data-page-outlet] {
+    --background: var(--inset);
+    --border: color-mix(in oklch, var(--foreground) 21%, var(--surface));
+  }
+
+  & a[style*="--calendar-color"]:not(:focus-visible, [aria-current]) {
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--calendar-color) 30%, transparent);
+  }
+}
+
+article:has(> [data-slot="message-gutter"]:not(:empty)) {
+  padding-top: 1rem;
+}
+
+[data-slot="input-group"][data-variant="composer"] {
+  &:not(:focus-within):not(:has([aria-invalid="true"])) {
+    border-color: var(--control-border);
+    box-shadow: var(--elevation-raised), inset 0 1px var(--surface-highlight);
+  }
+
+  & [data-slot="input-group-addon"] {
+    background-color: var(--background);
+    border-top: 1px solid var(--border);
   }
 }
 

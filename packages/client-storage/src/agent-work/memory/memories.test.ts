@@ -315,6 +315,46 @@ test("entry length and every scope's total cap are enforced atomically", async (
   await rejects(add({ kind: "notes" }, "x".repeat(501)), /500/);
 });
 
+test.each([
+  [{ kind: "profile" }, 500],
+  [{ kind: "notes" }, 500],
+  [{ kind: "routine", id: crypto.randomUUID() }, 2000],
+  [{ kind: "subscription", id: crypto.randomUUID() }, 2000],
+] satisfies [MemoryScope, number][])(
+  "%j accepts its entry limit and leaves memory unchanged after oversized writes",
+  async (scope, limit) => {
+    const id = await add(scope, "x".repeat(limit));
+    const other = await add(scope, "Keep this too.");
+    const before = await list();
+    for (const operation of [
+      { op: "add" as const, scope, text: "x".repeat(limit + 1) },
+      { op: "add" as const, scope, text: "x".repeat(limit + 1), replaces: id },
+      { op: "replace" as const, id, text: "x".repeat(limit + 1) },
+    ]) {
+      await rejects(
+        fixture.store.memories.apply(
+          "org",
+          "agent",
+          [{ op: "remove", id: other }, operation],
+          origin,
+          now + 1,
+        ),
+      );
+      expect(await list(undefined, now + 1)).toEqual(before);
+    }
+  },
+);
+
+test.each(["profile", "notes"] as const)(
+  "%s oversized-entry errors explain shortening, not freeing capacity",
+  async (kind) => {
+    await rejects(
+      add({ kind }, "x".repeat(501)),
+      new RegExp(`${kind}.*500 characters.*Shorten this entry`),
+    );
+  },
+);
+
 test("notes count cap and final transaction state allow a merge at capacity", async () => {
   const notes = { kind: "notes" } as const;
   await fixture.store.memories.apply(

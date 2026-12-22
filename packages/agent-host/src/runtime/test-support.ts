@@ -41,6 +41,7 @@ import {
   type NativeAdapter,
   type RuntimeHarnessHost,
 } from "@substrate/harness-runtime";
+import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 
 import type { AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
 import { agentWorkFailure } from "./failures.ts";
@@ -52,11 +53,12 @@ import { join } from "node:path";
 export const agentId = "00000000-0000-4000-8000-0000000000a1";
 export const organizationId = "org-1";
 export const permissionRequest = {
-  sessionId: "native",
-  toolCall: { toolCallId: "call-1", title: "ls", rawInput: { command: "ls" } },
+  type: "approval" as const,
+  title: "ls",
+  detail: "ls",
   options: [
-    { optionId: "allow", name: "Allow", kind: "allow_once" },
-    { optionId: "deny", name: "Reject", kind: "reject_once" },
+    { id: "allow", label: "Allow", style: "approve" as const },
+    { id: "deny", label: "Reject", style: "deny" as const },
   ],
 };
 
@@ -581,50 +583,6 @@ function fakeControlPlane(clock: () => number) {
   };
 }
 
-function workerSessionView() {
-  type Entry = { org: string; confirmed: boolean; live?: { turnId: string; generation: number } };
-  const entries = new Map<string, Entry>();
-  return {
-    opening(command: Extract<HarnessCommand, { type: "open" }>) {
-      if (entries.has(command.sessionId)) return;
-      entries.set(command.sessionId, { org: command.organizationId, confirmed: false });
-    },
-    opened(sessionId: string) {
-      const entry = entries.get(sessionId);
-      if (entry) entry.confirmed = true;
-    },
-    openFailed(sessionId: string) {
-      if (entries.get(sessionId)?.confirmed === false) entries.delete(sessionId);
-    },
-    observe(event: HarnessEvent) {
-      if (event.type === "session.closed") {
-        entries.delete(event.sessionId);
-        return;
-      }
-      const entry = entries.get(event.sessionId);
-      if (entry && event.type === "turn.started" && event.turnId !== null)
-        entry.live = { turnId: event.turnId, generation: event.generation ?? 0 };
-      if (entry && event.type === "turn.completed" && entry.live?.turnId === event.turnId)
-        entry.live = undefined;
-    },
-    exited(): HarnessEvent[] {
-      const closed: HarnessEvent[] = [];
-      for (const [sessionId, entry] of entries)
-        closed.push({
-          type: "session.closed",
-          reason: "worker_exited",
-          sessionId,
-          organizationId: entry.org,
-          turnId: entry.live?.turnId ?? null,
-          generation: entry.live?.generation ?? null,
-          timestamp: Date.now(),
-        });
-      entries.clear();
-      return closed;
-    },
-  };
-}
-
 /**
  * A runtime on a real SQLite store and the real harness host, with a fake server control plane,
  * a fake native adapter and a manual clock. A thin controller in between checks the
@@ -697,21 +655,29 @@ export async function runtimeFixture(
         inaccessible: ids.filter((id) => !messages.has(id)),
       };
     },
-    threadMessages: async (_organization, _conversation, threadId) =>
-      [...messages.values()].flatMap((message) =>
-        message.threadId === threadId
-          ? [
-              {
-                id: message.id,
-                body: message.body,
-                createdAt: message.createdAt,
-                authorType:
-                  message.author.kind === "agent" ? ("agent" as const) : ("human" as const),
-                originTurnId: null,
-              },
-            ]
-          : [],
-      ),
+    async threadMessages(_organization, _conversation, threadId, beforeMessageId) {
+      const page = [...messages.values()];
+      const end = beforeMessageId
+        ? page.findIndex((message) => message.id === beforeMessageId)
+        : page.length;
+      return page
+        .slice(0, end)
+        .flatMap((message) =>
+          message.threadId === threadId
+            ? [
+                {
+                  id: message.id,
+                  body: message.body,
+                  createdAt: message.createdAt,
+                  authorType:
+                    message.author.kind === "agent" ? ("agent" as const) : ("human" as const),
+                  originTurnId: null,
+                },
+              ]
+            : [],
+        )
+        .slice(-50);
+    },
     async openRequest(body) {
       requestPosts.push({ method: "openRequest", body });
       if (outage.openRequest) throw new TypeError("fetch failed");
@@ -767,7 +733,7 @@ export async function runtimeFixture(
     return adapter;
   };
 
-  const workerSessions = workerSessionView();
+  const workerSessions = createOpenSessions();
   let host: RuntimeHarnessHost;
   let unsubscribe = () => {};
 

@@ -9,7 +9,13 @@ import {
 
 import type { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { closeFailures, nativeCall, NativeLifecycleError, type Lifecycle } from "../native.ts";
+import {
+  closeFailures,
+  nativeCall,
+  NativeLifecycleError,
+  type Lifecycle,
+  unwrapNativeError,
+} from "../native.ts";
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { shutdown, listen } from "./loopback.ts";
@@ -258,8 +264,7 @@ function callTool<Binding>(
     };
   }).pipe(
     Effect.catchCause((cause) => {
-      const failure = Cause.squash(cause);
-      const error = failure instanceof NativeLifecycleError ? failure.cause : failure;
+      const error = unwrapNativeError(Cause.squash(cause));
       // The agent sees only "unavailable"; the cause is kept here for the owner.
       failed("mcp.tool.failed", "error", {
         error: (error instanceof Error ? error.message : String(error)).slice(

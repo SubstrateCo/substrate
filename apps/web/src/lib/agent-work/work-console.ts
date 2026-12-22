@@ -73,7 +73,7 @@ export function queueEntry(queue: AgentQueuedWorkView, session?: AgentWorkSessio
 }
 
 export const queueReasons: Record<AgentQueueWaitReason, string> = {
-  budget_held: "Automatic work reached its limit. Review the work before starting a new goal.",
+  budget_held: "Automatic work paused at a safety limit. Review the work before continuing.",
   task_held: "Waiting for the task to be available. Check its blockers, assignment and access.",
   background_paused: "Background activity is paused on this computer. Resume it in agent settings.",
   source_held:
@@ -83,7 +83,7 @@ export const queueReasons: Record<AgentQueueWaitReason, string> = {
   desktop_offline: "Home desktop is offline",
   needs_attention: "Earlier work needs your attention",
   earlier_work: "Waiting for earlier work",
-  capacity: "The agent is at capacity. Work resumes when a slot opens.",
+  capacity: "Waiting for other work to finish.",
   scheduled: "Waiting for its start time",
   session_closed: "This session is closed",
   pickup: "Waiting for the desktop to pick this up",

@@ -19,7 +19,7 @@ import { prefixFilePath } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
 import type { SessionServers } from "../mcp/session-servers.ts";
-import { nativeCall, NativeLifecycleError } from "../native.ts";
+import { nativeCall, unwrapNativeError } from "../native.ts";
 import {
   resolveAgentDirectory,
   resolveKeeperDirectory,
@@ -133,16 +133,15 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
         options.emit(scope, body, eventScope === "turn" ? live?.turn : undefined),
     };
     let adapter: SessionAdapter;
-    let resumed = Boolean(command.nativeSessionId);
+    let disposition: HarnessSessionRef["disposition"] = command.nativeSessionId
+      ? "resumed"
+      : "created";
     const connection = yield* Effect.result(
       options.connect(agent.harness, context, prefix, command.nativeSessionId),
     );
     if (Result.isSuccess(connection)) adapter = connection.success;
     else {
-      const error =
-        connection.failure instanceof NativeLifecycleError
-          ? connection.failure.cause
-          : connection.failure;
+      const error = unwrapNativeError(connection.failure);
       if (!command.nativeSessionId) return yield* Effect.fail(connection.failure);
       log("harness.session.resume-failed", {
         level: "warn",
@@ -160,7 +159,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
         return yield* Effect.fail(connection.failure);
       log("harness.session.resume-fallback", { level: "warn", reason: "session-not-found" });
       adapter = yield* options.connect(agent.harness, context, prefix);
-      resumed = false;
+      disposition = "fallback";
     }
     const ref: HarnessSessionRef = {
       id: command.sessionId,
@@ -172,7 +171,8 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
       get capabilities() {
         return adapter.capabilities;
       },
-      resumed,
+      resumed: disposition === "resumed",
+      disposition,
     };
     live = Object.assign(lifecycle, {
       diagnostics,
@@ -192,10 +192,9 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   }).pipe(
     Effect.onError((cause) =>
       Effect.sync(() => {
-        const error = Cause.squash(cause);
         log("harness.session.open-failed", {
           level: "error",
-          ...diagnosticError(error instanceof NativeLifecycleError ? error.cause : error),
+          ...diagnosticError(unwrapNativeError(Cause.squash(cause))),
         });
       }),
     ),

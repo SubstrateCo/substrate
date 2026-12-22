@@ -51,7 +51,14 @@ const agent = (id: string): HarnessCatalog["agents"][number] => ({
 });
 const home = (agentId: string, current: boolean): HarnessCatalog["runSettings"][number] => ({
   agentId,
-  homeDevice: { id: "device-1", name: "Desktop", online: true, current, backgroundPaused: false },
+  homeDevice: {
+    id: "device-1",
+    name: "Desktop",
+    online: true,
+    current,
+    backgroundPaused: false,
+    oneTaskAtATime: false,
+  },
   proactiveEnabled: true,
 });
 /** agent-1 runs on this desktop; agent-2 runs on another one. */

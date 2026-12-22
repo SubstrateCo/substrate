@@ -20,7 +20,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 /** Pending requests go only to people who can manage the container now. */
-export function pendingAccessRequests(ctx: RepositoryContext) {
+function pendingAccessRequests(ctx: RepositoryContext) {
   const requesterEntity = alias(entities, "access_requester_entity");
   return ctx.db
     .select({

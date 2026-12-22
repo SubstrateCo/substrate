@@ -1,14 +1,15 @@
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { entities, user, member, userAgents } from "../../../schema";
+import { entities, member, messagingMessages, user, userAgents } from "../../../schema";
 import { insertAgentActor } from "../../../testing/agent-work/agents";
 import { contextConversation } from "../../../testing/context";
 import { setupDatabase } from "../../../testing/database/database";
 import { createAcceptedMessagingService } from "../../../testing/messaging";
+import { explainAnalyze, planNodes, rowsVisited } from "../../../testing/plans";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { createContextService } from "../service";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const context = f.context;
@@ -337,4 +338,100 @@ test("linked message targets classify root and reply authors by current viewer m
   expect(await rejection(context("bob").messageTarget(conversation.id, reply.id))).toBeInstanceOf(
     AccessDeniedError,
   );
+});
+
+test("message targets hydrate replies via primary-key lookups with constant SQL shape at scale", async () => {
+  const { chat, conversation, root, reply } = await setup();
+  const secondChannel = await chat.createConversation({ kind: "channel", name: "Large archive" });
+  const secondRoot = await chat.sendMessage(secondChannel.id, "Second root");
+  const secondReply = await chat.sendMessage(secondChannel.id, "Second reply", secondRoot.id);
+  const thirdReply = await chat.sendMessage(conversation.id, "Third reply", root.id);
+  const deletedReply = await chat.sendMessage(conversation.id, "Deleted reply", root.id);
+  await chat.deleteMessage(deletedReply.id);
+
+  // Populate 1,200 unrelated messages so a full scan of messaging_messages is unmistakable.
+  await f.db.insert(messagingMessages).values(
+    Array.from({ length: 1200 }, (_, index) => ({
+      conversationId: secondChannel.id,
+      authorActorEntityId: f.alice,
+      authorOrganizationId: f.orgA,
+      body: `Background message ${index}`,
+    })),
+  );
+  await f.db.execute(sql`ANALYZE messaging_messages`);
+
+  const recorded = recordQueries();
+  const service = createContextService(recorded.db, { userId: "alice", organizationId: f.orgA });
+  const findHydrationStatement = () => {
+    const index = recorded.queries.findIndex(
+      (query) =>
+        query.includes('from "messaging_messages"') && query.includes('"messaging_conversations"'),
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    return { query: recorded.queries[index]!, parameters: recorded.parameters[index]! };
+  };
+
+  // Hydrating 3 reply targets must use PK index lookups on messaging_messages, never scanning the 1,200 background rows.
+  recorded.queries.length = 0;
+  recorded.parameters.length = 0;
+  const threeReplies = [
+    { conversationId: conversation.id, messageId: reply.id },
+    { conversationId: secondChannel.id, messageId: secondReply.id },
+    { conversationId: conversation.id, messageId: thirdReply.id },
+  ];
+  const replyResult = await service.messageTargets(threeReplies);
+  expect(replyResult).toMatchObject([
+    { message: { id: reply.id }, root: { id: root.id } },
+    { message: { id: secondReply.id }, root: { id: secondRoot.id } },
+    { message: { id: thirdReply.id }, root: { id: root.id } },
+  ]);
+  const statement = findHydrationStatement();
+  const plan = await explainAnalyze(statement.query, statement.parameters);
+  const messageScans = planNodes(plan).filter(
+    (node) => node["Relation Name"] === "messaging_messages",
+  );
+  expect(messageScans.length).toBeGreaterThan(0);
+  for (const scan of messageScans) {
+    expect(scan["Node Type"]).not.toBe("Seq Scan");
+    expect(scan["Node Type"]).toMatch(/^Index/);
+    expect(scan["Rows Removed by Filter"] ?? 0).toBe(0);
+  }
+  const outerScan = messageScans.find((scan) => scan.Alias === "messaging_messages");
+  expect(outerScan).toBeDefined();
+  expect(outerScan!["Node Type"]).toBe("Index Scan");
+  expect(outerScan!["Index Name"]).toBe("messaging_messages_pkey");
+  expect(rowsVisited(plan, (node) => node["Relation Name"] === "messaging_messages")).toBeLessThan(
+    20,
+  );
+  expect((plan["Shared Hit Blocks"] ?? 0) + (plan["Shared Read Blocks"] ?? 0)).toBeLessThan(200);
+
+  // 1 target vs 5 targets must produce the exact same parameterized SQL text (O(1) statement variants).
+  recorded.queries.length = 0;
+  recorded.parameters.length = 0;
+  const oneResult = await service.messageTargets([
+    { conversationId: conversation.id, messageId: reply.id },
+  ]);
+  const oneStatement = findHydrationStatement();
+  expect(oneResult).toMatchObject([{ message: { id: reply.id }, root: { id: root.id } }]);
+
+  const fiveTargets = [
+    { conversationId: conversation.id, messageId: reply.id },
+    { conversationId: secondChannel.id, messageId: secondReply.id },
+    { conversationId: conversation.id, messageId: thirdReply.id },
+    { conversationId: conversation.id, messageId: root.id },
+    { conversationId: conversation.id, messageId: deletedReply.id },
+  ];
+  recorded.queries.length = 0;
+  recorded.parameters.length = 0;
+  const fiveResult = await service.messageTargets(fiveTargets);
+  const fiveStatement = findHydrationStatement();
+  expect(fiveResult.map((item) => item.message.id)).toEqual(
+    fiveTargets.map((target) => target.messageId),
+  );
+  expect(fiveResult[4]).toMatchObject({
+    message: { id: deletedReply.id, body: "" },
+    root: { id: root.id },
+  });
+  expect(fiveStatement.query).toBe(oneStatement.query);
+  expect(fiveStatement.parameters.length).toBe(oneStatement.parameters.length);
 });

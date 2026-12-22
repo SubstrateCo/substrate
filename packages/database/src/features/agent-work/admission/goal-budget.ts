@@ -172,6 +172,35 @@ export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
   );
 });
 
+export const goalLimitReachedMessage = "This goal has reached its automatic work limit.";
+export const collaborationLimitReachedMessage =
+  "This collaboration has reached its resource allowance.";
+
+const turnElapsedMs = sql`greatest(0,extract(epoch from (now()-${agentTurns.startedAt}))*1000)`;
+
+/** Non-locking read check matching `toolAvailable` for a resolved turn row in `agent_turns`. */
+export function turnToolBudgetAvailable() {
+  return sql<boolean>`exists (select 1 from ${agentTurns} budget
+    join ${userAgents} policy on policy.id=budget.user_agent_id
+    where budget.id=coalesce(${agentTurns.goalTurnId},${agentTurns.id})
+      and budget.goal_tool_calls<${limit("tools")}
+      and budget.goal_elapsed_ms+${turnElapsedMs}<${timeLimit})`;
+}
+
+/** Non-locking read check matching `chargeCollaborationTool` for a resolved turn row in `agent_turns`. */
+export function turnCollaborationBudgetAvailable() {
+  return sql<boolean>`(${agentTurns.collaborationRootTurnId} is null
+    or ${agentTurns.collaborationRootTurnId}=coalesce(${agentTurns.goalTurnId},${agentTurns.id})
+    or exists (select 1 from ${agentTurns} collab
+      where collab.id=${agentTurns.collaborationRootTurnId}
+        and (collab.collaboration_state is null
+          or (collab.collaboration_state='active'
+            and exists (select 1 from ${userAgents} policy
+              where policy.id=collab.user_agent_id
+                and collab.goal_tool_calls<${limit("tools")}
+                and collab.goal_elapsed_ms+${turnElapsedMs}<${timeLimit})))))`;
+}
+
 function toolAvailable(sessionId: string) {
   return permitted(sql`${agentTurns.goalToolCalls}<${limit("tools")}
     and ${agentTurns.goalElapsedMs} + (select greatest(0,extract(epoch from (now()-child.started_at))*1000)
@@ -194,7 +223,7 @@ async function chargeCollaborationTool(db: DatabaseExecutor, rootId: string, ses
       ),
     )
     .returning({ id: agentTurns.id });
-  if (!charged) throw new ConflictError("This collaboration has reached its resource allowance.");
+  if (!charged) throw new ConflictError(collaborationLimitReachedMessage);
 }
 
 export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
@@ -233,8 +262,7 @@ export const chargeToolEffect = Effect.fn("chargeToolEffect")(function* (
       )
       .returning({ id: agentTurns.id }),
   );
-  if (!spent)
-    return yield* failWork(new ValidationError("This goal has reached its automatic work limit."));
+  if (!spent) return yield* failWork(new ValidationError(goalLimitReachedMessage));
   if (collaborationRootId)
     yield* step(() => chargeCollaborationTool(db, collaborationRootId, sessionId));
 });

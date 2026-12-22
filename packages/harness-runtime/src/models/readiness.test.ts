@@ -23,6 +23,7 @@ function fixture(
       signal: AbortSignal,
     ) => Promise<HarnessModelCatalog>;
     latest?: (harness: HarnessKind) => Promise<string | undefined>;
+    busy?: (harness: HarnessKind) => boolean;
     updating?: () => boolean;
   } = {},
 ) {
@@ -37,14 +38,13 @@ function fixture(
         detections.push(harness);
         return options.detect?.(harness) ?? detected(harness, "3.0.0");
       }),
-    discover: (harness, directory, signal, launch) =>
+    discover: ({ harness }, directory, signal) =>
       nativeCall(async () => {
-        expect(launch.harness).toBe(harness);
         probes.push(`${harness}:${directory}`);
         return options.discover?.(harness, directory, signal) ?? ready(harness);
       }),
     latest: (kind) => nativeCall(async () => options.latest?.(kind)),
-    isBusy: () => false,
+    isBusy: options.busy ?? (() => false),
     isUpdating: options.updating ?? (() => false),
     onChange: (harness) => changes.push(harness),
   });
@@ -62,9 +62,13 @@ function fixture(
 test("cold readiness publishes one harness without waiting for a slow sibling or a release request", async () => {
   const slow = Promise.withResolvers<AgentDetection>();
   const release = Promise.withResolvers<string | undefined>();
+  const lookups: HarnessKind[] = [];
   const f = fixture({
     detect: async (harness) => (harness === "codex" ? slow.promise : detected(harness, "3.0.0")),
-    latest: () => release.promise,
+    latest: (harness) => {
+      lookups.push(harness);
+      return release.promise;
+    },
   });
   try {
     expect(await runLifecycle(f.state.inspect())).toEqual([]);
@@ -86,9 +90,38 @@ test("cold readiness publishes one harness without waiting for a slow sibling or
     slow.resolve(missing("codex"));
     await runLifecycle(f.state.models("codex", "account"));
     expect(f.probes).toEqual(["claude:account"]);
+    expect(lookups).not.toContain("codex");
+    const inspections = await runLifecycle(f.state.inspect());
+    expect(inspections.find((entry) => entry.harness === "claude")?.update).toMatchObject({
+      latest: "3.1.0",
+      required: false,
+    });
   } finally {
     release.resolve(undefined);
     slow.resolve(missing("codex"));
+    await runLifecycle(f.state.dispose());
+  }
+});
+
+test("a cached update checks current session activity once per inspection", async () => {
+  let busy = false;
+  let checks = 0;
+  const f = fixture({
+    latest: async (harness) => (harness === "claude" ? "3.1.0" : undefined),
+    busy: () => {
+      checks++;
+      return busy;
+    },
+  });
+  try {
+    await runLifecycle(f.state.models("claude", "account"));
+    const first = await runLifecycle(f.state.inspect());
+    busy = true;
+    const second = await runLifecycle(f.state.inspect());
+    expect(first.find((entry) => entry.harness === "claude")?.update?.busy).toBe(false);
+    expect(second.find((entry) => entry.harness === "claude")?.update?.busy).toBe(true);
+    expect(checks).toBe(2);
+  } finally {
     await runLifecycle(f.state.dispose());
   }
 });
@@ -111,7 +144,21 @@ test("concurrent consumers and a warm revisit share one detection and one native
   }
 });
 
-test("explicit refresh discards in-flight models and a late old result cannot become the cached account", async () => {
+test("refresh clears detection and models without announcing the eviction", async () => {
+  const f = fixture();
+  try {
+    await runLifecycle(f.state.models("claude", "account"));
+    f.changes.length = 0;
+    expect(await runLifecycle(f.state.inspect(true))).toEqual([]);
+    await runLifecycle(f.state.models("claude", "account"));
+    expect(f.changes.filter((kind) => kind === "claude")).toHaveLength(1);
+    expect(f.probes).toEqual(["claude:account", "claude:account"]);
+  } finally {
+    await runLifecycle(f.state.dispose());
+  }
+});
+
+test("explicit invalidation discards in-flight models and a late old result cannot become the cached account", async () => {
   const old = Promise.withResolvers<HarnessModelCatalog>();
   const started = Promise.withResolvers<void>();
   let first = true;

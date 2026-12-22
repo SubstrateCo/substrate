@@ -51,20 +51,17 @@ test("a server reply with ask records the message with its text in its place and
       createdAt,
     },
   });
-  expect(found).toEqual({
-    turnId: ids.turn,
-    outputs: [
-      {
-        kind: "message",
-        id: ids.message,
-        conversationId: ids.conversation,
-        threadId: ids.thread,
-        body: "Which one?",
-      },
-      { kind: "request", id: ids.question, requestKind: "question" },
-    ],
-  });
-  expect(turnOutcome(found!.outputs)).toBe("asked");
+  expect(found).toEqual([
+    {
+      kind: "message",
+      id: ids.message,
+      conversationId: ids.conversation,
+      threadId: ids.thread,
+      body: "Which one?",
+    },
+    { kind: "request", id: ids.question, requestKind: "question" },
+  ]);
+  expect(turnOutcome(found)).toBe("asked");
 });
 
 test("a server call that waits for approval records the proposal request", () => {
@@ -72,11 +69,8 @@ test("a server call that waits for approval records the proposal request", () =>
     success: false,
     error: { code: "APPROVAL_PENDING", message: "Waiting for approval.", requestId: ids.proposal },
   });
-  expect(found).toEqual({
-    turnId: ids.turn,
-    outputs: [{ kind: "request", id: ids.proposal, requestKind: "proposal" }],
-  });
-  expect(turnOutcome(found!.outputs)).toBe("proposed");
+  expect(found).toEqual([{ kind: "request", id: ids.proposal, requestKind: "proposal" }]);
+  expect(turnOutcome(found)).toBe("proposed");
 });
 
 test("a created task is a record output and an updated task is none", () => {
@@ -99,18 +93,18 @@ test("a created task is a record output and an updated task is none", () => {
     createdAt,
     updatedAt: createdAt,
   };
-  expect(toolOutputs(call("create_task"), { success: true, data: task })?.outputs).toEqual([
+  expect(toolOutputs(call("create_task"), { success: true, data: task })).toEqual([
     { kind: "record", entityType: "task", id: ids.task },
   ]);
   // The owner's turn view lists records the turn created, not the ones it changed.
-  expect(toolOutputs(call("update_task"), { success: true, data: task })).toBeNull();
+  expect(toolOutputs(call("update_task"), { success: true, data: task })).toEqual([]);
 });
 
 test("failed calls, read tools and unknown result shapes produce nothing", () => {
   expect(
     toolOutputs(call("reply"), { success: false, error: { code: "X", message: "x" } }),
-  ).toBeNull();
-  expect(
-    toolOutputs(call("search"), { success: true, data: { messageId: ids.message } }),
-  ).toBeNull();
+  ).toEqual([]);
+  expect(toolOutputs(call("search"), { success: true, data: { messageId: ids.message } })).toEqual(
+    [],
+  );
 });

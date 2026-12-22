@@ -540,12 +540,29 @@ test("the host can stop one listed terminal without interrupting its parent or a
     await received;
     const inspect = { type: "inspect-session" as const, ...scope };
     expect(await f.host.execute(inspect)).toMatchObject({ turnId, cancellable: [target] });
+    const stale = { ...scope, turnId, generation: turn.generation - 1 };
+    await rejects(f.host.execute({ ...command, ...stale }), { code: "turn-not-live" });
+    await rejects(
+      f.host.execute({ type: "steer", ...stale, inputId: crypto.randomUUID(), text: "Stop" }),
+      { code: "turn-not-live" },
+    );
+    await rejects(f.host.execute({ type: "interrupt", ...stale }), { code: "no-live-turn" });
     await rejects(f.host.execute({ ...command, organizationId: "org-b" }), {
       code: "not-connected",
     });
     await rejects(f.host.execute({ ...command, turnId: crypto.randomUUID() }), {
       code: "turn-not-live",
     });
+    await rejects(
+      f.host.execute({
+        type: "steer",
+        ...scope,
+        turnId: crypto.randomUUID(),
+        inputId: crypto.randomUUID(),
+        text: "Stop",
+      }),
+      { code: "turn-not-live" },
+    );
     await rejects(f.host.execute({ ...command, target: { ...target, sessionId: "foreign" } }), {
       code: "unsupported-capability",
     });
@@ -765,12 +782,38 @@ test("an open of a session that closes after its live turn waits with session-cl
   }
 });
 
+test("concurrent opens and a warm follow-up share one native launch; a cold resume adds one", async () => {
+  const f = await host();
+  try {
+    const [first, concurrent] = await Promise.all([f.host.execute(open), f.host.execute(open)]);
+    expect(concurrent.nativeSessionId).toBe(first.nativeSessionId);
+    expect(new Set([first.disposition, concurrent.disposition])).toEqual(
+      new Set(["created", "reused"]),
+    );
+    const followUp = { ...open, nativeSessionId: first.nativeSessionId };
+    expect((await f.host.execute(followUp)).disposition).toBe("reused");
+    expect(f.native.state.resumes).toEqual([undefined]);
+    await f.host.execute({ ...open, type: "close" });
+    expect((await f.host.execute(followUp)).disposition).toBe("resumed");
+    expect(f.native.state.resumes).toEqual([undefined, first.nativeSessionId]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("open keeps session prefixes out of shared instructions and reports failed resumes", async () => {
   const f = await host();
   try {
     await f.host.configure({ organizationId: "org-a", agents: [agent({ harness: "opencode" })] });
     const ref = await f.host.execute({ ...open, nativeSessionId: "lost" });
-    expect(ref).toMatchObject({ nativeSessionId: "native-new", resumed: false });
+    expect(ref).toMatchObject({
+      nativeSessionId: "native-new",
+      resumed: false,
+      disposition: "fallback",
+    });
+    const reused = await f.host.execute({ ...open, nativeSessionId: ref.nativeSessionId });
+    expect(reused.disposition).toBe("reused");
+    expect(f.native.state.resumes).toEqual(["lost", undefined]);
     const instructions = await readFile(join(root, "orgs", "org-a", agentId, "AGENTS.md"), "utf8");
     expect(instructions).not.toContain("# Managed policy");
     expect(instructions).toContain("Work locally");
@@ -783,6 +826,7 @@ test("open keeps session prefixes out of shared instructions and reports failed 
       }),
       { code: "resume-failed" },
     );
+    expect(f.native.state.resumes).toEqual(["lost", undefined, "lost"]);
   } finally {
     await f.host.dispose();
   }
@@ -936,6 +980,123 @@ test("a changed working folder reopens the session", async () => {
   }
 });
 
+test("the reaper keeps four recent idle sessions warm across a five-minute pause", async () => {
+  const clock = manualClock();
+  const f = await host({ clock: clock.clock });
+  try {
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    for (const sessionId of ["a", "b", "c", "d", "e"]) {
+      clock.advance(1);
+      await f.host.execute({ ...open, sessionId });
+    }
+    clock.advance(1);
+    await f.host.execute({ ...open, sessionId: "a" });
+    const reaped = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(5 * 60_000);
+    await reaped;
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["b", "idle"]]);
+    await f.host.execute({ ...open, sessionId: "a" });
+    expect(f.native.state.resumes).toHaveLength(6);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("the reaper excludes native compaction after turn completion from LRU and expiry", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  let compacting = false;
+  const f = await host({
+    clock: clock.clock,
+    keepAliveMs: 60,
+    connect: async (...args) => {
+      const adapter = await native.connect(...args);
+      if (native.state.resumes.length > 1) return adapter;
+      return {
+        ...adapter,
+        get compacting() {
+          return compacting;
+        },
+        turn: async () => {
+          compacting = true;
+          return { status: "completed" };
+        },
+      };
+    },
+  });
+  try {
+    await f.host.execute(open);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    await f.host.execute(turn);
+    await completed;
+    for (const sessionId of ["a", "b", "c", "d", "e"]) {
+      clock.advance(1);
+      await f.host.execute({ ...open, sessionId });
+    }
+    const reaped = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(10);
+    await reaped;
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["a", "idle"]]);
+    clock.advance(60);
+    await flushMicrotasks();
+    expect(
+      closedEvents(f.events)
+        .map(([id]) => id)
+        .sort((a, b) => a.localeCompare(b)),
+    ).toEqual(["a", "b", "c", "d", "e"]);
+    compacting = false;
+    const expired = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(10);
+    expect(await expired).toMatchObject({ sessionId: open.sessionId, reason: "idle" });
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("the reaper starts the idle timeout after compaction finishes", async () => {
+  const clock = manualClock();
+  const native = fakeNative();
+  const started = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  const f = await host({
+    clock: clock.clock,
+    keepAliveMs: 30,
+    connect: async (...args) => ({
+      ...(await native.connect(...args)),
+      capabilities: { ...capabilities, compact: true },
+      compact: () => {
+        started.resolve();
+        return finish.promise;
+      },
+    }),
+  });
+  try {
+    await f.host.execute(open);
+    await f.host.execute({ ...open, sessionId: "session-b" });
+    const compact = f.host.execute({ ...open, type: "compact" });
+    await started.promise;
+    const reaped = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(60);
+    await reaped;
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toEqual([["session-b", "idle"]]);
+    finish.resolve();
+    await compact;
+    clock.advance(10);
+    await flushMicrotasks();
+    expect(closedEvents(f.events)).toHaveLength(1);
+    const expired = nextEvent(f, (event) => event.type === "session.closed");
+    clock.advance(20);
+    expect(await expired).toMatchObject({ sessionId: "session-a", reason: "idle" });
+  } finally {
+    finish.resolve();
+    await f.host.dispose();
+  }
+});
+
 test("the reaper closes idle sessions but keeps sessions with a live turn", async () => {
   const clock = manualClock();
   const f = await host({ keepAliveMs: 30, clock: clock.clock });
@@ -972,6 +1133,19 @@ test("interrupt without the live turn fails with no-live-turn", async () => {
     await rejects(f.host.execute(interrupt), { code: "no-live-turn" });
     await f.host.execute(open);
     await rejects(f.host.execute(interrupt), { code: "no-live-turn" });
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("a fresh open replaces an idle session in the same epoch without resuming it", async () => {
+  const f = await host();
+  try {
+    await f.host.execute({ ...open, nativeSessionId: "previous" });
+    const ref = await f.host.execute({ ...open, fresh: true });
+    expect(ref.resumed).toBe(false);
+    expect(f.native.state.resumes).toEqual(["previous", undefined]);
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
   } finally {
     await f.host.dispose();
   }
@@ -1838,8 +2012,6 @@ for (const action of ["close", "organization", "dispose"] as const) {
       await flushMicrotasks();
       expect(finished).toBe(false);
       clock.advance(1);
-      await flushMicrotasks();
-      expect(finished).toBe(true);
       expect(await outcome).toMatchObject({ code: "request-timeout" });
       expect(f.events.map((event) => event.type)).toEqual([
         "turn.started",

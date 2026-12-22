@@ -24,7 +24,7 @@ import { z } from "zod";
  * The assistant a delivery is for, with what decides whether it receives work. `responsibleColumns`
  * names one when a record now has one.
  */
-export const deliveryAssistant = z.object({
+const deliveryAssistant = z.object({
   assistantId: z.string(),
   actorId: z.string(),
   ownerUserId: z.string(),
@@ -45,7 +45,7 @@ export type ExternalDeliveryDecision =
   | { type: "deny"; reason: OwnerWorkDenial }
   | { type: "deliver"; reason: InboxReason; sourceRef: InboxSourceRef; dedupeKey: string };
 
-export const inboxDedupeKeys = {
+const inboxDedupeKeys = {
   message: (messageId: string) => `message:${messageId}`,
   record: (entityId: string, activityId: string) => `record:${entityId}:${activityId}`,
 };
@@ -112,7 +112,7 @@ export type Delivery = Extract<ExternalDeliveryDecision, { type: "deliver" }> & 
  * assistants (`queueWakesFor`). A cause that already has an item adds nothing. Signal URLs need
  * no write: their value is derived from the newest item.
  */
-export async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
+async function insertItems(db: DatabaseExecutor, deliveries: Delivery[]) {
   if (!deliveries.length) return;
   const batch = deliveries.map((delivery) => ({
     organization_id: delivery.organizationId,

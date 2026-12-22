@@ -10,6 +10,7 @@ import {
 
 import { createServiceResult, ServiceError } from "./service-result";
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 
 function recorded() {
   const logs: string[][] = [];
@@ -18,6 +19,43 @@ function recorded() {
 const { serviceResult } = recorded();
 
 describe("service results", () => {
+  test.each([
+    [{ name: "private-operation-name" }, "Invalid query: expected a string."],
+    [{ query: "" }, "Invalid query: use at least 1 character."],
+    [{ query: "private".repeat(30) }, "Invalid query: use at most 200 characters."],
+    [{ query: 42 }, "Invalid query: expected a string."],
+    [{ query: "launch", "private-key": "private-value" }, "Invalid request input."],
+  ])("returns safe search validation feedback for %j", async (input, message) => {
+    const result = await serviceResult(async () =>
+      z.strictObject({ query: z.string().min(1).max(200) }).parse(input),
+    );
+    expect(result).toEqual({
+      success: false,
+      error: { code: "INVALID_INPUT", message, userMessage: message },
+    });
+  });
+
+  test("does not expose custom validation messages or dynamic field paths", async () => {
+    const { logs, serviceResult } = recorded();
+    for (const schema of [
+      z.record(z.string(), z.string()),
+      z.object({ query: z.string().refine(() => false, "private internal detail") }),
+    ]) {
+      const result = await serviceResult(async () =>
+        schema.parse({ query: "private-value", "private-record-id": 42 }),
+      );
+      expect(result).toEqual({
+        success: false,
+        error: {
+          code: "INVALID_INPUT",
+          message: "Invalid request input.",
+          userMessage: "Invalid request input.",
+        },
+      });
+    }
+    expect(logs).toEqual([]);
+  });
+
   test("cancellation is not logged or converted into a service failure", async () => {
     const controller = new AbortController();
     const { logs, serviceResult } = recorded();

@@ -1,16 +1,18 @@
 import { ensureHumanActor } from "../../core/actors/provisioning/provisioning";
 import { measureDatabaseWork } from "../../measurement";
-import { member, organization } from "../../schema";
+import { agentSubscriptions, agentTurns, agentWorkItems, member, organization } from "../../schema";
 import { agentWorkFixture, deviceAgentWork } from "../../testing/agent-work/agent-work";
-import { dmTurn } from "../../testing/agent-work/turns";
+import { dmTurn, insertTurn } from "../../testing/agent-work/turns";
 import { setupDatabase } from "../../testing/database/database";
-import { planNodes, type PlanNode } from "../../testing/plans";
+import { planNodes, rowsVisited, type PlanNode } from "../../testing/plans";
 import { recordQueries } from "../../testing/queries";
 import { readBaseline } from "../../testing/read-baseline";
-import { messagingMessages } from "../messaging/schema";
+import { messagingMessages, messagingParticipants } from "../messaging/schema";
 import { notifications } from "../notifications/schema";
 import { accountAttention } from "./summary";
 import { expect, test } from "bun:test";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 const f = setupDatabase();
 
@@ -165,4 +167,211 @@ test("account attention stays constant-size and avoids JIT across many workspace
   expect(planNodes(explain.Plan).length).toBeLessThan(400);
   expect(explain.JIT?.Functions ?? 0).toBe(0);
   expect(explain.Plan["Total Cost"]).toBeLessThan(1000);
+});
+
+const executeLiteralSchema = z.union([
+  z.null().transform(() => "NULL"),
+  z.undefined().transform(() => "NULL"),
+  z.boolean().transform((value) => (value ? "true" : "false")),
+  z.number().transform((value) => String(value)),
+  z.date().transform((value) => `'${value.toISOString()}'::timestamptz`),
+  z
+    .array(z.string())
+    .transform(
+      (values) =>
+        `'{${values.map((item) => `"${item.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`).join(",")}}'`,
+    ),
+  z.string().transform((value) => `'${value.replaceAll("'", "''")}'`),
+]);
+
+type DetailedPlanNode = PlanNode & {
+  "Index Name"?: string;
+  "Shared Hit Blocks"?: number;
+  "Shared Read Blocks"?: number;
+  "Total Cost"?: number;
+  Plans?: DetailedPlanNode[];
+};
+
+function detailedPlanNodes(node: DetailedPlanNode): DetailedPlanNode[] {
+  return [node, ...(node.Plans ?? []).flatMap(detailedPlanNodes)];
+}
+
+async function explainGenericPlan(query: string, parameters: readonly unknown[]) {
+  return f.db.$client.begin(async (tx) => {
+    await tx.unsafe("SET LOCAL plan_cache_mode = force_generic_plan");
+    await tx.unsafe(`PREPARE generic_plan_check AS ${query}`);
+    try {
+      const args = parameters.map((parameter) => executeLiteralSchema.parse(parameter)).join(", ");
+      const [row] = await tx.unsafe(
+        parameters.length
+          ? `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE generic_plan_check(${args})`
+          : `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) EXECUTE generic_plan_check`,
+      );
+      // SAFETY: PostgreSQL `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` returns a one-element JSON plan array.
+      return row!["QUERY PLAN"][0] as { Plan: DetailedPlanNode };
+    } finally {
+      await tx.unsafe("DEALLOCATE generic_plan_check");
+    }
+  });
+}
+
+test("account attention uses the pending-subscription partial index under a forced generic plan", async () => {
+  await f.verifyEmails();
+  const fixture = await agentWorkFixture(f);
+  const channel = await fixture.alice.createConversation({ kind: "channel", name: "Subscribed" });
+  await f.db.insert(messagingParticipants).values({
+    conversationId: channel.id,
+    organizationId: f.orgA,
+    actorEntityId: fixture.agent.actorId,
+    actorType: "agent",
+    consentedAt: new Date(),
+  });
+
+  const roots = await f.db
+    .insert(messagingMessages)
+    .values(
+      Array.from({ length: 5 }, (_, index) => ({
+        authorOrganizationId: f.orgA,
+        conversationId: channel.id,
+        authorActorEntityId: f.alice,
+        body: `Thread root ${index}`,
+      })),
+    )
+    .returning({ id: messagingMessages.id });
+
+  const future = new Date(Date.now() + 86_400_000);
+  const subscriptions = await f.db
+    .insert(agentSubscriptions)
+    .values(
+      roots.map((root, index) => ({
+        organizationId: f.orgA,
+        userAgentId: fixture.agent.agentId,
+        agentActorEntityId: fixture.agent.actorId,
+        ownerUserId: "alice",
+        scope: "conversation" as const,
+        scopeConversationId: channel.id,
+        scopeThreadId: root.id,
+        groups: ["comments" as const],
+        status: "active" as const,
+        createdBy: "owner" as const,
+        automaticSlot: index + 1,
+        expiresAt: future,
+        destinationConversationId: channel.id,
+        destinationThreadId: root.id,
+      })),
+    )
+    .returning({ id: agentSubscriptions.id, scopeThreadId: agentSubscriptions.scopeThreadId });
+
+  const replies = await f.db
+    .insert(messagingMessages)
+    .values(
+      Array.from({ length: 400 }, (_, index) => ({
+        authorOrganizationId: f.orgA,
+        conversationId: channel.id,
+        authorActorEntityId: f.alice,
+        body: `Subscribed reply ${index}`,
+        threadId: roots[index % roots.length]!.id,
+      })),
+    )
+    .returning({ id: messagingMessages.id, threadId: messagingMessages.threadId });
+
+  const turn = await insertTurn(f.db, fixture.agent, dmTurn(fixture.dm.id));
+  await f.db
+    .update(agentTurns)
+    .set({ status: "completed", goalStarts: 100, leaseDeviceId: null, leaseExpiresAt: null })
+    .where(eq(agentTurns.id, turn.id));
+
+  const now = new Date();
+  await f.db.insert(agentWorkItems).values(
+    Array.from({ length: 600 }, (_, index) => {
+      const sub = subscriptions[index % subscriptions.length]!;
+      const reply = replies[index % replies.length]!;
+      return {
+        organizationId: f.orgA,
+        userAgentId: fixture.agent.agentId,
+        agentActorEntityId: fixture.agent.actorId,
+        ownerUserId: "alice",
+        sessionId: turn.sessionId,
+        goalTurnId: turn.id,
+        source: "subscription_event" as const,
+        sourceRef: {
+          source: "subscription_event" as const,
+          subscriptionId: sub.id,
+          revision: 1,
+          activityIds: [],
+          messageIds: [reply.id],
+          more: 0,
+          thread: { id: sub.scopeThreadId!, root: false },
+        },
+        lane: "background" as const,
+        dedupeKey: `sub-history-${index}`,
+        availableAt: now,
+        deadlineAt: now,
+        status: index % 2 === 0 ? ("dropped" as const) : ("consumed" as const),
+        agentHops: 0,
+        turnId: index % 2 === 0 ? null : turn.id,
+      };
+    }),
+  );
+
+  await f.db.$client.unsafe(
+    "ANALYZE agent_work_items, agent_subscriptions, messaging_messages, messaging_participants, agent_turns, user_agents, desktop_devices",
+  );
+
+  const recorded = recordQueries();
+  expect(await accountAttention(recorded.db, "alice")).toEqual({
+    count: 0,
+    organizations: [{ organizationId: f.orgA, count: 0 }],
+    timeZone: null,
+  });
+
+  const mainQuery = recorded.queries.reduce((a, b) => (a.length >= b.length ? a : b));
+  const mainIndex = recorded.queries.indexOf(mainQuery);
+  const explain = await explainGenericPlan(mainQuery, recorded.parameters[mainIndex]!);
+
+  const nodes = detailedPlanNodes(explain.Plan);
+  const workItemScans = nodes.filter((node) => node["Relation Name"] === "agent_work_items");
+  const usesPendingSubPartialIndex = workItemScans.some(
+    (node) => node["Index Name"] === "agent_work_items_owner_pending_sub_idx",
+  );
+  const scanBuffers = (match: (node: DetailedPlanNode) => boolean) =>
+    nodes
+      .filter(match)
+      .reduce(
+        (sum, node) => sum + (node["Shared Hit Blocks"] ?? 0) + (node["Shared Read Blocks"] ?? 0),
+        0,
+      );
+  const workItemBuffers = scanBuffers(
+    (node) =>
+      node["Relation Name"] === "agent_work_items" ||
+      (node["Index Name"]?.startsWith("agent_work_items_") ?? false),
+  );
+  const messageBuffers = scanBuffers(
+    (node) =>
+      node["Relation Name"] === "messaging_messages" ||
+      (node["Index Name"]?.startsWith("messaging_message") ?? false),
+  );
+  const visitedOnWorkItems = rowsVisited(
+    explain.Plan,
+    (node) => node["Relation Name"] === "agent_work_items",
+  );
+  const visitedOnMessages = rowsVisited(
+    explain.Plan,
+    (node) => node["Relation Name"] === "messaging_messages",
+  );
+
+  const indexRowsScannedOnWorkItems = nodes
+    .filter(
+      (node) =>
+        node["Relation Name"] === "agent_work_items" ||
+        (node["Index Name"]?.startsWith("agent_work_items_") ?? false),
+    )
+    .reduce((sum, node) => sum + node["Actual Rows"] * node["Actual Loops"], 0);
+
+  expect(indexRowsScannedOnWorkItems).toBeLessThanOrEqual(5);
+  expect(visitedOnWorkItems).toBeLessThanOrEqual(5);
+  expect(visitedOnMessages).toBeLessThanOrEqual(5);
+  expect(workItemBuffers).toBeLessThan(20);
+  expect(messageBuffers).toBeLessThan(20);
+  expect(usesPendingSubPartialIndex).toBe(true);
 });

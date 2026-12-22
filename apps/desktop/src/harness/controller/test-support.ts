@@ -127,6 +127,7 @@ export function fixture(
               online: true,
               current: !options.homedElsewhere?.includes(agent.id),
               backgroundPaused: false,
+              oneTaskAtATime: false,
             },
             proactiveEnabled: true,
           })),

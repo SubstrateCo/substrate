@@ -1,5 +1,6 @@
 import {
   memoryReviewOperationSchema,
+  memoryLimits,
   memoryScopeSchema,
   memorySourceReferencesSchema,
   memoryText,
@@ -41,8 +42,7 @@ export const localTools = {
   },
   remember: {
     title: "Remember",
-    description:
-      "Save a transferable owner preference in profile, a verified method or pending work in notes (14 days by default, 90 max), or job learning in its subscription/routine. Read current task and watch state live; never store it in profile. Profile requires the supporting owner item's {kind: 'input', id}; only profile entries can be additional memory sources. Use replaces for corrections, forget for withdrawals. If full, shorten or merge without losing rules, then retry. Never use notes as overflow. Unattended or isolated turns maintain notes only for their current routine/subscription or those named in delivered items. For copies or merges cite each {kind: 'memory', id}.",
+    description: `Save a transferable owner preference in profile, a verified method or pending work in notes (14 days by default, 90 max), or job learning in its subscription/routine. Each entry allows at most ${memoryLimits.shortEntryChars} characters in profile/notes or ${memoryLimits.scopedEntryChars} in routine/subscription. Shorten an oversized entry and retry. Read current task and watch state live; never store it in profile. Profile requires the supporting owner item's {kind: 'input', id}; only profile entries can be additional memory sources. Use replaces for corrections, forget for withdrawals. If full, shorten or merge without losing rules, then retry. Never use notes as overflow. Unattended or isolated turns maintain notes only for their current routine/subscription or those named in delivered items. For copies or merges cite each {kind: 'memory', id}.`,
     readOnly: false,
     idempotent: false,
     input: z.strictObject({

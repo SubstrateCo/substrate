@@ -9,7 +9,7 @@ import type { MessagingSessionResolver } from "../../../core/session/messaging";
 import { AccessDeniedError } from "../../../errors";
 import { notificationWorkspacePreferences } from "../../notifications/preferences/preferences.schema";
 import { notifications } from "../../notifications/schema";
-import { denyDeletedConversation, liveApprovedParticipant, visibleConversations } from "../access";
+import { denyDeletedConversation, visibleParticipantConversation } from "../access";
 import { activeChannel } from "../channel-record";
 import { messagingConversations, messagingMessages, messagingParticipants } from "../schema";
 import { threadFollowed } from "../threads/following";
@@ -66,12 +66,9 @@ export function readOperations(
     const badgeCount = (badged: SQL) =>
       sql<number>`(count(*) FILTER (WHERE ${mentions(messagingMessages.body)} OR ${badged}))::int`;
     const timelineBadgeCount = badgeCount(sql`${level} = 'all'`);
-    const replyBadgeCount = badgeCount(sql`${level} <> 'nothing'`);
     const unreadFromOthers = () =>
       and(
-        liveApprovedParticipant(db),
-        visibleConversations(db, scope),
-        isNull(messagingConversations.subjectEntityId),
+        visibleParticipantConversation(db, scope),
         ne(messagingMessages.authorActorEntityId, actor.entityId),
         notInArray(
           messagingMessages.authorActorEntityId,
@@ -100,63 +97,86 @@ export function readOperations(
             (${messagingMessages.createdAt}, ${messagingMessages.id}) >
             (${messagingReadPositions.messageCreatedAt}, ${messagingReadPositions.messageId}))`,
     );
-    const replyPosition = and(
-      eq(messagingThreadReadPositions.threadId, messagingMessages.threadId),
-      eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
-    );
-    const unreadReply = () =>
-      and(
-        unreadFromOthers(),
-        isNotNull(messagingMessages.threadId),
-        or(
-          mentions(messagingMessages.body),
-          sql`EXISTS (SELECT 1 FROM ${messagingMessages} root
-            WHERE root.id = ${messagingMessages.threadId} AND root.settled_at IS NULL)`,
-        ),
-        sql`(${messagingThreadReadPositions.messageCreatedAt} IS NULL OR
-            (${messagingMessages.createdAt}, ${messagingMessages.id}) >
-            (${messagingThreadReadPositions.messageCreatedAt}, ${messagingThreadReadPositions.messageId}))`,
-      );
-    const candidates = db
-      .selectDistinct({
-        threadId: messagingMessages.threadId,
-        conversationId: messagingMessages.conversationId,
-        kind: messagingConversations.kind,
+    const actorThreadReadsQuery = db
+      .select({
+        threadId: messagingThreadReadPositions.threadId,
+        messageCreatedAt: messagingThreadReadPositions.messageCreatedAt,
+        messageId: messagingThreadReadPositions.messageId,
       })
-      .from(messagingConversations)
-      .innerJoin(messagingParticipants, membership)
-      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
-      .leftJoin(messagingThreadReadPositions, replyPosition)
-      .where(unreadReply())
-      .as("candidate");
-    const followedThreads = db
-      .select({ threadId: candidates.threadId })
-      .from(candidates)
+      .from(messagingThreadReadPositions)
       .where(
-        threadFollowed(
-          db,
-          {
-            conversationId: candidates.conversationId,
-            threadId: candidates.threadId,
-            kind: candidates.kind,
-          },
-          actor.entityId,
+        and(
+          eq(messagingThreadReadPositions.actorEntityId, actor.entityId),
+          conversationId
+            ? eq(messagingThreadReadPositions.conversationId, conversationId)
+            : undefined,
         ),
       );
-    const followed = or(
-      mentions(messagingMessages.body),
-      inArray(messagingMessages.threadId, followedThreads),
-    );
-    const replies = and(unreadReply(), followed);
+    const unreadRepliesCte = (includeBadge: boolean) => {
+      const baseColumns = {
+        id: messagingMessages.id,
+        conversationId: messagingMessages.conversationId,
+        threadId: messagingMessages.threadId,
+        createdAt: messagingMessages.createdAt,
+        kind: messagingConversations.kind,
+        mentioned: sql<boolean>`${mentions(messagingMessages.body)}`.as("mentioned"),
+      };
+      const selectColumns = includeBadge
+        ? { ...baseColumns, badged: sql<boolean>`${level} <> 'nothing'`.as("badged") }
+        : baseColumns;
+      const unreadReplySelect = db
+        .select(selectColumns)
+        .from(messagingConversations)
+        .innerJoin(messagingParticipants, membership)
+        .innerJoin(
+          messagingMessages,
+          eq(messagingMessages.conversationId, messagingConversations.id),
+        )
+        .leftJoin(
+          sql`actor_thread_reads`,
+          sql`actor_thread_reads.thread_id = ${messagingMessages.threadId}`,
+        )
+        .where(
+          and(
+            unreadFromOthers(),
+            isNotNull(messagingMessages.threadId),
+            sql`(actor_thread_reads.message_created_at IS NULL OR
+              (${messagingMessages.createdAt}, ${messagingMessages.id}) >
+              (actor_thread_reads.message_created_at, actor_thread_reads.message_id))`,
+          ),
+        );
+      return sql`actor_thread_reads AS MATERIALIZED (${actorThreadReadsQuery}),
+        unread_replies AS MATERIALIZED (${unreadReplySelect})`;
+    };
+    const replyIncluded = sql`(unread_replies.mentioned OR unread_replies.thread_id IN (
+      SELECT candidate.thread_id
+      FROM (
+        SELECT DISTINCT thread_id, conversation_id, kind
+        FROM unread_replies
+        WHERE NOT mentioned
+      ) candidate
+      WHERE EXISTS (
+        SELECT 1 FROM ${messagingMessages} root
+        WHERE root.id = candidate.thread_id AND root.settled_at IS NULL
+      )
+      AND ${threadFollowed(
+        db,
+        {
+          conversationId: sql`candidate.conversation_id`,
+          threadId: sql`candidate.thread_id`,
+          kind: sql`candidate.kind`,
+        },
+        actor.entityId,
+      )}
+    ))`;
     return {
       timeline,
-      replies,
       mentionCount,
       timelineBadgeCount,
-      replyBadgeCount,
       membership,
       timelinePosition,
-      replyPosition,
+      unreadRepliesCte,
+      replyIncluded,
     };
   }
   async function unreadRows(conversationId?: string) {
@@ -180,24 +200,23 @@ export function readOperations(
         .leftJoin(messagingReadPositions, conditions.timelinePosition)
         .where(conditions.timeline)
         .groupBy(messagingConversations.id),
-      db
-        .select({
-          conversationId: messagingConversations.id,
-          unreadCount: sql<number>`count(*)::int`,
-          mentionCount: conditions.mentionCount,
-          badgeCount: conditions.replyBadgeCount,
-          unreadReplyThreadIds: sql<string[]>`array_agg(${messagingMessages.threadId}::text
-          ORDER BY ${messagingMessages.createdAt}, ${messagingMessages.id})`,
-        })
-        .from(messagingConversations)
-        .innerJoin(messagingParticipants, conditions.membership)
-        .innerJoin(
-          messagingMessages,
-          eq(messagingMessages.conversationId, messagingConversations.id),
-        )
-        .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
-        .where(conditions.replies)
-        .groupBy(messagingConversations.id),
+      db.execute<{
+        conversationId: string;
+        unreadCount: number;
+        mentionCount: number;
+        badgeCount: number;
+        unreadReplyThreadIds: string[];
+      }>(sql`WITH ${conditions.unreadRepliesCte(true)}
+        SELECT
+          unread_replies.conversation_id AS "conversationId",
+          count(*)::int AS "unreadCount",
+          (count(*) FILTER (WHERE unread_replies.mentioned))::int AS "mentionCount",
+          (count(*) FILTER (WHERE unread_replies.mentioned OR unread_replies.badged))::int AS "badgeCount",
+          array_agg(unread_replies.thread_id::text
+            ORDER BY unread_replies.created_at, unread_replies.id) AS "unreadReplyThreadIds"
+        FROM unread_replies
+        WHERE ${conditions.replyIncluded}
+        GROUP BY unread_replies.conversation_id`),
     ]);
     const repliesIn = new Map(replies.map((row) => [row.conversationId, row]));
     const counts = timeline.map((row) => {
@@ -216,24 +235,17 @@ export function readOperations(
   }
   async function unreadMessageQuery() {
     const conditions = await unreadConditions();
-    const selectIds = () =>
-      db
-        .select({ id: messagingMessages.id })
-        .from(messagingConversations)
-        .innerJoin(messagingParticipants, conditions.membership)
-        .innerJoin(
-          messagingMessages,
-          eq(messagingMessages.conversationId, messagingConversations.id),
-        );
-    return selectIds()
+    const timelineIds = db
+      .select({ id: messagingMessages.id })
+      .from(messagingConversations)
+      .innerJoin(messagingParticipants, conditions.membership)
+      .innerJoin(messagingMessages, eq(messagingMessages.conversationId, messagingConversations.id))
       .leftJoin(messagingReadPositions, conditions.timelinePosition)
-      .where(conditions.timeline)
-      .unionAll(
-        selectIds()
-          .leftJoin(messagingThreadReadPositions, conditions.replyPosition)
-          .where(conditions.replies),
-      )
-      .getSQL();
+      .where(conditions.timeline);
+    return sql`WITH ${conditions.unreadRepliesCte(false)}
+      (${timelineIds})
+      UNION ALL
+      (SELECT unread_replies.id FROM unread_replies WHERE ${conditions.replyIncluded})`;
   }
   return {
     /** Every conversation with unread messages, or only the one named. */

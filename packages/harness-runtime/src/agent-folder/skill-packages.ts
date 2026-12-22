@@ -9,7 +9,7 @@ import {
 
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import { nativeCall, NativeLifecycleError } from "../native.ts";
+import { nativeCall, NativeLifecycleError, unwrapNativeError } from "../native.ts";
 import { managedPath, readOptional } from "../paths.ts";
 import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
@@ -357,8 +357,7 @@ export const updateSkillPackages = Effect.fn("harness.updateSkills")(function* (
   }).pipe(
     Effect.catchCause((cause) =>
       Effect.gen(function* () {
-        const failure = Cause.squash(cause);
-        const error = failure instanceof NativeLifecycleError ? failure.cause : failure;
+        const error = unwrapNativeError(Cause.squash(cause));
         yield* changeState(
           root,
           (current) => ({

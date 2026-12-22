@@ -27,7 +27,7 @@ import { Heading } from "@/components/ui/heading";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { outputLabel, outputLink } from "@/lib/agent-work/links";
 import { isOpenRequest } from "@/lib/agent-work/requests/requests";
-import { turnLabel, turnTone } from "@/lib/agent-work/status";
+import { interruptibleTurn, turnLabel, turnTone } from "@/lib/agent-work/status";
 import {
   queueReasons,
   queueStatus,
@@ -235,6 +235,7 @@ function WorkSources({
 
 export function WorkDetail({
   entry,
+  currentTurns,
   session,
   name,
   status,
@@ -246,6 +247,7 @@ export function WorkDetail({
   onTranscript,
 }: {
   entry: WorkEntry;
+  currentTurns: readonly AgentWorkTurnView[];
   session?: AgentWorkSessionView;
   name: string;
   status?: AgentStatusView;
@@ -259,6 +261,9 @@ export function WorkDetail({
   const { userId, organizationId } = useWorkspaceScope();
   const turn = entry.kind === "turn" ? entry.turn : undefined;
   const queue = entry.kind === "queue" ? entry.queue : undefined;
+  const canInterrupt = currentTurns.some(
+    (current) => current.sessionId === queue?.sessionId && interruptibleTurn(current),
+  );
   const local = useLocalTranscript(userId, organizationId, turn);
   const open = requests.filter(
     (request) => turn?.placeVisible && request.turnId === turn.id && isOpenRequest(request),
@@ -431,7 +436,13 @@ export function WorkDetail({
                   <InboxReceipt
                     key={item.id}
                     item={item}
-                    context={{ agentName: name, ahead: 0, busy: false, device: status?.device }}
+                    context={{
+                      agentName: name,
+                      ahead: 0,
+                      busy: false,
+                      device: status?.device,
+                      canInterrupt,
+                    }}
                   />
                 ))}
             </RecordSection>

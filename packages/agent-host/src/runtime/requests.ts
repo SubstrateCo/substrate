@@ -3,18 +3,10 @@ import type { TurnContext } from "@substrate/contracts/agent-tools";
 import {
   blockingRequestTimeoutMs,
   denyResponse,
-  type AgentRequestPayload,
   type AgentRequestResponse,
   type TurnProgressState,
 } from "@substrate/contracts/agent-work";
 import type { HarnessEventBody } from "@substrate/contracts/harness-runtime";
-import {
-  acpRequestData,
-  acpRequestResponse,
-  asksForSecret,
-  normalizeAcpRequest,
-  type AcpRequestData,
-} from "@substrate/harness-runtime/requests";
 
 import type { LiveTurn, RuntimeContext } from "./context.ts";
 import { runtimeCall } from "./work.ts";
@@ -26,20 +18,11 @@ interface OpenRequest {
   serverId: string | null;
   nativeRequestId: string;
   turnId: string;
-  sessionId: string;
-  userAgentId: string;
-  kind: RequestOpened["kind"];
-  data: AcpRequestData;
-  payload: AgentRequestPayload;
   live: LiveTurn;
   timer: () => void;
   settled: boolean;
   /** When the request expires into its fallback answer. */
   expiresAt: number;
-}
-
-function fallbackResponse(payload: AgentRequestPayload): AgentRequestResponse {
-  return denyResponse(payload) ?? { type: "questions", answers: {} };
 }
 
 export function createRequestBridge(
@@ -63,31 +46,21 @@ export function createRequestBridge(
       Effect.catch(() => Effect.sync(() => context.log("Could not close an agent request."))),
     );
 
-  function respond(request: OpenRequest, response: AgentRequestResponse) {
-    return runtimeCall(() =>
-      context.harness.execute({
-        type: "respond",
-        organizationId: context.organizationId,
-        sessionId: request.sessionId,
-        requestId: request.nativeRequestId,
-        response: acpRequestResponse(request.kind, request.data, response),
-      }),
-    );
-  }
-
   function stillWaits(turnId: string) {
     return [...open.values()].some((entry) => entry.turnId === turnId);
   }
 
   const settle = Effect.fn("agentHost.settleRequest")(function* (
     request: OpenRequest,
-    response: AgentRequestResponse,
+    response: AgentRequestResponse | null,
     status: "delivered" | "expired",
   ) {
     request.settled = true;
     open.delete(key(request.turnId, request.nativeRequestId));
     request.timer();
-    const delivered = yield* Effect.isSuccess(respond(request, response));
+    const delivered = yield* Effect.isSuccess(
+      request.live.native.respond(request.nativeRequestId, response),
+    );
     if (request.serverId)
       yield* closeBestEffort(
         request.serverId,
@@ -104,37 +77,29 @@ export function createRequestBridge(
   });
 
   return {
-    opened: Effect.fn("agentHost.openRequest")(function* (
-      live: LiveTurn,
-      event: Pick<RequestOpened, "requestId" | "kind" | "data">,
-    ) {
-      const data = acpRequestData.parse(event.data);
-      const payload = normalizeAcpRequest(event.kind, data);
-      if (!payload) {
-        yield* runtimeCall(() =>
-          context.harness.execute({
-            type: "respond",
-            organizationId: context.organizationId,
-            sessionId: live.sessionId,
-            requestId: event.requestId,
-            response: event.kind === "permission" ? null : { action: "decline" },
-          }),
-        ).pipe(
-          Effect.catch(() => Effect.sync(() => context.log("Could not decline an agent request."))),
-        );
-        const secret = event.kind === "input" && asksForSecret(data);
+    opened: Effect.fn("agentHost.openRequest")(function* (live: LiveTurn, event: RequestOpened) {
+      const { payload } = event;
+      if (payload.type === "unsupported") {
+        yield* live.native
+          .respond(event.requestId, null)
+          .pipe(
+            Effect.catch(() =>
+              Effect.sync(() => context.log("Could not decline an agent request.")),
+            ),
+          );
         yield* append(live, [
           {
             kind: "error",
-            data: secret
-              ? {
-                  code: "secret_request",
-                  message: "The agent asked for a secret. Substrate does not collect secrets.",
-                }
-              : {
-                  code: "unsupported_request",
-                  message: "The agent asked for input that Substrate cannot show.",
-                },
+            data:
+              payload.reason === "secret"
+                ? {
+                    code: "secret_request",
+                    message: "The agent asked for a secret. Substrate does not collect secrets.",
+                  }
+                : {
+                    code: "unsupported_request",
+                    message: "The agent asked for input that Substrate cannot show.",
+                  },
           },
         ]);
         return;
@@ -143,11 +108,6 @@ export function createRequestBridge(
         serverId: null,
         nativeRequestId: event.requestId,
         turnId: live.turnId,
-        sessionId: live.sessionId,
-        userAgentId: live.userAgentId,
-        kind: event.kind,
-        data,
-        payload,
         live,
         timer: () => {},
         settled: false,
@@ -156,8 +116,7 @@ export function createRequestBridge(
       const entry = key(live.turnId, event.requestId);
       open.set(entry, request);
       request.timer = context.later(() => {
-        if (open.get(entry) === request)
-          return settle(request, fallbackResponse(payload), "expired");
+        if (open.get(entry) === request) return settle(request, denyResponse(payload), "expired");
       }, blockingRequestTimeoutMs);
       const input: Parameters<typeof context.server.openRequest>[0] = {
         organizationId: context.organizationId,
@@ -177,7 +136,7 @@ export function createRequestBridge(
         if (open.get(entry) === request) {
           open.delete(entry);
           request.timer();
-          yield* respond(request, fallbackResponse(payload)).pipe(Effect.ignore);
+          yield* live.native.respond(event.requestId, denyResponse(payload)).pipe(Effect.ignore);
         }
         yield* append(live, [
           {

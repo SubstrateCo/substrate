@@ -27,11 +27,6 @@ const schemaScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
     eq(objectExtensionSchemas.organizationId, ctx.scope.organizationId),
     eq(objectExtensionSchemas.objectKey, key),
   );
-const fieldScope = (ctx: RepositoryContext, key: ExtensionObjectKey) =>
-  and(
-    eq(objectExtensionFields.organizationId, ctx.scope.organizationId),
-    eq(objectExtensionFields.objectKey, key),
-  );
 
 /** Internal catalog loader. Callers authorize the requested objects before loading. */
 export async function loadExtensionSchemas(

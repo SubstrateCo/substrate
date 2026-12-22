@@ -642,11 +642,18 @@ test("interactive permission requests open a host request and return the chosen 
   const request = await opened;
   if (request.type !== "request.opened") throw new Error("unreachable");
   expect(request.kind).toBe("permission");
-  expect(request.data).toMatchObject({ toolCall: { toolCallId: "t1" } });
-  await rejects(f.adapter.respond(request.requestId, "not-an-option"), {
-    code: "invalid-response",
+  expect(request.payload).toMatchObject({
+    type: "approval",
+    options: expect.arrayContaining([expect.objectContaining({ id: "allow" })]),
   });
-  await f.adapter.respond(request.requestId, "allow");
+  expect(request).not.toHaveProperty("data");
+  await rejects(
+    f.adapter.respond(request.requestId, { type: "approval", optionId: "not-an-option" }),
+    {
+      code: "invalid-response",
+    },
+  );
+  await f.adapter.respond(request.requestId, { type: "approval", optionId: "allow" });
   expect(await done).toMatchObject({ status: "completed" });
   expect(f.agent.record.permissions).toEqual([
     { outcome: { outcome: "selected", optionId: "allow" } },
@@ -683,7 +690,7 @@ test.each([1, 2])(
       const request = await Promise.race([opened, done.then(() => undefined)]);
       if (request?.type !== "request.opened")
         throw new Error("Child permission never reached the owner");
-      await f.adapter.respond(request.requestId, "allow");
+      await f.adapter.respond(request.requestId, { type: "approval", optionId: "allow" });
       expect(await done).toMatchObject({ status: "completed" });
       await f.adapter.turn({ inputIds: ["b"], text: "later" }, { mode: "interactive" });
       const backgroundRequest = f.next("request.opened");
@@ -694,7 +701,7 @@ test.each([1, 2])(
       const permission = await Promise.race([backgroundRequest, background.then(() => undefined)]);
       if (permission?.type !== "request.opened")
         throw new Error("Background child permission never reached the owner");
-      await f.adapter.respond(permission.requestId, "allow");
+      await f.adapter.respond(permission.requestId, { type: "approval", optionId: "allow" });
       await background;
       expect(f.agent.record.permissions.map(({ outcome }) => outcome)).toEqual([
         { outcome: "selected", optionId: "reject" },
@@ -736,11 +743,11 @@ test("unattended permissions and questions use the host request path", async () 
   if (permission?.type !== "request.opened")
     throw new Error("Background permission never reached the host");
   const questionOpened = f.next("request.opened");
-  await f.adapter.respond(permission.requestId, "allow");
+  await f.adapter.respond(permission.requestId, { type: "approval", optionId: "allow" });
   const question = await questionOpened;
   if (question.type !== "request.opened") throw new Error("unreachable");
   expect(question.kind).toBe("input");
-  await f.adapter.respond(question.requestId, { action: "accept", content: { name: "Ada" } });
+  await f.adapter.respond(question.requestId, { type: "questions", answers: { name: ["Ada"] } });
   await done;
   expect(f.agent.record.permissions).toEqual([
     { outcome: { outcome: "selected", optionId: "allow" } },
@@ -758,14 +765,43 @@ test("form elicitation opens an input request and validates the response shape",
   const request = await opened;
   if (request.type !== "request.opened") throw new Error("unreachable");
   expect(request.kind).toBe("input");
-  expect(request.data).toMatchObject({ mode: "form", message: "Name?" });
-  await rejects(f.adapter.respond(request.requestId, { action: "maybe" }), {
+  expect(request.payload).toMatchObject({ type: "questions", title: "Name?" });
+  await rejects(f.adapter.respond(request.requestId, { type: "approval", optionId: "accept" }), {
     code: "invalid-response",
   });
-  await f.adapter.respond(request.requestId, { action: "accept", content: { name: "Ada" } });
+  await f.adapter.respond(request.requestId, { type: "questions", answers: { name: ["Ada"] } });
   await done;
   expect(f.agent.record.elicitations).toEqual([{ action: "accept", content: { name: "Ada" } }]);
   await f.adapter.disconnect();
+});
+
+test("a secret form leaves the adapter only as a decline reason", async () => {
+  const f = await open({
+    defaultTurn: [
+      {
+        elicitation: {
+          message: "Private",
+          requestedSchema: {
+            type: "object",
+            properties: { key: { type: "string", title: "API key" } },
+          },
+        },
+      },
+    ],
+  });
+  try {
+    const opened = f.next("request.opened");
+    const done = f.adapter.turn({ inputIds: ["a"], text: "go" }, { mode: "interactive" });
+    const request = await opened;
+    if (request.type !== "request.opened") throw new Error("unreachable");
+    expect(request.payload).toEqual({ type: "unsupported", reason: "secret" });
+    expect(request).not.toHaveProperty("data");
+    await f.adapter.respond(request.requestId, null);
+    await done;
+    expect(f.agent.record.elicitations).toEqual([{ action: "decline" }]);
+  } finally {
+    await f.adapter.disconnect();
+  }
 });
 
 test("a request the agent withdraws closes on the host, and the turn goes on", async () => {
@@ -786,7 +822,7 @@ test("a request the agent withdraws closes on the host, and the turn goes on", a
     type: "text",
     text: "Continued without an answer",
   });
-  await rejects(f.adapter.respond(request.requestId, { action: "decline" }), {
+  await rejects(f.adapter.respond(request.requestId, null), {
     code: "unknown-request",
   });
   await f.adapter.disconnect();
@@ -982,6 +1018,7 @@ test("native compaction needs no compact command and its last usage carries into
         { inputIds: ["a"], text: "first" },
         { mode: "interactive" },
       );
+      expect(f.adapter.compacting).toBe(false);
       const second = await f.adapter.turn(
         { inputIds: ["b"], text: "second" },
         { mode: "interactive" },
@@ -1010,6 +1047,7 @@ test("an unfinished native compaction prevents another prompt even after the tur
   const f = await open({ defaultTurn: [{ compaction: "in_progress" }] });
   try {
     await f.adapter.turn({ inputIds: ["a"], text: "first" }, { mode: "interactive" });
+    expect(f.adapter.compacting).toBe(true);
     await rejects(f.adapter.turn({ inputIds: ["b"], text: "second" }, { mode: "interactive" }), {
       code: "turn-active",
     });
