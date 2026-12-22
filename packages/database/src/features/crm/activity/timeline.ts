@@ -7,7 +7,6 @@ import {
   contactInteractions,
   interactionParticipants,
 } from "../../../core/contacts/interactions/interactions.schema";
-import { relatedLink } from "../../../core/links/repository";
 import { entityLinks } from "../../../core/links/schema";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { pageSize } from "../../../core/repository-context";
@@ -18,12 +17,10 @@ import {
   and,
   desc,
   eq,
-  exists,
   getTableColumns,
   inArray,
   or,
   sql,
-  type SQLWrapper,
 } from "drizzle-orm";
 
 type Options = {
@@ -32,51 +29,6 @@ type Options = {
   beforeEntityId?: string;
   mode?: CrmTimelineMode;
 };
-
-export function interactionScope(
-  context: RepositoryContext,
-  entityType: CrmInteractionRollupKind,
-  entityId: string | SQLWrapper,
-  linkedOnly = false,
-) {
-  const { db, scope } = context;
-  const linked = exists(
-    db
-      .select({ one: sql`1` })
-      .from(entityLinks)
-      .where(
-        and(
-          eq(entityLinks.organizationId, scope.organizationId),
-          relatedLink(entityId, contactInteractions.entityId),
-        ),
-      ),
-  );
-  if (linkedOnly) return linked;
-  const table = entityType === "company" ? contactAffiliations : crmDealContacts;
-  return or(
-    linked,
-    hasParticipant(
-      context,
-      exists(
-        db
-          .select({ one: sql`1` })
-          .from(table)
-          .where(
-            and(
-              eq(table.organizationId, scope.organizationId),
-              eq(
-                entityType === "company"
-                  ? contactAffiliations.companyEntityId
-                  : crmDealContacts.dealEntityId,
-                entityId,
-              ),
-              eq(table.contactEntityId, interactionParticipants.contactEntityId),
-            ),
-          ),
-      ),
-    ),
-  )!;
-}
 
 async function scopeMembers(
   context: RepositoryContext,

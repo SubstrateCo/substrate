@@ -34,7 +34,7 @@ import {
   subscriptionColumns,
 } from "../agent-work/subscriptions/events/activity-match";
 import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
-import { crmActorView, joinCrmActorPerson } from "../crm/activity/actor-views";
+import { activityActorView, joinActivityActorPerson } from "./actor-views";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
@@ -472,7 +472,7 @@ export async function listActivity(
       and(eq(actors.organizationId, organizationId), eq(actors.entityId, events.actorEntityId)),
     )
     .$dynamic();
-  const rows = await joinCrmActorPerson(query)
+  const rows = await joinActivityActorPerson(query)
     .leftJoin(member, and(eq(member.userId, user.id), eq(member.organizationId, organizationId)))
     .leftJoin(
       messagingMessages,
@@ -496,7 +496,7 @@ export async function listActivity(
         changedFields: event.changedFields,
         createdAt: event.createdAt.toISOString(),
         actor: {
-          ...crmActorView(row.actorType, row.personName, row.agentName, row.agentAvatar),
+          ...activityActorView(row.actorType, row.personName, row.agentName, row.agentAvatar),
           image: picture.success ? picture.data : null,
         },
         actorEntityId: event.actorEntityId,

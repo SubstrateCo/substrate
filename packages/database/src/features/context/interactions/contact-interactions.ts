@@ -8,7 +8,7 @@ import { parseInput } from "../../../core/contacts/inputs";
 import { interactionWorkspaceRepository } from "../../../core/contacts/interactions/interaction-workspace.repository";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
 import type { RepositoryContext } from "../../../core/repository-context";
-import { interactionScope } from "../../crm/activity/timeline";
+import { companyInteractionScope } from "./company-scope";
 import { createInteraction } from "./create-interaction";
 import { contextInteractionActions } from "./interaction-actions";
 import { interactionCalendarFilter } from "./interaction-calendar-filter";
@@ -56,9 +56,8 @@ export function contextContactInteractionRepository(context: RepositoryContext) 
         await context.requireAccess(input.contactEntityId, "view", { type: "contact" });
       if (input.companyEntityId) {
         await context.requireAccess(input.companyEntityId, "view", { type: "company" });
-        condition = interactionScope(
+        condition = companyInteractionScope(
           context,
-          "company",
           input.companyEntityId,
           input.scope === "linked",
         );

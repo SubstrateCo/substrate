@@ -4,14 +4,14 @@ import { user } from "../../../core/authentication/schema";
 import { deletableAuthorCondition } from "../../../core/contacts/access";
 import { participantsOf } from "../../../core/contacts/interactions/participants";
 import type { RepositoryContext } from "../../../core/repository-context";
-import { crmActorView, joinCrmActorPerson } from "../../crm/activity/actor-views";
+import { activityActorView, joinActivityActorPerson } from "../../activity/actor-views";
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 async function authorViews(context: RepositoryContext, ids: string[]) {
-  const views = new Map<string, ReturnType<typeof crmActorView>>();
+  const views = new Map<string, ReturnType<typeof activityActorView>>();
   const deletable = new Set<string>();
   if (!ids.length) return { views, deletable };
-  const rows = await joinCrmActorPerson(
+  const rows = await joinActivityActorPerson(
     context.db
       .select({
         id: actors.entityId,
@@ -30,7 +30,7 @@ async function authorViews(context: RepositoryContext, ids: string[]) {
     ),
   );
   for (const row of rows) {
-    views.set(row.id, crmActorView(row.type, row.personName, row.agentName, row.agentAvatar));
+    views.set(row.id, activityActorView(row.type, row.personName, row.agentName, row.agentAvatar));
     if (row.deletable) deletable.add(row.id);
   }
   return { views, deletable };
