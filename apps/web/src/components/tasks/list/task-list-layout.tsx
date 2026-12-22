@@ -10,7 +10,7 @@ export const taskRowDueDateClassName =
 
 export function TaskGroupHeaderLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="group/header flex h-9 items-center gap-1 border-b px-4 md:px-6">{children}</div>
+    <div className="group/header flex h-8 items-center gap-1 px-4 md:px-6">{children}</div>
   );
 }
 

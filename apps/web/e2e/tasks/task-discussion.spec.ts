@@ -1,5 +1,5 @@
 import { expectChange, post, send, test, visit, type Actor } from "../test-support/fixtures";
-import { project, share } from "../test-support/tasks";
+import { project, selectProjectView, share } from "../test-support/tasks";
 import { expect, type Page } from "@playwright/test";
 
 async function task(actor: Actor, projectEntityId: string, title: string) {
@@ -117,7 +117,7 @@ test("a view-only task discussion cannot send, and revocation clears its open me
   await member.page.getByRole("button", { name: "Close thread", exact: true }).click();
 
   await visit(sender, undefined, "/tasks", { projectId: created.entityId });
-  await sender.page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await selectProjectView(sender.page, "Settings");
   const since = member.events.length;
   await sender.page.getByRole("button", { name: "Share", exact: true }).click();
   await sender.page

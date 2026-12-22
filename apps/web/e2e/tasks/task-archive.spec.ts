@@ -2,7 +2,7 @@ import type { TaskPriority, TaskStatus } from "@substrate/contracts/tasks";
 
 import { post, test, visit, type Actor } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { project, share } from "../test-support/tasks";
+import { project, selectProjectView, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
 function createTask(
@@ -87,7 +87,7 @@ test("archive a task from its details, find it under Archived, and restore it", 
   ).toBeVisible();
   await captureScreenshot(page, "task-archive-03-archived-task-details", { fullPage: false });
 
-  await page.getByRole("tab", { name: "Archived", exact: true }).click();
+  await selectProjectView(page, "Archived");
   const archived = page.getByRole("region", { name: "Archived tasks", exact: true });
   await expect(archived.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
   await expect(archived.getByRole("link", { name: /^Canceled: Retire the legacy/ })).toBeVisible();
@@ -100,7 +100,7 @@ test("archive a task from its details, find it under Archived, and restore it", 
   await expect(
     page.locator("[data-sonner-toast]").filter({ hasText: "Task restored" }),
   ).toBeVisible();
-  await page.getByRole("tab", { name: "Tasks", exact: true }).click();
+  await selectProjectView(page, "Tasks");
   await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();
   await page.reload();
   await expect(list.getByRole("link", { name: /^In progress: Draft launch/ })).toBeVisible();

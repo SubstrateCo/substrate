@@ -358,13 +358,6 @@
 }
 
 [class~="group/header"] {
-  background-color: color-mix(in oklch, var(--foreground) 8%, var(--surface));
-  box-shadow: inset 0 1px var(--surface-highlight);
-
-  & [aria-expanded] > span {
-    font-weight: var(--font-weight-semibold);
-  }
-
   & + ul > li + li {
     border-top: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
   }

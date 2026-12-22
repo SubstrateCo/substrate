@@ -1,5 +1,5 @@
 import { test, visit } from "../test-support/fixtures";
-import { detail, select } from "../test-support/tasks";
+import { detail, select, selectProjectView } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
 test("a fresh project needs no agent or configuration to create tasks and keep lifecycle changes", async ({
@@ -136,7 +136,7 @@ test("published workflow, custom field, and rearranged layout stay attached to a
   await expect(page.getByRole("heading", { name: projectName, exact: true })).toBeVisible();
   const projectId = new URL(page.url()).searchParams.get("projectId")!;
 
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await selectProjectView(page, "Settings");
   await settingsSection("Workflows").click();
   await page.getByRole("button", { name: "New workflow", exact: true }).first().click();
   await page.getByLabel("Workflow name", { exact: true }).fill("Launch delivery");
@@ -290,7 +290,7 @@ test("published workflow, custom field, and rearranged layout stay attached to a
   expect((await published).ok()).toBe(true);
   await expect(page.getByRole("status").filter({ hasText: /^All changes saved$/ })).toBeVisible();
 
-  await page.getByRole("tab", { name: "Tasks", exact: true }).click();
+  await selectProjectView(page, "Tasks");
   await page
     .getByRole("group", { name: "Project actions", exact: true })
     .getByRole("button", { name: "New task", exact: true })
@@ -329,7 +329,7 @@ test("published workflow, custom field, and rearranged layout stay attached to a
   );
   await expect(sheet.getByRole("heading", { name: "Launch overview", exact: true })).toBeVisible();
   await sheet.getByRole("button", { name: "Close task", exact: true }).click();
-  await page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await selectProjectView(page, "Settings");
   await settingsSection("Layouts").click();
   await page.getByRole("button", { name: "Edit layout Launch sheet", exact: true }).click();
   await expect(statusBlock).toHaveCSS("--task-grid-column", "2 / span 8");

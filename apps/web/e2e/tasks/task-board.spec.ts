@@ -1,6 +1,6 @@
 import { post, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { detail, project } from "../test-support/tasks";
+import { detail, project, selectProjectView } from "../test-support/tasks";
 import { expect, type Locator, type Page } from "@playwright/test";
 
 // The target is found after the drag starts, because the list folds empty statuses open only
@@ -146,9 +146,9 @@ test("board moves persist, filters survive view switches, and failed and cancele
         .getByRole("region", { name: "In review", exact: true })
         .getByRole("link", { name: "Open Design the onboarding flow", exact: true }),
     ).toBeVisible();
-    await page.getByRole("tab", { name: "Discussions", exact: true }).click();
+    await selectProjectView(page, "Discussions");
     await expect(page.getByRole("radio", { name: "Board", exact: true })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Tasks", exact: true }).click();
+    await selectProjectView(page, "Tasks");
     await expect(page.getByRole("radio", { name: "Board", exact: true })).toBeChecked();
   });
 

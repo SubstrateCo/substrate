@@ -1,5 +1,5 @@
 import { post, test, visit } from "../../test-support/fixtures";
-import { project, share } from "../../test-support/tasks";
+import { project, selectProjectView, share } from "../../test-support/tasks";
 import { expect } from "@playwright/test";
 
 test("archive, open read-only, restore and delete projects from their settings and the Archived list", async ({
@@ -25,7 +25,7 @@ test("archive, open read-only, restore and delete projects from their settings a
     const { page } = owner;
     await visit(owner, undefined, "/tasks", { projectId: created.entityId });
     await expect(page.getByRole("button", { name: "New task", exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await selectProjectView(page, "Settings");
     await expect(page.getByRole("button", { name: "Delete project", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Archive project", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: `Archive “${created.name}”?`, exact: true });
@@ -73,7 +73,7 @@ test("archive, open read-only, restore and delete projects from their settings a
         .getByRole("link", { name: kept.name, exact: true }),
     ).toBeVisible();
 
-    await page.getByRole("tab", { name: "Settings", exact: true }).click();
+    await selectProjectView(page, "Settings");
     await page.getByRole("button", { name: "Delete project", exact: true }).click();
     await page
       .getByRole("dialog")

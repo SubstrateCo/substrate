@@ -19,22 +19,30 @@ import { ProjectIcon } from "./project-icon";
 import { ProjectSharing } from "./sharing/project-sharing";
 import { projectExportUrl } from "@/api/exports";
 import { WorkDiscussions } from "@/components/discussions/work-discussions";
-import { DownloadMenu } from "@/components/exports/download-menu";
+import { DownloadMenuItems } from "@/components/exports/download-menu";
 import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
-import { PageBody, PageContent, PageTabBar } from "@/components/layout/page-layout";
+import { PageBody, PageContent } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Pressable } from "@/components/ui/pressable";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { useProject } from "@/queries/tasks/use-project";
 import { useProjectTask } from "@/queries/tasks/use-project-task";
-import { Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 type ProjectPaneProps = { projectEntityId: string; taskId?: string; tab: ProjectTab };
@@ -126,136 +134,149 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
   return (
     <>
       <PageContent>
-        <Tabs
-          variant="line"
-          grow={false}
-          contentLayout="column"
-          value={tab}
-          onValueChange={(next) => {
-            if (isProjectTab(next)) selectTab(next);
-          }}
-          layout="fill"
-        >
-          <PageBody
-            variant="pane"
-            scroll="content"
-            header={
-              <>
-                <PageHeader
-                  leading={<PageMobileBackButton label="Back to projects" />}
-                  icon={<ProjectIcon image={detail.project.image} className="size-4" />}
-                  title={detail.project.name}
-                  description={
-                    detail.project.description && (
-                      <span
-                        className="line-clamp-2 wrap-break-word whitespace-pre-wrap"
-                        title={detail.project.description}
+        <PageBody
+          variant="pane"
+          scroll="content"
+          header={
+            <>
+              <PageHeader
+                leading={<PageMobileBackButton label="Back to projects" />}
+                icon={<ProjectIcon image={detail.project.image} className="size-4" />}
+                title={
+                  <DropdownMenu>
+                    <span className="grid w-fit max-w-full grid-cols-1">
+                      <DropdownMenuTrigger asChild>
+                        <Pressable variant="segment" focus="inset">
+                          <span className="flex h-8 items-center gap-1">
+                            <span className="truncate">{detail.project.name}</span>
+                            {tab !== "tasks" && (
+                              <span className="shrink-0 text-sm font-normal text-muted-foreground">
+                                / {projectTabs.find((item) => item.value === tab)?.label}
+                              </span>
+                            )}
+                            <ChevronDown
+                              aria-hidden="true"
+                              className="size-4 shrink-0 text-muted-foreground"
+                            />
+                          </span>
+                        </Pressable>
+                      </DropdownMenuTrigger>
+                    </span>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuRadioGroup
+                        value={tab}
+                        onValueChange={(next) => {
+                          if (isProjectTab(next) && next !== tab) selectTab(next);
+                        }}
                       >
-                        {detail.project.description}
-                      </span>
-                    )
-                  }
-                  actions={
-                    <div
-                      role="group"
-                      aria-label="Project actions"
-                      className="flex items-center gap-2"
+                        {projectTabs.map(({ value, label }) => (
+                          <DropdownMenuRadioItem key={value} value={value}>
+                            {label}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                      <DropdownMenuSeparator />
+                      <DownloadMenuItems
+                        scope="Project details and all tasks"
+                        urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
+                      />
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                }
+                description={
+                  detail.project.description && (
+                    <span
+                      className="line-clamp-2 wrap-break-word whitespace-pre-wrap"
+                      title={detail.project.description}
                     >
-                      <div className="flex items-center gap-0.5">
-                        <DownloadMenu
-                          label="Download project"
-                          scope="Project details and all tasks"
-                          urls={{ csv: exportUrl("csv"), json: exportUrl("json") }}
-                        />
-                      </div>
-                      <ProjectSharing projectEntityId={projectEntityId} />
-                      {canEdit && (
-                        <ResponsiveAction
-                          ref={newTaskButton}
-                          label="New task"
-                          variant="default"
-                          icon={<Plus aria-hidden="true" />}
-                          onClick={() => createTask()}
-                        />
-                      )}
-                    </div>
-                  }
-                />
-                <PageTabBar>
-                  <TabsList>
-                    {projectTabs.map(({ value, label }) => (
-                      <TabsTrigger key={value} value={value}>
-                        {label}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                </PageTabBar>
-                {archivedAt && (
-                  <div className="px-6 pt-4">
-                    <ArchivedNotice
-                      kind="project"
-                      archivedAt={archivedAt}
-                      archivedBy={archivedByName(detail, detail.project.archivedByActorEntityId)}
-                      restorePending={restore.pendingId === projectEntityId}
-                      onRestore={
-                        capabilities.canArchive ? () => restore.restore(projectEntityId) : undefined
-                      }
-                    />
+                      {detail.project.description}
+                    </span>
+                  )
+                }
+                actions={
+                  <div
+                    role="group"
+                    aria-label="Project actions"
+                    className="flex items-center gap-2"
+                  >
+                    <ProjectSharing projectEntityId={projectEntityId} />
+                    {canEdit && (
+                      <ResponsiveAction
+                        ref={newTaskButton}
+                        label="New task"
+                        variant="default"
+                        icon={<Plus aria-hidden="true" />}
+                        onClick={() => createTask()}
+                      />
+                    )}
                   </div>
-                )}
-              </>
-            }
-          >
-            <TabsContent value="tasks" forceMount hidden={tab !== "tasks"}>
-              <TaskList
-                key={detail.project.entityId}
-                detail={detail}
-                canEdit={canEdit}
-                selectedId={openTaskId}
-                onSelect={() => setCreating(null)}
-                onShowArchived={() => selectTab("archived")}
-                onCreate={canEdit ? createTask : undefined}
+                }
               />
-            </TabsContent>
-            <TabsContent value="archived">
-              <ArchivedTaskList
-                detail={detail}
-                canEdit={canEdit}
-                selectedId={openTaskId}
-                onSelect={() => setCreating(null)}
+              {archivedAt && (
+                <div className="px-6 pt-4">
+                  <ArchivedNotice
+                    kind="project"
+                    archivedAt={archivedAt}
+                    archivedBy={archivedByName(detail, detail.project.archivedByActorEntityId)}
+                    restorePending={restore.pendingId === projectEntityId}
+                    onRestore={
+                      capabilities.canArchive ? () => restore.restore(projectEntityId) : undefined
+                    }
+                  />
+                </div>
+              )}
+            </>
+          }
+        >
+          <div className="flex min-h-0 flex-1 flex-col text-sm" hidden={tab !== "tasks"}>
+            <TaskList
+              key={detail.project.entityId}
+              detail={detail}
+              canEdit={canEdit}
+              selectedId={openTaskId}
+              onSelect={() => setCreating(null)}
+              onShowArchived={() => selectTab("archived")}
+              onCreate={canEdit ? createTask : undefined}
+            />
+          </div>
+          {tab === "archived" && (
+            <ArchivedTaskList
+              detail={detail}
+              canEdit={canEdit}
+              selectedId={openTaskId}
+              onSelect={() => setCreating(null)}
+            />
+          )}
+          {tab === "discussions" && (
+            <PageBody scroll="body">
+              <WorkDiscussions
+                entityId={projectEntityId}
+                label="Project discussions"
+                variant="page"
               />
-            </TabsContent>
-            <TabsContent value="discussions">
-              <PageBody scroll="body">
-                <WorkDiscussions
-                  entityId={projectEntityId}
-                  label="Project discussions"
-                  variant="page"
-                />
-              </PageBody>
-            </TabsContent>
-            <TabsContent value="settings" forceMount hidden={tab !== "settings"}>
-              <ProjectSettings
-                key={projectEntityId}
-                organizationId={organizationId}
-                projectEntityId={projectEntityId}
-              >
-                {canEdit && (
-                  <div className="@container/content">
-                    <ProjectForm project={detail.project} />
-                  </div>
-                )}
-                {canEdit && <ProjectLabelSettings project={detail.project} />}
-                {capabilities.canArchive &&
-                  (archivedAt ? (
-                    <ProjectDelete project={detail.project} />
-                  ) : (
-                    <ProjectArchive project={detail.project} />
-                  ))}
-              </ProjectSettings>
-            </TabsContent>
-          </PageBody>
-        </Tabs>
+            </PageBody>
+          )}
+          <div className="flex min-h-0 flex-1 flex-col text-sm" hidden={tab !== "settings"}>
+            <ProjectSettings
+              key={projectEntityId}
+              organizationId={organizationId}
+              projectEntityId={projectEntityId}
+            >
+              {canEdit && (
+                <div className="@container/content">
+                  <ProjectForm project={detail.project} />
+                </div>
+              )}
+              {canEdit && <ProjectLabelSettings project={detail.project} />}
+              {capabilities.canArchive &&
+                (archivedAt ? (
+                  <ProjectDelete project={detail.project} />
+                ) : (
+                  <ProjectArchive project={detail.project} />
+                ))}
+            </ProjectSettings>
+          </div>
+        </PageBody>
       </PageContent>
       <TaskSheet
         open={Boolean(openTaskId && (tab === "tasks" || tab === "archived"))}

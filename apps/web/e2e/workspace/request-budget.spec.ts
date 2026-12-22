@@ -7,7 +7,7 @@ import {
   type Actor,
 } from "../test-support/fixtures";
 import { requestsOf } from "../test-support/measurement/request-measurement";
-import { project } from "../test-support/tasks";
+import { project, selectProjectView } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
 // A new account stores the device's time zone once, on its first load. Store it before the
@@ -157,7 +157,7 @@ test("empty project discussions do not download the conversation list", async ({
   expect(await requests.take("before-discussions")).not.toContain(
     "GET /api/v1/messaging/conversations",
   );
-  await window.page.getByRole("tab", { name: "Discussions", exact: true }).click();
+  await selectProjectView(window.page, "Discussions");
   await expect(window.page.getByText("No discussions yet", { exact: true })).toBeVisible();
   expect(await requests.take("empty-project-discussions")).toEqual(["GET /api/v1/context/related"]);
 });

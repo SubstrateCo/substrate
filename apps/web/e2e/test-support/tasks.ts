@@ -40,6 +40,11 @@ export async function share(
   });
 }
 
+export async function selectProjectView(page: Page, name: string) {
+  await page.getByRole("heading", { level: 1 }).getByRole("button").click();
+  await page.getByRole("menuitemradio", { name, exact: true }).click();
+}
+
 export async function select(page: Page, label: string, option: string) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();

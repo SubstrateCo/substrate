@@ -1,6 +1,6 @@
 import { expectChange, post, send, test, visit } from "../test-support/fixtures";
 import { captureScreenshot } from "../test-support/screenshots";
-import { detail, project, select, share } from "../test-support/tasks";
+import { detail, project, select, selectProjectView, share } from "../test-support/tasks";
 import { expect } from "@playwright/test";
 
 test("task drafts and the inspector keep unsaved work, explicit close checks edits, and a blocking link marks a task blocked", async ({
@@ -38,13 +38,13 @@ test("task drafts and the inspector keep unsaved work, explicit close checks edi
     ).toBeVisible();
     await sender.page.getByRole("button", { name: "Keep editing" }).click();
     await expect(sender.page.getByLabel("Task title")).toHaveValue("Unsaved task title");
-    await sender.page.getByRole("tab", { name: "Settings" }).click();
+    await selectProjectView(sender.page, "Settings");
     await sender.page.getByRole("button", { name: "Discard changes" }).click();
     await expect(sender.page.getByRole("dialog", { name: "Task", exact: true })).toHaveCount(0);
     await sender.page.getByLabel("Project name", { exact: true }).fill("Unsaved project name");
     await sender.page.getByRole("link", { name: second.name, exact: true }).click();
     await sender.page.getByRole("button", { name: "Discard changes" }).click();
-    await sender.page.getByRole("tab", { name: "Settings" }).click();
+    await selectProjectView(sender.page, "Settings");
     await expect(sender.page.getByLabel("Project name", { exact: true })).toHaveValue(second.name);
   });
 
@@ -63,7 +63,7 @@ test("task drafts and the inspector keep unsaved work, explicit close checks edi
     const user = await client(actors.sender);
     await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: first.id });
     const inspector = user.page.getByRole("dialog", { name: "Task", exact: true });
-    const outside = user.page.getByRole("heading", { name: created.name, exact: true });
+    const outside = user.page.getByLabel("Search tasks", { exact: true });
     await expect(inspector.getByRole("heading", { name: "Open task", exact: true })).toBeVisible();
     await user.page
       .getByRole("link", { name: /^Not started: Other task/ })
@@ -219,7 +219,7 @@ test("project sharing needs confirmation and revocation removes cached private c
     visit(member, undefined, "/tasks"),
   ]);
   await expect(member.page.getByRole("link", { name: created.name, exact: true })).toHaveCount(0);
-  await sender.page.getByRole("tab", { name: "Settings", exact: true }).click();
+  await selectProjectView(sender.page, "Settings");
   await sender.page.getByRole("button", { name: "Share", exact: true }).click();
   await expect(
     sender.page.getByRole("dialog", { name: `Share ${created.name}`, exact: true }),

@@ -1,6 +1,6 @@
 import { createContactRecord } from "../../../../server/integration/test-support/contacts";
 import { conversation, post, visit } from "../../test-support/fixtures";
-import { project } from "../../test-support/tasks";
+import { project, selectProjectView } from "../../test-support/tasks";
 import { test } from "../../test-support/workspace-fixtures";
 import { parallelSteps } from "../viewports";
 import { expect, type Page } from "@playwright/test";
@@ -316,14 +316,11 @@ test("nested records, tasks, and threads close without creating history entries"
           .click();
         const sheet = page.getByRole("dialog", { name: "Task", exact: true });
         await expect(sheet).toBeVisible();
-        await page.getByRole("tab", { name: "Settings", exact: true }).click();
+        await selectProjectView(page, "Settings");
         await expect(sheet).toHaveCount(0);
         await page.goBack();
         await expect(page).toHaveURL(new RegExp(`taskId=${task.id}`));
-        await expect(page.getByRole("tab", { name: "Tasks", exact: true })).toHaveAttribute(
-          "aria-selected",
-          "true",
-        );
+        await expect(page.getByRole("region", { name: "Project tasks" })).toBeVisible();
         await expect(sheet).toBeVisible();
         await sheet.getByRole("button", { name: "Edit task", exact: true }).click();
         await sheet.getByLabel("Task title", { exact: true }).fill("Unsaved history task");
