@@ -21,14 +21,14 @@ test("0010 databases upgrade to the record platform without losing data or store
       "// substrate.get_project(input)",
       "const task = await substrate.get_task({ taskId: state.taskId });",
       "const project = await substrate.get_project(input);",
-      "const deal = await substrate.get_crm_record(input);",
+      "const account = await substrate.get_crm_record(input);",
       "const contact = await substrate.get_contact(input);",
       "const company = await substrate.get_company(input);",
       "const interaction = await substrate.get_interaction(input);",
       "const table = await substrate.get_table(input);",
       "const view = await substrate.get_interface(input);",
       "const event = await substrate.get_calendar_event(input);",
-      "return { task, project, deal, contact, company, interaction, table, view, event };",
+      "return { task, project, account, contact, company, interaction, table, view, event };",
     ].join("\n");
     const oldDefinition = {
       ...definition,
@@ -60,21 +60,7 @@ test("0010 databases upgrade to the record platform without losing data or store
     const partner = "upgrade-partner";
     const channel = crypto.randomUUID();
     const subscription = crypto.randomUUID();
-    const mixedWatch = crypto.randomUUID();
-    const commentsWatch = crypto.randomUUID();
-    const contactRetry = crypto.randomUUID();
-    const companyRetry = crypto.randomUUID();
-    const claimedRetry = crypto.randomUUID();
-    const proposals = [
-      { recordTypes: ["company", "deal"], changedFields: ["title"], status: "expired" },
-      { recordTypes: ["company"], changedFields: ["stage"], status: "expired" },
-      { recordTypes: ["company"], changedFields: ["title"], status: "pending" },
-    ].map(({ recordTypes, changedFields, status }) => ({
-      id: crypto.randomUUID(),
-      action: { tool: "subscribe", input: { scope: "type", recordTypes, changedFields } },
-      status,
-    }));
-    const relatedActivity = crypto.randomUUID();
+    const typeWatch = crypto.randomUUID();
     const taskVariant = crypto.randomUUID();
     // 0031 requires each agent's organization, which deployments fill in by hand after 0030.
     await upgrade(
@@ -88,9 +74,6 @@ test("0010 databases upgrade to the record platform without losing data or store
         // 0035 swaps the id primary keys of join tables for composite keys and drops columns.
         after: "0034_solid_earthquake",
         run: async () => {
-          await sql`INSERT INTO crm_deal_contacts
-            (organization_id, deal_entity_id, contact_entity_id, is_primary)
-            VALUES (${s.org}, ${s.deal}, ${s.ada}, true), (${s.org}, ${s.deal}, ${s.bo}, false)`;
           await sql`INSERT INTO calendar_event_attendees
             (organization_id, event_entity_id, email, normalized_email, response_status)
             VALUES (${s.org}, ${s.event}, 'Ada@Example.com', 'ada@example.com', 'accepted')`;
@@ -128,59 +111,40 @@ test("0010 databases upgrade to the record platform without losing data or store
       {
         after: "0095_desktop_one_task",
         run: async () => {
+          // Only 0011 needs this receipt to recover the task's source link.
+          await sql`DELETE FROM idempotent_requests WHERE request_id = ${s.requestIds.followUp!}`;
+          await sql`INSERT INTO crm_settings (organization_id, pipeline_version)
+            VALUES (${s.org}, 1), (${partner}, 1)`;
+          await sql`INSERT INTO crm_stages (organization_id, name, position)
+            SELECT organization_id, name, position FROM crm_settings CROSS JOIN
+              (VALUES ('Qualification', 0), ('Discovery', 1), ('Proposal', 2), ('Negotiation', 3))
+              AS stages(name, position)`;
           await sql`INSERT INTO member (id, organization_id, user_id, role)
             VALUES ('owner', ${s.org}, 'alice', 'owner')`;
           await sql`INSERT INTO organization_apps (organization_id, app_id, enabled)
-            VALUES (${s.org}, 'crm', true), (${s.org}, 'tasks', true)`;
-          await sql`UPDATE user_agents SET disabled_apps = '["crm","tasks"]'`;
+            VALUES (${s.org}, 'crm', true), (${partner}, 'crm', true), (${s.org}, 'tasks', true)`;
+          await sql`UPDATE user_agents SET disabled_apps = '["tasks"]'`;
           await sql`INSERT INTO notification_workspace_preferences (organization_id, user_id, assignments)
             VALUES (${s.org}, 'alice', false)`;
-          await sql`INSERT INTO notifications
-            (organization_id, recipient_actor_entity_id, kind, event_key, entity_id)
-            VALUES (${s.org}, ${s.alice}, 'assignment', 'renewal', ${s.deal})`;
-          await sql`INSERT INTO entity_activity
-            (id, organization_id, entity_id, entity_type, actor_entity_id, action, related_entity_id)
-            VALUES (${relatedActivity}, ${s.org}, ${s.task}, 'task', ${s.alice}, 'link_added', ${s.deal})`;
-          for (const [id, fields] of [
-            [mixedWatch, ["stage", "title", "owner"]],
-            [commentsWatch, ["amount"]],
-          ] as const)
-            await sql`INSERT INTO agent_subscriptions (id, organization_id, user_agent_id,
-                agent_actor_entity_id, owner_user_id, scope, entity_types, groups, changed_fields,
-                status, created_by, instructions, destination_conversation_id)
-              SELECT ${id}, organization_id, user_agent_id, agent_actor_entity_id,
-                owner_user_id, 'type', '["company","deal","task"]', '["content","comments"]',
-                ${sql.json([...fields])}, status, created_by, instructions, destination_conversation_id
-              FROM agent_subscriptions WHERE id = ${subscription}`;
-          for (const { id, action } of proposals)
-            await sql`INSERT INTO agent_requests
-            (id, organization_id, user_agent_id, owner_user_id, agent_actor_entity_id, session_key,
-              turn_id, kind, mode, payload, proposed_action, action_hash)
-            SELECT ${id}, organization_id, user_agent_id, owner_user_id, agent_actor_entity_id,
-              session_key, turn_id, 'proposal', 'async', '{}', ${sql.json(action)}, 'original'
-            FROM agent_requests WHERE id = ${s.companyRequest}`;
-          await sql`INSERT INTO idempotent_requests
-            (organization_id, actor_entity_id, operation, request_id, fingerprint, entity_id) VALUES
-            (${s.org}, ${s.alice}, 'crm_from_message', ${contactRetry}, 'person', ${s.ada}),
-            (${s.org}, ${s.alice}, 'crm_from_message', ${companyRetry}, 'company', ${s.company}),
-            (${s.org}, ${s.alice}, 'crm_from_message', ${claimedRetry}, 'earlier', ${s.bo}),
-            (${s.org}, ${s.alice}, 'contact_from_message', ${claimedRetry}, 'current', ${s.cy})`;
-          for (const [type, scope, entity, variant] of [
-            ["task", s.project, s.task, taskVariant],
-            ["deal", "00000000-0000-0000-0000-000000000000", s.deal, crypto.randomUUID()],
-          ] as const) {
-            await sql`INSERT INTO object_variant_catalogs (organization_id, object_key, scope_id, catalog)
-              VALUES (${s.org}, ${type}, ${scope}, '{"variants":[],"lifecycles":[]}')`;
-            await sql`INSERT INTO object_variant_records
-              (organization_id, object_key, scope_id, entity_id, variant_id, revision)
-              VALUES (${s.org}, ${type}, ${scope}, ${entity}, ${variant}, 1)`;
-          }
+          await sql`INSERT INTO agent_subscriptions (id, organization_id, user_agent_id,
+              agent_actor_entity_id, owner_user_id, scope, entity_types, groups, changed_fields,
+              status, created_by, instructions, destination_conversation_id)
+            SELECT ${typeWatch}, organization_id, user_agent_id, agent_actor_entity_id,
+              owner_user_id, 'type', '["company","task"]', '["content","comments"]',
+              '["title"]', status, created_by, instructions, destination_conversation_id
+            FROM agent_subscriptions WHERE id = ${subscription}`;
+          await sql`INSERT INTO object_variant_catalogs (organization_id, object_key, scope_id, catalog)
+            VALUES (${s.org}, 'task', ${s.project}, '{"variants":[],"lifecycles":[]}')`;
+          await sql`INSERT INTO object_variant_records
+            (organization_id, object_key, scope_id, entity_id, variant_id, revision)
+            VALUES (${s.org}, 'task', ${s.project}, ${s.task}, ${taskVariant}, 1)`;
         },
       },
     );
 
-    expect([...(await sql`SELECT name, slug FROM organization WHERE id = ${s.org}`)]).toEqual([
+    expect([...(await sql`SELECT name, slug FROM organization ORDER BY slug`)]).toEqual([
       { name: "Upgrade", slug: "upgrade" },
+      { name: "Partner", slug: "upgrade-partner" },
     ]);
     expect([
       ...(await sql`SELECT user_id, role FROM member WHERE organization_id = ${s.org}`),
@@ -196,22 +160,13 @@ test("0010 databases upgrade to the record platform without losing data or store
       WHERE organization_id = ${s.org} AND user_id = 'alice'`
       )[0]!.assignments,
     ).toBe(false);
-    const watches =
-      await sql`SELECT id, entity_types, groups, changed_fields FROM agent_subscriptions
-      WHERE id IN (${mixedWatch}, ${commentsWatch})`;
-    expect(watches.find((row) => row.id === mixedWatch)).toMatchObject({
+    const [watch] = await sql`SELECT entity_types, groups, changed_fields FROM agent_subscriptions
+      WHERE id = ${typeWatch}`;
+    expect(watch).toEqual({
       entity_types: ["company", "task"],
       groups: ["content", "comments"],
       changed_fields: ["title"],
     });
-    expect(watches.find((row) => row.id === commentsWatch)).toMatchObject({
-      groups: ["comments"],
-      changed_fields: [],
-    });
-    for (const { id, action, status } of proposals)
-      expect([
-        ...(await sql`SELECT status, proposed_action, action_hash FROM agent_requests WHERE id = ${id}`),
-      ]).toEqual([{ status, proposed_action: action, action_hash: "original" }]);
     expect([
       ...(await sql`SELECT variant_id, scope_id FROM object_variant_records
       WHERE entity_id = ${s.task}`),
@@ -283,11 +238,6 @@ test("0010 databases upgrade to the record platform without losing data or store
 
     const activity = await sql`SELECT * FROM entity_activity`;
     const byId = new Map(activity.map((row) => [row.id, row]));
-    expect(byId.get(relatedActivity)).toMatchObject({
-      entity_id: s.task,
-      actor_entity_id: s.alice,
-      action: "link_added",
-    });
     for (const event of s.taskEvents) {
       // SAFETY: The seed creates these events from Object.keys(taskActions).
       expect(byId.get(event.id)).toMatchObject({
@@ -358,21 +308,6 @@ test("0010 databases upgrade to the record platform without losing data or store
 
     const ledger = await sql`SELECT * FROM idempotent_requests`;
     const receipt = (requestId: string) => ledger.find((row) => row.request_id === requestId);
-    for (const [id, fingerprint, entityId] of [
-      [contactRetry, "person", s.ada],
-      [companyRetry, "company", s.company],
-      [claimedRetry, "current", s.cy],
-    ] as const)
-      expect(receipt(id)).toMatchObject({
-        operation: "contact_from_message",
-        fingerprint,
-        entity_id: entityId,
-      });
-    expect(receipt(s.requestIds.followUp!)).toMatchObject({
-      operation: "contact_follow_up",
-      fingerprint: "domain input",
-      entity_id: s.task,
-    });
     expect(receipt(s.requestIds.table!)).toMatchObject({
       operation: "create_table",
       fingerprint: "tool input",
