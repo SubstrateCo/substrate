@@ -41,7 +41,6 @@ fn shot_checks<'a>(ctx: &FFramesContext<'a, '_>, t: f32) -> Svgr<'a> {
     let view = View {
         task_status: if t >= 0.5 { TaskStatus::InReview } else { TaskStatus::InProgress },
         checks_done,
-        deal_won: checks_done >= 1.6,
         ..View::story()
     };
     window(ctx, &view, None)

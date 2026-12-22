@@ -17,8 +17,8 @@
 //!     "Working · 4s", `pulse` 0..1 loop for the live dot, `detail` muted body line) or
 //!     [`MessageKind::Proposal`] (the approval card: `state`, `approve_hover`,
 //!     `approve_press` 0..1 click feedback, `fold` 0..1 collapses the card to the resolved
-//!     "Move deal · Approved" line). Proposal fields whose label is a record type ("Deal",
-//!     "Task", "Contact", "Project", "Record") show their value as a primary record link.
+//!     "Create task · Approved" line). Proposal fields whose label is a record type
+//!     ("Task", "Contact", "Project", "Record") show their value as a primary record link.
 //!     A value containing "→" is drawn with a small arrow icon.
 //!   - `enter`: LINEAR 0..1. The row grows to its height first (older rows move up), then
 //!     its content fades in, rises 5 px and pops slightly. Ease is applied here.
@@ -256,16 +256,16 @@ pub fn story_messages() -> Vec<Message> {
             ],
         ),
         // 4
-        Message::person(SALES, "9:04 AM", vec![text(&format!("can you update the {CLIENT_DEAL} deal? they signed for 40 seats"))]),
+        Message::person(SALES, "9:04 AM", vec![text(&format!("{CLIENT_SIGNED} signed for 40 seats. can you create an onboarding task?"))]),
         // 5
         Message::person(YOU, "9:04 AM", vec![agent_mention()]),
         // 6
         Message::proposal(
             &format!("{AGENT_NAME} proposes"),
-            &[("Action", "Move deal"), ("Deal", CLIENT_DEAL), ("Stage", "Negotiation → Won"), ("Amount", "$36,000 → $48,000")],
+            &[("Action", "Create task"), ("Title", &format!("Onboard {CLIENT_SIGNED}")), ("Project", "Onboarding"), ("Description", "Set up 40 seats")],
         ),
         // 7
-        Message::agent("9:05 AM", vec![text("Done. "), chip(ChipKind::Deal, CLIENT_DEAL), text(" is Won at $48,000.")]),
+        Message::agent("9:05 AM", vec![text("Created "), chip(ChipKind::Task(TaskStatus::NotStarted), &format!("Onboard {CLIENT_SIGNED}")), text(".")]),
         // 8
         Message::person(SUCCESS, "9:06 AM", vec![text(&format!("when did we last talk to {CLIENT_TALK}?"))]),
         // 9
@@ -931,7 +931,7 @@ fn arrow_right<'a>(x: f32, y: f32, size: f32) -> Svgr<'a> {
 }
 
 fn is_record_label(label: &str) -> bool {
-    matches!(label, "Deal" | "Task" | "Contact" | "Project" | "Record")
+    matches!(label, "Task" | "Contact" | "Project" | "Record")
 }
 
 /// A field value; "a → b" draws an arrow icon between the parts.

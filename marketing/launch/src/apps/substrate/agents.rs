@@ -13,8 +13,8 @@
 //!   timeline (20 px side padding, 16 px gaps). [`entry_center`] aims at an entry.
 //!
 //! `View` fields (all plain data; the director animates the `f32` ones):
-//! - `selected`: selected work row, [`ROW_DEAL`], [`ROW_FIX`] or [`ROW_FIND`] (ROW_SELECTED).
-//! - `deal_state`, `fix_state`, `find_state`: [`WorkState`] of each story item. `Working`
+//! - `selected`: selected work row, [`ROW_ONBOARD`], [`ROW_FIX`] or [`ROW_FIND`] (ROW_SELECTED).
+//! - `onboard_state`, `fix_state`, `find_state`: [`WorkState`] of each story item. `Working`
 //!   puts a row in "In progress", `NeedsYou` in "Needs you", `Done` in "Recent activity",
 //!   `Hidden` removes it. `fix_state == Working` makes the agent "Working in #team".
 //! - `approval_row` 0..1: entrance of the "Needs you" group (only drawn when an item is
@@ -62,8 +62,8 @@ const STEPS: [(Icon, &str, &str); 5] = [
     (Icon::Terminal, "Opened pull request #1287", "1.9s"),
 ];
 
-/// Work row: "Move {CLIENT_DEAL} to Won" (from SALES).
-pub const ROW_DEAL: usize = 0;
+/// Work row: "Create onboarding task for {CLIENT_SIGNED}" (from SALES).
+pub const ROW_ONBOARD: usize = 0;
 /// Work row: "Fix checkout retry bug" (from ENGINEER).
 pub const ROW_FIX: usize = 1;
 /// Work row: "Find last contact with {CLIENT_TALK}" (from SUCCESS).
@@ -98,7 +98,7 @@ pub enum WorkState {
 #[derive(Debug, Clone)]
 pub struct View {
     pub selected: usize,
-    pub deal_state: WorkState,
+    pub onboard_state: WorkState,
     pub fix_state: WorkState,
     pub find_state: WorkState,
     pub approval_row: f32,
@@ -114,7 +114,7 @@ impl View {
     pub fn story() -> Self {
         View {
             selected: ROW_FIX,
-            deal_state: WorkState::Done,
+            onboard_state: WorkState::Done,
             fix_state: WorkState::Done,
             find_state: WorkState::Done,
             approval_row: 0.0,
@@ -329,11 +329,11 @@ struct Item {
 fn items(view: &View) -> [Item; 3] {
     [
         Item {
-            index: ROW_DEAL,
-            title: format!("Move {} to Won", cast::CLIENT_DEAL),
+            index: ROW_ONBOARD,
+            title: format!("Create onboarding task for {}", cast::CLIENT_SIGNED),
             from: cast::SALES.first(),
             time: "now",
-            state: view.deal_state,
+            state: view.onboard_state,
         },
         Item { index: ROW_FIX, title: "Fix checkout retry bug".to_owned(), from: cast::ENGINEER.first(), time: "2m", state: view.fix_state },
         Item {
@@ -391,7 +391,7 @@ fn list_layout(view: &View) -> Vec<Placed> {
     out
 }
 
-/// Centre of story row `index` ([`ROW_DEAL`], [`ROW_FIX`], [`ROW_FIND`]); `None` when hidden.
+/// Centre of story row `index` ([`ROW_ONBOARD`], [`ROW_FIX`], [`ROW_FIND`]); `None` when hidden.
 pub fn work_row_center(view: &View, index: usize) -> Option<(f32, f32)> {
     list_layout(view).iter().find_map(|p| match p {
         Placed::Row(i, y, _) if *i == index => Some((LIST_X + LIST_W / 2.0, y + WORK_ROW_H / 2.0)),
