@@ -23,6 +23,7 @@ import {
   harnessSignInQueryOptions,
   useHarnessSignInMutations,
 } from "@/queries/agents/harness/sign-in";
+import { useHarnessRecheck } from "@/queries/agents/harness/status";
 import { ChevronDown, LogIn, LogOut } from "lucide-react";
 import { toast } from "sonner";
 
@@ -108,10 +109,8 @@ export function HarnessAccount({
     enabled: desktop,
   });
   const client = useQueryClient();
-  const { start, send, cancel, signOut, refreshCatalogs } = useHarnessSignInMutations(
-    userId,
-    organizationId,
-  );
+  const { start, send, cancel, signOut } = useHarnessSignInMutations(userId, organizationId);
+  const recheck = useHarnessRecheck(userId, organizationId);
   const [active, setActive] = useState<ActiveSignIn>();
   const [signingOut, setSigningOut] = useState(false);
   const progressOptions = harnessSignInQueryOptions(userId, organizationId, active?.loginId, () =>
@@ -123,7 +122,7 @@ export function HarnessAccount({
   const open = !!active && status !== "succeeded";
   const succeededLoginId = status === "succeeded" ? active?.loginId : undefined;
   const announceSuccess = useEffectEvent(() => {
-    void refreshCatalogs();
+    recheck.mutate();
     toast.success(`${activeLabel} account connected`);
   });
   useEffect(() => {

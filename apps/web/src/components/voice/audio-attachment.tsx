@@ -126,21 +126,25 @@ function AudioAttachmentView({
                     </IconAction>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger disabled={busy || processing || completed}>
-                        <FileText aria-hidden="true" />
-                        Transcribe
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        <DropdownMenuItem disabled={!canTranscribe} onSelect={onTranscribe}>
-                          <AudioLines aria-hidden="true" />
-                          {providerLabel}
-                        </DropdownMenuItem>
+                    {!completed && (
+                      <>
+                        <DropdownMenuSub>
+                          <DropdownMenuSubTrigger disabled={busy || processing}>
+                            <FileText aria-hidden="true" />
+                            Transcribe
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            <DropdownMenuItem disabled={!canTranscribe} onSelect={onTranscribe}>
+                              <AudioLines aria-hidden="true" />
+                              {providerLabel}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuLabel>Visible to this conversation</DropdownMenuLabel>
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
                         <DropdownMenuSeparator />
-                        <DropdownMenuLabel>Visible to this conversation</DropdownMenuLabel>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    <DropdownMenuSeparator />
+                      </>
+                    )}
                     <DropdownMenuItem onSelect={download}>
                       <Download aria-hidden="true" />
                       Download
@@ -194,20 +198,24 @@ function AudioAttachmentView({
         </Item>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuSub>
-          <ContextMenuSubTrigger disabled={busy || processing || completed}>
-            <FileText aria-hidden="true" />
-            Transcribe
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            <ContextMenuItem disabled={!canTranscribe} onSelect={onTranscribe}>
-              <AudioLines aria-hidden="true" />
-              {providerLabel}
-            </ContextMenuItem>
-            <ContextMenuItem disabled>Visible to this conversation</ContextMenuItem>
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-        <ContextMenuSeparator />
+        {!completed && (
+          <>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger disabled={busy || processing}>
+                <FileText aria-hidden="true" />
+                Transcribe
+              </ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                <ContextMenuItem disabled={!canTranscribe} onSelect={onTranscribe}>
+                  <AudioLines aria-hidden="true" />
+                  {providerLabel}
+                </ContextMenuItem>
+                <ContextMenuItem disabled>Visible to this conversation</ContextMenuItem>
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <ContextMenuSeparator />
+          </>
+        )}
         <ContextMenuItem onSelect={download}>
           <Download aria-hidden="true" />
           Download
