@@ -987,6 +987,19 @@ test("interrupt without the live turn fails with no-live-turn", async () => {
   }
 });
 
+test("a fresh open replaces an idle session in the same epoch without resuming it", async () => {
+  const f = await host();
+  try {
+    await f.host.execute({ ...open, nativeSessionId: "previous" });
+    const ref = await f.host.execute({ ...open, fresh: true });
+    expect(ref.resumed).toBe(false);
+    expect(f.native.state.resumes).toEqual(["previous", undefined]);
+    expect(closedEvents(f.events)).toEqual([["session-a", "closed"]]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
 test("open with another epoch or native session replaces the open session", async () => {
   const f = await host();
   try {

@@ -13,6 +13,8 @@ test("commands cannot smuggle paths or catalog configuration", () => {
     mcpServers: [],
   };
   expect(commandSchema.parse(open)).toEqual(open);
+  expect(() => commandSchema.parse({ ...open, fresh: true, nativeSessionId: "old" })).toThrow();
+  expect(() => commandSchema.parse({ ...open, fresh: true, requireResume: true })).toThrow();
   const { epoch: _epoch, ...withoutEpoch } = open;
   expect(() => commandSchema.parse(withoutEpoch)).toThrow();
   expect(() => commandSchema.parse({ ...open, cwd: "C:/other" })).toThrow();

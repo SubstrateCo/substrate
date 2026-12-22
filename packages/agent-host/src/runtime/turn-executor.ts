@@ -715,22 +715,10 @@ export function createTurnExecutor(
             ),
     };
     if (main && !turn.handoff && managed.workspace) open.workspace = managed.workspace;
-    if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
+    if (isolated && main) open.fresh = true;
+    else if (!isolated && native.nativeSessionId) open.nativeSessionId = native.nativeSessionId;
     if (!context.transportAvailable()) return;
-    const connection = yield* Effect.result(
-      Effect.gen(function* () {
-        // Omitting the resume ID alone still lets the worker reuse an idle session.
-        if (isolated && main)
-          yield* runtimeCall(() =>
-            context.harness.execute({
-              type: "close",
-              organizationId: org,
-              sessionId: session.id,
-            }),
-          );
-        return yield* runtimeCall(() => context.harness.execute(open));
-      }),
-    );
+    const connection = yield* Effect.result(runtimeCall(() => context.harness.execute(open)));
     if (Result.isFailure(connection)) {
       const error = connection.failure;
       const failure = classifyFailure(error);
