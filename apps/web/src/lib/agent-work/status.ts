@@ -122,7 +122,12 @@ const attentionReasons = {
 } satisfies Record<TurnAttentionReason, (agentName: string) => string>;
 const attentionFallback = "The work stopped and needs you to decide what happens next.";
 
-export function attentionReasonText(reason: TurnAttentionReason | null, agentName: string) {
+export function attentionReasonText(
+  reason: TurnAttentionReason | null,
+  agentName: string,
+  error?: string | null,
+) {
+  if (reason === "failed" && error?.trim()) return error.trim();
   return reason ? attentionReasons[reason](agentName) : attentionFallback;
 }
 

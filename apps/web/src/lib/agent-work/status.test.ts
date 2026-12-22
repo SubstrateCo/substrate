@@ -1,6 +1,7 @@
 import {
   agentHeaderStatus,
   agentStatus,
+  attentionReasonText,
   itemStatus,
   queueAhead,
   turnLabel,
@@ -17,6 +18,17 @@ const started = { startedAt: "2026-11-08T10:00:00Z" };
 const turnStatus = (...[value, at, request]: Parameters<typeof turnLabel>) => ({
   tone: turnTone(value, request),
   label: turnLabel(value, at, request),
+});
+
+test("failed work shows its reported cause and action instead of the generic label", () => {
+  const error = "Sign in to the model provider on the home desktop, then retry.";
+  expect(attentionReasonText("failed", "Researcher", error)).toBe(error);
+  expect(attentionReasonText("failed", "Researcher", "   ")).toBe(
+    attentionReasonText("failed", "Researcher"),
+  );
+  expect(attentionReasonText("uncertain_input", "Researcher", error)).toBe(
+    "We couldn’t confirm Researcher received this message",
+  );
 });
 
 describe("turn labels", () => {

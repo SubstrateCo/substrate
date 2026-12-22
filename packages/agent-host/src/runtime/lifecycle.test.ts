@@ -518,7 +518,32 @@ test("a native session that cannot resume needs the owner", async () => {
   expect(f.finished(sent.turnId)).toMatchObject({
     status: "needs_attention",
     attentionReason: "resume_failed",
+    error: expect.stringContaining("resume-failed"),
   });
+});
+
+test.each([
+  ["native-auth-required", "Sign in"],
+  ["binary-not-found", "Install"],
+  ["invalid-model", "Choose another model"],
+  ["invalid-workspace", "Choose another folder"],
+  ["process-exit", "Contact support"],
+  ["session-conflict", "Contact support"],
+] as const)("a startup failure preserves %s and its recovery action", async (code, action) => {
+  const f = await started();
+  f.hooks.command = (command) => {
+    if (command.type !== "open") return;
+    const error = new CodeError(code);
+    error.message = "Private provider response with a secret";
+    return Promise.reject(error);
+  };
+  const sent = await f.message();
+  const finished = f.finished(sent.turnId);
+  expect(finished).toMatchObject({ status: "needs_attention", attentionReason: "failed" });
+  expect(finished!.error).toContain(code);
+  expect(finished!.error).toContain(action);
+  expect(finished!.error).not.toContain("Private provider response");
+  expect(f.turns()).toEqual([]);
 });
 
 test("a started turn whose turn command fails transiently follows recovery", async () => {
@@ -1297,8 +1322,6 @@ test("an answer delivered before openRequest returns closes the request as deliv
   release.resolve({ id: "server-race-1", status: "pending" });
   await opening;
   expect(
-    f.requestPosts
-      .filter((post) => post.method === "closeRequest")
-      .map((post) => post.body),
+    f.requestPosts.filter((post) => post.method === "closeRequest").map((post) => post.body),
   ).toEqual([{ requestId: "server-race-1", status: "delivered" }]);
 });

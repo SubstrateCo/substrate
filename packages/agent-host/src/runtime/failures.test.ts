@@ -5,6 +5,7 @@ import {
   agentWorkFailure,
   classifyFailure,
   retryDelayMs,
+  startupFailureMessage,
 } from "./failures.ts";
 import { RuntimeWorkError } from "./work.ts";
 import { expect, test } from "bun:test";
@@ -82,6 +83,14 @@ test("classification separates released, definitive and unknown failures", () =>
 test("classification unwraps runtime work errors to the coded cause", () => {
   const wrapped = new RuntimeWorkError({ cause: { code: "no-live-turn" } });
   expect(classifyFailure(wrapped)).toEqual({ kind: "definitive", code: "no-live-turn" });
+});
+
+test("startup summaries never include unrecognized error codes", () => {
+  expect(startupFailureMessage("private provider payload")).toBe(startupFailureMessage(undefined));
+  expect(startupFailureMessage(undefined)).toContain("Error code: unknown.");
+  expect(startupFailureMessage("private provider payload")).not.toContain(
+    "private provider payload",
+  );
 });
 
 test("retry delay backs off exponentially, caps, and honours retry-after", () => {

@@ -1,4 +1,7 @@
-import { harnessCodesWithClassification } from "@substrate/contracts/harness-runtime";
+import {
+  harnessCodesWithClassification,
+  isHarnessErrorCode,
+} from "@substrate/contracts/harness-runtime";
 
 import { Duration, Effect, Predicate, Schedule, Schema } from "effect";
 import { z } from "zod";
@@ -110,6 +113,48 @@ export function classifyFailure(cause: unknown): FailureClassification {
   // fetch rejects with a TypeError when the network is gone.
   if (cause instanceof TypeError) return { kind: "outage", code: undefined, retryAfterSeconds };
   return { kind: "transient", code: undefined, retryAfterSeconds };
+}
+
+/** Only registry codes and our own copy may leave the desktop; native errors can contain secrets. */
+export function startupFailureMessage(code: string | undefined): string {
+  const safeCode = isHarnessErrorCode(code) ? code : "unknown";
+  let message: string;
+  // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- Other registry codes use the support fallback.
+  switch (safeCode) {
+    case "native-auth-required":
+      message =
+        "The agent needs you to sign in to its model provider on its home desktop. Sign in, then retry.";
+      break;
+    case "binary-not-found":
+      message =
+        "The agent software is missing. Install it on the agent's home desktop, then retry.";
+      break;
+    case "invalid-model":
+      message =
+        "The selected model is not available. Choose another model in the agent's settings, then retry.";
+      break;
+    case "invalid-workspace":
+      message =
+        "The agent's working folder is missing or can't be used. Choose another folder in its settings on the home desktop, then retry.";
+      break;
+    case "resume-failed":
+      message =
+        "The agent's previous session could not resume. Choose Start fresh to open a new session.";
+      break;
+    case "process-spawn":
+      message =
+        "Substrate could not launch the agent software on its home desktop. Check that it is installed and allowed to run, then retry. Contact support if this happens again.";
+      break;
+    case "process-exit":
+    case "process-write":
+      message =
+        "The agent software stopped while starting. Reopen Substrate on its home desktop, then retry. Contact support if this happens again.";
+      break;
+    default:
+      message =
+        "The agent could not start on its home desktop. Retry once. Contact support if it fails again and include the error code.";
+  }
+  return `${message} Error code: ${safeCode}.`;
 }
 
 const outageBackoffMaxMs = 5 * 60_000;

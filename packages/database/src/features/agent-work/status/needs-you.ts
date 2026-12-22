@@ -68,7 +68,7 @@ async function attentionTurns(db: DatabaseExecutor, identity: SessionIdentity) {
           attentionReason: agentTurns.attentionReason,
           error: sql<
             string | null
-          >`case when ${agentSessions.kind} = 'memory' and ${agentTurns.attentionReason} = 'memory_capacity' then ${agentTurns.error} else null end`,
+          >`case when ${agentSessions.kind} = 'memory' and ${agentTurns.attentionReason} = 'memory_capacity' then ${agentTurns.error} else left(${agentTurns.error}, 1024) end`,
           sessionKind: agentSessions.kind,
           quotaFailure: agentTurns.quotaFailure,
           createdAt: agentTurns.createdAt,
@@ -259,8 +259,11 @@ export async function queryNeedsYou(
       sessionId: turn.sessionId,
       attentionReason: turn.attentionReason,
       ...(turn.sessionKind === "memory" && { memoryReview: true }),
-      ...(turn.sessionKind === "memory" &&
-        turn.attentionReason === "memory_capacity" && { error: turn.error }),
+      error:
+        workPlace(session, turn.kind, visible) ||
+        (!session.originConversationId && !session.destinationConversationId)
+          ? turn.error
+          : null,
       quotaFailure:
         workPlace(session, turn.kind, visible) ||
         (!session.originConversationId && !session.destinationConversationId)
