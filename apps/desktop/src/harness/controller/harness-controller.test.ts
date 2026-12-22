@@ -411,9 +411,10 @@ describe("desktop harness authority", () => {
     const f = fixture();
     await f.controller.run("synchronize");
     f.revokeMembership();
-    expect(
+    await rejects(
       f.controller.run("scanConfiguration", { harness: "codex", agentId: "agent-1" }),
-    ).rejects.toThrow("Harness unavailable");
+      /Harness unavailable/,
+    );
     expect(f.disposed()).toBe(1);
     expect(f.calls.map((call) => call.method)).toEqual(["configure"]);
   });
