@@ -117,7 +117,7 @@ class AcpAdapter {
   private readonly transcript: AcpTranscript;
   readonly client = new AcpClient((update) => this.update(update));
   private turnState: LiveTurn | undefined;
-  private compacting = false;
+  private compactCommandActive = false;
   private readonly compactions = new Set<string>();
   private contextUsage: Usage | undefined;
   private closed = false;
@@ -143,6 +143,8 @@ class AcpAdapter {
   private get connection(): AcpDriverConnection {
     return this.client.connection;
   }
+
+  private readonly isCompacting = () => this.compactCommandActive || this.compactions.size > 0;
 
   private scope() {
     return this.turnState ? "turn" : "session";
@@ -362,7 +364,7 @@ class AcpAdapter {
         return yield* Effect.fail(
           new HarnessError("disconnected", "The ACP agent connection ended."),
         );
-      if (this.turnState || this.compacting || this.compactions.size)
+      if (this.turnState || this.isCompacting())
         return yield* Effect.fail(new HarnessError("turn-active", "A turn is already running."));
       const turn: LiveTurn = {
         mode: options.mode,
@@ -470,14 +472,14 @@ class AcpAdapter {
       return yield* Effect.fail(
         new HarnessError("compact-unsupported", "This agent lists no compact command."),
       );
-    if (this.turnState || this.compacting || this.compactions.size)
+    if (this.turnState || this.isCompacting())
       return yield* Effect.fail(new HarnessError("turn-active", "Compact between turns."));
-    this.compacting = true;
+    this.compactCommandActive = true;
     try {
       yield* this.connection.prompt(this.client.sessionId, "/compact");
       this.flush();
     } finally {
-      this.compacting = false;
+      this.compactCommandActive = false;
     }
   });
 
@@ -526,11 +528,15 @@ class AcpAdapter {
   });
 
   adapter(disconnect: () => Lifecycle<void>): SessionAdapter {
+    const { isCompacting } = this;
     const connection = this.connection;
     const commands = this.client.commands;
     const adapter: SessionAdapter = {
       get capabilities(): AdapterCapabilities {
         return adapterCapabilities(connection.capabilities, commands);
+      },
+      get compacting() {
+        return isCompacting();
       },
       nativeSessionId: this.client.sessionId,
       turn: (input, options) => this.turn(input, options),

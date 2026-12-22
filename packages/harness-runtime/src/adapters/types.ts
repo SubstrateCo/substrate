@@ -86,6 +86,8 @@ interface Adapter<Mode extends "promise" | "effect"> {
     text: string;
     submissionId?: string;
   }): AdapterResult<void, Mode>;
+  /** Native compaction can continue after a turn or compact command returns. */
+  readonly compacting?: boolean;
   compact?(): AdapterResult<void, Mode>;
   /** Read-only, on-demand native status and timeline positions. */
   inspect?(): AdapterResult<HarnessSessionInspection, Mode>;

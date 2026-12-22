@@ -11,6 +11,9 @@ export async function createAcpAdapter(
     get capabilities() {
       return adapter.capabilities;
     },
+    get compacting() {
+      return adapter.compacting;
+    },
     nativeSessionId: adapter.nativeSessionId,
     turn: (...args) => runLifecycle(adapter.turn(...args)),
     interrupt: () => runLifecycle(adapter.interrupt()),
