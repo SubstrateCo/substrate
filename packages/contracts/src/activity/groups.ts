@@ -16,7 +16,7 @@ export type EventGroup = (typeof eventGroups)[number];
 export const eventGroupMeanings: Record<EventGroup, string> = {
   lifecycle: "a record is created, archived or restored",
   responsibility: "who is responsible changes",
-  progress: "a status or a stage changes, including completed, won and lost",
+  progress: "a status changes, including completion",
   content: "fields are edited",
   related: "links, follow-ups and related items change",
   comments: "a message arrives in the record's discussion",

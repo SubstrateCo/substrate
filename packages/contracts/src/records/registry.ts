@@ -2,7 +2,6 @@ import type { ActivityAction } from "../activity/activity.ts";
 import type { OptionalAppId } from "../apps/index.ts";
 import { calendarRecordTypes } from "../calendar/records.ts";
 import { contactRecordTypes } from "../contacts/records.ts";
-import { crmRecordTypes } from "../crm/records.ts";
 import { fileRecordTypes } from "../files/records.ts";
 import { interfaceRecordTypes } from "../interfaces/records.ts";
 import { messagingRecordTypes } from "../messaging/records.ts";
@@ -17,7 +16,6 @@ export const entityTypes = [
   "project",
   "task",
   "company",
-  "deal",
   "calendar",
   "calendar_event",
   "table",
@@ -118,7 +116,6 @@ export const recordTypes = {
   project: taskRecordTypes.project,
   contact: contactRecordTypes.contact,
   company: contactRecordTypes.company,
-  deal: crmRecordTypes.deal,
   contact_interaction: contactRecordTypes.contact_interaction,
   table: tableRecordTypes.table,
   table_row: tableRecordTypes.table_row,

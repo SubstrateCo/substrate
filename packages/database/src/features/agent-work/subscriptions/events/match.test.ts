@@ -497,9 +497,9 @@ test("a changed-field filter narrows content events only", () => {
     entityTypes: [],
     agentActorEntityId: "agent",
     groups: ["content" as const, "progress" as const],
-    changedFields: ["amount" as const],
+    changedFields: ["title" as const],
   };
-  expect(groupMatches(subscription, "content", ["amount", "stage"])).toBe(true);
+  expect(groupMatches(subscription, "content", ["title", "priority"])).toBe(true);
   expect(groupMatches(subscription, "content", ["name"])).toBe(false);
   expect(groupMatches(subscription, "progress", [])).toBe(true);
   expect(groupMatches(subscription, "related", [])).toBe(false);

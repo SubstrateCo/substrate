@@ -16,7 +16,7 @@ import { recordActivity } from "../../activity/activity";
 import { claimExtensionSchema, loadExtensionSchemas } from "../extensions/catalog";
 import { storedExtensionReferences } from "../extensions/references";
 import { scopedExtensionSchema } from "../extensions/scope";
-import { dealVariantScope, readVariantCatalog, type VariantScope } from "./catalog";
+import { readVariantCatalog, type VariantScope } from "./catalog";
 import { objectVariantCatalogs, objectVariantRecords } from "./schema";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -316,7 +316,7 @@ export async function prepareVariant(
       await recordActivity(
         ctx,
         { entityId, action: "updated", changes: extensionChanges },
-        { entityId, entityType: key, accessEntityId: key === "deal" ? entityId : scope.scopeId },
+        { entityId, entityType: key, accessEntityId: scope.scopeId },
       );
     },
   };
@@ -329,9 +329,7 @@ export async function readVariantMetadata(
 ): Promise<VariantMetadata | undefined> {
   if (entityId) {
     const access = await ctx.requireAccess(entityId, "view", { type: scope.objectKey });
-    const expected =
-      scope.objectKey === "deal" ? dealVariantScope.scopeId : access.entity.accessEntityId;
-    if (scope.scopeId !== expected) throw new AccessDeniedError();
+    if (scope.scopeId !== access.entity.accessEntityId) throw new AccessDeniedError();
   }
   const configured = entityId
     ? await loadCatalog(ctx, scope)

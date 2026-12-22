@@ -90,7 +90,6 @@ const recordLabelTypes = [
   "conversation",
   "message",
   "actor",
-  "pipeline_stage",
   "task_link",
   "contact_detail",
 ] as const;

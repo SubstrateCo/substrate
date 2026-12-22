@@ -22,7 +22,6 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import { recordActivity } from "../../activity/activity";
 import { nativeTaskSelection } from "../../tasks/configuration";
 import { tasks } from "../../tasks/tasks.schema";
-import { dealVariantScope } from "../variants/catalog";
 import { prepareVariant } from "../variants/records";
 import { claimExtensionSchema, readExtensionSchema } from "./catalog";
 import {
@@ -302,24 +301,20 @@ export function patchObjectExtensions(
       input.clear ?? [],
     );
     let variantChange: VariantChange | undefined;
-    if (input.objectKey === "task" || input.objectKey === "deal") {
-      const [task] =
-        input.objectKey === "task"
-          ? await tx.db
-              .select({ status: tasks.status })
-              .from(tasks)
-              .where(
-                and(
-                  eq(tasks.organizationId, tx.scope.organizationId),
-                  eq(tasks.entityId, input.entityId),
-                ),
-              )
-          : [];
+    if (input.objectKey === "task") {
+      const [task] = await tx.db
+        .select({ status: tasks.status })
+        .from(tasks)
+        .where(
+          and(
+            eq(tasks.organizationId, tx.scope.organizationId),
+            eq(tasks.entityId, input.entityId),
+          ),
+        );
       const variant = await prepareVariant(tx, {
         scope: {
           objectKey: input.objectKey,
-          scopeId:
-            input.objectKey === "task" ? access.entity.accessEntityId : dealVariantScope.scopeId,
+          scopeId: access.entity.accessEntityId,
         },
         entityId: input.entityId,
         creating: false,

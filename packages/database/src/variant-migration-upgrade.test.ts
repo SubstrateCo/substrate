@@ -2,8 +2,6 @@ import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
 import { expect, test } from "bun:test";
 import type postgres from "postgres";
 
-const zero = "00000000-0000-0000-0000-000000000000";
-
 async function snapshot(sql: postgres.Sql) {
   const tables = await sql`SELECT tablename FROM pg_tables
     WHERE schemaname = 'public' ORDER BY tablename`;
@@ -41,7 +39,7 @@ test("fresh databases install scoped variant catalogs and records", async () => 
 test("0089 preserves existing records and headers without assigning variants", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Awaited<ReturnType<typeof snapshot>> = {};
-    await upgrade({
+    const seed = {
       after: "0088_external_assistants",
       run: async () => {
         const contact = crypto.randomUUID();
@@ -57,14 +55,11 @@ test("0089 preserves existing records and headers without assigning variants", a
         const task = crypto.randomUUID();
         const table = crypto.randomUUID();
         const row = crypto.randomUUID();
-        const deal = crypto.randomUUID();
-        const stage = crypto.randomUUID();
         for (const [id, type, container] of [
           [project, "project", project],
           [task, "task", project],
           [table, "table", table],
           [row, "table_row", table],
-          [deal, "deal", deal],
         ] as const)
           await sql`INSERT INTO entities
             (organization_id, entity_id, entity_type, access_entity_id, title)
@@ -78,17 +73,17 @@ test("0089 preserves existing records and headers without assigning variants", a
         await sql`INSERT INTO table_rows
           (organization_id, entity_id, table_entity_id, values, version)
           VALUES ('variant-upgrade', ${row}, ${table}, '{"saved":"row"}', 17)`;
-        await sql`INSERT INTO crm_stages (organization_id, id, name, position)
-          VALUES ('variant-upgrade', ${stage}, 'Existing stage', 0)`;
-        await sql`INSERT INTO crm_deals
-          (organization_id, entity_id, entity_type, stage_id, amount, currency, version)
-          VALUES ('variant-upgrade', ${deal}, 'deal', ${stage}, 125.50, 'USD', 9)`;
         before = await snapshot(sql);
       },
+    };
+    await upgrade(seed, {
+      after: "0089_shared_objects",
+      run: async () => {
+        const after = await snapshot(sql);
+        for (const [table, rows] of Object.entries(before)) expect(after[table]).toEqual(rows);
+        await variantSchema(sql);
+      },
     });
-    const after = await snapshot(sql);
-    for (const [table, rows] of Object.entries(before)) expect(after[table]).toEqual(rows);
-    await variantSchema(sql);
   });
 }, 60_000);
 
@@ -109,7 +104,6 @@ test("variant keys enforce organization, type, container, and cascading deletion
     const table = await entity("variant-a", "table");
     const task = await entity("variant-a", "task", project);
     const row = await entity("variant-a", "table_row", table);
-    const deal = await entity("variant-a", "deal");
     const foreignTask = await entity("variant-b", "task");
     const catalog = async (org: string, key: string, scope: string) =>
       sql`INSERT INTO object_variant_catalogs (organization_id, object_key, scope_id, catalog)
@@ -121,8 +115,7 @@ test("variant keys enforce organization, type, container, and cascading deletion
     await catalog("variant-a", "task", project);
     await catalog("variant-a", "task", otherProject);
     await catalog("variant-a", "table_row", table);
-    await catalog("variant-a", "deal", zero);
-    expect(catalog("variant-a", "deal", project)).rejects.toMatchObject({ code: "23514" });
+    expect(catalog("variant-a", "company", project)).rejects.toMatchObject({ code: "23514" });
     expect(catalog("variant-a", "task", table)).rejects.toMatchObject({ code: "23503" });
     expect(catalog("variant-b", "task", project)).rejects.toMatchObject({ code: "23503" });
     expect(record("variant-a", "task", project, foreignTask)).rejects.toMatchObject({
@@ -139,7 +132,6 @@ test("variant keys enforce organization, type, container, and cascading deletion
     });
     await record("variant-a", "task", project, task);
     await record("variant-a", "table_row", table, row);
-    await record("variant-a", "deal", zero, deal);
     expect([
       ...(await sql`SELECT entity_id FROM object_variant_records
       WHERE organization_id = 'variant-a' AND object_key = 'task' AND scope_id = ${project}`),

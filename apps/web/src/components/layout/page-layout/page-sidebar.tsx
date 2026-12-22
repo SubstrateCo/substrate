@@ -1,11 +1,8 @@
-import { useContext, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { PageLayoutContext, pagePanelId, usePageLayout } from "./page-layout-context";
-import { Tag } from "@/components/feedback/badges/tag";
+import { pagePanelId, usePageLayout } from "./page-layout-context";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { ResizableHandle, ResizablePanel } from "@/components/ui/resizable";
-import { isExperimentalApp } from "@/components/workspace/apps/experimental-apps";
-import { workspaceApps } from "@/components/workspace/apps/workspace-apps";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { preferences } from "@/lib/device-preferences";
 import { cva } from "class-variance-authority";
@@ -88,25 +85,11 @@ export function PageSidebarHeader({
   desktopOnly?: boolean;
   leading?: ReactNode;
 }) {
-  const layout = useContext(PageLayoutContext);
-  const app = workspaceApps.find((app) => app.id === layout?.id);
-  const experimental = app !== undefined && isExperimentalApp(app.id);
   return (
     <PageHeader
       variant="pane"
       bordered={false}
-      title={
-        experimental ? (
-          <span className="inline-flex max-w-full items-center gap-2">
-            <span className="truncate">{title}</span>
-            <Tag size="sm" className="shrink-0">
-              Experimental
-            </Tag>
-          </span>
-        ) : (
-          title
-        )
-      }
+      title={title}
       actions={actions}
       mobileSearch={mobileSearch}
       leading={leading}

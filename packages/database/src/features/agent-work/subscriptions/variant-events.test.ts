@@ -8,7 +8,6 @@ import { subscriptionFixture } from "../../../testing/agent-work/subscriptions";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
 import { recordActivity } from "../../activity/activity";
-import { dealVariantScope } from "../../objects/variants/catalog";
 import { objectVariantCatalogs } from "../../objects/variants/schema";
 import { tablesRepository } from "../../tables/repository";
 import { startTurn } from "../host/lifecycle/lifecycle";
@@ -268,87 +267,6 @@ test("explicit variant consent preserves existing content field filters", async 
   expect((await x.items()).map((item) => item.sourceRef)).toEqual([
     expect.objectContaining({ subscriptionId: x.subscription.id }),
   ]);
-});
-
-test("a workspace deal watch skips private sources without retiring readable work", async () => {
-  const x = await subscriptionFixture(f);
-  const [stage] = await x.alice.crm.ensurePipeline();
-  const company = await x.alice.companies.createCompany({ name: "Company" });
-  const deal = await x.alice.crm.createDeal({
-    title: "Readable",
-    stageId: stage!.id,
-    companyEntityId: company.entityId,
-  });
-  const hidden = await f
-    .forActor(f.bob)
-    .crm.createDeal({ title: "Private", stageId: stage!.id, companyEntityId: company.entityId });
-  const variantId = crypto.randomUUID();
-  const lifecycleId = crypto.randomUUID();
-  const draft = crypto.randomUUID();
-  const review = crypto.randomUUID();
-  await f.db.insert(objectVariantCatalogs).values({
-    organizationId: f.orgA,
-    ...dealVariantScope,
-    catalog: {
-      variants: [{ id: variantId, name: "Sales", fields: [], lifecycleId }],
-      lifecycles: [
-        {
-          id: lifecycleId,
-          name: "Sales",
-          initialStateId: draft,
-          states: [
-            { id: draft, name: "Draft", category: stage!.id },
-            { id: review, name: "Review", category: stage!.id },
-          ],
-        },
-      ],
-    },
-  });
-  const subscription = await x.subscribe({
-    scope: "type",
-    recordTypes: ["deal"],
-    groups: ["content"],
-    instructions: "Review sales transitions.",
-  });
-  const binding = await bindObjectFields(context(), subscription.id, {
-    definitionId: "deal",
-    expectedRevision: 0,
-    fields: [],
-    variant: {
-      scopeId: dealVariantScope.scopeId,
-      variantId,
-      expectedRevision: 1,
-      toStateId: review,
-    },
-  });
-  const variantChange: VariantChange = {
-    ...dealVariantScope,
-    revision: 1,
-    before: { variantId, stateId: draft, revision: 1, version: 0 },
-    after: { variantId, stateId: review, revision: 1, version: 1 },
-  };
-  await x.run((db) =>
-    recordActivity(new RepositoryContext(db, { organizationId: f.orgA, actorEntityId: f.bob }), {
-      entityId: hidden.entityId,
-      action: "stage_changed",
-      variantChange,
-    }),
-  );
-  expect(await x.items()).toEqual([]);
-  await x.run((db) =>
-    recordActivity(new RepositoryContext(db, { organizationId: f.orgA, actorEntityId: f.alice }), {
-      entityId: deal.entityId,
-      action: "stage_changed",
-      variantChange,
-    }),
-  );
-  expect(await x.items()).toHaveLength(1);
-  const [current] = await f.db
-    .select()
-    .from(agentObjectBindings)
-    .where(eq(agentObjectBindings.subscriptionId, binding.subscriptionId));
-  expect(current!.disabledReason).toBeNull();
-  expect(await x.claim({}, ready())).toHaveLength(1);
 });
 
 test("a variant-only row update uses its table audit even when its scalar audit is unchanged", async () => {

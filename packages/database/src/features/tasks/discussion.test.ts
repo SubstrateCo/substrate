@@ -288,21 +288,6 @@ test("a task comment notifies its assignee and readers who posted, but not the s
   expect(await noticesOf(after.id)).toEqual([`${f.bob}:reply`]);
 });
 
-test("a deal comment notifies the deal owner", async () => {
-  const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  await f.verifyEmails();
-  const deal = await recordFixtures.deal(ctx);
-  await f.forActor(f.alice).permissions.grant({
-    entityId: deal.entityId,
-    actorEntityId: f.bob,
-    level: "view",
-  });
-  await assignResponsible.deal(ctx, deal.entityId, f.bob);
-  const id = await ensureDiscussion(ctx, deal.entityId);
-  const comment = await f.messaging("alice").sendMessage(id, "Price agreed");
-  expect(await noticesOf(comment.id)).toEqual([`${f.bob}:reply`]);
-});
-
 test("a contact comment notifies its creator, earlier commenters and people mentioned earlier", async () => {
   const carol = await addCarol();
   const ctx = new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice });

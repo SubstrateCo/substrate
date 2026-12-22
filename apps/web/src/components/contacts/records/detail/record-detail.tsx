@@ -1,4 +1,4 @@
-import type { CrmRecordCapabilities } from "@substrate/contracts/access/capabilities";
+import type { ContactRecordCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useRef, type ReactNode } from "react";
 
@@ -20,7 +20,6 @@ import {
 } from "@/components/records/detail/record-detail-layout";
 import { RelatedPanel } from "@/components/records/related/related-panel";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
-import { contactTimelineOptions } from "@/queries/contact-records/options";
 import { useArchiveRecord } from "@/queries/records/archive";
 import { Archive, RotateCcw } from "lucide-react";
 
@@ -29,7 +28,7 @@ type DetailProps = ReturnType<typeof useRecordDetail>["detail"] & {
   subtitle?: ReactNode;
   summary?: string | null;
   archived: boolean;
-  capabilities: CrmRecordCapabilities;
+  capabilities: ContactRecordCapabilities;
   properties?: ReactNode;
   children?: ReactNode;
   discussionActions?: ReactNode;
@@ -93,11 +92,7 @@ export function RecordDetail({
           <FollowUps entityId={entityId} name={name} kind={entityType} canCreate={canEdit} />
         )}
         {kind !== "contacts" && (
-          <InteractionRollup
-            entityId={entityId}
-            initialMode={interactionScope}
-            timelineOptions={contactTimelineOptions}
-          />
+          <InteractionRollup entityId={entityId} initialMode={interactionScope} />
         )}
         <RecordAttachments entityType={entityType} entityId={entityId} canEdit={canEdit} />
         <RecordDiscussion entityId={entityId} archived={archived} />

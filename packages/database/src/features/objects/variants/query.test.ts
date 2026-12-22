@@ -1,7 +1,7 @@
 import type { VariantCatalog } from "@substrate/contracts/objects/variants";
 import { mutateRows } from "@substrate/contracts/tables/input";
 
-import { dealVariantScope, queryVariantRecordIds, type VariantScope } from "..";
+import { queryVariantRecordIds, type VariantScope } from "..";
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
 import { entityGrants } from "../../../core/permissions/schema";
@@ -22,7 +22,7 @@ import { expect, test } from "bun:test";
 import { and, eq, inArray } from "drizzle-orm";
 
 const f = setupDatabase();
-const apps = { task: "tasks", deal: "crm", table_row: "tables" } as const;
+const apps = { task: "tasks", table_row: "tables" } as const;
 const ctx = (actorEntityId = f.alice, organizationId = f.orgA) => {
   let userId = "alice";
   if (actorEntityId === f.bob) userId = "bob";
@@ -101,8 +101,7 @@ async function records(objectKey: VariantScope["objectKey"], count: number) {
     .select({ accessEntityId: entities.accessEntityId })
     .from(entities)
     .where(eq(entities.entityId, first.entityId));
-  const scope: VariantScope =
-    objectKey === "deal" ? dealVariantScope : { objectKey, scopeId: header!.accessEntityId };
+  const scope: VariantScope = { objectKey, scopeId: header!.accessEntityId };
   const ids = [first.entityId];
   for (let index = 1; index < count; index++) {
     if (objectKey === "task") {
@@ -111,7 +110,7 @@ async function records(objectKey: VariantScope["objectKey"], count: number) {
         title: "Private work",
       });
       ids.push(task.entityId);
-    } else if (objectKey === "table_row") {
+    } else {
       const { rows } = await tablesRepository(ctx()).mutate(
         mutateRows.parse({
           requestId: crypto.randomUUID(),
@@ -121,14 +120,12 @@ async function records(objectKey: VariantScope["objectKey"], count: number) {
         }),
       );
       ids.push(rows[0]!.entityId);
-    } else {
-      ids.push((await recordFixtures.deal(ctx())).entityId);
     }
   }
   return { scope, ids: ids.sort() };
 }
 
-for (const objectKey of ["task", "deal", "table_row"] as const) {
+for (const objectKey of ["task", "table_row"] as const) {
   test(`${objectKey} variant/state IDs use bounded keyset pages and stable catalog IDs`, async () => {
     const { scope, ids } = await records(objectKey, 4);
     const selection = catalog();
@@ -151,11 +148,9 @@ for (const objectKey of ["task", "deal", "table_row"] as const) {
       entityIds: [],
       afterEntityId: null,
     });
-    if (objectKey !== "deal") {
-      const other = await records(objectKey, 1);
-      await enroll(other.scope, other.ids, selection);
-      expect((await queryVariantRecordIds(ctx(), { ...input, limit: 100 })).entityIds).toEqual(ids);
-    }
+    const other = await records(objectKey, 1);
+    await enroll(other.scope, other.ids, selection);
+    expect((await queryVariantRecordIds(ctx(), { ...input, limit: 100 })).entityIds).toEqual(ids);
     // Labels are not query identifiers, and a rename does not change the selection IDs.
     selection.value.variants[0]!.name = "Renamed";
     selection.value.lifecycles[0]!.states[0]!.name = "Renamed state";
@@ -172,48 +167,19 @@ for (const objectKey of ["task", "deal", "table_row"] as const) {
       .select({ accessEntityId: entities.accessEntityId })
       .from(entities)
       .where(eq(entities.entityId, privateRecord.entityId));
-    const scope: VariantScope =
-      objectKey === "deal" ? dealVariantScope : { objectKey, scopeId: header!.accessEntityId };
+    const scope: VariantScope = { objectKey, scopeId: header!.accessEntityId };
     const selection = catalog();
     await enroll(scope, [privateRecord.entityId], selection);
     const input = { scope, variantId: selection.variantId, limit: 1 };
-    if (objectKey === "deal") {
-      expect(await queryVariantRecordIds(ctx(), input)).toEqual({
-        revision: 2,
-        entityIds: [],
-        afterEntityId: null,
-      });
-      const visible = await recordFixtures.deal(ctx());
-      await enroll(scope, [visible.entityId], selection);
-      expect(await queryVariantRecordIds(ctx(), input)).toEqual({
-        revision: 2,
-        entityIds: [visible.entityId],
-        afterEntityId: null,
-      });
-      // A cursor is only a seek value; it must not reveal its hidden record's title or state.
-      const after = await queryVariantRecordIds(ctx(), {
-        ...input,
-        afterEntityId: privateRecord.entityId,
-      });
-      expect(after.entityIds).toEqual(
-        visible.entityId > privateRecord.entityId ? [visible.entityId] : [],
-      );
-    } else {
-      expect(await rejection(queryVariantRecordIds(ctx(), input))).toBeInstanceOf(
-        AccessDeniedError,
-      );
-    }
+    expect(await rejection(queryVariantRecordIds(ctx(), input))).toBeInstanceOf(AccessDeniedError);
     if (objectKey === "table_row")
       await f.db.insert(organizationApps).values({
         organizationId: f.orgB,
         appId: "tables",
         enabled: true,
       });
-    if (objectKey === "deal") await enroll(dealVariantScope, [], selection, f.orgB);
     const foreign = queryVariantRecordIds(ctx(f.outsider, f.orgB), input);
-    if (objectKey === "deal")
-      expect(await foreign).toEqual({ revision: 2, entityIds: [], afterEntityId: null });
-    else expect(await rejection(foreign)).toBeInstanceOf(AccessDeniedError);
+    expect(await rejection(foreign)).toBeInstanceOf(AccessDeniedError);
     expect((await queryVariantRecordIds(ctx(f.bob), input)).entityIds).toEqual([
       privateRecord.entityId,
     ]);

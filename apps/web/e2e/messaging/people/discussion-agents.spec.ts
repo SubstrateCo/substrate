@@ -1,4 +1,4 @@
-import { createCrm } from "../../../../server/integration/test-support/crm";
+import { createContactRecord } from "../../../../server/integration/test-support/contacts";
 import { createAgent } from "../../test-support/agents/agent-work";
 import { post, test, visit } from "../../test-support/fixtures";
 import { captureScreenshot } from "../../test-support/screenshots";
@@ -24,7 +24,7 @@ test("task and company discussions add and remove an owned agent without human m
     return task.id;
   };
   const companyEntity = async () =>
-    (await createCrm(owner, { action: "createCompany", name: "Northwind" })).entityId;
+    (await createContactRecord(owner, { action: "createCompany", name: "Northwind" })).entityId;
   const discussion = async (entityId: string) =>
     (
       await post<{ conversationId: string }>(owner, "context/discussion", {

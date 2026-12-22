@@ -203,9 +203,9 @@ test("company interaction scope combines affiliations and links once and support
       .map((row) => row.entityId)
       .sort(),
   ).toEqual(expected);
-  expect((await repo.crm.timeline(account.entityId)).map((row) => row.entityId).sort()).toEqual(
-    expected,
-  );
+  expect(
+    (await repo.contactRecords.timeline(account.entityId)).map((row) => row.entityId).sort(),
+  ).toEqual(expected);
   const linked = records
     .slice(1, 3)
     .map((row) => row.entityId)
@@ -216,7 +216,7 @@ test("company interaction scope combines affiliations and links once and support
       .sort(),
   ).toEqual(linked);
   expect(
-    (await repo.crm.timeline(account.entityId, { mode: "linked" }))
+    (await repo.contactRecords.timeline(account.entityId, { mode: "linked" }))
       .map((row) => row.entityId)
       .sort(),
   ).toEqual(linked);
@@ -227,14 +227,19 @@ test("company interaction scope combines affiliations and links once and support
   await repo.contacts.removeAffiliation(affiliated.entityId, account.entityId);
   expect((await repo.companies.getCompany(account.entityId)).contacts).toEqual([]);
   expect(
-    (await repo.contactInteractions.workspaceTimeline(input)).items.map((row) => row.entityId).sort(),
+    (await repo.contactInteractions.workspaceTimeline(input)).items
+      .map((row) => row.entityId)
+      .sort(),
   ).toEqual(linked);
   const personal = await repo.contactInteractions.workspaceTimeline({
     ...period,
     contactEntityId: affiliated.entityId,
   });
   expect(personal.items.map((row) => row.entityId).sort()).toEqual(
-    records.slice(0, 2).map((row) => row.entityId).sort(),
+    records
+      .slice(0, 2)
+      .map((row) => row.entityId)
+      .sort(),
   );
 });
 

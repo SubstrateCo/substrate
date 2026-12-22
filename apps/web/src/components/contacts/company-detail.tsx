@@ -1,4 +1,4 @@
-import { crmRecordCapabilities } from "@substrate/contracts/access/capabilities";
+import { contactRecordCapabilities } from "@substrate/contracts/access/capabilities";
 
 import { useQuery } from "@tanstack/react-query";
 
@@ -28,7 +28,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
   if (!data) return fallback;
   const { company, contacts, level } = data;
   const archived = !!company.archivedAt;
-  const capabilities = crmRecordCapabilities({ level, archived });
+  const capabilities = contactRecordCapabilities({ level, archived });
   return (
     <RecordDetail
       {...detail}
@@ -55,7 +55,7 @@ export function CompanyDetail({ entityId }: { entityId: string }) {
       <RelatedPanel
         entityId={entityId}
         show="structure"
-        structureTitle="People and deals"
+        structureTitle="People"
         renderStructureDescription={(record) => {
           const entry = contacts.find(({ contact }) => contact.entityId === record.entityId);
           return (

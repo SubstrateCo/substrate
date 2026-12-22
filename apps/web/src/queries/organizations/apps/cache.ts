@@ -6,7 +6,6 @@ import { forgetWorkspaceCache } from "@/queries/workspace-cache";
 export async function clearAppData(client: QueryClient, organizationId: string, userId: string) {
   const prefixes = [
     queryKeys.tasks(organizationId),
-    queryKeys.crm(organizationId),
     queryKeys.contactRecords(organizationId),
     queryKeys.contacts(organizationId),
     queryKeys.context(organizationId),

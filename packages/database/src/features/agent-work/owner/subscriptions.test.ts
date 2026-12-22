@@ -246,7 +246,7 @@ test("the scope conversation keeps its kind but loses its title when the owner l
   const bob = f.messaging("bob");
   const channel = await bob.createConversation({
     kind: "channel",
-    name: "deals",
+    name: "leads",
     private: true,
     emails: ["alice@example.com"],
   });
@@ -255,12 +255,12 @@ test("the scope conversation keeps its kind but loses its title when the owner l
     userAgentId: x.agent.agentId,
     scope: "conversation",
     conversationId: channel.id,
-    instructions: "Tell me about new deals.",
+    instructions: "Tell me about new leads.",
   });
   expect(created).toMatchObject({
     scope: "conversation",
     scopeRecord: null,
-    scopeConversation: { id: channel.id, kind: "channel", title: "deals" },
+    scopeConversation: { id: channel.id, kind: "channel", title: "leads" },
   });
   await bob.removeMember(channel.id, f.alice);
   expect((await owner.listSubscriptions(x.agent.agentId))[0]!.scopeConversation).toEqual({

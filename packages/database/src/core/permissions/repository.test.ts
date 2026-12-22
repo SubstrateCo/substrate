@@ -103,13 +103,6 @@ describe("access controls", () => {
   test("a grant change hints the person and the record's readers, not the whole workspace", async () => {
     const repos = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
     const project = await repos.projects.create({ name: "Shared" });
-    const contact = await repos.contacts.createContact({ displayName: "Buyer" });
-    const [stage] = await repos.crm.ensurePipeline();
-    const deal = await repos.crm.createDeal({
-      title: "Deal",
-      contactEntityIds: [contact.entityId],
-      stageId: stage!.id,
-    });
     const change = (entityId: string, level?: PermissionLevel) =>
       repos.transaction((tx) =>
         level
@@ -130,16 +123,6 @@ describe("access controls", () => {
             domain: "tasks",
             projectId: project.entityId,
           },
-        ]),
-      );
-      const dealHints = (await change(deal.entityId, level)).hints;
-      expect(
-        dealHints.every((hint) => hint.audience[0] === "actor" || hint.audience[0] === "entity"),
-      ).toBe(true);
-      expect(dealHints).toEqual(
-        expect.arrayContaining([
-          person,
-          { audience: realtimeKeys.entity(f.orgA, deal.entityId), domain: "access" },
         ]),
       );
     }

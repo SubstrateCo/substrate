@@ -7,7 +7,6 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
 import { recordActivities, recordActivity } from "../../activity/activity";
-import { dealObject } from "../../crm/deals/object";
 import { libraryRepository } from "../../files/library/library";
 import { taskObject } from "../../tasks/object";
 import { subscriptionEventBodies } from "./events/delivery";
@@ -321,73 +320,6 @@ test("object-only coverage never broadens an ordinary subscription", async () =>
     }),
   );
   expect(await x.items()).toHaveLength(1);
-});
-
-test("live native conditions reject unsafe and unpatched fields without reducing ordinary field watches", () => {
-  const deal = workflowDefinition(dealObject("org"));
-  for (const id of ["amount", "closedAt", "version", "lostReason", "ownerActorEntityId"]) {
-    const field = deal.fields.find((field) => field.id === id);
-    expect(
-      compatibleBinding(
-        field ? [field] : [{ id, type: "text" }],
-        [{ fieldId: id, operator: "equals", value: null }],
-        deal,
-      ),
-    ).toBe(false);
-  }
-  const task = workflowDefinition(taskObject("org"));
-  const title = [{ id: "title", type: "text" as const }];
-  expect(compatibleBinding(title, [], task)).toBe(true);
-  expect(
-    compatibleBinding(title, [{ fieldId: "title", operator: "equals", value: "Review" }], task),
-  ).toBe(true);
-});
-
-test("protected CRM relations match existing audit names once without recording relation values", async () => {
-  const x = await subscriptionFixture(f);
-  const company = await x.alice.companies.createCompany({ name: "Before" });
-  const after = await x.alice.companies.createCompany({ name: "After" });
-  const contact = await x.alice.contacts.createContact({ displayName: "Before" });
-  const afterContact = await x.alice.contacts.createContact({ displayName: "After" });
-  const [stage] = await x.alice.crm.ensurePipeline();
-  const input = {
-    title: "Sale",
-    companyEntityId: company.entityId,
-    contactEntityIds: [contact.entityId],
-    stageId: stage!.id,
-  };
-  const deal = await x.alice.crm.createDeal(input);
-  const subscription = await x.subscribe({
-    scope: "record",
-    recordId: deal.entityId,
-    groups: ["content"],
-    instructions: "Watch relations.",
-  });
-  const binding = await bindObjectFields(context(), subscription.id, {
-    definitionId: "deal",
-    expectedRevision: 0,
-    fields: [
-      { id: "companyEntityId", type: "record", multiple: false },
-      { id: "contactEntityIds", type: "record", multiple: true },
-    ],
-  });
-  expect(binding.fields.map(({ id, multiple }) => ({ id, multiple }))).toEqual([
-    { id: "companyEntityId", multiple: false },
-    { id: "contactEntityIds", multiple: true },
-  ]);
-  await x.alice.crm.updateDeal(deal.entityId, deal.version, {
-    ...input,
-    companyEntityId: after.entityId,
-    contactEntityIds: [afterContact.entityId],
-  });
-  expect(await x.items()).toHaveLength(1);
-  expect((await x.reload(subscription)).eventsMatched).toBe(1);
-  const [audit] = await f.db
-    .select()
-    .from(entityActivity)
-    .where(and(eq(entityActivity.entityId, deal.entityId), eq(entityActivity.action, "updated")));
-  expect(audit!.changedFields).toEqual(["company", "contacts"]);
-  expect(audit!.changes).toBeNull();
 });
 
 test("a protected file folder field matches its historical alias once without value conditions", async () => {

@@ -6,8 +6,10 @@ import {
 
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
+import { recordFixtures } from "../../testing/records";
 import { organizationApps } from "../apps/schema";
 import { entityType } from "../entities/type";
+import { RepositoryContext } from "../repository-context";
 import { entityAppsEnabled } from "./app-visibility";
 import { entityAccessLevel, entityReaders, readableCondition } from "./visibility";
 import { expect, test } from "bun:test";
@@ -42,7 +44,6 @@ const expected = (apps: Record<OptionalAppId, AppState>) =>
 const stateAt = (index: number) => states[index % states.length]!;
 const appStates = (shift: number): Record<OptionalAppId, AppState> => ({
   tasks: stateAt(shift),
-  crm: stateAt(shift + 1),
   calendar: stateAt(shift + 2),
   tables: stateAt(shift + 3),
   interfaces: stateAt(shift + 4),
@@ -89,25 +90,22 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
   const project = await alice.projects.create({ name: "Launch" });
   const task = await alice.tasks.create({ projectEntityId: project.entityId, title: "Ship" });
   const contact = await alice.contacts.create({ displayName: "Buyer" });
-  const [stage] = await alice.crm.ensurePipeline();
-  const deal = await alice.crm.createDeal({
-    title: "Sale",
-    stageId: stage!.id,
-    contactEntityIds: [contact.entityId],
-  });
+  const table = await recordFixtures.table(
+    new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId: f.alice }),
+  );
   await alice.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.bob,
     level: "view",
   });
-  await alice.permissions.grant({ entityId: deal.entityId, actorEntityId: f.bob, level: "edit" });
-  for (const other of [task.entityId, deal.entityId])
+  await alice.permissions.grant({ entityId: table.entityId, actorEntityId: f.bob, level: "edit" });
+  for (const other of [task.entityId, table.entityId])
     await alice.links.create({ entityId: contact.entityId, otherEntityId: other });
   const agent = await ownedAgent(f, "bob");
   const records = [
     { type: "project", id: project.entityId, app: "tasks", level: "view" },
     { type: "task", id: task.entityId, app: "tasks", level: "view" },
-    { type: "deal", id: deal.entityId, app: "crm", level: "edit" },
+    { type: "table", id: table.entityId, app: "tables", level: "edit" },
     { type: "contact", id: contact.entityId, app: null, level: "edit" },
   ] as const;
 
@@ -132,18 +130,17 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
   }
 
   for (const apps of [
-    { tasks: "enabled", crm: "enabled" },
-    { tasks: "disabled", crm: "enabled" },
-    { tasks: "enabled", crm: "missing" },
-    { tasks: "missing", crm: "disabled" },
+    { tasks: "enabled", tables: "enabled" },
+    { tasks: "disabled", tables: "enabled" },
+    { tasks: "enabled", tables: "missing" },
+    { tasks: "missing", tables: "disabled" },
   ] as const) {
     await setApps(f.orgA, {
       calendar: "missing",
-      tables: "missing",
       interfaces: "missing",
       ...apps,
     });
-    const shown = (app: "tasks" | "crm" | null) => app === null || apps[app] === "enabled";
+    const shown = (app: "tasks" | "tables" | null) => app === null || apps[app] === "enabled";
     const want = Object.fromEntries(
       records.map(({ type, app, level }) => [
         type,
@@ -168,7 +165,7 @@ test("a disabled app hides a record alike from reads, access levels, readers, li
     ).toEqual(
       [
         ...(apps.tasks === "enabled" ? [task.entityId] : []),
-        ...(apps.crm === "enabled" ? [deal.entityId] : []),
+        ...(apps.tables === "enabled" ? [table.entityId] : []),
       ].sort(),
     );
   }

@@ -39,7 +39,7 @@ test("editing retains a disabled app's saved type, excludes new disabled types, 
     id: crypto.randomUUID(),
     name: "Related",
     type: "record",
-    types: ["deal"],
+    types: ["project"],
     multiple: true,
   };
   const saved: TableColumn[] = [];
@@ -69,7 +69,9 @@ test("editing retains a disabled app's saved type, excludes new disabled types, 
   );
   const ui = render(tree());
   try {
-    expect(ui.getByRole("checkbox", { name: "Deals" }).getAttribute("aria-checked")).toBe("true");
+    expect(ui.getByRole("checkbox", { name: "Projects" }).getAttribute("aria-checked")).toBe(
+      "true",
+    );
     expect(ui.queryByRole("checkbox", { name: "Tasks" })).toBeNull();
     await act(async () => {
       fireEvent.change(ui.getByLabelText("Column name"), { target: { value: "Keep this draft" } });

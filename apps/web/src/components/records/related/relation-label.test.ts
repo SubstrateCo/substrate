@@ -15,9 +15,9 @@ describe("record relation labels", () => {
   });
 
   test("a section of one kind drops captions that only name the kind or a plain link", () => {
-    expect(relationCaption({ relation: "deal" }, "Deal", true)).toBeUndefined();
+    expect(relationCaption({ relation: "company" }, "Company", true)).toBeUndefined();
     expect(relationCaption({ relation: "related_to" }, "Task", true)).toBeUndefined();
-    expect(relationCaption({ relation: "deal" }, "Deal", false)).toBe("Deal");
+    expect(relationCaption({ relation: "company" }, "Company", false)).toBe("Company");
     expect(relationCaption({ relation: "related_to" }, "Task", false)).toBe("Related record");
   });
 

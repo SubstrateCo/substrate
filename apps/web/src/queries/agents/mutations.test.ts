@@ -49,7 +49,7 @@ test("avatar refresh keeps unrelated active queries quiet", async () => {
   ];
   const quiet = [
     queryKeys.session,
-    queryKeys.crmPipeline("org"),
+    queryKeys.contactRecords("org"),
     queryKeys.calendar("org"),
     queryKeys.notifications("org"),
     queryKeys.presence("org"),

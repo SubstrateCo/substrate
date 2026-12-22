@@ -30,9 +30,9 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
   const manifestA = {
     "_shared-A.js": { file: "assets/shared-A.js" },
     "index.html": { file: "assets/main-A.js", src: "index.html", isEntry: true },
-    "src/routes/crm.tsx": {
-      file: "assets/crm-A.js",
-      src: "src/routes/crm.tsx",
+    "src/routes/contacts.tsx": {
+      file: "assets/contacts-A.js",
+      src: "src/routes/contacts.tsx",
       isDynamicEntry: true,
       imports: ["_shared-A.js"],
     },
@@ -48,7 +48,7 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       "index.html": "<script src=/assets/main-A.js></script>",
       "assets/main-A.js": "main-v1",
       "assets/shared-A.js": "shared-v1",
-      "assets/crm-A.js": "crm-v1",
+      "assets/contacts-A.js": "contacts-v1",
       "assets/meetings-A.js": "meetings-v1",
     },
     manifestA,
@@ -58,14 +58,14 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       "index.html": "<script src=/assets/main-A.js></script>",
       "assets/main-A.js": "main-v1",
       "assets/shared-A.js": "shared-v1",
-      "assets/crm-B.js": "crm-v2",
+      "assets/contacts-B.js": "contacts-v2",
       "assets/meetings-A.js": "meetings-v1",
     },
     {
       ...manifestA,
-      "src/routes/crm.tsx": {
-        file: "assets/crm-B.js",
-        src: "src/routes/crm.tsx",
+      "src/routes/contacts.tsx": {
+        file: "assets/contacts-B.js",
+        src: "src/routes/contacts.tsx",
         isDynamicEntry: true,
         imports: ["_shared-A.js"],
       },
@@ -79,7 +79,7 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
     const backendA: BackendHashIndex = {
       coreHash: "core-v1",
       domainHashes: new Map([
-        ["crm", "crm-be-v1"],
+        ["contacts", "contacts-be-v1"],
         ["contacts", "contacts-be-v1"],
         ["context", "context-be-v1"],
         ["meetings", "meetings-be-v1"],
@@ -88,10 +88,10 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       allDomainsHash: "all-v1",
     };
 
-    const crmTrace = traceFromRunResult(
+    const contactsTrace = traceFromRunResult(
       {
-        assets: ["assets/main-A.js", "assets/shared-A.js", "assets/crm-A.js"],
-        apiPrefixes: ["crm"],
+        assets: ["assets/main-A.js", "assets/shared-A.js", "assets/contacts-A.js"],
+        apiPrefixes: ["contacts"],
       },
       frontendA,
     );
@@ -102,14 +102,14 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       },
       frontendA,
     );
-    // Loading a shared chunk must not cross-taint CRM with meetings or vice versa.
-    expect(crmTrace.chunks).toEqual(["index.html", "src/routes/crm.tsx"]);
+    // Loading a shared chunk must not cross-taint Contacts with meetings or vice versa.
+    expect(contactsTrace.chunks).toEqual(["index.html", "src/routes/contacts.tsx"]);
     expect(mtgTrace.chunks).toEqual(["index.html", "src/routes/meetings.tsx"]);
 
-    const crmKeyA = computeSpecCacheKey({
-      specRel: "e2e/crm/crm.spec.ts",
-      specClosureHash: "spec-crm-1",
-      trace: crmTrace,
+    const contactsKeyA = computeSpecCacheKey({
+      specRel: "e2e/contacts/contacts.spec.ts",
+      specClosureHash: "spec-contacts-1",
+      trace: contactsTrace,
       frontend: frontendA,
       backend: backendA,
     });
@@ -121,15 +121,15 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       backend: backendA,
     });
 
-    recordSpecPass(cacheDir, "e2e/crm/crm.spec.ts", crmTrace, crmKeyA);
+    recordSpecPass(cacheDir, "e2e/contacts/contacts.spec.ts", contactsTrace, contactsKeyA);
     recordSpecPass(cacheDir, "e2e/meetings/meetings.spec.ts", mtgTrace, mtgKeyA);
-    expect(readSpecTrace(cacheDir, "e2e/crm/crm.spec.ts")).toEqual(crmTrace);
+    expect(readSpecTrace(cacheDir, "e2e/contacts/contacts.spec.ts")).toEqual(contactsTrace);
 
-    // Editing only the CRM frontend chunk invalidates CRM, NOT meetings.
-    const crmKeyB = computeSpecCacheKey({
-      specRel: "e2e/crm/crm.spec.ts",
-      specClosureHash: "spec-crm-1",
-      trace: crmTrace,
+    // Editing only the Contacts frontend chunk invalidates Contacts, NOT meetings.
+    const contactsKeyB = computeSpecCacheKey({
+      specRel: "e2e/contacts/contacts.spec.ts",
+      specClosureHash: "spec-contacts-1",
+      trace: contactsTrace,
       frontend: frontendB,
       backend: backendA,
     });
@@ -140,29 +140,29 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
       frontend: frontendB,
       backend: backendA,
     });
-    expect(hasSpecPass(cacheDir, "e2e/crm/crm.spec.ts", crmKeyB)).toBe(false);
+    expect(hasSpecPass(cacheDir, "e2e/contacts/contacts.spec.ts", contactsKeyB)).toBe(false);
     expect(hasSpecPass(cacheDir, "e2e/meetings/meetings.spec.ts", mtgKeyB)).toBe(true);
 
-    // Recording CRM v2 keeps v1 in the CAS store (switching branches back hits cache).
-    recordSpecPass(cacheDir, "e2e/crm/crm.spec.ts", crmTrace, crmKeyB);
-    expect(hasSpecPass(cacheDir, "e2e/crm/crm.spec.ts", crmKeyB)).toBe(true);
-    expect(hasSpecPass(cacheDir, "e2e/crm/crm.spec.ts", crmKeyA)).toBe(true);
+    // Recording Contacts v2 keeps v1 in the CAS store (switching branches back hits cache).
+    recordSpecPass(cacheDir, "e2e/contacts/contacts.spec.ts", contactsTrace, contactsKeyB);
+    expect(hasSpecPass(cacheDir, "e2e/contacts/contacts.spec.ts", contactsKeyB)).toBe(true);
+    expect(hasSpecPass(cacheDir, "e2e/contacts/contacts.spec.ts", contactsKeyA)).toBe(true);
 
-    // Editing only backend CRM invalidates CRM, NOT meetings.
-    const backendCrmV2: BackendHashIndex = {
+    // Editing only backend Contacts invalidates Contacts, NOT meetings.
+    const backendContactsV2: BackendHashIndex = {
       ...backendA,
-      domainHashes: new Map([...backendA.domainHashes, ["crm", "crm-be-v2"]]),
+      domainHashes: new Map([...backendA.domainHashes, ["contacts", "contacts-be-v2"]]),
     };
     expect(
       hasSpecPass(
         cacheDir,
-        "e2e/crm/crm.spec.ts",
+        "e2e/contacts/contacts.spec.ts",
         computeSpecCacheKey({
-          specRel: "e2e/crm/crm.spec.ts",
-          specClosureHash: "spec-crm-1",
-          trace: crmTrace,
+          specRel: "e2e/contacts/contacts.spec.ts",
+          specClosureHash: "spec-contacts-1",
+          trace: contactsTrace,
           frontend: frontendB,
-          backend: backendCrmV2,
+          backend: backendContactsV2,
         }),
       ),
     ).toBe(false);
@@ -175,7 +175,7 @@ test("per-spec chunk and API route tracing isolates single-domain edits and reta
           specClosureHash: "spec-mtg-1",
           trace: mtgTrace,
           frontend: frontendB,
-          backend: backendCrmV2,
+          backend: backendContactsV2,
         }),
       ),
     ).toBe(true);

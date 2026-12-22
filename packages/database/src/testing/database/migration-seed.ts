@@ -144,7 +144,7 @@ export async function seedMigrationUpgrade(sql: postgres.Sql) {
     ],
     [
       { kind: "crm", entityType: "deal", id: deal },
-      { kind: "record", entityType: "deal", entityId: deal },
+      { kind: "done", tool: "delete_interaction" },
     ],
     [
       { kind: "deleted", entityType: "contact_interaction", id: task },

@@ -107,7 +107,7 @@ A script returns an object whose keys replace the same top-level state keys, or 
 
 ${interfaceCatalogReference()}
 
-Prefer TableView to show and edit a table; build custom rows only for a board, summary or filtered list. TableView has its own title and actions, so place it directly in a Stack, not inside a Card. TableView fires no events and takes no watch: a number computed from its rows does not follow the viewer's edits by itself. Put a Button next to the number with \`"on": { "press": { "action": "refresh" } }\`, which runs the load script again. Use RecordLink to open a task, project, row or CRM record.
+Prefer TableView to show and edit a table; build custom rows only for a board, summary or filtered list. TableView has its own title and actions, so place it directly in a Stack, not inside a Card. TableView fires no events and takes no watch: a number computed from its rows does not follow the viewer's edits by itself. Put a Button next to the number with \`"on": { "press": { "action": "refresh" } }\`, which runs the load script again. Use RecordLink to open a task, project, row or customer record.
 
 Use Image for content: \`{ "type": "Image", "props": { "source": { "fileRecordId": "<saved file record ID>" }, "alt": "Release diagram", "size": "md", "fit": "contain" } }\`. Read the real saved file record ID first; do not use an attachment ID or storage key. The current workspace and each viewer's file access determine its preview.
 

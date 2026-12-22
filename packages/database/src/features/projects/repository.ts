@@ -1,5 +1,4 @@
 import type { ReadWriteLevel } from "@substrate/contracts/access/levels";
-import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
 import {
   managedPicture,
@@ -11,6 +10,7 @@ import type { TaskStatus } from "@substrate/contracts/tasks";
 import type { PublishProjectTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import type { ProjectLabel, TaskLabelChanges } from "@substrate/contracts/tasks/labels";
 import { compactProjectLink } from "@substrate/contracts/tasks/links";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import {
   activeActorCondition,
@@ -655,7 +655,7 @@ export function projectRepository(context: RepositoryContext) {
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */
-    async list(archived: RecordArchiveFilter = "active") {
+    async list(archived: RecordArchiveState = "active") {
       return queryProjects(context, {}, archived);
     },
     async update(

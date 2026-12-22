@@ -365,8 +365,7 @@ const leafTables = (organizationId: string): [string, SQL][] => [
 /**
  * Entities that no remaining entity of the organization depends on through a key that a delete
  * checks: a container and its contents, a parent task or folder and its children, a project and
- * its tasks, a calendar and its events, a table and its rows, a company and its deals, a contact
- * and its deal roles. Actors go last, with the organization.
+ * its tasks, a calendar and its events, a table and its rows. Actors go last, with the organization.
  */
 const leafEntities = (organizationId: string, limit: number) => sql`
   SELECT e.entity_id FROM entities e
@@ -386,10 +385,6 @@ const leafEntities = (organizationId: string, limit: number) => sql`
       WHERE ev.organization_id = e.organization_id AND ev.calendar_entity_id = e.entity_id)
     AND NOT EXISTS (SELECT 1 FROM table_rows r
       WHERE r.organization_id = e.organization_id AND r.table_entity_id = e.entity_id)
-    AND NOT EXISTS (SELECT 1 FROM crm_deals d
-      WHERE d.organization_id = e.organization_id AND d.company_entity_id = e.entity_id)
-    AND NOT EXISTS (SELECT 1 FROM crm_deal_contacts dc
-      WHERE dc.organization_id = e.organization_id AND dc.contact_entity_id = e.entity_id)
   LIMIT ${limit}`;
 
 interface PurgeRun {

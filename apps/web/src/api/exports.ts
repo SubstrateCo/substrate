@@ -1,5 +1,4 @@
 import type { contactsExport } from "@substrate/contracts/contacts/records";
-import type { crmRecordExport } from "@substrate/contracts/crm/input";
 import type { projectExport } from "@substrate/contracts/tasks/input";
 import type { AppType } from "@substrate/server/api";
 
@@ -10,9 +9,6 @@ import type { z } from "zod";
 function downloadApi() {
   return hc<AppType>(window.location.origin).api.v1;
 }
-
-export const crmExportUrl = (data: z.input<typeof crmRecordExport>) =>
-  downloadApi().crm.export.$url({ query: data }).href;
 
 export const contactsExportUrl = (data: z.input<typeof contactsExport>) =>
   downloadApi().contacts.export.$url({ query: data }).href;

@@ -234,9 +234,8 @@ test("committed no-op company, contact, and archive writes publish no hints or o
   }
 });
 
-test("contact, company and deal creation reuse the created record for its activity", async () => {
+test("contact and company creation reuse the created record for its activity", async () => {
   const repos = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });
-  const [stage] = await f.forActor(f.alice).crm.ensurePipeline();
   const created: { kind: string; statements: number; entityId: string }[] = [];
   const measure = async (kind: string, create: () => Promise<{ result: { entityId: string } }>) => {
     const work = await measureDatabaseWork(create);
@@ -248,18 +247,8 @@ test("contact, company and deal creation reuse the created record for its activi
   await measure("company", () =>
     repos.transaction((tx) => tx.companies.createCompany({ name: "Customer" })),
   );
-  await measure("deal", () =>
-    repos.transaction((tx) =>
-      tx.crm.createDeal({
-        title: "Renewal",
-        stageId: stage!.id,
-        contactEntityIds: [created[0]!.entityId],
-      }),
-    ),
-  );
   // No savepoint inside the caller's transaction, no second access read, plus 1 durable outbox insert.
-  for (const { kind, statements } of created)
-    expect(statements, kind).toBeLessThanOrEqual(kind === "deal" ? 13 : 7);
+  for (const { kind, statements } of created) expect(statements, kind).toBeLessThanOrEqual(7);
   for (const { entityId } of created)
     expect((await f.forActor(f.alice).activity.list(entityId)).items).toMatchObject([
       { action: "created", actor: { displayName: "Alice" } },

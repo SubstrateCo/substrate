@@ -109,7 +109,6 @@ const nonEntityOrgTables = {
   contact_affiliations: "join_or_child_attribute",
   contact_identifiers: "join_or_child_attribute",
   contact_urls: "join_or_child_attribute",
-  crm_deal_contacts: "join_or_child_attribute",
   discussion_agent_defaults: "join_or_child_attribute",
   interaction_participants: "join_or_child_attribute",
   interface_versions: "join_or_child_attribute",
@@ -161,8 +160,6 @@ const nonEntityOrgTables = {
   organization_connections: "auth_billing_ops",
   organization_storage: "auth_billing_ops",
   // Feature settings, flags, preferences, and MCP integration config
-  crm_settings: "integration_or_setting",
-  crm_stages: "integration_or_setting",
   managed_mcp_assignments: "integration_or_setting",
   managed_mcp_connections: "integration_or_setting",
   managed_mcp_grants: "integration_or_setting",

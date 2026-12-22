@@ -303,7 +303,7 @@ export function FocusDetail({
     spec = {
       title: work.title,
       label: "Assigned to you",
-      context: work.context ?? undefined,
+      context: work.context,
       body: (
         <>
           <p className="text-sm text-muted-foreground">

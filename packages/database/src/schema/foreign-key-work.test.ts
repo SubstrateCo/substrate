@@ -359,59 +359,6 @@ test.each(["messaging_participants", "messaging_sharing_events"])(
   },
 );
 
-test.each([
-  ["company", "crm_deals"],
-  ["contact", "crm_deal_contacts"],
-] as const)("deleting a %s checks %s through an index, not a scan", async (type, table) => {
-  const sql = f.db.$client;
-  // 2,000 companies and 2,000 contacts; 10,000 deals, each with a company and a contact.
-  await sql`WITH company AS (
-      SELECT gen_random_uuid() AS id FROM generate_series(1, 2000)),
-    contact AS (SELECT gen_random_uuid() AS id FROM generate_series(1, 2000)),
-    company_entity AS (
-      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
-      SELECT id, ${f.orgA}, 'company', id FROM company),
-    contact_entity AS (
-      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
-      SELECT id, ${f.orgA}, 'contact', id FROM contact),
-    company_row AS (
-      INSERT INTO companies (entity_id, organization_id, entity_type)
-      SELECT id, ${f.orgA}, 'company' FROM company),
-    contact_row AS (
-      INSERT INTO contacts (entity_id, organization_id) SELECT id, ${f.orgA} FROM contact),
-    stage AS (
-      INSERT INTO crm_stages (organization_id, name, position) VALUES (${f.orgA}, 'Lead', 0)
-      RETURNING id),
-    deal AS (
-      SELECT gen_random_uuid() AS id, (SELECT array_agg(id) FROM company) AS companies,
-        (SELECT array_agg(id) FROM contact) AS contacts, g
-      FROM generate_series(1, 10000) g),
-    deal_entity AS (
-      INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
-      SELECT id, ${f.orgA}, 'deal', id FROM deal),
-    deal_row AS (
-      INSERT INTO crm_deals (entity_id, organization_id, entity_type, company_entity_id, stage_id)
-      SELECT id, ${f.orgA}, 'deal', companies[g % 2000 + 1], (SELECT id FROM stage) FROM deal)
-    INSERT INTO crm_deal_contacts (organization_id, deal_entity_id, contact_entity_id)
-    SELECT ${f.orgA}, id, contacts[g % 2000 + 1] FROM deal`;
-  const unused = crypto.randomUUID();
-  await sql`INSERT INTO entities (entity_id, organization_id, entity_type, access_entity_id)
-    VALUES (${unused}, ${f.orgA}, ${type}, ${unused})`;
-  if (type === "company")
-    await sql`INSERT INTO companies (entity_id, organization_id, entity_type)
-      VALUES (${unused}, ${f.orgA}, 'company')`;
-  else await sql`INSERT INTO contacts (entity_id, organization_id) VALUES (${unused}, ${f.orgA})`;
-  await sql`ANALYZE crm_deals, crm_deal_contacts`;
-
-  const reads = await deleteReads(
-    [table],
-    (tx) => tx`DELETE FROM entities WHERE entity_id = ${unused}`,
-  );
-
-  // Before the indexes the check read all 10,000 rows of the organization.
-  expect(reads.get(table)).toMatchObject({ seqScans: 0, seqRows: 0 });
-});
-
 test("deleting an agent checks for its actor through an index, not a scan", async () => {
   const sql = f.db.$client;
   // 2,000 agents of Alice in 200 organizations, each with its actor. With few organizations a

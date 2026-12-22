@@ -2,13 +2,13 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { ActorRepositories } from "../../repositories";
-import { actors, organizationApps } from "../../schema";
+import { actors } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { entityActivity } from "../activity/schema";
 import { expect, test } from "bun:test";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 // Tests compare the whole history before and after a write, so both reads use one order.
@@ -183,12 +183,8 @@ for (const invalid of [
   });
 }
 
-test("affiliations are core: any member links contacts and companies while CRM is off", async () => {
+test("affiliations are core: any member links contacts and companies", async () => {
   const { input } = await records();
-  await f.db
-    .update(organizationApps)
-    .set({ enabled: false })
-    .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "crm")));
   const bob = f.forActor(f.bob);
   expect(await bob.contacts.setAffiliation(input)).toMatchObject(input);
   expect((await bob.contacts.getContact(input.contactEntityId)).affiliations).toMatchObject([

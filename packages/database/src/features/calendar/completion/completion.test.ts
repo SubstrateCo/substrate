@@ -366,7 +366,7 @@ test.each(["disabled app", "upcoming meeting", "deleted event"] as const)(
   },
 );
 
-test("a contact archived in CRM is skipped, and no duplicate is created", async () => {
+test("a contact archived in Contacts is skipped, and no duplicate is created", async () => {
   await enableCalendar(f);
   const archived = await contactWithEmail("Former Client", "former@client.com");
   await (await f.forSession("alice")).contacts.archive(archived, true);

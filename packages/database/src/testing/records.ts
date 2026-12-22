@@ -13,7 +13,6 @@ import { calendarEvents } from "../features/calendar/schema";
 import { companiesRepository } from "../features/contacts/companies";
 import { contactApplicationRepository } from "../features/contacts/repository";
 import { contextContactInteractionRepository } from "../features/context/interactions/contact-interactions";
-import { crmRepository } from "../features/crm/repository";
 import { libraryRepository } from "../features/files/library/library";
 import { interfacesRepository } from "../features/interfaces/repository";
 import { createMessagingService } from "../features/messaging/service";
@@ -165,17 +164,6 @@ export const recordFixtures: Record<CreatedType, (ctx: RepositoryContext) => Pro
       return { entityId: row.entityId, title: "Intro call", contentQuery: "pricing" };
     },
     company,
-    deal: async (ctx) => {
-      const { entityId } = await company(ctx);
-      const crm = crmRepository(ctx);
-      const row = await crm.createDeal({
-        title: "Renewal",
-        companyEntityId: entityId,
-        stageId: (await crm.ensurePipeline())[0]!.id,
-        summary: "Annual enterprise expansion.",
-      });
-      return { entityId: row.entityId, title: "Renewal", contentQuery: "expansion" };
-    },
     table,
     table_row: async (ctx) => {
       await enable(ctx, "tables");
@@ -245,14 +233,5 @@ export const assignResponsible: Record<
     if (actorEntityId !== ctx.scope.actorEntityId)
       await projectRepository(ctx).share(task.projectEntityId, actorEntityId, "edit");
     await taskRepository(ctx).update(entityId, { assigneeActorEntityId: actorEntityId });
-  },
-  deal: async (ctx, entityId, actorEntityId) => {
-    const crm = crmRepository(ctx);
-    await crm.assignOwner(entityId, {
-      ownerActorEntityId: actorEntityId,
-      expectedOwnerActorEntityId: ctx.scope.actorEntityId,
-      expectedVersion: (await crm.getDeal(entityId)).deal.version,
-      accessDecision: "keep_restricted",
-    });
   },
 };

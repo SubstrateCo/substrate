@@ -1,6 +1,6 @@
 import { companyFields } from "@substrate/contracts/contacts/input";
-import type { RecordArchiveFilter } from "@substrate/contracts/crm/input";
 import { recordHint } from "@substrate/contracts/realtime";
+import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { companies, contactAffiliations } from "../../core/contacts/companies.schema";
 import { parseInput } from "../../core/contacts/inputs";
@@ -16,13 +16,10 @@ import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
 import { objectChanges } from "../../core/objects/events";
-import { appEnabledCondition } from "../../core/permissions/app-visibility";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { containsText } from "../../core/search/matching";
 import { recordActivity } from "../activity/activity";
-import { dealHeader, dealHeaderOn, dealRecord } from "../crm/deals/record";
-import { crmDeals } from "../crm/schema";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -33,13 +30,9 @@ export type RecordListOptions = {
   limit?: number;
   afterEntityId?: string;
   search?: string;
-  archived?: RecordArchiveFilter;
+  archived?: RecordArchiveState;
 };
 
-/**
- * Companies are core records shared with every member, like contacts. A company's deals belong to
- * the CRM app, so a company shows them only while the app is enabled.
- */
 export function companiesRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
@@ -163,7 +156,7 @@ export function companiesRepository(context: RepositoryContext) {
     },
     async getCompany(id: string) {
       const access = await context.requireAccess(id, "view", { type: "company" });
-      const [company, people, deals] = await Promise.all([
+      const [company, people] = await Promise.all([
         readAuthorizedCompany(context, access),
         db
           .select({ contact: contactProjection.full, affiliation: contactAffiliations })
@@ -184,22 +177,8 @@ export function companiesRepository(context: RepositoryContext) {
             ),
           )
           .orderBy(asc(contacts.entityId)),
-        db
-          .select(dealRecord)
-          .from(crmDeals)
-          .innerJoin(dealHeader, dealHeaderOn)
-          .where(
-            and(
-              eq(crmDeals.organizationId, org),
-              eq(crmDeals.companyEntityId, id),
-              context.readable(crmDeals.entityId),
-              appEnabledCondition(org, "crm"),
-            ),
-          )
-          .orderBy(asc(crmDeals.entityId))
-          .limit(100),
       ]);
-      return { company, level: access.level, contacts: people, deals };
+      return { company, level: access.level, contacts: people };
     },
     archiveCompany(id: string, archived: boolean) {
       return context.transaction(async (ctx) => {

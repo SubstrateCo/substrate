@@ -277,17 +277,15 @@ test("object outputs and record variants publish schemas, except reshaped file o
   expect(
     details.find((variant) => variant.type.const === "task")?.detail.properties,
   ).toHaveProperty("dueDate");
-  const deal = z
+  const company = z
     .object({
       properties: z.object({
-        deal: z.object({ properties: z.record(z.string(), z.json()) }),
+        company: z.object({ properties: z.record(z.string(), z.json()) }),
       }),
     })
-    .parse(details.find((variant) => variant.type.const === "deal")?.detail.properties?.record);
-  expect(deal.properties.deal.properties).toMatchObject({
+    .parse(details.find((variant) => variant.type.const === "company")?.detail.properties?.record);
+  expect(company.properties.company.properties).toMatchObject({
     entityId: { type: "string", format: "uuid" },
-    version: { type: "integer" },
-    stageId: { type: "string", format: "uuid" },
   });
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });

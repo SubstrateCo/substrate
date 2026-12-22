@@ -145,7 +145,6 @@ describe.each(["/api/v1"])("%s compatibility admission", (prefix) => {
       "/file-library/download",
       "/file-library/playback",
       "/tasks/export",
-      "/crm/export",
       "/contacts/export",
       "/integrations/google/link/start",
     ]) {

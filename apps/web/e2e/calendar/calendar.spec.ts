@@ -14,7 +14,7 @@ async function setApps(actor: Actor, calendar: boolean) {
         "agents",
         "files",
         "tasks",
-        "crm",
+
         ...(calendar ? ["calendar"] : []),
       ],
     },

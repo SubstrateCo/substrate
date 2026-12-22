@@ -1,8 +1,5 @@
-import type {
-  CompanyWrite,
-  contactFromMessage,
-  ContactWrite,
-} from "@substrate/contracts/contacts/input";
+import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
+import type { CompanyWrite, ContactWrite } from "@substrate/contracts/contacts/input";
 import type { ContactRecordWrite, contactTimeline } from "@substrate/contracts/contacts/records";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -32,12 +29,10 @@ export function createContactsService(deps: { publish: CommittedPublisher }) {
     ) => serviceResult(() => scope.repositories.contacts.contactListPage(input)),
     get: (scope: WorkspaceScope, id: string) =>
       serviceResult(() => scope.repositories.contacts.getContact(id)),
-    fromMessage: (scope: WorkspaceScope, input: z.output<typeof contactFromMessage>) =>
+    fromMessage: (scope: WorkspaceScope, input: ContactFromMessage) =>
       serviceResult(async () =>
         deps.publish(
-          await scope.repositories.transaction((repos) =>
-            repos.crmFromMessage.create({ ...input, kind: "contact" }),
-          ),
+          await scope.repositories.transaction((repos) => repos.contactFromMessage.create(input)),
         ),
       ),
     mutate: (scope: WorkspaceScope, input: ContactWrite) =>

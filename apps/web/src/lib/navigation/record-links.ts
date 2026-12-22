@@ -1,5 +1,6 @@
+import type { ContactFromMessage } from "@substrate/contracts/contacts/from-message";
+import type { ContactsExport } from "@substrate/contracts/contacts/records";
 import type { ContextEntityType } from "@substrate/contracts/context/input";
-import type { CrmExport, CrmRecordKind } from "@substrate/contracts/crm/input";
 
 import { linkOptions } from "@tanstack/react-router";
 
@@ -29,7 +30,6 @@ const recordLinks = {
   contact_interaction: (organizationId, { entityId }) =>
     recordOverlayLink(organizationId, entityId),
   company: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
-  deal: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   table: (organizationId, { entityId }) => tableLink(organizationId, entityId),
   table_row: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
   calendar_event: (organizationId, { entityId }) => recordOverlayLink(organizationId, entityId),
@@ -51,7 +51,6 @@ export function recordIntent(organizationId: string, record: RecordTarget) {
     case "task":
     case "contact":
     case "company":
-    case "deal":
     case "contact_interaction":
     case "calendar_event":
     case "file":
@@ -78,7 +77,7 @@ function recordOverlayLink(organizationId: string, entityId: string) {
     resetScroll: false,
   });
 }
-export type MessageSource = { type: CrmRecordKind; entityId: string };
+export type MessageSource = { type: ContactFromMessage["kind"]; entityId: string };
 
 export function messageLink(
   organizationId: string,
@@ -167,7 +166,6 @@ export type RecordLink =
   | ReturnType<typeof filesLink>
   | ReturnType<typeof taskLink>
   | ReturnType<typeof calendarLink>
-  | ReturnType<typeof crmLink>
   | ReturnType<typeof contactLink>
   | ReturnType<typeof companyLink>
   | ReturnType<typeof workLink>
@@ -197,10 +195,6 @@ export function taskLink(organizationId: string, taskId: string) {
   return linkOptions({ to: "/tasks", search: { workspaceId: organizationId, taskId } });
 }
 
-export function crmLink(organizationId: string, section: "deals", recordId?: string) {
-  return linkOptions({ to: "/crm", search: { workspaceId: organizationId, section, recordId } });
-}
-
 export function contactLink(organizationId: string, recordId?: string) {
   return linkOptions({
     to: "/contacts",
@@ -215,9 +209,12 @@ export function companyLink(organizationId: string, recordId?: string) {
   });
 }
 
-/** A contact, company or deal list, or one record in it. */
-export function directoryLink(organizationId: string, kind: CrmExport["kind"], recordId?: string) {
+/** A contact or company list, or one record in it. */
+export function directoryLink(
+  organizationId: string,
+  kind: ContactsExport["kind"],
+  recordId?: string,
+) {
   if (kind === "contacts") return contactLink(organizationId, recordId);
-  if (kind === "companies") return companyLink(organizationId, recordId);
-  return crmLink(organizationId, kind, recordId);
+  return companyLink(organizationId, recordId);
 }

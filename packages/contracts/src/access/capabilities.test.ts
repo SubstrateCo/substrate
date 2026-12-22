@@ -1,4 +1,4 @@
-import { crmRecordCapabilities, projectCapabilities, taskCapabilities } from "./capabilities";
+import { contactRecordCapabilities, projectCapabilities, taskCapabilities } from "./capabilities";
 import { expect, test } from "bun:test";
 
 test.each([
@@ -60,21 +60,19 @@ test.each([
   ["comment", false, false, false],
   ["edit", true, false, true],
   ["owner", true, true, true],
-] as const)("an active CRM record for %s", (level, canEdit, canManageAccess, canArchive) => {
-  expect(crmRecordCapabilities({ level, archived: false })).toEqual({
+] as const)("an active contact record for %s", (level, canEdit, canManageAccess, canArchive) => {
+  expect(contactRecordCapabilities({ level, archived: false })).toEqual({
     canEdit,
     canManageAccess,
-    canReassign: canEdit,
     canArchive,
   });
 });
 
-test("an archived CRM record takes no edits, sharing, or reassignment; editors may restore it", () => {
-  expect(crmRecordCapabilities({ level: "owner", archived: true })).toEqual({
+test("an archived contact record takes no edits or sharing; editors may restore it", () => {
+  expect(contactRecordCapabilities({ level: "owner", archived: true })).toEqual({
     canEdit: false,
     canManageAccess: false,
-    canReassign: false,
     canArchive: true,
   });
-  expect(crmRecordCapabilities({ level: "view", archived: true }).canArchive).toBe(false);
+  expect(contactRecordCapabilities({ level: "view", archived: true }).canArchive).toBe(false);
 });

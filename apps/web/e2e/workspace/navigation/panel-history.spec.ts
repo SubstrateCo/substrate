@@ -1,5 +1,4 @@
-import { result } from "../../../../server/integration/test-support/api";
-import { createCrm, readCrm } from "../../../../server/integration/test-support/crm";
+import { createContactRecord } from "../../../../server/integration/test-support/contacts";
 import { conversation, post, visit } from "../../test-support/fixtures";
 import { project } from "../../test-support/tasks";
 import { test } from "../../test-support/workspace-fixtures";
@@ -42,7 +41,7 @@ test("contact sheets dismiss back to their opener without closed-state entries",
   client,
 }) => {
   for (const displayName of ["Dismiss contact", "Double close"])
-    await createCrm(account, { action: "createContact", displayName });
+    await createContactRecord(account, { action: "createContact", displayName });
   // Each step has its own page, so the steps run side by side.
   await parallelSteps([
     [
@@ -112,8 +111,8 @@ test("contact history survives unscoped URLs, mouse navigation, direct loads, an
     "Reloaded contact",
     "Scoped history",
   ])
-    await createCrm(account, { action: "createContact", displayName });
-  const direct = await createCrm(account, {
+    await createContactRecord(account, { action: "createContact", displayName });
+  const direct = await createContactRecord(account, {
     action: "createContact",
     displayName: "Direct contact",
   });
@@ -246,28 +245,20 @@ test("contact history survives unscoped URLs, mouse navigation, direct loads, an
   ]);
 });
 
-test("nested records, deals, tasks, and threads close without creating history entries", async ({
+test("nested records, tasks, and threads close without creating history entries", async ({
   account,
   client,
 }) => {
-  const contact = await createCrm(account, {
+  const contact = await createContactRecord(account, {
     action: "createContact",
     displayName: "Nested contact",
   });
-  await createCrm(account, {
+  await createContactRecord(account, {
     action: "createInteraction",
     participants: [contact.entityId],
     kind: "call",
     occurredAt: new Date().toISOString(),
     summary: "History call",
-  });
-  const stages = await result<{ id: string }[]>(await readCrm(account, "pipeline"));
-  const customer = await createCrm(account, { action: "createCompany", name: "History customer" });
-  await createCrm(account, {
-    action: "createDeal",
-    title: "History deal",
-    stageId: stages[0]!.id,
-    companyEntityId: customer.entityId,
   });
   const created = await project(account);
   const task = await post<{ id: string }>(account, "tasks/mutations", {
@@ -309,27 +300,6 @@ test("nested records, deals, tasks, and threads close without creating history e
         await page.goBack();
         await page.goBack();
         await expect(page.getByRole("dialog")).toHaveCount(0);
-      },
-    ],
-
-    [
-      "the default CRM section is a stable background for deal history",
-      async () => {
-        const user = await client(account);
-        const { page } = user;
-        await visit(user, undefined, "/crm");
-        await expect(page).toHaveURL(/section=deals/);
-        await page.getByRole("link", { name: "History deal", exact: true }).click();
-        const sheet = page.getByRole("dialog", { name: "Deal", exact: true });
-        await expect(sheet).toBeVisible();
-        const length = await page.evaluate(() => history.length);
-        await sheet.getByRole("button", { name: "Close deal", exact: true }).click();
-        await expect(sheet).toHaveCount(0);
-        expect(await page.evaluate(() => history.length)).toBe(length);
-        await page.goForward();
-        await expect(
-          sheet.getByRole("heading", { name: "History deal", exact: true }),
-        ).toBeVisible();
       },
     ],
 

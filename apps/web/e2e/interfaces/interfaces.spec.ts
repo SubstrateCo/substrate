@@ -35,7 +35,7 @@ async function enable(actor: Actor) {
         "agents",
         "files",
         "tasks",
-        "crm",
+
         "tables",
         "interfaces",
       ],

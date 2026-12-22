@@ -157,8 +157,7 @@ test("company knowledge reads company scalars once without detail collections", 
   });
   expect(saved.summary).toContain("[open] Pilot awaits legal approval.");
   expect(tracked.queries.filter((query) => selectsFrom(query, "companies"))).toHaveLength(1);
-  for (const table of ["contact_affiliations", "crm_deals"])
-    expect(tracked.queries.filter((query) => selectsFrom(query, table))).toEqual([]);
+  expect(tracked.queries.filter((query) => selectsFrom(query, "contact_affiliations"))).toEqual([]);
   tracked.queries.length = 0;
   expect(
     await maintainCompanyKnowledge(context, x.company.entityId, {

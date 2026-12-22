@@ -1,5 +1,5 @@
-import { concurrently, rejected, result } from "../test-support/api";
-import { createCrm, readCrm } from "../test-support/crm";
+import { concurrently, result } from "../test-support/api";
+import { createContactRecord, readContactRecord } from "../test-support/contacts";
 import { appOrigin } from "../test-support/environment";
 import { test } from "../test-support/fixtures";
 import { provisionWorkspaceSession } from "../test-support/organizations";
@@ -30,19 +30,22 @@ test("a new organization uses contacts and interactions with no optional app ena
       enabledApps: ["messages", "contacts", "interactions", "agents", "files"],
     });
 
-    const contact = await createCrm(owner, { action: "createContact", displayName: "Ada Park" });
-    await createCrm(owner, {
+    const contact = await createContactRecord(owner, {
+      action: "createContact",
+      displayName: "Ada Park",
+    });
+    await createContactRecord(owner, {
       action: "addIdentifier",
       contactEntityId: contact.entityId,
       type: "email",
       value: "ada@example.com",
     });
-    await createCrm(owner, {
+    await createContactRecord(owner, {
       action: "updateContact",
       entityId: contact.entityId,
       notes: "Prefers email",
     });
-    const interaction = await createCrm(owner, {
+    const interaction = await createContactRecord(owner, {
       action: "createInteraction",
       participants: [contact.entityId],
       kind: "call",
@@ -53,10 +56,10 @@ test("a new organization uses contacts and interactions with no optional app ena
     await concurrently(
       async () =>
         expect(
-          await result(await readCrm(owner, "contact", { entityId: contact.entityId })),
+          await result(await readContactRecord(owner, "contact", { entityId: contact.entityId })),
         ).toMatchObject({ profile: { displayName: "Ada Park", notes: "Prefers email" } }),
       async () =>
-        expect(await result(await readCrm(owner, "contacts"))).toMatchObject([
+        expect(await result(await readContactRecord(owner, "contacts"))).toMatchObject([
           { contact: { entityId: contact.entityId } },
         ]),
       async () => {
@@ -69,7 +72,9 @@ test("a new organization uses contacts and interactions with no optional app ena
       },
       async () =>
         expect(
-          await result(await readCrm(owner, "interactions", { contactEntityId: contact.entityId })),
+          await result(
+            await readContactRecord(owner, "interactions", { contactEntityId: contact.entityId }),
+          ),
         ).toMatchObject([{ entityId: interaction.entityId, summary: "Intro call" }]),
       async () =>
         expect(
@@ -100,19 +105,23 @@ test("a new organization uses contacts and interactions with no optional app ena
     );
     expect(lead.entityType).toBe("contact");
     expect(
-      await result(await readCrm(owner, "contact", { entityId: lead.entityId })),
+      await result(await readContactRecord(owner, "contact", { entityId: lead.entityId })),
     ).toMatchObject({
       profile: { displayName: "Ben Ode" },
     });
 
-    // Companies are core; deals belong to the CRM app, which this organization has off.
     const company = await result<{ entityId: string }>(
-      await post("/api/v1/contacts/companies/mutations", { action: "createCompany", name: "Co" }),
+      await post("/api/v1/contacts/from-message", {
+        kind: "company",
+        messageId: message.id,
+        requestId: randomUUID(),
+        consentToRecordAudience: true,
+        fields: { name: "Co" },
+      }),
     );
     expect(
-      await result(await readCrm(owner, "company", { entityId: company.entityId })),
+      await result(await readContactRecord(owner, "company", { entityId: company.entityId })),
     ).toMatchObject({ company: { name: "Co" } });
-    await rejected(await readCrm(owner, "pipeline"));
   } finally {
     const activated = await sharedOwner.request.post("/api/auth/organization/set-active", {
       headers: { origin: appOrigin },

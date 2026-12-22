@@ -14,7 +14,6 @@ import { test } from "node:test";
 const allowed = {
   "packages/database/src/features/calendar/completion/contact-name.ts":
     "Role mailbox names, not entity types.",
-  "packages/database/src/features/crm/follow-ups.ts": "CRM follow-up sources; CRM per-type code.",
   "apps/web/src/components/search/workspace-search.tsx":
     "Workspace search tabs mix tasks and projects with messages.",
   "apps/web/src/lib/agent-work/requests/proposal-target.ts":
@@ -127,17 +126,17 @@ function entityTypeLists(source: string) {
 
 void test("finds entity types in arrays, unions and arguments, not in cases or comments", () => {
   const found = (source: string) => entityTypeLists(source).map((list) => list.types);
-  assert.deepEqual(found(`const kinds = ["contact", "company", "deal"] as const;`), [
-    ["contact", "company", "deal"],
+  assert.deepEqual(found(`const kinds = ["contact", "company", "task"] as const;`), [
+    ["contact", "company", "task"],
   ]);
-  assert.deepEqual(found(`type Kind =\n  | "company"\n  | "deal";`), [["company", "deal"]]);
+  assert.deepEqual(found(`type Kind =\n  | "company"\n  | "task";`), [["company", "task"]]);
   assert.deepEqual(found(`requireAccess(id, "edit", { type: ["task", "project"] })`), [
     ["task", "project"],
   ]);
   assert.deepEqual(found(`["task", "message", "not_a_record"]`), []);
-  assert.deepEqual(found(`case "company":\ncase "deal":`), []);
-  assert.deepEqual(found(`// "company" | "deal"\n/* ["task", "project"] */`), []);
-  assert.deepEqual(found("const text = `${'company'} | deal`;"), []);
+  assert.deepEqual(found(`case "company":\ncase "task":`), []);
+  assert.deepEqual(found(`// "company" | "task"\n/* ["task", "project"] */`), []);
+  assert.deepEqual(found("const text = `${'company'} | task`;"), []);
 });
 
 void test("source code derives entity type lists from the record registry", () => {

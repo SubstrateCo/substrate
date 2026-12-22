@@ -41,21 +41,15 @@ for (const archived of ["task", "project"] as const) {
 test("context links check both ends, navigate in both directions, and never grant access", async () => {
   await f.verifyEmails();
   const a = f.forActor(f.alice);
-  const b = f.forActor(f.bob);
-  // Deals are shared through grants; companies and contacts are workspace-wide.
-  const buyer = await a.contacts.createContact({ displayName: "Buyer" });
-  const [stage] = await a.crm.ensurePipeline();
-  const deal = (title: string) =>
-    a.crm.createDeal({ title, contactEntityIds: [buyer.entityId], stageId: stage!.id });
-  const source = await deal("Source");
-  const target = await deal("Restricted target");
-  await a.crm.share(source.entityId, f.bob, "edit");
+  const source = await a.projects.create({ name: "Source" });
+  const target = await a.projects.create({ name: "Restricted target" });
+  await a.projects.share(source.entityId, f.bob, "edit");
   expect(
     await rejection(f.context("bob").changeRecordLink(source.entityId, target.entityId, false)),
   ).toMatchObject({ name: "AccessDeniedError" });
   await f.context().changeRecordLink(source.entityId, target.entityId, false);
   expect(await links("bob", source.entityId)).toEqual([]);
-  await a.crm.share(target.entityId, f.bob, "view");
+  await a.projects.share(target.entityId, f.bob, "view");
   expect(await links("bob", source.entityId)).toMatchObject([
     { entityId: target.entityId, title: "Restricted target" },
   ]);
@@ -65,16 +59,16 @@ test("context links check both ends, navigate in both directions, and never gran
   expect(
     await rejection(f.context("bob").changeRecordLink(target.entityId, source.entityId, true)),
   ).toMatchObject({ name: "AccessDeniedError" });
-  await a.crm.revoke(target.entityId, f.bob);
+  await a.projects.revoke(target.entityId, f.bob);
   expect(await links("bob", source.entityId)).toEqual([]);
   expect(
     await rejection(f.context("bob").changeRecordLink(source.entityId, target.entityId, true)),
   ).toMatchObject({ name: "AccessDeniedError" });
-  await a.crm.share(target.entityId, f.bob, "view");
+  await a.projects.share(target.entityId, f.bob, "view");
   await f.context("bob").changeRecordLink(source.entityId, target.entityId, true);
   expect(await links("alice", source.entityId)).toEqual([]);
   expect(await links("alice", target.entityId)).toEqual([]);
-  expect((await b.crm.getDeal(target.entityId)).level).toBe("view");
+  expect(await f.accessLevel(f.bob, target.entityId)).toBe("view");
 });
 
 test("context links reject foreign, unsupported, self and archived sources", async () => {

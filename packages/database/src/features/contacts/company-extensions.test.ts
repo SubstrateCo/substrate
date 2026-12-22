@@ -33,10 +33,7 @@ const activity = (entityId: string) =>
 test("company extensions drive live mixed projections, filters, writes and exact diffs with Tables disabled", async () => {
   await f.db
     .insert(organizationApps)
-    .values([
-      { organizationId: f.orgA, appId: "tables", enabled: false },
-      { organizationId: f.orgA, appId: "crm", enabled: false },
-    ])
+    .values([{ organizationId: f.orgA, appId: "tables", enabled: false }])
     .onConflictDoUpdate({
       target: [organizationApps.organizationId, organizationApps.appId],
       set: { enabled: false },

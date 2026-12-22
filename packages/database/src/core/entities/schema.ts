@@ -42,7 +42,7 @@ export const entities = pgTable(
     createdByActorEntityId: uuid("created_by_actor_entity_id"),
     /** The agent turn that created the record. Core does not reference agent work. */
     originTurnId: uuid("origin_turn_id"),
-    /** The actor responsible for the record, such as a task's assignee or a deal's owner. */
+    /** The actor responsible for the record, such as a task's assignee. */
     responsibleActorEntityId: uuid("responsible_actor_entity_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

@@ -1,7 +1,6 @@
 import { calendarEventRange } from "./calendar/input.ts";
 import { interactionFields } from "./context/interactions.ts";
 import { notificationPosition } from "./context/notification-groups.ts";
-import { crmReportDeals } from "./crm/report-input.ts";
 import { expect, test } from "bun:test";
 
 const organizationId = "00000000-0000-4000-8000-000000000001";
@@ -35,13 +34,10 @@ test("notification cursor normalization retains PostgreSQL microsecond precision
   expect(position("2026-11-22T21:00:00.000002Z").at).toBe("2026-11-22T21:00:00.000002Z");
 });
 
-test("calendar ranges and CRM report bounds reach services as UTC", () => {
+test("calendar ranges reach services as UTC", () => {
   const range = { from: "2026-11-22T16:00:00-05:00", until: "2026-11-22T17:00:00-05:00" };
   expect(calendarEventRange.parse({ organizationId, ...range })).toMatchObject({
     from: "2026-11-22T21:00:00.000Z",
     until: "2026-11-22T22:00:00.000Z",
   });
-  expect(
-    crmReportDeals.parse({ organizationId, cohort: "closed", from: range.from, to: range.until }),
-  ).toMatchObject({ from: "2026-11-22T21:00:00.000Z", to: "2026-11-22T22:00:00.000Z" });
 });

@@ -21,9 +21,8 @@ const hintedContext: ReadonlySet<unknown> = new Set([
  * Whether realtime hints for the workspace refresh every change to this query, as the domain
  * policy maps them. Families without a hint, or with doubtful coverage, are left out: agent work
  * and attention, which derive state on read; meetings, presence, link metadata, calendars (state
- * that follows the clock, and provider syncs), CRM timelines (interaction writes hint contacts, not
- * the deals and companies that list them), scoped search and record labels; user, harness and desktop
- * keys.
+ * that follows the clock, and provider syncs), company timelines (interaction writes hint their
+ * contacts), scoped search and record labels; user, harness and desktop keys.
  */
 function hintCovered(queryKey: QueryKey, organizationId: string) {
   const organization = queryKeys.organization(organizationId);
@@ -58,7 +57,6 @@ function hintCovered(queryKey: QueryKey, organizationId: string) {
     case "contacts":
     case "file-library":
       return true;
-    case "crm":
     case "contact-records":
       return part !== "timeline";
     default:

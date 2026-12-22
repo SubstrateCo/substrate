@@ -19,7 +19,6 @@ import {
   relatedContextCache,
 } from "./context/links";
 import type { SearchInput } from "./context/search";
-import { dealRecordCache } from "./crm/options";
 import { queryKeys } from "./keys";
 import { conversationListCache, messageHistoryCache } from "./messaging/options";
 import { tableRowCache, tableRowsCache } from "./tables/options";
@@ -71,7 +70,6 @@ const cachedQueries = [
   tableRowsCache,
   tableRowCache,
   calendarEventCache,
-  dealRecordCache,
   contactRecordCache,
   companyRecordCache,
 ];
@@ -348,7 +346,6 @@ function workTargets(
 ): QueryTarget[] {
   const statusOnly = taskAspects?.length === 1;
   const shared: QueryTarget[] = [
-    { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
     { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
     { queryKey: queryKeys.conversations(organizationId), discussesWork: { projectId, taskIds } },
     ...searchTargets(organizationId),
@@ -620,7 +617,6 @@ export function domainTargets(
       if (detail.projectId)
         return workTargets(organizationId, detail.projectId, detail.taskIds, detail.taskAspects);
       return [
-        { queryKey: [...queryKeys.crm(organizationId), "follow-ups"] },
         { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
         { queryKey: queryKeys.tasks(organizationId) },
         { queryKey: queryKeys.recordAttachments(organizationId) },
@@ -643,7 +639,6 @@ export function domainTargets(
         { queryKey: queryKeys.calendar(organizationId) },
         { queryKey: queryKeys.contacts(organizationId) },
         { queryKey: queryKeys.contactInteractions(organizationId) },
-        { queryKey: queryKeys.crm(organizationId) },
         { queryKey: queryKeys.contactRecords(organizationId) },
         { queryKey: queryKeys.activity(organizationId) },
         { queryKey: queryKeys.related(organizationId) },

@@ -26,17 +26,13 @@ export function ContactCollection({
     ),
     enabled: !debounced.pending,
   });
-  const rows: ContactListRow[] | undefined = Array.isArray(query.data)
-    ? query.data.flatMap((row) => {
-        if ("contact" in row) {
-          const { entityId, displayName, notes } = row.contact;
-          return [{ entityId, name: displayName, description: notes }];
-        }
-        if ("domain" in row)
-          return [{ entityId: row.entityId, name: row.name, description: row.domain }];
-        return [];
-      })
-    : undefined;
+  const rows: ContactListRow[] | undefined = query.data?.map((row) => {
+    if ("contact" in row) {
+      const { entityId, displayName, notes } = row.contact;
+      return { entityId, name: displayName, description: notes };
+    }
+    return { entityId: row.entityId, name: row.name, description: row.domain };
+  });
   return (
     <RecordCollection
       kind={kind}

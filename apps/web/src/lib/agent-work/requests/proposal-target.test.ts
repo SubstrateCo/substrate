@@ -32,7 +32,6 @@ const ids = {
   lee: id(31),
   stranger: id(32),
   northwind: id(40),
-  renewal: id(41),
   ada: id(42),
   intro: id(43),
 };
@@ -62,7 +61,6 @@ const labels = new Map(
     label(ids.dana, "actor", "Dana"),
     label(ids.lee, "actor", "Lee"),
     label(ids.northwind, "company", "Northwind"),
-    label(ids.renewal, "deal", "Northwind renewal"),
     label(ids.ada, "contact", "Ada Park"),
     label(ids.intro, "contact_interaction", "Ada Park: Intro call"),
   ].map((entry) => [entry.id, entry]),
@@ -478,17 +476,17 @@ describe("archive-record calls", () => {
       record: { access: "visible", label: "Launch", link: { to: "/tasks" } },
     });
     expect(proposalTargetHidden(project)).toBe(false);
-    const deal = proposalTarget(
-      call("archive_record", { recordId: ids.renewal, archived: true }),
+    const company = proposalTarget(
+      call("archive_record", { recordId: ids.northwind, archived: true }),
       lookups,
     );
     const contact = proposalTarget(
       call("archive_record", { recordId: ids.ada, archived: false }),
       lookups,
     );
-    expect(deal).toMatchObject({
+    expect(company).toMatchObject({
       kind: "record",
-      record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
+      record: { access: "visible", label: "Northwind", link: { to: "." } },
     });
     expect(contact).toMatchObject({
       input: { archived: false },
@@ -513,7 +511,7 @@ describe("share-record calls", () => {
       lookups,
     );
     const revoke = proposalTarget(
-      call("share_record", { recordId: ids.renewal, actorId: ids.lee, level: null }),
+      call("share_record", { recordId: ids.launch, actorId: ids.lee, level: null }),
       lookups,
     );
     expect(share).toMatchObject({
@@ -524,7 +522,7 @@ describe("share-record calls", () => {
     });
     expect(revoke).toMatchObject({
       input: { level: null },
-      record: { access: "visible", label: "Northwind renewal" },
+      record: { access: "visible", label: "Launch" },
       person: { access: "visible", label: "Lee" },
     });
   });
@@ -619,7 +617,7 @@ describe("calls without a typed preview", () => {
     const attach = proposalTarget(
       call("attach_message", {
         messageId: ids.question,
-        target: { type: "deal", id: ids.renewal },
+        target: { type: "company", id: ids.northwind },
       }),
       lookups,
     );
@@ -632,14 +630,14 @@ describe("calls without a typed preview", () => {
         },
         {
           label: "Target",
-          record: { access: "visible", label: "Northwind renewal", link: { to: "." } },
+          record: { access: "visible", label: "Northwind", link: { to: "." } },
         },
       ],
     });
     if (attach.type !== "generic") throw new Error("Expected generic fields");
     const targetField = attach.fields.find((field) => field.label === "Target");
     if (targetField?.kind !== "record") throw new Error("Expected a target record");
-    expectOverlayRecord(targetField.record, ids.renewal);
+    expectOverlayRecord(targetField.record, ids.northwind);
   });
 
   test("a record ID the viewer can't open is hidden and blocks approval", () => {

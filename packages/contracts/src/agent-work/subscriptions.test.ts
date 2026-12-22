@@ -95,9 +95,9 @@ test("a task transition cannot be combined with unrelated triggers or record typ
   expect(ownerCreateSubscriptionInput.safeParse({ ...task, taskStatus: "done" }).success).toBe(
     false,
   );
-  expect(ownerCreateSubscriptionInput.safeParse({ ...task, recordTypes: ["deal"] }).success).toBe(
-    false,
-  );
+  expect(
+    ownerCreateSubscriptionInput.safeParse({ ...task, recordTypes: ["company"] }).success,
+  ).toBe(false);
   expect(
     ownerCreateSubscriptionInput.safeParse({ ...task, events: ["progress", "comments"] }).success,
   ).toBe(false);
