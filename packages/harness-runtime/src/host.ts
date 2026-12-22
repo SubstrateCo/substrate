@@ -53,6 +53,11 @@ export function createHarnessHost<Binding = unknown>(
       const assertOpen = () => {
         if (disposed) throw new HarnessError("disposed", "Harness host is disposed.");
       };
+      const assertHarness = (input: { harness: HarnessKind }) => {
+        assertOpen();
+        if (!harnessKinds.includes(input.harness))
+          throw new HarnessError("invalid-harness", "Unknown harness.");
+      };
       const events = createHostEvents(clock, options.log);
       const authChanged = (harness: HarnessKind) => {
         readiness.invalidateModels(harness);
@@ -148,9 +153,7 @@ export function createHarnessHost<Binding = unknown>(
           runLifecycle(sessions.closeOrganization(organizationId)),
         resetMcpConnection: (input) => runLifecycle(sessions.resetMcpConnection(input)),
         async signIn(input) {
-          assertOpen();
-          if (!harnessKinds.includes(input.harness))
-            throw new HarnessError("invalid-harness", "Unknown harness.");
+          assertHarness(input);
           return runLifecycle(signIns.start(input));
         },
         async readSignIn(input) {
@@ -166,9 +169,7 @@ export function createHarnessHost<Binding = unknown>(
           await runLifecycle(signIns.cancel(input));
         },
         async signOut(input) {
-          assertOpen();
-          if (!harnessKinds.includes(input.harness))
-            throw new HarnessError("invalid-harness", "Unknown harness.");
+          assertHarness(input);
           return runLifecycle(
             signIns
               .signOut(input)
@@ -176,9 +177,7 @@ export function createHarnessHost<Binding = unknown>(
           );
         },
         async installHarness(input) {
-          assertOpen();
-          if (!harnessKinds.includes(input.harness))
-            throw new HarnessError("invalid-harness", "Unknown harness.");
+          assertHarness(input);
           return runLifecycle(installs.start(input));
         },
         async readInstall(input) {
