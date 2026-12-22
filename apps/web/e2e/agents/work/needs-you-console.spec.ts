@@ -159,7 +159,10 @@ test("reviewing another agent's decision in Needs you preserves the message draf
   await finishTurn(account, writer.turn, { status: "completed" });
   const user = await client(account);
   await visit(user, undefined, "/agents", { agentId: writer.agent.id });
-  const editor = user.page.getByRole("textbox", { name: "Message Writer", exact: true });
+  const editor = user.page.getByRole("textbox", {
+    name: "Start a new topic with Writer",
+    exact: true,
+  });
   const draft = "Keep this draft while I review the announcement.";
   await editor.fill(draft);
   await user.page

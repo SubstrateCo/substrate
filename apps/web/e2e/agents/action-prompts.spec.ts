@@ -22,7 +22,10 @@ test("action prompts reuse the default agent DM without losing its draft or send
   const user = await client(account);
   await visit(user, undefined, "/tasks");
   await user.page.getByRole("button", { name: "New project", exact: true }).first().click();
-  const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
+  const editor = user.page.getByRole("textbox", {
+    name: `Start a new topic with ${agent.name}`,
+    exact: true,
+  });
   await expect(editor).toContainText("Create a project");
   await expect(editor).toBeFocused();
   const dm = new URL(user.page.url()).searchParams.get("conversationId");
@@ -61,7 +64,10 @@ test("contextual action chips retain their record IDs through editing and sendin
   const user = await client(account);
   await visit(user, undefined, "/contacts", { record: contact.entityId });
   await user.page.getByRole("button", { name: "Add contact method", exact: true }).click();
-  const editor = user.page.getByRole("textbox", { name: `Message ${agent.name}`, exact: true });
+  const editor = user.page.getByRole("textbox", {
+    name: `Start a new topic with ${agent.name}`,
+    exact: true,
+  });
   await expect(editor).toContainText("Jamie Rivera");
   await expect(editor.locator("[data-reference-chip]")).toHaveCount(1);
   expect(new URL(user.page.url()).searchParams.get("conversationId")).toBe(dm.id);
@@ -87,7 +93,7 @@ test("a default changed on another device does not send the next draft to the pr
   const create = user.page.getByRole("button", { name: "New project", exact: true }).first();
   await create.click();
   const firstEditor = user.page.getByRole("textbox", {
-    name: `Message ${first.name}`,
+    name: `Start a new topic with ${first.name}`,
     exact: true,
   });
   await expect(firstEditor).toContainText("Create a project");
@@ -102,9 +108,9 @@ test("a default changed on another device does not send the next draft to the pr
       sends.push(request.postData() ?? "");
   });
   await create.click();
-  await expect(user.page.getByRole("textbox", { name: `Message ${next.name}` })).toContainText(
-    "Create a project",
-  );
+  await expect(
+    user.page.getByRole("textbox", { name: `Start a new topic with ${next.name}` }),
+  ).toContainText("Create a project");
   expect(new URL(user.page.url()).searchParams.get("conversationId")).not.toBe(firstDm);
   await expect(user.page.getByRole("article")).toHaveCount(0);
   await user.page.getByRole("link", { name: first.name, exact: true }).click();
