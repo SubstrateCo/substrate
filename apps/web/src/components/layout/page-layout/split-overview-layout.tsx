@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { PageBody } from "@/components/layout/page-layout/page-body";
+import { PageView } from "@/components/layout/page-layout/page-view";
 import { cva } from "class-variance-authority";
 
 const gridVariants = cva("grid min-h-0 min-w-0 flex-1 gap-6", {
@@ -78,7 +78,7 @@ export function SplitOverviewLayout({
       aria-label={label}
       className="@container/overview flex min-h-0 min-w-0 flex-1 flex-col"
     >
-      <PageBody width="full" scroll="content" header={header}>
+      <PageView scroll="content" header={header}>
         <div className={gridVariants({ layout })}>
           <Main aria-label={mainLabel} className={mainVariants({ layout })}>
             {toolbar && <div className="shrink-0 space-y-4 border-b pb-4">{toolbar}</div>}
@@ -95,7 +95,7 @@ export function SplitOverviewLayout({
             <div className={asideVariants({ asideFirst: asideFirstOnMobile })}>{aside}</div>
           )}
         </div>
-      </PageBody>
+      </PageView>
     </section>
   );
 }

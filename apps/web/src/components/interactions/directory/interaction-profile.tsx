@@ -14,7 +14,7 @@ import type { InteractionProfileTab } from "../interaction-types";
 import { InteractionTimeline } from "../timeline/interaction-timeline";
 import { RelationshipMap } from "./relationship-map";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
-import { PageStack, PageTabBar } from "@/components/layout/page-layout";
+import { PageView, PageTabBar } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -77,56 +77,62 @@ export function InteractionProfile({
       onRetry={() => void profile.refetch()}
     >
       {(data) => (
-        <PageStack>
-          <div className="shrink-0 space-y-2">
-            <BackLink>
-              <Link
-                to="/interactions"
-                search={(previous) => ({
-                  ...previous,
-                  section: kind.section,
-                  profileId: undefined,
-                  tab: undefined,
-                  profileScope: undefined,
-                  search: undefined,
-                  kind: undefined,
-                  origin: undefined,
-                })}
-              >
-                {kind.back}
-              </Link>
-            </BackLink>
-            <PageHeader
-              title={data.title}
-              actions={
-                <>
-                  <Button variant="outline" size="sm" asChild>
-                    {kind.renderOpen(organizationId, entityId)}
-                  </Button>
-                  {createAction}
-                </>
-              }
-            />
-          </div>
-          <Tabs
-            variant="line"
-            contentLayout="column"
-            value={tab}
-            onValueChange={(value) => push({ tab: value === "map" ? "map" : "activity" })}
-            layout="fill"
+        <Tabs
+          variant="line"
+          contentLayout="column"
+          value={tab}
+          onValueChange={(value) => push({ tab: value === "map" ? "map" : "activity" })}
+          layout="fill"
+        >
+          <PageView
+            scroll="content"
+            header={
+              <PageHeader
+                title={data.title}
+                leading={
+                  <BackLink>
+                    <Link
+                      to="/interactions"
+                      search={(previous) => ({
+                        ...previous,
+                        section: kind.section,
+                        profileId: undefined,
+                        tab: undefined,
+                        profileScope: undefined,
+                        search: undefined,
+                        kind: undefined,
+                        origin: undefined,
+                      })}
+                    >
+                      {kind.back}
+                    </Link>
+                  </BackLink>
+                }
+                actions={
+                  <>
+                    <Button variant="outline" size="sm" asChild>
+                      {kind.renderOpen(organizationId, entityId)}
+                    </Button>
+                    {createAction}
+                  </>
+                }
+              />
+            }
+            navigation={
+              <PageTabBar>
+                <TabsList aria-label="Profile sections">
+                  <TabsTrigger value="activity">
+                    <List aria-hidden />
+                    Activity record
+                  </TabsTrigger>
+                  <TabsTrigger value="map">
+                    <Network aria-hidden />
+                    Relationship map
+                  </TabsTrigger>
+                </TabsList>
+              </PageTabBar>
+            }
           >
-            <PageTabBar variant="inline">
-              <TabsList aria-label="Profile sections">
-                <TabsTrigger value="activity">
-                  <List aria-hidden />
-                  Activity record
-                </TabsTrigger>
-                <TabsTrigger value="map">
-                  <Network aria-hidden />
-                  Relationship map
-                </TabsTrigger>
-              </TabsList>
-            </PageTabBar>
             <TabsContent value="activity">
               <InteractionTimeline
                 key={scope}
@@ -137,8 +143,8 @@ export function InteractionProfile({
             <TabsContent value="map">
               <RelationshipMap title={data.title} type={type} connections={data.connections} />
             </TabsContent>
-          </Tabs>
-        </PageStack>
+          </PageView>
+        </Tabs>
       )}
     </ResourceBoundary>
   );

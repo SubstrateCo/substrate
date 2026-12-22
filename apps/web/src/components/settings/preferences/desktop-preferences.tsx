@@ -43,10 +43,7 @@ function DesktopPreferencesCard({ bridge }: { bridge: DesktopSettingsAPI }) {
   const reminders = settings.data?.meetingReminders;
   const saveReminders = (next: MeetingReminderSettings) => updateReminders.mutate(next);
   return (
-    <SettingsSection
-      title="Desktop"
-      description="Your agents run on this computer while Substrate is open."
-    >
+    <SettingsSection title="Desktop">
       {settings.isError ? (
         <ErrorState
           variant="compact"

@@ -35,7 +35,7 @@ export function UserPreferences({ organizationId }: { organizationId: string | n
   const quickReactions = useQuickReactionSlots();
   const emojis = quickReactions.map((item) => item?.emoji ?? "");
   return (
-    <SettingsPanel title="Preferences" description="Settings for this device only.">
+    <SettingsPanel title="Preferences">
       <SettingsSection title="Appearance">
         <SettingsCard>
           <SettingsRow

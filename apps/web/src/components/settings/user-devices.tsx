@@ -57,16 +57,8 @@ export function UserDevices({
     );
   }
   return (
-    <SettingsPanel
-      title="Devices"
-      description="To add a computer, sign in to the Substrate desktop app on it."
-    >
-      <SettingsSection
-        title="Registered desktops"
-        description={
-          organizationId ? "Select an agent in this workspace to change where it runs." : undefined
-        }
-      >
+    <SettingsPanel title="Devices">
+      <SettingsSection title="Registered desktops">
         <ResourceBoundary
           state={resourceState(devices)}
           name="desktops"

@@ -224,10 +224,7 @@ function PipelineSettings({ stages, canEdit }: { stages: Stage[]; canEdit: boole
             )
           : undefined;
         return (
-          <SettingsSection
-            title="Pipeline"
-            description="Renaming or reordering keeps deal history."
-          >
+          <SettingsSection title="Pipeline">
             <SettingsFormCard
               label="CRM pipeline"
               dirty={dirty}
@@ -329,7 +326,7 @@ function PipelineStageRow({
 
 function PipelineSection({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   return (
-    <SettingsSection title="Pipeline" description="Renaming or reordering keeps deal history.">
+    <SettingsSection title="Pipeline">
       <SettingsCard label="CRM pipeline" footer={footer}>
         {children}
       </SettingsCard>

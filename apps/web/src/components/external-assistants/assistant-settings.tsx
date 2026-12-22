@@ -26,25 +26,21 @@ const pages = [
     key: "overview",
     label: "General",
     icon: SlidersHorizontal,
-    description: "Its name, account label and instructions.",
   },
   {
     key: "appearance",
     label: "Appearance",
     icon: Palette,
-    description: "How it looks in messages, lists and pickers.",
   },
   {
     key: "running",
     label: "Connection",
     icon: Plug,
-    description: "How it connects and receives new messages.",
   },
   {
     key: "skills",
     label: "Apps",
     icon: Blocks,
-    description: "Substrate apps and the tools it can use.",
   },
 ] as const;
 
@@ -109,7 +105,11 @@ export function AssistantSettings({
     },
   ];
   return (
-    <AgentSettingsLayout groups={groups} title={selected.label} description={selected.description}>
+    <AgentSettingsLayout
+      groups={groups}
+      title={selected.label}
+      width={page === "skills" ? "full" : "reading"}
+    >
       {page === "running" && (
         <AssistantConnection
           assistant={assistant}
@@ -148,7 +148,6 @@ export function AssistantSettings({
       )}
       {page === "skills" && (
         <AppToggles
-          description="Each app adds tools the assistant can use. It can always reply, message and search."
           disabledApps={assistant.disabledApps}
           pending={apps.pending}
           error={apps.error}

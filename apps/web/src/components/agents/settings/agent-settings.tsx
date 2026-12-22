@@ -47,14 +47,6 @@ const pageGroups: readonly { label: string; pages: readonly AgentSettingsPage[] 
   { label: "Tools", pages: ["skills", "mcps"] },
 ];
 
-const pageDescriptions: Record<Exclude<AgentSettingsPage, "mcps">, string> = {
-  overview: "Its name, model and instructions.",
-  appearance: "How it looks in messages, lists and pickers.",
-  running:
-    "Where it runs and which of your messages start its work. Its home desktop keeps each turn’s steps for 90 days after the turn ends.",
-  skills: "Substrate apps and the skills it can load when a task needs them.",
-};
-
 function AgentGeneralSettings(props: {
   agent: AgentConfigurationView;
   local: boolean;
@@ -127,7 +119,6 @@ function AgentApps({ agent }: { agent: AgentConfigurationView }) {
   const shown = save.isPending && save.variables.id === agent.id ? save.variables : agent;
   return (
     <AppToggles
-      description="Each app adds its skill and tools. It can always reply, message and search."
       disabledApps={shown.disabledApps ?? agent.disabledApps}
       pending={save.isPending}
       error={save.variables?.id === agent.id ? save.error : null}
@@ -202,11 +193,9 @@ export function AgentSettings(props: {
 
   return (
     <AgentSettingsLayout
+      width={page === "skills" || page === "mcps" ? "full" : "reading"}
       groups={groups}
       title={agentSettingsPageLabels[page]}
-      description={
-        page === "mcps" ? `Choose which connections ${agent.name} can use.` : pageDescriptions[page]
-      }
       actions={
         page === "mcps" ? (
           <Button asChild variant="link" size="selection">

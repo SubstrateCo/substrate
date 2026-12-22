@@ -1,11 +1,6 @@
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
-import {
-  PageBody,
-  PageContent,
-  PageLayout,
-  PageNavigationSidebar,
-} from "@/components/layout/page-layout";
+import { PageContent, PageLayout, PageNavigationSidebar } from "@/components/layout/page-layout";
 import { contactsSections } from "@/lib/contacts/sections";
 import { sectionNavItems } from "@/routes/-helpers";
 import { Building2, Users } from "lucide-react";
@@ -33,9 +28,7 @@ function ContactsLayout() {
         items={sectionNavItems("/contacts", organizationId, section, sections)}
       />
       <PageContent key={section ?? "people"}>
-        <PageBody>
-          <Outlet />
-        </PageBody>
+        <Outlet />
       </PageContent>
     </PageLayout>
   );

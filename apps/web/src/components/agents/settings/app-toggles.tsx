@@ -16,14 +16,11 @@ const appCopy: Record<AgentOptionalAppId, { label: string; description: string }
  * in this workspace show; with none, nothing shows. It always keeps the core tools.
  */
 export function AppToggles({
-  description,
   disabledApps,
   pending,
   error,
   onChange,
 }: {
-  /** What an app gives this kind of agent; an internal agent also loads the app's skill. */
-  description: string;
   disabledApps: readonly AgentOptionalAppId[];
   pending: boolean;
   error: Error | null;
@@ -34,7 +31,7 @@ export function AppToggles({
   const available = agentOptionalAppIds.filter((app) => apps.enabled(app));
   if (!available.length) return null;
   return (
-    <SettingsSection title="Substrate apps" description={description}>
+    <SettingsSection title="Substrate apps">
       <SettingsList>
         {available.map((app) => (
           <li key={app}>

@@ -125,10 +125,7 @@ export function OrganizationApps({
   };
 
   return (
-    <SettingsPanel
-      title="Apps"
-      description="Owners and admins choose the apps everyone in this workspace uses."
-    >
+    <SettingsPanel width="full" title="Apps">
       <ResourceBoundary
         state={resourceState(settings)}
         name="apps"

@@ -20,7 +20,7 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
@@ -82,23 +82,25 @@ export function InterfacesWorkspace({
   const resource = useQuery<Awaited<ReturnType<typeof options.queryFn>>>(options);
   return (
     <>
-      {interfaceId ? (
-        <div>
-          <BackLink>
-            <Link {...interfaceLink(organizationId)}>All interfaces</Link>
-          </BackLink>
-        </div>
-      ) : (
-        <PageHeader
-          mobileSearch
-          title="Interfaces"
-          description="Explore your dashboards, forms, and custom views."
-        />
+      {!interfaceId && (
+        <PageView header={<PageHeader mobileSearch title="Interfaces" />}>
+          <ResourceBoundary
+            state={resourceState(resource)}
+            name={interfaceId ? "interface" : "interfaces"}
+            onRetry={() => void resource.refetch()}
+          >
+            {(data) =>
+              !("interface" in data) ? (
+                <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
+              ) : null
+            }
+          </ResourceBoundary>
+        </PageView>
       )}
-      <PageSection>
+      {interfaceId && (
         <ResourceBoundary
           state={resourceState(resource)}
-          name={interfaceId ? "interface" : "interfaces"}
+          name="interface"
           onRetry={() => void resource.refetch()}
         >
           {(data) =>
@@ -108,12 +110,10 @@ export function InterfacesWorkspace({
                 organizationId={organizationId}
                 detail={data.interface}
               />
-            ) : (
-              <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
-            )
+            ) : null
           }
         </ResourceBoundary>
-      </PageSection>
+      )}
     </>
   );
 }
@@ -244,96 +244,106 @@ function InterfacePane({
     },
   });
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-6" aria-label={detail.name}>
-      <PageHeader
-        mobileSearch
-        title={detail.name}
-        description={detail.description || undefined}
-        actions={
-          <>
-            <IconAction label="Reload" onClick={() => setReloads((count) => count + 1)}>
-              <RefreshCw aria-hidden="true" />
-            </IconAction>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm">
-                  <Info aria-hidden="true" />
-                  Details
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={detail.name}>
+      <PageView
+        header={
+          <PageHeader
+            leading={
+              <BackLink>
+                <Link {...interfaceLink(organizationId)}>All interfaces</Link>
+              </BackLink>
+            }
+            mobileSearch
+            title={detail.name}
+            description={detail.description || undefined}
+            actions={
+              <>
+                <IconAction label="Reload" onClick={() => setReloads((count) => count + 1)}>
+                  <RefreshCw aria-hidden="true" />
+                </IconAction>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Info aria-hidden="true" />
+                      Details
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end">
+                    <div className="grid gap-4">
+                      <div className="grid gap-1">
+                        <span className="font-medium">Version {detail.version}</span>
+                        <span className="text-muted-foreground">
+                          Updated {formatDateTime(detail.updatedAt)}
+                        </span>
+                      </div>
+                      <p className="text-muted-foreground">
+                        Runs on this device with your access. Each person sees only the records they
+                        can open.
+                      </p>
+                      <div className="grid gap-2">
+                        <span className="flex items-center gap-2 font-medium">
+                          <Globe aria-hidden="true" className="size-4" />
+                          Web access
+                        </span>
+                        {hosts.length ? (
+                          <ul
+                            className="grid gap-1 text-muted-foreground"
+                            aria-label="Web hosts this interface can reach"
+                          >
+                            {hosts.map((host) => (
+                              <li key={host} className="truncate font-mono text-xs">
+                                {host}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            None. It reaches only Substrate data.
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    share.reset();
+                    setDialog("share");
+                  }}
+                >
+                  <ShareIcon aria-hidden="true" />
+                  {owner ? "Share" : "View access"}
                 </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end">
-                <div className="grid gap-4">
-                  <div className="grid gap-1">
-                    <span className="font-medium">Version {detail.version}</span>
-                    <span className="text-muted-foreground">
-                      Updated {formatDateTime(detail.updatedAt)}
-                    </span>
-                  </div>
-                  <p className="text-muted-foreground">
-                    Runs on this device with your access. Each person sees only the records they can
-                    open.
-                  </p>
-                  <div className="grid gap-2">
-                    <span className="flex items-center gap-2 font-medium">
-                      <Globe aria-hidden="true" className="size-4" />
-                      Web access
-                    </span>
-                    {hosts.length ? (
-                      <ul
-                        className="grid gap-1 text-muted-foreground"
-                        aria-label="Web hosts this interface can reach"
+                {owner && (
+                  <DropdownMenu>
+                    <MoreActionsTrigger />
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => {
+                          remove.reset();
+                          setDialog("delete");
+                        }}
                       >
-                        {hosts.map((host) => (
-                          <li key={host} className="truncate font-mono text-xs">
-                            {host}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        None. It reaches only Substrate data.
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                share.reset();
-                setDialog("share");
-              }}
-            >
-              <ShareIcon aria-hidden="true" />
-              {owner ? "Share" : "View access"}
-            </Button>
-            {owner && (
-              <DropdownMenu>
-                <MoreActionsTrigger />
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onSelect={() => {
-                      remove.reset();
-                      setDialog("delete");
-                    }}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    Delete interface
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
-          </>
+                        <Trash2 aria-hidden="true" />
+                        Delete interface
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </>
+            }
+          />
         }
-      />
-      <InterfaceView
-        key={`${detail.entityId}:${detail.version}:${reloads}`}
-        organizationId={organizationId}
-        detail={detail}
-      />
+      >
+        <InterfaceView
+          key={`${detail.entityId}:${detail.version}:${reloads}`}
+          organizationId={organizationId}
+          detail={detail}
+        />
+      </PageView>
       {dialog === "share" && (
         <ShareAccessSheet
           name={detail.name}

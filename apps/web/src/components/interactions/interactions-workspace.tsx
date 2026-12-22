@@ -30,7 +30,7 @@ import { InteractionTimeline } from "./timeline/interaction-timeline";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { FilterBar } from "@/components/filters";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -161,10 +161,15 @@ export function InteractionsWorkspace({
   }
   return (
     <>
-      {!showsProfile && (
-        <PageHeader title={titles[section]} actions={createButton} collapseToMobileNav />
+      {showsProfile ? (
+        content
+      ) : (
+        <PageView
+          header={<PageHeader title={titles[section]} actions={createButton} collapseToMobileNav />}
+        >
+          {content}
+        </PageView>
       )}
-      {content}
       {creating &&
         (section === "person" && profileId ? (
           <PersonInteraction contactId={profileId} onClose={() => setCreating(false)} />

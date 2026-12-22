@@ -26,7 +26,7 @@ import { LoadingState } from "@/components/feedback/states/loading-state";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { UnsavedDraftsProvider } from "@/components/feedback/unsaved/unsaved-drafts";
 import { PageBody, PageContent, PageTabBar } from "@/components/layout/page-layout";
-import { PageHeader, ResponsivePageHeader } from "@/components/layout/page-layout/page-header";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -141,15 +141,9 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
             scroll="content"
             header={
               <>
-                <ResponsivePageHeader
+                <PageHeader
                   leading={<PageMobileBackButton label="Back to projects" />}
-                  bordered={false}
-                  icon={
-                    <ProjectIcon
-                      image={detail.project.image}
-                      className={mobile ? "size-4" : "size-6"}
-                    />
-                  }
+                  icon={<ProjectIcon image={detail.project.image} className="size-4" />}
                   title={detail.project.name}
                   description={
                     detail.project.description && (

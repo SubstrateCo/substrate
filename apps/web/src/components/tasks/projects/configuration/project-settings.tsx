@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
 
 import { TaskConfiguration, type ConfigurationSection } from "./task-configuration";
-import { PageBody, PageTabBar } from "@/components/layout/page-layout";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { OptionSelect } from "@/components/forms/option-select";
+import { SettingsLayout, SettingsPanel } from "@/components/layout/settings";
+import { Button } from "@/components/ui/button";
 
 const sections = [
   { id: "general", name: "General" },
@@ -37,28 +38,43 @@ export function ProjectSettings({
     }
   };
   return (
-    <Tabs
-      value={section}
-      onValueChange={changeSection}
-      variant="line"
-      grow={false}
-      listLayout="scroll"
-      layout="fill"
-      contentLayout="column"
+    <SettingsLayout
+      navigation={
+        <nav aria-label="Project settings">
+          <div className="@3xl/settings:hidden">
+            <OptionSelect
+              value={section}
+              onChange={changeSection}
+              options={sections.map(({ id, name }) => ({ value: id, label: name }))}
+              trigger={{ "aria-label": "Project settings section", width: "fill" }}
+            />
+          </div>
+          <div className="hidden gap-1 @3xl/settings:grid">
+            {sections.map(({ id, name }) => (
+              <Button
+                key={id}
+                variant="sidebar"
+                size="wrap"
+                aria-current={section === id ? "page" : undefined}
+                onClick={() => changeSection(id)}
+              >
+                <span className="min-w-0 flex-1 text-left">{name}</span>
+              </Button>
+            ))}
+          </div>
+        </nav>
+      }
     >
-      <PageTabBar>
-        <TabsList aria-label="Project settings">
-          {sections.map(({ id, name }) => (
-            <TabsTrigger key={id} value={id}>
-              {name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </PageTabBar>
-      <TabsContent value="general" forceMount hidden={section !== "general"}>
-        <PageBody width="reading">{children}</PageBody>
-      </TabsContent>
-      <TabsContent value={configurationSection} forceMount hidden={!configuration}>
+      <div
+        hidden={section !== "general"}
+        className={configuration ? "hidden" : "flex min-h-0 flex-1 flex-col"}
+      >
+        <SettingsPanel title="General">{children}</SettingsPanel>
+      </div>
+      <div
+        hidden={!configuration}
+        className={configuration ? "flex min-h-0 flex-1 flex-col" : "hidden"}
+      >
         {configurationOpened && (
           <TaskConfiguration
             organizationId={organizationId}
@@ -66,7 +82,7 @@ export function ProjectSettings({
             section={configurationSection}
           />
         )}
-      </TabsContent>
-    </Tabs>
+      </div>
+    </SettingsLayout>
   );
 }

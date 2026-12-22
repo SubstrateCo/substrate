@@ -3,7 +3,7 @@ import { listLibrary } from "@substrate/contracts/files/library";
 import { createFileRoute, Outlet } from "@tanstack/react-router";
 
 import { FilesSidebar } from "@/components/files/files-sidebar";
-import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageContent, PageLayout } from "@/components/layout/page-layout";
 import { z } from "zod";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/files")({
@@ -20,9 +20,7 @@ function FilesLayout() {
     <PageLayout id="files" aria-label="Files application">
       <FilesSidebar organizationId={organizationId} view={view ?? "all"} />
       <PageContent>
-        <PageBody>
-          <Outlet />
-        </PageBody>
+        <Outlet />
       </PageContent>
     </PageLayout>
   );

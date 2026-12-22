@@ -21,7 +21,7 @@ import { AssistantPage } from "@/components/external-assistants/assistant-page";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PaneState } from "@/components/feedback/states/pane-state";
-import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
+import { PageBody, PageContent, PageLayout, PageView } from "@/components/layout/page-layout";
 import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
@@ -104,14 +104,16 @@ export function AgentsWorkspace(
     );
   else if (selectedSection === "connections")
     content = (
-      <PageBody width="reading">
-        <PageHeader
-          leading={<PageMobileBackButton label="Back to agents" />}
-          title="Connections"
-          description="Set up a connection once, then choose which agents can use it in their settings."
-        />
+      <PageView
+        header={
+          <PageHeader
+            leading={<PageMobileBackButton label="Back to agents" />}
+            title="Connections"
+          />
+        }
+      >
         <ConnectionsManager key={organizationId} />
-      </PageBody>
+      </PageView>
     );
   else if (selectedSection === "marketplace")
     content = (
@@ -143,10 +145,7 @@ export function AgentsWorkspace(
             <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
               <Bot aria-hidden="true" className="size-5" />
             </span>
-            <PageHeader
-              title="Create your first agent"
-              description="An agent works for you in Substrate. It answers your messages, helps in conversations you add it to, and runs routines on a schedule. Anything beyond a reply waits for your approval."
-            />
+            <PageHeader title="Create your first agent" />
             <Button type="button" onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />
               New agent

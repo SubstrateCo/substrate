@@ -24,10 +24,7 @@ export function OrganizationGeneral({
   const pictureMutations = usePictureMutations({ kind: "organization-logo", organizationId });
   const retry = () => void organization.refetch();
   return (
-    <SettingsPanel
-      title="General"
-      description="The name and logo everyone in this organization sees."
-    >
+    <SettingsPanel title="General">
       <SettingsCard divided>
         <ResourceBoundary
           state={resource}

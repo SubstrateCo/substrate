@@ -142,7 +142,6 @@ export function McpConnections() {
     <div ref={container} tabIndex={-1}>
       <SettingsSection
         title="This desktop's connections"
-        description="Saved on this desktop. Only agents homed here can use them. Creating a connection does not attach it to an agent."
         actions={
           <Button
             type="button"

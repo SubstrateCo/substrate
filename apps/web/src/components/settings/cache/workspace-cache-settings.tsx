@@ -37,10 +37,7 @@ const getOnline = () => onlineManager.isOnline();
 
 export function WorkspaceCacheSettings({ organizationId }: { organizationId: string | null }) {
   return (
-    <SettingsSection
-      title="Local cache"
-      description="Saved workspace data helps messages and projects open faster on this device."
-    >
+    <SettingsSection title="Local cache">
       {organizationId ? (
         <WorkspaceCacheControls key={organizationId} organizationId={organizationId} />
       ) : (

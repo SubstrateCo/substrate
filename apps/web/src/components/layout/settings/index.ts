@@ -7,6 +7,7 @@ export {
 export { SettingsFooter } from "@/components/layout/settings/settings-footer";
 export { SettingsFormCard } from "./settings-form-card";
 export { SettingsPanel } from "./settings-page";
+export { SettingsLayout } from "./settings-layout";
 export {
   SettingsRow,
   SettingsSelect,

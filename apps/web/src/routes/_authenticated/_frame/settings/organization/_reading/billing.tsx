@@ -16,7 +16,7 @@ export const Route = createFileRoute(
 function Section() {
   const { organizationSettings } = Route.useRouteContext();
   return (
-    <SettingsPanel title="Billing" description="Your workspace plan and subscription.">
+    <SettingsPanel title="Billing">
       <ManageBillingCard organizationId={organizationSettings.organizationId} />
     </SettingsPanel>
   );

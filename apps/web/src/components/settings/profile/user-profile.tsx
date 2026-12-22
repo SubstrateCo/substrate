@@ -21,7 +21,7 @@ export function UserProfile() {
   const user = resource.data?.user;
   const organizationId = resource.data?.session.activeOrganizationId;
   return (
-    <SettingsPanel title="Profile" description="How you appear to people in every workspace.">
+    <SettingsPanel title="Profile">
       <SettingsCard divided>
         <PictureSettings
           layout="row"

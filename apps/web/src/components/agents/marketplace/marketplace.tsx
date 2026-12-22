@@ -16,8 +16,8 @@ import { CatalogRow } from "@/components/agents/catalog/catalog-row";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { useStateDialog } from "@/components/feedback/dialogs/use-state-dialog";
 import { FilterBar, type FilterField, type FilterValue } from "@/components/filters";
-import { PageBody, PageSection, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { PageView, PageSection, PageTabBar, PageToolbar } from "@/components/layout/page-layout";
+import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { SettingsList, SettingsSection } from "@/components/layout/settings";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { harnessBridge } from "@/lib/desktop/bridges";
-import { ArrowLeft, Blocks, Search } from "lucide-react";
+import { Blocks, Search } from "lucide-react";
 
 const categoryFields: FilterField<"category">[] = [
   {
@@ -118,34 +118,27 @@ export function AgentMarketplace({
   const desktop = !!harnessBridge();
 
   return (
-    <PageBody width="full">
-      <div
-        ref={region}
-        tabIndex={-1}
-        className="@container/marketplace grid min-w-0 gap-6 outline-none"
-      >
-        {selected && (
-          <div>
-            <Button asChild variant="link" size="selection">
-              <Link
-                from="/agents"
-                to="/agents"
-                search={(previous) => ({ ...previous, templateId: undefined })}
-                resetScroll={false}
-              >
-                <ArrowLeft aria-hidden /> Back to marketplace
-              </Link>
-            </Button>
-          </div>
-        )}
+    <PageView
+      header={
         <PageHeader
-          leading={!selected ? <PageMobileBackButton label="Back to agents" /> : undefined}
-          title={selected?.name ?? "Marketplace"}
-          description={
-            selected?.summary ??
-            "Find an agent for your work. Use your existing model subscription."
+          leading={
+            selected ? (
+              <BackLink>
+                <Link
+                  from="/agents"
+                  to="/agents"
+                  search={(previous) => ({ ...previous, templateId: undefined })}
+                  resetScroll={false}
+                >
+                  Back to marketplace
+                </Link>
+              </BackLink>
+            ) : (
+              <PageMobileBackButton label="Back to agents" />
+            )
           }
-          icon={selected && <AgentAvatarView avatar={selected.avatar} size="xl" animated={false} />}
+          title={selected?.name ?? "Marketplace"}
+          icon={selected && <AgentAvatarView avatar={selected.avatar} size="sm" animated={false} />}
           actions={
             selected &&
             desktop && (
@@ -155,6 +148,13 @@ export function AgentMarketplace({
             )
           }
         />
+      }
+    >
+      <div
+        ref={region}
+        tabIndex={-1}
+        className="@container/marketplace grid min-w-0 gap-6 outline-none"
+      >
         {selected && !desktop && (
           <p className="text-sm text-muted-foreground">
             To add {selected.name}, open Agents → Marketplace in the Substrate desktop app.
@@ -231,7 +231,7 @@ export function AgentMarketplace({
           />
         )}
       </div>
-    </PageBody>
+    </PageView>
   );
 }
 
@@ -266,10 +266,7 @@ function MarketplaceDetail({
               <TemplateSkillList skills={template.skills} label="Agent skills" humanize />
             </SettingsSection>
             <div className="grid content-start gap-6">
-              <SettingsSection
-                title="Try it with your own material"
-                description="Adding creates a paused agent. Enable it in its settings, then send it a message like this one."
-              >
+              <SettingsSection title="Try it with your own material">
                 <p className="rounded-lg bg-inset p-4 text-sm/relaxed">{template.firstPrompt}</p>
               </SettingsSection>
               <SettingsSection title="Scope and access" description={template.boundary}>
@@ -290,7 +287,6 @@ function MarketplaceDetail({
             </SettingsSection>
             <SettingsSection
               title={`${routineCount} routine ${routineCount === 1 ? "draft" : "drafts"} · Off`}
-              description="Adding or enabling an agent never schedules these. Use a draft with one of your agents, then review its sources, private destination and timezone before you save it."
             >
               <SettingsList label="Included routine drafts">
                 {template.routines.map((routine) => (
@@ -334,7 +330,6 @@ function MarketplaceDetail({
               <SettingsSection
                 key={requirement.id}
                 title={`${requirement.name} · ${requirement.optional ? "Optional" : "Required"}`}
-                description="Choose a compatible Workspace, Personal or This desktop connection when you add this agent."
               >
                 <p className="text-sm text-muted-foreground">
                   {requirement.capabilities
@@ -351,10 +346,7 @@ function MarketplaceDetail({
             <SettingsSection title="Role instructions">
               <p className="text-sm whitespace-pre-wrap">{template.instructions}</p>
             </SettingsSection>
-            <SettingsSection
-              title="Skill sources"
-              description="Skills are installed from these repositories. Review installed instructions in the agent's skill settings."
-            >
+            <SettingsSection title="Skill sources">
               <TemplateSkillList skills={template.skills} label="Skill sources" />
             </SettingsSection>
           </div>

@@ -19,7 +19,7 @@ import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/compo
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
-import { PageSection, PageToolbar } from "@/components/layout/page-layout";
+import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
 import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
 import { Button } from "@/components/ui/button";
@@ -172,19 +172,22 @@ function TableList({
     />
   );
   return (
-    <>
-      <PageHeader
-        mobileSearch
-        title="Tables"
-        actions={
-          Boolean(state.data?.length) && (
-            <Button size="sm" onClick={onCreate}>
-              <Plus aria-hidden="true" />
-              New table
-            </Button>
-          )
-        }
-      />
+    <PageView
+      header={
+        <PageHeader
+          mobileSearch
+          title="Tables"
+          actions={
+            Boolean(state.data?.length) && (
+              <Button size="sm" onClick={onCreate}>
+                <Plus aria-hidden="true" />
+                New table
+              </Button>
+            )
+          }
+        />
+      }
+    >
       <PageSection>
         <PageToolbar
           search={{
@@ -209,7 +212,7 @@ function TableList({
           {() => list}
         </ResourceBoundary>
       </PageSection>
-    </>
+    </PageView>
   );
 }
 
@@ -243,6 +246,11 @@ function SelectedTable({ tableId, rowId, viewId }: Selection) {
     <ResourceBoundary state={detailState} name="table" onRetry={() => detail.refetch()}>
       {(data) => (
         <TablePane
+          back={
+            <BackLink>
+              <Link {...tableLink(organizationId)}>All tables</Link>
+            </BackLink>
+          }
           key={`${organizationId}:${data.table.entityId}`}
           organizationId={organizationId}
           detail={data}
@@ -270,20 +278,13 @@ function SelectedTable({ tableId, rowId, viewId }: Selection) {
   );
   return (
     <>
-      <div>
-        <BackLink>
-          <Link {...tableLink(organizationId)}>All tables</Link>
-        </BackLink>
-      </div>
-      <PageSection>
-        {rowId ? (
-          <ResourceBoundary state={rowState} name="row" onRetry={() => void row.refetch()}>
-            {() => table}
-          </ResourceBoundary>
-        ) : (
-          table
-        )}
-      </PageSection>
+      {rowId ? (
+        <ResourceBoundary state={rowState} name="row" onRetry={() => void row.refetch()}>
+          {() => table}
+        </ResourceBoundary>
+      ) : (
+        table
+      )}
       {rowId && rowState.data && detailState.data && (
         <PageSheet
           open

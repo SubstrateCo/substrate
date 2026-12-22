@@ -23,7 +23,6 @@ import { PendingButton } from "@/components/feedback/actions/pending-button";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
-import { PageBody } from "@/components/layout/page-layout";
 import { SettingsList, SettingsPanel, SettingsSection } from "@/components/layout/settings";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
 import { useNow } from "@/hooks/timing/use-now";
@@ -50,15 +49,13 @@ type Dialog =
 export function CalendarSettings({ link }: { link?: GoogleLinkOutcome }) {
   const { organizationId } = useWorkspaceScope();
   return (
-    <PageBody width="full">
-      <SettingsPanel title="Calendar settings">
-        <CalendarSettingsContent
-          key={organizationId}
-          organizationId={organizationId}
-          outcome={link}
-        />
-      </SettingsPanel>
-    </PageBody>
+    <SettingsPanel title="Calendar settings" width="full">
+      <CalendarSettingsContent
+        key={organizationId}
+        organizationId={organizationId}
+        outcome={link}
+      />
+    </SettingsPanel>
   );
 }
 

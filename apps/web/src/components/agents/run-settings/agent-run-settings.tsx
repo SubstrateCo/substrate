@@ -135,10 +135,7 @@ export function AgentRunSettings({
         error={home.error}
         errorDescription="We couldn’t assign this desktop. Check your selection and try again."
       />
-      <SettingsSection
-        title="Agent behavior"
-        description="Memory reviews, assignments, saved routines and subscriptions work with either setting."
-      >
+      <SettingsSection title="Agent behavior">
         <SettingsCard divided>
           <SettingsToggle
             id="agent-proactive"
@@ -189,10 +186,7 @@ export function AgentWorkingFolder({
   else if (reading) detail = "Reading this agent’s folder";
 
   return (
-    <SettingsSection
-      title="Working folder"
-      description="Where it reads and writes files on its desktop."
-    >
+    <SettingsSection title="Working folder">
       <SettingsCard>
         <SettingsRow
           label="Folder"

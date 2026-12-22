@@ -111,8 +111,8 @@ export function OrganizationMembers({ organizationId }: { organizationId: string
     );
   return (
     <SettingsPanel
+      width="full"
       title="Members"
-      description="People in this organization and what they can do."
       actions={
         !blocked &&
         invitationRoles(viewerRole).length > 0 && (

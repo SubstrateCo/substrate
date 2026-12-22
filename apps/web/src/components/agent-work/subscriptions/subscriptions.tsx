@@ -107,11 +107,6 @@ export function Subscriptions({
     >
       <SettingsSection
         title={title}
-        description={
-          kind === "external"
-            ? "Matching changes go to the assistant's inbox."
-            : "Matching changes can start work when your settings allow it."
-        }
         actions={
           selectedId ? (
             <Button asChild size="sm" variant="ghost">

@@ -105,7 +105,6 @@ export function CatalogSkills(props: {
       {props.view === "installed" && (
         <SettingsSection
           title="Catalog skills"
-          description="Added from skills.sh."
           actions={
             <Button size="sm" onClick={props.onBrowse}>
               <Plus /> Add skill

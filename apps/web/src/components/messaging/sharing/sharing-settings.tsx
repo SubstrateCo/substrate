@@ -52,8 +52,8 @@ export function SharingSettings({
 
   return (
     <SettingsPanel
+      width="full"
       title="External collaboration"
-      description="Connect a partner organization once. Then share any channel with it."
       actions={
         !blocked &&
         admin && (
