@@ -21,9 +21,9 @@ import {
   type McpCredentials,
 } from "@substrate/contracts/harness-runtime";
 import { diagnosticError, diagnosticLog } from "@substrate/harness-runtime/diagnostics";
+import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 
 import type { DiagnosticLog } from "../../app/diagnostic-log.ts";
-import { createOpenSessions } from "./open-sessions.ts";
 import {
   HarnessWorkerError,
   type HarnessWorker,
@@ -417,8 +417,8 @@ export const makeHarnessProcess = Effect.fnUntraced(function* (
       open.opened(command.sessionId);
       return ref;
     } catch (error) {
-      if (error instanceof HarnessWorkerError && error.code !== "timeout")
-        open.openFailed(command.sessionId);
+      if (error instanceof HarnessWorkerError)
+        open.openFailed(command.sessionId, error.code === "timeout");
       throw error;
     }
   }

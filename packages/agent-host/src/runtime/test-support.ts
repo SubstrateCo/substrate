@@ -41,6 +41,7 @@ import {
   type NativeAdapter,
   type RuntimeHarnessHost,
 } from "@substrate/harness-runtime";
+import { createOpenSessions } from "@substrate/harness-runtime/open-sessions";
 
 import type { AgentWorkServer, CatalogAgent, HostApi, HostFinish } from "../ports.ts";
 import { agentWorkFailure } from "./failures.ts";
@@ -581,50 +582,6 @@ function fakeControlPlane(clock: () => number) {
   };
 }
 
-function workerSessionView() {
-  type Entry = { org: string; confirmed: boolean; live?: { turnId: string; generation: number } };
-  const entries = new Map<string, Entry>();
-  return {
-    opening(command: Extract<HarnessCommand, { type: "open" }>) {
-      if (entries.has(command.sessionId)) return;
-      entries.set(command.sessionId, { org: command.organizationId, confirmed: false });
-    },
-    opened(sessionId: string) {
-      const entry = entries.get(sessionId);
-      if (entry) entry.confirmed = true;
-    },
-    openFailed(sessionId: string) {
-      if (entries.get(sessionId)?.confirmed === false) entries.delete(sessionId);
-    },
-    observe(event: HarnessEvent) {
-      if (event.type === "session.closed") {
-        entries.delete(event.sessionId);
-        return;
-      }
-      const entry = entries.get(event.sessionId);
-      if (entry && event.type === "turn.started" && event.turnId !== null)
-        entry.live = { turnId: event.turnId, generation: event.generation ?? 0 };
-      if (entry && event.type === "turn.completed" && entry.live?.turnId === event.turnId)
-        entry.live = undefined;
-    },
-    exited(): HarnessEvent[] {
-      const closed: HarnessEvent[] = [];
-      for (const [sessionId, entry] of entries)
-        closed.push({
-          type: "session.closed",
-          reason: "worker_exited",
-          sessionId,
-          organizationId: entry.org,
-          turnId: entry.live?.turnId ?? null,
-          generation: entry.live?.generation ?? null,
-          timestamp: Date.now(),
-        });
-      entries.clear();
-      return closed;
-    },
-  };
-}
-
 /**
  * A runtime on a real SQLite store and the real harness host, with a fake server control plane,
  * a fake native adapter and a manual clock. A thin controller in between checks the
@@ -767,7 +724,7 @@ export async function runtimeFixture(
     return adapter;
   };
 
-  const workerSessions = workerSessionView();
+  const workerSessions = createOpenSessions();
   let host: RuntimeHarnessHost;
   let unsubscribe = () => {};
 
