@@ -53,7 +53,7 @@ export type SearchResult = z.output<typeof searchOutput>;
 /** What search reads of an operation. */
 export type DiscoverableTool = Pick<
   ToolDescriptor,
-  "title" | "description" | "input" | "output"
+  "title" | "description" | "input" | "inputError" | "output"
 > & {
   /** JSON Schemas a caller adapted for its readers. Without them, built from input and output. */
   schemas?: OperationSchemas;
@@ -170,5 +170,10 @@ export function selectOperation<Tool extends DiscoverableTool>(
   const request = executeInput.parse(input);
   const tool = operations.get(request.name);
   if (!tool) throw new DiscoveryError(unavailableOperation());
-  return { name: request.name, input: tool.input.parse(request.input) };
+  const parsed = tool.input.safeParse(request.input);
+  if (!parsed.success) {
+    if (tool.inputError) throw new DiscoveryError(tool.inputError(parsed.error));
+    throw parsed.error;
+  }
+  return { name: request.name, input: parsed.data };
 }

@@ -1,4 +1,9 @@
-import { FileReadError, type FileReadFailure } from "../harness-runtime/mcp/tools.ts";
+import { searchOperations, selectOperation } from "../harness-runtime/mcp/discovery.ts";
+import {
+  FileReadError,
+  type FileReadFailure,
+  type JsonObject,
+} from "../harness-runtime/mcp/tools.ts";
 import type { ManagedGatewayRequest } from "./gateway.ts";
 import type { LocalToolRequest, WorkspaceApiRequest, WorkspaceApiResult } from "./mcp.ts";
 import { agentToolProvider } from "./provider.ts";
@@ -19,6 +24,83 @@ const fileLocator = {
   attachmentId: crypto.randomUUID(),
 } as const;
 const fileRef = { file: fileLocator, filename: "bug.png", contentType: "image/png", size: 9 };
+
+test("search validation corrects a discovery misroute without exposing submitted data", async () => {
+  const calls: WorkspaceApiRequest[] = [];
+  const tools = agentToolProvider({
+    workspace: async (request) => {
+      calls.push(request);
+      return { success: true, data: { items: [], nextCursor: null } };
+    },
+  });
+  const operations = new Map(
+    ["search", "create_task"].map((name) => [name, tools.describe(name)!]),
+  );
+  let error: unknown;
+  try {
+    selectOperation(operations, {
+      name: "search",
+      input: { name: "private-operation-name" },
+    });
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toMatchObject({
+    name: "DiscoveryError",
+    message: "Invalid query: expected a string. To discover a tool, call Substrate search {name}.",
+  });
+  expect(calls).toEqual([]);
+  expect(searchOperations(operations, { name: "create_task" }).tool).toMatchObject({
+    name: "create_task",
+    inputSchema: { type: "object" },
+  });
+  expect(searchOperations(operations, { name: "search" }).tool).toMatchObject({
+    name: "search",
+    inputSchema: { required: ["query"] },
+  });
+  const selected = selectOperation(operations, { name: "search", input: { query: "launch" } });
+  expect(await tools.call({ ...scope, tool: selected.name, input: selected.input })).toEqual({
+    success: true,
+    data: { items: [], nextCursor: null },
+  });
+  expect(calls).toEqual([
+    {
+      tool: "search",
+      organizationId: scope.organizationId,
+      agentId: scope.agentId,
+      turn,
+      input: selected.input,
+    },
+  ]);
+});
+
+const invalidSearchInputs: Array<[JsonObject, string]> = [
+  [{}, "Invalid query: expected a string. To discover a tool, call Substrate search {name}."],
+  [{ query: "" }, "Invalid query: use at least 1 character."],
+  [{ query: "private".repeat(30) }, "Invalid query: use at most 200 characters."],
+  [{ query: "launch", "private-key": "private-value" }, "Invalid request input."],
+];
+test.each(invalidSearchInputs)("search validation gives safe feedback for %j", (input, message) => {
+  const operations = new Map([["search", agentToolProvider().describe("search")!]]);
+  let error: unknown;
+  try {
+    selectOperation(operations, { name: "search", input });
+  } catch (caught) {
+    error = caught;
+  }
+  expect(error).toMatchObject({ name: "DiscoveryError", message });
+});
+
+test.each(["FORBIDDEN", "NOT_FOUND", "APP_DISABLED"])(
+  "search validation preserves %s refusals",
+  async (code) => {
+    const refusal = { success: false, error: { code, message: "Access is not allowed." } } as const;
+    const tools = agentToolProvider({ workspace: async () => refusal });
+    expect(await tools.call({ ...scope, tool: "search", input: { query: "launch" } })).toEqual(
+      refusal,
+    );
+  },
+);
 
 test("managed tools have their own port and bind turn identity outside model input", async () => {
   const calls: ManagedGatewayRequest[] = [];

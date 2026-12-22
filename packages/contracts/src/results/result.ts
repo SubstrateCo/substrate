@@ -1,5 +1,7 @@
 import type { CompatibilityPolicy } from "../compatibility";
 
+export { inputErrorMessage } from "./input-error.ts";
+
 export const serviceErrorCodes = [
   "INVALID_INPUT",
   "UNAUTHENTICATED",

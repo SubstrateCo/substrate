@@ -1,6 +1,7 @@
 import { STORAGE_BYTES_PER_MEMBER } from "@substrate/contracts/files/input";
 import {
   failure,
+  inputErrorMessage,
   publicFailure,
   success,
   type ServiceErrorCode,
@@ -53,7 +54,7 @@ export const createServiceResult =
         return result;
       }
       if (error instanceof ZodError)
-        return publicFailure("INVALID_INPUT", "Invalid request input.");
+        return publicFailure("INVALID_INPUT", inputErrorMessage(error, ["query"]));
       if (error instanceof AppDisabledError)
         return publicFailure("APP_DISABLED", "This app is disabled for this organization.");
       if (error instanceof BillingRequiredError)
