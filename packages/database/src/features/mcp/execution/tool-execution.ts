@@ -48,7 +48,7 @@ import type { FileContentReader } from "../files";
 import { serverToolHandlers } from "../handlers";
 import { proposeToolCallEffect } from "./proposals";
 import { requireReplayTargets } from "./targets";
-import { decideToolCall } from "./tool-policy";
+import { canReportAtLimit, decideToolCall, isPlainReply } from "./tool-policy";
 import {
   requireTurnPlaces,
   resolveAgentCallEffect,
@@ -203,12 +203,18 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
       ? live.collaborationRootTurnId
       : undefined;
-  // Non-locking budget pre-check fails already-exhausted calls before running side effects or I/O.
-  // The guarded `chargeToolEffect` UPDATE runs at the end of the transaction right before COMMIT,
-  // avoiding row-lock contention on `agent_turns` while `handler(input)` executes.
+  const canReport = !collaborationRootId && canReportAtLimit(live);
+  const finalReply = canReport && !propose && !!replyInput && isPlainReply(replyInput);
+  // Fail fast before I/O. The guarded charge at commit arbitrates concurrent calls.
   if (!existing) {
-    if (!call.toolBudgetAvailable)
+    if (!call.toolBudget || (call.toolBudget === "reply" && !canReport))
       return yield* failWork(new ValidationError(goalLimitReachedMessage));
+    if (call.toolBudget === "reply" && !finalReply)
+      return yield* failWork(
+        new ValidationError(
+          `${goalLimitReachedMessage} Stop work. Send one plain reply here with saved changes and unfinished work. Omit to, topLevel, ask, mentions and attachments.`,
+        ),
+      );
     if (collaborationRootId && !call.collaborationBudgetAvailable)
       return yield* failWork(new ConflictError(collaborationLimitReachedMessage));
   }
@@ -241,7 +247,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   else {
     if (key)
       yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
-    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId);
+    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
   }
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;
