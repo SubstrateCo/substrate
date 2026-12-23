@@ -69,7 +69,7 @@ function mergeInstructions(previous: string | undefined, managed: string): strin
  * Seeds the instructions file when it is missing. replaceInstructions also rewrites the managed
  * block of an existing file.
  */
-const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
+const prepareInstructions = Effect.fn("harness.prepareInstructions")(function* (
   folder: string,
   agent: HarnessAgent,
   options: {
@@ -94,7 +94,6 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
     true,
   );
   const previous = yield* nativeCall(() => readOptional(target));
-  yield* writeManagedSkills(folder, agent);
   if (agent.harness === "claude") {
     const backup = yield* prepareClaudeBridge(folder, owner);
     if (backup)
@@ -104,7 +103,6 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
         relativePath: "CLAUDE.md",
         backup,
       });
-    yield* syncClaudeSkills(folder, owner, options.log);
   }
   if (previous === undefined || replaceInstructions) {
     const next = mergeInstructions(
@@ -115,12 +113,12 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
   }
 });
 
-export function prepareAgentFiles(
+export function prepareAgentInstructions(
   folder: string,
   agent: HarnessAgent,
-  options?: Parameters<typeof prepareFiles>[2],
+  options?: Parameters<typeof prepareInstructions>[2],
 ) {
-  return prepareFiles(folder, agent, options).pipe(
+  return prepareInstructions(folder, agent, options).pipe(
     Effect.tapError((error) =>
       Effect.sync(() => {
         if (error instanceof AgentFileConflict)
@@ -134,6 +132,16 @@ export function prepareAgentFiles(
     ),
   );
 }
+
+export const prepareAgentFiles = Effect.fnUntraced(function* (
+  folder: string,
+  agent: HarnessAgent,
+  options?: Parameters<typeof prepareInstructions>[2],
+) {
+  yield* prepareAgentInstructions(folder, agent, options);
+  yield* writeManagedSkills(folder, agent);
+  if (agent.harness === "claude") yield* syncClaudeSkills(folder, agent.id, options?.log);
+});
 
 export const materialize = Effect.fnUntraced(function* (
   accountDirectory: string,

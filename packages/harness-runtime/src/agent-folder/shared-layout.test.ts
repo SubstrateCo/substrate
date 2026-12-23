@@ -3,11 +3,11 @@ import type { HarnessAgent } from "@substrate/contracts/harness-runtime";
 import { createHarnessHost } from "../host.ts";
 import { runLifecycle } from "../native.ts";
 import { agentDirectory } from "../paths.ts";
-import { prepareAgentFiles } from "./config.ts";
+import { materialize, prepareAgentFiles } from "./config.ts";
 import { prepareClaudeBridge, syncClaudeSkills } from "./shared-layout.ts";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { rejects } from "node:assert/strict";
-import { lstat, mkdir, mkdtemp, readFile, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -93,7 +93,7 @@ test("harness round trips share custom instructions, skill edits and supporting 
   }
 });
 
-test("adopts old Claude instructions and complete skills once, keeping originals", async () => {
+test("adopts old Claude instructions without moving native skills", async () => {
   const directory = await agentDirectory(root, "org-a", agent.id);
   const instructions = "My old custom rules.\n";
   await writeFile(join(directory, "CLAUDE.md"), instructions);
@@ -111,15 +111,10 @@ test("adopts old Claude instructions and complete skills once, keeping originals
   );
   expect(await readFile(join(directory, "AGENTS.md"), "utf8")).toContain(instructions);
   expect(await readFile(join(directory, ".agents/legacy/CLAUDE.md"), "utf8")).toBe(instructions);
-  expect(await readFile(join(directory, ".agents/skills/review/scripts/check.ps1"), "utf8")).toBe(
+  expect(await readFile(join(directory, ".claude/skills/review/scripts/check.ps1"), "utf8")).toBe(
     "Write-Output review",
   );
-  expect(
-    await readFile(
-      join(directory, ".agents/legacy/claude-skills/review/scripts/check.ps1"),
-      "utf8",
-    ),
-  ).toBe("Write-Output review");
+  await rejects(lstat(join(directory, ".agents/skills/review")), { code: "ENOENT" });
   await runLifecycle(prepareAgentFiles(directory, { ...agent, harness: "codex" }));
   await runLifecycle(prepareAgentFiles(directory, { ...agent, harness: "claude" }));
   expect((await readFile(join(directory, "AGENTS.md"), "utf8")).split(instructions)).toHaveLength(
@@ -147,7 +142,7 @@ test("conflicting legacy skills fail without overwriting either copy", async () 
 
 test("different old managed skill versions regenerate rather than block adoption", async () => {
   const directory = await agentDirectory(root, "org-a", agent.id);
-  for (const path of [".opencode/skills/review", ".claude/skills/review"]) {
+  for (const path of [".opencode/skills/review", ".agents/skills/review"]) {
     await mkdir(join(directory, path), { recursive: true });
     await writeFile(
       join(directory, path, "SKILL.md"),
@@ -196,156 +191,49 @@ test("adoption keeps executable assets and retires legacy OpenCode discovery pat
   expect(await Bun.file(join(directory, ".agents/skills/review/SKILL.md")).exists()).toBe(false);
 });
 
-test("Claude links never accept an outside target and stale owned links can be removed", async () => {
+test("Claude gets missing links without replacing native skills or following outside links", async () => {
   const directory = await agentDirectory(root, "org-a", agent.id);
-  await runLifecycle(prepareAgentFiles(directory, { ...agent, harness: "claude" }));
+  const native = join(directory, ".claude/skills");
+  const shared = join(directory, ".agents/skills");
+  await mkdir(join(native, "local"), { recursive: true });
+  await writeFile(join(native, "local/SKILL.md"), "Local");
+  for (const name of ["local", "review", "new"]) {
+    await mkdir(join(shared, name), { recursive: true });
+    await writeFile(join(shared, name, "SKILL.md"), "Shared");
+  }
   const outside = join(root, "outside");
   await mkdir(outside);
   await writeFile(join(outside, "SKILL.md"), "Outside.");
   const link = join(directory, ".claude/skills/review");
   await symlink(outside, link, process.platform === "win32" ? "junction" : "dir");
-  await rejects(runLifecycle(syncClaudeSkills(directory)), { code: "invalid-config" });
+  await runLifecycle(syncClaudeSkills(directory, agent.id));
+  await runLifecycle(syncClaudeSkills(directory, agent.id));
   expect(await readFile(join(outside, "SKILL.md"), "utf8")).toBe("Outside.");
-  await unlink(link);
+  expect(await readFile(join(native, "local/SKILL.md"), "utf8")).toBe("Local");
+  expect(await readFile(join(native, "new/SKILL.md"), "utf8")).toBe("Shared");
+});
+
+test("a redirected Claude skills folder cannot receive managed writes or block startup", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const outside = join(root, "external-project");
+  await mkdir(outside);
   await mkdir(join(directory, ".agents/skills/review"), { recursive: true });
-  await runLifecycle(syncClaudeSkills(directory));
-  await rm(join(directory, ".agents/skills/review"), { recursive: true });
-  await runLifecycle(syncClaudeSkills(directory));
-  await rejects(lstat(link), { code: "ENOENT" });
-});
-
-test("Claude-created skills become shared with their assets and survive another configuration", async () => {
-  const host = await createHarnessHost({ accountDirectory: root });
-  const config = { organizationId: "org-a", agents: [{ ...agent, harness: "claude" as const }] };
-  const directory = await agentDirectory(root, "org-a", agent.id);
-  const local = join(directory, ".claude/skills/sales-client-onboarding");
-  const shared = join(directory, ".agents/skills/sales-client-onboarding");
-  try {
-    await host.configure(config);
-    await mkdir(join(local, "scripts"), { recursive: true });
-    await writeFile(join(local, "SKILL.md"), "---\nname: sales-client-onboarding\n---\n\nOnboard.");
-    await writeFile(join(local, "scripts/check.ps1"), "original");
-    await host.configure(config);
-    expect(await readFile(join(shared, "scripts/check.ps1"), "utf8")).toBe("original");
-    expect((await lstat(local)).isSymbolicLink()).toBe(true);
-    await writeFile(join(local, "scripts/check.ps1"), "updated");
-    await host.configure(config);
-    expect(await readFile(join(shared, "scripts/check.ps1"), "utf8")).toBe("updated");
-    await host.configure({ organizationId: "org-a", agents: [agent] });
-    const scan = await host.scanConfiguration({
-      organizationId: "org-a",
-      agentId: agent.id,
-      harness: agent.harness,
-    });
-    expect(scan.skills.map((skill) => skill.id)).toContain("sales-client-onboarding");
-  } finally {
-    await host.dispose();
-  }
-});
-
-test.each(["same", "different"])(
-  "a %s Claude skill copy is backed up and the shared version stays active",
-  async (variant) => {
-    const backups: { path: string; different: unknown }[] = [];
-    const host = await createHarnessHost({
-      accountDirectory: root,
-      log(event, fields) {
-        if (event === "harness.agent.claude-skill-backed-up") {
-          backups.push({ path: String(fields.backup), different: fields.different });
-        }
-      },
-    });
-    const config = { organizationId: "org-a", agents: [{ ...agent, harness: "claude" as const }] };
-    const directory = await agentDirectory(root, "org-a", agent.id);
-    const local = join(directory, ".claude/skills/review");
-    const shared = join(directory, ".agents/skills/review");
-    try {
-      await host.configure(config);
-      for (const path of [local, shared]) {
-        await mkdir(path);
-        await writeFile(join(path, "SKILL.md"), "---\nname: review\n---\n\nReview.");
-        await writeFile(join(path, "notes.md"), path === local ? variant : "same");
-      }
-      await host.configure(config);
-      await host.configure(config);
-      expect(backups).toHaveLength(1);
-      expect(backups[0]!.different).toBe(variant === "different");
-      expect(await readFile(join(directory, backups[0]!.path, "notes.md"), "utf8")).toBe(variant);
-      expect(await readFile(join(local, "notes.md"), "utf8")).toBe("same");
-      expect((await lstat(local)).isSymbolicLink()).toBe(true);
-    } finally {
-      await host.dispose();
-    }
-  },
-);
-
-test("Claude skill quarantine requires ownership and moves nested junctions without following them", async () => {
-  const directory = await agentDirectory(root, "org-a", agent.id);
-  const outside = join(root, "external-project");
-  const local = join(directory, ".claude/skills/review");
-  await mkdir(local, { recursive: true });
-  await mkdir(outside);
-  await writeFile(join(local, "SKILL.md"), "---\nname: review\n---\n\nReview.");
-  const owner = { accountDirectory: root, organizationId: "org-a", agentId: agent.id };
-  await rejects(runLifecycle(syncClaudeSkills(directory, { ...owner, agentId: "other" })), {
-    code: "invalid-config",
-  });
-  await symlink(outside, join(local, "scripts"), process.platform === "win32" ? "junction" : "dir");
-  const backups: string[] = [];
+  await mkdir(join(directory, ".claude"));
+  await symlink(
+    outside,
+    join(directory, ".claude/skills"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  const warnings: string[] = [];
   await runLifecycle(
-    syncClaudeSkills(directory, owner, (event, fields) => {
-      if (event === "harness.agent.claude-skill-quarantined") backups.push(String(fields.backup));
-    }),
+    materialize(
+      root,
+      { organizationId: "org-a", agents: [{ ...agent, harness: "claude" }] },
+      (event) => warnings.push(event),
+    ),
   );
-  expect(backups).toHaveLength(1);
-  expect((await lstat(join(directory, backups[0]!, "scripts"))).isSymbolicLink()).toBe(true);
-  await rejects(lstat(local), { code: "ENOENT" });
-  await rejects(lstat(join(directory, ".agents/skills/review")), { code: "ENOENT" });
-});
-
-test("Claude quarantines unexpected entries once and restores only links with shared skills", async () => {
-  const directory = await agentDirectory(root, "org-a", agent.id);
-  const native = join(directory, ".claude/skills");
-  const shared = join(directory, ".agents/skills/review");
-  const outside = join(root, "external-project");
-  const owner = { accountDirectory: root, organizationId: "org-a", agentId: agent.id };
-  await mkdir(shared, { recursive: true });
-  await writeFile(join(shared, "SKILL.md"), "---\nname: review\n---\n\nShared.");
-  await mkdir(outside);
-  await writeFile(join(outside, "SKILL.md"), "Private external instructions");
-  await mkdir(join(native, "empty"), { recursive: true });
-  await mkdir(join(native, "malformed"));
-  await writeFile(join(native, "malformed", "SKILL.md"), "---\nname: [\n---\n\nBroken.");
-  await mkdir(join(native, "incomplete"));
-  await writeFile(join(native, "incomplete", "notes.txt"), "Save me");
-  await mkdir(join(native, "Invalid Name"));
-  await writeFile(join(native, "Invalid Name", "SKILL.md"), "Custom");
-  await writeFile(join(native, "unexpected"), "Private file");
-  await symlink(outside, join(native, "review"), process.platform === "win32" ? "junction" : "dir");
-  const backups = new Map<string, string>();
-  const sync = () =>
-    runLifecycle(
-      syncClaudeSkills(directory, owner, (event, fields) => {
-        if (event === "harness.agent.claude-skill-quarantined")
-          backups.set(String(fields.relativePath), join(directory, String(fields.backup)));
-      }),
-    );
-  await sync();
-  expect(backups.size).toBe(6);
-  const saved = (name: string) => backups.get(`.claude/skills/${name}`)!;
-  expect((await lstat(saved("empty"))).isDirectory()).toBe(true);
-  expect(await readFile(join(saved("malformed"), "SKILL.md"), "utf8")).toBe(
-    "---\nname: [\n---\n\nBroken.",
-  );
-  expect(await readFile(join(saved("incomplete"), "notes.txt"), "utf8")).toBe("Save me");
-  expect(await readFile(join(saved("Invalid Name"), "SKILL.md"), "utf8")).toBe("Custom");
-  expect(await readFile(saved("unexpected"), "utf8")).toBe("Private file");
-  expect((await lstat(saved("review"))).isSymbolicLink()).toBe(true);
-  expect(await readFile(join(native, "review", "SKILL.md"), "utf8")).toContain("Shared.");
-  expect(await readFile(join(outside, "SKILL.md"), "utf8")).toBe("Private external instructions");
-  backups.clear();
-  await sync();
-  expect(backups.size).toBe(0);
+  expect(warnings).toContain("harness.agent.skill-link-failed");
+  await rejects(lstat(join(outside, "review")), { code: "ENOENT" });
 });
 
 test("a Windows line ending on the Claude bridge does not block the agent", async () => {

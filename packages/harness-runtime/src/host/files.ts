@@ -83,15 +83,7 @@ export function createHostFiles(options: HostFileOptions) {
 
   function syncSkills(root: string, scope: HarnessLocalScope) {
     if (scope.harness !== "claude") return Effect.void;
-    return syncClaudeSkills(
-      root,
-      {
-        accountDirectory,
-        organizationId: scope.organizationId,
-        agentId: scope.agentId,
-      },
-      options.log,
-    );
+    return syncClaudeSkills(root, scope.agentId, options.log);
   }
 
   function changeFiles(

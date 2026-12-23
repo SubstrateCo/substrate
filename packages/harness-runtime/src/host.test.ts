@@ -218,7 +218,29 @@ const open = {
   mcpServers: [],
 };
 
-test("failed Claude skill quarantine blocks only that agent, including idle reuse, until repaired", async () => {
+test("Claude can run with a malformed native skill and an unavailable backup folder", async () => {
+  const f = await host();
+  const directory = join(root, "orgs", "org-a", agentId);
+  const skill = join(directory, ".claude", "skills", "review");
+  try {
+    await mkdir(skill, { recursive: true });
+    await writeFile(join(skill, "SKILL.md"), "Native instructions");
+    await writeFile(join(directory, ".agents", "backups"), "Leave alone");
+    await f.host.configure({ organizationId: "org-a", agents: [agent({ harness: "claude" })] });
+    await mkdir(join(directory, ".agents/skills/later"), { recursive: true });
+    await f.host.execute(open);
+    await f.host.execute(turn);
+    const completed = nextEvent(f, (event) => event.type === "turn.completed");
+    f.native.state.finish!({ status: "completed" });
+    expect(await completed).toMatchObject({ result: { status: "completed" } });
+    expect(await readFile(join(skill, "SKILL.md"), "utf8")).toBe("Native instructions");
+    expect(await readdir(join(directory, ".claude/skills"))).toEqual(["review"]);
+  } finally {
+    await f.host.dispose();
+  }
+});
+
+test("an instruction conflict blocks only that agent, including idle reuse, until repaired", async () => {
   const logs: AcpDiagnosticFields[] = [];
   const f = await host({
     log: (event, fields) => {
@@ -228,15 +250,14 @@ test("failed Claude skill quarantine blocks only that agent, including idle reus
   const other = { ...open, agentId: crypto.randomUUID(), sessionId: "session-b" };
   const config = {
     organizationId: open.organizationId,
-    agents: [agent({ harness: "claude" }), agent({ harness: "claude", id: other.agentId })],
+    agents: [agent(), agent({ id: other.agentId })],
   };
-  const path = join(root, "orgs", "org-a", agentId, ".claude", "skills", "custom");
+  const path = join(root, "orgs", "org-a", agentId, "CLAUDE.md");
   try {
     await f.host.configure(config);
     await f.host.execute(open);
     await writeFile(path, "Private custom rules");
-    const blocked = join(root, "orgs", "org-a", agentId, ".agents", "backups");
-    await writeFile(blocked, "Keep this file");
+    await rm(join(root, "orgs", "org-a", agentId, ".agents", "shared-layout-v1"));
     const shared = join(root, "orgs", "org-a", agentId, "AGENTS.md");
     await writeFile(shared, "Shared custom rules");
     await f.host.configure(config);
@@ -253,12 +274,11 @@ test("failed Claude skill quarantine blocks only that agent, including idle reus
     expect(await readFile(shared, "utf8")).toBe("Shared custom rules");
     expect(logs[0]).toMatchObject({
       agentId,
-      relativePath: ".claude/skills/custom",
+      relativePath: "AGENTS.md / CLAUDE.md",
       code: "invalid-config",
     });
     expect(JSON.stringify(logs)).not.toContain("Private custom rules");
-    expect(await readFile(blocked, "utf8")).toBe("Keep this file");
-    await rm(blocked);
+    await rm(path);
     expect((await f.host.execute(open)).agentId).toBe(agentId);
     expect(await readFile(shared, "utf8")).toContain("Shared custom rules");
   } finally {

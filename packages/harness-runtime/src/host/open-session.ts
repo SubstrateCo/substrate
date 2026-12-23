@@ -14,7 +14,7 @@ import {
 import { isMissingSession } from "../acp/requests/request-errors.ts";
 import type { HostTools } from "../adapters/tool-label.ts";
 import type { AdapterContext, EventScope, SessionAdapter } from "../adapters/types.ts";
-import { prepareAgentFiles } from "../agent-folder/config.ts";
+import { prepareAgentInstructions } from "../agent-folder/config.ts";
 import { prefixFilePath } from "../agent-folder/prefix-files.ts";
 import { HarnessError } from "../errors.ts";
 import type { McpLease, McpLeaseOptions } from "../mcp/mcp.ts";
@@ -69,7 +69,7 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
   const workspace = path
     ? yield* resolveWorkspaceDirectory(options.accountDirectory, path)
     : undefined;
-  yield* prepareAgentFiles(
+  yield* prepareAgentInstructions(
     folder,
     keeper ? { ...agent, instructions: "", managedSkills: [] } : agent,
     {
