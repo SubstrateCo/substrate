@@ -20,6 +20,7 @@ import { isInTransaction, type DatabaseExecutor } from "./core/executor";
 import { linkRepository } from "./core/links/repository";
 import { organizationRepository } from "./core/organizations/repository";
 import { permissionRepository } from "./core/permissions/repository";
+import { recordSidebarRepository } from "./core/record-sidebar/repository";
 import { RepositoryContext, type ActorScope } from "./core/repository-context";
 import { requireDevice, type DeviceIdentity } from "./core/session/device";
 import type { SessionIdentity, OwnerSessionIdentity } from "./core/session/identity";
@@ -166,6 +167,7 @@ export class ActorRepositories {
   private _interfaces?: ReturnType<typeof interfacesRepository>;
   private _library?: ReturnType<typeof libraryRepository>;
   private _activity?: ReturnType<typeof activityRepository>;
+  private _recordSidebar?: ReturnType<typeof recordSidebarRepository>;
 
   constructor(
     protected readonly db: DatabaseExecutor,
@@ -221,6 +223,9 @@ export class ActorRepositories {
   }
   get activity() {
     return (this._activity ??= activityRepository(this.repositoryContext));
+  }
+  get recordSidebar() {
+    return (this._recordSidebar ??= recordSidebarRepository(this.repositoryContext));
   }
 
   async transaction<T>(
@@ -427,6 +432,7 @@ function standalone(
       },
     },
     resources: domain("resources", ["list"]),
+    recordSidebar: domain("recordSidebar", ["get"]),
     tables: domain("tables", [
       "list",
       "columnsOfTables",

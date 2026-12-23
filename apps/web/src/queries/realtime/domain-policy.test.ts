@@ -43,14 +43,36 @@ async function refreshesAttention(event: Change) {
   }
 }
 
-test("every workspace change refreshes attention except presence, records and meetings", async () => {
+test("presence, records, record sidebars and meetings leave attention unchanged", async () => {
   const refreshed: string[] = [];
   for (const domain of realtimeDomain.options)
     if (await refreshesAttention(change(domain, "org"))) refreshed.push(domain);
-  const quiet = ["presence-preferences", "records", "meetings"];
+  const quiet = ["presence-preferences", "records", "record-sidebar", "meetings"];
   expect(refreshed.toSorted()).toEqual(
     realtimeDomain.options.filter((domain) => !quiet.includes(domain)).toSorted(),
   );
+});
+
+test("sidebar changes refresh only the viewer’s layout in the current workspace", async () => {
+  const client = new QueryClient();
+  const own = queryKeys.recordSidebar("org", "user", "table");
+  const others = [
+    queryKeys.recordSidebar("other", "user", "table"),
+    queryKeys.recordSidebar("org", "another", "table"),
+    queryKeys.tables("org"),
+    queryKeys.sidebarSections("org"),
+  ];
+  for (const key of [own, ...others]) client.setQueryData(key, {});
+  const cache = testRealtimeCache(client, { batchMs: 5 });
+  try {
+    await cache.receive(change("record-sidebar", "org"));
+    await advanceTimersAsync(25);
+    expect(client.getQueryState(own)?.isInvalidated).toBe(true);
+    for (const key of others) expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+  } finally {
+    cache.dispose();
+    client.clear();
+  }
 });
 
 test("task record hints alone do not refresh attention", async () => {

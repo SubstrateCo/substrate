@@ -167,8 +167,9 @@ test("the entry page lists interfaces and opens only the chosen view, and an int
   const user = await client(account);
   await user.page.addInitScript(() => localStorage.setItem("substrate-theme", "dark"));
   await visit(user, undefined, "/interfaces");
-  const intake = user.page.getByRole("link", { name: /Request intake/ });
-  const sales = user.page.getByRole("link", { name: /Sales overview/ });
+  const overview = user.page.getByRole("list", { name: "Interfaces", exact: true });
+  const intake = overview.getByRole("link", { name: /Request intake/ });
+  const sales = overview.getByRole("link", { name: /Sales overview/ });
   await expect(intake).toBeVisible();
   await expect(sales).toBeVisible();
   await expect(user.page.getByRole("button", { name: "Submit request" })).toHaveCount(0);
@@ -194,7 +195,7 @@ test("the entry page lists interfaces and opens only the chosen view, and an int
   await expect(sales).toBeVisible();
 
   await test.step("an interface runs its scripts on the device and writes through the viewer's access", async () => {
-    await user.page.getByRole("link", { name: /Request intake/ }).click();
+    await intake.click();
     await expect(
       user.page.getByRole("heading", { name: "Request intake", exact: true }),
     ).toBeVisible();

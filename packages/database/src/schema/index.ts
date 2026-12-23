@@ -22,6 +22,7 @@ export * from "../core/contacts/interactions/interactions.schema";
 export * from "../core/permissions/schema";
 export * from "../core/links/schema";
 export * from "../core/requests/schema";
+export * from "../core/record-sidebar/schema";
 export * from "../core/storage/schema";
 export * from "../core/outbox/schema";
 export * from "../features/files/schema";

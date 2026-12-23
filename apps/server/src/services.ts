@@ -66,6 +66,7 @@ import { createOperatorService } from "./v1/operator/service";
 import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
 import { createPresenceService } from "./v1/presence/service";
+import { createRecordSidebarService } from "./v1/record-sidebar/service";
 import { createTablesService } from "./v1/tables/service";
 import { createTasksService } from "./v1/tasks/service";
 
@@ -113,6 +114,7 @@ export function createServices(deps: {
     presence: createPresenceService(deps),
     tables: createTablesService(deps),
     interfaces: createInterfacesService(deps),
+    recordSidebar: createRecordSidebarService(deps),
     linkMetadata: createLinkMetadataService({
       fetchTitles: deps.fetchLinkTitles,
       rateLimiter: deps.rateLimiter,

@@ -87,8 +87,35 @@ test("a cell edit hint reads the table's rows, not its detail, list or where it 
   expect(await readsAfterHint(["activity", "rows"])).toEqual([1, 1, 0, 0, 0, 0, 0, 0]);
 });
 
-test("rows that come or go also read the row count", async () => {
-  expect(await readsAfterHint(["activity", "rows", "count"])).toEqual([1, 1, 1, 1, 0, 0, 0, 0]);
+test("rows that come or go refresh the overview count without reading table detail", async () => {
+  expect(await readsAfterHint(["activity", "rows", "count"])).toEqual([1, 1, 1, 0, 0, 0, 0, 0]);
+});
+
+test("a count-only hint refreshes the overview without reading table detail or rows", async () => {
+  expect(await readsAfterHint(["count"])).toEqual([0, 0, 1, 0, 0, 0, 0, 0]);
+});
+
+test("a row-count change refreshes paginated rows and overview metadata without a detail read", async () => {
+  const nextPage = tableRowsQueryOptions("org", {
+    tableId: "table",
+    filters: [],
+    sort: null,
+    limit: 20,
+    cursor: "next",
+  }).queryKey;
+  const { client, reads, stop } = views([...rows, nextPage, ...count, ...quiet]);
+  try {
+    await invalidateRowWrite(client, "org", "table", {
+      rowIds: ["row"],
+      countChanged: true,
+      live: false,
+    });
+    expect(reads).toEqual([1, 1, 1, 1, 0, 0, 0, 0, 0]);
+    expect(client.getQueryState(nextPage)?.isInvalidated).toBe(false);
+    expect(client.getQueryState(count[0]!)?.isInvalidated).toBe(false);
+  } finally {
+    stop();
+  }
 });
 
 test("a hint that names changed rows reads only the pages and open rows that can show them", async () => {

@@ -61,12 +61,7 @@ export function invalidateRowWrite(
   return invalidateTargets(client, [
     ...tableDataTargets(organizationId, tableId),
     { queryKey: queryKeys.activity(organizationId, tableId) },
-    ...(countChanged
-      ? [
-          { queryKey: [...queryKeys.tables(organizationId), "list"] },
-          { queryKey: [...queryKeys.tables(organizationId), "table", tableId], exact: true },
-        ]
-      : []),
+    ...(countChanged ? [{ queryKey: [...queryKeys.tables(organizationId), "list"] }] : []),
     ...rowIds.map((id) => ({ queryKey: queryKeys.activity(organizationId, id) })),
     ...names,
     { queryKey: queryKeys.messagePages(organizationId), linksTo: rowIds },

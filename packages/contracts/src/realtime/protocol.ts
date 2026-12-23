@@ -35,6 +35,7 @@ export const realtimeDomain = z.enum([
   "notifications",
   "notification-preferences",
   "presence-preferences",
+  "record-sidebar",
   "access",
   "organization",
   "session",

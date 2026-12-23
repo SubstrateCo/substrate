@@ -6,12 +6,13 @@ import { z } from "zod";
 export const Route = createFileRoute("/_authenticated/_frame/_workspace/interfaces/")({
   validateSearch: z.object({
     interfaceId: z.uuid().optional(),
+    overview: z.boolean().optional(),
     search: z.string().max(200).optional(),
   }),
   component: InterfacesRoute,
 });
 
 function InterfacesRoute() {
-  const { interfaceId, search } = Route.useSearch();
-  return <InterfacesWorkspace interfaceId={interfaceId} query={search ?? ""} />;
+  const { interfaceId, overview, search } = Route.useSearch();
+  return <InterfacesWorkspace interfaceId={interfaceId} overview={overview} query={search ?? ""} />;
 }

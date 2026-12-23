@@ -92,6 +92,9 @@ type NonEntityCategory =
   | "integration_or_setting";
 
 const nonEntityOrgTables = {
+  record_sidebar_scopes: "integration_or_setting",
+  record_sidebar_sections: "integration_or_setting",
+  record_sidebar_items: "join_or_child_attribute",
   // Shared platform primitives
   entity_activity: "shared_primitive",
   entity_attachments: "shared_primitive",

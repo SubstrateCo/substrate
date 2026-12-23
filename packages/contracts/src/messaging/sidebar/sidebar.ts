@@ -58,4 +58,8 @@ export const placeInSidebarInput = moveToSidebarSectionInput.extend({
   afterConversationId: z.uuid().nullable(),
 });
 
-export { compareSidebarOrder, placeInSidebarOrder, type SidebarOrdered } from "./order.ts";
+export {
+  compareSidebarOrder,
+  placeInSidebarOrder,
+  type SidebarOrdered,
+} from "../../record-sidebar/order.ts";

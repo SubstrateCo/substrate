@@ -44,6 +44,13 @@ export const queryKeys = {
   /** No hint covers it: other people's uploads change it. */
   fileStorage: workspaceKey("file-storage"),
   managedResources: workspaceKey("managed-resources"),
+  recordSidebar: (organizationId: string, userId: string, entityType?: string) =>
+    [
+      ...organization(organizationId),
+      "record-sidebar",
+      userId,
+      ...(entityType ? [entityType] : []),
+    ] as const,
   tables: workspaceKey("tables"),
   interfaces: workspaceKey("interfaces"),
   featureFlags: (organizationId: string, userId?: string) =>

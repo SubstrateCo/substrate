@@ -1,4 +1,4 @@
-/** A conversation's place in one person's sidebar section. */
+/** A record's place in one person's sidebar section. */
 export type SidebarOrdered = { id: string; sidebarSortKey: string | null };
 
 // A key is the fraction after "0." in base 62, without trailing zeros. Keys compare by code unit.

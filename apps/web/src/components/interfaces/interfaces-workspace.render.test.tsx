@@ -1,4 +1,6 @@
 import "@/components/test-support";
+import type { NavigateOptions } from "@tanstack/react-router";
+
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -6,13 +8,41 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { expect, mock, test } from "bun:test";
 
 const router = await import("@tanstack/react-router");
+const navigations: NavigateOptions[] = [];
 await mock.module("@tanstack/react-router", () => ({
   ...router,
-  useNavigate: () => () => {},
-  Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
+  useNavigate: () => (target: NavigateOptions) => navigations.push(target),
+  Link: ({
+    children,
+    search,
+    "aria-current": current,
+  }: {
+    children: ReactNode;
+    search?: unknown;
+    "aria-current"?: "page";
+  }) => (
+    <a href="#" data-search={JSON.stringify(search)} aria-current={current}>
+      {children}
+    </a>
+  ),
+}));
+let desktop = false;
+await mock.module("@/hooks/media/use-media-query", () => ({
+  useMinWidth: () => desktop,
 }));
 await mock.module("@/components/workspace/workspace-scope-context", () => ({
   useWorkspaceScope: () => ({ organizationId: "org", userId: "user" }),
+}));
+let sidebar: {
+  entityType: string;
+  items: { id: string; name: string; link: object }[];
+  selectedId?: string;
+};
+await mock.module("@/components/record-sidebar/record-sidebar-groups", () => ({
+  RecordSidebarGroups: (props: typeof sidebar) => {
+    sidebar = props;
+    return null;
+  },
 }));
 await mock.module("./catalog/registry", () => ({ interfaceRegistry: {} }));
 const pass = ({ children }: { children: ReactNode }) => children;
@@ -70,6 +100,7 @@ const response = {
 };
 await mock.module("@/api/interfaces/requests", () => ({
   ...requests,
+  listInterfaces: async () => [],
   getInterface: async ({ data }: { data: { interfaceId: string } }) => {
     if (data.interfaceId === "other") reads.other++;
     else reads.detail++;
@@ -149,7 +180,7 @@ test("people load only for open sharing and a grant refreshes only the selected 
   try {
     await act(settle);
     expect(reads).toEqual({ detail: 1, people: 0, other: 0 });
-    expect(client.getQueryCache().find({ queryKey: listKey })?.getObserversCount()).toBe(0);
+    expect(client.getQueryCache().find({ queryKey: listKey })?.getObserversCount()).toBe(1);
     fireEvent.click(ui.getByRole("button", { name: "Share" }));
     await act(settle);
     expect(ui.getByText("Bob")).toBeDefined();
@@ -175,6 +206,90 @@ test("people load only for open sharing and a grant refreshes only the selected 
   } finally {
     ui.unmount();
     stop();
+    client.clear();
+  }
+});
+
+test("search keeps all interfaces in the sidebar when opening a filtered-out detail", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(interfacesQueryOptions("org").queryKey, [
+    { ...response.interface, entityId: "first", name: "First" },
+    response.interface,
+  ]);
+  client.setQueryData(interfaceQueryOptions("org", "selected").queryKey, response);
+  const view = (interfaceId?: string) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <InterfacesWorkspace query="First" interfaceId={interfaceId} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const ui = render(view());
+  try {
+    expect(ui.queryByText("First")).not.toBeNull();
+    expect(ui.queryByText("Selected")).toBeNull();
+    expect(sidebar.entityType).toBe("interface");
+    expect(sidebar.items.map((item) => item.id)).toEqual(["first", "selected"]);
+    expect(sidebar.items[1]?.link).toMatchObject({
+      search: { interfaceId: "selected", overview: false, search: "First" },
+    });
+    ui.rerender(view("selected"));
+    await act(settle);
+    expect(ui.queryByText("Interface output")).not.toBeNull();
+    expect(sidebar.selectedId).toBe("selected");
+    expect(sidebar.items.map((item) => item.id)).toEqual(["first", "selected"]);
+  } finally {
+    ui.unmount();
+    client.clear();
+  }
+});
+
+test("interface overview deep links retain search when returning to the mobile grouped sidebar", () => {
+  desktop = false;
+  navigations.length = 0;
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+  });
+  client.setQueryData(interfacesQueryOptions("org").queryKey, []);
+  const view = (overview?: boolean, filtering = true) => (
+    <QueryClientProvider client={client}>
+      <TooltipProvider>
+        <InterfacesWorkspace query={filtering ? "First" : ""} overview={overview} />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+  const ui = render(view(undefined, false));
+  try {
+    expect(
+      ui.getByRole("link", { name: "All interfaces" }).getAttribute("aria-current"),
+    ).toBeNull();
+    ui.rerender(view());
+    const all = ui.getByRole("link", { name: "All interfaces" });
+    expect(all.getAttribute("aria-current")).toBe("page");
+    expect(JSON.parse(all.getAttribute("data-search")!)).toEqual({
+      workspaceId: "org",
+      overview: true,
+      search: "First",
+    });
+    fireEvent.click(ui.getByRole("button", { name: "Back to interfaces" }));
+    expect(navigations.at(-1)).toMatchObject({
+      to: "/interfaces",
+      search: { workspaceId: "org", overview: false, search: "First" },
+    });
+    ui.rerender(view(false));
+    expect(
+      ui.getByRole("link", { name: "All interfaces" }).getAttribute("aria-current"),
+    ).toBeNull();
+    desktop = true;
+    ui.rerender(view(false));
+    expect(ui.getByRole("link", { name: "All interfaces" }).getAttribute("aria-current")).toBe(
+      "page",
+    );
+  } finally {
+    desktop = false;
+    ui.unmount();
     client.clear();
   }
 });

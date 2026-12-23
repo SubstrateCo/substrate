@@ -2,7 +2,7 @@ import { entityCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 
 import { useEffect, useState } from "react";
 
@@ -20,8 +20,21 @@ import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
 import { ListBody } from "@/components/feedback/list-body";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { MoreActionsTrigger } from "@/components/layout/actions/more-actions-trigger";
-import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
-import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
+import {
+  PageContent,
+  PageLayout,
+  PageMobileBackButton,
+  PageSection,
+  PageSidebar,
+  PageSidebarContent,
+  PageSidebarHeader,
+  PageSidebarNav,
+  PageToolbar,
+  PageView,
+} from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
+import { RecordSidebarGroups } from "@/components/record-sidebar/record-sidebar-groups";
+import { useRecordGroupDialog } from "@/components/record-sidebar/use-record-group-dialog";
 import { ShareAccessSheet } from "@/components/records/management/share-access-sheet";
 import { Timestamp } from "@/components/time/timestamp";
 import { Button } from "@/components/ui/button";
@@ -36,6 +49,7 @@ import {
 } from "@/components/ui/item";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { formatDateTime } from "@/lib/format/date";
 import { interfaceLink } from "@/lib/navigation/record-links";
 import { listPhase, resourceState } from "@/lib/resource-state";
@@ -58,6 +72,7 @@ import {
   Globe,
   Info,
   LayoutDashboard,
+  List,
   RefreshCw,
   Search,
   Trash2,
@@ -67,54 +82,152 @@ import {
 import { toast } from "sonner";
 
 type InterfaceItems = Awaited<ReturnType<typeof listInterfaces>>;
+const overviewLink = (organizationId: string, query: string) =>
+  linkOptions({
+    to: "/interfaces",
+    search: { workspaceId: organizationId, overview: true, search: query || undefined },
+  });
 
 export function InterfacesWorkspace({
   interfaceId,
   query,
+  overview,
 }: {
   interfaceId?: string;
   query: string;
+  overview?: boolean;
 }) {
   const { organizationId } = useWorkspaceScope();
-  const options = interfaceId
-    ? interfaceQueryOptions(organizationId, interfaceId)
-    : interfacesQueryOptions(organizationId);
-  const resource = useQuery<Awaited<ReturnType<typeof options.queryFn>>>(options);
+  const navigate = useNavigate();
+  const resource = useQuery(interfacesQueryOptions(organizationId));
+  const state = resourceState(resource);
+  const desktop = useMinWidth("md");
+  const showOverview = overview ?? Boolean(query);
+  const allInterfaces = overviewLink(organizationId, query);
+  const groupDialog = useRecordGroupDialog();
   return (
-    <>
-      {!interfaceId && (
-        <PageView header={<PageHeader mobileSearch title="Interfaces" />}>
-          <ResourceBoundary
-            state={resourceState(resource)}
-            name={interfaceId ? "interface" : "interfaces"}
-            onRetry={() => void resource.refetch()}
-          >
-            {(data) =>
-              !("interface" in data) ? (
-                <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
-              ) : null
-            }
-          </ResourceBoundary>
-        </PageView>
-      )}
-      {interfaceId && (
-        <ResourceBoundary
-          state={resourceState(resource)}
-          name="interface"
-          onRetry={() => void resource.refetch()}
-        >
-          {(data) =>
-            "interface" in data ? (
-              <InterfacePane
-                key={`${organizationId}:${data.interface.entityId}`}
-                organizationId={organizationId}
-                detail={data.interface}
-              />
-            ) : null
+    <PageLayout
+      id="interfaces"
+      aria-label="Interfaces application"
+      mobileNavigation
+      mobileView={interfaceId || showOverview ? "content" : "sidebar"}
+      onMobileBack={() =>
+        void navigate({
+          ...allInterfaces,
+          search: { ...allInterfaces.search, overview: Boolean(interfaceId && showOverview) },
+          resetScroll: false,
+        })
+      }
+    >
+      <PageSidebar aria-label="Interfaces" mobileSurface="surface">
+        <PageSidebarHeader
+          title="Interfaces"
+          actions={
+            !desktop && (
+              <>
+                <IconAction label="All interfaces" asChild>
+                  <Link
+                    {...allInterfaces}
+                    aria-current={!interfaceId && showOverview ? "page" : undefined}
+                  >
+                    <List aria-hidden="true" />
+                    <span className="sr-only">All interfaces</span>
+                  </Link>
+                </IconAction>
+                {groupDialog.mobileAction}
+              </>
+            )
           }
-        </ResourceBoundary>
+        />
+        <PageSidebarContent>
+          {desktop && (
+            <PageSidebarNav
+              label="Interfaces navigation"
+              items={[
+                {
+                  key: "all",
+                  label: "All interfaces",
+                  icon: LayoutDashboard,
+                  link: allInterfaces,
+                  current: !interfaceId,
+                },
+              ]}
+            />
+          )}
+          <RecordSidebarGroups
+            dialog={groupDialog}
+            entityType="interface"
+            selectedId={interfaceId}
+            items={(state.data ?? []).map((item) => ({
+              id: item.entityId,
+              name: item.name,
+              icon: <LayoutDashboard aria-hidden="true" />,
+              link: {
+                ...interfaceLink(organizationId, item.entityId),
+                search: { ...allInterfaces.search, overview: false, interfaceId: item.entityId },
+              },
+            }))}
+          />
+        </PageSidebarContent>
+      </PageSidebar>
+      <PageContent>
+        {interfaceId ? (
+          <SelectedInterface
+            organizationId={organizationId}
+            interfaceId={interfaceId}
+            query={query}
+          />
+        ) : (
+          <PageView
+            header={
+              <PageHeader
+                mobileSearch
+                title="Interfaces"
+                leading={<PageMobileBackButton label="Back to interfaces" />}
+              />
+            }
+          >
+            <ResourceBoundary
+              state={state}
+              name="interfaces"
+              onRetry={() => void resource.refetch()}
+            >
+              {(data) => (
+                <InterfaceList organizationId={organizationId} interfaces={data} query={query} />
+              )}
+            </ResourceBoundary>
+          </PageView>
+        )}
+      </PageContent>
+    </PageLayout>
+  );
+}
+
+function SelectedInterface({
+  organizationId,
+  interfaceId,
+  query,
+}: {
+  organizationId: string;
+  interfaceId: string;
+  query: string;
+}) {
+  const resource = useQuery(interfaceQueryOptions(organizationId, interfaceId));
+  return (
+    <ResourceBoundary
+      state={resourceState(resource)}
+      name="interface"
+      onRetry={() => void resource.refetch()}
+    >
+      {(data) => (
+        <InterfacePane
+          key={`${organizationId}:${data.interface.entityId}`}
+          organizationId={organizationId}
+          detail={data.interface}
+          query={query}
+        />
       )}
-    </>
+    </ResourceBoundary>
   );
 }
 
@@ -173,7 +286,13 @@ function InterfaceList({
             {rows.map((item) => (
               <li key={item.entityId}>
                 <Item asChild variant="outline">
-                  <Link {...interfaceLink(organizationId, item.entityId)}>
+                  <Link
+                    {...interfaceLink(organizationId, item.entityId)}
+                    search={{
+                      ...overviewLink(organizationId, query).search,
+                      interfaceId: item.entityId,
+                    }}
+                  >
                     <ItemMedia variant="icon">
                       <LayoutDashboard aria-hidden="true" />
                     </ItemMedia>
@@ -201,9 +320,11 @@ function InterfaceList({
 function InterfacePane({
   organizationId,
   detail,
+  query,
 }: {
   organizationId: string;
   detail: InterfaceDetail;
+  query: string;
 }) {
   const { canManageAccess: owner } = entityCapabilities({ level: detail.level, archived: false });
   const ShareIcon = owner ? UserPlus : Users;
@@ -237,7 +358,7 @@ function InterfacePane({
         items?.filter((item) => item.entityId !== detail.entityId),
       );
       setDialog(null);
-      await navigate(interfaceLink(organizationId));
+      await navigate(overviewLink(organizationId, query));
       client.removeQueries({ queryKey: detailKey, exact: true });
       client.removeQueries({ queryKey: peopleOptions.queryKey, exact: true });
       await client.invalidateQueries({ queryKey: list });
@@ -248,11 +369,7 @@ function InterfacePane({
       <PageView
         header={
           <PageHeader
-            leading={
-              <BackLink>
-                <Link {...interfaceLink(organizationId)}>All interfaces</Link>
-              </BackLink>
-            }
+            leading={<PageMobileBackButton label="Back to interfaces" />}
             mobileSearch
             title={detail.name}
             description={detail.description || undefined}

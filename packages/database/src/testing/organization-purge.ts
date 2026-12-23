@@ -19,6 +19,11 @@ import {
   objectExtensionReferences,
 } from "../core/objects/extensions/schema";
 import { organization } from "../core/organizations/schema";
+import {
+  recordSidebarItems,
+  recordSidebarScopes,
+  recordSidebarSections,
+} from "../core/record-sidebar/schema";
 import { RepositoryContext } from "../core/repository-context";
 import { finalObjectKey, temporaryObjectKey } from "../core/storage/object-keys";
 import { fileUploads, organizationStorage, storedFiles } from "../core/storage/schema";
@@ -102,6 +107,26 @@ async function fillRecordDetails(
     await first("task"),
   ];
   const extensionFieldId = crypto.randomUUID();
+  const sidebarScope = {
+    organizationId: org,
+    actorEntityId: f.alice,
+    entityType: "project" as const,
+  };
+  await db.insert(recordSidebarScopes).values(sidebarScope);
+  const [sidebarSection] = await db
+    .insert(recordSidebarSections)
+    .values({
+      ...sidebarScope,
+      name: "Personal projects",
+      position: 0,
+    })
+    .returning({ id: recordSidebarSections.id });
+  await db.insert(recordSidebarItems).values({
+    ...sidebarScope,
+    recordEntityId: project,
+    sectionId: sidebarSection!.id,
+    sidebarSortKey: "V",
+  });
   await db.insert(objectExtensionSchemas).values({ organizationId: org, objectKey: "company" });
   await db.insert(objectExtensionFields).values({
     organizationId: org,

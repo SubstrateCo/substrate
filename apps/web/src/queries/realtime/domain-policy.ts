@@ -113,6 +113,13 @@ const domainPolicy = {
     route: false,
     lane: batched,
   },
+  "record-sidebar": {
+    targets: ({ organizationId }, userId) =>
+      organizationId ? [{ queryKey: queryKeys.recordSidebar(organizationId, userId) }] : [],
+    attention: quiet,
+    route: false,
+    lane: batched,
+  },
   "presence-preferences": {
     targets: ({ organizationId }) =>
       organizationId ? [{ queryKey: queryKeys.presencePreferences(organizationId) }] : [],

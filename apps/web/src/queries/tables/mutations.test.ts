@@ -77,7 +77,7 @@ test("a lost cell-edit response also refreshes schema and counts without losing 
   await write(update, true, ["rows", "table", "list", "tableActivity", "rowActivity", "rowLabel"]);
 });
 
-test("new and deleted rows refresh the table count", async () => {
+test("new and deleted rows refresh the overview count without invalidating table detail", async () => {
   for (const mutations of [
     [{ action: "create", values: {} }],
     [{ action: "delete", rowId: "changed", expectedVersion: 2 }],
@@ -85,7 +85,6 @@ test("new and deleted rows refresh the table count", async () => {
     const deletes = mutations.some((mutation) => mutation.action === "delete");
     await write({ ...update, mutations }, false, [
       "rows",
-      "table",
       "list",
       "tableActivity",
       ...(deletes ? (["rowActivity", "rowLabel"] as const) : []),

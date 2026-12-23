@@ -172,7 +172,6 @@ export function TablePane({
   };
   const dialogProps = { pending: mutation.isPending, error: mutation.error, onClose: dialog.close };
   const ShareIcon = canManageAccess ? UserPlus : Users;
-  const rowCount = `${table.rowCount.toLocaleString()} ${table.rowCount === 1 ? "row" : "rows"}`;
   return (
     <PageView
       scroll="content"
@@ -181,7 +180,6 @@ export function TablePane({
           leading={back}
           mobileSearch
           title={table.name}
-          description={rowCount}
           actions={
             <>
               {(canDelete || renamable) && (

@@ -1,7 +1,7 @@
 import { tableFormSchema } from "@substrate/contracts/tables/forms";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, linkOptions, useNavigate } from "@tanstack/react-router";
 
 import { useMemo, useState } from "react";
 
@@ -13,19 +13,34 @@ import {
 } from "./list-filters";
 import { RowDetailsContent } from "./row-details";
 import { TablePane } from "./table-pane";
-import { mutateTables, type listTables } from "@/api/tables/requests";
+import { mutateTables, type getTableRow, type listTables } from "@/api/tables/requests";
 import { useAgentAction } from "@/components/agents/prompts/use-agent-action";
 import { AppTable, createAppColumnHelper, tableLink as linkClass } from "@/components/data-table";
+import { IconAction } from "@/components/feedback/actions/icon-action";
 import { NameDialog } from "@/components/feedback/dialogs/name-dialog";
 import { ResourceBoundary } from "@/components/feedback/states/resource-boundary";
 import { FilterBar } from "@/components/filters";
-import { PageSection, PageToolbar, PageView } from "@/components/layout/page-layout";
-import { BackLink, PageHeader } from "@/components/layout/page-layout/page-header";
+import {
+  PageContent,
+  PageLayout,
+  PageMobileBackButton,
+  PageSection,
+  PageSidebar,
+  PageSidebarContent,
+  PageSidebarHeader,
+  PageSidebarNav,
+  PageToolbar,
+  PageView,
+} from "@/components/layout/page-layout";
+import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageSheet } from "@/components/layout/sheet/page-sheet";
+import { RecordSidebarGroups } from "@/components/record-sidebar/record-sidebar-groups";
+import { useRecordGroupDialog } from "@/components/record-sidebar/use-record-group-dialog";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useMinWidth } from "@/hooks/media/use-media-query";
 import { recordLink, tableLink } from "@/lib/navigation/record-links";
-import { resourceState } from "@/lib/resource-state";
+import { resourceState, type ResourceState } from "@/lib/resource-state";
 import { queryKeys } from "@/queries/keys";
 import { useTableDetail } from "@/queries/tables/detail";
 import {
@@ -34,18 +49,27 @@ import {
   tableRowQueryOptions,
   tablesQueryOptions,
 } from "@/queries/tables/options";
-import { Plus, Search, Table2 } from "lucide-react";
+import { List, Plus, Search, Table2 } from "lucide-react";
 
 type Selection = { tableId?: string; rowId?: string; viewId?: string };
 
 const column = createAppColumnHelper<Awaited<ReturnType<typeof listTables>>[number]>();
-const listColumns = (organizationId: string) =>
+const overviewLink = (organizationId: string, query: string, rows?: string) =>
+  linkOptions({
+    to: "/tables",
+    search: { workspaceId: organizationId, overview: true, search: query || undefined, rows },
+  });
+const listColumns = (organizationId: string, query: string, rows?: string) =>
   column.columns([
     column.accessor("name", {
       header: "Name",
       cell: ({ row }) => (
         <Link
           {...tableLink(organizationId, row.original.entityId)}
+          search={{
+            ...overviewLink(organizationId, query, rows).search,
+            tableId: row.original.entityId,
+          }}
           className={linkClass}
           title={row.original.name}
         >
@@ -63,12 +87,23 @@ const listColumns = (organizationId: string) =>
 export function TablesWorkspace({
   query,
   rows,
+  overview,
   ...selection
-}: Selection & { query: string; rows?: string }) {
+}: Selection & { query: string; rows?: string; overview?: boolean }) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const client = useQueryClient();
   const askAgent = useAgentAction();
+  const desktop = useMinWidth("md");
+  const hasSelection = Boolean(selection.tableId || selection.rowId);
+  const showOverview = overview ?? Boolean(query || rows);
+  const allTables = overviewLink(organizationId, query, rows);
+  const groupDialog = useRecordGroupDialog();
+  const tables = useQuery(tablesQueryOptions(organizationId));
+  const state = resourceState(tables);
+  const row = useQuery(tableRowQueryOptions(organizationId, selection.rowId));
+  const rowState = resourceState(row);
+  const selectedId = rowState.data?.tableEntityId ?? selection.tableId;
   const [requestId, setRequestId] = useState<string>();
   const create = useMutation({
     mutationFn: (input: { name: string; requestId: string }) =>
@@ -90,12 +125,94 @@ export function TablesWorkspace({
       },
     );
   return (
-    <>
-      {!selection.tableId && !selection.rowId ? (
-        <TableList query={query} rows={rows} onCreate={openCreate} />
-      ) : (
-        <SelectedTable {...selection} />
-      )}
+    <PageLayout
+      id="tables"
+      aria-label="Tables application"
+      mobileNavigation
+      mobileView={hasSelection || showOverview ? "content" : "sidebar"}
+      onMobileBack={() =>
+        void navigate({
+          ...allTables,
+          search: { ...allTables.search, overview: hasSelection && showOverview },
+          resetScroll: false,
+        })
+      }
+    >
+      <PageSidebar aria-label="Tables" mobileSurface="surface">
+        <PageSidebarHeader
+          title="Tables"
+          actions={
+            <>
+              {!desktop && (
+                <>
+                  <IconAction label="All tables" asChild>
+                    <Link
+                      {...allTables}
+                      aria-current={!hasSelection && showOverview ? "page" : undefined}
+                    >
+                      <List aria-hidden="true" />
+                      <span className="sr-only">All tables</span>
+                    </Link>
+                  </IconAction>
+                  {groupDialog.mobileAction}
+                </>
+              )}
+              <IconAction label="New table" onClick={openCreate}>
+                <Plus aria-hidden="true" />
+              </IconAction>
+            </>
+          }
+        />
+        <PageSidebarContent>
+          {desktop && (
+            <PageSidebarNav
+              label="Tables navigation"
+              items={[
+                {
+                  key: "all",
+                  label: "All tables",
+                  icon: Table2,
+                  link: allTables,
+                  current: !hasSelection,
+                },
+              ]}
+            />
+          )}
+          <RecordSidebarGroups
+            dialog={groupDialog}
+            entityType="table"
+            selectedId={selectedId}
+            items={(state.data ?? []).map((table) => ({
+              id: table.entityId,
+              name: table.name,
+              icon: <Table2 aria-hidden="true" />,
+              link: {
+                ...tableLink(organizationId, table.entityId),
+                search: { ...allTables.search, overview: false, tableId: table.entityId },
+              },
+            }))}
+          />
+        </PageSidebarContent>
+      </PageSidebar>
+      <PageContent>
+        {!hasSelection ? (
+          <TableList
+            query={query}
+            rows={rows}
+            state={state}
+            onRetry={() => void tables.refetch()}
+            onCreate={openCreate}
+          />
+        ) : (
+          <SelectedTable
+            {...selection}
+            query={query}
+            rows={rows}
+            rowState={rowState}
+            onRetryRow={() => void row.refetch()}
+          />
+        )}
+      </PageContent>
       {requestId && (
         <NameDialog
           title="New table"
@@ -110,17 +227,21 @@ export function TablesWorkspace({
           onSave={(name) => create.mutate({ name, requestId })}
         />
       )}
-    </>
+    </PageLayout>
   );
 }
 
 function TableList({
   query,
   rows,
+  state,
+  onRetry,
   onCreate,
 }: {
   query: string;
   rows?: string;
+  state: ResourceState<Awaited<ReturnType<typeof listTables>>>;
+  onRetry: () => void;
   onCreate: () => void;
 }) {
   const { organizationId } = useWorkspaceScope();
@@ -132,9 +253,10 @@ function TableList({
       replace: true,
       resetScroll: false,
     });
-  const tables = useQuery(tablesQueryOptions(organizationId));
-  const state = resourceState(tables);
-  const columns = useMemo(() => listColumns(organizationId), [organizationId]);
+  const columns = useMemo(
+    () => listColumns(organizationId, query, rows),
+    [organizationId, query, rows],
+  );
   const rowsFilter = rowsFilterFromSearch(rows);
   const name = query.trim().toLocaleLowerCase();
   const filtering = name !== "" || Boolean(rowsFilter.rows);
@@ -176,6 +298,7 @@ function TableList({
       header={
         <PageHeader
           mobileSearch
+          leading={<PageMobileBackButton label="Back to tables" />}
           title="Tables"
           actions={
             Boolean(state.data?.length) && (
@@ -203,12 +326,7 @@ function TableList({
             />
           }
         />
-        <ResourceBoundary
-          state={state}
-          name="tables"
-          loading={list}
-          onRetry={() => void tables.refetch()}
-        >
+        <ResourceBoundary state={state} name="tables" loading={list} onRetry={onRetry}>
           {() => list}
         </ResourceBoundary>
       </PageSection>
@@ -216,19 +334,31 @@ function TableList({
   );
 }
 
-function SelectedTable({ tableId, rowId, viewId }: Selection) {
+function SelectedTable({
+  tableId,
+  rowId,
+  viewId,
+  query,
+  rows,
+  rowState,
+  onRetryRow,
+}: Selection & {
+  query: string;
+  rows?: string;
+  rowState: ResourceState<Awaited<ReturnType<typeof getTableRow>>>;
+  onRetryRow: () => void;
+}) {
   const { organizationId } = useWorkspaceScope();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const row = useQuery(tableRowQueryOptions(organizationId, rowId));
-  const rowState = resourceState(row);
+  const allTables = overviewLink(organizationId, query, rows);
   const selectedId = rowState.data?.tableEntityId ?? tableId;
   const detail = useTableDetail(organizationId, selectedId);
   const detailState = resourceState(detail);
   const leaveDeleted = async (deletedId: string) => {
     const list = tablesQueryOptions(organizationId).queryKey;
     client.setQueryData(list, (items) => items?.filter((table) => table.entityId !== deletedId));
-    await navigate(tableLink(organizationId));
+    await navigate(allTables);
     client.removeQueries({
       queryKey: tableQueryOptions(organizationId, deletedId).queryKey,
       exact: true,
@@ -246,11 +376,7 @@ function SelectedTable({ tableId, rowId, viewId }: Selection) {
     <ResourceBoundary state={detailState} name="table" onRetry={() => detail.refetch()}>
       {(data) => (
         <TablePane
-          back={
-            <BackLink>
-              <Link {...tableLink(organizationId)}>All tables</Link>
-            </BackLink>
-          }
+          back={<PageMobileBackButton label="Back to tables" />}
           key={`${organizationId}:${data.table.entityId}`}
           organizationId={organizationId}
           detail={data}
@@ -279,7 +405,7 @@ function SelectedTable({ tableId, rowId, viewId }: Selection) {
   return (
     <>
       {rowId ? (
-        <ResourceBoundary state={rowState} name="row" onRetry={() => void row.refetch()}>
+        <ResourceBoundary state={rowState} name="row" onRetry={onRetryRow}>
           {() => table}
         </ResourceBoundary>
       ) : (

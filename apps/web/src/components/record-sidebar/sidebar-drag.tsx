@@ -15,13 +15,13 @@ import {
 import { cn } from "cn";
 
 const instructions =
-  "Drag a conversation onto a section to move it there, or between two conversations to put it there. With the keyboard, use the conversation’s menu.";
+  "Drag an item onto a group to move it there, or between two items to put it there. With the keyboard, use the item’s menu.";
 
 /** A drop target: one of the person's sections, or a built-in section (`null`). */
 export type SectionTarget = { sectionId: string | null; label: string };
 
 /** Which side of a row a dragged conversation lands on. */
-export type RowEdge = { conversationId: string; edge: "before" | "after" };
+export type RowEdge = { itemId: string; edge: "before" | "after" };
 
 /** Where a drop lands: a section, or beside one of its rows. */
 export type DropTarget = SectionTarget & { row?: RowEdge };
@@ -38,14 +38,16 @@ class RowPointerSensor extends PointerSensor {
       handler: ({ nativeEvent }: PointerEvent) =>
         nativeEvent.isPrimary &&
         nativeEvent.button === 0 &&
-        nativeEvent.pointerType === "mouse" &&
+        (nativeEvent.pointerType === "mouse" ||
+          (nativeEvent.target instanceof Element &&
+            !!nativeEvent.target.closest("[data-sidebar-drag-handle]"))) &&
         !(nativeEvent.target instanceof Element && nativeEvent.target.closest("[aria-haspopup]")),
     },
   ];
 }
 
 function targetOf(over: { data: { current?: unknown } } | null) {
-  // SAFETY: SectionDropZone and useConversationDrag are the only droppables here, and both store a
+  // SAFETY: SectionDropZone and useSidebarDrag are the only droppables here, and both store a
   // SectionTarget; a row adds its ID.
   return over?.data.current as (SectionTarget & Partial<RowData>) | undefined;
 }
@@ -64,10 +66,10 @@ const rowsFirst: CollisionDetection = (args) => {
 function edgeOf(active: Active, over: Over | null): RowEdge | null {
   const rowId = targetOf(over)?.rowId;
   const dragged = active.rect.current.translated;
-  const overOtherRow = !!rowId && rowId !== active.data.current?.conversationId;
+  const overOtherRow = !!rowId && rowId !== active.data.current?.itemId;
   if (!over || !dragged || !overOtherRow) return null;
   const middle = (rect: { top: number; height: number }) => rect.top + rect.height / 2;
-  return { conversationId: rowId, edge: middle(dragged) < middle(over.rect) ? "before" : "after" };
+  return { itemId: rowId, edge: middle(dragged) < middle(over.rect) ? "before" : "after" };
 }
 
 const DropEdgeContext = createContext<RowEdge | null>(null);
@@ -77,8 +79,8 @@ export function SidebarDrag({
   onDrop,
   children,
 }: {
-  renderOverlay: (conversationId: string) => ReactNode;
-  onDrop: (conversationId: string, target: DropTarget) => void;
+  renderOverlay: (itemId: string) => ReactNode;
+  onDrop: (itemId: string, target: DropTarget) => void;
   children: ReactNode;
 }) {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -94,13 +96,11 @@ export function SidebarDrag({
     <DndContext
       sensors={sensors}
       collisionDetection={rowsFirst}
-      onDragStart={({ active }) => setActiveId(String(active.data.current?.conversationId))}
+      onDragStart={({ active }) => setActiveId(String(active.data.current?.itemId))}
       onDragMove={({ active, over }) => {
         const next = edgeOf(active, over);
         setEdge((current) =>
-          current?.conversationId === next?.conversationId && current?.edge === next?.edge
-            ? current
-            : next,
+          current?.itemId === next?.itemId && current?.edge === next?.edge ? current : next,
         );
       }}
       onDragCancel={end}
@@ -108,21 +108,21 @@ export function SidebarDrag({
         end();
         const target = targetOf(over);
         if (!target) return;
-        const conversationId = String(active.data.current?.conversationId);
+        const itemId = String(active.data.current?.itemId);
         const { sectionId, label, rowId } = target;
-        if (!rowId) return onDrop(conversationId, { sectionId, label });
+        if (!rowId) return onDrop(itemId, { sectionId, label });
         const row = edgeOf(active, over);
-        if (row) onDrop(conversationId, { sectionId, label, row });
+        if (row) onDrop(itemId, { sectionId, label, row });
       }}
       accessibility={{
         screenReaderInstructions: { draggable: instructions },
         announcements: {
-          onDragStart: () => "Picked up conversation.",
+          onDragStart: () => "Picked up item.",
           onDragOver: ({ over }) => {
             const target = targetOf(over);
             return target ? `Over ${target.label}.` : "Outside a section.";
           },
-          onDragEnd: ({ over }) => (over ? "Conversation moved." : "Move canceled."),
+          onDragEnd: ({ over }) => (over ? "Item moved." : "Move canceled."),
           onDragCancel: () => "Move canceled.",
         },
       }}
@@ -160,9 +160,9 @@ export function SectionDropZone({
 }
 
 /** The line where a dragged conversation lands, on the side of the row it would take. */
-export function RowDropEdge({ conversationId }: { conversationId: string }) {
+export function RowDropEdge({ itemId }: { itemId: string }) {
   const edge = useContext(DropEdgeContext);
-  if (edge?.conversationId !== conversationId) return null;
+  if (edge?.itemId !== itemId) return null;
   return (
     <span
       aria-hidden="true"
