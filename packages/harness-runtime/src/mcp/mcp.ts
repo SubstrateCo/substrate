@@ -19,7 +19,7 @@ import {
 import { readSessionFile, saveDownload, type SavedDownload } from "../session-files/files.ts";
 import { offloadOutput } from "../session-files/offload.ts";
 import { shutdown, listen } from "./loopback.ts";
-import { discoverTools, selectedOperation, toolDiscovery } from "./tool-discovery.ts";
+import { selectedOperation, toolDiscovery } from "./tool-discovery.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { Cause, Effect, Exit, FiberSet, Scope, Semaphore } from "effect";
@@ -433,8 +433,7 @@ export const createStartupMcp = Effect.fn("harness.mcp")(function* <Binding>(
               );
             }
             try {
-              if (name === discovery.search)
-                return jsonResult(discoverTools(discovery.operations, input));
+              if (name === discovery.search) return jsonResult(discovery.discover(input));
               if (name === discovery.execute) {
                 const selected = selectedOperation(discovery.operations, input);
                 if (provider.replaySafe?.(selected.name) === false)

@@ -14,6 +14,7 @@ export {
   type LocalToolName,
 } from "./registry.ts";
 export { contactDetailActions } from "./contacts.ts";
+export { operationCatalog } from "./operations.ts";
 export type { ScalarExtensionWrite } from "./extensions.ts";
 export type {
   TaskCreateInput,
