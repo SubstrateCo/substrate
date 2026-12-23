@@ -1,4 +1,5 @@
 import { isDirectConversation, type ConversationKind } from "@substrate/contracts/messaging/input";
+import { canRemovePerson } from "@substrate/contracts/messaging/permissions";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import { discussionTypes, type EntityType } from "@substrate/contracts/records";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
@@ -229,7 +230,9 @@ export function conversationOperations(
         const rows = await tx
           .select({
             ...getTableColumns(messagingConversations),
-            name: sql<string | null>`CASE WHEN ${messagingConversations.kind} = 'channel' THEN ${channel.title} ELSE ${messagingConversations.name} END`,
+            name: sql<
+              string | null
+            >`CASE WHEN ${messagingConversations.kind} = 'channel' THEN ${channel.title} ELSE ${messagingConversations.name} END`,
             archived: sql<boolean>`${channel.archivedAt} IS NOT NULL`,
           })
           .from(messagingConversations)
@@ -520,12 +523,14 @@ export function conversationOperations(
     async removeMember(conversationId: string, actorId: string) {
       if (scope.actorEntityId) throw new AccessDeniedError();
       return inTransaction(db, async (tx) => {
-        const { actor, viewer } = await authenticate(tx);
+        const { viewer } = await authenticate(tx);
         const conversation = await requireManaged(tx, viewer, conversationId);
-        if (isDirectConversation(conversation.kind) || actorId === actor.entityId)
-          throw new AccessDeniedError();
         const [target] = await tx
-          .select({ userId: actors.userId })
+          .select({
+            userId: actors.userId,
+            type: actors.type,
+            organizationId: messagingParticipants.organizationId,
+          })
           .from(messagingParticipants)
           .innerJoin(actors, eq(actors.entityId, messagingParticipants.actorEntityId))
           .innerJoin(
@@ -536,12 +541,17 @@ export function conversationOperations(
             and(
               eq(messagingParticipants.conversationId, conversationId),
               eq(messagingParticipants.actorEntityId, actorId),
-              eq(messagingParticipants.actorType, "human"),
-              eq(messagingParticipants.organizationId, conversation.organizationId),
               isNull(messagingParticipants.leftAt),
             ),
           );
-        if (!target || target.userId === conversation.createdBy || target.userId === scope.userId)
+        if (
+          !target ||
+          !canRemovePerson(
+            { ...conversation, canManage: canManage(conversation, viewer) },
+            scope.userId,
+            target,
+          )
+        )
           throw new AccessDeniedError();
         const accessRevoked = conversation.kind !== "channel" || conversation.private;
         await endParticipation(

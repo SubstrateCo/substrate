@@ -1,4 +1,4 @@
-import { entityCapabilities } from "@substrate/contracts/access/capabilities";
+import { fileRecordCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 import {
   fileNameFormSchema,
@@ -105,10 +105,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     onSuccess: () =>
       invalidateFileLibrary(client, organizationId, { recordIds: [record.entityId] }),
   });
-  const { canManageAccess: owner, canEdit } = entityCapabilities({
-    level: record.level,
-    archived: false,
-  });
+  const { canManageAccess, canEdit, canMove, canDelete } = fileRecordCapabilities(record);
   const file = record.entityType === "file";
   const directAccess = record.accessEntityId === record.entityId;
   const sharedScope = file ? record.name : `${record.name} and its contents`;
@@ -130,8 +127,10 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
     setDialog(value);
   };
   const tools: RecordTool[] = [
-    { label: "Move", icon: <FolderInput aria-hidden="true" />, onSelect: () => open("move") },
-    ...(directAccess
+    ...(canMove
+      ? [{ label: "Move", icon: <FolderInput aria-hidden="true" />, onSelect: () => open("move") }]
+      : []),
+    ...(canManageAccess
       ? [{ label: "Share", icon: <UserPlus aria-hidden="true" />, onSelect: () => open("share") }]
       : []),
   ];
@@ -142,18 +141,23 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
         archived={false}
         tools={{
           edit: canEdit ? { onEdit: () => open("rename"), disabled: false } : undefined,
-          menu: owner ? (
-            <RecordActionsMenu
-              triggerRef={menuTrigger}
-              tools={tools}
-              finalAction={{
-                label: "Delete",
-                icon: <Trash2 aria-hidden="true" />,
-                variant: "destructive",
-                onSelect: () => open("delete"),
-              }}
-            />
-          ) : undefined,
+          menu:
+            tools.length > 0 || canDelete ? (
+              <RecordActionsMenu
+                triggerRef={menuTrigger}
+                tools={tools}
+                finalAction={
+                  canDelete
+                    ? {
+                        label: "Delete",
+                        icon: <Trash2 aria-hidden="true" />,
+                        variant: "destructive",
+                        onSelect: () => open("delete"),
+                      }
+                    : null
+                }
+              />
+            ) : undefined,
         }}
         properties={
           <PropertyList>
@@ -317,7 +321,7 @@ function FileDetailContent({ record }: { record: LibraryRecord }) {
               ? `${person} will be able to ${permissionVerbs[level]} ${sharedScope}.`
               : `${person} will lose direct access to ${sharedScope}.`
           }
-          canManage={owner && directAccess}
+          canManage={canManageAccess}
           accessNote={
             directAccess ? (
               "Direct access · These people’s agents use the same access."

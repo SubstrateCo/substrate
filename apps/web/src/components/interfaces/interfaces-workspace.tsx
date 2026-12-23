@@ -1,4 +1,4 @@
-import { entityCapabilities } from "@substrate/contracts/access/capabilities";
+import { containerCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs, type PermissionLevel } from "@substrate/contracts/access/levels";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -326,8 +326,8 @@ function InterfacePane({
   detail: InterfaceDetail;
   query: string;
 }) {
-  const { canManageAccess: owner } = entityCapabilities({ level: detail.level, archived: false });
-  const ShareIcon = owner ? UserPlus : Users;
+  const { canManageAccess, canDelete } = containerCapabilities({ level: detail.level });
+  const ShareIcon = canManageAccess ? UserPlus : Users;
   const target = { organizationId, interfaceId: detail.entityId };
   const detailKey = interfaceQueryOptions(organizationId, detail.entityId).queryKey;
   const peopleOptions = interfacePeopleQueryOptions(organizationId, detail.entityId);
@@ -431,9 +431,9 @@ function InterfacePane({
                   }}
                 >
                   <ShareIcon aria-hidden="true" />
-                  {owner ? "Share" : "View access"}
+                  {canManageAccess ? "Share" : "View access"}
                 </Button>
-                {owner && (
+                {canDelete && (
                   <DropdownMenu>
                     <MoreActionsTrigger />
                     <DropdownMenuContent align="end">
@@ -464,7 +464,7 @@ function InterfacePane({
       {dialog === "share" && (
         <ShareAccessSheet
           name={detail.name}
-          canManage={owner}
+          canManage={canManageAccess}
           idPrefix="share-interface"
           description="Sharing an interface does not share its data. Each person sees the records they can already open."
           effect={(person, level) =>

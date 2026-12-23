@@ -51,3 +51,23 @@ export function contactRecordCapabilities(access: RecordAccess) {
 }
 
 export type ContactRecordCapabilities = ReturnType<typeof contactRecordCapabilities>;
+
+/** Tables and interfaces have no archive lifecycle. Only owners share or delete them. */
+export function containerCapabilities({ level }: Pick<RecordAccess, "level">) {
+  const capabilities = entityCapabilities({ level, archived: false });
+  return { ...capabilities, canDelete: capabilities.canManageAccess };
+}
+
+/** File and folder owners may move or delete inherited items, but share only at the root. */
+export function fileRecordCapabilities({
+  level,
+  entityId,
+  accessEntityId,
+}: Pick<RecordAccess, "level"> & { entityId: string; accessEntityId: string }) {
+  const capabilities = containerCapabilities({ level });
+  return {
+    ...capabilities,
+    canManageAccess: capabilities.canManageAccess && entityId === accessEntityId,
+    canMove: capabilities.canDelete,
+  };
+}

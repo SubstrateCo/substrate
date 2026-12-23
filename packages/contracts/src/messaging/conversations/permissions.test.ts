@@ -90,4 +90,6 @@ test("removing a person requires management and excludes the owner, the viewer, 
   expect(canRemoveMember(manager, "member", human)).toBe(false);
   expect(canRemoveMember(manager, "viewer", { ...human, userId: "owner" })).toBe(false);
   expect(canRemoveMember(manager, "viewer", { ...human, organizationId: "partner" })).toBe(false);
+  expect(canRemoveMember(manager, "viewer", { ...human, userId: null })).toBe(false);
+  expect(canRemoveMember(manager, "viewer", { ...human, userId: undefined })).toBe(false);
 });

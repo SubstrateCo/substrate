@@ -70,6 +70,7 @@ export function canRemovePerson(
   return (
     !!conversation.canManage &&
     member.type === "human" &&
+    !!member.userId &&
     member.organizationId === conversation.organizationId &&
     member.userId !== viewerId &&
     member.userId !== conversation.createdBy
