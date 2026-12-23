@@ -305,7 +305,7 @@ function ProjectNavItem({
           <span className="flex w-full min-w-0 items-center gap-[inherit]">
             <ProjectIcon image={project.image} />
             <span className="min-w-0 flex-1 truncate">{project.name}</span>
-            {mobile && <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground" />}
+            <ChevronRight aria-hidden="true" className="size-4 text-muted-foreground md:hidden" />
           </span>
         </IntentLink>
       </Button>
