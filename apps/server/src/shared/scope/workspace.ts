@@ -9,8 +9,11 @@ export function requireWorkspace(expected: string, active: string | null | undef
   return active;
 }
 
-export function requireVerified<T extends { user: { emailVerified: boolean } }>(session: T | null) {
+export function requireVerified<
+  T extends { user: { emailVerified: boolean; banned?: boolean | null } },
+>(session: T | null) {
   if (!session) throw new ServiceError("UNAUTHENTICATED", "Sign in to continue.");
+  if (session.user.banned) throw new ServiceError("FORBIDDEN", "This account is disabled.");
   if (!session.user.emailVerified)
     throw new ServiceError("FORBIDDEN", "Verify your email to continue.", "EMAIL_NOT_VERIFIED");
   return session;

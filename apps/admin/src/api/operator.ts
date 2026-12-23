@@ -10,8 +10,45 @@ type UncompInput = InferRequestType<OrganizationApi["uncomp"]["$post"]>["json"];
 export const readOperator = (signal?: AbortSignal) =>
   readResult(api.operator.me.$get({}, { init: { signal } }));
 
-export const lookupOrganizations = (query: string, signal?: AbortSignal) =>
-  readResult(api.operator.organizations.$get({ query: { query } }, { init: { signal } }));
+export const lookupOrganizations = (query: string, offset = 0, signal?: AbortSignal) =>
+  readResult(
+    api.operator.organizations.$get(
+      { query: { query, offset: String(offset) } },
+      { init: { signal } },
+    ),
+  );
+
+export const listUsers = (query: string, offset = 0, signal?: AbortSignal) =>
+  readResult(
+    api.operator.users.$get({ query: { query, offset: String(offset) } }, { init: { signal } }),
+  );
+
+export const readBanImpact = (userId: string, signal?: AbortSignal) =>
+  readResult(api.operator.users[":userId"].$get({ param: { userId } }, { init: { signal } }));
+
+export const banUser = (
+  userId: string,
+  input: InferRequestType<(typeof api.operator.users)[":userId"]["ban"]["$post"]>["json"],
+) => readResult(api.operator.users[":userId"].ban.$post({ param: { userId }, json: input }));
+
+export const readDeletionImpact = (organizationId: string, signal?: AbortSignal) =>
+  readResult(
+    api.operator.organizations[":organizationId"].deletion.$get(
+      { param: { organizationId } },
+      { init: { signal } },
+    ),
+  );
+
+export const deleteOrganization = (
+  organizationId: string,
+  input: InferRequestType<OrganizationApi["delete"]["$post"]>["json"],
+) =>
+  readResult(
+    api.operator.organizations[":organizationId"].delete.$post({
+      param: { organizationId },
+      json: input,
+    }),
+  );
 
 export const readOrganization = (organizationId: string, signal?: AbortSignal) =>
   readResult(

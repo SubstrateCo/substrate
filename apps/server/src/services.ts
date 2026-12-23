@@ -107,8 +107,17 @@ export function createServices(deps: {
   });
   const stripeWork = deps.stripe?.work;
   const quotas = createQuotaStore();
+  const organizationPurge = createOrganizationPurgeService({
+    db: deps.db,
+    publish: deps.publish,
+    storage: deps.storage,
+    candidates: repository,
+    sfu: deps.meetingSfu,
+    ice: deps.meetingIce,
+    releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
+  });
   return {
-    operator: createOperatorService(deps),
+    operator: createOperatorService({ ...deps, organizationPurge }),
     attention: createAttentionService(deps),
     billing: createBillingService({ db: deps.db, apiURL: deps.apiURL, stripe: deps.stripe }),
     presence: createPresenceService(deps),
@@ -183,15 +192,7 @@ export function createServices(deps: {
     managedMcp: createManagedConnectionService(deps),
     managedGateway: createManagedGatewayService(deps),
     organizations: createOrganizationService(deps),
-    organizationPurge: createOrganizationPurgeService({
-      db: deps.db,
-      publish: deps.publish,
-      storage: deps.storage,
-      candidates: repository,
-      sfu: deps.meetingSfu,
-      ice: deps.meetingIce,
-      releaseExternalAccounts: createBillingAccountRelease(deps.db, stripeWork),
-    }),
+    organizationPurge,
     notificationPreferences: createNotificationPreferencesService(deps),
     push: createPushService({ publish: deps.publish, publicKey: deps.pushPublicKey }),
   };

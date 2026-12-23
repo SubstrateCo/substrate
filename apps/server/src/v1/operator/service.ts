@@ -13,16 +13,27 @@ import {
   type Database,
   changeOperatorBilling,
   readOperatorBillingAudit,
+  operatorOrganizations,
 } from "@substrate/database/trusted";
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { IdentityScope } from "../../shared/scope/types";
 import { securityEvent } from "../../shared/security/events";
 import { ServiceError, serviceResult } from "../../shared/service-result";
+import type { OrganizationPurgeService } from "../organizations/purge-service";
 import { createFlagAdmin } from "./feature-flags";
+import { createOperatorManagement } from "./management";
 
-export function createOperatorService(deps: { db: Database; publish: CommittedPublisher }) {
-  async function authorize(scope: IdentityScope, requireMfa = true): Promise<OperatorIdentity> {
+export function createOperatorService(deps: {
+  db: Database;
+  publish: CommittedPublisher;
+  organizationPurge: Pick<OrganizationPurgeService, "purge">;
+}) {
+  async function authorize(
+    scope: IdentityScope,
+    requireMfa = true,
+    fresh = false,
+  ): Promise<OperatorIdentity> {
     const row = await readOperatorSession(deps.db, scope.session.session.token);
     if (!row) throw new ServiceError("FORBIDDEN", "Operator access is required.");
     const verifiedUser = row.userId === scope.userId && row.emailVerified;
@@ -31,6 +42,11 @@ export function createOperatorService(deps: { db: Database; publish: CommittedPu
     const mfaVerified = Boolean(row.twoFactorEnabled && row.mfaVerifiedAt);
     if (requireMfa && !mfaVerified)
       throw new ServiceError("FORBIDDEN", "Verify a second factor to continue.");
+    if (fresh && (!row.mfaVerifiedAt || Date.now() - row.mfaVerifiedAt.getTime() > 10 * 60_000))
+      throw new ServiceError(
+        "FORBIDDEN",
+        "Sign out and verify a second factor again before this action.",
+      );
     return {
       user: { id: row.userId, name: row.name, email: row.email },
       role: "operator",
@@ -73,12 +89,12 @@ export function createOperatorService(deps: { db: Database; publish: CommittedPu
   }
   return {
     flags: createFlagAdmin(deps, authorize),
+    management: createOperatorManagement(deps, (scope, fresh) => authorize(scope, true, fresh)),
     me: (scope: IdentityScope) => serviceResult(() => authorize(scope, false)),
-    lookup: (scope: IdentityScope, query: string) =>
+    lookup: (scope: IdentityScope, query: string, offset = 0) =>
       serviceResult(async () => {
         await authorize(scope);
-        const organization = await findOrganization(deps.db, query);
-        return { organizations: organization ? [organization] : [] };
+        return operatorOrganizations(deps.db, query, offset);
       }),
     detail: (scope: IdentityScope, organizationId: string) =>
       serviceResult(async () => {

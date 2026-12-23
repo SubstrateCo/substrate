@@ -475,8 +475,9 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
       ),
     );
   },
-  async ({ db, organizationId }) => {
-    await db.transaction(async (tx) => {
+  async ({ db, organizationId, result }) => {
+    // Keep the deletion hint with the final commit, including when an operator bypasses Better Auth.
+    const committed = await commit(db, async (tx) => {
       await tx.execute(
         sql`UPDATE "user" SET last_organization_id = NULL
           WHERE last_organization_id = ${organizationId}`,
@@ -486,7 +487,12 @@ export const purgeSteps: ((run: PurgeRun) => Promise<void>)[] = [
           WHERE active_organization_id = ${organizationId}`,
       );
       await tx.execute(sql`DELETE FROM organization WHERE id = ${organizationId}`);
+      effectsFor(tx).hint({
+        audience: realtimeKeys.organization(organizationId),
+        domain: "organization",
+      });
     });
+    result.committed.push(committed);
   },
 ];
 

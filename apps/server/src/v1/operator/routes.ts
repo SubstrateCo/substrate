@@ -2,7 +2,9 @@ import { flagParams, flagWrite } from "@substrate/contracts/feature-flags";
 import {
   operatorCompInput,
   operatorUncompInput,
-  operatorLookupInput,
+  operatorDirectoryInput,
+  operatorUserInput,
+  operatorDestructiveInput,
   operatorWorkspaceInput,
 } from "@substrate/contracts/operator";
 
@@ -35,8 +37,58 @@ export function createOperatorRoutes(service: OperatorService, scopes: Scopes) {
         ),
     )
     .get("/me", async (c) => respond(c, await service.me(c.var.scope)))
-    .get("/organizations", v("query", operatorLookupInput), async (c) =>
-      respond(c, await service.lookup(c.var.scope, c.req.valid("query").query)),
+    .get("/users", v("query", operatorDirectoryInput), async (c) =>
+      respond(
+        c,
+        await service.management.users(
+          c.var.scope,
+          c.req.valid("query").query,
+          c.req.valid("query").offset,
+        ),
+      ),
+    )
+    .get("/users/:userId", v("param", operatorUserInput), async (c) =>
+      respond(c, await service.management.banImpact(c.var.scope, c.req.valid("param").userId)),
+    )
+    .post(
+      "/users/:userId/ban",
+      v("param", operatorUserInput),
+      v("json", operatorDestructiveInput),
+      async (c) =>
+        respond(
+          c,
+          await service.management.ban(
+            c.var.scope,
+            c.req.valid("param").userId,
+            c.req.valid("json"),
+          ),
+        ),
+    )
+    .get("/organizations", v("query", operatorDirectoryInput), async (c) =>
+      respond(
+        c,
+        await service.lookup(c.var.scope, c.req.valid("query").query, c.req.valid("query").offset),
+      ),
+    )
+    .get("/organizations/:organizationId/deletion", v("param", operatorWorkspaceInput), async (c) =>
+      respond(
+        c,
+        await service.management.deletionImpact(c.var.scope, c.req.valid("param").organizationId),
+      ),
+    )
+    .post(
+      "/organizations/:organizationId/delete",
+      v("param", operatorWorkspaceInput),
+      v("json", operatorDestructiveInput),
+      async (c) =>
+        respond(
+          c,
+          await service.management.deleteOrganization(
+            c.var.scope,
+            c.req.valid("param").organizationId,
+            c.req.valid("json"),
+          ),
+        ),
     )
     .get("/organizations/:organizationId", v("param", operatorWorkspaceInput), async (c) =>
       respond(c, await service.detail(c.var.scope, c.req.valid("param").organizationId)),

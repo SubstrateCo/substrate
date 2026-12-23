@@ -2,7 +2,36 @@ import type { BillingState, SubscriptionStatus } from "./billing/billing";
 import { billingNoteMaxLength } from "./billing/billing";
 import { z } from "zod";
 
-export const operatorLookupInput = z.object({ query: z.string().trim().min(1).max(200) });
+export const operatorDirectoryInput = z.object({
+  query: z.string().trim().max(200).default(""),
+  offset: z
+    .string()
+    .regex(/^\d{1,7}$/)
+    .default("0")
+    .transform(Number),
+});
+export const operatorUserInput = z.object({ userId: z.string().min(1).max(200) });
+export const operatorDestructiveInput = z
+  .object({
+    expectedUserId: z.string().min(1).max(200),
+    confirmation: z.string().min(1).max(200),
+    reason: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+export interface OperatorDirectoryUser {
+  id: string;
+  name: string;
+  email: string;
+  banned: boolean;
+  banReason: string | null;
+  memberships: { organizationId: string; name: string; role: string }[];
+}
+export interface OperatorBanImpact {
+  user: OperatorDirectoryUser;
+  blockers: string[];
+  agents: number;
+  calendars: number;
+}
 export const operatorWorkspaceInput = z.object({ organizationId: z.string().min(1).max(200) });
 export type OperatorBillingAction = "comp" | "uncomp";
 export const operatorCompInput = z

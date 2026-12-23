@@ -167,7 +167,8 @@ export function createAuth(deps: {
     database: drizzleAdapter(db, { provider: "pg", schema }),
     rateLimit: authRateLimit(deps.rateLimiter),
     advanced: { ipAddress: authIpOptions },
-    session: { cookieCache: { enabled: true, maxAge: 60 } },
+    // Bans and session revocation must also stop Better Auth's own account/organization endpoints.
+    session: { cookieCache: { enabled: false } },
     socialProviders: calendarSocialProviders(environment.calendarProviders),
     account: {
       // Calendar refresh tokens are encrypted with BETTER_AUTH_SECRET; getAccessToken decrypts them.

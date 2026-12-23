@@ -1,110 +1,62 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 
 import { useOperator } from "@/components/auth/operator-context";
-import { actionErrorMessage } from "@/components/feedback/action-error-message";
-import { PendingButton } from "@/components/feedback/actions/pending-button";
-import { ContentNotice } from "@/components/feedback/content-notice";
+import { DirectorySearch } from "@/components/directory/directory-search";
 import { PageHeader } from "@/components/layout/page-header";
 import { PageBody } from "@/components/layout/page-layout/page-body";
-import { Button } from "@/components/ui/button";
-import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Item, ItemContent, ItemTitle, ItemDescription } from "@/components/ui/item";
+import { OrganizationsTable } from "@/components/organizations/organizations-table";
 import { organizationLookupQuery } from "@/queries/operator/queries";
-import { ArrowRight, Search } from "lucide-react";
 
 export function OrganizationLookup() {
   const operator = useOperator();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const result = useQuery(organizationLookupQuery(operator.user.id, query));
-  let results: ReactNode = null;
-  if (query && result.isError)
-    results = (
-      <ContentNotice
-        title="Couldn't look up this organization"
-        description={actionErrorMessage(result.error, "Couldn't look up this organization.")}
-        tone="error"
-      />
-    );
-  else if (query && result.isPending) results = <ContentNotice title="Looking up organization" />;
-  else if (query && result.data) {
-    if (result.data.organizations.length === 0)
-      results = (
-        <ContentNotice
-          title="No organization found"
-          description="Check the ID or slug and try again."
-        />
-      );
-    else
-      results = (
-        <ul className="space-y-2">
-          {result.data.organizations.map((organization) => (
-            <li key={organization.id}>
-              <Item variant="outline">
-                <ItemContent>
-                  <ItemTitle>
-                    <Button asChild variant="link">
-                      <Link
-                        to="/organizations/$organizationId"
-                        params={{ organizationId: organization.id }}
-                      >
-                        {organization.name}
-                        <ArrowRight aria-hidden="true" />
-                      </Link>
-                    </Button>
-                  </ItemTitle>
-                  <ItemDescription>
-                    {organization.slug} · {organization.id}
-                  </ItemDescription>
-                </ItemContent>
-              </Item>
-            </li>
-          ))}
-        </ul>
-      );
-  }
+  const [offset, setOffset] = useState(0);
+  const result = useQuery({
+    ...organizationLookupQuery(operator.user.id, query, offset),
+    placeholderData: keepPreviousData,
+  });
   return (
     <PageBody>
-      <PageHeader
-        title="Organizations"
-        description="Look up a workspace to review its billing and complimentary access."
-      />
-      <form
-        className="space-y-2"
-        onSubmit={(event) => {
-          event.preventDefault();
+      <PageHeader title="Organizations" description="Manage workspaces, billing, and access." />
+      <DirectorySearch
+        name="organizations"
+        placeholder="Search name, slug, or ID…"
+        value={draft}
+        filtered={query.length > 0}
+        pending={result.isFetching}
+        onChange={setDraft}
+        onSearch={() => {
           const next = draft.trim();
-          if (!next) return;
-          if (next === query) void result.refetch();
+          setOffset(0);
+          if (next === query && offset === 0) void result.refetch();
           else setQuery(next);
         }}
-      >
-        <Field>
-          <FieldLabel htmlFor="organization-query">Organization ID or slug</FieldLabel>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
-              <Input
-                id="organization-query"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                required
-                data-missing-message="Enter an organization ID or slug."
-                maxLength={200}
-              />
-            </div>
-            <PendingButton type="submit" pending={result.isFetching}>
-              <Search aria-hidden="true" data-icon="inline-start" />
-              Look up
-            </PendingButton>
-          </div>
-          <FieldDescription>Enter an exact organization ID or slug.</FieldDescription>
-        </Field>
-      </form>
-      {results}
+        onClear={() => {
+          setDraft("");
+          setQuery("");
+          setOffset(0);
+        }}
+      />
+      <OrganizationsTable
+        organizations={result.data?.organizations ?? []}
+        loading={result.isPending}
+        fetching={result.isFetching}
+        error={result.error}
+        onRetry={() => void result.refetch()}
+        pagination={
+          result.data
+            ? {
+                total: result.data.total,
+                offset: result.data.offset,
+                limit: result.data.limit,
+                onPage: setOffset,
+              }
+            : undefined
+        }
+      />
     </PageBody>
   );
 }

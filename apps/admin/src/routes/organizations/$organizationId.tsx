@@ -8,5 +8,5 @@ export const Route = createFileRoute("/organizations/$organizationId")({
 
 function OrganizationPage() {
   const { organizationId } = Route.useParams();
-  return <OrganizationDetails organizationId={organizationId} />;
+  return <OrganizationDetails key={organizationId} organizationId={organizationId} />;
 }

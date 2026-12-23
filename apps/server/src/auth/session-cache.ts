@@ -14,8 +14,8 @@ interface Entry {
 
 /**
  * Keeps each signed session cookie's lookup for at most `ttlMs`, and never past the session's
- * expiry. Better Auth's own 60 s cookie cache is never renewed on API requests, so without this
- * cache almost every request reads the session and its user. Concurrent requests share one
+ * expiry. Better Auth's cookie cache is disabled so revoked sessions cannot authorize its own
+ * endpoints. This server-side cache avoids repeated API lookups. Concurrent requests share one
  * lookup. A missing or failed session is not kept. `forget` takes the filters of
  * `changesWorkspace`, so sign-out, revocation and profile hints apply at once.
  */
