@@ -1,6 +1,11 @@
 import { mcpTools } from "./index.ts";
 import { expect, test } from "bun:test";
 
+test("company patches preserve omitted fields and allow explicit clears", () => {
+  const input = { requestId: crypto.randomUUID(), entityId: crypto.randomUUID(), website: null };
+  expect(mcpTools.update_company.input.parse(input)).toStrictEqual(input);
+});
+
 test("customer write tools accept versioned scalar patches without changing native defaults", () => {
   const requestId = crypto.randomUUID();
   const entityId = crypto.randomUUID();

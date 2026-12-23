@@ -35,7 +35,6 @@ export const contactDetailActions = [
   "updateUrl",
   "removeUrl",
 ] as const;
-const detailText = z.string().trim().min(1).max(1000).nullable().optional();
 const contactResult = z.object({
   record: contactDetail.describe("The full contact record; its ID is profile.entityId."),
 });
@@ -47,6 +46,8 @@ const interactionItems = z.object({
     .describe("Continuation when more interactions follow; null on the last page."),
 });
 const mutations = byAction([...contactWrite.options, ...interactionWrite.options]);
+const identifier = mutations.addIdentifier.shape;
+const address = mutations.addAddress.shape;
 
 /** Details a new contact can take in the same call. */
 const contactCreateExtras = {
@@ -71,8 +72,8 @@ export const contactTools = {
     input: contactsList
       .omit({ organizationId: true, afterEntityId: true })
       .extend({
-        email: z.string().trim().min(1).max(1000).optional().describe("An exact email address."),
-        phone: z.string().trim().min(1).max(1000).optional().describe("A phone number."),
+        email: contactIdentifierSearch.shape.value.optional().describe("An exact email address."),
+        phone: contactIdentifierSearch.shape.value.optional().describe("A phone number."),
         countryCode: contactIdentifierSearch.shape.countryCode.describe(
           "Two letters, such as US, for a phone number without a + prefix.",
         ),
@@ -144,40 +145,23 @@ export const contactTools = {
         id: id
           .optional()
           .describe("The detail's ID from the contact payload. Needed to update or remove."),
-        type: contactIdentifierSearch.shape.type.optional().describe("Identifier: email or phone."),
-        value: z
-          .string()
-          .trim()
-          .min(1)
-          .max(1000)
+        type: identifier.type.optional().describe("Identifier: email or phone."),
+        value: identifier.value
           .optional()
           .describe("Identifier: the email address or phone number."),
-        extension: z
-          .string()
-          .regex(/^[0-9]+$/)
-          .max(20)
-          .nullable()
-          .optional(),
-        countryCode: z
-          .string()
-          .length(2)
-          .optional()
-          .describe(
-            "Two letters, such as US: of a phone number without a + prefix, or of an address.",
-          ),
-        label: detailText.describe("Such as Work or Mobile."),
-        isPrimary: z.boolean().optional(),
-        url: z
-          .url({ protocol: /^https?$/ })
-          .max(4000)
-          .optional()
-          .describe("Url: the address."),
-        streetAddress: detailText,
-        extendedAddress: detailText,
-        city: detailText,
-        region: detailText,
-        postalCode: detailText,
-        formattedAddress: detailText,
+        extension: identifier.extension,
+        countryCode: identifier.countryCode.describe(
+          "Two letters, such as US: of a phone number without a + prefix, or of an address.",
+        ),
+        label: identifier.label.describe("Such as Work or Mobile."),
+        isPrimary: identifier.isPrimary,
+        url: mutations.addUrl.shape.url.optional().describe("Url: the address."),
+        streetAddress: address.streetAddress,
+        extendedAddress: address.extendedAddress,
+        city: address.city,
+        region: address.region,
+        postalCode: address.postalCode,
+        formattedAddress: address.formattedAddress,
       })
       .strict(),
     output: contactResult,
