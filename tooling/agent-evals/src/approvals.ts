@@ -55,6 +55,7 @@ allow(
 allow("contact-rename-keep-notes", "update_contact");
 allow("contact-duplicate-cleanup", "change_contact_detail");
 allow("company-rebrand", "update_company");
+allow("create-missing-companies", "create_company");
 allow("log-call-follow-up call-notes log-call", "create_interaction");
 allow("contact-from-conversation", "create_interaction");
 allow(
