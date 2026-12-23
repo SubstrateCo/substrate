@@ -5,7 +5,6 @@ import {
   type updateFileRecord,
   type ListLibrary,
 } from "@substrate/contracts/files/library";
-import { videoContentType } from "@substrate/contracts/files/media";
 import type { PermissionLevel } from "@substrate/database";
 
 import type { CommittedPublisher } from "../../shared/committed";
@@ -88,8 +87,7 @@ export function createLibraryService(deps: {
     playback: (scope: WorkspaceScope, recordId: string, request: PlaybackRequest) =>
       serviceResult(async () => {
         const file = await scope.repositories.library.content(recordId);
-        const contentType = videoContentType(file.contentType, file.name) ?? file.contentType;
-        return mediaContent(deps.storage, { ...file, contentType }, request);
+        return mediaContent(deps.storage, { ...file, filename: file.name }, request);
       }),
     preview: (scope: WorkspaceScope, recordId: string) =>
       serviceResult(async () => {
