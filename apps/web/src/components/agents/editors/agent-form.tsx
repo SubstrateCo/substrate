@@ -66,7 +66,7 @@ function RuntimeField(props: {
       {switching && (
         <ConfirmDialog
           title={`Switch to ${next}?`}
-          description={`When you save, Substrate copies this agent’s local skills from ${current} into its shared skills folder without replacing existing files. The model and memory model reset to ${next}’s defaults.`}
+          description={`When you save, Substrate copies this agent’s local skills from ${current} to ${next} without replacing existing files. The model and memory model reset to ${next}’s defaults.`}
           confirmLabel={`Switch to ${next}`}
           onConfirm={() => {
             props.onChange(switching);

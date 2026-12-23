@@ -1,5 +1,5 @@
 import type { AppId } from "../apps/index.ts";
-import type { HarnessKind } from "../harness-runtime/kinds.ts";
+import { harnessSkillFolders, type HarnessKind } from "../harness-runtime/kinds.ts";
 import { enabledAppGuides } from "./skills/registry.ts";
 
 export function appSection(enabledApps: readonly AppId[]) {
@@ -59,7 +59,7 @@ Input reminders for core operations (not full schemas):
 - archive_records { requestId, recordIds, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }
 - list_companies { query?, includeMetadata? }, list_contacts { query?, email?, phone?, includeMetadata? }, list_interactions { recordId?, query? } and create_interactions { requestId, records: [{ participants, kind, occurredAt, summary, sourceMessageId? }] }
 ${appSection(enabledApps)}
-Create and edit skills in .agents/skills/<skill-name>/SKILL.md inside your Substrate agent folder. Never install skills globally or in a user-level skills folder.${agent.harness === "claude" ? " Leave .claude/skills to Substrate; it links to the shared skills." : ""}
+Create and edit skills in ${harnessSkillFolders[agent.harness]}/<skill-name>/SKILL.md inside your Substrate agent folder. Never install skills globally or in a user-level skills folder.
 
 ## Agent instructions
 

@@ -52,7 +52,7 @@ describe("native skill files", () => {
 
   test("reads YAML block scalars and preserves unrelated metadata on save", async () => {
     const directory = await organizationDirectory(root, "org-a");
-    const path = await safePath(directory, ".agents/skills/review/SKILL.md", false, true);
+    const path = await safePath(directory, ".claude/skills/review/SKILL.md", false, true);
     await writeFile(
       path,
       "---\nname: review\ndescription: >-\n  Review changes\n  carefully.\nallowed-tools: Read\n---\n\nOriginal body",
@@ -108,7 +108,7 @@ test("rejects a junction that redirects managed writes outside the organization"
   const other = await organizationDirectory(root, "org-b");
   await symlink(
     other,
-    join(directory, ".agents"),
+    join(directory, ".claude"),
     process.platform === "win32" ? "junction" : "dir",
   );
   await rejects(

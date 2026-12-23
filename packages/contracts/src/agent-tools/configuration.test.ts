@@ -37,6 +37,16 @@ function runtimeAgent(
   }).agents[0]!;
 }
 
+test("the guide uses each harness's native skill folder", () => {
+  const claude = runtimeAgent({ harness: "claude" }).instructions;
+  expect(claude).toContain(".claude/skills/<skill-name>/SKILL.md");
+  expect(claude).not.toContain(".agents/skills/");
+  expect(runtimeAgent({ harness: "opencode" }).instructions).toContain(
+    ".opencode/skills/<skill-name>/SKILL.md",
+  );
+  expect(runtimeAgent().instructions).toContain(".agents/skills/<skill-name>/SKILL.md");
+});
+
 test("the guide prepends Substrate's instructions, and enabled apps install their skills", () => {
   const agent = runtimeAgent();
   expect(agent.instructions.startsWith("# Substrate workspace")).toBe(true);

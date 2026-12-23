@@ -27,7 +27,7 @@ async function packageFixture() {
   const directory = await mkdtemp(join(tmpdir(), "opencode", "skill-update-"));
   const root = join(directory, ".substrate-skills");
   const source = join(root, ".agents", "skills", "review");
-  const native = join(directory, ".agents", "skills", "review");
+  const native = join(directory, ".opencode", "skills", "review");
   await mkdir(join(source, "references"), { recursive: true });
   await writeFile(
     join(source, "SKILL.md"),
@@ -108,10 +108,6 @@ test("successful updates activate the entire package, including changed referenc
 test("catalog tracking and whole-package updates survive adoption and harness changes", async () => {
   const f = await packageFixture();
   try {
-    const old = join(f.directory, ".opencode/skills/review");
-    await mkdir(join(f.directory, ".opencode/skills"), { recursive: true });
-    await cp(f.native, old, { recursive: true });
-    await rm(join(f.directory, ".agents"), { recursive: true });
     const lock = await readFile(join(f.root, "skills-lock.json"), "utf8");
     for (const harness of ["opencode", "claude", "codex", "claude"] as const)
       await runLifecycle(
@@ -135,7 +131,7 @@ test("catalog tracking and whole-package updates survive adoption and harness ch
       await readFile(join(f.directory, ".claude/skills/review/references/guide.md"), "utf8"),
     ).toBe("Updated after switching.");
     expect(await readFile(join(f.native, "references/guide.md"), "utf8")).toBe(
-      "Updated after switching.",
+      "Original reference",
     );
   } finally {
     await rm(f.directory, { recursive: true, force: true });

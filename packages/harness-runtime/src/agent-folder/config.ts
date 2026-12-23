@@ -3,6 +3,7 @@ import {
   type HarnessAgent,
   type HarnessConfiguration,
   type HarnessSkill,
+  type ManagedSkill,
 } from "@substrate/contracts/harness-runtime";
 
 import { diagnosticLog, type AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
@@ -21,36 +22,31 @@ import {
   adoptSharedLayout,
   AgentFileConflict,
   prepareClaudeBridge,
-  syncClaudeSkills,
   transferLocalSkills,
   type ManagedAgentFolder,
 } from "./shared-layout.ts";
 import { Effect, Result } from "effect";
-import { readFile, unlink, writeFile } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 
 function skillFile(skill: HarnessSkill, managed = true) {
   return `---\nname: ${skill.name}\ndescription: ${JSON.stringify(skill.description)}\n${managed ? "substrateManaged: true\n" : ""}---\n\n${skill.content}`;
 }
 
-const writeManagedSkills = Effect.fnUntraced(function* (agentRoot: string, agent: HarnessAgent) {
-  for (const { installed, ...skill } of agent.managedSkills) {
-    const path = `${harnessDefinitions[agent.harness].skills}/${skill.id}/SKILL.md`;
-    const target = yield* managedPath(agentRoot, path, false, true);
-    const previous = yield* nativeCall(() =>
-      readFile(target, "utf8").catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-        return undefined;
-      }),
-    );
-    const owned =
-      previous?.startsWith("---\n") &&
-      (previous.split("\n---\n", 1)[0]?.includes("\nsubstrateManaged: true") ||
-        previous === skillFile(skill, false));
-    if (installed) {
-      if ((previous === undefined || owned) && previous !== skillFile(skill))
-        yield* nativeCall(() => writeFile(target, skillFile(skill), { mode: 0o600 }));
-    } else if (owned) yield* nativeCall(() => unlink(target));
-  }
+const writeManagedSkill = Effect.fnUntraced(function* (
+  agentRoot: string,
+  path: string,
+  skill: ManagedSkill,
+) {
+  const target = yield* managedPath(agentRoot, path, false, skill.installed);
+  const previous = yield* nativeCall(() => readOptional(target));
+  const owned =
+    previous?.startsWith("---\n") &&
+    (previous.split("\n---\n", 1)[0]?.includes("\nsubstrateManaged: true") ||
+      previous === skillFile(skill, false));
+  if (skill.installed) {
+    if ((previous === undefined || owned) && previous !== skillFile(skill))
+      yield* writeAtomic(target, skillFile(skill));
+  } else if (owned) yield* nativeCall(() => unlink(target));
 });
 
 /** A user may have replaced the whole file since the folder was initialized. */
@@ -140,9 +136,21 @@ export const prepareAgentFiles = Effect.fnUntraced(function* (
   options?: Parameters<typeof prepareInstructions>[2],
 ) {
   yield* prepareAgentInstructions(folder, agent, options);
-  yield* writeManagedSkills(folder, agent);
   yield* transferLocalSkills(folder, agent, options?.log);
-  if (agent.harness === "claude") yield* syncClaudeSkills(folder, agent.id, options?.log);
+  for (const skill of agent.managedSkills) {
+    const relativePath = `${harnessDefinitions[agent.harness].skills}/${skill.id}/SKILL.md`;
+    yield* writeManagedSkill(folder, relativePath, skill).pipe(
+      Effect.catch(() =>
+        Effect.sync(() =>
+          diagnosticLog(options?.log)("harness.agent.skill-write-failed", {
+            level: "warn",
+            agentId: agent.id,
+            relativePath,
+          }),
+        ),
+      ),
+    );
+  }
 });
 
 export const materialize = Effect.fnUntraced(function* (
