@@ -1,0 +1,119 @@
+/* The badge and transparent cutout share a center on the avatar's lower-right arc. */
+span:has(> [data-slot="presence"]) {
+  --presence-center: round(85%, 1px);
+  --presence-radius: --spacing(1.5);
+
+  &:has(> [data-slot="avatar"]:is([data-size="xs"], [data-size="sm"])) {
+    --presence-radius: --spacing(1.25);
+  }
+
+  & > [data-slot="avatar"] {
+    mask-image: radial-gradient(
+      circle at var(--presence-center) var(--presence-center),
+      transparent var(--presence-radius),
+      black calc(var(--presence-radius) + 1px)
+    );
+  }
+
+  & > [data-slot="presence"] {
+    top: calc(var(--presence-center) - var(--presence-radius));
+    left: calc(var(--presence-center) - var(--presence-radius));
+    width: calc(2 * var(--presence-radius));
+    aspect-ratio: 1;
+  }
+}
+
+/* Keep the work canvas, navigation, and controls on distinct, quiet layers. */
+[data-slot="page-layout"]:has([data-page-outlet]) {
+  --border: color-mix(in oklch, var(--foreground) 17%, var(--surface));
+  background-color: var(--surface);
+
+  @media (width >= 48rem) {
+    background-color: var(--background);
+
+    & [data-slot="page-content"] [data-slot="page-header"]:has([data-variant="title"]),
+    & [data-slot="page-aside"] {
+      background-color: var(--card);
+    }
+  }
+
+  & [data-slot="page-sidebar"] {
+    --row-selected: color-mix(in oklch, var(--primary) 18%, var(--sidebar));
+  }
+
+  @media (width >= 64rem) {
+    padding: 0.5rem;
+
+    & [data-slot="page-sidebar"],
+    & [data-page-outlet] {
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius) * 1.4);
+    }
+
+    & [data-page-outlet] {
+      background-color: var(--surface);
+      box-shadow: var(--elevation-raised);
+    }
+
+    & > [data-slot="resizable-panel-group"] > [data-slot="resizable-handle"] {
+      width: 0.5rem;
+      background-color: transparent;
+
+      &:is(:hover, :focus-visible, :active)::before {
+        content: "";
+        width: 2px;
+        height: 100%;
+        background-color: var(--ring);
+      }
+    }
+  }
+
+  & [data-slot="page-header"] [data-variant="title"] {
+    font-size: 1rem;
+    font-weight: var(--font-weight-semibold);
+  }
+
+  & [data-slot="page-sidebar"] [data-slot="page-header"] {
+    box-shadow: inset 0 -1px var(--border);
+  }
+
+  & [data-slot="page-sidebar"] :is([aria-current="page"], [data-active="true"]) {
+    box-shadow: inset 3px 0 var(--primary);
+    font-weight: var(--font-weight-semibold);
+  }
+}
+
+[class~="group/header"] {
+  & + ul > li + li {
+    border-top: 1px solid color-mix(in oklch, var(--border) 50%, transparent);
+  }
+}
+
+[data-slot="page-layout"][aria-label="Calendar"] {
+  & [data-page-outlet] {
+    @media (width >= 48rem) {
+      --background: var(--inset);
+    }
+    --border: color-mix(in oklch, var(--foreground) 21%, var(--surface));
+  }
+
+  & a[style*="--calendar-color"]:not(:focus-visible, [aria-current]) {
+    box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--calendar-color) 30%, transparent);
+  }
+}
+
+article:has(> [data-slot="message-gutter"]:not(:empty)) {
+  padding-top: 1rem;
+}
+
+[data-slot="input-group"][data-variant="composer"] {
+  &:not(:focus-within):not(:has([aria-invalid="true"])) {
+    border-color: var(--control-border);
+    box-shadow: var(--elevation-raised), inset 0 1px var(--surface-highlight);
+  }
+
+  & [data-slot="input-group-addon"] {
+    background-color: var(--background);
+    border-top: 1px solid var(--border);
+  }
+}

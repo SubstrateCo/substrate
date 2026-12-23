@@ -18,7 +18,7 @@ import { registerServiceWorker } from "@/lib/push/register";
 import { captureInstallPrompt } from "@/lib/pwa/install";
 import { canStageShares, shareDrafts } from "@/lib/sharing/browser-store";
 import { z } from "zod";
-import "./styles.css";
+import "./styles/index.css";
 
 z.config({ customError: schemaIssueMessage });
 // The desktop app shows native alerts, so only browsers run the service worker.

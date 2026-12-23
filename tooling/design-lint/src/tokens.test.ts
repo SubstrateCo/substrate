@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 const root = join(import.meta.dirname, "../../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
-const styles = read("apps/web/src/components/styles.css");
+const styles = read("apps/web/src/styles/theme.css");
 
 type Oklch = { l: number; c: number; h: number; text: string };
 
