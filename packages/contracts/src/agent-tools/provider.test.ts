@@ -34,7 +34,7 @@ test("search validation corrects a discovery misroute without exposing submitted
     },
   });
   const operations = new Map(
-    ["search", "create_task"].map((name) => [name, tools.describe(name)!]),
+    ["search", "create_tasks"].map((name) => [name, tools.describe(name)!]),
   );
   let error: unknown;
   try {
@@ -50,8 +50,8 @@ test("search validation corrects a discovery misroute without exposing submitted
     message: "Invalid query: expected a string. To discover a tool, call Substrate search {name}.",
   });
   expect(calls).toEqual([]);
-  expect(searchOperations(operations, { name: "create_task" }).tool).toMatchObject({
-    name: "create_task",
+  expect(searchOperations(operations, { name: "create_tasks" }).tool).toMatchObject({
+    name: "create_tasks",
     inputSchema: { type: "object" },
   });
   expect(searchOperations(operations, { name: "search" }).tool).toMatchObject({
@@ -249,8 +249,8 @@ test("the server explains discovery briefly, and tools keep their catalog hints"
   expect(tools.server.instructions).toContain("skills");
   expect(tools.server.instructions.length).toBeLessThan(350);
   expect(tools.describe("list_companies")).toMatchObject({ readOnly: true, idempotent: true });
-  expect(tools.describe("create_company")).toMatchObject({ readOnly: false, idempotent: true });
-  expect(tools.describe("update_task")).toMatchObject({ readOnly: false, destructive: true });
+  expect(tools.describe("create_companies")).toMatchObject({ readOnly: false, idempotent: true });
+  expect(tools.describe("update_tasks")).toMatchObject({ readOnly: false, destructive: true });
   expect(tools.describe("not_a_tool")).toBeUndefined();
   expect(tools.describe("toString")).toBeUndefined();
 });
@@ -290,6 +290,15 @@ test("object outputs and record variants publish schemas, except reshaped file o
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
+test("reply accepts the full limit and tells the agent how to recover from a longer draft", () => {
+  const input = agentToolProvider().describe("reply")!.input;
+  const draft = { requestId: crypto.randomUUID(), body: "a".repeat(20_000) };
+  expect(input.parse(draft)).toEqual(draft);
+  expect(() => input.parse({ ...draft, body: draft.body + "a" })).toThrow(
+    /Nothing was posted.*summary.*20000/,
+  );
+});
+
 test("reply explains private routing and attachment visibility in 650 characters", () => {
   const description = agentToolProvider().describe("reply")!.description;
   expect(description).toContain("Omit to and topLevel");
@@ -309,7 +318,7 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
   expect(tools.describe("update_memory")?.preload).toBe(true);
   expect(tools.describe("save_handoff")?.preload).toBe(true);
   expect(tools.describe("reply")?.preload).toBe(true);
-  expect(tools.discovery).toEqual({
+  expect(tools.discovery).toMatchObject({
     search: "search",
     execute: "execute",
     direct: [
@@ -327,15 +336,20 @@ test("maintenance tools preload without preloading the workspace catalog", () =>
 
 test("published schemas drop format patterns and length limits, and calls are still checked", () => {
   const { tools } = provider();
-  const input = tools.describe("create_task")!.input;
+  const input = tools.describe("create_tasks")!.input;
   const json = JSON.stringify(z.toJSONSchema(input, { io: "input" }));
   expect(json).toContain('"format":"uuid"');
   expect(json).not.toContain('"pattern"');
   expect(json).not.toContain('"maxLength"');
-  const call = { requestId: crypto.randomUUID(), projectId: crypto.randomUUID(), title: "Plan" };
+  const record = { projectId: crypto.randomUUID(), title: "Plan" };
+  const call = { requestId: crypto.randomUUID(), records: [record] };
   expect(input.safeParse(call).success).toBe(true);
-  expect(input.safeParse({ ...call, projectId: "not-an-id" }).success).toBe(false);
-  expect(input.safeParse({ ...call, title: "x".repeat(301) }).success).toBe(false);
+  expect(
+    input.safeParse({ ...call, records: [{ ...record, projectId: "not-an-id" }] }).success,
+  ).toBe(false);
+  expect(
+    input.safeParse({ ...call, records: [{ ...record, title: "x".repeat(301) }] }).success,
+  ).toBe(false);
 });
 test("a turn binds only its own server turn context", () => {
   const { tools } = provider();

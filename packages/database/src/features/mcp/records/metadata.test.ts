@@ -168,11 +168,10 @@ test("metadata inherits owner access without granting write access", async () =>
   expect(
     await rejection(
       fixture.call(
-        "create_task",
+        "create_tasks",
         {
           requestId: crypto.randomUUID(),
-          projectId: project.entityId,
-          title: "Unauthorized task",
+          records: [{ projectId: project.entityId, title: "Unauthorized task" }],
         },
         turn,
       ),

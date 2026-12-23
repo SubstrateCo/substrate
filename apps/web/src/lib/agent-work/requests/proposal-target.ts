@@ -130,13 +130,13 @@ function verbKind(lookups: ProposalLookups, id: string): RecordVerbKind | null |
   return label.type === "contact_interaction" ? "interaction" : "record";
 }
 
-const toolTargetTypes = (tool: "archive_record" | "share_record"): readonly RecordLabelType[] =>
+const toolTargetTypes = (tool: "archive_records" | "share_record"): readonly RecordLabelType[] =>
   mcpTools[tool].targets
     .flatMap((target) => target.type)
     .map((type): RecordLabelType => (type === "channel" ? "conversation" : type));
 
 const targetTypes = {
-  archive_record: toolTargetTypes("archive_record"),
+  archive_records: toolTargetTypes("archive_records"),
   share_record: toolTargetTypes("share_record"),
 };
 
@@ -171,46 +171,54 @@ const typedTools = {
     thread: optional(input.threadId, ["message"]),
     destination: optional(input.conversationId, ["conversation"]),
   }),
-  create_task: (input: ToolInput<"create_task">, { record, optional, child }: Resolver) => {
-    const project = record(input.projectId, ["project"]);
-    return {
-      project,
-      parentTask: child(
+  create_tasks: (batch: ToolInput<"create_tasks">, { record, optional, child }: Resolver) => ({
+    entries: batch.records.map((input) => {
+      const project = record(input.projectId, ["project"]);
+      return {
+        input,
         project,
-        input.parentTaskId,
-        (label) => label.type === "task" && label.location === input.projectId,
-      ),
-      sourceMessage: optional(input.sourceMessageId, ["message"]),
-      assignee: optional(input.assigneeActorId, ["actor"]),
-    };
-  },
-  update_task: (input: ToolInput<"update_task">, { lookups, record, optional }: Resolver) => {
-    const { taskId, changes } = input;
-    const taskLabel = lookups.label(taskId);
-    let detail: ProposalProject | null | undefined = null;
-    if (taskLabel === undefined) detail = undefined;
-    else if (taskLabel?.type === "task" && taskLabel.location)
-      detail = lookups.project(taskLabel.location);
-    const parentId = detail?.tasks.find((entry) => entry.entityId === taskId)?.parentTaskEntityId;
-    return {
-      task: record(taskId, ["task"]),
-      project: resolve(detail, (project) => ({
-        access: "visible",
-        label: project.project.name,
-        link: workLink(lookups.organizationId, project.project.entityId),
-      })),
-      parentTask:
-        detail && parentId ? parentRecord(lookups.organizationId, detail, parentId) : null,
-      assignee: optional(changes.assigneeActorId, ["actor"]),
-      destination: optional(changes.projectId, ["project"]),
-    };
-  },
+        parentTask: child(
+          project,
+          input.parentTaskId,
+          (label) => label.type === "task" && label.location === input.projectId,
+        ),
+        sourceMessage: optional(input.sourceMessageId, ["message"]),
+        assignee: optional(input.assigneeActorId, ["actor"]),
+      };
+    }),
+  }),
+  update_tasks: (batch: ToolInput<"update_tasks">, { lookups, record, optional }: Resolver) => ({
+    entries: batch.updates.map((input) => {
+      const { recordId: taskId, changes } = input;
+      const taskLabel = lookups.label(taskId);
+      let detail: ProposalProject | null | undefined = null;
+      if (taskLabel === undefined) detail = undefined;
+      else if (taskLabel?.type === "task" && taskLabel.location)
+        detail = lookups.project(taskLabel.location);
+      const parentId = detail?.tasks.find((entry) => entry.entityId === taskId)?.parentTaskEntityId;
+      return {
+        input,
+        task: record(taskId, ["task"]),
+        project: resolve(detail, (project) => ({
+          access: "visible",
+          label: project.project.name,
+          link: workLink(lookups.organizationId, project.project.entityId),
+        })),
+        parentTask:
+          detail && parentId ? parentRecord(lookups.organizationId, detail, parentId) : null,
+        assignee: optional(changes.assigneeActorId, ["actor"]),
+        destination: optional(changes.projectId, ["project"]),
+      };
+    }),
+  }),
   delete_records: (input: ToolInput<"delete_records">, { record }: Resolver) => ({
     records: input.recordIds.map((id) => record(id, [input.recordType])),
   }),
-  archive_record: (input: ToolInput<"archive_record">, { lookups, record }: Resolver) => ({
-    kind: verbKind(lookups, input.recordId) ?? null,
-    record: record(input.recordId, targetTypes.archive_record),
+  archive_records: (input: ToolInput<"archive_records">, { lookups, record }: Resolver) => ({
+    entries: input.recordIds.map((id) => ({
+      kind: verbKind(lookups, id) ?? null,
+      record: record(id, targetTypes.archive_records),
+    })),
   }),
   share_record: (input: ToolInput<"share_record">, { record }: Resolver) => ({
     record: record(input.recordId, targetTypes.share_record),
@@ -223,10 +231,6 @@ type TypedAction = { [K in TypedTool]: { tool: K; input: ToolInput<K> } }[TypedT
 type TypedTarget = {
   [K in TypedTool]: { type: K; input: ToolInput<K> } & ReturnType<(typeof typedTools)[K]>;
 }[TypedTool];
-type TypedTargetField = {
-  [K in TypedTool]: ReturnType<(typeof typedTools)[K]>[keyof ReturnType<(typeof typedTools)[K]>];
-}[TypedTool];
-
 type ParsedInput = { success: true; data: Record<string, Json> } | { success: false };
 type OmittableToolInput = {
   omit: (mask: { requestId: true }) => {
@@ -335,20 +339,32 @@ export function proposalRecordIds(action: ProposalAction): string[] {
   return [...ids];
 }
 
-/** The task whose project the preview needs for a task change. */
-export function proposalDetailTask(action: ProposalAction): string | undefined {
+/** The tasks whose projects the preview needs for task changes. */
+export function proposalDetailTasks(action: ProposalAction): string[] {
   const typed = typedAction(action);
-  return typed?.tool === "update_task" ? typed.input.taskId : undefined;
+  return typed?.tool === "update_tasks" ? typed.input.updates.map((update) => update.recordId) : [];
 }
 
 function targetRecords(target: ProposalTarget): readonly ProposalRecord[] {
   if (target.type === "agent") return [];
   if (target.type === "generic")
     return target.fields.flatMap((field) => (field.kind === "record" ? [field.record] : []));
+  if (target.type === "create_tasks")
+    return target.entries.flatMap((entry) =>
+      [entry.project, entry.parentTask, entry.sourceMessage, entry.assignee].filter(
+        (record) => record !== null,
+      ),
+    );
+  if (target.type === "update_tasks")
+    return target.entries.flatMap((entry) =>
+      [entry.task, entry.project, entry.parentTask, entry.assignee, entry.destination].filter(
+        (record) => record !== null,
+      ),
+    );
+  if (target.type === "archive_records") return target.entries.map((entry) => entry.record);
   const { type: _type, input: _input, ...fields } = target;
   const records: ProposalRecord[] = [];
-  // SAFETY: every non-type/input property of TypedTarget is a TypedTargetField.
-  for (const value of Object.values(fields) as TypedTargetField[]) {
+  for (const value of Object.values(fields)) {
     if (Array.isArray(value)) records.push(...value);
     else if (value instanceof Object) records.push(value);
   }

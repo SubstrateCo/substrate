@@ -79,6 +79,7 @@ export function createHarnessHost<Binding = unknown>(
       });
       const files = createHostFiles({
         accountDirectory,
+        log: options.log,
         configurations,
         clock,
         sessions,
@@ -138,9 +139,10 @@ export function createHarnessHost<Binding = unknown>(
             Effect.gen(function* () {
               assertOpen();
               const configuration = harnessConfigurationSchema.parse(input);
-              yield* materialize(accountDirectory, configuration);
+              const conflicts = yield* materialize(accountDirectory, configuration, options.log);
               configurations.set(configuration.organizationId, configuration);
-              yield* sessions.configure(configuration);
+              // Retire stale sessions. A new open checks the folder again, including after repair.
+              yield* sessions.configure(configuration, conflicts);
             }),
           );
         },

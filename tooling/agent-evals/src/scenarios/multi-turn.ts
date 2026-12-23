@@ -11,15 +11,12 @@ const answer = (record: RunRecord, step: string) =>
 const routingCodes = new WeakMap<World, Map<string, string>>();
 
 function onlyUrgent(call: ReturnType<typeof writes>[number], id: string) {
-  if (call.tool !== "update_tasks" && call.tool !== "update_task") return false;
-  const edits =
-    call.tool === "update_tasks"
-      ? mcpTools.update_tasks.input.parse(call.input).updates
-      : [mcpTools.update_task.input.parse(call.input)];
+  if (call.tool !== "update_tasks") return false;
+  const edits = mcpTools.update_tasks.input.parse(call.input).updates;
   const [edit] = edits;
   return (
     edits.length === 1 &&
-    edit.taskId === id &&
+    edit.recordId === id &&
     edit.changes.priority === "urgent" &&
     Object.keys(edit.changes).length === 1
   );
@@ -106,7 +103,7 @@ export const multiTurnScenarios: Scenario[] = [
     area: "workflows",
     apps: ["tasks"],
     budget: 12,
-    approveTools: ["update_task", "update_tasks"],
+    approveTools: ["update_tasks"],
     steps: [
       {
         id: "shortlist",

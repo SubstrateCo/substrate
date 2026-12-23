@@ -78,6 +78,14 @@ export const recordMetadata = z.object({
     .optional(),
 });
 
+/** Opt in to schema discovery on lists that support creation metadata. */
+export const creationMetadataInput = {
+  includeMetadata: z
+    .boolean()
+    .optional()
+    .describe("Include shared field definitions and scalar extension schema before creation."),
+};
+
 /** Schema discovery before a record exists; no record values or grants. */
 export const creationMetadata = z.object({
   objects: z.array(objectMetadata),

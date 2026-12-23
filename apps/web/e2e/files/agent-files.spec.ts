@@ -75,11 +75,17 @@ test("an agent files a bug from a screenshot message, and the task shows the scr
   const read = await readTool(owner, turn, "read_file", { file: screenshot!.file });
   expect(read.content).toMatchObject({ kind: "image", mimeType: "image/webp" });
 
-  const task = await callTool(owner, turn, "create_task", {
-    projectId: created.entityId,
-    title: "Make human and agent icons distinct",
-    sourceMessageId: report.id,
-  });
+  const task = (
+    await callTool(owner, turn, "create_tasks", {
+      records: [
+        {
+          projectId: created.entityId,
+          title: "Make human and agent icons distinct",
+          sourceMessageId: report.id,
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(task.sourceAttachments).toEqual([screenshot]);
 
   const user = await client(owner);

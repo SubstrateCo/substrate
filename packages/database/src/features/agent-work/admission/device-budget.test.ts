@@ -5,12 +5,7 @@ import { hostFixture } from "../../../testing/agent-work/host";
 import { setupDatabase } from "../../../testing/database/database";
 import { probeHost } from "../host/claims/reconcile";
 import { finishHeldTurn, startTurn } from "../host/lifecycle/lifecycle";
-import {
-  automaticBurst,
-  automaticStartAllowed,
-  refillMs,
-  reserveAutomaticStart,
-} from "./device-budget";
+import { automaticBurst, refillMs, reserveAutomaticStart } from "./device-budget";
 import { expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -38,6 +33,7 @@ test("eight agents with separate slots share six immediate starts; the rest drai
   const samples: number[] = [];
   const cycle = async (at: Date) => {
     const claims = await x.claim({}, at);
+    expect(await x.claim({}, at)).toHaveLength(0);
     const started = await Promise.all(
       claims.map(({ turn }) =>
         commit(f.db, (tx) =>
@@ -72,7 +68,8 @@ test("eight agents with separate slots share six immediate starts; the rest drai
         ),
       );
     }
-    return started.filter((start) => start.result.status === "running").length;
+    expect(started.every((start) => start.result.status === "running")).toBe(true);
+    return claims.length;
   };
   expect(await cycle(now)).toBe(automaticBurst);
   expect(await cycle(new Date(+now + 9999))).toBe(0);
@@ -109,7 +106,7 @@ test("concurrent background starts share a device burst and regain one start per
     Array.from({ length: automaticBurst + 3 }, () => reserveAutomaticStart(f.db, id, now)),
   );
   expect(starts.filter(Boolean)).toHaveLength(automaticBurst);
-  expect(await automaticStartAllowed(f.db, id, new Date(+now + refillMs - 1))).toBe(false);
+  expect(await reserveAutomaticStart(f.db, id, new Date(+now + refillMs - 1))).toBe(false);
   const later = new Date(+now + refillMs);
   const refill = await Promise.all([
     reserveAutomaticStart(f.db, id, later),

@@ -132,7 +132,7 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_record, archived false.",
+      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_records, archived false.",
     readOnly: true,
     input: z
       .object({
@@ -402,7 +402,10 @@ export const messagingTools = {
         body: z
           .string()
           .trim()
-          .max(20000)
+          .max(
+            messagingLimits.body,
+            `Nothing was posted. Send a summary of at most ${messagingLimits.body} characters with the results and limitations. Attach the full report only if authorized for this audience.`,
+          )
           .describe(
             "Markdown. Use @[<type>:<id>] with exact tool IDs. For handoffs use @[agent:id] from read_thread.teammates (actorId), never plain @Name. Mention readers with @[person:id]. In owner DMs name others plainly. Link any readable message in this workspace with @[message:id], using its exact message ID, including standalone messages in DMs. Mentions grant no access.",
           ),

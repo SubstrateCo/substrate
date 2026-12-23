@@ -117,6 +117,11 @@ export const author = actor.extend({
     .describe("owner: your owner. member: another person. agent: an agent."),
 });
 
+/** Free text for record lists; an empty query leaves the list unfiltered. */
+export const queryInput = {
+  query: z.string().trim().max(200).optional().describe("Words to match, ignoring case."),
+};
+
 export const pageInput = {
   cursor: z.string().max(2000).optional().describe("nextCursor from the previous page."),
   limit: z.number().int().min(1).max(100).default(25).describe("Items per page, 1 to 100."),

@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 66,
-    hash: "aa00314649c3496811254dac494a4bda5ac3f5bbbd8eab0f24a119fd9ab40048",
+    version: 67,
+    hash: "96db0dd04ffa107da907a2413ccacd675030b9fdc1ab1267413b887bec731b70",
   });
 });
 
@@ -58,9 +58,9 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("In Code Mode, project discovery results before emitting them");
-  expect(latest).toContain("Preserve completeness and paging fields.");
-  expect(latest).not.toContain("Link a specific message");
+  expect(latest).toContain("## Tools");
+  expect(latest).toContain("In Code Mode");
+  expect(latest).not.toContain("## Composing tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });
 
@@ -93,4 +93,14 @@ test("existing watches receive both the follow-up routing exception and the repo
 test("open sessions receive the complete hybrid tool rules", () => {
   const tools = runtimePolicy.split("## Tools\n\n")[1]!.split("\n\n## Replying")[0]!;
   expect(policyChangesSince(31)[0]).toContain(`## Tools\n\n${tools}`);
+});
+
+test("open sessions receive the complete array write rules", () => {
+  const composing = runtimePolicy.split("## Composing tools\n\n")[1]!.split("\n\n## Trust")[0]!;
+  const update = policyChangesSince(65)[0]!;
+  expect(update).toContain(`## Composing tools\n\n${composing}`);
+  expect(update).toContain("updates: [{recordId, changes}]");
+  expect(update).toContain("records[].detail");
+  expect(update).toContain("archive_records {requestId, recordIds, archived}");
+  expect(update).toContain("retired singular operations");
 });

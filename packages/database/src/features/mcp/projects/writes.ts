@@ -1,4 +1,9 @@
-import type { McpInput, McpOutput } from "@substrate/contracts/agent-tools/tools";
+import type {
+  McpInput,
+  TaskCreateInput,
+  TaskUpdateInput,
+  TaskWriteResult,
+} from "@substrate/contracts/agent-tools/tools";
 
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
@@ -6,6 +11,7 @@ import { ValidationError } from "../../../errors";
 import { agentActions } from "../../agent-work/actions";
 import { resolveActor } from "../../agent-work/actor-alias";
 import { contactRecordsRepository } from "../../contacts/records";
+import { writeThenReadBatch } from "../record-batch";
 import { readScalarExtensions } from "../record-extensions";
 import { mcpTaskQueries } from "./tasks";
 
@@ -15,86 +21,93 @@ export function agentWrites(
   agent: Parameters<typeof agentActions>[2],
 ) {
   const actions = agentActions(ctx, identity, agent);
-  const queries = mcpTaskQueries(ctx, identity);
-  async function updateTask(
-    tx: RepositoryContext,
-    input: Pick<McpInput<"update_task">, "taskId" | "changes">,
-  ) {
+  async function updateTask(tx: RepositoryContext, input: TaskUpdateInput) {
     const { extensions, ...changes } = input.changes;
     if (Object.keys(changes).length || extensions) {
       await agentActions(tx, identity, agent).updateTask({
-        taskId: input.taskId,
+        taskId: input.recordId,
         changes: { ...changes, variantExtensions: extensions },
       });
-      return extensions ? readScalarExtensions(tx, "task", input.taskId) : undefined;
     }
-    return undefined;
+  }
+  async function createTask(tx: RepositoryContext, input: TaskCreateInput, requestId: string) {
+    const { extensions, ...native } = input;
+    if (!native.sourceRecordId)
+      return agentActions(tx, identity, agent).createTask({
+        ...native,
+        variantExtensions: extensions,
+      });
+    if (native.sourceMessageId || native.parentTaskId || native.useSourceThreadAsDiscussion)
+      throw new ValidationError(
+        "A follow-up task takes sourceRecordId alone: leave out sourceMessageId and parentTaskId.",
+      );
+    const { sourceRecordId, projectId, assigneeActorId, ...fields } = native;
+    // Asking for the follow-up is the owner's approval of its text for the project's readers.
+    return contactRecordsRepository(tx).createFollowUp({
+      ...fields,
+      requestId,
+      variantExtensions: extensions,
+      entityId: sourceRecordId,
+      projectEntityId: projectId,
+      assigneeActorEntityId: await resolveActor(tx, identity, assigneeActorId),
+      consentToTaskAudience: true,
+    });
+  }
+  async function taskDetail(
+    tx: RepositoryContext,
+    recordId: string,
+    extensions: TaskCreateInput["extensions"],
+  ) {
+    const detail: TaskWriteResult = await mcpTaskQueries(tx, identity).getTask(recordId);
+    if (extensions) detail.extensions = await readScalarExtensions(tx, "task", recordId);
+    return detail;
   }
   return {
-    async createTask(input: McpInput<"create_task">) {
-      return ctx.transaction(async (tx) => {
-        const { extensions, ...native } = input;
-        let task;
-        if (!native.sourceRecordId) {
-          task = await agentActions(tx, identity, agent).createTask({
-            ...native,
-            variantExtensions: extensions,
-          });
-        } else {
-          if (native.sourceMessageId || native.parentTaskId || native.useSourceThreadAsDiscussion)
-            throw new ValidationError(
-              "A follow-up task takes sourceRecordId alone: leave out sourceMessageId and parentTaskId.",
-            );
-          const { sourceRecordId, projectId, assigneeActorId, ...fields } = native;
-          // Asking for the follow-up is the owner's approval of its text for the project's readers.
-          task = await contactRecordsRepository(tx).createFollowUp({
-            ...fields,
-            variantExtensions: extensions,
-            entityId: sourceRecordId,
-            projectEntityId: projectId,
-            assigneeActorEntityId: await resolveActor(tx, identity, assigneeActorId),
-            consentToTaskAudience: true,
-          });
-        }
-        const extensionResult = extensions
-          ? await readScalarExtensions(tx, "task", task.entityId)
-          : undefined;
-        const result: McpOutput<"create_task"> = await mcpTaskQueries(tx, identity).getTask(
-          task.entityId,
-        );
-        if (extensionResult) result.extensions = extensionResult;
-        return result;
-      });
-    },
-    async updateTask(input: Parameters<typeof actions.updateTask>[0]) {
-      return ctx.transaction(async (tx) => {
-        const extensions = await updateTask(tx, input);
-        const result: McpOutput<"update_task"> = await mcpTaskQueries(tx, identity).getTask(
-          input.taskId,
-        );
-        if (extensions) result.extensions = extensions;
-        return result;
-      });
+    async createTasks({ requestId, records }: McpInput<"create_tasks">) {
+      return ctx.transaction((tx) =>
+        writeThenReadBatch(
+          records,
+          async (record) => (await createTask(tx, record, requestId)).entityId,
+          (id, record) => taskDetail(tx, id, record.extensions),
+        ),
+      );
     },
     async updateTasks({ updates }: McpInput<"update_tasks">) {
-      return ctx.transaction(async (tx) => {
-        const extensions = [];
-        for (const update of updates) extensions.push(await updateTask(tx, update));
+      return ctx.transaction((tx) =>
+        writeThenReadBatch(
+          updates,
+          async (update) => {
+            await updateTask(tx, update);
+            return update.recordId;
+          },
+          (id, update) => taskDetail(tx, id, update.changes.extensions),
+        ),
+      );
+    },
+    async createProjects({ records }: McpInput<"create_projects">) {
+      return ctx.transaction((tx) => {
+        const actions = agentActions(tx, identity, agent);
         const queries = mcpTaskQueries(tx, identity);
-        const tasks = [];
-        for (const [index, update] of updates.entries()) {
-          const task: McpOutput<"update_task"> = await queries.getTask(update.taskId);
-          if (extensions[index]) task.extensions = extensions[index];
-          tasks.push(task);
-        }
-        return { tasks };
+        return writeThenReadBatch(
+          records,
+          async (record) => (await actions.createProject(record)).entityId,
+          (projectId) => queries.getProject({ projectId }),
+        );
       });
     },
-    async createProject(input: Parameters<typeof actions.createProject>[0]) {
-      return queries.getProject({ projectId: (await actions.createProject(input)).entityId });
-    },
-    async updateProject(input: Parameters<typeof actions.updateProject>[0]) {
-      return queries.getProject({ projectId: (await actions.updateProject(input)).entityId });
+    async updateProjects({ updates }: McpInput<"update_projects">) {
+      return ctx.transaction((tx) => {
+        const actions = agentActions(tx, identity, agent);
+        const queries = mcpTaskQueries(tx, identity);
+        return writeThenReadBatch(
+          updates,
+          async ({ recordId, changes }) => {
+            await actions.updateProject({ projectId: recordId, changes });
+            return recordId;
+          },
+          (projectId) => queries.getProject({ projectId }),
+        );
+      });
     },
     postMessage: actions.postMessage,
   };

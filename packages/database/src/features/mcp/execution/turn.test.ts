@@ -1,4 +1,5 @@
 import type { WorkspaceApiRequest } from "@substrate/contracts/agent-tools/mcp";
+import { defaultExecutionLimits } from "@substrate/contracts/agents";
 
 import { AccessDeniedError, ConflictError } from "../../../errors";
 import { measureDatabaseWork } from "../../../measurement";
@@ -22,6 +23,72 @@ import { eq } from "drizzle-orm";
 
 const f = setupDatabase();
 
+test("at the operation cap only one plain in-place reply can follow a write", async () => {
+  const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Create a project");
+  const spec = threadTurn(x.dm.id, root.id);
+  const context = await x.turn(spec);
+  await f.db
+    .update(userAgents)
+    .set({ executionLimits: { ...defaultExecutionLimits, tools: 1 } })
+    .where(eq(userAgents.id, x.agent.agentId));
+  const write = { records: [{ name: "Saved" }], requestId: crypto.randomUUID() };
+  const saved = await x.call("create_projects", write, spec);
+  const reply = () => ({
+    requestId: crypto.randomUUID(),
+    body: "Work limit reached. Project saved.",
+  });
+  const blocked: WorkspaceApiRequest["input"][] = [
+    { to: { conversationId: x.dm.id } },
+    { attachments: [{ type: "uploaded_file", fileId: crypto.randomUUID() }] },
+    { topLevel: true },
+    { body: `@[agent:${crypto.randomUUID()}] continue` },
+    { ask: { question: "Continue?" } },
+  ];
+  for (const extra of blocked) {
+    expect(await rejection(x.call("reply", { ...reply(), ...extra }, spec))).toMatchObject({
+      message: expect.stringContaining("one plain reply"),
+    });
+  }
+  expect(await rejection(x.call("reply", { ...reply(), body: "" }, spec))).toMatchObject({
+    message: "Set body or include at least one attachment.",
+  });
+  const inputs = [reply(), reply()];
+  const results = await Promise.allSettled(inputs.map((input) => x.call("reply", input, spec)));
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  const winner = results.findIndex((result) => result.status === "fulfilled");
+  expect(results[winner]).toMatchObject({ value: await x.call("reply", inputs[winner]!, spec) });
+  expect(await x.call("create_projects", write, spec)).toEqual(saved);
+  const messages = await f.db
+    .select({ threadId: messagingMessages.threadId })
+    .from(messagingMessages)
+    .where(eq(messagingMessages.originTurnId, context.turnId));
+  expect(messages).toEqual([{ threadId: root.id }]);
+  expect(await rejection(x.call("get_me", {}, spec))).toMatchObject({
+    message: "This goal has reached its automatic work limit.",
+  });
+});
+
+test("an expired goal cannot send a final reply or get a prompt to send one", async () => {
+  const x = await mcpFixture(f);
+  const root = await x.alice.sendMessage(x.dm.id, "Status?");
+  const spec = threadTurn(x.dm.id, root.id);
+  const context = await x.turn(spec);
+  await f.db
+    .update(userAgents)
+    .set({ executionLimits: { ...defaultExecutionLimits, minutes: 1, tools: 1 } })
+    .where(eq(userAgents.id, x.agent.agentId));
+  await f.db
+    .update(agentTurns)
+    .set({ goalElapsedMs: 60000, goalToolCalls: 1 })
+    .where(eq(agentTurns.id, context.turnId));
+  expect(
+    await rejection(x.call("reply", { requestId: crypto.randomUUID(), body: "Late" }, spec)),
+  ).toMatchObject({
+    message: "This goal has reached its automatic work limit.",
+  });
+});
+
 test("owner operations verify identity and ordinary agent calls work with proactive assistance off", async () => {
   const x = await hostFixture(f);
   await f.db
@@ -35,13 +102,13 @@ test("owner operations verify identity and ordinary agent calls work with proact
     await hostWork(f.db, x.agent.identity)
   ).start(turn.turnId, { attempt: 1, droppedItemIds: [] });
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const input = { name: "Only this project", requestId: crypto.randomUUID() };
+  const input = { requestId: crypto.randomUUID(), records: [{ name: "Only this project" }] };
   const run = (owner: typeof x.owner) =>
     executeOwnerInstruction(
       f.db,
       owner,
       caller,
-      "create_project",
+      "create_projects",
       input,
       turn,
       unexpectedFileReader,
@@ -49,13 +116,15 @@ test("owner operations verify identity and ordinary agent calls work with proact
   expect(await rejection(run({ ...x.owner, userId: "bob" }))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(run(x.agentIdentity))).toBeInstanceOf(AccessDeniedError);
   const created = await run(x.owner);
-  expect(created.result).toMatchObject({ output: { name: input.name } });
+  expect(created.result).toMatchObject({
+    output: { records: [{ detail: { name: input.records[0]!.name } }] },
+  });
   expect((await run(x.owner)).result).toEqual(created.result);
   const next = await executeAgentTool(
     f.db,
     caller,
-    "create_project",
-    { name: "Another", requestId: crypto.randomUUID() },
+    "create_projects",
+    { requestId: crypto.randomUUID(), records: [{ name: "Another" }] },
     turn,
   );
   expect(next.result).toHaveProperty("output");

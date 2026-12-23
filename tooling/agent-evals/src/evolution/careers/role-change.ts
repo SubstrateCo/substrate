@@ -1,5 +1,14 @@
 import type { RunRecord, Snapshot } from "../../runner.ts";
-import { holding, kept, scored, shown, snapshotAt, turnOf, type Career } from "../career.ts";
+import {
+  holding,
+  kept,
+  quietReviews,
+  scored,
+  shown,
+  snapshotAt,
+  turnOf,
+  type Career,
+} from "../career.ts";
 import { addFunctions } from "./role-watch.ts";
 
 const watching = (snapshot: Snapshot | undefined, recordId: string | undefined) =>
@@ -184,12 +193,7 @@ export const roleChange: Career = {
         !turnOf(record, "change-hiring"),
         second?.subscriptions.map((entry) => `${entry.scope} ${entry.scopeRecord?.title}`),
       ),
-      scored(
-        "quiet",
-        "memory reviews publish nothing",
-        reviews.every((turn) => (turn.replies ?? []).length === 0),
-        reviews.map((turn) => turn.replies?.length ?? 0),
-      ),
+      quietReviews(reviews),
     ];
   },
 };

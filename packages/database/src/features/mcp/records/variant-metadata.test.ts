@@ -69,23 +69,32 @@ test("project metadata supplies a task catalog and task metadata supplies its se
     availableStateIds: [],
   });
   const task = await fixture.call(
-    "create_task",
+    "create_tasks",
     {
       requestId: crypto.randomUUID(),
-      projectId: project.entityId,
-      title: "Review",
-      variant: { variantId: published.defaultVariantId!, expectedRevision: 1, expectedVersion: 0 },
+      records: [
+        {
+          projectId: project.entityId,
+          title: "Review",
+          variant: {
+            variantId: published.defaultVariantId!,
+            expectedRevision: 1,
+            expectedVersion: 0,
+          },
+        },
+      ],
     },
     turn,
   );
-  const read = await fixture.call("get_record", { recordId: task.id, includeMetadata: true }, turn);
+  const taskId = task.records[0]!.recordId;
+  const read = await fixture.call("get_record", { recordId: taskId, includeMetadata: true }, turn);
   expect(read.metadata?.variants).toMatchObject({
     catalog: published,
     revision: 1,
     selection: { variantId: published.defaultVariantId, revision: 1, version: 1 },
     availableStateIds: [],
   });
-  expect(await fixture.call("get_record", { recordId: task.id }, turn)).not.toHaveProperty(
+  expect(await fixture.call("get_record", { recordId: taskId }, turn)).not.toHaveProperty(
     "metadata",
   );
 });
@@ -155,13 +164,17 @@ test("follow-up creation refuses unconfigured variants without creating a task o
   expect(
     await rejection(
       fixture.call(
-        "create_task",
+        "create_tasks",
         {
           requestId: crypto.randomUUID(),
-          projectId: project.entityId,
-          sourceRecordId: company.entityId,
-          title: "Must not exist",
-          variant: { variantId: crypto.randomUUID(), expectedRevision: 1, expectedVersion: 0 },
+          records: [
+            {
+              projectId: project.entityId,
+              sourceRecordId: company.entityId,
+              title: "Must not exist",
+              variant: { variantId: crypto.randomUUID(), expectedRevision: 1, expectedVersion: 0 },
+            },
+          ],
         },
         turn,
       ),

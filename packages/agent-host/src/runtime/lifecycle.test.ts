@@ -465,6 +465,45 @@ test("after an app restart, blocking requests of the dead turn are closed as orp
   expect(f.closedRequests).toEqual(["orphaned"]);
 });
 
+test("configuration errors reach the owner before starting or retrying a turn", async () => {
+  const f = await started();
+  f.hooks.synchronize = async () => {
+    throw Object.assign(new Error("private details"), { code: "invalid-config" });
+  };
+  const sent = await f.message();
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    attentionReason: "failed",
+    error: expect.stringContaining("invalid-config"),
+  });
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+  expect(opens(f)).toHaveLength(0);
+});
+
+test("a temporary worker outage during synchronization requeues the message", async () => {
+  const f = await started();
+  f.hooks.synchronize = async () => {
+    throw new CodeError("worker-stopped");
+  };
+  const sent = await f.message();
+  expect(f.control.turns.get(sent.turnId)!.items[0]!.status).toBe("pending");
+  expect(f.hostCalls("retryLater").map((call) => call.body)).toEqual([
+    { attempt: 1, delayMs: 5_000 },
+  ]);
+});
+
+test("a file conflict on open points the owner to local diagnostics without retrying", async () => {
+  const f = await started();
+  f.hooks.command = (command) =>
+    command.type === "open" ? Promise.reject(new CodeError("invalid-config")) : undefined;
+  const sent = await f.message();
+  expect(f.finished(sent.turnId)).toMatchObject({
+    status: "needs_attention",
+    error: expect.stringContaining("acp.log"),
+  });
+  expect(f.hostCalls("retryLater")).toHaveLength(0);
+});
+
 test("an outage while loading messages retries later with backoff, without asking the owner", async () => {
   const f = await started();
   f.outage.sources = true;
@@ -737,6 +776,42 @@ test("app changes rotate the epoch without changing its frozen managed prefix", 
   const after = await f.store.nativeSessions.get(organizationId, sent.sessionId);
   expect(after).toMatchObject({ prefix: before?.prefix, rotation: "policy" });
   expect(f.hostCalls("submitEpoch")).toHaveLength(1);
+});
+
+test("a failed handoff submission retries once after a desktop restart", async () => {
+  const f = await started();
+  const { sessionId } = await f.message();
+  f.apps.enabledApps = ["messages", "agents", "tasks"];
+  f.control.outage.host = true;
+  f.runtime.agentsChanged();
+  await f.settle();
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+  f.control.outage.host = false;
+  await f.restart();
+  await f.runtime.sync();
+  expect(f.hostCalls("submitEpoch").map((call) => call.body)).toEqual([
+    { sessionId, fromEpoch: 0, body: handoffInstruction },
+  ]);
+});
+
+test("changing only the list of unavailable apps does not schedule a handoff", async () => {
+  const f = await started();
+  const { sessionId } = await f.message();
+  const before = await f.store.nativeSessions.get(organizationId, sessionId);
+  const prefix = before!.prefix!.replace("Workspace apps that are off: ", "$&retired, ");
+  expect(prefix).toContain("Workspace apps that are off: retired, ");
+  await f.store.nativeSessions.setPrefix(
+    organizationId,
+    sessionId,
+    { prefix, policyVersion: POLICY_VERSION, workspace: null },
+    f.now(),
+  );
+  await f.runtime.sync();
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+  expect(await f.store.nativeSessions.get(organizationId, sessionId)).toMatchObject({
+    prefix,
+    rotation: null,
+  });
 });
 
 test("an enabled app the agent stops using rotates its epoch", async () => {

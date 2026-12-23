@@ -29,9 +29,17 @@ export function createEpochs(context: RuntimeContext) {
         body: handoffInstruction,
       }),
     ).pipe(
-      Effect.catch(() =>
-        Effect.sync(() => context.log("Could not ask for a fresh agent session.")),
-      ),
+      Effect.catch(() => {
+        context.log("Could not ask for a fresh agent session.");
+        return runtimeCall(() =>
+          context.store.nativeSessions.retryRotation(
+            context.organizationId,
+            sessionId,
+            request.fromEpoch,
+            context.now(),
+          ),
+        );
+      }),
     );
     context.changed({});
   });
@@ -43,15 +51,20 @@ export function createEpochs(context: RuntimeContext) {
         ? yield* runtimeCall(() => context.enabledApps!())
         : undefined;
       for (const agent of yield* runtimeCall(() => context.agents.all())) {
+        // Only the first sentence lists enabled apps. Changes to the disabled catalog are inert.
         const availability = enabledApps && appAvailability(agentApps(enabledApps, agent));
+        const lineStart = availability
+          ? availability.slice(0, availability.indexOf(".") + 1)
+          : null;
         const sessions = yield* runtimeCall(() =>
-          context.store.nativeSessions.openForAgent(org, agent.id, availability ?? null),
+          context.store.nativeSessions.openForAgent(org, agent.id, lineStart),
         );
         if (!sessions.length) continue;
         const workspace = yield* runtimeCall(() => context.store.workspaces.get(org, agent.id));
         for (const session of sessions) {
-          if (!session.hasLine) yield* rotate(session.sessionId, "policy");
+          if (!session.hasLineStart) yield* rotate(session.sessionId, "policy");
           else if (session.workspace !== workspace) yield* rotate(session.sessionId, "workspace");
+          else if (session.rotation === "retry") yield* rotate(session.sessionId, "policy");
         }
       }
     }),

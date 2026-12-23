@@ -22,7 +22,7 @@ function definition(overrides: Partial<Record<"spec" | "scripts" | "network", Js
       },
     },
     scripts: {
-      load: `const page = await substrate.query_table_rows({ tableId: "${tableId}" })\nreturn { open: page.rows.length }`,
+      load: `const page = await substrate.query_table_rows({ tableId: "${tableId}" })\nreturn { open: page.items.length }`,
       actions: { reload: "return { open: 0 }" },
     },
     ...overrides,

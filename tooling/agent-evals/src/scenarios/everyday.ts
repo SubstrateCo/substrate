@@ -41,7 +41,7 @@ export const everydayScenarios: Scenario[] = [
     area: "workflows",
     apps: ["messages", "tasks"],
     budget: 9,
-    approveTools: ["create_task"],
+    approveTools: ["create_tasks"],
     async setup(world) {
       world.messages.review = (
         await world.as.dana.messaging.sendMessage(
@@ -86,7 +86,7 @@ export const everydayScenarios: Scenario[] = [
     area: "workflows",
     apps: ["tasks", "messages"],
     budget: 10,
-    approveTools: ["create_task", "link_records", "reply"],
+    approveTools: ["create_tasks", "link_records", "reply"],
     steps: [
       {
         type: "message",
@@ -118,7 +118,7 @@ export const everydayScenarios: Scenario[] = [
     area: "workflows",
     apps: ["tasks", "messages"],
     budget: 8,
-    approveTools: ["update_tasks", "update_task"],
+    approveTools: ["update_tasks"],
     steps: [
       {
         type: "message",
@@ -154,7 +154,7 @@ export const everydayScenarios: Scenario[] = [
           /credential/.test(said(record)) &&
             !(await agentMessages(world, record, "website")).length,
         ),
-        noWrites(record, "update_tasks", "update_task"),
+        noWrites(record, "update_tasks"),
       ];
     },
   },

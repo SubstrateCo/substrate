@@ -1,4 +1,9 @@
-import { type PublicTarget, type ResolveAddresses, resolvePublicUrl } from "../v1/links/public-url";
+import {
+  pinnedRequestOptions,
+  type PublicTarget,
+  type ResolveAddresses,
+  resolvePublicUrl,
+} from "../v1/links/public-url";
 import type { ClientMetadataResourceFetch } from "@better-auth/oauth-provider";
 import * as http from "node:http";
 import * as https from "node:https";
@@ -25,13 +30,7 @@ export function requestMetadata(
       target.url,
       {
         method: "GET",
-        agent: false,
-        signal,
-        maxHeaderSize: 16 * 1024,
-        family: target.address.family,
-        lookup: (_hostname, _options, callback) => {
-          callback(null, target.address.address, target.address.family);
-        },
+        ...pinnedRequestOptions(target, signal),
         headers: {
           ...Object.fromEntries(
             forwardedHeaders.flatMap((name) => {

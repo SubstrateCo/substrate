@@ -636,9 +636,20 @@ export function createTurnExecutor(
       resume,
     };
     let envelope = renderEnvelope(envelopeInput);
-    synchronized ||= yield* Effect.isSuccess(runtimeCall(() => context.harness.synchronize()));
+    const sync = synchronized
+      ? undefined
+      : yield* Effect.result(runtimeCall(() => context.harness.synchronize()));
     const stop = requestedStop();
     if (stop) return yield* endUnstarted(ref, stop);
+    if (!context.transportAvailable()) return;
+    if (sync && Result.isFailure(sync)) {
+      const failure = classifyFailure(sync.failure);
+      if (failure.kind === "released") return context.changed({});
+      if (failure.kind === "definitive")
+        return yield* needsAttention(ref, "failed", startupFailureMessage(failure.code));
+      return yield* retryLater(ref, sync.failure);
+    }
+    synchronized = true;
     // The start records the sources of a turn that runs, so no progress post follows it.
     const sourceMessages = loaded.sources.messages.map((message) => ({
       messageId: message.id,

@@ -11,6 +11,7 @@ import {
 } from "../../../../schema";
 import { hostFixture, soon } from "../../../../testing/agent-work/host";
 import { setupDatabase } from "../../../../testing/database/database";
+import { refillMs } from "../../admission/device-budget";
 import { ensureThreadFollow } from "../../subscriptions/automatic";
 import { finishHeldTurn, recoverHeldTurn, startTurn } from "../lifecycle/lifecycle";
 import { expect, test } from "bun:test";
@@ -418,7 +419,7 @@ test("agents share a desktop but each reserves its own third slot for direct req
   expect((await x.claim()).map((row) => row.turn.kind)).toEqual(["interactive"]);
 });
 
-test("custom capacity reserves a direct turn and unlimited releases all waiting sessions", async () => {
+test("custom capacity reserves a direct turn and unlimited still respects device starts", async () => {
   const x = await hostFixture(f);
   const setLimit = (maxConcurrentTurns: number | null) =>
     f.db.update(userAgents).set({ maxConcurrentTurns }).where(eq(userAgents.id, x.agent.agentId));
@@ -428,13 +429,21 @@ test("custom capacity reserves a direct turn and unlimited releases all waiting 
     const session = await x.session({ kind: "routine", key: sessionKeys.routine(ref.routineId) });
     await x.item(session, ref);
   }
-  expect(await x.claim()).toHaveLength(4);
+  const first = await x.claim();
+  expect(first).toHaveLength(4);
   const root = await x.alice.sendMessage(x.dm.id, "Direct request");
   expect((await x.claim()).map(({ turn }) => turn.kind)).toEqual(["interactive"]);
   await x.alice.sendMessage(x.dm.id, "Same session still waits", root.id);
   await setLimit(null);
-  expect((await x.claim()).map(({ session }) => session.kind)).toEqual(Array(4).fill("routine"));
+  expect((await x.claim()).map(({ session }) => session.kind)).toEqual(["routine", "routine"]);
   expect(await x.claim()).toEqual([]);
+  const now = soon();
+  for (const { turn } of first)
+    await x.run((tx) =>
+      startTurn(tx, x.identity, turn.id, { attempt: 1, droppedItemIds: [] }, now),
+    );
+  const afterRefill = await x.claim({}, new Date(+now + 2 * refillMs));
+  expect(afterRefill.map(({ session }) => session.kind)).toEqual(["routine", "routine"]);
 });
 
 test("the per-agent limit bounds parallel sessions and lowering it drains current turns", async () => {

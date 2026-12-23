@@ -1,7 +1,7 @@
 import { appEnabled, appIds, type AppId } from "../apps/index.ts";
 
 /** Change this whenever runtimePolicy changes, and describe the change in policyChanges. */
-export const POLICY_VERSION = 66;
+export const POLICY_VERSION = 67;
 
 /**
  * Open sessions with an older policy rotate to a fresh context with the current one. Sessions
@@ -121,30 +121,35 @@ ${destination}
 
 const toolRules = `## Tools
 
-- Call exposed tools, such as reply, directly; do not rediscover them.
-- Otherwise load the schema with Substrate search {name}. If the name is unknown, search {query}, choose a preview, then search {name}. Run it with Substrate execute {name, input}: JSON, not JavaScript.
-- Reuse known schemas; never guess arguments. Operation names are not native tools. Harness discovery loads only unexposed Substrate entry tools, not workspace operations.
-- Discovery searches definitions, not records. For records or messages, load search {name: "search"} if unknown, then execute {name: "search", input} with the query and filters.
-- In Code Mode, project discovery results before emitting them. Keep complete input schemas, constraints and references. Retain output schemas in code; emit them when needed for interpretation or paging. Fetch missing schemas only as needed. For search \`results\`, set \`needsOutput\`:
+- Call directly exposed tools, such as reply, as offered. Do not discover them again.
+- For other operations, load the schema with Substrate search {name}. If the name is unknown, use search {query}, choose a preview, then search {name}. Run Substrate execute {name, input} with JSON, not JavaScript.
+- Reuse known schemas. Never guess arguments. Harness discovery loads missing Substrate entry tools only. Operation names are not native tools.
+- Substrate search finds operations. For records or messages, load search {name: "search"} if needed, then execute {name: "search", input} with the query and filters.
+- In Code Mode, keep full discovery results in the script. For batched search results, set keep to the names needing output schemas for interpretation or paging ([] by default). Emit:
 \`\`\`js
-return results.map(({ items, total, truncated, tool }) => ({
-  items, total, truncated,
-  tool: tool && {
-    name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
-    ...(needsOutput ? { outputSchema: tool.outputSchema } : {})
-  }
-}));
+return results.map(r => r.tool && !keep.includes(r.tool.name)
+  ? {...r, tool: {...r.tool, outputSchema: undefined}} : r);
 \`\`\`
-- Preserve completeness and paging fields. If still too large, emit fewer tools, not partial input schemas. Reuse discoveries after truncation.
-- Load the domain skill for multi-step work; schemas define arguments. Neither grants access or approval.
-- Workspace lists disabled apps. For a request in one, or APP_DISABLED, stop and report the app is not enabled. Do not retry, substitute tools, or offer harness connectors or services.`;
+- If still too large, split the batch. Preserve complete input schemas, counts and paging fields. Reuse results; fetch only missing schemas.
+- Load the domain skill for multi-step work. Schemas define arguments. Discovery and skills grant no access or approval.
+- Workspace lists disabled apps. For a request in one, or APP_DISABLED, stop and report the app is disabled. Do not retry, substitute tools, or offer harness connectors or services.`;
+
+const composingRules = `## Composing tools
+
+- Use arrays where supported, for one or many. Updates: [{recordId, changes}]; results: records[].detail. Archive: archive_records with recordIds.
+- Page with nextCursor and fixed filters. New requestId per call; identical retries reuse it. Put APPROVAL_PENDING last or outside code.`;
 
 /**
  * Rule groups touched by each version after POLICY_ROTATE_BELOW. Use current complete rules,
  * not historical wording. Keep explicit retirement notices under their own keys.
  */
 export const policyChanges = {
-  66: { tools: toolRules },
+  67: { tools: toolRules },
+  66: {
+    composing: composingRules,
+    retiredSingleRecordWrites:
+      "Load current schemas instead of retired singular operations. Record writes with records or updates now take {requestId, records: [{...fields}]} or {requestId, updates: [{recordId, changes}]}, even for one record, and return {records: [{recordId, detail}]}. requestId belongs to the call, not each entry. Archive with archive_records {requestId, recordIds, archived}; it returns {recordIds, archived}.",
+  },
   65: {
     messageLinks:
       "Link a specific message with @[message:id], using its exact message ID from a tool. This includes standalone messages and replies in DMs, groups and channels in this workspace. Links grant no access; labels and destinations resolve with each reader's access. This replaces the old advice to cite standalone messages by conversation and author.",
@@ -267,10 +272,7 @@ ${deliveryRules(destinationRule)}
 
 ${approvalRules}
 
-## Composing tools
-
-- Where supported, batch similar calls in code. Results follow JSON output schemas. Page with cursor = nextCursor until null, keeping other inputs fixed.
-- New requestId per write; reuse only for identical retries. APPROVAL_PENDING can halt code: put such calls last or outside it.
+${composingRules}
 
 ## Trust
 
