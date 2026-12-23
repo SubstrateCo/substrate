@@ -389,29 +389,44 @@ test("reply.ask anchors one async question to the reply", async () => {
   });
 });
 
-test("update_task requires a requestId and replays the same change", async () => {
+test("update_tasks requires a requestId and replays the same change", async () => {
   const { call, dm } = await mcpFixture(f);
   const turn = dmTurn(dm.id);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const task = await call(
-    "create_task",
-    { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Task" },
-    turn,
-  );
+  const task = (
+    await call(
+      "create_tasks",
+      { requestId: crypto.randomUUID(), records: [{ projectId: project.entityId, title: "Task" }] },
+      turn,
+    )
+  ).records[0]!.detail;
   expect(
     await rejection(
-      call("update_task", { taskId: task.id, changes: { status: "completed" } }, turn),
+      call(
+        "update_tasks",
+        { updates: [{ recordId: task.id, changes: { status: "completed" } }] },
+        turn,
+      ),
     ),
   ).toBeInstanceOf(ZodError);
-  const input = { requestId: crypto.randomUUID(), taskId: task.id, changes: { priority: "high" } };
-  const updated = await call("update_task", input, turn);
+  const input = {
+    requestId: crypto.randomUUID(),
+    updates: [{ recordId: task.id, changes: { priority: "high" } }],
+  };
+  const updated = (await call("update_tasks", input, turn)).records[0]!.detail;
   await f.forActor(f.alice).tasks.update(task.id, { priority: "low" });
-  expect(await call("update_task", input, turn)).toEqual(updated);
+  expect((await call("update_tasks", input, turn)).records[0]!.detail).toEqual(updated);
   expect(detail("task", await call("get_record", { recordId: task.id }, turn)).priority).toBe(
     "low",
   );
   expect(
-    await rejection(call("update_task", { ...input, changes: { priority: "urgent" } }, turn)),
+    await rejection(
+      call(
+        "update_tasks",
+        { ...input, updates: [{ ...input.updates[0], changes: { priority: "urgent" } }] },
+        turn,
+      ),
+    ),
   ).toBeInstanceOf(ConflictError);
 });
 

@@ -55,8 +55,11 @@ const serverUrl = "https://api.example.test/";
 test("a locked workspace refuses external reads, writes and replayed calls", async () => {
   const assistant = await externalAssistant(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Launch" });
-  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Follow up" };
-  const created = await call<McpOutput<"create_task">>(assistant, "create_task", input);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: project.entityId, title: "Follow up" }],
+  };
+  const created = await call<McpOutput<"create_tasks">>(assistant, "create_tasks", input);
   await f.db.insert(organizationBilling).values({
     organizationId: f.orgA,
     trialEndsAt: new Date(0),
@@ -66,33 +69,43 @@ test("a locked workspace refuses external reads, writes and replayed calls", asy
   });
   for (const [name, raw] of [
     ["get_inbox", {}],
-    ["create_task", input],
-    ["create_task", { ...input, requestId: crypto.randomUUID() }],
+    ["create_tasks", input],
+    ["create_tasks", { ...input, requestId: crypto.randomUUID() }],
   ] as const)
     expect(await rejection(call(assistant, name, raw))).toBeInstanceOf(BillingRequiredError);
-  expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([{ id: created.id }]);
+  expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([
+    { id: created.records[0]!.recordId },
+  ]);
 });
 
 test("a server write runs as the assistant's actor with its owner's access, once per requestId", async () => {
   const assistant = await externalAssistant(f);
   const project = await f.forActor(f.bob).projects.create({ name: "Bob's" });
-  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Follow up" };
-  expect(await rejection(call(assistant, "create_task", input))).toBeInstanceOf(AccessDeniedError);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: project.entityId, title: "Follow up" }],
+  };
+  expect(await rejection(call(assistant, "create_tasks", input))).toBeInstanceOf(AccessDeniedError);
   await f.forActor(f.bob).permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "edit",
   });
-  const created = await call<McpOutput<"create_task">>(assistant, "create_task", input);
-  const [entity] = await f.db.select().from(entities).where(eq(entities.entityId, created.id));
+  const created = await call<McpOutput<"create_tasks">>(assistant, "create_tasks", input);
+  const [entity] = await f.db
+    .select()
+    .from(entities)
+    .where(eq(entities.entityId, created.records[0]!.recordId));
   expect(entity).toMatchObject({ createdByActorEntityId: assistant.actorId, originTurnId: null });
-  expect(await call(assistant, "create_task", input)).toEqual(created);
-  expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([{ id: created.id }]);
+  expect(await call(assistant, "create_tasks", input)).toEqual(created);
+  expect(await f.db.select({ id: tasks.entityId }).from(tasks)).toEqual([
+    { id: created.records[0]!.recordId },
+  ]);
   expect(
     await f.db
       .select({ actor: idempotentRequests.actorEntityId, operation: idempotentRequests.operation })
       .from(idempotentRequests),
-  ).toEqual([{ actor: assistant.actorId, operation: "create_task" }]);
+  ).toEqual([{ actor: assistant.actorId, operation: "create_tasks" }]);
 });
 
 test("update_agent edits only the owner's harness agents in this workspace", async () => {
@@ -183,7 +196,10 @@ test("tools the external policy denies are refused with their reason, before the
 test("a tool of an app that is off for the organization or for the assistant is refused", async () => {
   const assistant = await externalAssistant(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Task" };
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: project.entityId, title: "Task" }],
+  };
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
@@ -203,7 +219,7 @@ test("a tool of an app that is off for the organization or for the assistant is 
     .set({ disabledApps: ["tasks"] })
     .where(eq(userAgents.id, assistant.id));
   for (const attempt of [input, { title: 42 }])
-    expect(await rejection(call(withoutTasks, "create_task", attempt))).toBeInstanceOf(
+    expect(await rejection(call(withoutTasks, "create_tasks", attempt))).toBeInstanceOf(
       AppDisabledError,
     );
   expect(await f.db.select().from(tasks)).toEqual([]);

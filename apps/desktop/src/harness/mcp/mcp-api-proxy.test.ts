@@ -18,8 +18,11 @@ const projects: WorkspaceApiRequest = {
 };
 const createProject: WorkspaceApiRequest = {
   ...projects,
-  tool: "create_task",
-  input: { requestId: crypto.randomUUID(), projectId: crypto.randomUUID(), title: "Launch" },
+  tool: "create_tasks",
+  input: {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: crypto.randomUUID(), title: "Launch" }],
+  },
 };
 
 const workspaceDenied: WorkspaceApiResult = {

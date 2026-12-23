@@ -1,4 +1,5 @@
 import { appEnabled, type AppId } from "../../apps/index.ts";
+import { recordTypes, variantObjectKeys } from "../../records/registry.ts";
 import { turnContextSchema } from "../turn-context.ts";
 import { agentWorkTools } from "./agent-work.ts";
 import { agentTools } from "./agents.ts";
@@ -66,6 +67,15 @@ export type ServerToolName = keyof typeof serverTools;
 export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
+
+/** Native record batches share one request receipt, including a one-item batch. */
+export function isRecordBatch(name: McpToolName) {
+  const { input, readOnly } = mcpTools[name];
+  return (
+    !readOnly &&
+    ["records", "updates", "recordIds"].some((field) => Object.hasOwn(input.shape, field))
+  );
+}
 
 /**
  * Server tools that an external assistant calls as a direct tool of the same name, whose definition
@@ -155,10 +165,9 @@ export function leaseTools(
 ): McpToolName[] {
   if (session === "keeper") return ["update_memory"];
   // SAFETY: Object.keys reads the statically defined registry above.
-  return (Object.keys(mcpTools) as McpToolName[]).filter((name) => {
-    if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
-    return name !== "update_memory";
-  });
+  return (Object.keys(mcpTools) as McpToolName[]).filter(
+    (name) => name !== "update_memory" && toolEnabled(name, enabledApps),
+  );
 }
 
 /**
@@ -168,9 +177,17 @@ export function leaseTools(
 export function externalServerTools(enabledApps: readonly AppId[]): McpToolName[] {
   // SAFETY: Object.keys reads the statically defined registry above.
   return (Object.keys(mcpTools) as McpToolName[]).filter(
-    (name) =>
-      toolCallPolicy(name, "external") !== "deny" &&
-      toolApps(name).every((app) => appEnabled(enabledApps, app)),
+    (name) => toolCallPolicy(name, "external") !== "deny" && toolEnabled(name, enabledApps),
+  );
+}
+
+function toolEnabled(name: McpToolName, enabledApps: readonly AppId[]): boolean {
+  if (!toolApps(name).every((app) => appEnabled(enabledApps, app))) return false;
+  return (
+    !Object.hasOwn(objectConfigurationTools, name) ||
+    variantObjectKeys.some((key) =>
+      recordTypes[key].apps.every((app) => appEnabled(enabledApps, app)),
+    )
   );
 }
 

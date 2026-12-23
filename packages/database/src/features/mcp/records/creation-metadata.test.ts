@@ -99,7 +99,11 @@ for (const objectKey of ["company", "contact"] as const) {
     const tool = tools[objectKey];
     const plain = await fixture.call(tool, {}, turn);
     expect(Object.hasOwn(plain, "metadata")).toBe(false);
-    const discovered = await fixture.call(tool, { includeMetadata: true }, turn);
+    const discovered = await fixture.call(
+      tool,
+      { query: "No matching customer", includeMetadata: true },
+      turn,
+    );
     if ("items" in discovered) expect(discovered.items).toEqual([]);
     expect<unknown>(discovered.metadata).toEqual({
       objects: [await objectsRepository(context()).get({ kind: "builtin", key: objectKey })],

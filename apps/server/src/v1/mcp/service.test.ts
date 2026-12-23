@@ -38,7 +38,7 @@ test("a denied MCP batch charges every task and executes zero database or public
     input: {
       requestId: crypto.randomUUID(),
       updates: Array.from({ length: 100 }, () => ({
-        taskId: crypto.randomUUID(),
+        recordId: crypto.randomUUID(),
         changes: { title: "Updated" },
       })),
     },
@@ -95,8 +95,8 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
     storage: memoryStorage(),
     images: createSharpImageCodec(),
   });
-  const parse = mcpTools.create_task.output.parse.bind(mcpTools.create_task.output);
-  const output = spyOn(mcpTools.create_task.output, "parse").mockImplementation(() =>
+  const parse = mcpTools.create_tasks.output.parse.bind(mcpTools.create_tasks.output);
+  const output = spyOn(mcpTools.create_tasks.output, "parse").mockImplementation(() =>
     parse({ id: "invalid" }),
   );
   try {
@@ -111,9 +111,12 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
         {
           organizationId: f.orgA,
           agentId: agent.agentId,
-          tool: "create_task",
+          tool: "create_tasks",
           turn: await turn(dmTurn(dm.id)),
-          input: { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Rollback" },
+          input: {
+            requestId: crypto.randomUUID(),
+            records: [{ projectId: project.entityId, title: "Rollback" }],
+          },
         },
       ),
     ).toMatchObject({ success: false });

@@ -23,14 +23,14 @@ const context = () =>
   });
 const names = {
   company: {
-    create: "create_company",
-    update: "update_company",
+    create: "create_companies",
+    update: "update_companies",
     list: "list_companies",
     discover: "list_companies",
   },
   contact: {
-    create: "create_contact",
-    update: "update_contact",
+    create: "create_contacts",
+    update: "update_contacts",
     list: "list_contacts",
     discover: "list_contacts",
   },
@@ -62,19 +62,23 @@ for (const kind of ["company", "contact"] as const) {
       company: { name: "Company", summary: "Keep" },
       contact: { displayName: "Contact", notes: "Keep" },
     };
-    const create = (input: WorkspaceApiRequest["input"] = {}) =>
-      execution.call(names[kind].create, {
-        requestId: crypto.randomUUID(),
-        ...defaults[kind],
-        ...input,
-      });
-    const update = (entityId: string, input: WorkspaceApiRequest["input"]) => {
-      const fields: WorkspaceApiRequest["input"] = {
-        requestId: crypto.randomUUID(),
-        entityId,
-        ...input,
-      };
-      return execution.call(names[kind].update, fields);
+    const create = async (input: WorkspaceApiRequest["input"] = {}) => {
+      const { requestId = crypto.randomUUID(), ...record } = input;
+      return (
+        await execution.call(names[kind].create, {
+          requestId,
+          records: [{ ...defaults[kind], ...record }],
+        })
+      ).records[0]!.detail;
+    };
+    const update = async (entityId: string, input: WorkspaceApiRequest["input"]) => {
+      const { requestId = crypto.randomUUID(), ...changes } = input;
+      return (
+        await execution.call(names[kind].update, {
+          requestId,
+          updates: [{ recordId: entityId, changes }],
+        })
+      ).records[0]!.detail;
     };
     const read = (entityId: string) =>
       readObjectExtensions(context(), { objectKey: kind, entityId });
@@ -141,7 +145,9 @@ for (const kind of ["company", "contact"] as const) {
     expect(await native(id)).toEqual(before);
     expect((await read(id)).version).toBe(3);
     expect(await create()).not.toHaveProperty("extensions");
-    expect(await update(id, {})).not.toHaveProperty("extensions");
+    const nativePatch: WorkspaceApiRequest["input"] =
+      kind === "company" ? { summary: "Edited" } : { notes: "Edited" };
+    expect(await update(id, nativePatch)).not.toHaveProperty("extensions");
   });
 
   test(`${kind} invalid scalar and stale revisions roll back native writes and activity`, async () => {

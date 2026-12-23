@@ -57,10 +57,10 @@ export function jsonCursor<T, I extends { cursor?: string }>(
 const uuid = z.uuid();
 
 /** A cursor for lists that page by the last entity ID, in ID order. */
-export function afterEntityCursor(
+export function afterEntityCursor<I extends { cursor?: string }>(
   ctx: { scope: ActorScope },
   tool: string,
-  input: { cursor?: string },
+  input: I,
 ) {
   return jsonCursor(ctx.scope, tool, input, uuid);
 }

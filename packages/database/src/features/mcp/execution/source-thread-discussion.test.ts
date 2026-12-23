@@ -21,17 +21,15 @@ test("MCP task completion and thread settlement sync automatically without extra
     sourceMessageId: root.id,
     useSourceThreadAsDiscussion: true,
   });
-  await call("update_task", {
+  await call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { status: "completed" },
+    updates: [{ recordId: task.id, changes: { status: "completed" } }],
   });
   expect((await call("read_thread", { messageId: root.id })).root.settled).not.toBeNull();
   await human.reopenMessage(root.id);
-  await call("update_task", {
+  await call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { status: "in_progress" },
+    updates: [{ recordId: task.id, changes: { status: "in_progress" } }],
   });
   await call("settle_thread", { requestId: crypto.randomUUID(), messageId: root.id });
   expect(detail("task", await call("get_record", { recordId: task.id })).status).toBe("completed");
@@ -44,12 +42,16 @@ test("an agent-created task keeps its source reply but discusses work in the ori
   const source = await human.sendMessage(channel.id, "Please fix the empty cart case", root.id);
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Fix empty cart checkout",
-    sourceMessageId: source.id,
-    useSourceThreadAsDiscussion: true,
+    records: [
+      {
+        projectId: project.entityId,
+        title: "Fix empty cart checkout",
+        sourceMessageId: source.id,
+        useSourceThreadAsDiscussion: true,
+      },
+    ],
   };
-  const task = await call("create_task", input);
+  const task = (await call("create_tasks", input)).records[0]!.detail;
   expect(task.source?.id).toBe(source.id);
   expect(task.discussion).toEqual({
     kind: "thread",
@@ -57,7 +59,7 @@ test("an agent-created task keeps its source reply but discusses work in the ori
     threadId: root.id,
     unavailable: false,
   });
-  expect(await call("create_task", input)).toEqual(task);
+  expect((await call("create_tasks", input)).records[0]!.detail).toEqual(task);
   const posted = await call("reply", {
     requestId: crypto.randomUUID(),
     to: { recordId: task.id },
@@ -112,10 +114,9 @@ test("a fixed task discussion rejects alternate reply placement and cannot be un
     recordId: task.id,
     messageId: root.id,
   });
-  await call("update_task", {
+  await call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { title: "Still the same bug" },
+    updates: [{ recordId: task.id, changes: { title: "Still the same bug" } }],
   });
   expect(detail("task", await call("get_record", { recordId: task.id })).discussion).toMatchObject({
     threadId: root.id,
@@ -127,14 +128,17 @@ test("source thread selection requires a live channel source and rolls back inva
   const group = await human.createConversation({ kind: "dm", emails: ["bob@example.com"] });
   const message = await human.sendMessage(group.id, "Personal request");
   for (const sourceMessageId of [undefined, message.id]) {
-    const input: WorkspaceApiRequest["input"] = {
-      requestId: crypto.randomUUID(),
+    const record: WorkspaceApiRequest["input"] = {
       projectId: project.entityId,
       title: "Must not exist",
       useSourceThreadAsDiscussion: true,
     };
-    if (sourceMessageId) input.sourceMessageId = sourceMessageId;
-    expect(await rejection(call("create_task", input))).toBeInstanceOf(ValidationError);
+    if (sourceMessageId) record.sourceMessageId = sourceMessageId;
+    const input: WorkspaceApiRequest["input"] = {
+      requestId: crypto.randomUUID(),
+      records: [record],
+    };
+    expect(await rejection(call("create_tasks", input))).toBeInstanceOf(ValidationError);
   }
   expect((await call("list_tasks", { projectId: project.entityId })).items).toEqual([]);
 });

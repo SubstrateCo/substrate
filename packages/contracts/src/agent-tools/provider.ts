@@ -20,6 +20,7 @@ import {
 import type { LocalToolProxy, WorkspaceApiProxy, WorkspaceApiResult } from "./mcp.ts";
 import { toolBindingSchema, type ToolBinding } from "./tool-binding.ts";
 import { uploadFilePathInput } from "./tools/files.ts";
+import { operationCatalog } from "./tools/operations.ts";
 import { mcpTools, type LocalToolName, type McpToolName } from "./tools/registry.ts";
 import type { ToolDefinition } from "./tools/shared.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -265,6 +266,7 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       search: "search",
       execute: "execute",
       direct: ["reply", "save_handoff", "update_memory", ...gatewayToolNames],
+      catalog: operationCatalog,
     },
     pagingFields: ["nextCursor"],
     describe(name) {

@@ -167,12 +167,15 @@ export function executionFixture(f: ReturnType<typeof setupDatabase>) {
       mcpTools[tool].output.parse(
         (await executeAgentTool(f.db, identity, tool, input, turn)).output,
       ) as McpOutput<K>;
-    const createTask = (input: WorkspaceApiRequest["input"]) =>
-      call("create_task", {
-        requestId: crypto.randomUUID(),
-        projectId: project.entityId,
-        ...input,
-      });
+    const createTask = async (input: WorkspaceApiRequest["input"]) => {
+      const { requestId = crypto.randomUUID(), ...record } = input;
+      return (
+        await call("create_tasks", {
+          requestId,
+          records: [{ projectId: project.entityId, ...record }],
+        })
+      ).records[0]!.detail;
+    };
     return { actor, agentId, identity, human, project, call, createTask };
   }
 

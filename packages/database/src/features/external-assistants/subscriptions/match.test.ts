@@ -101,10 +101,9 @@ test("an external assistant's writes do not wake other agents watching a task or
   await a.subscribe({ scope: "record", recordId: x.task.entityId });
   await a.subscribe({ scope: "conversation", conversationId: x.channel.id });
 
-  await callAs(f, writer, "update_task", {
+  await callAs(f, writer, "update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: x.task.entityId,
-    changes: { title: "By the assistant" },
+    updates: [{ recordId: x.task.entityId, changes: { title: "By the assistant" } }],
   });
   await asAssistant(f, writer).reply({
     to: { conversationId: x.channel.id },

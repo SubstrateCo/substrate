@@ -24,11 +24,10 @@ test("interface calls cannot bypass the shared tool-work budget", async () => {
       organizationId: "org",
       interfaceId: crypto.randomUUID(),
       version: 1,
-      tool: "update_task",
+      tool: "update_tasks",
       input: {
         requestId: crypto.randomUUID(),
-        taskId: crypto.randomUUID(),
-        changes: { title: "Updated" },
+        updates: [{ recordId: crypto.randomUUID(), changes: { title: "Updated" } }],
       },
     }),
   ).toMatchObject({ success: false, error: { code: "RATE_LIMITED" } });

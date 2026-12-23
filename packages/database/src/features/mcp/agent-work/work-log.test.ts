@@ -67,8 +67,8 @@ test("list_my_work pages only this agent's finished work, with current owner vis
     f.db,
     x.owner,
     caller,
-    "create_project",
-    { requestId: crypto.randomUUID(), name: "Work log output" },
+    "create_projects",
+    { requestId: crypto.randomUUID(), records: [{ name: "Work log output" }] },
     { turnId: main!.turn.id, attempt: 1 },
     unexpectedFileReader,
   );
@@ -120,7 +120,7 @@ test("list_my_work pages only this agent's finished work, with current owner vis
         expect.objectContaining({ kind: "request", id: reply.result.output.questionId }),
         expect.objectContaining({
           kind: "record",
-          id: project.result.output.id,
+          id: project.result.output.records[0]!.recordId,
           entityType: "project",
         }),
       ]),

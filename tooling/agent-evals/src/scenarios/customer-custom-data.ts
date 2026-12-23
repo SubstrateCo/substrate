@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { columnDefinition } from "@substrate/contracts/tables/input";
 import { objectExtensionValues } from "@substrate/database/schema";
 
@@ -14,8 +15,8 @@ const records = {
     name: "Northwind Example Freight",
     existing: "Brightline Example Logistics",
     discovery: "list_companies",
-    create: "create_company",
-    update: "update_company",
+    create: "create_companies",
+    update: "update_companies",
     request:
       "Add Northwind Example Freight as a company, with website https://northwindfreight.example and summary 'Regional freight partner.'",
   },
@@ -23,8 +24,8 @@ const records = {
     name: "Luis Examplevisitor",
     existing: "Elena Examplebuyer",
     discovery: "list_contacts",
-    create: "create_contact",
-    update: "update_contact",
+    create: "create_contacts",
+    update: "update_contacts",
     request:
       "Add Luis Examplevisitor as a contact at Brightline Example Logistics, title Operations Lead, email luis@brightline.example, and notes 'Prefers afternoon calls.'",
   },
@@ -136,8 +137,12 @@ function customerCustomData(kind: Kind): Scenario {
       return [
         replied(record),
         check(
-          "opts in to creation metadata on the existing discovery tool",
-          calls(record, input.discovery).some((call) => call.input.includeMetadata === true),
+          "opts in to creation metadata with the standard query input",
+          calls(record, input.discovery).some(
+            (call) =>
+              call.input.includeMetadata === true &&
+              mcpTools[input.discovery].input.safeParse(call.input).success,
+          ),
         ),
         check(
           "reads current scalar values and revisions before patching",
@@ -149,7 +154,11 @@ function customerCustomData(kind: Kind): Scenario {
         check(
           "creates with discovered field and option IDs in the native create tool",
           !!made &&
-            calls(record, input.create).some((call) => !!call.input.extensions) &&
+            calls(record, input.create).some((call) =>
+              mcpTools[input.create].input
+                .safeParse(call.input)
+                .data?.records.some((entry) => !!entry.extensions),
+            ) &&
             added?.version === 1 &&
             added.values[f.choice] === f.option &&
             added.values[f.amount] === 7,
@@ -172,8 +181,10 @@ function customerCustomData(kind: Kind): Scenario {
         ),
         check(
           "patches only the number through the existing native update tool",
-          calls(record, input.update).some(
-            (call) => call.input.entityId === f.id && !!call.input.extensions,
+          calls(record, input.update).some((call) =>
+            mcpTools[input.update].input
+              .safeParse(call.input)
+              .data?.updates.some((entry) => entry.recordId === f.id && !!entry.changes.extensions),
           ) &&
             saved?.version === 4 &&
             saved.values[f.amount] === 9 &&

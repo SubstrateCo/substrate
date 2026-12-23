@@ -112,12 +112,11 @@ test("hard tool limit is strictly enforced and rolled back under concurrent exec
   const first = executeAgentTool(f.db, caller, "read_file", { file }, context, reader);
   const taskInput = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Winner",
+    records: [{ projectId: project.entityId, title: "Winner" }],
   };
   try {
     await entered.promise;
-    const second = await executeAgentTool(f.db, caller, "create_task", taskInput, context);
+    const second = await executeAgentTool(f.db, caller, "create_tasks", taskInput, context);
     expect("output" in second.result).toBe(true);
   } finally {
     release.resolve();
@@ -143,15 +142,21 @@ test("hard tool limit is strictly enforced and rolled back under concurrent exec
     executeAgentTool(
       f.db,
       caller,
-      "create_task",
-      { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Race A" },
+      "create_tasks",
+      {
+        requestId: crypto.randomUUID(),
+        records: [{ projectId: project.entityId, title: "Race A" }],
+      },
       context,
     ),
     executeAgentTool(
       f.db,
       caller,
-      "create_task",
-      { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Race B" },
+      "create_tasks",
+      {
+        requestId: crypto.randomUUID(),
+        records: [{ projectId: project.entityId, title: "Race B" }],
+      },
       context,
     ),
   ]);
@@ -187,10 +192,9 @@ test("already-exhausted goal fails fast without running handler or reader, while
 
   const taskInput = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Only allowed",
+    records: [{ projectId: project.entityId, title: "Only allowed" }],
   };
-  const created = await executeAgentTool(f.db, caller, "create_task", taskInput, context);
+  const created = await executeAgentTool(f.db, caller, "create_tasks", taskInput, context);
   expect("output" in created.result).toBe(true);
 
   let readerCalled = false;
@@ -213,7 +217,7 @@ test("already-exhausted goal fails fast without running handler or reader, while
   expect(readerCalled).toBe(false);
 
   // Replaying an earlier committed request still succeeds even after the goal budget is exhausted.
-  const replay = await executeAgentTool(f.db, caller, "create_task", taskInput, context);
+  const replay = await executeAgentTool(f.db, caller, "create_tasks", taskInput, context);
   expect(replay.result).toEqual(created.result);
 });
 

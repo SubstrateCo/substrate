@@ -3,7 +3,7 @@ import { hiddenConversation } from "@substrate/contracts/agent-work";
 import type { RecordLabel } from "@substrate/contracts/context/input";
 import { ApiError } from "@substrate/contracts/http-result";
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
 import { useState, type ReactNode } from "react";
@@ -30,7 +30,7 @@ import { useNow } from "@/hooks/timing/use-now";
 import { actorIdentity } from "@/lib/actors/identity";
 import { proposalResultLink } from "@/lib/agent-work/links";
 import {
-  proposalDetailTask,
+  proposalDetailTasks,
   proposalRecordIds,
   proposalTarget,
   proposalTargetDeleted,
@@ -95,10 +95,17 @@ function useProposalTarget(
   const pending = reads.some((read) => read.isPending);
   const failed = reads.some((read) => read.isError);
 
-  const taskId = action && proposalDetailTask(action);
-  const taskLabel = taskId ? labels.get(taskId) : undefined;
-  const projectId = taskLabel?.type === "task" ? (taskLabel.location ?? undefined) : undefined;
-  const detail = useQuery(projectQueryOptions(organizationId, projectId));
+  const projectIds = [
+    ...new Set(
+      (action ? proposalDetailTasks(action) : []).flatMap((id) => {
+        const label = labels.get(id);
+        return label?.type === "task" && label.location ? [label.location] : [];
+      }),
+    ),
+  ];
+  const details = useQueries({
+    queries: projectIds.map((id) => projectQueryOptions(organizationId, id)),
+  });
   if (!action) return null;
 
   const lookups: ProposalLookups = {
@@ -106,7 +113,9 @@ function useProposalTarget(
     deletedIds: request.proposal?.deletedRecordIds,
     label: (id) => labels.get(id) ?? (pending && !failed ? undefined : null),
     project: (id) => {
-      if (id !== projectId) return null;
+      const index = projectIds.indexOf(id);
+      if (index === -1) return null;
+      const detail = details[index];
       if (detail.isPending) return undefined;
       return detail.error ? null : detail.data;
     },

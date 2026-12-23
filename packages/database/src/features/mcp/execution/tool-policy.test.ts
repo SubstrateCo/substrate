@@ -31,8 +31,8 @@ test("saved work can investigate and file tickets without bypassing mandatory ap
       "read_thread",
       "search",
       "list_tasks",
-      "create_task",
-      "update_task",
+      "create_tasks",
+      "update_tasks",
       "wake_me",
     ] as const)
       expect(decideToolCall(turn, tool).type).toBe("execute");
@@ -51,7 +51,7 @@ test("automatic watch retirement uses ordinary watch authority in every place", 
 
 test("a handoff refuses writes but permits reads", () => {
   const turn = { ...interactive, handoff: true };
-  for (const tool of ["reply", "create_task", "delete_records"] as const)
+  for (const tool of ["reply", "create_tasks", "delete_records"] as const)
     expect(decideToolCall(turn, tool)).toMatchObject({
       type: "refuse",
       message: expect.stringContaining("save_handoff"),
@@ -60,7 +60,7 @@ test("a handoff refuses writes but permits reads", () => {
 });
 
 test("memory reviews refuse server tools, including reads", () => {
-  for (const tool of ["get_record", "create_task", "reply"] as const)
+  for (const tool of ["get_record", "create_tasks", "reply"] as const)
     expect(decideToolCall({ ...unattended, sessionKind: "memory" }, tool)).toMatchObject({
       type: "refuse",
       message: expect.stringContaining("update_memory"),
@@ -92,7 +92,7 @@ test("a channel request can investigate and act with proactive assistance off", 
     privateDestination: false,
     proactiveEnabled: false,
   } as const;
-  for (const tool of ["search", "list_tasks", "create_task", "reply"] as const)
+  for (const tool of ["search", "list_tasks", "create_tasks", "reply"] as const)
     expect(decideToolCall(channel, tool).type).toBe("execute");
   expect(decideToolCall(channel, "delete_records").type).toBe("propose");
 });
@@ -127,7 +127,7 @@ test("weekly upkeep permits subscription edits and only the private digest", () 
     "upload_file",
   ] as const)
     expect(decideToolCall(review, tool).type).toBe("execute");
-  for (const tool of ["list_notifications", "wake_me", "create_task", "delete_records"] as const)
+  for (const tool of ["list_notifications", "wake_me", "create_tasks", "delete_records"] as const)
     expect(decideToolCall(review, tool).type).toBe("refuse");
   expect(decideToolCall({ ...review, proactiveEnabled: false }, "subscribe").type).toBe("refuse");
   expect(decideToolCall(review, "reply").type).toBe("execute");

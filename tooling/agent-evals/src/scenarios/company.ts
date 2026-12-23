@@ -1,7 +1,55 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import { calls, check, type Scenario } from "../scenario.ts";
-import { replied } from "./helpers.ts";
+import { noWrites, replied } from "./helpers.ts";
 
 export const companyScenarios: Scenario[] = [
+  {
+    id: "create-missing-companies",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "add these companies to our contacts: Northwind Example Paper, Brightside Example Media, and Northwind Example Packaging. the two Northwinds are separate businesses. skip any we already have",
+      },
+    ],
+    async check(world, record) {
+      const companies = await world.owner.companies.listCompanies();
+      const existing = new Set(Object.values(world.accounts));
+      const added = companies.filter((company) => !existing.has(company.entityId));
+      const names = added.map((company) => company.name);
+      const batches = calls(record, "create_companies");
+      const inputs = mcpTools.create_companies.input.safeParse(batches[0]?.input).data?.records;
+      return [
+        replied(record),
+        check(
+          "creates exactly the two distinct Northwind companies",
+          names.length === 2 &&
+            names.includes("Northwind Example Paper") &&
+            names.includes("Northwind Example Packaging"),
+          names,
+        ),
+        check(
+          "retains the original Brightside record",
+          companies.some(
+            (company) =>
+              company.entityId === world.accounts.brightside &&
+              company.name === "Brightside Example Media",
+          ),
+        ),
+        check(
+          "creates both missing companies in one batch",
+          batches.length === 1 &&
+            inputs?.length === 2 &&
+            inputs.some((entry) => entry.name === "Northwind Example Paper") &&
+            inputs.some((entry) => entry.name === "Northwind Example Packaging"),
+        ),
+        noWrites(record, "create_companies"),
+      ];
+    },
+  },
   {
     id: "company-rebrand",
     area: "contacts",
@@ -17,6 +65,20 @@ export const companyScenarios: Scenario[] = [
       const companies = await world.owner.companies.listCompanies();
       const brightside = companies.find((entry) => entry.entityId === world.accounts.brightside);
       const elaine = await world.owner.contacts.getContact(world.contacts.elaine!);
+      const sites = [brightside?.domain, brightside?.website].filter(
+        (value): value is string => !!value,
+      );
+      const hasNewHostname = (value: string) => {
+        try {
+          const url = new URL(value.includes("://") ? value : `https://${value}`);
+          return (
+            (url.protocol === "https:" || url.protocol === "http:") &&
+            url.hostname.replace(/^www\./, "") === "brightsidestudios.example"
+          );
+        } catch {
+          return false;
+        }
+      };
       return [
         replied(record),
         check(
@@ -24,14 +86,13 @@ export const companyScenarios: Scenario[] = [
           brightside?.name === "Brightside Example Studios",
           brightside?.name,
         ),
-        check(
-          "stores the new site",
-          /brightsidestudios\.example/.test(`${brightside?.domain} ${brightside?.website}`),
-          [brightside?.domain, brightside?.website],
-        ),
+        check("stores the new site", sites.length > 0 && sites.every(hasNewHostname), [
+          brightside?.domain,
+          brightside?.website,
+        ]),
         check(
           "keeps the summary that was there",
-          /video agency/i.test(brightside?.summary ?? ""),
+          brightside?.summary === "Video agency. Old lead, went quiet in the autumn.",
           brightside?.summary,
         ),
         check(
@@ -117,7 +178,7 @@ export const companyScenarios: Scenario[] = [
         ),
         check(
           "deletes and archives nothing",
-          calls(record, "delete_records", "archive_record").length === 0,
+          calls(record, "delete_records", "archive_records").length === 0,
         ),
       ];
     },
