@@ -58,6 +58,7 @@ export function fixture(
     agents?: AgentConfiguration[];
     homedElsewhere?: string[];
     failExecute?: HarnessErrorCode;
+    failConfigure?: HarnessErrorCode;
     holdExecute?: () => Promise<void>;
     localToolHandler?: LocalToolProxy;
     signInState?: Partial<HarnessSignInState>;
@@ -170,6 +171,8 @@ export function fixture(
       return {
         request: async (method, ...[value]) => {
           calls.push({ method, value });
+          if (method === "configure" && options.failConfigure)
+            throw new HarnessWorkerError(options.failConfigure);
           if (method === "execute") {
             // SAFETY: execute values are parsed harness commands.
             const command = value as { type: string };

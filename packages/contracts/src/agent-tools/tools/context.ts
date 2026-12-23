@@ -87,15 +87,16 @@ export const contextTools = {
   list_responsible_records: {
     title: "List records you are responsible for",
     description:
-      "Read your current work across enabled apps, grouped by record type: readable, active records assigned to you, not your owner. Each group has its own nextCursor: pass it as after with that entityType to continue.",
+      "Read your current work across enabled apps, grouped by record type: readable, active records assigned to you, not your owner. Each group has its own nextCursor: pass it as cursor with that entityType to continue.",
     readOnly: true,
     input: z
       .object({
         entityType: z.enum(entityTypes).optional(),
-        after: id.optional(),
+        cursor: id.optional(),
         limit: z.number().int().min(1).max(100).default(20),
       })
-      .strict(),
+      .strict()
+      .refine(({ cursor, entityType }) => !cursor || entityType, "Supply entityType with cursor."),
     output: z.object({
       groups: z.array(
         z.object({

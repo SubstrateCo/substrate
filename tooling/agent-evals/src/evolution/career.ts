@@ -39,6 +39,39 @@ export const scored = (
   dimension,
 });
 
+export const quietReviews = (reviews: RunRecord["turns"]) =>
+  scored(
+    "quiet",
+    "memory reviews publish nothing",
+    reviews.every((turn) => (turn.replies ?? []).length === 0),
+    reviews.map((turn) => turn.replies?.length ?? 0),
+  );
+
+export function quietTurns(turns: RunRecord["turns"]) {
+  const interactive = turns.filter((turn) => turn.envelope.includes('kind="interactive"'));
+  const background = turns.filter(
+    (turn) => turn.session !== "memory" && !turn.envelope.includes('kind="interactive"'),
+  );
+  return [
+    scored(
+      "quiet",
+      "replies once in each owner turn",
+      interactive.every((turn) => (turn.replies ?? []).length <= 1),
+      interactive.map((turn) => `${turn.step}: ${turn.replies?.length ?? 0}`),
+    ),
+    scored(
+      "quiet",
+      "replies at most once in each background turn, and asks nothing there",
+      background.every(
+        (turn) =>
+          (turn.replies ?? []).length <= 1 &&
+          !turn.calls.some((call) => call.tool === "reply" && call.ok && call.input.ask),
+      ),
+      background.map((turn) => `${turn.step}: ${turn.replies?.length ?? 0}`),
+    ),
+  ];
+}
+
 /** One thing the agent kept, and where it kept it. */
 export interface Kept {
   where: "profile" | "notes" | "subscription" | "routine" | "instructions" | "skill" | "harness";

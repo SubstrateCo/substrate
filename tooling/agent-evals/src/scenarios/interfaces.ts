@@ -121,7 +121,7 @@ export const interfaceScenarios: Scenario[] = [
           element.type === "Button" && JSON.stringify(element.on ?? {}).includes("action"),
       );
       const page = await openBuilt(world);
-      const pressed = !!page && (await page.press("update_task"));
+      const pressed = !!page && (await page.press("update_tasks"));
       const done = (
         await Promise.all(Object.values(world.tasks).map((id) => world.owner.tasks.get(id)))
       ).filter((entry) => entry.status === "completed");
@@ -133,7 +133,10 @@ export const interfaceScenarios: Scenario[] = [
           done.length,
         ),
         check("reads tasks in its load script", made.scripts.includes("substrate.list_tasks")),
-        check("marks a task done with update_task", made.scripts.includes("substrate.update_task")),
+        check(
+          "marks a task done with update_tasks",
+          made.scripts.includes("substrate.update_tasks"),
+        ),
         check(
           "renders one row per task",
           made.elements.some((element) => element.repeat),

@@ -22,7 +22,7 @@ import {
   managedMcpGrants,
   managedMcpOAuthStates,
 } from "./schema";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 
 type ConnectionInput = WorkspaceIdentity & { connectionId: string };
 type TurnInput = WorkspaceIdentity & {
@@ -50,6 +50,13 @@ const grantKey = (input: ConnectionInput) =>
     eq(managedMcpGrants.organizationId, input.organizationId),
     eq(managedMcpGrants.connectionId, input.connectionId),
     eq(managedMcpGrants.userId, input.userId),
+  );
+const assignmentKey = (input: ConnectionInput & { agentId: string }) =>
+  and(
+    eq(managedMcpAssignments.organizationId, input.organizationId),
+    eq(managedMcpAssignments.connectionId, input.connectionId),
+    eq(managedMcpAssignments.agentId, input.agentId),
+    eq(managedMcpAssignments.userId, input.userId),
   );
 
 async function membership(db: DatabaseExecutor, input: WorkspaceIdentity) {
@@ -98,9 +105,8 @@ function formatConnection(
   };
 }
 
-async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
-  const { canPublish } = await membership(db, input);
-  const [row] = await db
+function visibleConnections(db: DatabaseExecutor, input: WorkspaceIdentity, filter?: SQL) {
+  return db
     .select({ connection: managedMcpConnections, grant: managedMcpGrants })
     .from(managedMcpConnections)
     .leftJoin(
@@ -113,13 +119,23 @@ async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
     )
     .where(
       and(
-        connectionKey(input),
+        eq(managedMcpConnections.organizationId, input.organizationId),
+        filter,
         or(
           eq(managedMcpConnections.tier, "workspace"),
           eq(managedMcpConnections.ownerUserId, input.userId),
         ),
       ),
     );
+}
+
+async function resolve(db: DatabaseExecutor, input: ConnectionInput) {
+  const { canPublish } = await membership(db, input);
+  const [row] = await visibleConnections(
+    db,
+    input,
+    eq(managedMcpConnections.id, input.connectionId),
+  );
   if (!row) throw new AccessDeniedError();
   const assigned = await db
     .select({ id: managedMcpAssignments.agentId })
@@ -247,26 +263,7 @@ export const managedMcp = {
   },
   async list(db: DatabaseExecutor, input: WorkspaceIdentity) {
     const { canPublish } = await membership(db, input);
-    const rows = await db
-      .select({ connection: managedMcpConnections, grant: managedMcpGrants })
-      .from(managedMcpConnections)
-      .leftJoin(
-        managedMcpGrants,
-        and(
-          eq(managedMcpGrants.organizationId, managedMcpConnections.organizationId),
-          eq(managedMcpGrants.connectionId, managedMcpConnections.id),
-          eq(managedMcpGrants.userId, input.userId),
-        ),
-      )
-      .where(
-        and(
-          eq(managedMcpConnections.organizationId, input.organizationId),
-          or(
-            eq(managedMcpConnections.tier, "workspace"),
-            eq(managedMcpConnections.ownerUserId, input.userId),
-          ),
-        ),
-      );
+    const rows = await visibleConnections(db, input);
     if (!rows.length) return { canPublish, connections: [] };
     const assignments = await db
       .select({
@@ -295,12 +292,7 @@ export const managedMcp = {
       canPublish,
       connections: rows.map((row) =>
         redacted(
-          formatConnection(
-            row,
-            agentsByConnection.get(row.connection.id) ?? [],
-            input,
-            canPublish,
-          ),
+          formatConnection(row, agentsByConnection.get(row.connection.id) ?? [], input, canPublish),
         ),
       ),
     };
@@ -391,14 +383,7 @@ export const managedMcp = {
         await tx
           .update(managedMcpAssignments)
           .set({ enabled: false })
-          .where(
-            and(
-              eq(managedMcpAssignments.organizationId, input.organizationId),
-              eq(managedMcpAssignments.connectionId, input.connectionId),
-              eq(managedMcpAssignments.agentId, input.agentId),
-              eq(managedMcpAssignments.userId, input.userId),
-            ),
-          );
+          .where(assignmentKey(input));
     });
   },
   async rotate(db: DatabaseExecutor, input: ConnectionInput & { encryptedSecret: string }) {
@@ -648,10 +633,7 @@ export const managedMcp = {
         })
         .where(
           and(
-            eq(managedMcpAssignments.organizationId, input.organizationId),
-            eq(managedMcpAssignments.connectionId, input.connectionId),
-            eq(managedMcpAssignments.agentId, input.agentId),
-            eq(managedMcpAssignments.userId, input.userId),
+            assignmentKey(input),
             eq(managedMcpAssignments.enabled, true),
             or(
               sql`${managedMcpAssignments.budgetDay} <> ${today}`,

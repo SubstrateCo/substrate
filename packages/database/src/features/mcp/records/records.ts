@@ -9,7 +9,6 @@ import { attachmentTypes, type EntityType } from "@substrate/contracts/records";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
-import { entities } from "../../../core/entities/schema";
 import { linkRepository } from "../../../core/links/repository";
 import { permissionRepository } from "../../../core/permissions/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -41,7 +40,6 @@ import { mcpTaskQueries } from "../projects/tasks";
 import { mcpInterfaceTools } from "../tables/interfaces";
 import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
-import { and, eq } from "drizzle-orm";
 
 /** The other end of a link: exactly one of a record and a message. */
 function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: string }) {
@@ -56,8 +54,13 @@ function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: 
 
 export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity) {
   /** The record's type, when the tool supports it. Otherwise names what the tool covers. */
-  async function typeOf<T extends EntityType>(recordId: string, types: readonly T[], tool: string) {
-    const { entity } = await ctx.requireAccess(recordId, "view");
+  async function typeOf<T extends EntityType>(
+    context: RepositoryContext,
+    recordId: string,
+    types: readonly T[],
+    tool: string,
+  ) {
+    const { entity } = await context.requireAccess(recordId, "view");
     const type = types.find((entry) => entry === entity.entityType);
     if (!type)
       throw new ValidationError(
@@ -81,7 +84,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   return {
     async get({ recordId, includeMetadata }: McpInput<"get_record">) {
       // One authorized entity probe selects exactly one domain reader.
-      const { entity } = await ctx.requireAccess(recordId, "view");
+      const { entity, container } = await ctx.requireAccess(recordId, "view");
       const loaders = {
         channel: async () => {
           const channel = await loadConversation(ctx.db, identity, recordId);
@@ -118,17 +121,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (entity.entityType === "actor") throw new AccessDeniedError();
       const detail = await loaders[entity.entityType]();
       const location = entity.accessEntityId === recordId ? null : entity.accessEntityId;
-      const [container] = location
-        ? await ctx.db
-            .select({ archivedAt: entities.archivedAt })
-            .from(entities)
-            .where(
-              and(
-                eq(entities.organizationId, ctx.scope.organizationId),
-                eq(entities.entityId, location),
-              ),
-            )
-        : [];
       let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
       // A task's detail already carries its files.
       if (entity.entityType === "task" && "attachments" in detail) attachments = detail.attachments;
@@ -138,7 +130,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         recordId,
         type: entity.entityType,
         title: displayTitleOf(entity),
-        archived: !!(entity.archivedAt || container?.archivedAt),
+        archived: !!(entity.archivedAt || container.archivedAt),
         location,
         responsibleActorEntityId: entity.responsibleActorEntityId,
         createdByActorEntityId: entity.createdByActorEntityId,
@@ -193,21 +185,26 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       }
       return { linked: false };
     },
-    async archive({ recordId, archived }: McpInput<"archive_record">) {
-      const type = await typeOf(recordId, archivableTypes, "archive_record");
-      const projects = projectRepository(ctx);
-      if (type === "project")
-        await (archived ? projects.archive(recordId) : projects.restore(recordId));
-      if (type === "task") await taskRepository(ctx).setArchived(recordId, archived);
-      if (type === "contact") await contactApplicationRepository(ctx).archive(recordId, archived);
-      if (type === "company") await companiesRepository(ctx).archiveCompany(recordId, archived);
-      if (type === "channel")
-        await ctx.transaction(async (tx) => {
-          await requireChannelRename(tx, identity, recordId);
-          await tx.requireStructuralAccess(recordId, "owner");
-          await archiveChannel(tx, recordId, archived);
-        });
-      return { recordId, type, archived };
+    async archive({ recordIds, archived }: McpInput<"archive_records">) {
+      return ctx.transaction(async (tx) => {
+        for (const recordId of recordIds) {
+          const type = await typeOf(tx, recordId, archivableTypes, "archive_records");
+          if (type === "project") {
+            const projects = projectRepository(tx);
+            await (archived ? projects.archive(recordId) : projects.restore(recordId));
+          }
+          if (type === "task") await taskRepository(tx).setArchived(recordId, archived);
+          if (type === "contact")
+            await contactApplicationRepository(tx).archive(recordId, archived);
+          if (type === "company") await companiesRepository(tx).archiveCompany(recordId, archived);
+          if (type === "channel") {
+            await requireChannelRename(tx, identity, recordId);
+            await tx.requireStructuralAccess(recordId, "owner");
+            await archiveChannel(tx, recordId, archived);
+          }
+        }
+        return { recordIds, archived };
+      });
     },
     async delete({ recordType, recordIds }: McpInput<"delete_records">) {
       return ctx.transaction(async (tx) => {
@@ -243,7 +240,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       });
     },
     async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
-      const type = await typeOf(recordId, shareableTypes, "share_record");
+      const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
       const change = { requestId, actorEntityId: actorId, level };
       if (type === "project" && level) await projectRepository(ctx).share(recordId, actorId, level);
       if (type === "project" && !level) await projectRepository(ctx).revoke(recordId, actorId);

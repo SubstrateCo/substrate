@@ -24,10 +24,11 @@ test("a target changed during dock approval survives until a fresh proposal is r
   });
   const turn = await startTurn(account, agent, channel.id, source);
   const created = await project(account);
-  const task = await callTool(account, turn, "create_task", {
-    projectId: created.entityId,
-    title: "Old launch checklist",
-  });
+  const task = (
+    await callTool(account, turn, "create_tasks", {
+      records: [{ projectId: created.entityId, title: "Old launch checklist" }],
+    })
+  ).records[0]!.detail;
   const propose = () =>
     proposeTool(account, turn, "delete_records", {
       recordType: "task",

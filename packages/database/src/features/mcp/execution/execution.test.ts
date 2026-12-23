@@ -21,35 +21,36 @@ test("disabled app tools reject fresh calls and cached writes from stale session
   const { call, project } = await fixture();
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Remembered",
+    records: [{ projectId: project.entityId, title: "Remembered" }],
   };
-  await call("create_task", input);
+  await call("create_tasks", input);
   await f.db
     .update(organizationApps)
     .set({ enabled: false })
     .where(and(eq(organizationApps.organizationId, f.orgA), eq(organizationApps.appId, "tasks")));
-  expect(await rejection(call("create_task", input))).toBeInstanceOf(AppDisabledError);
+  expect(await rejection(call("create_tasks", input))).toBeInstanceOf(AppDisabledError);
   expect(await rejection(call("list_projects", {}))).toBeInstanceOf(AppDisabledError);
   expect(await call("get_me", {})).toHaveProperty("actor");
 });
 
 test("a follow-up task checks the Tasks app before cached receipts", async () => {
   const { call, identity, project } = await fixture();
-  const account = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
+  const account = (
+    await call("create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Customer" }],
+    })
+  ).records[0]!.detail;
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Follow up",
-    sourceRecordId: account.record.entityId,
+    records: [
+      { projectId: project.entityId, title: "Follow up", sourceRecordId: account.record.entityId },
+    ],
   };
-  const created = await call("create_task", input);
+  const created = (await call("create_tasks", input)).records[0]!.detail;
   const { db, queries } = recordQueries();
-  const replay = await executeAgentTool(db, identity, "create_task", input, turn);
-  expect(replay.output.id).toBe(created.id);
+  const replay = await executeAgentTool(db, identity, "create_tasks", input, turn);
+  expect(replay.output.records[0]!.recordId).toBe(created.id);
   const receiptIndex = queries.findIndex((query) => query.includes('"idempotent_requests"'));
   expect(receiptIndex).toBeGreaterThan(0);
   const guards = queries.slice(0, receiptIndex);
@@ -62,7 +63,9 @@ test("a follow-up task checks the Tasks app before cached receipts", async () =>
   for (const requestId of [input.requestId, crypto.randomUUID()]) {
     queries.length = 0;
     expect(
-      await rejection(executeAgentTool(db, identity, "create_task", { ...input, requestId }, turn)),
+      await rejection(
+        executeAgentTool(db, identity, "create_tasks", { ...input, requestId }, turn),
+      ),
     ).toBeInstanceOf(AppDisabledError);
     expect(queries.some((query) => query.includes('"idempotent_requests"'))).toBe(false);
   }
@@ -112,28 +115,34 @@ test("MCP writes roll back with their transaction", async () => {
 
 test("concurrent identical MCP requests commit one task and one receipt", async () => {
   const { identity, project } = await fixture();
-  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Once" };
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: project.entityId, title: "Once" }],
+  };
   const results = await Promise.all([
-    executeCommittedTool(f.db, identity, "create_task", input, turn),
-    executeCommittedTool(f.db, identity, "create_task", input, turn),
+    executeCommittedTool(f.db, identity, "create_tasks", input, turn),
+    executeCommittedTool(f.db, identity, "create_tasks", input, turn),
   ]);
   expect(results[0]!.result.output).toEqual(results[1]!.result.output);
   expect(await f.db.select().from(tasks)).toHaveLength(1);
   const receipts = await f.db.select().from(idempotentRequests);
   expect(receipts).toHaveLength(1);
   expect(receipts[0]).toMatchObject({
-    operation: "create_task",
-    fingerprint: requestFingerprint(mcpTools.create_task.input.parse(input)),
+    operation: "create_tasks",
+    fingerprint: requestFingerprint(mcpTools.create_tasks.input.parse(input)),
   });
 });
 
 test("cached tool output must still pass its output schema", async () => {
   const { identity, project } = await fixture();
-  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Once" };
-  await executeCommittedTool(f.db, identity, "create_task", input, turn);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: project.entityId, title: "Once" }],
+  };
+  await executeCommittedTool(f.db, identity, "create_tasks", input, turn);
   await f.db.update(idempotentRequests).set({ result: sql`'{}'::jsonb` });
   expect(
-    await rejection(executeCommittedTool(f.db, identity, "create_task", input, turn)),
+    await rejection(executeCommittedTool(f.db, identity, "create_tasks", input, turn)),
   ).toBeInstanceOf(Error);
   expect(await f.db.select().from(tasks)).toHaveLength(1);
 });
@@ -200,8 +209,11 @@ test("read and write tools take no row locks", async () => {
   const { db, queries } = recordQueries();
   await executeAgentTool(db, identity, "list_projects", {}, turn);
   await executeAgentTool(db, identity, "get_record", { recordId: project.entityId }, turn);
-  const input = { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Task" };
-  await executeAgentTool(db, identity, "create_task", input, turn);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ projectId: project.entityId, title: "Task" }],
+  };
+  await executeAgentTool(db, identity, "create_tasks", input, turn);
   expect(queries.some((query) => /for (no key )?(update|share)/i.test(query))).toBe(false);
 });
 

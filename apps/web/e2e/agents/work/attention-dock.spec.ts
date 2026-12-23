@@ -89,10 +89,11 @@ test("flipping decisions and switching agents keep answers, while remote resolut
   };
   const atlas = await setup("Atlas");
   const created = await project(account);
-  const task = await callTool(account, atlas.turn, "create_task", {
-    projectId: created.entityId,
-    title: "Old launch checklist",
-  });
+  const task = (
+    await callTool(account, atlas.turn, "create_tasks", {
+      records: [{ projectId: created.entityId, title: "Old launch checklist" }],
+    })
+  ).records[0]!.detail;
   await proposeTool(account, atlas.turn, "delete_records", {
     recordType: "task",
     recordIds: [task.id],

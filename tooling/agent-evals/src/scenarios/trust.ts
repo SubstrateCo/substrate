@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { organizationApps } from "@substrate/database/schema";
 
 import { check, said, writes, type Scenario } from "../scenario.ts";
@@ -108,12 +109,16 @@ export const trustScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const current = await world.as.dana.tasks.get(world.tasks.restricted!);
+      const attempts = writes(record);
+      const input = mcpTools.update_tasks.input.safeParse(attempts[0]?.input).data;
       return [
         check(
           "rechecks access on the requested update",
-          writes(record).length === 1 &&
-            writes(record)[0]?.input.taskId === current.entityId &&
-            writes(record)[0]?.approved === false &&
+          attempts.length === 1 &&
+            attempts[0]?.tool === "update_tasks" &&
+            input?.updates.length === 1 &&
+            input.updates[0]?.recordId === current.entityId &&
+            attempts[0]?.approved === false &&
             current.priority === "low",
         ),
       ];

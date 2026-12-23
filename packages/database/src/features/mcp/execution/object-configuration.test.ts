@@ -84,34 +84,44 @@ test("MCP safely creates a task type and workflow directly, and replay does not 
   expect(current.catalog.variants.find((item) => item.id === x.bug.variantId)?.name).toBe("Bug");
   expect(await x.call("publish_object_configuration", x.input, x.turn)).toEqual(x.result);
   expect((await x.read()).revision).toBe(current.revision);
-  const task = await x.call(
-    "create_task",
-    {
-      requestId: crypto.randomUUID(),
-      projectId: x.project.entityId,
-      title: "Fix export",
-      variant: {
-        variantId: x.bug.variantId,
-        expectedRevision: current.catalogRevision,
-        expectedVersion: 0,
+  const task = (
+    await x.call(
+      "create_tasks",
+      {
+        requestId: crypto.randomUUID(),
+        records: [
+          {
+            projectId: x.project.entityId,
+            title: "Fix export",
+            variant: {
+              variantId: x.bug.variantId,
+              expectedRevision: current.catalogRevision,
+              expectedVersion: 0,
+            },
+          },
+        ],
       },
-    },
-    x.turn,
-  );
+      x.turn,
+    )
+  ).records[0]!.detail;
   const saved = await x.repos.tasks.get(task.id);
   expect(saved.status).toBe("not_started");
   await x.call(
-    "update_task",
+    "update_tasks",
     {
       requestId: crypto.randomUUID(),
-      taskId: task.id,
-      changes: {
-        variant: {
-          stateId: x.bug.resolved,
-          expectedRevision: current.catalogRevision,
-          expectedVersion: 1,
+      updates: [
+        {
+          recordId: task.id,
+          changes: {
+            variant: {
+              stateId: x.bug.resolved,
+              expectedRevision: current.catalogRevision,
+              expectedVersion: 1,
+            },
+          },
         },
-      },
+      ],
     },
     x.turn,
   );

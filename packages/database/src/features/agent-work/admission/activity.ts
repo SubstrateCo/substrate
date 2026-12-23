@@ -153,7 +153,7 @@ export function upstreamHeld(source: typeof agentWorkItems | typeof agentTurns) 
   )`;
 }
 
-function ownerRequestedItemPredicate() {
+export function ownerRequestedItemPredicate() {
   const setupReview = and(
     eq(agentWorkItems.source, "subscription_review"),
     sql`${agentWorkItems.sourceRef}->>'reason' = 'setup'`,

@@ -23,6 +23,11 @@ const open = {
 const otherOrganizationAgent = { ...catalogAgent, id: "agent-2", organizationId: "org-2" };
 
 describe("desktop harness authority", () => {
+  test("synchronization preserves a definitive worker configuration error", async () => {
+    const f = fixture(undefined, [], { agents: [catalogAgent], failConfigure: "invalid-config" });
+    await rejects(f.controller.run("synchronize"), { code: "invalid-config" });
+  });
+
   test("workspace switches keep the account's local MCP worker alive", async () => {
     const f = fixture();
     await f.controller.run("synchronize");

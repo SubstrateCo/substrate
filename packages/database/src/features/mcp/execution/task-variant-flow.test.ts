@@ -180,15 +180,19 @@ test("a server-provisioned project default selects Task and exposes its lifecycl
     revision: configured.revision,
   });
   expect(detail("task", read).status).toBe("not_started");
-  await x.call("update_task", {
+  await x.call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: {
-      variant: x.stateWrite(
-        initial,
-        lifecycle!.states.find(({ category }) => category === "completed")!.id,
-      ),
-    },
+    updates: [
+      {
+        recordId: task.id,
+        changes: {
+          variant: x.stateWrite(
+            initial,
+            lifecycle!.states.find(({ category }) => category === "completed")!.id,
+          ),
+        },
+      },
+    ],
   });
   const completed = await x.call("get_record", { recordId: task.id, includeMetadata: true });
   const final = variantMetadata.parse(completed.metadata?.variants);
@@ -242,7 +246,10 @@ test("Bug creation, transitions and replay preserve required extensions and roll
   for (const changes of invalidChanges) {
     expect(
       await rejection(
-        x.call("update_task", { requestId: crypto.randomUUID(), taskId: task.id, changes }),
+        x.call("update_tasks", {
+          requestId: crypto.randomUUID(),
+          updates: [{ recordId: task.id, changes }],
+        }),
       ),
     ).toBeInstanceOf(ValidationError);
     expect(await x.snapshot(task.id)).toEqual(created);
@@ -253,13 +260,17 @@ test("Bug creation, transitions and replay preserve required extensions and roll
   ]) {
     expect(
       await rejection(
-        x.call("update_task", {
+        x.call("update_tasks", {
           requestId: crypto.randomUUID(),
-          taskId: task.id,
-          changes: {
-            title: "Stale write",
-            variant: { ...version, stateId: x.triaged },
-          },
+          updates: [
+            {
+              recordId: task.id,
+              changes: {
+                title: "Stale write",
+                variant: { ...version, stateId: x.triaged },
+              },
+            },
+          ],
         }),
       ),
     ).toBeInstanceOf(ConflictError);
@@ -270,49 +281,67 @@ test("Bug creation, transitions and replay preserve required extensions and roll
   expect((await x.metadata(task.id)).availableStateIds).not.toContain(x.done);
   const transition = {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { variant: x.stateWrite(await x.metadata(task.id), x.triaged) },
+    updates: [
+      {
+        recordId: task.id,
+        changes: { variant: x.stateWrite(await x.metadata(task.id), x.triaged) },
+      },
+    ],
   };
-  const triaged = await x.call("update_task", transition);
+  const triaged = (await x.call("update_tasks", transition)).records[0]!.detail;
   expect(triaged.status).toBe("not_started");
   expect(selection(await x.metadata(task.id))).toMatchObject({
     stateId: x.triaged,
     version: selection(variantMetadata.parse(created.record.metadata?.variants)).version + 1,
   });
   const afterTriage = await x.snapshot(task.id);
-  expect(await x.call("update_task", transition)).toEqual(triaged);
+  expect((await x.call("update_tasks", transition)).records[0]!.detail).toEqual(triaged);
   expect(await x.snapshot(task.id)).toEqual(afterTriage);
-  await x.call("update_task", {
+  await x.call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { variant: x.stateWrite(await x.metadata(task.id), x.fixing) },
+    updates: [
+      {
+        recordId: task.id,
+        changes: { variant: x.stateWrite(await x.metadata(task.id), x.fixing) },
+      },
+    ],
   });
   const beforeResolution = await x.snapshot(task.id);
   expect(
     await rejection(
-      x.call("update_task", {
+      x.call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: {
-          title: "Missing resolution",
-          variant: x.stateWrite(await x.metadata(task.id), x.done),
-        },
+        updates: [
+          {
+            recordId: task.id,
+            changes: {
+              title: "Missing resolution",
+              variant: x.stateWrite(await x.metadata(task.id), x.done),
+            },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
   expect(await x.snapshot(task.id)).toEqual(beforeResolution);
-  const resolved = await x.call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: {
-      variant: x.stateWrite(await x.metadata(task.id), x.done),
-      extensions: {
-        expectedSchemaVersion: 1,
-        expectedVersion: 1,
-        set: { [x.resolution.id]: "Fixed export encoding" },
-      },
-    },
-  });
+  const resolved = (
+    await x.call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: task.id,
+          changes: {
+            variant: x.stateWrite(await x.metadata(task.id), x.done),
+            extensions: {
+              expectedSchemaVersion: 1,
+              expectedVersion: 1,
+              set: { [x.resolution.id]: "Fixed export encoding" },
+            },
+          },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(resolved).toMatchObject({
     status: "completed",
     extensions: { values: { [x.severity.id]: "High", [x.resolution.id]: "Fixed export encoding" } },
@@ -320,13 +349,21 @@ test("Bug creation, transitions and replay preserve required extensions and roll
   const final = await x.snapshot(task.id);
   expect(
     await rejection(
-      x.call("update_task", {
+      x.call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: {
-          title: "Clear required state value",
-          extensions: { expectedSchemaVersion: 1, expectedVersion: 2, clear: [x.resolution.id] },
-        },
+        updates: [
+          {
+            recordId: task.id,
+            changes: {
+              title: "Clear required state value",
+              extensions: {
+                expectedSchemaVersion: 1,
+                expectedVersion: 2,
+                clear: [x.resolution.id],
+              },
+            },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
@@ -354,25 +391,29 @@ test("variant writes require edit access and replay rechecks current access and 
   const before = await x.snapshot(task.id);
   const input = {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { variant: x.stateWrite(await x.metadata(task.id), x.triaged) },
+    updates: [
+      {
+        recordId: task.id,
+        changes: { variant: x.stateWrite(await x.metadata(task.id), x.triaged) },
+      },
+    ],
   };
   await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "view",
   });
-  expect(await rejection(x.call("update_task", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_tasks", input))).toBeInstanceOf(AccessDeniedError);
   expect(await x.snapshot(task.id)).toEqual(before);
   await bob.permissions.grant({
     entityId: project.entityId,
     actorEntityId: f.alice,
     level: "edit",
   });
-  const saved = await x.call("update_task", input);
-  expect(await x.call("update_task", input)).toEqual(saved);
+  const saved = (await x.call("update_tasks", input)).records[0]!.detail;
+  expect((await x.call("update_tasks", input)).records[0]!.detail).toEqual(saved);
   await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
-  expect(await rejection(x.call("update_task", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(x.call("update_tasks", input))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(x.metadata(task.id))).toBeInstanceOf(AccessDeniedError);
   const outsider = f.forActor(f.outsider, f.orgB);
   const foreignProject = await outsider.projects.create({ name: "Other workspace" });
@@ -383,10 +424,10 @@ test("variant writes require edit access and replay rechecks current access and 
   expect(await rejection(x.metadata(foreign.entityId))).toBeInstanceOf(AccessDeniedError);
   expect(
     await rejection(
-      x.call("update_task", {
+      x.call("update_tasks", {
         ...input,
         requestId: crypto.randomUUID(),
-        taskId: foreign.entityId,
+        updates: [{ ...input.updates[0], recordId: foreign.entityId }],
       }),
     ),
   ).toBeInstanceOf(AccessDeniedError);
@@ -435,27 +476,39 @@ test("one exact same-category Bug transition delivers one authorized subscriptio
   const beforeInvalid = await x.snapshot(task.id);
   expect(
     await rejection(
-      x.call("update_task", {
+      x.call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: {
-          title: "Must not wake the watcher",
-          variant: x.stateWrite(await x.metadata(task.id), x.triaged),
-          extensions: { expectedSchemaVersion: 1, expectedVersion: 1, clear: [x.severity.id] },
-        },
+        updates: [
+          {
+            recordId: task.id,
+            changes: {
+              title: "Must not wake the watcher",
+              variant: x.stateWrite(await x.metadata(task.id), x.triaged),
+              extensions: { expectedSchemaVersion: 1, expectedVersion: 1, clear: [x.severity.id] },
+            },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
   expect(await x.snapshot(task.id)).toEqual(beforeInvalid);
   await updateTask(context(), task.id, { title: "Investigate export" });
   const low = await x.createBug();
-  await x.call("update_task", {
+  await x.call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: low.id,
-    changes: {
-      variant: x.stateWrite(await x.metadata(low.id), x.triaged),
-      extensions: { expectedSchemaVersion: 1, expectedVersion: 1, set: { [x.severity.id]: "Low" } },
-    },
+    updates: [
+      {
+        recordId: low.id,
+        changes: {
+          variant: x.stateWrite(await x.metadata(low.id), x.triaged),
+          extensions: {
+            expectedSchemaVersion: 1,
+            expectedVersion: 1,
+            set: { [x.severity.id]: "Low" },
+          },
+        },
+      },
+    ],
   });
   expect(selection(await x.metadata(low.id)).stateId).toBe(x.triaged);
   const ordinary = await x.createTask({ title: "Not a Bug" });
@@ -476,10 +529,14 @@ test("one exact same-category Bug transition delivers one authorized subscriptio
   expect((await reload()).eventsMatched).toBe(0);
   const input = {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { variant: x.stateWrite(await x.metadata(task.id), x.triaged) },
+    updates: [
+      {
+        recordId: task.id,
+        changes: { variant: x.stateWrite(await x.metadata(task.id), x.triaged) },
+      },
+    ],
   };
-  const result = await x.call("update_task", input);
+  const result = (await x.call("update_tasks", input)).records[0]!.detail;
   expect(result.status).toBe("not_started");
   expect(selection(await x.metadata(task.id)).stateId).toBe(x.triaged);
   const items = await deliveries();
@@ -502,12 +559,16 @@ test("one exact same-category Bug transition delivers one authorized subscriptio
   expect(body).toContain(task.id);
   expect(body).toContain(watch.instructions);
   expect(body).not.toContain(ordinary.id);
-  expect(await x.call("update_task", input)).toEqual(result);
+  expect((await x.call("update_tasks", input)).records[0]!.detail).toEqual(result);
   await updateTask(context(), task.id, { title: "Triaged export" });
-  await x.call("update_task", {
+  await x.call("update_tasks", {
     requestId: crypto.randomUUID(),
-    taskId: task.id,
-    changes: { variant: x.stateWrite(await x.metadata(task.id), x.fixing) },
+    updates: [
+      {
+        recordId: task.id,
+        changes: { variant: x.stateWrite(await x.metadata(task.id), x.fixing) },
+      },
+    ],
   });
   expect((await reload()).eventsMatched).toBe(1);
   expect(await deliveries()).toEqual(items);

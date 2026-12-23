@@ -4,28 +4,15 @@ import { ConversationLinksProvider } from "@/components/links/conversation-links
 import { FirstAgentGate } from "@/components/onboarding/first-agent-gate";
 import { WorkspaceLinkBoundary } from "@/components/workspace/workspace-link-boundary";
 import { WorkspaceRecordSheet } from "@/components/workspace/workspace-record-sheet";
-import { pick } from "@/routes/-helpers";
-import { z } from "zod";
+import { pick, redirectToWorkspace, workspaceSearch } from "@/routes/-helpers";
 
 export const Route = createFileRoute("/_authenticated/_frame/_workspace")({
   component: WorkspaceLayout,
-  validateSearch: z.object({
-    workspaceId: z.string().min(1).max(200).optional(),
-    contactId: z.uuid().optional(),
-    interactionId: z.uuid().optional(),
-    record: z.uuid().optional(),
-  }),
+  validateSearch: workspaceSearch,
   beforeLoad: ({ context, search }) => {
     if (!context.activeOrganization) throw redirect({ to: "/organizations" });
     const { organizationId } = context.activeOrganization;
-    if (!search.workspaceId)
-      throw redirect({
-        to: ".",
-        search: (previous) => ({ ...previous, workspaceId: organizationId }),
-        hash: true,
-        replace: true,
-        resetScroll: false,
-      });
+    if (!search.workspaceId) redirectToWorkspace(organizationId);
     return { organizationId, userId: context.session.user.id };
   },
 });

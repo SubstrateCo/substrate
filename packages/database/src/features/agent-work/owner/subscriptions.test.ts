@@ -139,8 +139,8 @@ test("a view counts its turns and decided proposals of the last 30 days", async 
   );
   await x.run((tx) => declineProposalInTransaction(tx, x.owner, declined));
   const approved = await x.propose(
-    "archive_record",
-    { requestId: crypto.randomUUID(), recordId: second.entityId, archived: true },
+    "archive_records",
+    { requestId: crypto.randomUUID(), recordIds: [second.entityId], archived: true },
     spec,
   );
   await x.run((tx) => approveProposalInTransaction(tx, x.owner, approved));

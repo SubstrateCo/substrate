@@ -186,10 +186,9 @@ test("a saved watch can report privately, publish in an accessible channel and f
       .from(messagingMessages)
       .where(eq(messagingMessages.conversationId, channel.id)),
   ).toEqual([{ body: "Channel report.", authorActorEntityId: x.agent.actorId, threadId: null }]);
-  const result = await x.execute("create_task", {
+  const result = await x.execute("create_tasks", {
     requestId: crypto.randomUUID(),
-    projectId: x.project.entityId,
-    title: "Follow up",
+    records: [{ projectId: x.project.entityId, title: "Follow up" }],
   });
   expect("output" in result).toBe(true);
   expect(await x.projectTasks()).toHaveLength(2);
@@ -205,12 +204,11 @@ test("a watch can create tasks with proactive assistance off", async () => {
     { tool: "reply" },
   );
   expect(
-    await x.execute("create_task", {
+    await x.execute("create_tasks", {
       requestId: crypto.randomUUID(),
-      projectId: x.project.entityId,
-      title: "Follow up",
+      records: [{ projectId: x.project.entityId, title: "Follow up" }],
     }),
-  ).toMatchObject({ tool: "create_task", output: expect.anything() });
+  ).toMatchObject({ tool: "create_tasks", output: expect.anything() });
   expect(await x.projectTasks()).toHaveLength(2);
   expect(await f.db.select().from(agentRequests)).toEqual([]);
 });

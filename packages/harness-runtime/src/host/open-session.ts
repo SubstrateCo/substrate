@@ -75,6 +75,12 @@ export const openNativeSession = Effect.fn("harness.openSession")(function* (
     {
       replaceInstructions: true,
       resetInstructions: keeper,
+      log: options.log,
+      managedFolder: {
+        accountDirectory: options.accountDirectory,
+        organizationId: command.organizationId,
+        keeper,
+      },
     },
   );
   const prefix =
