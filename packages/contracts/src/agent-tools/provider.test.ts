@@ -290,6 +290,15 @@ test("object outputs and record variants publish schemas, except reshaped file o
   expect(tools.pagingFields).toEqual(["nextCursor"]);
 });
 
+test("reply accepts the full limit and tells the agent how to recover from a longer draft", () => {
+  const input = agentToolProvider().describe("reply")!.input;
+  const draft = { requestId: crypto.randomUUID(), body: "a".repeat(20_000) };
+  expect(input.parse(draft)).toEqual(draft);
+  expect(() => input.parse({ ...draft, body: draft.body + "a" })).toThrow(
+    /Nothing was posted.*summary.*20000/,
+  );
+});
+
 test("reply explains private routing and attachment visibility in 650 characters", () => {
   const description = agentToolProvider().describe("reply")!.description;
   expect(description).toContain("Omit to and topLevel");
