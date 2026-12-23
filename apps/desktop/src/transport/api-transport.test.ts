@@ -243,10 +243,8 @@ test("kept image previews go through the session cache with only the session tok
   expect(cached.map((request) => new URL(request.url).pathname)).toEqual([
     "/api/v1/file-library/image",
     "/api/v1/files/attachments/messages/preview",
-    "/api/v1/files/pictures/avatar/actor-1",
   ]);
   expect(cached.map((request) => request.headers.get("cookie"))).toEqual([
-    "better-auth.session_token=t",
     "better-auth.session_token=t",
     "better-auth.session_token=t",
   ]);
@@ -256,6 +254,7 @@ test("kept image previews go through the session cache with only the session tok
     cached.every((request) => request.headers.get(apiProtocolHeader) === String(apiProtocol)),
   ).toBe(true);
   expect(node).toEqual([
+    "/api/v1/files/pictures/avatar/actor-1",
     "/api/v1/files/pictures/avatar/actor-1",
     "/api/v1/files/pictures/avatar/actor-1/bytes",
     "/api/v1/files/attachments/messages/content",

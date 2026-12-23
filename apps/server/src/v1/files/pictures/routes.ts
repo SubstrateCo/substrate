@@ -14,8 +14,6 @@ import type { PictureService } from "./service";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-const pictureKeepSeconds = 24 * 60 * 60;
-
 export function createPictureRoutes(service: PictureService, scopes: Scopes) {
   return new Hono<ScopeEnv<UserScope>>()
     .post(
@@ -58,17 +56,15 @@ export function createPictureRoutes(service: PictureService, scopes: Scopes) {
       scopes.user(),
       async (c) => {
         const { purpose, owner } = c.req.valid("param");
-        if (c.req.valid("query").v) {
-          const versioned = await service.bytes(c.var.scope, purpose, owner);
-          if (!versioned.success) return respond(c, versioned);
-          return privateFileResponse(c, versioned.data.bytes, {
+        const result = await service.content(c.var.scope, purpose, owner, c.req.valid("query").v);
+        if (!result.success) return respond(c, result);
+        if (result.data.kind === "bytes") {
+          return privateFileResponse(c, result.data.bytes, {
             disposition: "inline",
             type: "image/webp",
-            keepSeconds: pictureKeepSeconds,
+            keepSeconds: result.data.keepSeconds,
           });
         }
-        const result = await service.content(c.var.scope, purpose, owner);
-        if (!result.success) return respond(c, result);
         return privateRedirect(c, result.data.url);
       },
     );
