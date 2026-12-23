@@ -2,18 +2,22 @@ import { contactRecordCapabilities, projectCapabilities, taskCapabilities } from
 import { expect, test } from "bun:test";
 
 test.each([
-  [undefined, false, false, false],
-  ["view", false, false, false],
-  ["comment", false, false, false],
-  ["edit", true, false, false],
-  ["owner", true, true, true],
-] as const)("an active project for %s", (level, canEdit, canManageAccess, canArchive) => {
-  expect(projectCapabilities({ level, archived: false })).toEqual({
-    canEdit,
-    canManageAccess,
-    canArchive,
-  });
-});
+  [undefined, false, false, false, false],
+  ["view", false, false, false, false],
+  ["comment", false, false, false, true],
+  ["edit", true, false, false, true],
+  ["owner", true, true, true, true],
+] as const)(
+  "an active project for %s",
+  (level, canEdit, canManageAccess, canArchive, canAddDiscussionAgent) => {
+    expect(projectCapabilities({ level, archived: false })).toEqual({
+      canEdit,
+      canManageAccess,
+      canArchive,
+      canAddDiscussionAgent,
+    });
+  },
+);
 
 test.each(["view", "comment", "edit", "owner"] as const)(
   "an archived project is read-only for %s; only owners may restore or delete it",
@@ -22,6 +26,7 @@ test.each(["view", "comment", "edit", "owner"] as const)(
       canEdit: false,
       canManageAccess: false,
       canArchive: level === "owner",
+      canAddDiscussionAgent: false,
     });
   },
 );

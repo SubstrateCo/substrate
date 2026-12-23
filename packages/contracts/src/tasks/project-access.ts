@@ -27,9 +27,3 @@ export function grantCandidates<T extends ProjectActor>(detail: ProjectPeople<T>
       !detail.members.some((member) => member.actorEntityId === actor.entityId),
   );
 }
-
-/** A project keeps an owner: its last owner cannot be downgraded or removed. */
-export function isLastOwner(members: readonly ProjectGrant[], actorEntityId: string) {
-  const owners = members.filter((member) => member.level === "owner");
-  return owners.length === 1 && owners[0]!.actorEntityId === actorEntityId;
-}

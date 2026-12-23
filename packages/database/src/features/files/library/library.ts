@@ -17,7 +17,7 @@ import { entities } from "../../../core/entities/schema";
 import { recordCreatedFrom } from "../../../core/links/repository";
 import { objectProjection, prepareObjectPatch } from "../../../core/objects";
 import { objectChanges } from "../../../core/objects/events";
-import { containerGrants } from "../../../core/permissions/repository";
+import { containerAccessGrants } from "../../../core/permissions/repository";
 import { entityGrants } from "../../../core/permissions/schema";
 import { activeScopeActorCondition } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -505,7 +505,7 @@ export function libraryRepository(ctx: RepositoryContext) {
   async function access(recordId: string) {
     const record = await get(recordId);
     const [members, people] = await Promise.all([
-      containerGrants(db, org, record.accessEntityId),
+      containerAccessGrants(db, org, record.accessEntityId),
       workspacePeople(db, scope),
     ]);
     return { members, people };

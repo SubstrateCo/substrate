@@ -1,4 +1,4 @@
-import { assignableActors, grantCandidates, isLastOwner } from "./project-access";
+import { assignableActors, grantCandidates } from "./project-access";
 import { expect, test } from "bun:test";
 
 const actors = [
@@ -19,13 +19,4 @@ test("task assignees follow the server's assignable flag and keep the current as
 
 test("only people who are not yet members can be given project access", () => {
   expect(grantCandidates({ actors, members }).map((actor) => actor.entityId)).toEqual(["outside"]);
-});
-
-test("the last owner is protected until another owner exists", () => {
-  expect(isLastOwner(members, "member")).toBe(true);
-  const owners = [...members, { actorEntityId: "outside", level: "owner" as const }];
-  expect(isLastOwner(owners, "member")).toBe(false);
-  expect(isLastOwner([...members, { actorEntityId: "viewer", level: "view" }], "viewer")).toBe(
-    false,
-  );
 });
