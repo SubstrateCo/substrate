@@ -778,6 +778,42 @@ test("app changes rotate the epoch without changing its frozen managed prefix", 
   expect(f.hostCalls("submitEpoch")).toHaveLength(1);
 });
 
+test("a failed handoff submission retries once after a desktop restart", async () => {
+  const f = await started();
+  const { sessionId } = await f.message();
+  f.apps.enabledApps = ["messages", "agents", "tasks"];
+  f.control.outage.host = true;
+  f.runtime.agentsChanged();
+  await f.settle();
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+  f.control.outage.host = false;
+  await f.restart();
+  await f.runtime.sync();
+  expect(f.hostCalls("submitEpoch").map((call) => call.body)).toEqual([
+    { sessionId, fromEpoch: 0, body: handoffInstruction },
+  ]);
+});
+
+test("changing only the list of unavailable apps does not schedule a handoff", async () => {
+  const f = await started();
+  const { sessionId } = await f.message();
+  const before = await f.store.nativeSessions.get(organizationId, sessionId);
+  const prefix = before!.prefix!.replace("Workspace apps that are off: ", "$&retired, ");
+  expect(prefix).toContain("Workspace apps that are off: retired, ");
+  await f.store.nativeSessions.setPrefix(
+    organizationId,
+    sessionId,
+    { prefix, policyVersion: POLICY_VERSION, workspace: null },
+    f.now(),
+  );
+  await f.runtime.sync();
+  expect(f.hostCalls("submitEpoch")).toEqual([]);
+  expect(await f.store.nativeSessions.get(organizationId, sessionId)).toMatchObject({
+    prefix,
+    rotation: null,
+  });
+});
+
 test("an enabled app the agent stops using rotates its epoch", async () => {
   const f = await started();
   f.apps.enabledApps = ["messages", "agents", "tasks"];
