@@ -359,6 +359,38 @@ const bob = { userId: "bob", organizationId: f.orgA };
 /** Same-organization people without a grant read only workspace-wide records. */
 const grantsOnly = (type: CreatedType) => containerSharing(type) === "grants";
 
+for (const type of contextEntityTypes.filter(grantsOnly)) {
+  test(`search, labels and backlinks respect current ${type} access`, async () => {
+    await f.verifyEmails();
+    const owner = context();
+    const reader = new RepositoryContext(f.db, { ...bob, actorEntityId: f.bob });
+    const made = await recordFixtures[type](owner);
+    const anchor = await recordFixtures.contact(owner);
+    await linkRepository(owner).create({ entityId: anchor.entityId, otherEntityId: made.entityId });
+    const visible = async (expected: boolean) => {
+      const hits = await contextSearch(reader, bob, {
+        query: made.title || made.entityId.slice(-8),
+        kind: type,
+      });
+      const labels = await recordLabels(reader, bob, [anchor.entityId, made.entityId]);
+      const links = (await related(reader, bob, anchor.entityId, { group: "links" })).links!;
+      expect(hits.some((hit) => hit.id === made.entityId)).toBe(expected);
+      expect(labels.some((label) => label.id === anchor.entityId)).toBe(true);
+      expect(labels.some((label) => label.id === made.entityId)).toBe(expected);
+      expect(links.items.map((link) => link.entityId)).toEqual(expected ? [made.entityId] : []);
+    };
+    await visible(false);
+    const container = (await owner.requireAccess(made.entityId, "view")).container;
+    if (!recordTypes[container.entityType].share) return;
+    const grant = { entityId: container.entityId, actorEntityId: f.bob };
+    const permissions = f.forActor(f.alice).permissions;
+    await permissions.grant({ ...grant, level: "view" });
+    await visible(true);
+    await permissions.revoke(grant);
+    await visible(false);
+  });
+}
+
 for (const type of discussionTypes) {
   test(`a ${type} opens one discussion that its readers read and its commenters post in`, async () => {
     await f.verifyEmails();
