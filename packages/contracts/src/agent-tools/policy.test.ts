@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 66,
-    hash: "798d5ccb66ce479a2c6af386b32e8b587a114860133810f518ebdc1ed8b0c67b",
+    version: 67,
+    hash: "96db0dd04ffa107da907a2413ccacd675030b9fdc1ab1267413b887bec731b70",
   });
 });
 
@@ -58,12 +58,9 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("## Composing tools");
-  expect(latest).toContain("updates: [{recordId, changes}]");
-  expect(latest).toContain("records[].detail");
-  expect(latest).toContain("archive_records {requestId, recordIds, archived}");
-  expect(latest).toContain("retired singular operations");
-  expect(latest).not.toContain("## Tools");
+  expect(latest).toContain("## Tools");
+  expect(latest).toContain("In Code Mode");
+  expect(latest).not.toContain("## Composing tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });
 
@@ -100,5 +97,10 @@ test("open sessions receive the complete hybrid tool rules", () => {
 
 test("open sessions receive the complete array write rules", () => {
   const composing = runtimePolicy.split("## Composing tools\n\n")[1]!.split("\n\n## Trust")[0]!;
-  expect(policyChangesSince(65)[0]).toContain(`## Composing tools\n\n${composing}`);
+  const update = policyChangesSince(65)[0]!;
+  expect(update).toContain(`## Composing tools\n\n${composing}`);
+  expect(update).toContain("updates: [{recordId, changes}]");
+  expect(update).toContain("records[].detail");
+  expect(update).toContain("archive_records {requestId, recordIds, archived}");
+  expect(update).toContain("retired singular operations");
 });

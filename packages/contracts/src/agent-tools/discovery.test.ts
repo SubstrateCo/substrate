@@ -1,15 +1,76 @@
 import { appIds } from "../apps/index.ts";
-import { searchOperations } from "../harness-runtime/mcp/discovery.ts";
+import {
+  searchOperations,
+  searchTool,
+  selectOperation,
+  type SearchResult,
+} from "../harness-runtime/mcp/discovery.ts";
+import type { JsonObject } from "../harness-runtime/mcp/tools.ts";
+import { runtimePolicy } from "./policy.ts";
 import { agentToolProvider } from "./provider.ts";
 import { operationCatalog } from "./tools/operations.ts";
 import { externalServerTools, leaseTools } from "./tools/registry.ts";
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 
 const provider = agentToolProvider();
 const operations = new Map(
   leaseTools("main", appIds).map((name) => [name, provider.describe(name)!]),
 );
 const catalog = operationCatalog([...operations.keys()]);
+
+// Run the example agents receive, including JSON serialization at the output boundary.
+function emit(results: SearchResult[], keep: string[] = []) {
+  const recipe = runtimePolicy.match(/```js\n([\s\S]*?)\n```/)?.[1];
+  if (!recipe) throw new Error("Missing discovery example");
+  const json = runInNewContext(`JSON.stringify((() => {${recipe}})())`, { results, keep });
+  return searchTool.output.array().parse(JSON.parse(json));
+}
+
+test("batched discovery fits 32 KiB with complete inputs for all four operations", () => {
+  const id = crypto.randomUUID();
+  const inputs = {
+    create_tasks: { requestId: crypto.randomUUID(), records: [{ projectId: id, title: "Review" }] },
+    update_tasks: {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: id, changes: { title: "Reviewed" } }],
+    },
+    update_projects: {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: id, changes: { name: "Launch" } }],
+    },
+    remember: { scope: { kind: "notes" }, text: "Check the brief before review." },
+  } satisfies Record<string, JsonObject>;
+  const calls = Object.entries(inputs);
+  const full = calls.map(([name]) => searchOperations(operations, { name }));
+  const compact = emit(full);
+  const bytes = (value: SearchResult[]) => Buffer.byteLength(JSON.stringify(value));
+  const emittedBytes = bytes(compact);
+  expect(emittedBytes).toBeLessThanOrEqual(32 * 1024);
+  expect(emittedBytes).toBeLessThan(bytes(full));
+  for (const [index, [name, input]] of calls.entries()) {
+    const { description, inputSchema } = full[index]!.tool!;
+    const tool = compact[index]!.tool!;
+    expect(tool).toEqual({ name, description, inputSchema });
+    expect(selectOperation(operations, { name: tool.name, input })).toEqual({ name, input });
+  }
+});
+
+test("discovery keeps requested paging schemas, preview counts and subject actions", () => {
+  const results = [
+    searchOperations(operations, { query: "update", limit: 1 }),
+    searchOperations(operations, { subject: "tasks" }, undefined, catalog),
+    searchOperations(operations, { name: "search_memory" }),
+    searchOperations(operations, { name: "update_tasks" }),
+  ];
+  const emitted = emit(results, ["search_memory"]);
+  expect(emitted.slice(0, 3)).toEqual(results.slice(0, 3));
+  expect(emitted[3]!.tool).toMatchObject({ name: "update_tasks" });
+  expect(emitted[3]!.tool!.outputSchema).toBeUndefined();
+  expect(emitted[2]!.tool!.outputSchema).toMatchObject({
+    properties: { nextCursor: { type: ["string", "null"] } },
+  });
+});
 
 test("subject discovery distinguishes lifecycle, approval, configuration and row commands", () => {
   const actions = (subject: string) =>
