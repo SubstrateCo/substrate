@@ -301,12 +301,37 @@
       "fix": "Use RepositoryContext (requireAccess(id, minimum, { type }), readable(id, minimum, type), accessLevel, actorsWithAccess, requireOrganizationAdmin, deny) or entityReaders for fan-out; register type rules in packages/contracts/src/<domain>/access.ts"
     },
     {
+      "id": "P4",
+      "tag": "drift",
+      "layer": ["renderer", "renderer-ui"],
+      "forbidCalls": ["atLeast"],
+      "message": "view derives a capability from a raw permission level (`{match}()`)",
+      "fix": "Use a resolved capability or a domain policy in contracts"
+    },
+    {
       "id": "P5",
       "tag": "bypass",
       "layer": "database",
       "forbidCalls": ["*.requireResourceManagement"],
       "message": "feature uses organization cleanup authority (`{match}()`)",
       "fix": "Normal operations need requireAccess or readable. Only features/resources may claim organization cleanup; it grants no content access"
+    },
+    {
+      "id": "P6",
+      "tag": "bypass",
+      "layer": "database",
+      "forbidCalls": ["changePermission", "permissionRepository"],
+      "message": "feature calls the raw grant writer (`{match}()`)",
+      "fix": "Use the sharing workflow so activity and recipient notifications commit with the grant"
+    },
+    {
+      "id": "P7",
+      "tag": "upward",
+      "layer": ["database", "database-core"],
+      "forbidImports": ["/^@substrate\\/contracts\\/agent-tools\\/tools(?:\\/|$)/"],
+      "allowTypeOnly": true,
+      "message": "domain depends on the agent tool catalog ({match})",
+      "fix": "Import record policies from contracts/records or the owning domain"
     },
     {
       "id": "C1",
@@ -441,6 +466,26 @@
       "rule": "P1",
       "files": ["packages/database/src/features/messaging/sharing/access.ts"],
       "reason": "Cross-organization approval reads the user's role in another organization, where the session has no actor."
+    },
+    {
+      "rule": "P6",
+      "files": [
+        "packages/database/src/features/sharing/**",
+        "packages/database/src/repositories.ts"
+      ],
+      "reason": "Sharing owns grant mutations and the repository composition root wires the shared writer."
+    },
+    {
+      "rule": "P7",
+      "files": [
+        "packages/database/src/features/mcp/**",
+        "packages/database/src/features/agent-work/actions.ts",
+        "packages/database/src/features/agent-work/requests/proposals.ts",
+        "packages/database/src/features/external-assistants/execution/**",
+        "packages/database/src/features/external-assistants/inbox/tools.ts",
+        "packages/database/src/features/interfaces/calls.ts"
+      ],
+      "reason": "These entrypoints execute, validate or present tool calls using the tool catalog."
     },
     {
       "rule": "C1",
