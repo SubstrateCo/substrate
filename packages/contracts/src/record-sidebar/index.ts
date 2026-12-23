@@ -1,7 +1,5 @@
 export { compareSidebarOrder, placeInSidebarOrder, type SidebarOrdered } from "./order";
-export { recordSidebarRequest, recordSidebarMutation } from "./input";
-
-export type RecordSidebarType = "table" | "interface" | "project";
+export { recordSidebarRequest, recordSidebarMutation, type RecordSidebarType } from "./input";
 
 export type RecordSidebar = {
   sections: { id: string; name: string }[];

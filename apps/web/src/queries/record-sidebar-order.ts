@@ -5,7 +5,7 @@ import {
   type RecordSidebarAction,
 } from "@substrate/contracts/record-sidebar";
 
-type Group = { id: string | null; name: string; itemIds: string[] };
+export type Group = { id: string | null; name: string; itemIds: string[] };
 
 /** Only the workspace list can supply visible records. Preferences may outlive access. */
 export function recordSidebarGroups(

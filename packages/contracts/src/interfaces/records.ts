@@ -9,6 +9,7 @@ export const interfaceRecordTypes = {
     context: true,
     search: true,
     managed: true,
+    sidebarGroups: true,
     interfaceLink: true,
     archive: false,
     discuss: false,

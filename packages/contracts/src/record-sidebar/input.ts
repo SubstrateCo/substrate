@@ -1,10 +1,12 @@
+import { recordTypesWith } from "../records/registry";
 import { organizationId } from "../workspace";
 import { z } from "zod";
 
 const scope = {
   organizationId,
-  entityType: z.enum(["table", "interface", "project"]),
+  entityType: z.enum(recordTypesWith("sidebarGroups", true)),
 };
+export type RecordSidebarType = z.infer<typeof scope.entityType>;
 const name = z.string().trim().min(1).max(80);
 export const recordSidebarRequest = z.object(scope);
 export const recordSidebarMutation = z.discriminatedUnion("action", [
