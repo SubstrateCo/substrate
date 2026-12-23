@@ -293,7 +293,6 @@ export function NeedsYou({
             variant="pane"
             leading={<PageMobileBackButton label="Back to agents" />}
             title="Needs you"
-            icon={<Hand aria-hidden="true" className="hidden size-5 md:block" />}
           />
           {(count > 0 || agents.length > 1) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3">

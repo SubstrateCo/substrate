@@ -187,11 +187,6 @@ export function RoutinesOverview({
   const pending = routines.filter(
     (routine) => !routineEnded(routine, now) && needsApproval(routine),
   );
-  const stats = [
-    ["active", upcoming.length],
-    ["running", current.filter(({ entry }) => entry.group === "Running").length],
-    ["waiting", current.filter(({ entry }) => entry.group === "Waiting").length],
-  ] as const;
   const canNext = !!page?.some(({ activity }) => !!activity.nextCursor);
   const pagination: PagerProps | undefined =
     pageIndex > 0 || canNext
@@ -223,22 +218,6 @@ export function RoutinesOverview({
   const filtered = !!needle || agentId !== "all" || dateRange !== "all";
   const nothingYet =
     !loading && !error && !filtered && routines.length === 0 && entries.length === 0;
-  const summary = !nothingYet && (
-    <span
-      role="group"
-      aria-label="Routine summary"
-      className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-normal text-muted-foreground"
-    >
-      {stats.map(([label, value]) => (
-        <span key={label} className="flex items-center gap-1">
-          <span className="font-medium text-foreground tabular-nums">
-            {loading || error ? "-" : value}
-          </span>
-          {label}
-        </span>
-      ))}
-    </span>
-  );
   let emptyTitle = routines.length > 0 ? "No routine runs yet" : "No routines yet";
   let emptyDescription =
     routines.length > 0
@@ -266,12 +245,7 @@ export function RoutinesOverview({
       resultsLabel="Routine runs"
       header={
         <PageHeader
-          title={
-            <span className="flex items-center gap-4">
-              Routines
-              <span className="hidden @lg/overview:block">{summary}</span>
-            </span>
-          }
+          title="Routines"
           leading={<PageMobileBackButton label="Back to agents" />}
           actions={
             nothingYet && emptyAction ? undefined : (
@@ -336,9 +310,7 @@ export function RoutinesOverview({
                 )}
               </>
             }
-          >
-            <span className="@lg/overview:hidden">{summary}</span>
-          </PageToolbar>
+          />
         )
       }
       footer={pagination && <Pager {...pagination} />}
