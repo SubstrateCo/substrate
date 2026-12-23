@@ -14,6 +14,7 @@ const contactResult = z.object({
   record: contactDetail.describe("The full contact record after the affiliation change."),
 });
 const mutations = byAction([...companyWrite.options, ...contactWrite.options]);
+const company = mutations.updateCompany.shape;
 
 /** Companies and which company a contact works at. They are core: every workspace has them. */
 export const companyTools = {
@@ -73,14 +74,10 @@ export const companyTools = {
       .object({
         requestId,
         entityId: id,
-        name: z.string().trim().min(1).max(300).optional(),
-        website: z
-          .url({ protocol: /^https?$/ })
-          .max(4000)
-          .nullable()
-          .optional(),
-        domain: z.string().trim().max(253).nullable().optional(),
-        summary: z.string().max(20000).optional(),
+        name: company.name.optional(),
+        website: company.website.unwrap().optional(),
+        domain: company.domain.unwrap().optional(),
+        summary: company.summary.unwrap().optional(),
         knowledge: companyKnowledge.optional(),
         extensions: scalarExtensionWrite.optional(),
       })
