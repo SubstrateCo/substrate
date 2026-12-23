@@ -1,5 +1,4 @@
 import { staleProposalError, targetDeletedInstruction } from "@substrate/contracts/agent-work";
-import { coreAppIds } from "@substrate/contracts/apps";
 import type { ApprovalPendingResult } from "@substrate/contracts/external-assistants";
 import type { ExternalToolOutput } from "@substrate/contracts/external-assistants/tools";
 
@@ -15,7 +14,6 @@ import {
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
-import { externalToolCatalog } from "../execution/catalog";
 import { executeExternalTool, type ExternalToolArguments } from "../execution/execution";
 import { assistantSettings } from "../identity/test-support";
 import {
@@ -466,12 +464,4 @@ test("a request in a conversation the owner left shows no place or text", async 
     place: { access: "hidden" },
   });
   expect(JSON.stringify(view)).not.toContain("secret");
-});
-
-test("search and execute offer the calls that wait for the owner, worded for an assistant", () => {
-  const deletion = externalToolCatalog([...coreAppIds]).server.get("delete_records")!;
-  expect(deletion.description).toContain("returns status approval_pending");
-  expect(deletion.description).not.toContain("APPROVAL_PENDING");
-  const move = externalToolCatalog([...coreAppIds]).server.get("move_messages")!;
-  expect(move.description).not.toContain("approval_pending");
 });

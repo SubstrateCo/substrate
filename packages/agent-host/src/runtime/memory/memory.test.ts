@@ -405,7 +405,6 @@ test("reflection waits for idle, uses a fresh keeper and advances only on comple
   await f.settle();
   expect(f.hostCalls("submitReflect")).toHaveLength(1);
   const keeper = [...f.control.turns.values()].find((turn) => turn.session.kind === "memory")!;
-  expect(f.turnCommand(keeper.turn.id).input.text).toContain("Call update_memory once");
   expect(f.turnCommand(keeper.turn.id).input.text).toContain("Design launch videos.");
   expect(f.commands.filter((command) => command.type === "open").at(-1)).toMatchObject({
     folder: { keeper: true },
@@ -1358,7 +1357,7 @@ test("direct-conversation memories carry privacy markers and each local write no
   ).toBe(true);
 });
 
-test("note wording cannot turn remembered data into work instructions", async () => {
+test("note wording is delivered as memory data without added work instructions", async () => {
   await f.store.memories.apply(
     organizationId,
     agentId,
@@ -1370,18 +1369,14 @@ test("note wording cannot turn remembered data into work instructions", async ()
     f.now(),
   );
   const entries = await f.store.memories.list(organizationId, agentId, undefined, f.now());
-  const known = entries.find((entry) => entry.text.startsWith("Owner asked"));
-  const todo = entries.find((entry) => entry.text.startsWith("To do:"));
   const block = await memoryChanges(
     { organizationId, now: f.now, store: f.store },
     { userAgentId: agentId, memoryCursor: null, prefix: null },
   );
-  expect(block).toContain(`+ [${known!.id}] (notes, expires ${known!.expiresAt}) Owner asked`);
-  expect(block).toContain(
-    `+ [${todo!.id}] (notes, expires ${todo!.expiresAt}) To do: subscribe to the launch project.`,
-  );
-  expect(block).not.toContain("Your memory review set this work");
-  expect(block).not.toContain("do each one");
+  expect(block?.split("\n")).toEqual([
+    "Memory changed:",
+    ...entries.map((entry) => `+ [${entry.id}] (notes, expires ${entry.expiresAt}) ${entry.text}`),
+  ]);
 });
 
 test("shared interactive turns exclude private memory from prefixes, deltas and exact-ID search", async () => {

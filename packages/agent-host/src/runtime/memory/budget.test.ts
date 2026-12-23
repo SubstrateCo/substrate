@@ -41,8 +41,10 @@ propTest(
       text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     const profile = hasProfile ? "## What you remember\n\n- Keep answers short." : "";
     const budget = new MemoryBudget(`Unrelated instructions\n${profile}`);
+    expect(budget.notice()).toBe("");
     budget.require(rules);
     let delivered = profile + escape(rules);
+    let omitted = 0;
     // Each block rounds up separately. Framing and the omission notice reserve 256 tokens.
     let remaining =
       4000 - 256 - Math.ceil(bytes(profile) / 3) - Math.ceil(bytes(escape(rules)) / 3);
@@ -54,14 +56,20 @@ propTest(
       if (cost <= remaining) {
         remaining -= cost;
         delivered += escaped;
-      } else budget.omit();
+      } else {
+        budget.omit();
+        omitted++;
+      }
     }
     const exact = "x".repeat(remaining * 3);
     expect(budget.include(exact + "x")).toBe(false);
     budget.omit();
+    omitted++;
     expect(budget.include(exact)).toBe(true);
     expect(budget.fits("x")).toBe(false);
-    expect(budget.notice()).toContain("search_memory");
+    expect(budget.notice()).toBe(
+      `${omitted} memory entries omitted to fit the context budget. They remain stored. Use search_memory with a query or scope to retrieve them.`,
+    );
     expect(bytes(delivered + exact + budget.notice())).toBeLessThanOrEqual(12_000);
   }),
 );

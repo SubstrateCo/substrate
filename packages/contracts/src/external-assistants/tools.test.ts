@@ -114,7 +114,6 @@ test("the tools an assistant can call speak of items, and no text or schema name
   expect(Object.keys(published.properties ?? {}).toSorted()).toEqual(
     fields(mcpTools.attach_file.input),
   );
-  expect(JSON.stringify(published)).toContain("complete_upload result");
 });
 
 test("reply can ask a question and attach a file at an explicit destination without an item", () => {

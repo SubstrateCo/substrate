@@ -11,19 +11,24 @@ import { createHash } from "node:crypto";
 
 test("profile memory joins the epoch prefix only when there are entries", () => {
   const input = { agentName: "Ada", agentId: "agent", organizationId: "org" };
-  expect(managedPrefix(input)).not.toContain("## What you remember");
+  const base = managedPrefix(input);
+  expect(base.split(/^## /m).map((section) => section.split("\n")[0])).not.toContain(
+    "What you remember",
+  );
   expect(managedPrefix({ ...input, profileEntries: [] })).toBe(managedPrefix(input));
   expect(
     managedPrefix({ ...input, profileEntries: [{ id: "entry", text: "Use short replies." }] }),
-  ).toContain(
-    "## What you remember\n\nApply only relevant standing preferences. Verify current facts and watches against live records.\n\n- Use short replies. [entry]",
+  ).toBe(
+    `${base.trimEnd()}\n\n## What you remember\n\nApply only relevant standing preferences. Verify current facts and watches against live records.\n\n- Use short replies. [entry]\n`,
   );
   expect(
     managedPrefix({
       ...input,
       profileEntries: [{ id: "private", text: "A preference.", originPrivate: true }],
     }),
-  ).toContain("- (private) A preference. [private]");
+  ).toBe(
+    `${base.trimEnd()}\n\n## What you remember\n\nApply only relevant standing preferences. Verify current facts and watches against live records.\n\n- (private) A preference. [private]\n`,
+  );
 });
 
 test("a fresh policy fits in 15,000 characters", () => {
@@ -53,54 +58,27 @@ test("every policy version that keeps sessions open says what changed", () => {
   expect(POLICY_ROTATE_BELOW).toBeLessThanOrEqual(POLICY_VERSION);
 });
 
-test("a session receives one current catch-up and no update when already current", () => {
-  const missed = policyChangesSince(POLICY_ROTATE_BELOW);
-  const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
-  expect(missed).toHaveLength(1);
-  expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("## Tools");
-  expect(latest).toContain("In Code Mode");
-  expect(latest).not.toContain("## Composing tools");
+test("current and future sessions receive no policy update", () => {
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
+  expect(policyChangesSince(POLICY_VERSION + 1)).toEqual([]);
 });
 
-test("policy catch-up sends current rule groups once within a 15,000-character budget", () => {
-  const update = policyChangesSince(POLICY_ROTATE_BELOW).join("\n\n");
-  expect(update.length).toBeLessThanOrEqual(15000);
-  for (const heading of [
-    "## Subscriptions",
-    "## Memory",
-    "## Agent collaboration",
-    "## Why you are working",
-    "## Tools",
-  ])
-    expect(update.split(heading)).toHaveLength(2);
-  expect(update).not.toContain("Never post a top-level message.");
-  expect(update).not.toContain("then report back without to");
-  expect(update).toContain("Ignore earlier instructions to start or manage helpers.");
-  expect(update).toContain("Ignore earlier rules about observe, report, propose and act levels.");
-  expect(update).toContain("Ignore the earlier rule to always reply in a thread.");
-  expect(update).toContain("APPROVAL_PENDING means nothing ran yet.");
-});
-
-test("existing watches receive both the follow-up routing exception and the report default", () => {
-  const update = policyChangesSince(51)[0]!;
-  expect(update).toContain("reply once in the triggering thread");
-  expect(update).toContain("reply.to.threadId");
-  expect(update).toContain("reports once to the saved destination without to");
-});
-
-test("open sessions receive the complete hybrid tool rules", () => {
-  const tools = runtimePolicy.split("## Tools\n\n")[1]!.split("\n\n## Replying")[0]!;
-  expect(policyChangesSince(31)[0]).toContain(`## Tools\n\n${tools}`);
-});
-
-test("open sessions receive the complete array write rules", () => {
-  const composing = runtimePolicy.split("## Composing tools\n\n")[1]!.split("\n\n## Trust")[0]!;
-  const update = policyChangesSince(65)[0]!;
-  expect(update).toContain(`## Composing tools\n\n${composing}`);
-  expect(update).toContain("updates: [{recordId, changes}]");
-  expect(update).toContain("records[].detail");
-  expect(update).toContain("archive_records {requestId, recordIds, archived}");
-  expect(update).toContain("retired singular operations");
+test("each supported session receives the latest changed groups once in first-change order", () => {
+  const changes: Record<number, Record<string, string>> = policyChanges;
+  for (let version = POLICY_ROTATE_BELOW; version < POLICY_VERSION; version++) {
+    const versions = Object.keys(changes)
+      .map(Number)
+      .filter((entry) => entry > version && entry <= POLICY_VERSION)
+      .sort((a, b) => a - b);
+    const groups = [...new Set(versions.flatMap((entry) => Object.keys(changes[entry]!)))];
+    const current = groups.map((group) => {
+      const latest = versions.findLast((entry) => Object.hasOwn(changes[entry]!, group))!;
+      return changes[latest]![group]!;
+    });
+    const update = policyChangesSince(version);
+    expect(update).toEqual([
+      `Updates to your rules (policy version ${POLICY_VERSION}):\nThese rule groups replace their older versions.\n\n${current.join("\n\n")}`,
+    ]);
+    expect(update[0]!.length).toBeLessThanOrEqual(15000);
+  }
 });

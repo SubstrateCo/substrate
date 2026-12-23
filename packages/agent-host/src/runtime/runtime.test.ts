@@ -6,6 +6,7 @@ import {
 import type { LocalToolRequest } from "@substrate/contracts/agent-tools/mcp";
 
 import type { HostFinish } from "../ports.ts";
+import { unsentAnswerNudge } from "../turns/envelope.ts";
 import {
   agentId,
   CodeError,
@@ -1297,8 +1298,11 @@ test("a silent parent gets one chance to collect delegated work in the same atte
   const turn = f.turns()[0]!;
   await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(sent.turnId)).toBeUndefined();
-  expect(f.turns()[1]).toMatchObject({ turnId: sent.turnId, context: turn.context });
-  expect(f.turns()[1]!.input.text).toContain("subagent");
+  expect(f.turns()[1]).toMatchObject({
+    turnId: sent.turnId,
+    context: turn.context,
+    input: { text: unsentAnswerNudge },
+  });
   await f.reply(sent.turnId);
   await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(sent.turnId)?.outcome).toBe("replied");
@@ -1377,7 +1381,11 @@ test("publishing in another channel still requires confirmation in the owner's t
   await f.reply(sent.turnId, { conversationId: crypto.randomUUID(), threadId: null });
   await f.emit(sent.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.finished(sent.turnId)).toBeUndefined();
-  expect(f.turnCommand(sent.turnId).input.text).toContain("do not duplicate the publication");
+  expect(f.turnCommand(sent.turnId)).toMatchObject({
+    turnId: sent.turnId,
+    context: { turnId: sent.turnId, attempt: 1 },
+    input: { text: unsentAnswerNudge },
+  });
   await f.completeWithReply(sent.turnId);
   expect(f.finished(sent.turnId)?.outcome).toBe("replied");
 });
@@ -1418,10 +1426,13 @@ test("an owner's turn that ends with text but no reply is asked once to send its
   expect(f.turns()[1]).toMatchObject({
     turnId: turn.turnId,
     context: turn.context,
-    input: { awaitFollowUp: true, inputIds: turn.input.inputIds },
+    input: {
+      text: unsentAnswerNudge,
+      awaitFollowUp: true,
+      inputIds: turn.input.inputIds,
+    },
   });
   expect(f.turns()[1]!.input.submissionId).toBeUndefined();
-  expect(f.turns()[1]!.input.text).toContain("send the answer or a confirmed blocker with reply");
 
   await f.emit(turn.turnId, { type: "turn.completed", result: { status: "completed" } });
   expect(f.turns()).toHaveLength(2);

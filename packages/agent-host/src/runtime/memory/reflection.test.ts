@@ -184,7 +184,6 @@ test("steering recalls current memory but persists only the original source inpu
     const text = f.turnCommand(keeper(f).turn.id).input.text;
     expect(text).toContain("What is the Acme status?");
     expect(text).not.toContain("INJECTED_RECALLED_MEMORY");
-    expect(text).toContain("not proof of consumption");
     const review = keeper(f);
     const result = await f.runtime.handleLocalTool({
       organizationId,

@@ -1,7 +1,8 @@
-import { EXTERNAL_INSTRUCTIONS_HEAD_LIMIT } from "@substrate/contracts/external-assistants/guidance";
+import { externalInstructions } from "@substrate/contracts/external-assistants/guidance";
 import type { JsonValue } from "@substrate/contracts/json";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 import type { Committed } from "@substrate/database";
+import { externalAssistantSetup } from "@substrate/database/external-assistants";
 
 import { externalAssistantRepositories } from "../../../../packages/database/src/features/external-assistants/identity/committed";
 import { assistantSettings } from "../../../../packages/database/src/features/external-assistants/identity/test-support";
@@ -171,13 +172,14 @@ test("a browser request is refused, and only POST is served", async () => {
   expect(get.status).toBe(405);
 });
 
-test("initialize puts the key points first in the instructions", async () => {
-  const { app, key } = await connected();
+test("initialize serves the authenticated assistant's complete workspace guidance", async () => {
+  const { app, key, assistant } = await connected();
+  const setup = await externalAssistantSetup(f.db, assistant.identity);
+  expect(setup).not.toBeNull();
   const result = await rpc(app, key, "initialize", initializeParams, initializeResult);
   expect(result.serverInfo.name).toBe("substrate");
   expect(result.capabilities).toEqual({ tools: {} });
-  expect(result.instructions.slice(0, EXTERNAL_INSTRUCTIONS_HEAD_LIMIT)).toContain("get_overview");
-  expect(result.instructions).toContain("Alice");
+  expect(result.instructions).toBe(externalInstructions(setup!));
 });
 
 test("tools/list offers the direct tools, search and execute, each with a flat object input", async () => {

@@ -40,15 +40,21 @@ test("the web image includes both frontend bundles and leaves static serving out
   const source = await readFile(new URL("../deploy/web/Dockerfile", import.meta.url), "utf8");
   const stages = source.split(/^FROM /m).slice(1);
   expect(stages).toHaveLength(2);
-  expect(stages[0]).toContain("RUN bun install --frozen-lockfile\n");
-  expect(stages[0]).toContain("RUN bun run build:web");
-  expect(stages[1]).toContain("COPY --from=build /app/apps/web/dist /srv/web");
-  expect(stages[1]).toContain("COPY --from=build /app/apps/admin/dist /srv/admin");
+  expect(stages[0]!.split("\n").filter((line) => /^RUN /i.test(line))).toEqual([
+    "RUN bun install --frozen-lockfile",
+    "RUN bun run build:web",
+  ]);
+  expect(stages[1]!.split("\n").filter((line) => /^COPY /i.test(line))).toEqual([
+    "COPY deploy/web/Caddyfile /etc/caddy/Caddyfile",
+    "COPY --from=build /app/apps/web/dist /srv/web",
+    "COPY --from=build /app/apps/admin/dist /srv/admin",
+  ]);
   expect(source).not.toMatch(/^\s*ARG\s+/m);
   const api = await readFile(new URL("../deploy/api/Dockerfile", import.meta.url), "utf8");
-  expect(api).not.toContain("build:server");
-  expect(api).not.toContain("admin-build");
-  expect(api).toContain('CMD ["bun", "apps/server/src/main.ts"]');
+  expect(api.split("\n").filter((line) => /^(?:RUN|CMD) /i.test(line))).toEqual([
+    "RUN bun install --frozen-lockfile --production",
+    'CMD ["bun", "apps/server/src/main.ts"]',
+  ]);
 });
 
 test("meeting analytics is a private daily cron function with bounded retries and only its own credentials", async () => {

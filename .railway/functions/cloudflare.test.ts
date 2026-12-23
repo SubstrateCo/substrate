@@ -4,12 +4,11 @@ import { rejects } from "node:assert/strict";
 import { z } from "zod";
 
 test("SFU imports include account totals and session/media attribution", async () => {
-  const queries: string[] = [];
+  const requests: unknown[] = [];
   const analytics = createCloudflareMeetingAnalytics(
     { accountId: "account", apiToken: "secret" },
     async (_url, init) => {
-      const { query } = JSON.parse(z.string().parse(init?.body));
-      queries.push(query);
+      requests.push(JSON.parse(z.string().parse(init?.body)));
       return Response.json({
         data: {
           viewer: {
@@ -39,8 +38,29 @@ test("SFU imports include account totals and session/media attribution", async (
       { subjectId: "receiver", mediaType: "VIDEO", egressBytes: 100, ingressBytes: 20 },
     ],
   });
-  expect(queries[0]).toContain("callsUsageAdaptiveGroups");
-  expect(queries[0]).toContain("sessionId");
+  expect(requests).toEqual([
+    {
+      query: `query MeetingSfuUsage($accountTag: string!, $filters: AccountCallsUsageAdaptiveGroupsFilter_InputObject!) {
+          viewer { accounts(filter: {accountTag: $accountTag}) {
+            total: callsUsageAdaptiveGroups(limit: 1, filter: $filters) {
+              sum { egressBytes ingressBytes }
+            }
+            sessions: callsUsageAdaptiveGroups(limit: 10000, filter: $filters) {
+              dimensions { sessionId trackType }
+              sum { egressBytes ingressBytes }
+            }
+          } }
+        }`,
+      variables: {
+        accountTag: "account",
+        filters: {
+          appId: "app",
+          datetime_geq: "2026-12-07T00:00:00.000Z",
+          datetime_lt: "2026-12-08T00:00:00.000Z",
+        },
+      },
+    },
+  ]);
 });
 
 test("partial GraphQL errors never become a successful zero-usage import", async () => {

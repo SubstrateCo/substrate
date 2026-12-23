@@ -74,6 +74,7 @@ export default defineConfig({
     ],
     "deslop/no-pass-through-schema": ["error", { libraries: ["zod"] }],
     "deslop/no-renamed-imports": "error",
+    "deslop/no-poor-substring-tests": "error",
     "deslop/no-reexports-outside-entrypoints": [
       "error",
       {

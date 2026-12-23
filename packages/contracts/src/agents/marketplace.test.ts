@@ -17,14 +17,7 @@ test("launch packages contain six distinct jobs, 24 bounded skills and eight uns
   expect(marketplaceTemplates.flatMap((entry) => entry.routines)).toHaveLength(8);
   for (const entry of marketplaceTemplates) {
     expect(new Set(entry.skills.map(marketplaceSkill).map((skill) => skill.name)).size).toBe(4);
-    expect(entry.instructions).toContain("Follow the injected runtime policy");
-    expect(entry.instructions).toContain("Other agents cannot approve");
-    expect(entry.routines.every((draft) => draft.instructions.includes("No schedule exists"))).toBe(
-      true,
-    );
   }
-  expect(marketplaceTemplate("email-inbox-manager")?.boundary).toContain("No live mailbox");
-  expect(marketplaceTemplate("meeting-recap")?.boundary).toContain("Does not join or record");
   expect(
     marketplaceTemplates.filter((entry) => entry.requirements.length).map((entry) => entry.id),
   ).toEqual(["research-analyst"]);

@@ -3,6 +3,7 @@ import { proposalOutcome } from "@substrate/contracts/agent-work";
 import { seedMigrationUpgrade, taskActions } from "./testing/database/migration-seed";
 import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
 import { expect, test } from "bun:test";
+import { runInNewContext } from "node:vm";
 
 test("0010 databases upgrade to the record platform without losing data or stored calls", async () => {
   await withMigrationUpgrade(async (sql, upgrade) => {
@@ -503,16 +504,51 @@ test("0010 databases upgrade to the record platform without losing data or store
     expect(versions).toHaveLength(2);
     expect(versions[0]!.definition).toEqual(oldDefinition);
     const scripts = versions[1]!.definition.scripts;
-    for (const preserved of load.split("\n").slice(0, 4)) expect(scripts.load).toContain(preserved);
-    expect(scripts.load).toContain(
-      "const task = await ((input) => substrate.get_record({ recordId: input.taskId }).then(record => record.detail))({ taskId: state.taskId });",
-    );
-    for (const field of ["projectId", "entityId", "tableId", "interfaceId", "eventId"])
-      expect(scripts.load).toContain(`recordId: input.${field}`);
-    expect(scripts.actions.refresh).toBe(
-      "return await ((input) => substrate.get_record({ recordId: input.rowId }).then(record => record.detail))(input)",
-    );
-    expect(scripts.actions.history).toContain("recordId: input.recordId ?? entityId");
+    expect(scripts.load.split("\n").slice(0, 4)).toEqual(load.split("\n").slice(0, 4));
+    const substrate = {
+      get_record: async (input: { recordId: string }) => {
+        return { detail: { id: input.recordId } };
+      },
+      list_activity: async (input: { recordId: string; limit: number }) => input,
+    };
+    const input = {
+      projectId: s.project,
+      entityId: s.company,
+      tableId: s.table,
+      rowId: s.row,
+      interfaceId: pages[0],
+      eventId: s.event,
+    };
+    const run = async (
+      body: string,
+      value: typeof input | { entityId: string; recordId?: string; limit: number },
+    ) => {
+      const result: unknown = runInNewContext(`(async () => { ${body}\n })()`, {
+        substrate,
+        state: { taskId: s.task },
+        input: value,
+      });
+      return result;
+    };
+    expect(await run(scripts.load, input)).toEqual({
+      task: { id: s.task },
+      project: { id: s.project },
+      account: { id: s.company },
+      contact: { id: s.company },
+      company: { id: s.company },
+      interaction: { id: s.company },
+      table: { id: s.table },
+      view: { id: pages[0] },
+      event: { id: s.event },
+    });
+    expect(await run(scripts.actions.refresh, input)).toEqual({ id: s.row });
+    expect(await run(scripts.actions.history, { entityId: s.task, limit: 5 })).toEqual({
+      recordId: s.task,
+      limit: 5,
+    });
+    expect(
+      await run(scripts.actions.history, { entityId: s.task, recordId: s.project, limit: 10 }),
+    ).toEqual({ recordId: s.project, limit: 10 });
     expect([
       ...(await sql`SELECT current_version FROM interfaces WHERE entity_id = ${pages[0]!}`),
     ]).toEqual([{ current_version: 2 }]);

@@ -1,3 +1,4 @@
+import { harnessConfiguration } from "@substrate/contracts/agent-tools";
 import { harnessConfigurationSchema } from "@substrate/contracts/harness-runtime";
 
 import { DesktopSessionAuthority } from "../../session/desktop-session-authority.ts";
@@ -146,17 +147,29 @@ describe("desktop harness authority", () => {
     });
   });
   test("configures each catalog agent with the instructions, skills and tools of the enabled apps", async () => {
-    const f = fixture(undefined, [], { agents: [catalogAgent] });
+    const guided = { ...catalogAgent, instructions: "Keep the release notes concise." };
+    const unguided = {
+      ...catalogAgent,
+      id: "agent-unguided",
+      substrateGuide: false,
+      instructions: "Use only the owner's instructions.",
+    };
+    const f = fixture(undefined, [], { agents: [guided, unguided] });
     await f.controller.run("synchronize");
-    expect(f.calls.map((call) => call.method)).toEqual(["configure"]);
-    const { agents } = harnessConfigurationSchema.parse(f.calls[0]!.value);
-    const agent = agents[0]!;
-    expect(agent.instructions.startsWith("# Substrate workspace")).toBe(true);
-    expect(agent.tools?.main).toContain("reply");
-    expect(agent.tools?.main).toContain("get_record");
-    expect(agent.tools?.main).not.toContain("list_tasks");
-    const installed = agent.managedSkills.filter((skill) => skill.installed);
-    expect(installed.map((skill) => skill.id)).not.toContain("substrate-tasks");
+    expect(f.calls).toEqual([
+      {
+        method: "configure",
+        value: harnessConfiguration({
+          organizationId: "org-1",
+          organizationName: "Acme",
+          enabledApps: ["messages", "agents"],
+          agents: [guided, unguided],
+        }),
+      },
+    ]);
+    expect(harnessConfigurationSchema.parse(f.calls[0]!.value).agents[1]!.instructions).toBe(
+      unguided.instructions,
+    );
   });
   test("the worker gets the retry's local tools but cannot receive workspace tools as local ones", async () => {
     const f = fixture(undefined, [], { agents: [catalogAgent] });

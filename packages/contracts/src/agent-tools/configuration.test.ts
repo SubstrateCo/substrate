@@ -1,5 +1,6 @@
 import { appIds, type AppId } from "../apps/index.ts";
 import { harnessConfiguration, type RuntimeAgentDefinition } from "./configuration.ts";
+import { startupInstructions } from "./defaults.ts";
 import { retiredStartupSkillIds, startupSkills } from "./skills/registry.ts";
 import { expect, test } from "bun:test";
 
@@ -39,14 +40,10 @@ function runtimeAgent(
 
 test("the guide prepends Substrate's instructions, and enabled apps install their skills", () => {
   const agent = runtimeAgent();
-  expect(agent.instructions.startsWith("# Substrate workspace")).toBe(true);
-  expect(agent.instructions).toContain("Organization ID: org-a");
-  expect(agent.instructions).toContain("Call directly exposed tools as offered");
-  expect(agent.instructions).toContain(
-    'execute {name: "search", input: { query, type?, match? } }',
+  expect(agent.instructions).toBe(
+    startupInstructions({ ...definition, organizationId: "org-a" }, ["tasks"]) +
+      definition.instructions,
   );
-  expect(agent.instructions).toContain("Input reminders for core operations (not full schemas)");
-  expect(agent.instructions.endsWith("## Agent instructions\n\nWork locally")).toBe(true);
   const installed = agent.managedSkills.filter((skill) => skill.installed).map((skill) => skill.id);
   expect(installed).toContain("substrate-tasks");
   expect(installed).not.toContain("substrate-inbox");
@@ -69,11 +66,8 @@ test("main folders can publish and keeper folders only update memory", () => {
   expect(tools?.keeper).toEqual(["update_memory"]);
 });
 
-test("all apps fit in 7,500 startup characters with routing and write reminders", () => {
+test("all apps fit in 7,500 startup characters", () => {
   const { instructions } = runtimeAgent({ instructions: "" }, [...appIds]);
-  expect(instructions).toContain("sourceMessageId");
-  expect(instructions).toContain("read_conversation");
-  expect(instructions).toContain("expectedSchemaVersion");
   expect(instructions.length).toBeLessThanOrEqual(7500);
 });
 

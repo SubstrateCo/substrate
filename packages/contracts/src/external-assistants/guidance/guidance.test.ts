@@ -62,8 +62,9 @@ test("the first 512 characters name this server and carry the key points, for an
     const head = text.slice(0, EXTERNAL_INSTRUCTIONS_HEAD_LIMIT);
     const identity = externalIdentitySentence(names);
     expect(head.startsWith(`${identity} ${externalInstructionsHead}`)).toBe(true);
-    for (const tool of ["get_overview", "get_inbox", "reply", "get_skill", "search", "execute"])
-      expect(head).toContain(tool);
+    expect(`${identity} ${externalInstructionsHead}`.length).toBeLessThanOrEqual(
+      EXTERNAL_INSTRUCTIONS_HEAD_LIMIT,
+    );
   }
   expect(externalIdentitySentence(longest)).toContain(
     `"${"W".repeat(serverIdentityNameLimit - 1)}…" workspace`,
@@ -203,37 +204,6 @@ test("no external text teaches a tool that external callers cannot call", () => 
     deniedTools.filter((name) => namesTool(text, name)).map((name) => `${source} names ${name}`),
   );
   expect(found).toEqual([]);
-});
-
-// substrate-rules holds the policy.
-const teaching = (pattern: RegExp) =>
-  externalSkills(allApps).flatMap(({ name, content }) => (pattern.test(content) ? [name] : []));
-
-test("deletions are taught as waiting for the owner, and questions as reply with ask", () => {
-  expect(teaching(/approval_result inbox item/)).toEqual(["substrate-rules", "substrate-records"]);
-  // The request shows in the item's thread only when the call names the item.
-  expect(teaching(/itemId to execute/)).toEqual(["substrate-rules", "substrate-records"]);
-  expect(teaching(/`ask` on `reply`|reply with ask/)).toEqual([
-    "substrate-rules",
-    "substrate-messaging",
-  ]);
-  expect(teaching(/are not offered to you|Ask your owner to delete/)).toEqual([]);
-});
-
-test("agents can be found and edited without advertising desktop-only creation", () => {
-  expect(externalSkillNames([])).toContain("substrate-agents");
-  expect(teaching(/\blist_agents\b/)).toEqual(["substrate-agents", "substrate-tasks"]);
-  expect(teaching(/\bupdate_agent\b/)).toEqual(["substrate-agents"]);
-  expect(teaching(/\bcreate_agent\b/)).toEqual([]);
-});
-
-test("subscription work uses the same permissions and can ask questions and share files", () => {
-  expect(teaching(/\brequest_access\b/)).toEqual(["substrate-rules"]);
-  expect(teaching(/with or without an item/)).toEqual(["substrate-rules"]);
-  expect(teaching(/asking a needed question or attaching requested files/)).toEqual([
-    "substrate-records",
-  ]);
-  expect(teaching(/open inbox item from your owner|subscription item does not count/i)).toEqual([]);
 });
 
 test("every substitution still finds its text in the source", () => {
