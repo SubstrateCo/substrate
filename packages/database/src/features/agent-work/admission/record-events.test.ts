@@ -222,6 +222,28 @@ test("both blockers must clear before claim; reassignment before start revokes t
   expect((await x.claim()).filter((row) => row.session.kind === "task")).toEqual([]);
 });
 
+test("losing project access after claim prevents starting or reclaiming an assigned task", async () => {
+  const x = await hostFixture(f);
+  const alice = f.forActor(f.alice);
+  const project = await alice.projects.create({ name: "Handoff" });
+  await alice.projects.share(project.entityId, f.bob, "owner");
+  const task = await alice.tasks.create({
+    projectEntityId: project.entityId,
+    title: "Review",
+    assigneeActorEntityId: x.agent.actorId,
+  });
+  const [claimed] = await x.claim();
+  expect(claimed?.session.key).toBe(`task:${task.entityId}`);
+  const bob = f.forActor(f.bob);
+  await bob.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice });
+  expect((await bob.tasks.get(task.entityId)).assigneeActorEntityId).toBe(x.agent.actorId);
+  const result = await x.run((tx) =>
+    startTurn(tx, x.identity, claimed!.turn.id, { attempt: 1, droppedItemIds: [] }),
+  );
+  expect(result.status).not.toBe("running");
+  expect((await x.claim()).filter((row) => row.session.kind === "task")).toEqual([]);
+});
+
 test("self-assignment records responsibility but cannot start a fresh work chain", async () => {
   const x = await agentWorkFixture(f);
   const alice = f.forActor(f.alice);
