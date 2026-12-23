@@ -9,7 +9,7 @@ import {
   viewDefinition,
 } from "../../tables/input.ts";
 import { recordLinks } from "./links.ts";
-import { actorType, id, level, members, type ToolDefinition } from "./shared.ts";
+import { actorType, byAction, id, level, members, type ToolDefinition } from "./shared.ts";
 import { z } from "zod";
 
 const row = z.object({
@@ -41,13 +41,14 @@ const result = z.object({
   rows: z.array(row),
   deletedRowIds: z.array(id),
 });
+const mutation = byAction(rowMutation.options);
 const edits = mutateRows.extend({
   mutations: z
-    .array(z.discriminatedUnion("action", [rowMutation.options[0], rowMutation.options[1]]))
+    .array(z.discriminatedUnion("action", [mutation.create, mutation.update]))
     .min(1)
     .max(100),
 });
-const deletes = mutateRows.extend({ mutations: z.array(rowMutation.options[2]).min(1).max(100) });
+const deletes = mutateRows.extend({ mutations: z.array(mutation.delete).min(1).max(100) });
 
 export const tableTools = {
   list_tables: {
