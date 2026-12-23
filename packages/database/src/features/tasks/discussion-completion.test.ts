@@ -2,6 +2,7 @@ import { AccessDeniedError, ConflictError } from "../../errors";
 import { entityActivity, messagingMessages } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
+import { applicationEvents } from "../events";
 import { expect, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 
@@ -48,6 +49,62 @@ test("completing the last task settles its main thread, not ordinary source refe
   await x.repo.tasks.update(x.ids[1]!, { status: "completed" });
   expect(await x.settled()).toBeInstanceOf(Date);
   expect((await x.repo.tasks.get(contextual.entityId)).status).toBe("not_started");
+});
+
+test("update listeners see field edits and both directions of settlement, skipping no-ops", async () => {
+  const x = await fixture();
+  const tasks: unknown[] = [];
+  const threads: boolean[][] = [];
+  const stopTask = applicationEvents.on(
+    "task.updated",
+    async ({ before, after, changedFields }) => {
+      if (after.entityId === x.ids[0])
+        tasks.push([before.title, after.title, before.status, after.status, changedFields]);
+    },
+  );
+  const stopThread = applicationEvents.on("thread.updated", async ({ threadId, before, after }) => {
+    if (threadId === x.root.id) threads.push([before.settled, after.settled]);
+  });
+  try {
+    await x.repo.tasks.update(x.ids[0]!, { title: "Renamed" });
+    await x.repo.tasks.update(x.ids[0]!, { status: "completed" });
+    await x.chat.reopenMessage(x.root.id);
+    await x.chat.reopenMessage(x.root.id);
+    await x.repo.tasks.update(x.ids[0]!, { status: "completed" });
+    expect(tasks).toEqual([
+      ["Fix bug 0", "Renamed", "not_started", "not_started", ["title"]],
+      ["Renamed", "Renamed", "not_started", "completed", ["status"]],
+    ]);
+    expect(threads).toEqual([
+      [false, true],
+      [true, false],
+    ]);
+  } finally {
+    stopTask();
+    stopThread();
+  }
+});
+
+test("a failing thread listener rolls back task completion, settlement and activity", async () => {
+  const x = await fixture();
+  const failure = new Error("abort transaction");
+  const stop = applicationEvents.on("thread.updated", async ({ threadId }) => {
+    if (threadId === x.root.id) throw failure;
+  });
+  try {
+    expect(await rejection(x.repo.tasks.update(x.ids[0]!, { status: "completed" }))).toBe(failure);
+  } finally {
+    stop();
+  }
+  expect((await x.repo.tasks.get(x.ids[0]!)).status).toBe("not_started");
+  expect(await x.settled()).toBeNull();
+  const events = await f.db
+    .select()
+    .from(entityActivity)
+    .where(
+      and(eq(entityActivity.entityId, x.ids[0]!), eq(entityActivity.action, "status_changed")),
+    );
+  expect(events).toHaveLength(0);
 });
 
 test("settling a main thread completes its linked tasks through the usual task lifecycle once", async () => {

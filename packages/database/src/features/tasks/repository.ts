@@ -12,6 +12,7 @@ import {
 } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
+import { applicationEvents } from "../events";
 import { createAttachmentFiles } from "../files/library/attachment-files";
 import { insertRecordAttachments } from "../files/metadata";
 import { publishFiles } from "../files/publication";
@@ -24,9 +25,9 @@ import { archivedTaskMessage, claimProjectChange } from "./access";
 import { nativeTaskSelection, nativeTaskStatus } from "./configuration";
 import type { CreateTaskInput, TaskFields } from "./contracts";
 import { ensureTaskDiscussion } from "./discussion";
-import { prepareTaskThreadCompletion, settleCompletedTaskThread } from "./discussion-completion";
+import { prepareTaskThreadCompletion } from "./discussion-completion";
 import { requireAssignee } from "./lifecycle/assignment";
-import { taskChanges, taskObjectChanges } from "./lifecycle/changes";
+import { taskChanges, taskObjectChanges, taskUpdateFields } from "./lifecycle/changes";
 import { taskLifecycle } from "./lifecycle/lifecycle";
 import { addTaskLink, linksOfTask, removeTaskLink } from "./links";
 import { taskObject, taskProjection } from "./object";
@@ -277,10 +278,7 @@ export async function updateTaskFields(
     await prepared?.save();
     return task;
   }
-  const completion =
-    input.status === "completed" && task.status !== "completed"
-      ? await prepareTaskThreadCompletion(ctx, task)
-      : undefined;
+  const completion = await prepareTaskThreadCompletion(ctx, task, input.status);
   const title = plan.normalized.title;
   const [row] = await tx
     .update(tasks)
@@ -367,7 +365,16 @@ export async function updateTaskFields(
   if (closed) await notifyRecordUpdate(ctx, entityId, eventOf("status_changed"));
   if (unassigned)
     await notifyRecordUpdate(ctx, entityId, eventOf("assignee_changed"), [unassigned]);
-  await settleCompletedTaskThread(ctx, completion);
+  await applicationEvents.emit("task.updated", {
+    context: ctx,
+    before: task,
+    after: updated,
+    changedFields: [
+      ...changes.map((action) => taskUpdateFields[action]),
+      ...(prepared?.change ? ["variant" as const] : []),
+    ],
+    completion,
+  });
   return updated;
 }
 

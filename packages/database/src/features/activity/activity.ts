@@ -29,11 +29,9 @@ import { entityCursor, type RepositoryContext } from "../../core/repository-cont
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { admitResponsibleChanges, responsibleColumns } from "../agent-work/admission/record-events";
 import { hasTaskWork, taskWorkChanged } from "../agent-work/admission/task-scope";
-import {
-  matchActivities,
-  subscriptionColumns,
-} from "../agent-work/subscriptions/events/activity-match";
+import { subscriptionColumns } from "../agent-work/subscriptions/events/activity-match";
 import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
+import { applicationEvents } from "../events";
 import { visibleConversations } from "../messaging/access";
 import { conversationName } from "../messaging/channel-record";
 import { messagingConversations, messagingMessages } from "../messaging/schema";
@@ -224,30 +222,7 @@ export async function recordActivities(
     if (event.accessEntityId && !containers.has(event.entityId))
       containers.set(event.entityId, event.accessEntityId);
   const { items: woken, delivered } = await admitResponsibleChanges(ctx, written);
-  const subscribed = await matchActivities(
-    ctx.db,
-    ctx.scope.organizationId,
-    ctx.scope.actorEntityId,
-    written,
-    new Set([
-      ...woken.flatMap((item) => {
-        const ref = item.sourceRef;
-        return ref.source === "record_event"
-          ? [
-              `${item.userAgentId}:${ref.activityId}`,
-              `${item.userAgentId}:record:${written.find((event) => event.id === ref.activityId)?.entityId}`,
-            ]
-          : [];
-      }),
-      // An external agent made responsible got the event as a record_responsible item.
-      ...delivered.map(
-        (delivery) => `${delivery.assistantId}:${delivery.sourceRef.activityIds?.[0]}`,
-      ),
-    ]),
-    undefined,
-    ctx.scope.turnId,
-  );
-  for (const hint of subscribed) ctx.effects.hint(hint);
+  await applicationEvents.emit("activity.recorded", { context: ctx, written, woken, delivered });
   await taskWorkChanged(ctx, written);
   const statusOnlyTasks = new Map<string, boolean>();
   for (const row of rows)

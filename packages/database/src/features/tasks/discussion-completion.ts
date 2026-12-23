@@ -53,8 +53,12 @@ export async function completeThreadTasks(ctx: RepositoryContext, pending: { ent
  * Claims the channel before writing the task. Concurrent completions of different tasks then
  * cannot both miss the other's completion; a stale claimant retries through the usual conflict.
  */
-export async function prepareTaskThreadCompletion(ctx: RepositoryContext, task: TaskRow) {
-  if (!task.sourceThreadDiscussion) return undefined;
+export async function prepareTaskThreadCompletion(
+  ctx: RepositoryContext,
+  task: TaskRow,
+  status: TaskRow["status"] | undefined,
+) {
+  if (!task.sourceThreadDiscussion || status !== "completed" || task.status === status) return;
   const [root] = await ctx.db
     .select({
       id: messagingMessages.id,

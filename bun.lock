@@ -259,6 +259,7 @@
       "dependencies": {
         "@substrate/agent-avatars": "workspace:*",
         "@substrate/contracts": "workspace:*",
+        "@substrate/events": "workspace:*",
         "croner": "^11",
         "drizzle-orm": "catalog:database",
         "effect": "^4.2.1",
@@ -269,6 +270,9 @@
       "devDependencies": {
         "drizzle-kit": "catalog:database",
       },
+    },
+    "packages/events": {
+      "name": "@substrate/events",
     },
     "packages/harness-runtime": {
       "name": "@substrate/harness-runtime",
@@ -1432,6 +1436,8 @@
     "@substrate/design-token-tooling": ["@substrate/design-token-tooling@workspace:tooling/design-tokens"],
 
     "@substrate/desktop": ["@substrate/desktop@workspace:apps/desktop"],
+
+    "@substrate/events": ["@substrate/events@workspace:packages/events"],
 
     "@substrate/harness-runtime": ["@substrate/harness-runtime@workspace:packages/harness-runtime"],
 

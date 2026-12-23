@@ -25,6 +25,7 @@
   "dependencies": {
     "@substrate/agent-avatars": "workspace:*",
     "@substrate/contracts": "workspace:*",
+    "@substrate/events": "workspace:*",
     "croner": "^11",
     "drizzle-orm": "catalog:database",
     "effect": "^4.2.1",
