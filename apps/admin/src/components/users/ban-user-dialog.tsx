@@ -14,9 +14,11 @@ import { banImpactQuery, operatorKeys } from "@/queries/operator/queries";
 export function BanUserDialog({
   user,
   onClose,
+  onBanned,
 }: {
   user: OperatorDirectoryUser;
   onClose: () => void;
+  onBanned?: () => void;
 }) {
   const operator = useOperator();
   const [expectedUserId] = useState(operator.user.id);
@@ -30,6 +32,7 @@ export function BanUserDialog({
         reason: "Banned by operator.",
       }),
     onSuccess: async () => {
+      onBanned?.();
       await client.invalidateQueries({ queryKey: operatorKeys.all });
       onClose();
     },
@@ -44,10 +47,7 @@ export function BanUserDialog({
       pending={mutation.isPending}
       error={mutation.error ?? impact.error}
       confirmDisabled={
-        !impact.data ||
-        impact.isFetching ||
-        blockers.length > 0 ||
-        impact.data.user.banned
+        !impact.data || impact.isFetching || blockers.length > 0 || impact.data.user.banned
       }
       onClose={onClose}
       onConfirm={() => mutation.mutate()}

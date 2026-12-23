@@ -1,3 +1,5 @@
+import type { OperatorUserStatus } from "@substrate/contracts/operator";
+
 import { queryOptions } from "@tanstack/react-query";
 
 import {
@@ -30,10 +32,15 @@ export const organizationLookupQuery = (userId: string, query: string, offset = 
     queryFn: ({ signal }) => lookupOrganizations(query, offset, signal),
   });
 
-export const usersQuery = (userId: string, query: string, offset: number) =>
+export const usersQuery = (
+  userId: string,
+  query: string,
+  offset: number,
+  status: OperatorUserStatus = "all",
+) =>
   queryOptions({
-    queryKey: ["operator", userId, "users", query, offset],
-    queryFn: ({ signal }) => listUsers(query, offset, signal),
+    queryKey: ["operator", userId, "users", query, offset, status],
+    queryFn: ({ signal }) => listUsers(query, offset, status, signal),
   });
 
 export const banImpactQuery = (operatorId: string, userId: string) =>

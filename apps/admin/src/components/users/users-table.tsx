@@ -8,13 +8,16 @@ import { DirectoryTable } from "@/components/directory/directory-table";
 import { Button } from "@/components/ui/button";
 // oxlint-disable-next-line no-restricted-imports -- Admin uses an approved lightweight table instead of the web-only AppTable stack.
 import { TableCell, TableHead, TableRow } from "@/components/ui/table";
-import { Ban, Check, UserMinus } from "lucide-react";
+import { Ban, Check, Square, SquareCheck, SquareMinus, UserMinus } from "lucide-react";
 
 export function UsersTable({
   users,
   viewerId,
   actionsDisabled,
   onBan,
+  selectedIds,
+  onSelect,
+  onSelectPage,
   ...table
 }: Omit<
   ComponentProps<typeof DirectoryTable>,
@@ -24,15 +27,42 @@ export function UsersTable({
   viewerId: string;
   actionsDisabled: boolean;
   onBan: (user: OperatorDirectoryUser) => void;
+  selectedIds: ReadonlySet<string>;
+  onSelect: (user: OperatorDirectoryUser) => void;
+  onSelectPage: (users: OperatorDirectoryUser[]) => void;
 }) {
+  const selectable = users.filter((user) => !user.banned && user.id !== viewerId);
+  const selectedCount = selectable.filter((user) => selectedIds.has(user.id)).length;
+  const allSelected = selectable.length > 0 && selectedCount === selectable.length;
+  let pagePressed: boolean | "mixed" = false;
+  let PageSelectionIcon = Square;
+  if (allSelected) {
+    pagePressed = true;
+    PageSelectionIcon = SquareCheck;
+  } else if (selectedCount > 0) {
+    pagePressed = "mixed";
+    PageSelectionIcon = SquareMinus;
+  }
   return (
     <DirectoryTable
       {...table}
       name="users"
-      columnCount={4}
+      columnCount={5}
       empty={users.length === 0}
       columns={
         <>
+          <TableHead scope="col" columnWidth="fit">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Select all users on this page"
+              aria-pressed={pagePressed}
+              disabled={actionsDisabled || selectable.length === 0}
+              onClick={() => onSelectPage(allSelected ? [] : selectable)}
+            >
+              <PageSelectionIcon aria-hidden="true" />
+            </Button>
+          </TableHead>
           <TableHead scope="col">User</TableHead>
           <TableHead scope="col" columnWidth="w-44">
             Organizations
@@ -47,7 +77,23 @@ export function UsersTable({
       }
     >
       {users.map((person) => (
-        <TableRow key={person.id}>
+        <TableRow key={person.id} data-state={selectedIds.has(person.id) ? "selected" : undefined}>
+          <TableCell data-controls="">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`Select ${person.name}`}
+              aria-pressed={selectedIds.has(person.id)}
+              disabled={actionsDisabled || person.banned || person.id === viewerId}
+              onClick={() => onSelect(person)}
+            >
+              {selectedIds.has(person.id) ? (
+                <SquareCheck aria-hidden="true" />
+              ) : (
+                <Square aria-hidden="true" />
+              )}
+            </Button>
+          </TableCell>
           <TableCell>
             <p className="max-w-xs truncate font-medium" title={person.id}>
               {person.name}

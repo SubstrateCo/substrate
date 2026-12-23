@@ -10,6 +10,11 @@ export const operatorDirectoryInput = z.object({
     .default("0")
     .transform(Number),
 });
+export const operatorUserStatus = z.enum(["all", "active", "banned"]);
+export type OperatorUserStatus = z.infer<typeof operatorUserStatus>;
+export const operatorUsersInput = operatorDirectoryInput.extend({
+  status: operatorUserStatus.default("all"),
+});
 export const operatorUserInput = z.object({ userId: z.string().min(1).max(200) });
 export const operatorDestructiveInput = z
   .object({

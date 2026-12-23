@@ -3,6 +3,7 @@ import {
   operatorUncompInput,
   operatorDestructiveInput,
   operatorDirectoryInput,
+  operatorUsersInput,
 } from "./operator";
 import { expect, test } from "bun:test";
 
@@ -43,6 +44,17 @@ test("directories allow no search and reject malformed pagination", () => {
   });
   for (const offset of ["-1", "1.5", "abc", "10000000"])
     expect(operatorDirectoryInput.safeParse({ offset }).success).toBe(false);
+});
+
+test("user status filters default to all and reject unknown values", () => {
+  expect(operatorUsersInput.parse({})).toEqual({ query: "", offset: 0, status: "all" });
+  expect(operatorUsersInput.parse({ query: "bob", offset: "25", status: "banned" })).toEqual({
+    query: "bob",
+    offset: 25,
+    status: "banned",
+  });
+  expect(operatorUsersInput.parse({ status: "active" }).status).toBe("active");
+  expect(operatorUsersInput.safeParse({ status: "deleted" }).success).toBe(false);
 });
 
 test("destructive confirmations require the operator identity, reason and target confirmation", () => {

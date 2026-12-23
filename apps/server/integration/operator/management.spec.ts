@@ -37,6 +37,20 @@ test("directories work without search and filter organizations and user email", 
       ]),
     }),
   ]);
+  const active = await operator.request.get(`${root}/users`, {
+    params: { query: member.email, status: "active" },
+  });
+  expect(active.status()).toBe(200);
+  expect((await active.json()).data.total).toBe(1);
+  const banned = await operator.request.get(`${root}/users`, {
+    params: { query: member.email, status: "banned" },
+  });
+  expect(banned.status()).toBe(200);
+  expect((await banned.json()).data).toMatchObject({ users: [], total: 0 });
+  const invalid = await operator.request.get(`${root}/users`, {
+    params: { status: "deleted" },
+  });
+  expect(invalid.status()).toBe(400);
 });
 
 test("banning a member revokes warmed sessions and blocks password sign-in without deleting membership", async ({
@@ -101,6 +115,14 @@ test("banning a member revokes warmed sessions and blocks password sign-in witho
     }
     const result = await operator.request.post(path, { headers, data: input });
     expect(result.status(), await result.text()).toBe(200);
+    const banned = await operator.request.get(`${root}/users`, {
+      params: { query: credentials.email, status: "banned" },
+    });
+    expect(banned.status()).toBe(200);
+    expect((await banned.json()).data).toMatchObject({
+      total: 1,
+      users: [{ id: user.id, banned: true }],
+    });
     const revoked = await member.get("/api/v1/organizations/current", {
       params: { organizationId: owner.organizationId },
     });

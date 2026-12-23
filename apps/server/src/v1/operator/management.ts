@@ -1,4 +1,8 @@
-import type { OperatorIdentity, operatorDestructiveInput } from "@substrate/contracts/operator";
+import type {
+  OperatorIdentity,
+  OperatorUserStatus,
+  operatorDestructiveInput,
+} from "@substrate/contracts/operator";
 import {
   banOperatorUser,
   operatorBanImpact,
@@ -30,10 +34,15 @@ export function createOperatorManagement(
     return authorize(scope, true);
   }
   return {
-    users: (scope: IdentityScope, query: string, offset: number) =>
+    users: (
+      scope: IdentityScope,
+      query: string,
+      offset: number,
+      status: OperatorUserStatus = "all",
+    ) =>
       serviceResult(async () => {
         await authorize(scope);
-        return operatorUsers(deps.db, query, offset);
+        return operatorUsers(deps.db, query, offset, status);
       }),
     banImpact: (scope: IdentityScope, userId: string) =>
       serviceResult(async () => {

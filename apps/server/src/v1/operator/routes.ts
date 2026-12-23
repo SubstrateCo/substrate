@@ -4,6 +4,7 @@ import {
   operatorUncompInput,
   operatorDirectoryInput,
   operatorUserInput,
+  operatorUsersInput,
   operatorDestructiveInput,
   operatorWorkspaceInput,
 } from "@substrate/contracts/operator";
@@ -37,13 +38,14 @@ export function createOperatorRoutes(service: OperatorService, scopes: Scopes) {
         ),
     )
     .get("/me", async (c) => respond(c, await service.me(c.var.scope)))
-    .get("/users", v("query", operatorDirectoryInput), async (c) =>
+    .get("/users", v("query", operatorUsersInput), async (c) =>
       respond(
         c,
         await service.management.users(
           c.var.scope,
           c.req.valid("query").query,
           c.req.valid("query").offset,
+          c.req.valid("query").status,
         ),
       ),
     )

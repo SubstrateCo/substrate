@@ -1,9 +1,9 @@
-import type { OperatorDirectoryUser } from "@substrate/contracts/operator";
+import type { OperatorDirectoryUser, OperatorUserStatus } from "@substrate/contracts/operator";
 
 import { user } from "../../core/authentication/schema";
 import type { DatabaseExecutor } from "../../core/executor";
 import { member, organization } from "../../core/organizations/schema";
-import { asc, count, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 
 const operatorPageSize = 25;
 const contains = (value: string) => `%${value.replace(/[\\%_]/g, "\\$&")}%`;
@@ -31,7 +31,13 @@ export async function operatorOrganizations(db: DatabaseExecutor, query: string,
   return { organizations, total: total!.count, offset, limit: operatorPageSize };
 }
 
-async function directoryUsers(db: DatabaseExecutor, query: string, offset: number, id?: string) {
+async function directoryUsers(
+  db: DatabaseExecutor,
+  query: string,
+  offset: number,
+  id?: string,
+  status: OperatorUserStatus = "all",
+) {
   let where: SQL | undefined;
   if (id) where = eq(user.id, id);
   else if (query)
@@ -39,6 +45,11 @@ async function directoryUsers(db: DatabaseExecutor, query: string, offset: numbe
       ilike(user.name, contains(query)),
       ilike(user.email, contains(query)),
       eq(user.id, query),
+    );
+  if (status !== "all")
+    where = and(
+      where,
+      status === "banned" ? eq(user.banned, true) : sql`coalesce(${user.banned}, false) = false`,
     );
   const rows = await db
     .select({
@@ -82,8 +93,12 @@ async function directoryUsers(db: DatabaseExecutor, query: string, offset: numbe
   return { users, total: total!.count, offset, limit: operatorPageSize };
 }
 
-export const operatorUsers = (db: DatabaseExecutor, query: string, offset: number) =>
-  directoryUsers(db, query, offset);
+export const operatorUsers = (
+  db: DatabaseExecutor,
+  query: string,
+  offset: number,
+  status: OperatorUserStatus = "all",
+) => directoryUsers(db, query, offset, undefined, status);
 
 export async function operatorUser(db: DatabaseExecutor, id: string) {
   return (await directoryUsers(db, "", 0, id)).users.at(0) ?? null;

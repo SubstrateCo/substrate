@@ -1,4 +1,5 @@
 import { readResult } from "@substrate/contracts/http-result";
+import type { OperatorUserStatus } from "@substrate/contracts/operator";
 
 import { api } from "@/api/client";
 import type { InferRequestType } from "hono/client";
@@ -18,9 +19,17 @@ export const lookupOrganizations = (query: string, offset = 0, signal?: AbortSig
     ),
   );
 
-export const listUsers = (query: string, offset = 0, signal?: AbortSignal) =>
+export const listUsers = (
+  query: string,
+  offset = 0,
+  status: OperatorUserStatus = "all",
+  signal?: AbortSignal,
+) =>
   readResult(
-    api.operator.users.$get({ query: { query, offset: String(offset) } }, { init: { signal } }),
+    api.operator.users.$get(
+      { query: { query, offset: String(offset), status } },
+      { init: { signal } },
+    ),
   );
 
 export const readBanImpact = (userId: string, signal?: AbortSignal) =>
