@@ -104,18 +104,23 @@ function joinedEntityAccessBranches(
   types: readonly EntityType[] | undefined,
   permissionActorId: () => SQLWrapper,
   memberCondition: () => SQLWrapper,
+  grantLevel?: SQLWrapper,
 ) {
   const hasGrant = !types || types.some((type) => !isMemberEdited(type));
   const hasMember = !types || types.some((type) => isMemberEdited(type));
   const branches: SQL[] = [];
-  if (hasGrant)
-    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND EXISTS (
+  if (hasGrant) {
+    const granted = grantLevel
+      ? sql`${grantLevel} >= ${permissionLevelLiteral(minimum)}`
+      : sql`EXISTS (
       SELECT 1 FROM ${entityGrants} g
       WHERE g.organization_id = ${container.organizationId}
         AND g.entity_id = ${container.entityId}
         AND g.actor_entity_id = ${permissionActorId()}
         AND g.level >= ${permissionLevelLiteral(minimum)}
-    ))`);
+    )`;
+    branches.push(sql`(${container.entityType} NOT IN (${memberEditedTypes}) AND ${granted})`);
+  }
   if (hasMember)
     branches.push(
       sql`(${container.entityType} IN (${memberEditedTypes}) AND ${memberCondition()})`,
@@ -364,6 +369,8 @@ function appAllowedFromCte(
 /**
  * Visibility predicate for an already-joined entity and access container, reusing precomputed
  * viewer/workspace access and disabled-app CTEs.
+ * Optional joined columns must come from the viewer's container grant and the entity's disabled
+ * type. They retain a caller's existing joins instead of adding correlated probes.
  */
 export function precomputedJoinedEntityReadable(
   access: PrecomputedAccessColumns,
@@ -371,6 +378,7 @@ export function precomputedJoinedEntityReadable(
   container: JoinedEntityColumns,
   minimum: PermissionLevel = "view",
   types?: readonly EntityType[],
+  joined?: { grantLevel: SQLWrapper; disabledEntityType: SQLWrapper },
 ) {
   const branches = joinedEntityAccessBranches(
     container,
@@ -378,11 +386,18 @@ export function precomputedJoinedEntityReadable(
     types,
     () => access.permissionActorId,
     () => (minimum === "owner" ? access.isAdmin : access.isMember),
+    joined?.grantLevel,
   );
   if (!branches.length) return sql`false`;
-  return sql`(${entity.deletedAt} IS NULL
+  return sql`(${entity.entityId} IS NOT NULL
+    AND ${container.entityId} IS NOT NULL
+    AND ${entity.deletedAt} IS NULL
     AND ${container.deletedAt} IS NULL
-    AND ${appAllowedFromCte(access, entity.organizationId, entity.entityType)}
+    AND ${
+      joined
+        ? sql`${joined.disabledEntityType} IS NULL`
+        : appAllowedFromCte(access, entity.organizationId, entity.entityType)
+    }
     AND (${sql.join(branches, sql` OR `)}))`;
 }
 

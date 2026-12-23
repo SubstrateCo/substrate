@@ -1,13 +1,9 @@
 import { inboxItemMachine, turnMachine } from "@substrate/contracts/agent-work";
 import { realtimeKeys } from "@substrate/contracts/realtime";
 
-import { permissionActorEntityId } from "../../../core/actors/access";
-import { actors } from "../../../core/actors/schema";
 import { entities } from "../../../core/entities/schema";
 import { entityLinks } from "../../../core/links/schema";
-import { member } from "../../../core/organizations/schema";
-import { appEnabledCondition } from "../../../core/permissions/app-visibility";
-import { entityGrants } from "../../../core/permissions/schema";
+import { readableJoinedEntity } from "../../../core/permissions/visibility";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { tasks } from "../../tasks/tasks.schema";
 import { inStates } from "../machine-sql";
@@ -155,24 +151,32 @@ export function currentTaskScope(sessionId: SQLWrapper) {
   return sql<boolean>`not exists (
     select 1 from ${agentSessions} s where s.id = ${sessionId} and s.kind = 'task'
     and not exists (
-      select 1 from ${tasks} t join ${entities} h on h.entity_id = t.entity_id
+      select 1 from ${tasks} t join ${entities} h
+        on h.organization_id = t.organization_id and h.entity_id = t.entity_id
+      join ${entities} hc on hc.organization_id = h.organization_id and hc.entity_id = h.access_entity_id
       where t.organization_id = s.organization_id and t.entity_id = split_part(s.key, ':', 2)::uuid
         and h.responsible_actor_entity_id = s.agent_actor_entity_id
-        and h.deleted_at is null and h.archived_at is null and t.status not in ('completed','canceled')
-        and ${appEnabledCondition(sql`s.organization_id`, "tasks")}
-        and exists (
-          select 1 from ${entities} hc
-          join ${entityGrants} g on g.organization_id = hc.organization_id and g.entity_id = hc.entity_id
-          join ${actors} ra on ra.organization_id = g.organization_id and ra.entity_id = g.actor_entity_id
-            and ra.type = 'human' and ra.disabled_at is null
-          join ${member} rm on rm.organization_id = ra.organization_id and rm.user_id = ra.user_id
-          where hc.organization_id = h.organization_id and hc.entity_id = h.access_entity_id
-            and hc.deleted_at is null
-            and g.actor_entity_id = ${permissionActorEntityId({
-              organizationId: sql`s.organization_id`,
-              actorEntityId: sql`s.agent_actor_entity_id`,
-            })}
-        )
+        and h.archived_at is null and t.status not in ('completed','canceled')
+        and ${readableJoinedEntity(
+          {
+            organizationId: sql`s.organization_id`,
+            actorEntityId: sql`s.agent_actor_entity_id`,
+          },
+          {
+            organizationId: sql`h.organization_id`,
+            entityId: sql`h.entity_id`,
+            entityType: sql`h.entity_type`,
+            deletedAt: sql`h.deleted_at`,
+          },
+          {
+            organizationId: sql`hc.organization_id`,
+            entityId: sql`hc.entity_id`,
+            entityType: sql`hc.entity_type`,
+            deletedAt: sql`hc.deleted_at`,
+          },
+          "view",
+          ["task"],
+        )}
         and not exists (
           select 1 from ${entityLinks} l join ${tasks} b on b.entity_id = l.source_entity_id
           join ${entities} bh on bh.entity_id = b.entity_id
