@@ -109,6 +109,13 @@ export function operationSchemas(tool: DiscoverableTool) {
   return found;
 }
 
+const searchWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Match common plurals in operation names while preferring the requested spelling. */
+function singularWord(word: string) {
+  return word.replace(/([^aeiou])ies$/, "$1y").replace(/([^sui])s$/, "$1");
+}
+
 /**
  * Runs a search. `name` alone returns that operation's schemas; `query` returns the best-scoring
  * previews, a term in an operation's name counting most, in at most `resultMaxBytes`.
@@ -138,12 +145,18 @@ export function searchOperations(
       },
     });
   }
-  const terms = (request.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchWords(request.query ?? "").map((term) => ({
+    term,
+    singular: singularWord(term),
+  }));
   const ranked = [...operations]
     .flatMap(([name, tool]) => {
+      const nameWords = searchWords(name);
       const words = `${name} ${tool.title} ${tool.description}`.toLowerCase();
-      const score = terms.reduce((sum, term) => {
-        if (name.toLowerCase().includes(term)) return sum + nameMatchWeight;
+      const score = terms.reduce((sum, { term, singular }) => {
+        if (nameWords.includes(term)) return sum + nameMatchWeight;
+        if (nameWords.some((word) => singularWord(word) === singular))
+          return sum + nameMatchWeight - 1;
         return sum + (words.includes(term) ? 1 : 0);
       }, 0);
       return !terms.length || score > 0 ? [{ name, tool, score }] : [];
