@@ -60,7 +60,7 @@ function Destination({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute -top-0.5 -right-1 size-2 rounded-full ring-2 ring-rail",
+                    "absolute -top-0.5 -right-1 size-1.5 rounded-full ring-1 ring-rail",
                     badge.dotTone === "warning" ? "bg-warning" : "bg-primary",
                   )}
                 />
