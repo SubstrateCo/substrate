@@ -285,6 +285,13 @@ test("search returns an operation's schema by name and never offers a denied too
   const { app, key } = await connected();
   const access = await callTool(app, key, "search", { name: "request_access" });
   expect(access.structuredContent).toMatchObject({ tool: { name: "request_access" } });
+  const task = await callTool(app, key, "search", { subject: "task" });
+  expect(task.structuredContent).toMatchObject({
+    operations: expect.arrayContaining([
+      { action: "create", name: "create_tasks", batchLimit: 100 },
+      { action: "delete", name: "delete_records", approval: "owner", batchLimit: 100 },
+    ]),
+  });
   const exact = await callTool(app, key, "search", { name: "create_tasks" });
   expect(exact.structuredContent).toMatchObject({
     tool: {

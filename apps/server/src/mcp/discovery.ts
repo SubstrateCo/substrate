@@ -1,4 +1,4 @@
-import type { ToolDefinition } from "@substrate/contracts/agent-tools/tools";
+import { operationCatalog, type ToolDefinition } from "@substrate/contracts/agent-tools/tools";
 import {
   externalExecuteInput,
   externalToolSchemas,
@@ -55,7 +55,13 @@ export function toolSchemas(tool: ToolDefinition) {
   return operationSchemas(discoverableTool(tool));
 }
 
-const catalogs = new WeakMap<ReadonlyMap<string, ToolDefinition>, Map<string, DiscoverableTool>>();
+const catalogs = new WeakMap<
+  ReadonlyMap<string, ToolDefinition>,
+  {
+    tools: Map<string, DiscoverableTool>;
+    index: ReturnType<typeof operationCatalog>;
+  }
+>();
 
 /** The shared search over a catalog of server tools. `unavailable` words a name it lacks. */
 export function searchOperations(
@@ -65,8 +71,11 @@ export function searchOperations(
 ) {
   let catalog = catalogs.get(operations);
   if (!catalog) {
-    catalog = new Map([...operations].map(([name, tool]) => [name, discoverableTool(tool)]));
+    catalog = {
+      tools: new Map([...operations].map(([name, tool]) => [name, discoverableTool(tool)])),
+      index: operationCatalog([...operations.keys()]),
+    };
     catalogs.set(operations, catalog);
   }
-  return searchCatalog(catalog, input, unavailable);
+  return searchCatalog(catalog.tools, input, unavailable, catalog.index);
 }

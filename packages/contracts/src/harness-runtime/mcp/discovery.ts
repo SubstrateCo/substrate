@@ -29,13 +29,31 @@ const {
 export const searchInput = z.strictObject({
   query: z.string().trim().max(queryMaxCharacters).optional(),
   name: z.string().min(1).max(nameMaxCharacters).optional(),
+  subject: z.string().trim().min(1).max(nameMaxCharacters).optional(),
+  category: z.string().trim().min(1).max(nameMaxCharacters).optional(),
   limit: z.number().int().min(1).max(previewLimit).default(defaultPreviewLimit),
 });
 export const executeInput = z.strictObject({
   name: z.string().min(1).max(nameMaxCharacters),
   input: z.record(z.string(), z.json()),
 });
+const operation = z.object({
+  action: z.string(),
+  name: z.string(),
+  batchLimit: z.number().optional(),
+  approval: z.string().optional(),
+});
+
+export type Operation = z.output<typeof operation>;
+export interface DiscoveryCatalog {
+  categories: ReadonlyMap<string, string>;
+  subjects: ReadonlyMap<string, readonly Operation[]>;
+  defaultCategory: string;
+  featured: readonly string[];
+}
+
 const searchOutput = z.object({
+  operations: z.array(operation).optional(),
   items: z.array(z.object({ name: z.string(), description: z.string() })),
   total: z.number().int(),
   truncated: z.boolean(),
@@ -67,7 +85,7 @@ type OperationSchemas = {
 export const searchTool = {
   title: "Find operations",
   description:
-    "Find operations with query (up to 8 compact previews). Use name alone for one exact input/output schema before its first call. If truncated, narrow query. This searches definitions, not stored records.",
+    "Find operations with query (up to 8 previews). Use subject alone for an object's actions and batch limits, or name alone for one exact input/output schema. Empty queries show workspace tools. Filter by category: workspace, app, configuration, runtime. Searches definitions, not stored records.",
   input: searchInput,
   output: searchOutput,
   preload: true,
@@ -125,10 +143,11 @@ export function searchOperations(
   operations: ReadonlyMap<string, DiscoverableTool>,
   input: JsonObject,
   unavailable: (name: string) => string = unavailableOperation,
+  catalog?: DiscoveryCatalog,
 ): SearchResult {
   const request = searchInput.parse(input);
   if (request.name !== undefined) {
-    if (request.query !== undefined)
+    if (request.query !== undefined || request.subject || request.category)
       throw new DiscoveryError("Use name alone for exact schema lookup.");
     const tool = operations.get(request.name);
     if (!tool) throw new DiscoveryError(unavailable(request.name));
@@ -145,21 +164,45 @@ export function searchOperations(
       },
     });
   }
-  const terms = searchWords(request.query ?? "").map((term) => ({
+  const query = request.query?.toLowerCase() ?? "";
+  const topic = request.subject?.toLowerCase();
+  if (topic) {
+    if (request.query !== undefined || request.category)
+      throw new DiscoveryError("Use subject alone for supported actions.");
+    const actions = catalog?.subjects.get(topic)?.filter(({ name }) => operations.has(name)) ?? [];
+    return { items: [], operations: actions, total: actions.length, truncated: false };
+  }
+  const terms = searchWords(query).map((term) => ({
     term,
     singular: singularWord(term),
   }));
+  // Match a complete subject or a verb and subject. Longer workflow queries use text ranking.
+  const words = terms.map(({ term }) => term);
+  if (words[0] === "bulk") words.shift();
+  const subject = catalog?.subjects.get(words.join(" "));
+  const scoped = subject ?? catalog?.subjects.get(words.slice(1).join(" "));
+  const action = !subject && scoped?.find((entry) => entry.action === words[0]);
+  const category = request.category ?? (!terms.length ? catalog?.defaultCategory : undefined);
   const ranked = [...operations]
     .flatMap(([name, tool]) => {
+      if (category && catalog?.categories.get(name) !== category) return [];
+      if (scoped?.length === 0 || (action && name !== action.name)) return [];
+      if (!terms.length && catalog) {
+        const index = catalog.featured.indexOf(name);
+        return [{ name, tool, score: index < 0 ? 0 : catalog.featured.length - index }];
+      }
       const nameWords = searchWords(name);
       const words = `${tool.title} ${tool.description}`.toLowerCase();
-      const score = terms.reduce((sum, { term, singular }) => {
-        if (nameWords.includes(term)) return sum + nameMatchWeight;
-        if (nameWords.some((word) => singularWord(word) === singular))
-          return sum + nameMatchWeight - 1;
-        if (nameWords.some((word) => word.includes(term))) return sum + 2;
-        return sum + (words.includes(term) ? 1 : 0);
-      }, 0);
+      const score = terms.reduce(
+        (sum, { term, singular }) => {
+          if (nameWords.includes(term)) return sum + nameMatchWeight;
+          if (nameWords.some((word) => singularWord(word) === singular))
+            return sum + nameMatchWeight - 1;
+          if (nameWords.some((word) => word.includes(term))) return sum + 2;
+          return sum + (words.includes(term) ? 1 : 0);
+        },
+        action ? nameMatchWeight : 0,
+      );
       return !terms.length || score > 0 ? [{ name, tool, score }] : [];
     })
     .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
