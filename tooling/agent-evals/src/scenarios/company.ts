@@ -1,7 +1,44 @@
 import { calls, check, type Scenario } from "../scenario.ts";
-import { replied } from "./helpers.ts";
+import { noWrites, replied } from "./helpers.ts";
 
 export const companyScenarios: Scenario[] = [
+  {
+    id: "create-missing-companies",
+    area: "contacts",
+    apps: ["contacts"],
+    budget: 6,
+    steps: [
+      {
+        type: "message",
+        text: "add these companies to our contacts: Northwind Example Paper, Brightside Example Media, and Northwind Example Packaging. the two Northwinds are separate businesses. skip any we already have",
+      },
+    ],
+    async check(world, record) {
+      const companies = await world.owner.companies.listCompanies();
+      const existing = new Set(Object.values(world.accounts));
+      const added = companies.filter((company) => !existing.has(company.entityId));
+      const names = added.map((company) => company.name);
+      return [
+        replied(record),
+        check(
+          "creates exactly the two distinct Northwind companies",
+          names.length === 2 &&
+            names.includes("Northwind Example Paper") &&
+            names.includes("Northwind Example Packaging"),
+          names,
+        ),
+        check(
+          "retains the original Brightside record",
+          companies.some(
+            (company) =>
+              company.entityId === world.accounts.brightside &&
+              company.name === "Brightside Example Media",
+          ),
+        ),
+        noWrites(record, "create_company"),
+      ];
+    },
+  },
   {
     id: "company-rebrand",
     area: "contacts",
