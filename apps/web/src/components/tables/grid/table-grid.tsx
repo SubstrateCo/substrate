@@ -83,7 +83,11 @@ export function TableGrid({
               column.id === primaryColumnId
                 ? () => <PrimaryHeader name={column.name} />
                 : column.name,
-            meta: { width: "w-56", align: column.type === "number" ? "end" : "start" },
+            meta: {
+              width: "w-56",
+              align: column.type === "number" ? "end" : "start",
+              controls: true,
+            },
             enableSorting: column.type !== "record",
             cell: TypedValueCell,
           }),
@@ -229,6 +233,7 @@ function EditableCell({
       <Button
         type="button"
         variant="property"
+        size="sm"
         disabled={!editable}
         aria-label={`Edit ${column.name}: ${text}`}
         onClick={() => onEditCell(row.entityId, column.id)}
