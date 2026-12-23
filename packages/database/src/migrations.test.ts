@@ -147,8 +147,8 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
 test.each([
   ["0015_retired_tool_proposals", "delete_task"],
   ["0023_typed_delete_proposals", "delete_record"],
-  ["0097_record_batch_proposals", "archive_record"],
-  ["0097_record_batch_proposals", "update_tasks"],
+  ["0097_record_batches", "archive_record"],
+  ["0097_record_batches", "update_tasks"],
 ])("%s expires only pending proposals for retired tools", async (migrationName, oldTool) => {
   const migration = readFileSync(
     new URL(`../migrations/${migrationName}.sql`, import.meta.url),
@@ -205,7 +205,10 @@ test.each([
       .where(eq(agentRequests.id, current.id));
   }
 
-  await f.db.execute(sql.raw(migration));
+  await f.db.transaction(async (tx) => {
+    for (const statement of migration.split("--> statement-breakpoint"))
+      await tx.execute(sql.raw(statement));
+  });
 
   expect(await statusOf(retired.id)).toBe("expired");
   expect(await statusOf(current.id)).toBe("pending");

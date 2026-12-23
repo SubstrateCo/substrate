@@ -199,7 +199,7 @@ test("0010 databases upgrade to the record platform without losing data or store
         },
       },
       {
-        after: "0097_record_batch_proposals",
+        after: "0096_remove_crm",
         run: async () => {
           for (const [name, body] of [
             ["Batch writes", writeDefinition],
