@@ -1,5 +1,9 @@
-import { managedInstructionsMarkers } from "@substrate/contracts/harness-runtime";
+import {
+  managedInstructionsMarkers,
+  packageSkillNameSchema,
+} from "@substrate/contracts/harness-runtime";
 
+import { diagnosticLog, type AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
 import { HarnessError } from "../errors.ts";
 import { nativeCall, type NativeLifecycleError } from "../native.ts";
 import {
@@ -9,6 +13,7 @@ import {
   resolveKeeperDirectory,
 } from "../paths.ts";
 import { writeAtomic } from "./atomic-write.ts";
+import { validateTree } from "./skill-packages.ts";
 import { Effect, Semaphore } from "effect";
 import {
   constants,
@@ -170,8 +175,68 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
   yield* writeAtomic(target, "1\n");
 }, layoutLock.withPermits(1));
 
+const verifyOwner = Effect.fnUntraced(function* (
+  folder: string,
+  owner: ManagedAgentFolder,
+  path: string,
+) {
+  const { accountDirectory, organizationId, agentId } = owner;
+  const expected = owner.keeper
+    ? yield* resolveKeeperDirectory(accountDirectory, organizationId, agentId)
+    : yield* resolveAgentDirectory(accountDirectory, organizationId, agentId, undefined, false);
+  if (expected !== folder) return yield* Effect.fail(new AgentFileConflict(path));
+});
+
+// Claude can create a real directory after the one-time shared layout import.
+const adoptClaudeSkill = Effect.fnUntraced(function* (
+  folder: string,
+  name: string,
+  owner: ManagedAgentFolder,
+  log?: AcpDiagnosticLog,
+) {
+  const relativePath = `.claude/skills/${name}`;
+  const conflict = new AgentFileConflict(relativePath);
+  if (!packageSkillNameSchema.safeParse(name).success || owner.keeper)
+    return yield* Effect.fail(conflict);
+  yield* verifyOwner(folder, owner, relativePath);
+  const source = yield* managedPath(folder, relativePath);
+  const shared = yield* managedPath(folder, ".agents/skills", true);
+  const destination = join(shared, name);
+  const existing = yield* nativeCall(() => stat(destination));
+  if (existing && !existing.isDirectory()) return yield* Effect.fail(conflict);
+  const check = (path: string) =>
+    validateTree(path).pipe(
+      Effect.catchDefect((error) =>
+        error instanceof HarnessError ? Effect.fail(conflict) : Effect.die(error),
+      ),
+    );
+  const digest = yield* check(source);
+  if (!(yield* nativeCall(() => stat(join(source, "SKILL.md"))))?.isFile())
+    return yield* Effect.fail(conflict);
+  const fields = { agentId: owner.agentId, relativePath };
+  if (!existing) {
+    yield* nativeCall(() => rename(source, destination));
+    diagnosticLog(log)("harness.agent.claude-skill-adopted", { ...fields, level: "info" });
+    return;
+  }
+  const different = digest !== (yield* check(destination));
+  const backup = `.agents/backups/claude-skills/${crypto.randomUUID()}/${name}`;
+  const path = yield* managedPath(folder, backup, false, true);
+  yield* nativeCall(() => rename(source, path));
+  diagnosticLog(log)("harness.agent.claude-skill-backed-up", {
+    ...fields,
+    level: different ? "warn" : "info",
+    backup,
+    different,
+  });
+});
+
 /** Native readers follow these links; managed writes always use the checked shared path. */
-export const syncClaudeSkills = Effect.fnUntraced(function* (folder: string) {
+export const syncClaudeSkills = Effect.fnUntraced(function* (
+  folder: string,
+  owner?: ManagedAgentFolder,
+  log?: AcpDiagnosticLog,
+) {
   const shared = yield* managedPath(folder, ".agents/skills", true);
   const native = yield* managedPath(folder, ".claude/skills", true);
   const names = new Set(
@@ -182,6 +247,11 @@ export const syncClaudeSkills = Effect.fnUntraced(function* (folder: string) {
   for (const entry of yield* nativeCall(() => entries(native))) {
     const path = join(native, entry.name);
     const expected = join(shared, entry.name);
+    if (entry.isDirectory() && !entry.isSymbolicLink() && owner) {
+      yield* adoptClaudeSkill(folder, entry.name, owner, log);
+      names.add(entry.name);
+      continue;
+    }
     if (!entry.isSymbolicLink() || resolve(yield* nativeCall(() => readlink(path))) !== expected)
       return yield* Effect.fail(new AgentFileConflict(`.claude/skills/${entry.name}`));
     if (!names.has(entry.name)) yield* nativeCall(() => unlink(path));
@@ -214,20 +284,16 @@ export const prepareClaudeBridge = Effect.fnUntraced(function* (
   if (!owner) return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
 
   // Only the account's assigned folder may replace an existing file, never the session workspace.
-  const { accountDirectory, organizationId, agentId } = owner;
-  const expected = owner.keeper
-    ? yield* resolveKeeperDirectory(accountDirectory, organizationId, agentId)
-    : yield* resolveAgentDirectory(accountDirectory, organizationId, agentId, undefined, false);
-  if (expected !== folder) return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));
+  yield* verifyOwner(folder, owner, "CLAUDE.md");
   const custom = notes(previous).replace(/^[ \t]*@AGENTS\.md[ \t]*(?:\r?\n|$)/gm, "");
-  const shared = yield* managedPath(expected, "AGENTS.md");
+  const shared = yield* managedPath(folder, "AGENTS.md");
   const sharedText = yield* nativeCall(() => readOptional(shared));
   const duplicate = sharedText !== undefined && notes(sharedText).trim() === custom.trim();
   const next =
     duplicate || !custom.trim() ? bridge : bridge + (custom.startsWith("\n") ? "" : "\n") + custom;
   if (previous === next) return;
   const backup = `.agents/backups/CLAUDE.${crypto.randomUUID()}.md`;
-  const path = yield* managedPath(expected, backup, false, true);
+  const path = yield* managedPath(folder, backup, false, true);
   yield* nativeCall(() => copyFile(target, path, constants.COPYFILE_EXCL));
   if ((yield* nativeCall(() => readOptional(path))) !== previous)
     return yield* Effect.fail(new AgentFileConflict("CLAUDE.md"));

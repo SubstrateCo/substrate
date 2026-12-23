@@ -136,7 +136,7 @@ export const previewSkillSource = Effect.fn("harness.previewSkill")(function* (
 }, Effect.scoped);
 
 /** Validate after updates too: the CLI's update path has no symlinks:'reject' option. */
-const validateTree = Effect.fnUntraced(function* (root: string) {
+export const validateTree = Effect.fnUntraced(function* (root: string) {
   let count = 0;
   let bytes = 0;
   const digest = createHash("sha256");

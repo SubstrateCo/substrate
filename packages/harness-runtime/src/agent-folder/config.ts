@@ -104,7 +104,7 @@ const prepareFiles = Effect.fn("harness.prepareAgentFiles")(function* (
         relativePath: "CLAUDE.md",
         backup,
       });
-    yield* syncClaudeSkills(folder);
+    yield* syncClaudeSkills(folder, owner, options.log);
   }
   if (previous === undefined || replaceInstructions) {
     const next = mergeInstructions(

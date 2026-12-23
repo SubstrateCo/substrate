@@ -81,14 +81,25 @@ export function createHostFiles(options: HostFileOptions) {
     return root;
   });
 
+  function syncSkills(root: string, scope: HarnessLocalScope) {
+    if (scope.harness !== "claude") return Effect.void;
+    return syncClaudeSkills(
+      root,
+      {
+        accountDirectory,
+        organizationId: scope.organizationId,
+        agentId: scope.agentId,
+      },
+      options.log,
+    );
+  }
+
   function changeFiles(
     scope: HarnessLocalScope,
     action: (root: string) => Effect.Effect<void, HarnessError | NativeLifecycleError>,
   ) {
     return sessions.changeFiles(scope, packageDirectory(scope), (root) =>
-      action(root).pipe(
-        Effect.andThen(scope.harness === "claude" ? syncClaudeSkills(root) : Effect.void),
-      ),
+      action(root).pipe(Effect.andThen(syncSkills(root, scope))),
     );
   }
 
@@ -171,7 +182,7 @@ export function createHostFiles(options: HostFileOptions) {
               "Catalog skills cannot be edited. Create a custom skill instead.",
             );
           yield* saveNativeSkill(root, input.harness, input.skill);
-          if (input.harness === "claude") yield* syncClaudeSkills(root);
+          yield* syncSkills(root, input);
         }),
       );
     },
@@ -186,7 +197,7 @@ export function createHostFiles(options: HostFileOptions) {
           )
             throw new HarnessError("invalid-skill", "Remove catalog skills through the catalog.");
           yield* deleteNativeSkill(root, input.harness, input.id);
-          if (input.harness === "claude") yield* syncClaudeSkills(root);
+          yield* syncSkills(root, input);
         }),
       );
     },
