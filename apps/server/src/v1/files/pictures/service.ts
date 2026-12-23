@@ -43,6 +43,15 @@ export function createPictureService(deps: PictureDependencies) {
       ? deps.projects.canRead(scope, ownerId)
       : deps.repository.canReadPicture(scope, purpose, ownerId);
   }
+  async function readBytes(purpose: PictureKind, owner: string) {
+    try {
+      return await deps.storage.read(pictureObjectKey(purpose, owner), MAX_FILE_BYTES);
+    } catch (error) {
+      if (error instanceof ObjectNotFoundError)
+        throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");
+      throw error;
+    }
+  }
   return {
     upload(
       scope: StorageScope,
@@ -67,11 +76,19 @@ export function createPictureService(deps: PictureDependencies) {
         return { url: `${profilePicturePath(purpose, owner)}?v=${crypto.randomUUID()}` };
       });
     },
-    content(scope: StorageScope, purpose: PictureKind, owner: string) {
+    content(scope: StorageScope, purpose: PictureKind, owner: string, cacheBuster?: string) {
       return serviceResult(async () => {
         if (!(await canRead(scope, purpose, owner)))
           throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");
+        if (cacheBuster)
+          return {
+            kind: "bytes" as const,
+            bytes: await readBytes(purpose, owner),
+            // Cache-busters still read the mutable owner key, not a stored version.
+            keepSeconds: undefined,
+          };
         return {
+          kind: "redirect" as const,
           url: await deps.storage.signDownload(pictureObjectKey(purpose, owner), {
             kind: "inline",
           }),
@@ -82,15 +99,7 @@ export function createPictureService(deps: PictureDependencies) {
       return serviceResult(async () => {
         if (!(await canRead(scope, purpose, owner)))
           throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");
-        try {
-          return {
-            bytes: await deps.storage.read(pictureObjectKey(purpose, owner), MAX_FILE_BYTES),
-          };
-        } catch (error) {
-          if (error instanceof ObjectNotFoundError)
-            throw new ServiceError("NOT_FOUND", "Picture not found or access denied.");
-          throw error;
-        }
+        return { bytes: await readBytes(purpose, owner) };
       });
     },
   };

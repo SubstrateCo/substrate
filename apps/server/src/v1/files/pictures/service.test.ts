@@ -108,7 +108,7 @@ test("picture reads require access before issuing a download URL", async () => {
   const f = await fixture();
   expect(await f.service.content(scope, "avatar", "bob")).toEqual({
     success: true,
-    data: { url: "https://s3.test/pictures/avatar/bob.webp" },
+    data: { kind: "redirect", url: "https://s3.test/pictures/avatar/bob.webp" },
   });
   f.deny();
   const denied = await f.service.content(scope, "avatar", "bob");
@@ -126,6 +126,27 @@ test("native bytes use the same access check and return neither denied nor missi
   expect(!missing.success && missing.error.code).toBe("NOT_FOUND");
   f.deny();
   const denied = await f.service.bytes(scope, "avatar", "alice");
+  expect(!denied.success && denied.error.code).toBe("NOT_FOUND");
+});
+
+test("cache-busted content reads current bytes without a cache lifetime and still checks access", async () => {
+  const f = await fixture();
+  await f.service.upload(scope, "avatar", await f.image("red"));
+  const result = await f.service.content(scope, "avatar", "alice", "old-cache-buster");
+  const stored = f.objects.get("pictures/avatar/alice.webp");
+  if (!stored) throw new Error("Expected an uploaded private picture.");
+  expect(result).toEqual({
+    success: true,
+    data: {
+      kind: "bytes",
+      bytes: stored,
+      keepSeconds: undefined,
+    },
+  });
+  const missing = await f.service.content(scope, "avatar", "missing", "cache-buster");
+  expect(!missing.success && missing.error.code).toBe("NOT_FOUND");
+  f.deny();
+  const denied = await f.service.content(scope, "avatar", "alice", "old-cache-buster");
   expect(!denied.success && denied.error.code).toBe("NOT_FOUND");
 });
 

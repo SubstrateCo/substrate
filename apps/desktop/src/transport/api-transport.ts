@@ -27,17 +27,6 @@ const keptPreviews = new Set([
   "/api/v1/file-library/image",
 ]);
 
-/** Versioned avatars, organization logos and project icons carry immutable cache headers. */
-function isKeptPreview(url: URL) {
-  if (keptPreviews.has(url.pathname)) return true;
-  if (!url.pathname.startsWith("/api/v1/files/pictures/") || !url.searchParams.get("v")) {
-    return false;
-  }
-  // Exact match for /api/v1/files/pictures/:purpose/:owner (excludes /bytes).
-  const rest = url.pathname.slice("/api/v1/files/pictures/".length).split("/");
-  return rest.length === 2 && rest[0]!.length > 0 && rest[1]!.length > 0;
-}
-
 export function desktopAPITransport({
   getCookie,
   authFetch,
@@ -126,7 +115,8 @@ export function desktopAPITransport({
       });
       return result;
     }
-    const keptPreview = previewCache && (init.method ?? "GET") === "GET" && isKeptPreview(url);
+    const keptPreview =
+      previewCache && (init.method ?? "GET") === "GET" && keptPreviews.has(url.pathname);
     // Chromium rejects a set Origin; the server checks it only on writes.
     if (keptPreview) headers.delete("origin");
     headers.set("cookie", keptPreview ? previewCache.cookie() : getCookie());

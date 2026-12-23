@@ -52,8 +52,8 @@ test("another user cannot attach or read a personal avatar", async ({
   expect(await image(b)).toBeNull();
 });
 
-test("workspace pictures are readable by members but cannot be managed by members or read across organizations", async ({
-  actors: { owner, member },
+test("members can read logos across their workspaces but coworker avatars require an active shared workspace", async ({
+  actors: { owner, member, outsider },
   workspace,
 }) => {
   const getOrganization = async (
@@ -93,6 +93,7 @@ test("workspace pictures are readable by members but cannot be managed by member
       const content = await member.request.get(file.url);
       expect(content.ok(), "Coworkers can read attached workspace pictures").toBe(true);
       expect(content.headers()["content-type"]).toMatch(/^image\//);
+      expect(content.headers()["cache-control"]).toBe("private, no-store");
       expect((await content.body()).length).toBeGreaterThan(0);
     }),
     async () => rejected(await uploadPicture(member, "organization-logo")),
@@ -120,11 +121,10 @@ test("workspace pictures are readable by members but cannot be managed by member
   );
 
   await workspace(member);
-  await concurrently(
-    ...[logo, avatar].map(
-      (file) => async () => rejected(await member.request.get(file.url, { maxRedirects: 0 })),
-    ),
-  );
+  await rejected(await member.request.get(avatar.url, { maxRedirects: 0 }));
+  expect((await member.request.get(logo.url, { maxRedirects: 0 })).status()).toBe(200);
+  for (const file of [logo, avatar])
+    await rejected(await outsider.request.get(file.url, { maxRedirects: 0 }));
 });
 
 for (const purpose of ["avatar", "organization-logo"] as const) {
