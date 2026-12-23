@@ -58,20 +58,6 @@ function serverFor({
 
 const fileHint =
   "Nothing was uploaded. Correct the file or its path as the message says, then call upload_file again.";
-
-// Keep the full draft local. Only the chosen body crosses the workspace API
-// boundary, so permission checks, request replay and publication all see it.
-const replyBody = mcpTools.reply.input.shape.body;
-const replyDelivery = mcpTools.reply.input.extend({
-  body: z.string().trim().describe(`Maximum 20000 characters to publish. ${replyBody.description}`),
-  fallbackSummary: replyBody
-    .min(1)
-    .optional()
-    .describe(
-      "For a long answer, supply a standalone summary with limitations. If body exceeds 20000 characters only this summary and supplied attachments are sent. Attach the full report only when authorized.",
-    ),
-});
-
 const errorHints = new Map<string, string>([
   [
     "NOT_FOUND",
@@ -287,14 +273,11 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       if (isGatewayTool(name)) return gatewayDescriptor(name);
       if (!isToolName(name)) return undefined;
       const tool: ToolDefinition = mcpTools[name];
-      let input = tool.input;
-      if (name === "upload_file") input = uploadFilePathInput;
-      if (name === "reply") input = replyDelivery;
       return {
         title: tool.title,
         description: tool.description,
         preload: name === "reply" || name === "update_memory" || name === "save_handoff",
-        input: published(input, "input"),
+        input: published(name === "upload_file" ? uploadFilePathInput : tool.input, "input"),
         inputError: name === "search" ? searchInputError : undefined,
         output: publishedOutput(name, tool.output),
         readOnly: tool.readOnly,
@@ -342,22 +325,6 @@ export function agentToolProvider(handlers: AgentToolHandlers = {}): ToolProvide
       if (!isToolName(tool)) throw new Error("Unknown tool");
       const turn: TurnContext = { turnId: binding.turnId, attempt: binding.attempt };
       let result: WorkspaceApiResult;
-      if (tool === "reply") {
-        const { fallbackSummary, ...reply } = replyDelivery.parse(input);
-        if (!replyBody.safeParse(reply.body).success) {
-          if (!fallbackSummary)
-            return {
-              success: false,
-              error: {
-                code: "INVALID_INPUT",
-                message:
-                  "Nothing was posted. Send a standalone summary under 20000 characters with a new requestId. Include limitations. Attach the full report only if authorized; if unavailable, explain the gap in the summary.",
-              },
-            };
-          reply.body = fallbackSummary;
-        }
-        input = mcpTools.reply.input.parse(reply);
-      }
       if (tool === "upload_file") {
         const upload = uploadFilePathInput.parse(input);
         if (!readFile) throw new Error("Local file reading is unavailable.");

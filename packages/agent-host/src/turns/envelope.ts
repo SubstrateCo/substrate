@@ -114,7 +114,7 @@ export function localTime(
 }
 
 export const unsentAnswerNudge =
-  "Check completed tool results, subagent results and published replies. If the result was published elsewhere, send only a brief in-place confirmation with reply, omitting to and topLevel; do not duplicate the publication. Otherwise finish the request and send the answer or a confirmed blocker with reply in the current conversation, following the owner's requested placement. Never repeat completed work. For a long answer, send a summary under 20000 characters with limitations. Attach the report only when authorized. If the attachment failed and nothing was posted, send the summary alone and explain the gap.";
+  "Check completed tool results, subagent results and published replies. If the result was published elsewhere, send only a brief in-place confirmation with reply, omitting to and topLevel; do not duplicate the publication. Otherwise finish the request and send the answer or a confirmed blocker with reply in the current conversation, following the owner's requested placement. Never repeat completed work. If the reply was too long or an attachment failed and nothing was posted, send a short summary with limitations and explain what is missing.";
 
 const replyReminder =
   "Your owner reads only what you send with the reply tool. Plain text is not sent.";
