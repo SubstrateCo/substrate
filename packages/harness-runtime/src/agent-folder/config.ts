@@ -22,6 +22,7 @@ import {
   AgentFileConflict,
   prepareClaudeBridge,
   syncClaudeSkills,
+  transferLocalSkills,
   type ManagedAgentFolder,
 } from "./shared-layout.ts";
 import { Effect, Result } from "effect";
@@ -140,6 +141,7 @@ export const prepareAgentFiles = Effect.fnUntraced(function* (
 ) {
   yield* prepareAgentInstructions(folder, agent, options);
   yield* writeManagedSkills(folder, agent);
+  yield* transferLocalSkills(folder, agent, options?.log);
   if (agent.harness === "claude") yield* syncClaudeSkills(folder, agent.id, options?.log);
 });
 

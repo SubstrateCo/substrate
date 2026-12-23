@@ -17,6 +17,7 @@ import { join } from "node:path";
 export interface HarnessDefinition {
   instructions: string;
   skills: string;
+  localSkills: string;
   prefixChannel: AcpPrefixChannel;
   managedEnvironment?: (folder: string, prefixFile?: string) => Record<string, string>;
 }
@@ -24,6 +25,7 @@ export interface HarnessDefinition {
 export const harnessDefinitions = {
   opencode: {
     instructions: harnessInstructionsFiles.opencode,
+    localSkills: ".opencode/skills",
     skills: ".agents/skills",
     prefixChannel: acpManifest.opencode.prefixChannel,
     // opencode 2.4.1 reads neither instructions nor skills from ACP additionalDirectories. It
@@ -41,11 +43,13 @@ export const harnessDefinitions = {
   },
   claude: {
     instructions: harnessInstructionsFiles.claude,
+    localSkills: ".claude/skills",
     skills: ".agents/skills",
     prefixChannel: acpManifest.claude.prefixChannel,
   },
   codex: {
     instructions: harnessInstructionsFiles.codex,
+    localSkills: ".codex/skills",
     skills: ".agents/skills",
     prefixChannel: acpManifest.codex.prefixChannel,
   },

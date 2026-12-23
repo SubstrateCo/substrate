@@ -1,4 +1,4 @@
-import type { HarnessAgent } from "@substrate/contracts/harness-runtime";
+import { harnessKinds, type HarnessAgent } from "@substrate/contracts/harness-runtime";
 
 import { createHarnessHost } from "../host.ts";
 import { runLifecycle } from "../native.ts";
@@ -88,6 +88,75 @@ test("harness round trips share custom instructions, skill edits and supporting 
       ).skills,
     ).toEqual([]);
     expect(await Bun.file(join(directory, ".claude/skills/review/SKILL.md")).exists()).toBe(false);
+  } finally {
+    await host.dispose();
+  }
+});
+
+for (const from of harnessKinds) {
+  for (const to of harnessKinds) {
+    if (from === to) continue;
+    test(`switching ${from} to ${to} shares only the outgoing agent's local skill files`, async () => {
+      const directory = await agentDirectory(root, "org-a", agent.id);
+      const configure = (harness: HarnessAgent["harness"]) =>
+        runLifecycle(
+          materialize(root, { organizationId: "org-a", agents: [{ ...agent, harness }] }),
+        );
+      await configure(from);
+      const source = join(directory, `.${from}/skills`);
+      const shared = join(directory, ".agents/skills");
+      await mkdir(join(source, "review/scripts"), { recursive: true });
+      await writeFile(join(source, "review/SKILL.md"), "---\nname: review\n---\n\nLocal.");
+      await writeFile(join(source, "review/scripts/check.sh"), "script", { mode: 0o700 });
+      await writeFile(join(source, "notes.txt"), "local notes");
+      await mkdir(join(shared, "existing"), { recursive: true });
+      await mkdir(join(source, "existing"), { recursive: true });
+      await writeFile(join(source, "existing/file"), "native");
+      await writeFile(join(shared, "existing/file"), "shared");
+      await configure(from);
+      await rejects(lstat(join(shared, "review")), { code: "ENOENT" });
+      await configure(to);
+      expect(await readFile(join(shared, "review/scripts/check.sh"), "utf8")).toBe("script");
+      expect(await readFile(join(shared, "review/SKILL.md"), "utf8")).toContain("Local.");
+      expect(await readFile(join(shared, "notes.txt"), "utf8")).toBe("local notes");
+      expect(await readFile(join(shared, "existing/file"), "utf8")).toBe("shared");
+      expect(await readFile(join(source, "existing/file"), "utf8")).toBe("native");
+      if (to === "claude")
+        expect(
+          await readFile(join(directory, ".claude/skills/review/scripts/check.sh"), "utf8"),
+        ).toBe("script");
+    });
+  }
+}
+
+test("a switch skips redirected skill paths and continues copying other files", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const host = await createHarnessHost({ accountDirectory: root });
+  try {
+    await host.configure({ organizationId: "org-a", agents: [{ ...agent, harness: "claude" }] });
+    const source = join(directory, ".claude/skills");
+    const shared = join(directory, ".agents/skills");
+    const outside = join(root, "outside");
+    await mkdir(outside);
+    await mkdir(join(source, "review"), { recursive: true });
+    await mkdir(shared, { recursive: true });
+    await writeFile(join(outside, "private.txt"), "private");
+    await writeFile(join(source, "review/notes"), "keep local");
+    await symlink(
+      outside,
+      join(source, "redirect"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    await symlink(
+      outside,
+      join(shared, "review"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    await writeFile(join(source, "other"), "transfer");
+    await host.configure({ organizationId: "org-a", agents: [agent] });
+    await rejects(lstat(join(shared, "redirect")), { code: "ENOENT" });
+    await rejects(lstat(join(outside, "notes")), { code: "ENOENT" });
+    expect(await readFile(join(shared, "other"), "utf8")).toBe("transfer");
   } finally {
     await host.dispose();
   }

@@ -1,4 +1,8 @@
-import { managedInstructionsMarkers } from "@substrate/contracts/harness-runtime";
+import {
+  harnessKinds,
+  managedInstructionsMarkers,
+  type HarnessAgent,
+} from "@substrate/contracts/harness-runtime";
 
 import { diagnosticLog, type AcpDiagnosticLog } from "../acp/connection/diagnostics.ts";
 import { HarnessError } from "../errors.ts";
@@ -9,6 +13,7 @@ import {
   resolveAgentDirectory,
   resolveKeeperDirectory,
 } from "../paths.ts";
+import { harnessDefinitions } from "../registry.ts";
 import { writeAtomic } from "./atomic-write.ts";
 import { Effect, Semaphore } from "effect";
 import {
@@ -124,7 +129,7 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
         );
     }
   });
-  yield* collect(".opencode/skills", ".agents/skills");
+  yield* collect(harnessDefinitions.opencode.localSkills, harnessDefinitions.opencode.skills);
   for (const [path, file] of files) {
     const source = yield* managedPath(folder, file.source);
     const target = yield* managedPath(folder, path, false, true);
@@ -157,7 +162,7 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
       `${managedInstructionsMarkers.begin}\n${managedInstructionsMarkers.end}\n${original}`,
     );
   }
-  const legacySkills = yield* managedPath(folder, ".opencode/skills");
+  const legacySkills = yield* managedPath(folder, harnessDefinitions.opencode.localSkills);
   if (yield* nativeCall(() => stat(legacySkills))) {
     const backup = yield* managedPath(folder, ".agents/legacy/opencode-skills", false, true);
     yield* nativeCall(() => rename(legacySkills, backup));
@@ -165,6 +170,56 @@ export const adoptSharedLayout = Effect.fnUntraced(function* (
   const target = yield* managedPath(folder, ".agents/shared-layout-v1", false, true);
   yield* writeAtomic(target, "1\n");
 }, layoutLock.withPermits(1));
+
+/** Keep the last selection on disk so a switch made while the desktop was offline also transfers. */
+export function transferLocalSkills(folder: string, agent: HarnessAgent, log?: AcpDiagnosticLog) {
+  const warn = (relativePath: string) =>
+    Effect.sync(() =>
+      diagnosticLog(log)("harness.agent.skill-transfer-skipped", {
+        level: "warn",
+        agentId: agent.id,
+        relativePath,
+      }),
+    );
+  const copy = Effect.fnUntraced(function* (
+    source: string,
+    destination: string,
+  ): Effect.fn.Return<void, NativeLifecycleError | HarnessError> {
+    const path = yield* managedPath(folder, source);
+    for (const entry of yield* nativeCall(() => entries(path))) {
+      if (entry.isSymbolicLink()) continue;
+      const from = join(source, entry.name);
+      const to = join(destination, entry.name);
+      yield* Effect.gen(function* () {
+        if (entry.isDirectory()) {
+          yield* managedPath(folder, to, true);
+          yield* copy(from, to);
+        } else if (entry.isFile()) {
+          const input = yield* managedPath(folder, from);
+          const output = yield* managedPath(folder, to, false, true);
+          yield* nativeCall(() => copyFile(input, output, constants.COPYFILE_EXCL));
+        }
+      }).pipe(Effect.catch(() => warn(from)));
+    }
+  });
+  const marker = ".agents/last-harness";
+  return Effect.gen(function* () {
+    const file = yield* managedPath(folder, marker, false, true);
+    const saved = yield* nativeCall(() => readOptional(file));
+    if (saved === agent.harness) return;
+    const previous = harnessKinds.find((kind) => kind === saved);
+    if (previous) {
+      const source = harnessDefinitions[previous].localSkills;
+      const destination = harnessDefinitions[agent.harness].skills;
+      if (source !== destination)
+        yield* copy(source, destination).pipe(Effect.catch(() => warn(source)));
+    }
+    yield* writeAtomic(file, agent.harness);
+  }).pipe(
+    layoutLock.withPermits(1),
+    Effect.catch(() => warn(marker)),
+  );
+}
 
 /** Only publish shared skills. Claude owns existing entries, including same-name skills. */
 export function syncClaudeSkills(folder: string, agentId: string, log?: AcpDiagnosticLog) {
@@ -177,10 +232,11 @@ export function syncClaudeSkills(folder: string, agentId: string, log?: AcpDiagn
       }),
     );
   return Effect.gen(function* () {
-    const shared = yield* managedPath(folder, ".agents/skills");
+    const { skills: sharedSkills, localSkills } = harnessDefinitions.claude;
+    const shared = yield* managedPath(folder, sharedSkills);
     const skills = yield* nativeCall(() => entries(shared));
     if (!skills.length) return;
-    const native = yield* managedPath(folder, ".claude/skills", true);
+    const native = yield* managedPath(folder, localSkills, true);
     for (const entry of skills) {
       if (!entry.isDirectory() || entry.isSymbolicLink()) continue;
       const target = join(native, entry.name);
