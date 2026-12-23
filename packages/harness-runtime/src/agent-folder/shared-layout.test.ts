@@ -279,7 +279,7 @@ test.each(["same", "different"])(
   },
 );
 
-test("Claude skill adoption rejects nested junctions and unowned folders before moving anything", async () => {
+test("Claude skill quarantine requires ownership and moves nested junctions without following them", async () => {
   const directory = await agentDirectory(root, "org-a", agent.id);
   const outside = join(root, "external-project");
   const local = join(directory, ".claude/skills/review");
@@ -291,9 +291,61 @@ test("Claude skill adoption rejects nested junctions and unowned folders before 
     code: "invalid-config",
   });
   await symlink(outside, join(local, "scripts"), process.platform === "win32" ? "junction" : "dir");
-  await rejects(runLifecycle(syncClaudeSkills(directory, owner)), { code: "invalid-config" });
-  expect((await lstat(local)).isDirectory()).toBe(true);
+  const backups: string[] = [];
+  await runLifecycle(
+    syncClaudeSkills(directory, owner, (event, fields) => {
+      if (event === "harness.agent.claude-skill-quarantined") backups.push(String(fields.backup));
+    }),
+  );
+  expect(backups).toHaveLength(1);
+  expect((await lstat(join(directory, backups[0]!, "scripts"))).isSymbolicLink()).toBe(true);
+  await rejects(lstat(local), { code: "ENOENT" });
   await rejects(lstat(join(directory, ".agents/skills/review")), { code: "ENOENT" });
+});
+
+test("Claude quarantines unexpected entries once and restores only links with shared skills", async () => {
+  const directory = await agentDirectory(root, "org-a", agent.id);
+  const native = join(directory, ".claude/skills");
+  const shared = join(directory, ".agents/skills/review");
+  const outside = join(root, "external-project");
+  const owner = { accountDirectory: root, organizationId: "org-a", agentId: agent.id };
+  await mkdir(shared, { recursive: true });
+  await writeFile(join(shared, "SKILL.md"), "---\nname: review\n---\n\nShared.");
+  await mkdir(outside);
+  await writeFile(join(outside, "SKILL.md"), "Private external instructions");
+  await mkdir(join(native, "empty"), { recursive: true });
+  await mkdir(join(native, "malformed"));
+  await writeFile(join(native, "malformed", "SKILL.md"), "---\nname: [\n---\n\nBroken.");
+  await mkdir(join(native, "incomplete"));
+  await writeFile(join(native, "incomplete", "notes.txt"), "Save me");
+  await mkdir(join(native, "Invalid Name"));
+  await writeFile(join(native, "Invalid Name", "SKILL.md"), "Custom");
+  await writeFile(join(native, "unexpected"), "Private file");
+  await symlink(outside, join(native, "review"), process.platform === "win32" ? "junction" : "dir");
+  const backups = new Map<string, string>();
+  const sync = () =>
+    runLifecycle(
+      syncClaudeSkills(directory, owner, (event, fields) => {
+        if (event === "harness.agent.claude-skill-quarantined")
+          backups.set(String(fields.relativePath), join(directory, String(fields.backup)));
+      }),
+    );
+  await sync();
+  expect(backups.size).toBe(6);
+  const saved = (name: string) => backups.get(`.claude/skills/${name}`)!;
+  expect((await lstat(saved("empty"))).isDirectory()).toBe(true);
+  expect(await readFile(join(saved("malformed"), "SKILL.md"), "utf8")).toBe(
+    "---\nname: [\n---\n\nBroken.",
+  );
+  expect(await readFile(join(saved("incomplete"), "notes.txt"), "utf8")).toBe("Save me");
+  expect(await readFile(join(saved("Invalid Name"), "SKILL.md"), "utf8")).toBe("Custom");
+  expect(await readFile(saved("unexpected"), "utf8")).toBe("Private file");
+  expect((await lstat(saved("review"))).isSymbolicLink()).toBe(true);
+  expect(await readFile(join(native, "review", "SKILL.md"), "utf8")).toContain("Shared.");
+  expect(await readFile(join(outside, "SKILL.md"), "utf8")).toBe("Private external instructions");
+  backups.clear();
+  await sync();
+  expect(backups.size).toBe(0);
 });
 
 test("a Windows line ending on the Claude bridge does not block the agent", async () => {

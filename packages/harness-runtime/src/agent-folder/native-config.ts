@@ -9,6 +9,12 @@ import { readdir, unlink, writeFile } from "node:fs/promises";
 import { parseDocument } from "yaml";
 import { z } from "zod";
 
+export function skillDocument(text: string) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
+  if (!match) return undefined;
+  return { frontmatter: parseDocument(match[1]), content: match[2].replace(/^\r?\n/, "") };
+}
+
 export const scanNativeSkills = Effect.fnUntraced(function* (
   directory: string,
   harness: HarnessKind,
@@ -28,12 +34,12 @@ export const scanNativeSkills = Effect.fnUntraced(function* (
     );
     const text = yield* nativeCall(() => readOptional(path));
     if (!text) continue;
-    const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text);
-    if (!match)
+    const document = skillDocument(text);
+    if (!document)
       return yield* Effect.fail(
         new HarnessError("invalid-skill", `Skill lacks YAML frontmatter: ${entry.name}`),
       );
-    const frontmatter = parseDocument(match[1]);
+    const { frontmatter, content } = document;
     if (frontmatter.errors.length)
       return yield* Effect.fail(
         new HarnessError("invalid-skill", `Invalid YAML frontmatter: ${entry.name}`),
@@ -43,7 +49,7 @@ export const scanNativeSkills = Effect.fnUntraced(function* (
       id: entry.name,
       name: field("name") || entry.name,
       description: field("description"),
-      content: match[2].replace(/^\r?\n/, ""),
+      content,
     });
   }
   return skills;

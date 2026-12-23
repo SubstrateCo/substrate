@@ -13,6 +13,7 @@ import {
   resolveKeeperDirectory,
 } from "../paths.ts";
 import { writeAtomic } from "./atomic-write.ts";
+import { skillDocument } from "./native-config.ts";
 import { validateTree } from "./skill-packages.ts";
 import { Effect, Semaphore } from "effect";
 import {
@@ -27,7 +28,7 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 const bridge = "@AGENTS.md\n";
 const isBridge = (text: string) => /^@AGENTS\.md(?:\r?\n)?$/.test(text);
@@ -187,6 +188,32 @@ const verifyOwner = Effect.fnUntraced(function* (
   if (expected !== folder) return yield* Effect.fail(new AgentFileConflict(path));
 });
 
+const quarantineClaudeEntry = Effect.fnUntraced(function* (
+  folder: string,
+  name: string,
+  owner: ManagedAgentFolder,
+  reason: string,
+  log?: AcpDiagnosticLog,
+) {
+  const relativePath = `.claude/skills/${name}`;
+  if (owner.keeper) return yield* Effect.fail(new AgentFileConflict(relativePath));
+  yield* verifyOwner(folder, owner, relativePath);
+  const backup = `.agents/backups/claude-skills/${crypto.randomUUID()}/${name}`;
+  // Check both parents. Rename the directory entry itself, even when it is an outside junction.
+  yield* Effect.gen(function* () {
+    const native = yield* managedPath(folder, ".claude/skills");
+    const target = yield* managedPath(folder, backup, false, true);
+    yield* nativeCall(() => rename(join(native, name), target));
+  }).pipe(Effect.mapError(() => new AgentFileConflict(relativePath)));
+  diagnosticLog(log)("harness.agent.claude-skill-quarantined", {
+    level: "warn",
+    agentId: owner.agentId,
+    relativePath,
+    backup,
+    reason,
+  });
+});
+
 // Claude can create a real directory after the one-time shared layout import.
 const adoptClaudeSkill = Effect.fnUntraced(function* (
   folder: string,
@@ -196,8 +223,9 @@ const adoptClaudeSkill = Effect.fnUntraced(function* (
 ) {
   const relativePath = `.claude/skills/${name}`;
   const conflict = new AgentFileConflict(relativePath);
-  if (!packageSkillNameSchema.safeParse(name).success || owner.keeper)
-    return yield* Effect.fail(conflict);
+  if (owner.keeper) return yield* Effect.fail(conflict);
+  if (!packageSkillNameSchema.safeParse(name).success)
+    return yield* quarantineClaudeEntry(folder, name, owner, "invalid-name", log);
   yield* verifyOwner(folder, owner, relativePath);
   const source = yield* managedPath(folder, relativePath);
   const shared = yield* managedPath(folder, ".agents/skills", true);
@@ -207,19 +235,28 @@ const adoptClaudeSkill = Effect.fnUntraced(function* (
   const check = (path: string) =>
     validateTree(path).pipe(
       Effect.catchDefect((error) =>
-        error instanceof HarnessError ? Effect.fail(conflict) : Effect.die(error),
+        error instanceof HarnessError ? Effect.succeed(undefined) : Effect.die(error),
       ),
     );
   const digest = yield* check(source);
+  if (digest === undefined)
+    return yield* quarantineClaudeEntry(folder, name, owner, "unsafe-skill", log);
   if (!(yield* nativeCall(() => stat(join(source, "SKILL.md"))))?.isFile())
-    return yield* Effect.fail(conflict);
+    return yield* quarantineClaudeEntry(folder, name, owner, "missing-skill-file", log);
+  const document = skillDocument(
+    yield* nativeCall(() => readFile(join(source, "SKILL.md"), "utf8")),
+  );
+  if (!document || document.frontmatter.errors.length)
+    return yield* quarantineClaudeEntry(folder, name, owner, "invalid-skill-file", log);
   const fields = { agentId: owner.agentId, relativePath };
   if (!existing) {
     yield* nativeCall(() => rename(source, destination));
     diagnosticLog(log)("harness.agent.claude-skill-adopted", { ...fields, level: "info" });
-    return;
+    return true;
   }
-  const different = digest !== (yield* check(destination));
+  const sharedDigest = yield* check(destination);
+  if (sharedDigest === undefined) return yield* Effect.fail(conflict);
+  const different = digest !== sharedDigest;
   const backup = `.agents/backups/claude-skills/${crypto.randomUUID()}/${name}`;
   const path = yield* managedPath(folder, backup, false, true);
   yield* nativeCall(() => rename(source, path));
@@ -248,12 +285,20 @@ export const syncClaudeSkills = Effect.fnUntraced(function* (
     const path = join(native, entry.name);
     const expected = join(shared, entry.name);
     if (entry.isDirectory() && !entry.isSymbolicLink() && owner) {
-      yield* adoptClaudeSkill(folder, entry.name, owner, log);
-      names.add(entry.name);
+      if (yield* adoptClaudeSkill(folder, entry.name, owner, log)) names.add(entry.name);
       continue;
     }
-    if (!entry.isSymbolicLink() || resolve(yield* nativeCall(() => readlink(path))) !== expected)
-      return yield* Effect.fail(new AgentFileConflict(`.claude/skills/${entry.name}`));
+    if (!entry.isSymbolicLink() || (yield* nativeCall(() => readlink(path))) !== expected) {
+      if (!owner) return yield* Effect.fail(new AgentFileConflict(`.claude/skills/${entry.name}`));
+      yield* quarantineClaudeEntry(
+        folder,
+        entry.name,
+        owner,
+        entry.isSymbolicLink() ? "unexpected-link" : "unexpected-file",
+        log,
+      );
+      continue;
+    }
     if (!names.has(entry.name)) yield* nativeCall(() => unlink(path));
   }
   for (const name of names) {

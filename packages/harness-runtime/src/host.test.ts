@@ -218,7 +218,7 @@ const open = {
   mcpServers: [],
 };
 
-test("a Claude skill conflict blocks only that agent, including idle reuse, until repaired", async () => {
+test("failed Claude skill quarantine blocks only that agent, including idle reuse, until repaired", async () => {
   const logs: AcpDiagnosticFields[] = [];
   const f = await host({
     log: (event, fields) => {
@@ -235,6 +235,8 @@ test("a Claude skill conflict blocks only that agent, including idle reuse, unti
     await f.host.configure(config);
     await f.host.execute(open);
     await writeFile(path, "Private custom rules");
+    const blocked = join(root, "orgs", "org-a", agentId, ".agents", "backups");
+    await writeFile(blocked, "Keep this file");
     const shared = join(root, "orgs", "org-a", agentId, "AGENTS.md");
     await writeFile(shared, "Shared custom rules");
     await f.host.configure(config);
@@ -255,7 +257,8 @@ test("a Claude skill conflict blocks only that agent, including idle reuse, unti
       code: "invalid-config",
     });
     expect(JSON.stringify(logs)).not.toContain("Private custom rules");
-    await rm(path);
+    expect(await readFile(blocked, "utf8")).toBe("Keep this file");
+    await rm(blocked);
     expect((await f.host.execute(open)).agentId).toBe(agentId);
     expect(await readFile(shared, "utf8")).toContain("Shared custom rules");
   } finally {
