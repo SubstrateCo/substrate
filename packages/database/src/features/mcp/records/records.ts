@@ -9,7 +9,6 @@ import { attachmentTypes, type EntityType } from "@substrate/contracts/records";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
-import { entities } from "../../../core/entities/schema";
 import { linkRepository } from "../../../core/links/repository";
 import { permissionRepository } from "../../../core/permissions/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
@@ -41,7 +40,6 @@ import { mcpTaskQueries } from "../projects/tasks";
 import { mcpInterfaceTools } from "../tables/interfaces";
 import { mcpTableTools } from "../tables/tables";
 import { recordMetadata } from "./metadata";
-import { and, eq } from "drizzle-orm";
 
 /** The other end of a link: exactly one of a record and a message. */
 function linkEnd(input: { otherRecordId?: string; messageId?: string; relation: string }) {
@@ -81,7 +79,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
   return {
     async get({ recordId, includeMetadata }: McpInput<"get_record">) {
       // One authorized entity probe selects exactly one domain reader.
-      const { entity } = await ctx.requireAccess(recordId, "view");
+      const { entity, container } = await ctx.requireAccess(recordId, "view");
       const loaders = {
         channel: async () => {
           const channel = await loadConversation(ctx.db, identity, recordId);
@@ -118,17 +116,6 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       if (entity.entityType === "actor") throw new AccessDeniedError();
       const detail = await loaders[entity.entityType]();
       const location = entity.accessEntityId === recordId ? null : entity.accessEntityId;
-      const [container] = location
-        ? await ctx.db
-            .select({ archivedAt: entities.archivedAt })
-            .from(entities)
-            .where(
-              and(
-                eq(entities.organizationId, ctx.scope.organizationId),
-                eq(entities.entityId, location),
-              ),
-            )
-        : [];
       let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
       // A task's detail already carries its files.
       if (entity.entityType === "task" && "attachments" in detail) attachments = detail.attachments;
@@ -138,7 +125,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         recordId,
         type: entity.entityType,
         title: displayTitleOf(entity),
-        archived: !!(entity.archivedAt || container?.archivedAt),
+        archived: !!(entity.archivedAt || container.archivedAt),
         location,
         responsibleActorEntityId: entity.responsibleActorEntityId,
         createdByActorEntityId: entity.createdByActorEntityId,
