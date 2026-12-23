@@ -10,7 +10,7 @@ import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
 import { setupDatabase } from "../../../testing/database/database";
-import { recordQueries } from "../../../testing/queries";
+import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
 import { mcpRecordTools } from "./records";
@@ -82,6 +82,46 @@ test.each(["table"] as const)(
     expect(probes).toHaveLength(2);
   },
 );
+
+test("get_record reuses authorized container archive state without extra archive queries", async () => {
+  const task = await recordFixtures.task(ownerContext());
+  const { entity } = await ownerContext().requireAccess(task.entityId, "view");
+  const projectId = entity.accessEntityId;
+  for (const [projectArchived, taskArchived] of [
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const) {
+    for (const [entityId, archived] of [
+      [projectId, projectArchived],
+      [task.entityId, taskArchived],
+    ] as const)
+      await f.db
+        .update(entities)
+        .set({ archivedAt: archived ? new Date() : null })
+        .where(eq(entities.entityId, entityId));
+    for (const recordId of [projectId, task.entityId]) {
+      const tracked = recordQueries();
+      const ctx = new RepositoryContext(tracked.db, ownerContext().scope);
+      const record = await mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA }).get({
+        recordId,
+      });
+      expect(record).toMatchObject({
+        recordId,
+        type: recordId === projectId ? "project" : "task",
+        location: recordId === projectId ? null : projectId,
+        archived: projectArchived || (recordId === task.entityId && taskArchived),
+      });
+      expect(
+        tracked.queries.filter(
+          (query) =>
+            selectsFrom(query, "entities") && query.startsWith('select "archived_at" from'),
+        ),
+      ).toHaveLength(0);
+    }
+  }
+});
 
 test.each(["file", "file_folder", "table", "interface"] as const)(
   "a %s batch waits for approval and deletes every selected record",
