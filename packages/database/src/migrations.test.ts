@@ -147,6 +147,8 @@ test("renamed contact and interaction tools keep their receipts, proposals and i
 test.each([
   ["0015_retired_tool_proposals", "delete_task"],
   ["0023_typed_delete_proposals", "delete_record"],
+  ["0097_record_batch_proposals", "archive_record"],
+  ["0097_record_batch_proposals", "update_tasks"],
 ])("%s expires only pending proposals for retired tools", async (migrationName, oldTool) => {
   const migration = readFileSync(
     new URL(`../migrations/${migrationName}.sql`, import.meta.url),
@@ -171,10 +173,13 @@ test.each([
   await (await ownerAgentWork(f.db, fixture.owner)).declineProposal(decided.id);
   // Proposals saved before the merge name the old tool.
   for (const { id, taskId } of [retired, decided]) {
-    const oldAction = {
-      tool: oldTool!,
-      input: { [oldTool === "delete_task" ? "taskId" : "recordId"]: taskId },
-    };
+    const oldAction =
+      oldTool === "update_tasks"
+        ? { tool: oldTool, input: { updates: [{ taskId, changes: { title: "Earlier" } }] } }
+        : {
+            tool: oldTool!,
+            input: { [oldTool === "delete_task" ? "taskId" : "recordId"]: taskId },
+          };
     await f.db
       .update(agentRequests)
       .set({ proposedAction: oldAction, actionHash: await proposalActionHash(oldAction) })
@@ -189,6 +194,16 @@ test.each([
     )[0]!.status;
   const decidedStatus = await statusOf(decided.id);
   expect(decidedStatus).not.toBe("pending");
+  if (oldTool === "update_tasks") {
+    const action = {
+      tool: oldTool,
+      input: { updates: [{ recordId: current.taskId, changes: { title: "Current" } }] },
+    };
+    await f.db
+      .update(agentRequests)
+      .set({ proposedAction: action, actionHash: await proposalActionHash(action) })
+      .where(eq(agentRequests.id, current.id));
+  }
 
   await f.db.execute(sql.raw(migration));
 

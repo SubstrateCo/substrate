@@ -680,6 +680,20 @@
       "when": 1797973391667,
       "tag": "0096_remove_crm",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1797985036744,
+      "tag": "0097_record_batch_proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797985036745,
+      "tag": "0098_record_batch_scripts",
+      "breakpoints": true
     }
   ]
 }
