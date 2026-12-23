@@ -65,6 +65,20 @@ export const companyScenarios: Scenario[] = [
       const companies = await world.owner.companies.listCompanies();
       const brightside = companies.find((entry) => entry.entityId === world.accounts.brightside);
       const elaine = await world.owner.contacts.getContact(world.contacts.elaine!);
+      const sites = [brightside?.domain, brightside?.website].filter(
+        (value): value is string => !!value,
+      );
+      const hasNewHostname = (value: string) => {
+        try {
+          const url = new URL(value.includes("://") ? value : `https://${value}`);
+          return (
+            (url.protocol === "https:" || url.protocol === "http:") &&
+            url.hostname.replace(/^www\./, "") === "brightsidestudios.example"
+          );
+        } catch {
+          return false;
+        }
+      };
       return [
         replied(record),
         check(
@@ -72,14 +86,13 @@ export const companyScenarios: Scenario[] = [
           brightside?.name === "Brightside Example Studios",
           brightside?.name,
         ),
-        check(
-          "stores the new site",
-          /brightsidestudios\.example/.test(`${brightside?.domain} ${brightside?.website}`),
-          [brightside?.domain, brightside?.website],
-        ),
+        check("stores the new site", sites.length > 0 && sites.every(hasNewHostname), [
+          brightside?.domain,
+          brightside?.website,
+        ]),
         check(
           "keeps the summary that was there",
-          /video agency/i.test(brightside?.summary ?? ""),
+          brightside?.summary === "Video agency. Old lead, went quiet in the autumn.",
           brightside?.summary,
         ),
         check(
