@@ -37,6 +37,36 @@ test("a term in an operation's name ranks it above a term in its description", (
   ]);
 });
 
+test("search matches plurals and punctuation without losing exact name-word preference", () => {
+  const catalog = new Map([
+    ["create_category", tool("Create a category.")],
+    ["list_categories", tool("List categories before you create one.")],
+    ["update_entry", tool("Change one entry.")],
+    ["update_entries", tool("Change several entries.")],
+  ]);
+  expect(
+    searchOperations(catalog, { query: "CREATE categories" }).items.map((item) => item.name),
+  ).toEqual(["create_category", "list_categories"]);
+  expect(
+    searchOperations(catalog, { query: "update_entries" }).items.map((item) => item.name),
+  ).toEqual(["update_entries", "update_entry"]);
+  expect(
+    searchOperations(catalog, { query: "update-entry" }).items.map((item) => item.name),
+  ).toEqual(["update_entry", "update_entries"]);
+});
+
+test("whole name words outrank partial matches and partial queries still work", () => {
+  const catalog = new Map([
+    ["read_file", tool("Read a file.")],
+    ["read_profile", tool("Read a profile.")],
+  ]);
+  expect(searchOperations(catalog, { query: "prof" }).items[0]?.name).toBe("read_profile");
+  expect(searchOperations(catalog, { query: "file" }).items[0]?.name).toBe("read_file");
+  expect(searchOperations(catalog, { query: "files" }).items.map((item) => item.name)).toEqual([
+    "read_file",
+  ]);
+});
+
 test("previews stay within the result size, and truncated says that more matched", () => {
   const long = new Map(
     Array.from({ length: 8 }, (_, index) => [`operation_${index}`, tool("é".repeat(1_000))]),
