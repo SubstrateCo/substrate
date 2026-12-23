@@ -68,7 +68,7 @@ export default defineRailway(() => {
       SMTP_SECURE: "true",
       SMTP_USER: "resend",
       SMTP_PASSWORD: preserve(),
-      EMAIL_FROM: "Substrate <noreply@substrateco.xyz>",
+      EMAIL_FROM: "Substrate <hello@substrateco.xyz>",
       // "Substrate Web Production" OAuth client in GCP project substrate-515521.
       GOOGLE_CLIENT_ID: "101818974635-3dgl6172j9499tn9v967m5sq78pimtem.apps.googleusercontent.com",
       GOOGLE_CLIENT_SECRET: preserve(),
