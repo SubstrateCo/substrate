@@ -54,7 +54,7 @@ async function intakeForm(actor: Actor) {
     name: "Feature requests",
     columns: [{ id: request, name: "Request", type: "text", multiline: false }],
   });
-  const count = `const page = await substrate.query_table_rows({ tableId: "${table.entityId}", limit: 100 })\nreturn { count: page.rows.length }`;
+  const count = `const page = await substrate.query_table_rows({ tableId: "${table.entityId}", limit: 100 })\nreturn { count: page.items.length }`;
   await interfaces(actor, {
     action: "createInterface",
     requestId: randomUUID(),
@@ -85,7 +85,7 @@ async function intakeForm(actor: Actor) {
       scripts: {
         load: count,
         actions: {
-          add: `if (!params.text) return {}\nawait substrate.mutate_table_rows({ requestId: crypto.randomUUID(), tableId: "${table.entityId}", expectedSchemaVersion: 1, mutations: [{ action: "create", values: { "${request}": params.text } }] })\nconst page = await substrate.query_table_rows({ tableId: "${table.entityId}", limit: 100 })\nreturn { count: page.rows.length, draft: "" }`,
+          add: `if (!params.text) return {}\nawait substrate.mutate_table_rows({ requestId: crypto.randomUUID(), tableId: "${table.entityId}", expectedSchemaVersion: 1, mutations: [{ action: "create", values: { "${request}": params.text } }] })\nconst page = await substrate.query_table_rows({ tableId: "${table.entityId}", limit: 100 })\nreturn { count: page.items.length, draft: "" }`,
         },
       },
     },

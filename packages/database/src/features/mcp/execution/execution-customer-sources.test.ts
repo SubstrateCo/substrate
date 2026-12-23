@@ -26,7 +26,7 @@ test("company tools share companies with the workspace and replay without duplic
   const created = (await call("create_companies", input)).records[0]!.detail;
   expect(created.record).not.toHaveProperty("ownerActorEntityId");
   expect((await call("create_companies", input)).records[0]!.detail).toEqual(created);
-  const listed = await call("list_companies", { search: "Customer" });
+  const listed = await call("list_companies", { query: "Customer" });
   expect(listed.items.map((row) => row.entityId)).toEqual([created.record.entityId]);
   expect(
     detail("company", await call("get_record", { recordId: other.entityId })).record,

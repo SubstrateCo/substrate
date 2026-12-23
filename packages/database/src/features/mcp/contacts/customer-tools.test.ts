@@ -154,22 +154,28 @@ test("interactions are read by company, searched by period and words, read and c
   const other = await interaction(ben, "Pricing question", "2026-11-03T10:00:00Z");
   await interaction(ada, "Kickoff", "2026-09-01T10:00:00Z");
 
-  const accountHistory = await call("list_interactions", { entityId: northwind });
+  await account("Unrelated");
+  const companies = await call("list_companies", { query: "north" });
+  expect(companies.items.map((row) => row.entityId)).toEqual([northwind]);
+  const contacts = await call("list_contacts", { query: "ada" });
+  expect(contacts.items.map((row) => row.contact.entityId)).toEqual([ada]);
+
+  const accountHistory = await call("list_interactions", { recordId: northwind });
   expect(accountHistory.items.map((row) => row.summary)).toEqual([
     "Intro call about renewal",
     "Kickoff",
   ]);
   expect(
-    (await call("list_interactions", { entityId: northwind, linkedOnly: true })).items,
+    (await call("list_interactions", { recordId: northwind, linkedOnly: true })).items,
   ).toEqual([]);
 
   const ids = async (input: WorkspaceApiRequest["input"]) =>
     (await call("list_interactions", input)).items.map((row) => row.entityId);
   const november = { from: "2026-11-01T00:00:00Z", until: "2026-12-01T00:00:00Z" };
   expect(await ids(november)).toEqual([other, intro]);
-  expect(await ids({ ...november, search: "renewal" })).toEqual([intro]);
+  expect(await ids({ ...november, query: "renewal" })).toEqual([intro]);
   expect(await ids({ ...november, companyEntityId: northwind })).toEqual([intro]);
-  expect((await ids({ search: "Kickoff" })).length).toBe(1);
+  expect((await ids({ query: "Kickoff" })).length).toBe(1);
   expect(await rejection(call("list_interactions", { from: november.from }))).toBeInstanceOf(
     ZodError,
   );

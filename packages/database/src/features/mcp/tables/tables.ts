@@ -16,11 +16,12 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
       const found = (await tables.list()).filter(
         (table) => !query || table.name.toLowerCase().includes(query),
       );
-      if (found.length > tablesWithColumns) return { tables: found };
+      if (found.length > tablesWithColumns) return { items: found, nextCursor: null };
       // The list holds only tables the agent can view, so their columns need no second check.
       const columns = await tables.columnsOfTables(found.map((table) => table.entityId));
       return {
-        tables: found.map((table) => ({ ...table, columns: columns.get(table.entityId) ?? [] })),
+        items: found.map((table) => ({ ...table, columns: columns.get(table.entityId) ?? [] })),
+        nextCursor: null,
       };
     },
     get: async ({ tableId }: { tableId: string }) => ({
@@ -28,7 +29,10 @@ export function mcpTableTools(ctx: RepositoryContext, identity: SessionIdentity)
       // get checked that the agent can view the table.
       actors: await tables.workspaceActors(),
     }),
-    query: (input: McpInput<"query_table_rows">) => tables.query(input),
+    query: async (input: McpInput<"query_table_rows">) => {
+      const { rows, ...page } = await tables.query(input);
+      return { items: rows, ...page };
+    },
     row: async (input: { tableId: string; rowId: string }) => ({
       ...(await tables.getRow(input.tableId, input.rowId)),
       linked: await linkSummary(ctx, identity, input.rowId),

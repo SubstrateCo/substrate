@@ -91,7 +91,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       companyEntityId: input.companyEntityId,
       kind: input.kind,
       origin: input.origin,
-      search: input.search,
+      search: input.query,
       beforeOccurredAt: position.value?.occurredAt,
       beforeEntityId: position.value?.entityId,
     });
@@ -183,7 +183,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
   );
   return {
     addContactDetails,
-    async list({ email, phone, countryCode, cursor, ...input }: McpInput<"list_contacts">) {
+    async list({ email, phone, countryCode, cursor, query, ...input }: McpInput<"list_contacts">) {
       if (email || phone) {
         if (email && phone) throw new ValidationError("Search by email or by phone, not both.");
         const rows = await contacts.findByIdentifier({
@@ -197,12 +197,19 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         };
       }
       const limit = input.limit ?? 25;
-      const position = afterEntityCursor(context, "list_contacts", { ...input, cursor });
+      const position = afterEntityCursor(context, "list_contacts", { ...input, query, cursor });
       const page = await pageAfterEntity(
         limit,
-        (take) => contacts.listContacts({ ...input, afterEntityId: position.value, limit: take }),
+        (take) =>
+          contacts.listContacts({
+            ...input,
+            search: query,
+            afterEntityId: position.value,
+            limit: take,
+          }),
         async (last) =>
-          (await contacts.listContacts({ ...input, afterEntityId: last, limit: 1 })).length > 0,
+          (await contacts.listContacts({ ...input, search: query, afterEntityId: last, limit: 1 }))
+            .length > 0,
         (row) => row.contact.entityId,
       );
       return { items: page.items, nextCursor: position.next(page.next) };
@@ -244,21 +251,18 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         { ...input, cursor },
         interactionCursor,
       );
-      const { entityId } = input;
-      if (!entityId) return searchInteractions(input, position);
-      const searchFilters = [input.from, input.contactEntityId, input.companyEntityId, input.kind];
-      if (searchFilters.some(Boolean))
-        throw new ValidationError(
-          "With entityId, leave out from, until, contactEntityId, companyEntityId and kind. Leave entityId out to search with them.",
-        );
-      const access = await context.requireAccess(entityId, "view");
+      const { recordId } = input;
+      if (!recordId) return searchInteractions(input, position);
+      const access = await context.requireAccess(recordId, "view");
       const { entity } = access;
+      if (input.linkedOnly && entity.entityType !== "company")
+        throw new ValidationError("linkedOnly requires a company recordId.");
       const page = async (limit: number, before?: { occurredAt: string; entityId: string }) =>
         entity.entityType === "contact"
           ? presentInteractions(
               context,
               await contactInteractionRepository(context).listForContact(
-                entityId,
+                recordId,
                 {
                   limit,
                   before: before && {
@@ -269,7 +273,7 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
                 access,
               ),
             )
-          : contactRecordsRepository(context).timeline(entityId, {
+          : contactRecordsRepository(context).timeline(recordId, {
               limit,
               beforeOccurredAt: before?.occurredAt,
               beforeEntityId: before?.entityId,

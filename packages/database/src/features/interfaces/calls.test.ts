@@ -97,7 +97,7 @@ async function setup() {
 test("a viewer's script reads only the data the viewer can read, not the interface author's", async () => {
   const { table, call, run } = await setup();
   const read = call("query_table_rows", { tableId: table.entityId });
-  expect((await run("alice", read)).result).toMatchObject({ rows: [expect.anything()] });
+  expect((await run("alice", read)).result).toMatchObject({ items: [expect.anything()] });
   expect(await rejection(run("bob", read))).toBeInstanceOf(AccessDeniedError);
   await tablesRepository(context(f.alice)).share({
     requestId: crypto.randomUUID(),
@@ -105,7 +105,7 @@ test("a viewer's script reads only the data the viewer can read, not the interfa
     actorEntityId: f.bob,
     level: "view",
   });
-  expect((await run("bob", read)).result).toMatchObject({ rows: [expect.anything()] });
+  expect((await run("bob", read)).result).toMatchObject({ items: [expect.anything()] });
 });
 
 test("a script call reads the enabled apps once", async () => {
@@ -120,7 +120,7 @@ test("a script call reads the enabled apps once", async () => {
     >[2],
     unexpectedFileReader,
   );
-  expect(result.result).toMatchObject({ rows: [expect.anything()] });
+  expect(result.result).toMatchObject({ items: [expect.anything()] });
   // The interfaces check and the tool's own app check share one read. Before: 2.
   expect(
     recorded.queries.filter((query) => query.includes('from "organization_apps"')),
@@ -209,7 +209,7 @@ test("a shared interface reads each viewer's own calendars and can save an event
   expect(
     (await run("alice", call("query_table_rows", { tableId: table.entityId }))).result,
   ).toMatchObject({
-    rows: expect.arrayContaining([
+    items: expect.arrayContaining([
       expect.objectContaining({ values: { [column.id]: "Alice meeting" } }),
     ]),
   });

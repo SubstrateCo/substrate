@@ -11,7 +11,7 @@ import {
   createdContact,
 } from "./customer-results.ts";
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
-import { creationMetadata } from "./object-metadata.ts";
+import { creationMetadata, creationMetadataInput } from "./object-metadata.ts";
 import { batchTargets, recordBatch, recordBatchResult, recordUpdates } from "./record-batch.ts";
 import {
   byAction,
@@ -19,6 +19,7 @@ import {
   jsonRecord,
   page,
   pageInput,
+  queryInput,
   recordResult,
   requestId,
   timestamp,
@@ -39,13 +40,7 @@ export const contactDetailActions = [
 const contactResult = z.object({
   record: contactDetail.describe("The full contact record; its ID is profile.entityId."),
 });
-const interactionItems = z.object({
-  items: z.array(jsonRecord),
-  nextCursor: z
-    .string()
-    .nullable()
-    .describe("Continuation when more interactions follow; null on the last page."),
-});
+const interactionItems = page(jsonRecord);
 const mutations = byAction([...contactWrite.options, ...interactionWrite.options]);
 const identifier = mutations.addIdentifier.shape;
 const address = mutations.addAddress.shape;
@@ -71,7 +66,7 @@ export const contactTools = {
       "List or search customer contacts by part of their name, ignoring case, or find the contacts with an exact email address or phone number. Phone numbers match in any format; set countryCode for a number without a country prefix. A match is a candidate, not proof of identity. With email or phone, items carry only contact.entityId and contact.displayName, on one page. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
     readOnly: true,
     input: contactsList
-      .omit({ organizationId: true, afterEntityId: true })
+      .omit({ organizationId: true, afterEntityId: true, search: true })
       .extend({
         email: contactIdentifierSearch.shape.value.optional().describe("An exact email address."),
         phone: contactIdentifierSearch.shape.value.optional().describe("A phone number."),
@@ -79,7 +74,8 @@ export const contactTools = {
           "Two letters, such as US, for a phone number without a + prefix.",
         ),
         cursor: pageInput.cursor,
-        includeMetadata: z.boolean().optional(),
+        ...queryInput,
+        ...creationMetadataInput,
       })
       .strict(),
     output: page(contactListItem).extend({ metadata: creationMetadata.optional() }),
@@ -184,17 +180,17 @@ export const contactTools = {
   list_interactions: {
     title: "List interactions",
     description:
-      "Read customer interactions, newest occurrence first. Set entityId for the history of a contact or of a company, which covers its contacts and the interactions linked to it (linkedOnly keeps only the linked ones); no other filter applies then. To filter by period, kind, origin or words in a participant's name or the summary, leave entityId out and set contactEntityId or companyEntityId, or neither for the whole workspace. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. A manual note is not proof of customer contact.",
+      "Read customer interactions, newest occurrence first. Set recordId for the history of a contact or of a company, which covers its contacts and the interactions linked to it (linkedOnly keeps only the linked ones); no other filter applies then. To filter by period, kind, origin or words in a participant's name or the summary, leave recordId out and set contactEntityId or companyEntityId, or neither for the whole workspace. A period is from (inclusive) to until (exclusive), at most 32 days; omit both for all time. A manual note is not proof of customer contact.",
     readOnly: true,
     input: z
       .object({
-        entityId: id
+        recordId: id
           .optional()
           .describe("A contact or a company. Omit to search the whole workspace."),
         linkedOnly: z
           .boolean()
           .default(false)
-          .describe("With a company entityId: only interactions linked to the record."),
+          .describe("With a company recordId: only interactions linked to the record."),
         from: timestamp.optional().describe("Workspace search only: start of the period."),
         until: timestamp.optional().describe("Workspace search only: end of the period."),
         contactEntityId: id
@@ -207,11 +203,18 @@ export const contactTools = {
           ),
         kind: interactionFields.shape.kind.optional(),
         origin: z.enum(interactionOrigins).optional().describe(interactionOrigins.join(" | ")),
-        search: z.string().trim().min(1).max(200).optional(),
+        query: queryInput.query.unwrap().min(1).optional(),
         limit: z.number().int().min(1).max(100).default(50),
         cursor: pageInput.cursor,
       })
       .strict()
+      .refine(
+        ({ recordId, linkedOnly, query, origin, kind, contactEntityId, companyEntityId, from }) =>
+          recordId
+            ? !(query || origin || kind || contactEntityId || companyEntityId || from)
+            : !linkedOnly,
+        "Use recordId alone or with linkedOnly for company history. Omit both for workspace filters.",
+      )
       .refine((value) => !value.from === !value.until, "Supply both from and until, or neither.")
       .refine(
         (value) =>

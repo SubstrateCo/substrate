@@ -86,7 +86,7 @@ test("MCP interaction responses name the acting agent without private identifier
       f.db,
       coworker.identity,
       "list_interactions",
-      { entityId: contact.record.entityId },
+      { recordId: contact.record.entityId },
       turn,
     )
   ).output;
@@ -247,7 +247,7 @@ test("customer interaction retries preserve a single manual interaction", async 
   const interaction = (await call("create_interactions", input)).records[0]!.detail;
   expect((await call("create_interactions", input)).records[0]!.detail).toEqual(interaction);
   const timeline = await call("list_interactions", {
-    entityId: input.records[0]!.participants[0]!,
+    recordId: input.records[0]!.participants[0]!,
   });
   expect(timeline.items.map((row) => row.entityId)).toEqual([interaction.record.entityId]);
   expect(timeline.items[0]?.origin).toBe("manual");
@@ -312,11 +312,11 @@ test("customer interaction pagination reaches the 51st entry with stable occurre
         summary: `Call ${index}`,
       }),
     );
-  const first = await call("list_interactions", { entityId: contact.entityId });
+  const first = await call("list_interactions", { recordId: contact.entityId });
   expect(first.items).toHaveLength(50);
   expect(first.nextCursor).not.toBeNull();
   const second = await call("list_interactions", {
-    entityId: contact.entityId,
+    recordId: contact.entityId,
     cursor: first.nextCursor,
   });
   expect(second.items).toHaveLength(1);
@@ -338,7 +338,7 @@ test("customer lists give no cursor when the last page is exactly full", async (
       occurredAt: new Date("2026-11-12T10:00:00Z"),
       summary,
     });
-  const interactions = { entityId: contact.entityId, limit: 2 };
+  const interactions = { recordId: contact.entityId, limit: 2 };
   expect((await call("list_interactions", interactions)).nextCursor).toBeNull();
   const first = await call("list_interactions", { ...interactions, limit: 1 });
   expect(first.nextCursor).not.toBeNull();
