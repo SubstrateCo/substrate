@@ -138,7 +138,7 @@ export function TablesWorkspace({
         })
       }
     >
-      <PageSidebar aria-label="Tables" mobileSurface="surface">
+      <PageSidebar aria-label="Tables">
         <PageSidebarHeader
           title="Tables"
           actions={

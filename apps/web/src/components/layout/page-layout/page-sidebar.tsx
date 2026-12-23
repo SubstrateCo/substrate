@@ -10,10 +10,9 @@ import { cva } from "class-variance-authority";
 const width = { default: 240, min: 180, max: 360 };
 
 const sidebarVariants = cva(
-  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground",
+  "flex h-full min-h-0 w-full min-w-0 flex-col bg-sidebar text-sidebar-foreground max-md:bg-surface",
   {
     variants: {
-      mobileSurface: { sidebar: "", surface: "max-md:bg-surface" },
       mobileView: {
         split: "max-md:h-auto max-md:max-h-1/2 max-md:shrink-0 max-md:border-b",
         sidebar: "max-md:h-auto max-md:flex-1",
@@ -32,13 +31,11 @@ const contentVariants = cva("min-h-0 flex-1 overflow-y-auto px-2 pt-1 pb-3", {
 
 export function PageSidebar({
   mobileNavigation,
-  mobileSurface = "sidebar",
   "aria-label": label,
   ...props
 }: Omit<ComponentProps<"aside">, "className" | "style"> & {
   "aria-label": string;
   mobileNavigation?: ReactNode;
-  mobileSurface?: "sidebar" | "surface";
 }) {
   const layout = usePageLayout("PageSidebar");
   const [saved] = useState(() =>
@@ -63,7 +60,7 @@ export function PageSidebar({
           aria-label={label}
           inert={covered || undefined}
           aria-hidden={covered || undefined}
-          className={sidebarVariants({ mobileSurface, mobileView: layout.mobileView ?? "split" })}
+          className={sidebarVariants({ mobileView: layout.mobileView ?? "split" })}
           style={undefined}
         />
       </ResizablePanel>

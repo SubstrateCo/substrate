@@ -69,7 +69,7 @@ export function AgentsWorkspaceSidebar({
   const mobileEmpty =
     !desktop && catalog.status === "ready" && agents.length === 0 && assistants.length === 0;
   return (
-    <PageSidebar aria-label="Agents" mobileSurface="surface">
+    <PageSidebar aria-label="Agents">
       <PageSidebarHeader
         mobileSearch
         title="Agents"

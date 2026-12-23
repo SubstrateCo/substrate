@@ -252,12 +252,7 @@ export function ConversationSidebar({
 
   return (
     <SidebarCalls>
-      <PageSidebar
-        id={sidebarId}
-        aria-label="Conversations"
-        aria-busy={loading}
-        mobileSurface="surface"
-      >
+      <PageSidebar id={sidebarId} aria-label="Conversations" aria-busy={loading}>
         <ControlTarget asChild mode="phone-icons">
           <PageSidebarHeader
             mobileSearch

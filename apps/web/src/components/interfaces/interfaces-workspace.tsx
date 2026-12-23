@@ -119,7 +119,7 @@ export function InterfacesWorkspace({
         })
       }
     >
-      <PageSidebar aria-label="Interfaces" mobileSurface="surface">
+      <PageSidebar aria-label="Interfaces">
         <PageSidebarHeader
           title="Interfaces"
           actions={

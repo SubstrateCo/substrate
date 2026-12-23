@@ -131,14 +131,14 @@ export function CalendarWeek({
           single ? "min-w-0" : "min-w-[calc(350cqw-8.75rem)] md:min-w-xl",
         )}
       >
-        <div className="sticky top-0 z-30 shrink-0 bg-background">
+        <div className="sticky top-0 z-30 shrink-0 bg-background max-md:bg-surface">
           <div
             className={cn(
               "flex shrink-0 border-b md:scrollbar-gutter-stable md:overflow-y-hidden",
               single && "max-md:hidden",
             )}
           >
-            <div className="sticky left-0 z-10 w-14 shrink-0 bg-background" />
+            <div className="sticky left-0 z-10 w-14 shrink-0 bg-background max-md:bg-surface" />
             <div
               data-testid="week-day-headings"
               className={cn("grid flex-1", single ? "grid-cols-1" : "grid-cols-7")}
@@ -171,7 +171,7 @@ export function CalendarWeek({
           </div>
           {hasAllDay && (
             <div className="flex shrink-0 border-b md:scrollbar-gutter-stable md:overflow-y-hidden">
-              <div className="sticky left-0 z-10 flex w-14 shrink-0 items-start justify-end bg-background px-2 py-1.5 text-xs text-muted-foreground">
+              <div className="sticky left-0 z-10 flex w-14 shrink-0 items-start justify-end bg-background px-2 py-1.5 text-xs text-muted-foreground max-md:bg-surface">
                 All day
               </div>
               <div
@@ -195,7 +195,10 @@ export function CalendarWeek({
           className="md:min-h-0 md:flex-1 md:scrollbar-gutter-stable md:overflow-y-auto"
         >
           <div className="relative flex h-480">
-            <div aria-hidden="true" className="sticky left-0 z-20 w-14 shrink-0 bg-background">
+            <div
+              aria-hidden="true"
+              className="sticky left-0 z-20 w-14 shrink-0 bg-background max-md:bg-surface"
+            >
               {hours.map((hour) => (
                 <div key={hour} className="relative h-20">
                   {hour > 0 && (

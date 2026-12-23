@@ -304,7 +304,16 @@
 /* Keep the work canvas, navigation, and controls on distinct, quiet layers. */
 [data-slot="page-layout"]:has([data-page-outlet]) {
   --border: color-mix(in oklch, var(--foreground) 17%, var(--surface));
-  background-color: var(--background);
+  background-color: var(--surface);
+
+  @media (width >= 48rem) {
+    background-color: var(--background);
+
+    & [data-slot="page-content"] [data-slot="page-header"]:has([data-variant="title"]),
+    & [data-slot="page-aside"] {
+      background-color: var(--card);
+    }
+  }
 
   & [data-slot="page-sidebar"] {
     --row-selected: color-mix(in oklch, var(--primary) 18%, var(--sidebar));
@@ -337,11 +346,6 @@
     }
   }
 
-  & [data-slot="page-content"] [data-slot="page-header"]:has([data-variant="title"]),
-  & [data-slot="page-aside"] {
-    background-color: var(--card);
-  }
-
   & [data-slot="page-header"] [data-variant="title"] {
     font-size: 1rem;
     font-weight: var(--font-weight-semibold);
@@ -372,7 +376,9 @@
 
 [data-slot="page-layout"][aria-label="Calendar"] {
   & [data-page-outlet] {
-    --background: var(--inset);
+    @media (width >= 48rem) {
+      --background: var(--inset);
+    }
     --border: color-mix(in oklch, var(--foreground) 21%, var(--surface));
   }
 

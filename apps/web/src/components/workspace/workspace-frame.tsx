@@ -37,6 +37,7 @@ import { phoneViewport } from "@/components/pwa/phone-viewport";
 import { RealtimeContainerContext } from "@/components/realtime/realtime-container-context";
 import { WorkspaceSearchProvider, WorkspaceTools } from "@/components/search/workspace-tools";
 import { appHotkeys } from "@/components/shortcuts/app-hotkeys";
+import { setBrowserChromeSurface } from "@/components/theme/theme-store";
 import { useOrganizationApps } from "@/components/workspace/apps/organization-apps-context";
 import { UserMenu } from "@/components/workspace/user-menu";
 import { useMinWidth } from "@/hooks/media/use-media-query";
@@ -115,6 +116,7 @@ export function WorkspaceFrame({
     select: (settings) => calendarHealth(settings, false) !== null,
   });
   const desktop = useMinWidth("md");
+  useEffect(() => setBrowserChromeSurface(desktop ? "background" : "surface"), [desktop]);
   const [chatPosition] = useState(createChatPositions);
   const [workspace, setWorkspace] = useState<HTMLElement | null>(null);
   const [desktopActivity, setDesktopActivity] = useState<HTMLElement | null>(null);

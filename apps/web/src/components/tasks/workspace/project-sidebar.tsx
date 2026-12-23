@@ -72,7 +72,7 @@ export function ProjectSidebar({
   if (query) emptyTitle = "No matching projects";
   else if (archivedProjects.length) emptyTitle = "No active projects";
   return (
-    <PageSidebar aria-label="Projects" mobileSurface="surface">
+    <PageSidebar aria-label="Projects">
       <PageSidebarHeader
         title="Projects"
         desktopOnly
