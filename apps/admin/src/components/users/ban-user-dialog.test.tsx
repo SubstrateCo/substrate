@@ -70,7 +70,7 @@ function wrap(children: React.ReactNode) {
   );
 }
 
-test("a ban requires exact email and a reason, and binds the operator identity", async () => {
+test("a ban needs no typed fields and binds the selected account and operator identity", async () => {
   const close = mock(() => {});
   const view = render(wrap(<BanUserDialog user={person} onClose={close} />));
   const impact = await view.findByLabelText("Affected resources");
@@ -85,15 +85,8 @@ test("a ban requires exact email and a reason, and binds the operator identity",
       .map((item) => item.textContent),
   ).toEqual(["0", "2", "1"]);
   const confirm = view.getByRole("button", { name: "Ban user" });
-  expect(confirm.hasAttribute("disabled")).toBe(true);
-  fireEvent.change(view.getByLabelText("Reason"), { target: { value: "Closed by request" } });
-  fireEvent.change(view.getByLabelText("Type bob@example.com to confirm"), {
-    target: { value: "wrong@example.com" },
-  });
-  expect(confirm.hasAttribute("disabled")).toBe(true);
-  fireEvent.change(view.getByLabelText("Type bob@example.com to confirm"), {
-    target: { value: person.email },
-  });
+  expect(view.queryByRole("textbox")).toBeNull();
+  expect(view.getByText(person.email)).toBeTruthy();
   await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
   fireEvent.click(confirm);
   await waitFor(() =>
@@ -103,7 +96,7 @@ test("a ban requires exact email and a reason, and binds the operator identity",
         input: {
           expectedUserId: "operator",
           confirmation: person.email,
-          reason: "Closed by request",
+          reason: "Banned by operator.",
         },
       },
     ]),
@@ -111,14 +104,10 @@ test("a ban requires exact email and a reason, and binds the operator identity",
   await waitFor(() => expect(close).toHaveBeenCalled());
 });
 
-test("ownership blockers cannot be bypassed by filling the confirmation fields", async () => {
+test("ownership blockers still prevent a ban without typed confirmation", async () => {
   blockers = ["Transfer organization ownership first: Acme."];
   const view = render(wrap(<BanUserDialog user={person} onClose={() => {}} />));
   await view.findByText(blockers[0]!);
-  fireEvent.change(view.getByLabelText("Reason"), { target: { value: "Closed" } });
-  fireEvent.change(view.getByLabelText("Type bob@example.com to confirm"), {
-    target: { value: person.email },
-  });
   expect(view.getByRole("button", { name: "Ban user" }).hasAttribute("disabled")).toBe(true);
   expect(bans).toEqual([]);
 });

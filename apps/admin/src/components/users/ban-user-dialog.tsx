@@ -9,9 +9,6 @@ import { useOperator } from "@/components/auth/operator-context";
 import { ImpactSummary } from "@/components/directory/impact-summary";
 import { ContentNotice } from "@/components/feedback/content-notice";
 import { ConfirmDialog } from "@/components/feedback/dialogs/confirm-dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { banImpactQuery, operatorKeys } from "@/queries/operator/queries";
 
 export function BanUserDialog({
@@ -23,12 +20,15 @@ export function BanUserDialog({
 }) {
   const operator = useOperator();
   const [expectedUserId] = useState(operator.user.id);
-  const [confirmation, setConfirmation] = useState("");
-  const [reason, setReason] = useState("");
   const client = useQueryClient();
   const impact = useQuery(banImpactQuery(expectedUserId, user.id));
   const mutation = useMutation({
-    mutationFn: () => banUser(user.id, { expectedUserId, confirmation, reason: reason.trim() }),
+    mutationFn: () =>
+      banUser(user.id, {
+        expectedUserId,
+        confirmation: user.email,
+        reason: "Banned by operator.",
+      }),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: operatorKeys.all });
       onClose();
@@ -47,14 +47,13 @@ export function BanUserDialog({
         !impact.data ||
         impact.isFetching ||
         blockers.length > 0 ||
-        impact.data.user.banned ||
-        confirmation !== impact.data.user.email ||
-        !reason.trim()
+        impact.data.user.banned
       }
       onClose={onClose}
       onConfirm={() => mutation.mutate()}
     >
       <div className="space-y-4">
+        <p className="text-sm wrap-anywhere text-muted-foreground">{user.email}</p>
         {impact.isPending && <ContentNotice title="Checking account impact" />}
         {impact.data && (
           <ImpactSummary
@@ -72,27 +71,6 @@ export function BanUserDialog({
             ))}
           </ul>
         )}
-        <Field>
-          <FieldLabel htmlFor="ban-confirmation">Type {user.email} to confirm</FieldLabel>
-          <Input
-            id="ban-confirmation"
-            value={confirmation}
-            disabled={mutation.isPending}
-            onChange={(event) => setConfirmation(event.target.value)}
-            maxLength={200}
-            autoComplete="off"
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="ban-reason">Reason</FieldLabel>
-          <Textarea
-            id="ban-reason"
-            value={reason}
-            disabled={mutation.isPending}
-            onChange={(event) => setReason(event.target.value)}
-            maxLength={1000}
-          />
-        </Field>
       </div>
     </ConfirmDialog>
   );
