@@ -290,6 +290,24 @@ describe("stored file relationships", () => {
     ).toBe(false);
   });
 
+  test.each([f.orgA, null])(
+    "logos remain readable for other memberships with active organization %s",
+    async (organizationId) => {
+      const repo = createStorageRepository(f.db);
+      const scope = { userId: "bob", organizationId };
+      await f.db.insert(member).values({
+        id: "bob-b",
+        userId: "bob",
+        organizationId: f.orgB,
+        role: "member",
+      });
+      expect(await repo.canReadPicture(scope, "organization-logo", f.orgB)).toBe(true);
+      await f.db.delete(member).where(eq(member.id, "bob-b"));
+      expect(await repo.canReadPicture(scope, "organization-logo", f.orgB)).toBe(false);
+      expect(await repo.canReadPicture(scope, "organization-logo", "missing-org")).toBe(false);
+    },
+  );
+
   test("unattached agent uploads remain private and can be deleted", async () => {
     const avatar = file();
     await f.db.insert(storedFiles).values(avatar);

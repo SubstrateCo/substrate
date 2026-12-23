@@ -155,9 +155,15 @@ export function createStorageRepository(
       ownerId: string,
     ) {
       if (purpose === "avatar" && ownerId === scope.userId) return true;
+      if (purpose === "organization-logo") {
+        const [membership] = await db
+          .select({ userId: member.userId })
+          .from(member)
+          .where(and(eq(member.userId, scope.userId), eq(member.organizationId, ownerId)));
+        return !!membership;
+      }
       if (!scope.organizationId) return false;
-      if (purpose === "organization-logo" && ownerId !== scope.organizationId) return false;
-      const people = purpose === "avatar" ? [scope.userId, ownerId] : [scope.userId];
+      const people = [scope.userId, ownerId];
       const members = await db
         .select({ userId: member.userId })
         .from(member)
@@ -165,7 +171,7 @@ export function createStorageRepository(
           and(inArray(member.userId, people), eq(member.organizationId, scope.organizationId)),
         );
       if (people.every((id) => members.some((row) => row.userId === id))) return true;
-      if (purpose !== "avatar" || !sharedAvatar) return false;
+      if (!sharedAvatar) return false;
       const viewer = { userId: scope.userId, organizationId: scope.organizationId };
       const [shared] = await db
         .select({ userId: user.id })
