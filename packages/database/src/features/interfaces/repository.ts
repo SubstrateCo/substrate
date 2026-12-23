@@ -22,8 +22,8 @@ import { previousRequest, recordRequest, requestFingerprint } from "../../core/r
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { recordSource } from "../context/source";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { deleteOwnedContainer } from "../resources/deleted-records";
+import { changeResourceAccess } from "../sharing/access-changes";
 import { interfaceHeader, interfaceObject } from "./object";
 import { interfaceVersions, interfaces } from "./schema";
 import { and, eq } from "drizzle-orm";

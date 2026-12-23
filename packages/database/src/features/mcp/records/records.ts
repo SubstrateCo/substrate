@@ -1,16 +1,11 @@
 import { activityCursor } from "@substrate/contracts/activity";
-import {
-  archivableTypes,
-  shareableTypes,
-  type McpInput,
-} from "@substrate/contracts/agent-tools/tools";
+import { archivableTypes, type McpInput } from "@substrate/contracts/agent-tools/tools";
 import { contextEntityTypes } from "@substrate/contracts/context/input";
-import { attachmentTypes, type EntityType } from "@substrate/contracts/records";
+import { attachmentTypes, shareableTypes, type EntityType } from "@substrate/contracts/records";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
 import { linkRepository } from "../../../core/links/repository";
-import { permissionRepository } from "../../../core/permissions/repository";
 import type { RepositoryContext } from "../../../core/repository-context";
 import type { SessionIdentity } from "../../../core/session/identity";
 import { AccessDeniedError, ValidationError } from "../../../errors";
@@ -27,6 +22,7 @@ import { loadConversation } from "../../messaging/access";
 import { archiveChannel } from "../../messaging/channels";
 import { requireChannelRename } from "../../messaging/conversations/channel-names";
 import { projectRepository } from "../../projects/repository";
+import { sharingPermissionsRepository } from "../../sharing/repository";
 import { tablesRepository } from "../../tables/repository";
 import { linksOfTask } from "../../tasks/links";
 import { taskRepository } from "../../tasks/repository";
@@ -242,16 +238,26 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     async share({ requestId, recordId, actorId, level }: McpInput<"share_record">) {
       const type = await typeOf(ctx, recordId, shareableTypes, "share_record");
       const change = { requestId, actorEntityId: actorId, level };
-      if (type === "project" && level) await projectRepository(ctx).share(recordId, actorId, level);
-      if (type === "project" && !level) await projectRepository(ctx).revoke(recordId, actorId);
-      if (type === "table") await tablesRepository(ctx).share({ ...change, tableId: recordId });
-      if (type === "interface")
-        await interfacesRepository(ctx).share({ ...change, interfaceId: recordId });
-      if (type === "file" || type === "file_folder") {
-        const permissions = permissionRepository(ctx);
-        if (level) await permissions.grant({ entityId: recordId, actorEntityId: actorId, level });
-        else await permissions.revoke({ entityId: recordId, actorEntityId: actorId });
-      }
+      const shareFile = () =>
+        sharingPermissionsRepository(ctx).shareFile({
+          entityId: recordId,
+          actorEntityId: actorId,
+          level,
+        });
+      const shares = {
+        project: () =>
+          level
+            ? projectRepository(ctx).share(recordId, actorId, level)
+            : projectRepository(ctx).revoke(recordId, actorId),
+        table: () => tablesRepository(ctx).share({ ...change, tableId: recordId }),
+        interface: () => interfacesRepository(ctx).share({ ...change, interfaceId: recordId }),
+        file: shareFile,
+        file_folder: shareFile,
+      } satisfies Record<
+        (typeof shareableTypes)[number],
+        () => Promise<void | { tableId: string } | { interfaceId: string }>
+      >;
+      await shares[type]();
       return { recordId, actorId, level };
     },
     async activity({ recordId, cursor, limit, since, until }: McpInput<"list_activity">) {

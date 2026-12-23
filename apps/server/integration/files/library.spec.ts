@@ -64,17 +64,17 @@ test("saved files inherit folder access, retain upload privacy, and download und
     ),
   ]);
   const person = access.people.find((person) => person.name === "member")!;
-  await result(
-    await owner.request.post(`${root}/share`, {
+  const share = (level: "view" | null) =>
+    owner.request.post(`${root}/share`, {
       headers: { origin: appOrigin },
       data: {
         organizationId: owner.organizationId,
         recordId: directory.entityId,
         actorEntityId: person.entityId,
-        level: "view",
+        level,
       },
-    }),
-  );
+    });
+  await result(await share("view"));
   const preview = await result<{ text: string }>(
     await member.request.get(`${root}/preview`, { params }),
   );
@@ -106,6 +106,12 @@ test("saved files inherit folder access, retain upload privacy, and download und
       },
     }),
   );
+  await result(await share(null));
+  for (const path of ["record", "preview", "download", "access"])
+    await rejected(await member.request.get(`${root}/${path}`, { params, maxRedirects: 0 }), [
+      "Product sync.txt",
+      bytes.toString(),
+    ]);
 });
 
 test("writes reject hostile origins and foreign parents without leaving partial records", async ({

@@ -13,9 +13,11 @@ import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries, selectsFrom } from "../../../testing/queries";
 import { recordFixtures } from "../../../testing/records";
 import { rejection } from "../../../testing/rejection";
+import { entityActivity } from "../../activity/schema";
+import { notifications } from "../../notifications/schema";
 import { mcpRecordTools } from "./records";
 import { expect, test } from "bun:test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const ownerContext = () =>
@@ -24,6 +26,81 @@ const ownerContext = () =>
     actorEntityId: f.alice,
     userId: "alice",
   });
+
+test.each(["file", "file_folder"] as const)(
+  "approved MCP %s shares and direct revocation notify once per access change",
+  async (recordType) => {
+    const fixture = await mcpFixture(f);
+    const turn = dmTurn(fixture.dm.id);
+    const made = await recordFixtures[recordType](ownerContext());
+    const work = await ownerAgentWork(f.db, fixture.owner);
+    const grants = () =>
+      f.db
+        .select({ level: entityGrants.level })
+        .from(entityGrants)
+        .where(
+          and(eq(entityGrants.entityId, made.entityId), eq(entityGrants.actorEntityId, f.bob)),
+        );
+    const alerts = () =>
+      f.db
+        .select({
+          kind: notifications.kind,
+          action: entityActivity.action,
+          changes: entityActivity.changes,
+        })
+        .from(notifications)
+        .innerJoin(entityActivity, sql`${entityActivity.id}::text = ${notifications.eventKey}`)
+        .where(
+          and(
+            eq(notifications.organizationId, f.orgA),
+            eq(notifications.entityId, made.entityId),
+            eq(notifications.recipientActorEntityId, f.bob),
+          ),
+        );
+    for (const [level, before, kind] of [
+      ["view", null, "access_granted"],
+      ["edit", "view", "access_changed"],
+      [null, "edit", "access_removed"],
+    ] as const) {
+      const input = {
+        requestId: crypto.randomUUID(),
+        recordId: made.entityId,
+        actorId: f.bob,
+        level,
+      };
+      expect(await grants()).toEqual(before ? [{ level: before }] : []);
+      const previousAlerts = await alerts();
+      if (level) {
+        const proposalId = await fixture.propose("share_record", input, turn);
+        expect(await grants()).toEqual(before ? [{ level: before }] : []);
+        expect((await work.approveProposal(proposalId)).result.outcome).toMatchObject({
+          status: "executed",
+          result: { recordId: made.entityId, actorId: f.bob, level },
+        });
+      } else {
+        expect(await fixture.call("share_record", input, turn)).toEqual({
+          recordId: made.entityId,
+          actorId: f.bob,
+          level,
+        });
+      }
+      expect(await grants()).toEqual(level ? [{ level }] : []);
+      const changedAlerts = await alerts();
+      expect(changedAlerts).toHaveLength(previousAlerts.length + 1);
+      expect(changedAlerts).toContainEqual({
+        kind,
+        action: level ? "shared" : "unshared",
+        changes: { before: { level: before }, after: { level } },
+      });
+      expect(await fixture.call("share_record", input, turn)).toEqual({
+        recordId: made.entityId,
+        actorId: f.bob,
+        level,
+      });
+      expect(await alerts()).toEqual(changedAlerts);
+    }
+  },
+);
 
 test("generic record reads and archive actions use a channel's shared identity", async () => {
   const fixture = await mcpFixture(f);
