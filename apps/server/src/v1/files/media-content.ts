@@ -1,4 +1,4 @@
-import { fileMediaKind } from "@substrate/contracts/files/media";
+import { fileMediaKind, videoContentType } from "@substrate/contracts/files/media";
 
 import { ServiceError } from "../../shared/service-result";
 import { ObjectNotFoundError, type ByteRange, type ObjectStorage } from "../../storage/types";
@@ -37,12 +37,13 @@ function byteRange(
 /** Call only with metadata resolved by the source record's access check. */
 export async function mediaContent(
   storage: ObjectStorage,
-  file: { objectKey: string; contentType: string; size: number },
+  file: { objectKey: string; contentType: string; filename?: string; size: number },
   request: PlaybackRequest,
 ): Promise<MediaContent> {
-  if (!fileMediaKind(file.contentType))
+  const contentType = videoContentType(file.contentType, file.filename) ?? file.contentType;
+  if (!fileMediaKind(contentType))
     throw new ServiceError("INVALID_INPUT", "This file is not audio or video.");
-  return streamContent(storage, file, request);
+  return streamContent(storage, { ...file, contentType }, request);
 }
 
 export async function streamContent(
