@@ -27,12 +27,16 @@ test("same-owner agent assignments wake the assignee within the existing collabo
   const parent = await x.turn(spec);
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Check delivery",
-    assigneeActorId: peer.actorId,
+    records: [
+      {
+        projectId: project.entityId,
+        title: "Check delivery",
+        assigneeActorId: peer.actorId,
+      },
+    ],
   };
-  const task = await x.call("create_task", input, spec);
-  expect(await x.call("create_task", input, spec)).toEqual(task);
+  const task = (await x.call("create_tasks", input, spec)).records[0]!.detail;
+  expect((await x.call("create_tasks", input, spec)).records[0]!.detail).toEqual(task);
   const assignments = () =>
     f.db.select().from(agentWorkItems).where(eq(agentWorkItems.source, "record_event"));
   expect(await assignments()).toMatchObject([
@@ -47,11 +51,11 @@ test("same-owner agent assignments wake the assignee within the existing collabo
   expect(
     await rejection(
       x.call(
-        "create_task",
+        "create_tasks",
         {
           ...input,
           requestId: crypto.randomUUID(),
-          assigneeActorId: otherOwner.actorId,
+          records: [{ ...input.records[0], assigneeActorId: otherOwner.actorId }],
         },
         spec,
       ),
@@ -62,11 +66,11 @@ test("same-owner agent assignments wake the assignee within the existing collabo
     .set({ collaborationSteps: 10 })
     .where(eq(agentTurns.id, parent.turnId));
   await x.call(
-    "create_task",
+    "create_tasks",
     {
       ...input,
       requestId: crypto.randomUUID(),
-      title: "Another check",
+      records: [{ ...input.records[0], title: "Another check" }],
     },
     spec,
   );

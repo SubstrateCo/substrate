@@ -18,6 +18,7 @@ import { contactApplicationRepository } from "../../contacts/repository";
 import { contextContactInteractionRepository } from "../../context/interactions/contact-interactions";
 import { presentInteractions } from "../../context/interactions/present";
 import { afterEntityCursor, jsonCursor, pageAfterEntity } from "../pagination";
+import { runRecordBatch } from "../record-batch";
 import { withRecordExtensions } from "../record-extensions";
 import { linkSummary } from "../records/links";
 import { z } from "zod";
@@ -48,7 +49,7 @@ export function form<T>(
 }
 
 export const contactExtras = z.object(
-  mcpTools.create_contact.input.pick({
+  mcpTools.create_contacts.input.shape.records.element.pick({
     email: true,
     phone: true,
     phoneCountryCode: true,
@@ -134,37 +135,10 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
         isPrimary: true,
       });
   };
-  return {
-    addContactDetails,
-    async list({ email, phone, countryCode, cursor, ...input }: McpInput<"list_contacts">) {
-      if (email || phone) {
-        if (email && phone) throw new ValidationError("Search by email or by phone, not both.");
-        const rows = await contacts.findByIdentifier({
-          type: email ? "email" : "phone",
-          value: (email ?? phone)!,
-          countryCode,
-        });
-        return {
-          items: rows.map(({ entityId, displayName }) => ({ contact: { entityId, displayName } })),
-          nextCursor: null,
-        };
-      }
-      const limit = input.limit ?? 25;
-      const position = afterEntityCursor(context, "list_contacts", { ...input, cursor });
-      const page = await pageAfterEntity(
-        limit,
-        (take) => contacts.listContacts({ ...input, afterEntityId: position.value, limit: take }),
-        async (last) =>
-          (await contacts.listContacts({ ...input, afterEntityId: last, limit: 1 })).length > 0,
-        (row) => row.contact.entityId,
-      );
-      return { items: page.items, nextCursor: position.next(page.next) };
-    },
-    async get(input: { entityId: string }) {
-      const record = await contacts.getContact(input.entityId);
-      return { record, linked: await linkSummary(context, identity, input.entityId) };
-    },
-    create: withRecordExtensions(context, "contact", async (input: McpInput<"create_contact">) => {
+  const createContact = withRecordExtensions(
+    context,
+    "contact",
+    async (input: McpInput<"create_contacts">["records"][number] & { requestId: string }) => {
       const { email, phone, phoneCountryCode, companyEntityId, title, ...named } = input;
       const { sourceMessageId, associate, requestId, ...fields } = named;
       if (phone) requireDialable(phone, phoneCountryCode);
@@ -195,10 +169,60 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       if (!email && !phone && !companyEntityId) return { record: created };
       const { identifiers, affiliations } = await contacts.getContact(contactEntityId);
       return { record: { ...created, identifiers, affiliations } };
-    }),
-    update: withRecordExtensions(context, "contact", async (input: McpInput<"update_contact">) => {
-      return { record: await contacts.updateContact(input.entityId, input) };
-    }),
+    },
+  );
+  const updateContact = withRecordExtensions(
+    context,
+    "contact",
+    async ({
+      entityId,
+      ...changes
+    }: McpInput<"update_contacts">["updates"][number]["changes"] & {
+      entityId: string;
+    }) => ({ record: await contacts.updateContact(entityId, changes) }),
+  );
+  return {
+    addContactDetails,
+    async list({ email, phone, countryCode, cursor, ...input }: McpInput<"list_contacts">) {
+      if (email || phone) {
+        if (email && phone) throw new ValidationError("Search by email or by phone, not both.");
+        const rows = await contacts.findByIdentifier({
+          type: email ? "email" : "phone",
+          value: (email ?? phone)!,
+          countryCode,
+        });
+        return {
+          items: rows.map(({ entityId, displayName }) => ({ contact: { entityId, displayName } })),
+          nextCursor: null,
+        };
+      }
+      const limit = input.limit ?? 25;
+      const position = afterEntityCursor(context, "list_contacts", { ...input, cursor });
+      const page = await pageAfterEntity(
+        limit,
+        (take) => contacts.listContacts({ ...input, afterEntityId: position.value, limit: take }),
+        async (last) =>
+          (await contacts.listContacts({ ...input, afterEntityId: last, limit: 1 })).length > 0,
+        (row) => row.contact.entityId,
+      );
+      return { items: page.items, nextCursor: position.next(page.next) };
+    },
+    async get(input: { entityId: string }) {
+      const record = await contacts.getContact(input.entityId);
+      return { record, linked: await linkSummary(context, identity, input.entityId) };
+    },
+    create: ({ requestId, records }: McpInput<"create_contacts">) =>
+      runRecordBatch(
+        records,
+        (record) => createContact({ ...record, requestId }),
+        (detail) => detail.record.entityId,
+      ),
+    update: ({ updates }: McpInput<"update_contacts">) =>
+      runRecordBatch(
+        updates,
+        ({ recordId, changes }) => updateContact({ entityId: recordId, ...changes }),
+        (detail) => detail.record.entityId,
+      ),
     async changeDetail(input: McpInput<"change_contact_detail">) {
       const change = form(contactWrite, {
         ...input,
@@ -261,28 +285,37 @@ export function mcpContactTools(context: RepositoryContext, identity: SessionIde
       return { items, nextCursor: position.next(more ? next : null) };
     },
     getInteraction: (entityId: string) => interactions.workspaceRecord(entityId),
-    async createInteraction({ sourceMessageId, ...input }: McpInput<"create_interaction">) {
-      if (sourceMessageId)
-        return {
-          // Asking to record this message is the owner's approval of the summary's audience.
-          record: await interactions.publishInteraction({
-            ...input,
-            messageId: sourceMessageId,
-            consentToContactAudience: true,
-          }),
-        };
-      return {
-        record: await interactions.createInteraction({
-          ...input,
-          occurredAt: new Date(input.occurredAt),
-          endedAt: input.endedAt == null ? input.endedAt : new Date(input.endedAt),
+    createInteraction: ({ records }: McpInput<"create_interactions">) =>
+      runRecordBatch(
+        records,
+        async ({ sourceMessageId, ...input }) => {
+          if (sourceMessageId)
+            return {
+              // Asking to record this message is the owner's approval of the summary's audience.
+              record: await interactions.publishInteraction({
+                ...input,
+                messageId: sourceMessageId,
+                consentToContactAudience: true,
+              }),
+            };
+          return {
+            record: await interactions.createInteraction({
+              ...input,
+              occurredAt: new Date(input.occurredAt),
+              endedAt: input.endedAt == null ? input.endedAt : new Date(input.endedAt),
+            }),
+          };
+        },
+        (detail) => detail.record.entityId,
+      ),
+    updateInteraction: ({ updates }: McpInput<"update_interactions">) =>
+      runRecordBatch(
+        updates,
+        async ({ recordId, changes }) => ({
+          record: await interactions.updateInteraction(recordId, changes),
         }),
-      };
-    },
-    async updateInteraction(input: McpInput<"update_interaction">) {
-      const { entityId, requestId: _request, ...changes } = input;
-      return { record: await interactions.updateInteraction(entityId, changes) };
-    },
+        (detail) => detail.record.entityId,
+      ),
     async requireContact(entityId: string) {
       await contacts.getContact(entityId);
     },

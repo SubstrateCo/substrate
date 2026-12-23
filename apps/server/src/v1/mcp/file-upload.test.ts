@@ -124,14 +124,14 @@ test("an agent uploads once, publishes exact bytes, and can reuse the result on 
     data(await call("read_file", { file: reply.attachments[0]!.file })),
   );
   expect(read.content).toMatchObject({ kind: "text", text: "report" });
-  const contact = mcpTools.create_contact.output.parse(
+  const contact = mcpTools.create_contacts.output.parse(
     data(
-      await instruct("create_contact", {
+      await instruct("create_contacts", {
         requestId: crypto.randomUUID(),
-        displayName: "Reports",
+        records: [{ displayName: "Reports" }],
       }),
     ),
-  );
+  ).records[0]!.detail;
   const attached = mcpTools.attach_file.output.parse(
     data(
       await instruct("attach_file", {
@@ -167,23 +167,22 @@ test("an unpublished upload can go directly to a record and not to another agent
       attachments: [uploaded.file],
     }),
   ).toMatchObject({ success: false });
-  const project = mcpTools.create_project.output.parse(
+  const project = mcpTools.create_projects.output.parse(
     data(
-      await owner.instruct("create_project", {
+      await owner.instruct("create_projects", {
         requestId: crypto.randomUUID(),
-        name: "Reports",
+        records: [{ name: "Reports" }],
       }),
     ),
-  );
-  const task = mcpTools.create_task.output.parse(
+  ).records[0]!.detail;
+  const task = mcpTools.create_tasks.output.parse(
     data(
-      await owner.instruct("create_task", {
+      await owner.instruct("create_tasks", {
         requestId: crypto.randomUUID(),
-        projectId: project.id,
-        title: "Review",
+        records: [{ projectId: project.id, title: "Review" }],
       }),
     ),
-  );
+  ).records[0]!.detail;
   const input = { requestId: crypto.randomUUID(), recordId: task.id, file: uploaded.file };
   const attached = mcpTools.attach_file.output.parse(data(await owner.call("attach_file", input)));
   expect(attached.changed).toBe(true);

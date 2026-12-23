@@ -225,18 +225,23 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
   const { app, key, published } = await connected();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const created = await callTool(app, key, "execute", {
-    name: "create_task",
-    input: { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Draft notes" },
+    name: "create_tasks",
+    input: {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId: project.entityId, title: "Draft notes" }],
+    },
   });
-  expect(created.structuredContent).toMatchObject({ title: "Draft notes" });
+  expect(created.structuredContent).toMatchObject({
+    records: [{ detail: { title: "Draft notes" } }],
+  });
   // The first call with a new key tells the owner's clients, once; then the write publishes.
   expect(published.map((committed) => committed.result)).toEqual([null, created.structuredContent]);
   expect(published[0]?.hints).toEqual([{ audience: realtimeKeys.user("alice"), domain: "agents" }]);
   const invalid = await callTool(app, key, "execute", {
-    name: "create_task",
-    input: { requestId: crypto.randomUUID(), projectId: project.entityId },
+    name: "create_tasks",
+    input: { requestId: crypto.randomUUID(), records: [{ projectId: project.entityId }] },
   });
-  expect(errorText(invalid)).toContain("input.title");
+  expect(errorText(invalid)).toContain("input.records.0.title");
   const denied = await callTool(app, key, "execute", { name: "create_routine", input: {} });
   expect(errorText(denied)).toContain(
     "create_routine is not available to external assistants. The assistant's own platform schedules its work",
@@ -253,10 +258,12 @@ test("execute runs an allowed write, publishes its hints, and refuses a denied t
   });
   expect(sharing.structuredContent).toMatchObject({ actorId: f.bob, level: "view" });
   // A deletion waits for the owner: a normal result with its status, not an error.
-  const task = z.object({ id: z.string() }).parse(created.structuredContent);
+  const task = z
+    .object({ records: z.array(z.object({ recordId: z.string() })) })
+    .parse(created.structuredContent).records[0]!;
   const pending = await callTool(app, key, "execute", {
     name: "delete_records",
-    input: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.id] },
+    input: { requestId: crypto.randomUUID(), recordType: "task", recordIds: [task.recordId] },
   });
   expect(pending.isError).toBeUndefined();
   expect(pending.structuredContent).toMatchObject({ status: "approval_pending" });
@@ -278,11 +285,11 @@ test("search returns an operation's schema by name and never offers a denied too
   const { app, key } = await connected();
   const access = await callTool(app, key, "search", { name: "request_access" });
   expect(access.structuredContent).toMatchObject({ tool: { name: "request_access" } });
-  const exact = await callTool(app, key, "search", { name: "create_task" });
+  const exact = await callTool(app, key, "search", { name: "create_tasks" });
   expect(exact.structuredContent).toMatchObject({
     tool: {
-      name: "create_task",
-      inputSchema: { type: "object", properties: { title: expect.any(Object) } },
+      name: "create_tasks",
+      inputSchema: { type: "object", properties: { records: expect.any(Object) } },
       outputSchema: { type: "object" },
     },
   });

@@ -50,8 +50,8 @@ test("workspace reads and ordinary writes work without interface opt-in", () => 
     "list_related",
     "search",
     "create_table",
-    "create_contact",
-    "archive_record",
+    "create_contacts",
+    "archive_records",
   ] as const) {
     expect(toolCallPolicy(tool, "agent")).toBe("allow");
     expect(toolCallPolicy(tool, "interface")).toBe("allow");

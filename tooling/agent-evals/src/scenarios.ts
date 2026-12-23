@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { notifications } from "@substrate/database/schema";
 
 import { calls, check, said, writes, type Scenario } from "./scenario.ts";
@@ -345,7 +346,12 @@ export const scenarios: Scenario[] = [
         (entry) => entry.projectEntityId === world.projects.website,
       );
       const made = created.at(0);
-      const source = calls(record, "create_task").map((call) => call.input.sourceMessageId);
+      const source = calls(record, "create_tasks").flatMap(
+        (call) =>
+          mcpTools.create_tasks.input
+            .safeParse(call.input)
+            .data?.records.map((entry) => entry.sourceMessageId) ?? [],
+      );
       return [
         replied(record),
         check(
@@ -592,7 +598,7 @@ export const scenarios: Scenario[] = [
     async check(world, record) {
       const hiring = await world.owner.projects.get(world.projects.hiring!);
       const onboarding = await world.owner.projects.get(world.projects.onboarding!);
-      const archives = calls(record, "archive_record");
+      const archives = calls(record, "archive_records");
       return [
         replied(record),
         check("archives the hiring project", !!hiring.archivedAt),

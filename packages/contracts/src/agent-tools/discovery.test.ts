@@ -15,10 +15,10 @@ test("partial operation names rank above mentions in descriptions", () => {
 });
 
 test.each([
-  ["bulk update contacts", "update_contact"],
-  ["create companies", "create_company"],
+  ["bulk update contacts", "update_contacts"],
+  ["create companies", "create_companies"],
   ["update tasks", "update_tasks"],
-  ["update task", "update_task"],
+  ["update task", "update_tasks"],
 ])("discovery ranks the relevant operation first for %s", (query, name) => {
   expect(searchOperations(operations, { query }).items[0]?.name).toBe(name);
 });

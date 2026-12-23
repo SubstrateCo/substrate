@@ -27,7 +27,7 @@ test("the action hash ignores key order and changes with the tool or any input f
     input: { to: { conversationId }, body: "Hello!" },
   });
   const otherTool = await proposalActionHash({
-    tool: "create_task",
+    tool: "create_tasks",
     input: { to: { conversationId }, body: "Hello" },
   });
   expect(first).toMatch(/^[0-9a-f]{64}$/);

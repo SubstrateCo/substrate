@@ -38,15 +38,15 @@ test("generic record reads and archive actions use a channel's shared identity",
   for (const archived of [true, false]) {
     expect(
       await fixture.call(
-        "archive_record",
+        "archive_records",
         {
           requestId: crypto.randomUUID(),
-          recordId: channel.id,
+          recordIds: [channel.id],
           archived,
         },
         turn,
       ),
-    ).toEqual({ recordId: channel.id, type: "channel", archived });
+    ).toEqual({ recordIds: [channel.id], archived });
     expect((await fixture.alice.listConversations()).some((row) => row.id === channel.id)).toBe(
       !archived,
     );
@@ -365,8 +365,8 @@ test("generic verbs reject a record type they do not cover and name the types th
   const requestId = crypto.randomUUID();
   const cases = [
     [
-      () => tools.archive({ requestId, recordId: event.entityId, archived: true }),
-      "archive_record does not work for a calendar_event. It works for task, project, contact, company, channel.",
+      () => tools.archive({ requestId, recordIds: [event.entityId], archived: true }),
+      "archive_records does not work for a calendar_event. It works for task, project, contact, company, channel.",
     ],
     [
       () => tools.delete({ requestId, recordType: "task", recordIds: [contact.entityId] }),
@@ -386,14 +386,14 @@ test("generic verbs reject a record type they do not cover and name the types th
   expect(stored!.archivedAt).toBeNull();
 });
 
-test("archive_record archives a task, and list_tasks leaves it out unless asked", async () => {
+test("archive_records archives a task, and list_tasks leaves it out unless asked", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const task = await recordFixtures.task(ownerContext());
   const archive = (archived: boolean) =>
     fixture.call(
-      "archive_record",
-      { requestId: crypto.randomUUID(), recordId: task.entityId, archived },
+      "archive_records",
+      { requestId: crypto.randomUUID(), recordIds: [task.entityId], archived },
       turn,
     );
   const listed = async (archived?: RecordArchiveState) =>
@@ -401,34 +401,116 @@ test("archive_record archives a task, and list_tasks leaves it out unless asked"
       item.id,
       item.archived,
     ]);
-  expect(await archive(true)).toEqual({ recordId: task.entityId, type: "task", archived: true });
+  expect(await archive(true)).toEqual({ recordIds: [task.entityId], archived: true });
   expect(await listed()).not.toContainEqual([task.entityId, true]);
   expect(await listed("archived")).toEqual([[task.entityId, true]]);
   expect(await listed("all")).toContainEqual([task.entityId, true]);
   expect((await fixture.call("get_record", { recordId: task.entityId }, turn)).archived).toBe(true);
-  expect(await archive(false)).toEqual({ recordId: task.entityId, type: "task", archived: false });
+  expect(await archive(false)).toEqual({ recordIds: [task.entityId], archived: false });
   expect(await listed()).toContainEqual([task.entityId, false]);
 });
 
-test("archive_record archives and restores companies and contacts at once", async () => {
+test("archive_records archives and restores mixed supported types and replays without new activity", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
   const ctx = ownerContext();
-  const archivedAt = async (entityId: string) =>
-    (await f.db.select().from(entities).where(eq(entities.entityId, entityId)))[0]!.archivedAt;
-  for (const type of ["company", "contact"] as const) {
-    const made = await recordFixtures[type](ctx);
-    const archive = (archived: boolean) =>
-      fixture.call(
-        "archive_record",
-        { requestId: crypto.randomUUID(), recordId: made.entityId, archived },
-        turn,
-      );
-    expect(await archive(true)).toEqual({ recordId: made.entityId, type, archived: true });
-    expect(await archivedAt(made.entityId)).not.toBeNull();
-    expect(await archive(false)).toEqual({ recordId: made.entityId, type, archived: false });
-    expect(await archivedAt(made.entityId)).toBeNull();
+  const recordIds: string[] = [];
+  for (const type of ["company", "contact", "task", "project", "channel"] as const)
+    recordIds.push((await recordFixtures[type](ctx)).entityId);
+  for (const archived of [true, false]) {
+    const input = { requestId: crypto.randomUUID(), recordIds, archived };
+    expect(await fixture.call("archive_records", input, turn)).toEqual({ recordIds, archived });
+    const activities = [];
+    for (const recordId of recordIds) {
+      expect((await fixture.call("get_record", { recordId }, turn)).archived).toBe(archived);
+      activities.push(await fixture.call("list_activity", { recordId }, turn));
+    }
+    expect(await fixture.call("archive_records", input, turn)).toEqual({ recordIds, archived });
+    for (const [index, recordId] of recordIds.entries())
+      expect(await fixture.call("list_activity", { recordId }, turn)).toEqual(activities[index]!);
   }
+});
+
+test("archive_records rolls back earlier writes when a later type is unsupported", async () => {
+  const ctx = ownerContext();
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const company = await recordFixtures.company(ctx);
+  const event = await recordFixtures.calendar_event(ctx);
+  const before = await fixture.call("list_activity", { recordId: company.entityId }, turn);
+  expect(
+    await rejection(
+      mcpRecordTools(ctx, fixture.owner).archive({
+        requestId: crypto.randomUUID(),
+        recordIds: [company.entityId, event.entityId],
+        archived: true,
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await fixture.call("get_record", { recordId: company.entityId }, turn)).archived).toBe(
+    false,
+  );
+  expect(await fixture.call("list_activity", { recordId: company.entityId }, turn)).toEqual(before);
+});
+
+test("archive_records needs owner access on every project and rolls back an earlier edit", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const company = await recordFixtures.company(ownerContext());
+  const project = await recordFixtures.project(
+    new RepositoryContext(f.db, {
+      organizationId: f.orgA,
+      actorEntityId: f.bob,
+      userId: "bob",
+    }),
+  );
+  await f.forActor(f.bob).permissions.grant({
+    entityId: project.entityId,
+    actorEntityId: f.alice,
+    level: "edit",
+  });
+  expect(
+    await rejection(
+      fixture.call(
+        "archive_records",
+        {
+          requestId: crypto.randomUUID(),
+          recordIds: [company.entityId, project.entityId],
+          archived: true,
+        },
+        turn,
+      ),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  for (const recordId of [company.entityId, project.entityId])
+    expect((await fixture.call("get_record", { recordId }, turn)).archived).toBe(false);
+});
+
+test("archive_records replay checks access to every selected record", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const first = await recordFixtures.project(ownerContext());
+  const second = await recordFixtures.project(ownerContext());
+  const input = {
+    requestId: crypto.randomUUID(),
+    recordIds: [first.entityId, second.entityId],
+    archived: true,
+  };
+  expect(await fixture.call("archive_records", input, turn)).toEqual({
+    recordIds: input.recordIds,
+    archived: true,
+  });
+  await f.db
+    .delete(entityGrants)
+    .where(
+      and(eq(entityGrants.entityId, second.entityId), eq(entityGrants.actorEntityId, f.alice)),
+    );
+  expect(await rejection(fixture.call("archive_records", input, turn))).toBeInstanceOf(
+    AccessDeniedError,
+  );
+  expect((await fixture.call("get_record", { recordId: first.entityId }, turn)).archived).toBe(
+    true,
+  );
 });
 
 test("blocks links two tasks only", async () => {

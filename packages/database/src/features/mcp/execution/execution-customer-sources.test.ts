@@ -22,10 +22,10 @@ test("company tools share companies with the workspace and replay without duplic
   const { call } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const other = await f.forActor(f.bob).companies.createCompany({ name: "Partner" });
-  const input = { requestId: crypto.randomUUID(), name: "Customer" };
-  const created = await call("create_company", input);
+  const input = { requestId: crypto.randomUUID(), records: [{ name: "Customer" }] };
+  const created = (await call("create_companies", input)).records[0]!.detail;
   expect(created.record).not.toHaveProperty("ownerActorEntityId");
-  expect(await call("create_company", input)).toEqual(created);
+  expect((await call("create_companies", input)).records[0]!.detail).toEqual(created);
   const listed = await call("list_companies", { search: "Customer" });
   expect(listed.items.map((row) => row.entityId)).toEqual([created.record.entityId]);
   expect(
@@ -34,31 +34,36 @@ test("company tools share companies with the workspace and replay without duplic
   expect(await rejection(call("get_record", { recordId: crypto.randomUUID() }))).toBeInstanceOf(
     AccessDeniedError,
   );
-  expect(await rejection(call("create_company", { ...input, name: "Different" }))).toBeInstanceOf(
-    ConflictError,
-  );
+  expect(
+    await rejection(
+      call("create_companies", { ...input, records: [{ ...input.records[0], name: "Different" }] }),
+    ),
+  ).toBeInstanceOf(ConflictError);
 });
 
 test("customer message creation preserves agent-authored provenance and replays its stored result", async () => {
   const { call, actor } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
-    name: "Reviewed company",
-    summary: "Approved fact",
-    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
-    associate: true,
+    records: [
+      {
+        name: "Reviewed company",
+        summary: "Approved fact",
+        sourceMessageId: reply.id,
+        associate: true,
+      },
+    ],
   };
-  const created = await call("create_company", input);
+  const created = (await call("create_companies", input)).records[0]!.detail;
   const entityId = created.record.entityId;
   expect(created.record).toMatchObject({ name: "Reviewed company", summary: "Approved fact" });
-  await call("update_company", {
+  await call("update_companies", {
     requestId: crypto.randomUUID(),
-    entityId,
-    name: "Current company",
+    updates: [{ recordId: entityId, changes: { name: "Current company" } }],
   });
   // A retry returns what the first call returned; get_record reads the record as it is now.
-  expect(await call("create_company", input)).toEqual(created);
+  expect((await call("create_companies", input)).records[0]!.detail).toEqual(created);
   const refs = await f.db
     .select()
     .from(messageEntityReferences)
@@ -79,11 +84,10 @@ test("contact message creation replay requires current source access", async () 
   const { call } = await fixture();
   const { reply, conversation } = await contextConversation(f);
   const input = {
-    displayName: "Buyer",
-    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
+    records: [{ displayName: "Buyer", sourceMessageId: reply.id }],
   };
-  await call("create_contact", input);
+  await call("create_contacts", input);
   await f.db
     .update(messagingParticipants)
     .set({ leftAt: new Date() })
@@ -93,7 +97,7 @@ test("contact message creation replay requires current source access", async () 
         eq(messagingParticipants.actorEntityId, f.alice),
       ),
     );
-  expect(await rejection(call("create_contact", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_contacts", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toHaveLength(1);
 });
 
@@ -101,17 +105,16 @@ test("customer message creation replay rejects a deleted source without restorin
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
   const input = {
-    name: "Customer",
-    sourceMessageId: reply.id,
     requestId: crypto.randomUUID(),
+    records: [{ name: "Customer", sourceMessageId: reply.id }],
   };
-  await call("create_company", input);
+  await call("create_companies", input);
   await f.db
     .update(messagingMessages)
     .set({ deletedAt: new Date(), body: "" })
     .where(eq(messagingMessages.id, reply.id));
   const references = await f.db.select().from(messageEntityReferences);
-  expect(await rejection(call("create_company", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("create_companies", input))).toBeInstanceOf(AccessDeniedError);
   expect(await f.db.select().from(messageEntityReferences)).toEqual(references);
   expect((await call("list_companies", {})).items).toHaveLength(1);
 });
@@ -128,7 +131,10 @@ test("MCP message publication retains provenance and returns later edits on retr
     summary: "Approved summary.",
   };
   // One message makes one interaction, so a new request for it returns the existing one.
-  const publish = () => call("create_interaction", { ...input, requestId: crypto.randomUUID() });
+  const publish = () =>
+    call("create_interactions", { requestId: crypto.randomUUID(), records: [input] }).then(
+      ({ records }) => records[0]!.detail,
+    );
   const first = await publish();
   expect(first.record.origin).toBe("message_publication");
   await repos.contactInteractions.update(first.record.entityId, { summary: "Later correction." });
@@ -147,10 +153,12 @@ test("MCP message publication retains provenance and returns later edits on retr
 test("MCP message associations link only the chosen record without publishing or waking", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
-  const account = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
+  const account = (
+    await call("create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Customer" }],
+    })
+  ).records[0]!.detail;
   const input = { messageId: reply.id, recordId: account.record.entityId };
   const wakes = await f.db.select().from(agentWorkItems);
   const attached = await call("link_records", { ...input, requestId: crypto.randomUUID() });
@@ -184,21 +192,31 @@ test("MCP message associations link only the chosen record without publishing or
 test("customer message and entity links resolve all supported customer record types", async () => {
   const { call } = await fixture();
   const { reply } = await contextConversation(f);
-  const account = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
-  const contact = await call("create_contact", {
-    requestId: crypto.randomUUID(),
-    displayName: "Buyer",
-  });
-  const interaction = await call("create_interaction", {
-    requestId: crypto.randomUUID(),
-    participants: [contact.record.entityId],
-    kind: "call",
-    occurredAt: "2026-11-12T10:00:00Z",
-    summary: "Customer call",
-  });
+  const account = (
+    await call("create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Customer" }],
+    })
+  ).records[0]!.detail;
+  const contact = (
+    await call("create_contacts", {
+      requestId: crypto.randomUUID(),
+      records: [{ displayName: "Buyer" }],
+    })
+  ).records[0]!.detail;
+  const interaction = (
+    await call("create_interactions", {
+      requestId: crypto.randomUUID(),
+      records: [
+        {
+          participants: [contact.record.entityId],
+          kind: "call",
+          occurredAt: "2026-11-12T10:00:00Z",
+          summary: "Customer call",
+        },
+      ],
+    })
+  ).records[0]!.detail;
   const targets = [
     { type: "company", id: account.record.entityId },
     { type: "contact", id: contact.record.entityId },

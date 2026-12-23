@@ -35,13 +35,13 @@ test("owner operations verify identity and ordinary agent calls work with proact
     await hostWork(f.db, x.agent.identity)
   ).start(turn.turnId, { attempt: 1, droppedItemIds: [] });
   const caller = { ...x.agentIdentity, installationId: x.agent.identity.installationId };
-  const input = { name: "Only this project", requestId: crypto.randomUUID() };
+  const input = { requestId: crypto.randomUUID(), records: [{ name: "Only this project" }] };
   const run = (owner: typeof x.owner) =>
     executeOwnerInstruction(
       f.db,
       owner,
       caller,
-      "create_project",
+      "create_projects",
       input,
       turn,
       unexpectedFileReader,
@@ -49,13 +49,15 @@ test("owner operations verify identity and ordinary agent calls work with proact
   expect(await rejection(run({ ...x.owner, userId: "bob" }))).toBeInstanceOf(AccessDeniedError);
   expect(await rejection(run(x.agentIdentity))).toBeInstanceOf(AccessDeniedError);
   const created = await run(x.owner);
-  expect(created.result).toMatchObject({ output: { name: input.name } });
+  expect(created.result).toMatchObject({
+    output: { records: [{ detail: { name: input.records[0]!.name } }] },
+  });
   expect((await run(x.owner)).result).toEqual(created.result);
   const next = await executeAgentTool(
     f.db,
     caller,
-    "create_project",
-    { name: "Another", requestId: crypto.randomUUID() },
+    "create_projects",
+    { requestId: crypto.randomUUID(), records: [{ name: "Another" }] },
     turn,
   );
   expect(next.result).toHaveProperty("output");

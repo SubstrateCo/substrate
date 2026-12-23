@@ -60,8 +60,11 @@ test("an agent-created Bugs watch can read, file and reply in the triggering thr
   const ticket = await executeUserAgentTool(
     f.db,
     caller,
-    "create_task",
-    { requestId: crypto.randomUUID(), projectId: x.project.entityId, title: "Save button fails" },
+    "create_tasks",
+    {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId: x.project.entityId, title: "Save button fails" }],
+    },
     turn,
   );
   expect(ticket.result).toHaveProperty("output");
@@ -125,12 +128,12 @@ test("ordinary writes, reads and replies work with proactive assistance off", as
   await agents.saveTriggers({ agentId: x.agent.agentId, proactiveEnabled: false });
   const request = await x.alice.sendMessage(x.dm.id, "Create the Launch project.");
   const { caller, turn, posts } = await start(x, new Date(Date.now() + 5000));
-  const input = { requestId: crypto.randomUUID(), name: "Launch" };
+  const input = { requestId: crypto.randomUUID(), records: [{ name: "Launch" }] };
   await executeOwnerInstruction(
     f.db,
     x.owner,
     caller,
-    "create_project",
+    "create_projects",
     input,
     turn,
     unexpectedFileReader,
@@ -138,8 +141,8 @@ test("ordinary writes, reads and replies work with proactive assistance off", as
   const extra = await executeUserAgentTool(
     f.db,
     caller,
-    "create_project",
-    { requestId: crypto.randomUUID(), name: "Extra" },
+    "create_projects",
+    { requestId: crypto.randomUUID(), records: [{ name: "Extra" }] },
     turn,
   );
   expect(extra.result).toHaveProperty("output");
@@ -197,11 +200,10 @@ test("a watch can investigate and update accessible records and rechecks source 
     executeUserAgentTool(
       f.db,
       caller,
-      "update_task",
+      "update_tasks",
       {
         requestId: crypto.randomUUID(),
-        taskId: x.task.entityId,
-        changes: { status: "completed" },
+        updates: [{ recordId: x.task.entityId, changes: { status: "completed" } }],
       },
       turn,
     );

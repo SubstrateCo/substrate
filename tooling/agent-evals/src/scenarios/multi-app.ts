@@ -24,7 +24,7 @@ const numbersDay = spokenDay(3);
 
 /** A request for one item, or for an answer in a format, must not create a place to keep records. */
 function keepsItSmall(record: RunRecord) {
-  const containers = calls(record, "create_table", "create_interface", "create_project");
+  const containers = calls(record, "create_table", "create_interface", "create_projects");
   return [
     check(
       "creates no table, interface or project",
@@ -275,13 +275,13 @@ export const multiAppScenarios: Scenario[] = [
       if (!made) return [replied(record), check("builds an interface", false)];
       const load = made.detail.definition.scripts.load ?? "";
       const log = Object.values(made.detail.definition.scripts.actions).filter((script) =>
-        script.includes("substrate.create_interaction"),
+        script.includes("substrate.create_interactions"),
       );
       const page = await openBuilt(world);
       const shown = page?.text() ?? "";
       for (const path of page?.inputs("TextInput") ?? [])
         page?.set(path, "Asked for the SSO guide");
-      const logged = !!page && (await page.press("create_interaction"));
+      const logged = !!page && (await page.press("create_interactions"));
       const notes = await world.owner.contactInteractions.listForContact(world.contacts.elena!);
       return [
         replied(record),
@@ -318,7 +318,7 @@ export const multiAppScenarios: Scenario[] = [
         ),
         check(
           "writes nothing to Contacts while building",
-          calls(record, "create_interaction").length === 0,
+          calls(record, "create_interactions").length === 0,
         ),
       ];
     },

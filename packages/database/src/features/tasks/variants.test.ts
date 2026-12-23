@@ -646,13 +646,23 @@ test("MCP status-only transitions validate custom fields from the same atomic up
       type: "human",
     },
   );
-  const result = await writes.updateTask({
-    taskId: task.entityId,
-    changes: {
-      status: "completed",
-      extensions: { expectedSchemaVersion: 1, expectedVersion: 0, set: { [field.id]: "Fixed" } },
-    },
+  const batch = await writes.updateTasks({
+    requestId: crypto.randomUUID(),
+    updates: [
+      {
+        recordId: task.entityId,
+        changes: {
+          status: "completed",
+          extensions: {
+            expectedSchemaVersion: 1,
+            expectedVersion: 0,
+            set: { [field.id]: "Fixed" },
+          },
+        },
+      },
+    ],
   });
+  const result = batch.records[0]!.detail;
   expect(result.status).toBe("completed");
   expect(result.extensions).toMatchObject({
     schemaVersion: 1,

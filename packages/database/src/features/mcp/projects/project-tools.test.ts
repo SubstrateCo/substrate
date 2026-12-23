@@ -1,7 +1,14 @@
 import type { ServerToolName } from "@substrate/contracts/agent-tools/tools";
 
 import { AccessDeniedError, ValidationError } from "../../../errors";
-import { agentRequests, agentWorkItems, entities, member, entityActivity } from "../../../schema";
+import {
+  agentRequests,
+  agentWorkItems,
+  entities,
+  member,
+  entityActivity,
+  idempotentRequests,
+} from "../../../schema";
 import { ownerAgentWork } from "../../../testing/agent-work/agent-work";
 import { detail, mcpFixture } from "../../../testing/agent-work/mcp";
 import { dmTurn } from "../../../testing/agent-work/turns";
@@ -17,29 +24,36 @@ test("MCP project label operations and task selections return resolved labels an
   const { call } = await tools();
   const input = {
     requestId: crypto.randomUUID(),
-    name: "Labels",
-    taskLabels: [{ name: "Bug", color: "#ef4444" }],
+    records: [{ name: "Labels", taskLabels: [{ name: "Bug", color: "#ef4444" }] }],
   };
-  const project = await call("create_project", input);
-  expect(await call("create_project", input)).toEqual(project);
+  const created = await call("create_projects", input);
+  expect(await call("create_projects", input)).toEqual(created);
+  const project = created.records[0]!.detail;
+  expect(created.records[0]!.recordId).toBe(project.id);
   const bug = project.taskLabels[0]!;
-  const task = await call("create_task", {
-    requestId: crypto.randomUUID(),
-    projectId: project.id,
-    title: "Fix it",
-    labelIds: [bug.id],
-  });
+  const task = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId: project.id, title: "Fix it", labelIds: [bug.id] }],
+    })
+  ).records[0]!.detail;
   expect(task.labels).toEqual([bug]);
-  const updated = await call("update_project", {
-    requestId: crypto.randomUUID(),
-    projectId: project.id,
-    changes: {
-      taskLabelChanges: {
-        update: [{ id: bug.id, name: "Defect" }],
-        add: [{ name: "Frontend", color: "#000000" }],
-      },
-    },
-  });
+  const updated = (
+    await call("update_projects", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: project.id,
+          changes: {
+            taskLabelChanges: {
+              update: [{ id: bug.id, name: "Defect" }],
+              add: [{ name: "Frontend", color: "#000000" }],
+            },
+          },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(updated.taskLabels).toHaveLength(2);
   expect(updated.taskLabels[0]).toEqual({ ...bug, name: "Defect" });
   expect((await call("list_tasks", { projectId: project.id })).items[0]!.labels).toEqual([
@@ -48,26 +62,28 @@ test("MCP project label operations and task selections return resolved labels an
   const frontend = updated.taskLabels[1]!;
   expect(
     (
-      await call("update_task", {
+      await call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: { labelIds: [frontend.id] },
+        updates: [{ recordId: task.id, changes: { labelIds: [frontend.id] } }],
       })
-    ).labels,
+    ).records[0]!.detail.labels,
   ).toEqual([frontend]);
   expect(
     (
-      await call("update_task", {
+      await call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.id,
-        changes: { description: "Keep labels" },
+        updates: [{ recordId: task.id, changes: { description: "Keep labels" } }],
       })
-    ).labels,
+    ).records[0]!.detail.labels,
   ).toEqual([frontend]);
-  await call("update_project", {
+  await call("update_projects", {
     requestId: crypto.randomUUID(),
-    projectId: project.id,
-    changes: { taskLabelChanges: { remove: [frontend.id] } },
+    updates: [
+      {
+        recordId: project.id,
+        changes: { taskLabelChanges: { remove: [frontend.id] } },
+      },
+    ],
   });
   expect(detail("task", await call("get_record", { recordId: task.id })).labels).toEqual([]);
 });
@@ -96,10 +112,14 @@ test("MCP move accepts destination labels and rolls back a move with invalid lab
   });
   expect(
     await rejection(
-      call("update_task", {
+      call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: root.entityId,
-        changes: { projectId: to.entityId, title: "Must roll back", labelIds: root.labelIds },
+        updates: [
+          {
+            recordId: root.entityId,
+            changes: { projectId: to.entityId, title: "Must roll back", labelIds: root.labelIds },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
@@ -109,11 +129,17 @@ test("MCP move accepts destination labels and rolls back a move with invalid lab
     labelIds: root.labelIds,
   });
   expect((await r.tasks.get(child.entityId)).projectEntityId).toBe(from.entityId);
-  const moved = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: root.entityId,
-    changes: { projectId: to.entityId, labelIds: [to.taskLabels[0]!.id] },
-  });
+  const moved = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: root.entityId,
+          changes: { projectId: to.entityId, labelIds: [to.taskLabels[0]!.id] },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(moved.labels).toEqual(to.taskLabels);
   expect((await r.tasks.get(child.entityId)).labelIds).toEqual([]);
 });
@@ -133,10 +159,14 @@ async function tools() {
   return { ...fixture, call, pending, approve, work };
 }
 
-test("create_project and update_project write as the agent and replay their result", async () => {
+test("create_projects and update_projects write as the agent and replay their result", async () => {
   const { call } = await tools();
-  const input = { requestId: crypto.randomUUID(), name: "Launch", description: "Q3" };
-  const created = await call("create_project", input);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [{ name: "Launch", description: "Q3" }],
+  };
+  const result = await call("create_projects", input);
+  const created = result.records[0]!.detail;
   expect(created).toMatchObject({
     name: "Launch",
     description: "Q3",
@@ -144,23 +174,251 @@ test("create_project and update_project write as the agent and replay their resu
     yourLevel: "owner",
     members: [{ actor: { id: f.alice, type: "human" }, level: "owner" }],
   });
-  expect(await call("create_project", input)).toEqual(created);
+  expect(await call("create_projects", input)).toEqual(result);
 
-  const renamed = await call("update_project", {
-    requestId: crypto.randomUUID(),
-    projectId: created.id,
-    changes: { name: "Launch v2" },
-  });
+  const renamed = (
+    await call("update_projects", {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: created.id, changes: { name: "Launch v2" } }],
+    })
+  ).records[0]!.detail;
   expect(renamed).toMatchObject({ name: "Launch v2", description: "Q3" });
   expect(
     await rejection(
-      call("update_project", {
+      call("update_projects", {
         requestId: crypto.randomUUID(),
-        projectId: created.id,
-        changes: {},
+        updates: [{ recordId: created.id, changes: {} }],
       }),
     ),
   ).toBeInstanceOf(ZodError);
+});
+
+test("project batches return ordered details, replay updates, and roll back later failures", async () => {
+  const { call } = await tools();
+  const created = await call("create_projects", {
+    requestId: crypto.randomUUID(),
+    records: [
+      { name: "First", taskLabels: [{ name: "Bug", color: "#ef4444" }] },
+      { name: "Second", description: "Keep me" },
+    ],
+  });
+  expect(
+    created.records.map(({ recordId, detail }) => [recordId === detail.id, detail.name]),
+  ).toEqual([
+    [true, "First"],
+    [true, "Second"],
+  ]);
+  const [first, second] = created.records;
+  const input: Parameters<typeof call>[1] = {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { recordId: second!.recordId, changes: { name: "Second updated" } },
+      { recordId: first!.recordId, changes: { description: "First updated" } },
+    ],
+  };
+  const updated = await call("update_projects", input);
+  expect(updated.records.map(({ recordId }) => recordId)).toEqual([
+    second!.recordId,
+    first!.recordId,
+  ]);
+  expect(updated.records[0]!.detail).toMatchObject({
+    name: "Second updated",
+    description: "Keep me",
+  });
+  expect(await call("update_projects", input)).toEqual(updated);
+  expect(
+    await rejection(
+      call("update_projects", {
+        requestId: crypto.randomUUID(),
+        updates: [
+          { recordId: second!.recordId, changes: { name: "Must roll back" } },
+          {
+            recordId: first!.recordId,
+            changes: { taskLabelChanges: { add: [{ name: "Bug", color: "#000000" }] } },
+          },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(detail("project", await call("get_record", { recordId: second!.recordId })).name).toBe(
+    "Second updated",
+  );
+  const before = (await call("list_projects", {})).items;
+  expect(
+    await rejection(
+      call("create_projects", {
+        requestId: crypto.randomUUID(),
+        records: [
+          { name: "Must roll back" },
+          {
+            name: "Invalid",
+            taskLabels: [
+              { name: "Duplicate", color: "#000000" },
+              { name: "Duplicate", color: "#ffffff" },
+            ],
+          },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await call("list_projects", {})).items).toEqual(before);
+});
+
+test("task batches roll back earlier writes when a later task has invalid project labels", async () => {
+  const { call } = await tools();
+  const project = await f.forActor(f.alice).projects.create({ name: "Batch" });
+  expect(
+    await rejection(
+      call("create_tasks", {
+        requestId: crypto.randomUUID(),
+        records: [
+          { projectId: project.entityId, title: "Must roll back" },
+          { projectId: project.entityId, title: "Invalid", labelIds: [crypto.randomUUID()] },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect((await call("list_tasks", { projectId: project.entityId })).items).toEqual([]);
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [
+      { projectId: project.entityId, title: "First" },
+      { projectId: project.entityId, title: "Second" },
+    ],
+  };
+  const created = await call("create_tasks", input);
+  expect(
+    created.records.map(({ recordId, detail }) => [recordId === detail.id, detail.title]),
+  ).toEqual([
+    [true, "First"],
+    [true, "Second"],
+  ]);
+  expect(await call("create_tasks", input)).toEqual(created);
+  const [first, second] = created.records;
+  expect(
+    await rejection(
+      call("update_tasks", {
+        requestId: crypto.randomUUID(),
+        updates: [
+          { recordId: first!.recordId, changes: { title: "Must roll back" } },
+          { recordId: second!.recordId, changes: { labelIds: [crypto.randomUUID()] } },
+        ],
+      }),
+    ),
+  ).toBeInstanceOf(ValidationError);
+  expect(detail("task", await call("get_record", { recordId: first!.recordId })).title).toBe(
+    "First",
+  );
+});
+
+test("task batch moves run in input order and return final overlapping subtree details", async () => {
+  const { call } = await tools();
+  const repos = f.forActor(f.alice);
+  const from = await repos.projects.create({ name: "From" });
+  const to = await repos.projects.create({ name: "To" });
+  const parent = await repos.tasks.create({ projectEntityId: from.entityId, title: "Parent" });
+  const child = await repos.tasks.create({
+    projectEntityId: from.entityId,
+    parentTaskEntityId: parent.entityId,
+    title: "Child",
+  });
+  const input: Parameters<typeof call>[1] = {
+    requestId: crypto.randomUUID(),
+    updates: [
+      { recordId: parent.entityId, changes: { projectId: to.entityId } },
+      { recordId: child.entityId, changes: { parentTaskId: null } },
+    ],
+  };
+  const result = await call("update_tasks", input);
+  expect(result.records.map(({ recordId }) => recordId)).toEqual([parent.entityId, child.entityId]);
+  expect(result.records[0]!.detail).toMatchObject({
+    project: { id: to.entityId },
+    subtaskCount: 0,
+  });
+  expect(result.records[1]!.detail).toMatchObject({
+    project: { id: to.entityId },
+    parent: null,
+  });
+  expect(await call("update_tasks", input)).toEqual(result);
+});
+
+test("follow-up task batches share the envelope receipt and preserve each source record", async () => {
+  const { call } = await tools();
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Sales" });
+  const contact = await repos.contacts.create({ displayName: "Buyer" });
+  const input = {
+    requestId: crypto.randomUUID(),
+    records: [
+      { projectId: project.entityId, sourceRecordId: contact.entityId, title: "Call buyer" },
+      { projectId: project.entityId, sourceRecordId: contact.entityId, title: "Send proposal" },
+    ],
+  };
+  const result = await call("create_tasks", input);
+  expect(await call("create_tasks", input)).toEqual(result);
+  expect(
+    new Set(
+      (await repos.contactRecords.followUps(contact.entityId)).tasks.map((task) => task.entityId),
+    ),
+  ).toEqual(new Set(result.records.map(({ recordId }) => recordId)));
+  expect(
+    await f.db
+      .select({
+        operation: idempotentRequests.operation,
+        requestId: idempotentRequests.requestId,
+      })
+      .from(idempotentRequests),
+  ).toEqual([{ operation: "create_tasks", requestId: input.requestId }]);
+});
+
+test("batch write replays require current access to every returned record", async () => {
+  const { call } = await tools();
+  const createProjects = {
+    requestId: crypto.randomUUID(),
+    records: [{ name: "Keep access" }, { name: "Lose access" }],
+  };
+  const projects = await call("create_projects", createProjects);
+  const updateProjects = {
+    requestId: crypto.randomUUID(),
+    updates: projects.records.map(({ recordId }) => ({
+      recordId,
+      changes: { description: "Updated" },
+    })),
+  };
+  await call("update_projects", updateProjects);
+  const createTasks = {
+    requestId: crypto.randomUUID(),
+    records: projects.records.map(({ recordId }, index) => ({
+      projectId: recordId,
+      title: `Task ${index}`,
+    })),
+  };
+  const tasks = await call("create_tasks", createTasks);
+  const updateTasks = {
+    requestId: crypto.randomUUID(),
+    updates: tasks.records.map(({ recordId }) => ({
+      recordId,
+      changes: { priority: "high" },
+    })),
+  };
+  await call("update_tasks", updateTasks);
+  const lostProject = projects.records[1]!.recordId;
+  await f.forActor(f.alice).permissions.grant({
+    entityId: lostProject,
+    actorEntityId: f.bob,
+    level: "owner",
+  });
+  await f.forActor(f.bob).permissions.revoke({
+    entityId: lostProject,
+    actorEntityId: f.alice,
+  });
+  for (const [tool, input] of [
+    ["create_projects", createProjects],
+    ["update_projects", updateProjects],
+    ["create_tasks", createTasks],
+    ["update_tasks", updateTasks],
+  ] as const)
+    expect(await rejection(call(tool, input))).toBeInstanceOf(AccessDeniedError);
 });
 
 test("project reads show the archived state, the caller's level and direct members", async () => {
@@ -199,16 +457,15 @@ test("project reads show the archived state, the caller's level and direct membe
   for (const projectId of [archived.entityId, shared.entityId])
     expect(
       await rejection(
-        call("update_project", {
+        call("update_projects", {
           requestId: crypto.randomUUID(),
-          projectId,
-          changes: { name: "X" },
+          updates: [{ recordId: projectId, changes: { name: "X" } }],
         }),
       ),
     ).toBeInstanceOf(projectId === archived.entityId ? ValidationError : AccessDeniedError);
 });
 
-test("update_task moves a task with its subtasks to another project and under a new parent", async () => {
+test("update_tasks moves a task with its subtasks to another project and under a new parent", async () => {
   const { agent, call } = await tools();
   const repos = f.forActor(f.alice);
   const from = await repos.projects.create({ name: "From" });
@@ -221,11 +478,17 @@ test("update_task moves a task with its subtasks to another project and under a 
   });
   const parent = await repos.tasks.create({ projectEntityId: to.entityId, title: "New parent" });
 
-  const moved = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: task.entityId,
-    changes: { projectId: to.entityId, parentTaskId: parent.entityId },
-  });
+  const moved = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: task.entityId,
+          changes: { projectId: to.entityId, parentTaskId: parent.entityId },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(moved).toMatchObject({
     project: { id: to.entityId, name: "To" },
     parent: { id: parent.entityId },
@@ -242,18 +505,28 @@ test("update_task moves a task with its subtasks to another project and under a 
 
   expect(
     await rejection(
-      call("update_task", {
+      call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.entityId,
-        changes: { projectId: to.entityId, parentTaskId: subtask.entityId },
+        updates: [
+          {
+            recordId: task.entityId,
+            changes: { projectId: to.entityId, parentTaskId: subtask.entityId },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
-  const top = await call("update_task", {
-    requestId: crypto.randomUUID(),
-    taskId: task.entityId,
-    changes: { projectId: to.entityId, parentTaskId: null },
-  });
+  const top = (
+    await call("update_tasks", {
+      requestId: crypto.randomUUID(),
+      updates: [
+        {
+          recordId: task.entityId,
+          changes: { projectId: to.entityId, parentTaskId: null },
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(top).toMatchObject({ project: { id: to.entityId }, parent: null });
 });
 
@@ -275,10 +548,9 @@ test("moving a task needs edit access on the destination and an active destinati
 
   const move = (projectId: string) =>
     rejection(
-      call("update_task", {
+      call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: task.entityId,
-        changes: { projectId, parentTaskId: null },
+        updates: [{ recordId: task.entityId, changes: { projectId, parentTaskId: null } }],
       }),
     );
   expect(await move(readOnly.entityId)).toBeInstanceOf(AccessDeniedError);
@@ -383,7 +655,7 @@ test("a deletion whose task was deleted before the decision is dismissed with th
 test("a project is archived, restored, archived again and deleted on approval", async () => {
   const { call, pending, approve } = await tools();
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
-  const input = () => ({ requestId: requestId(), recordId: project.entityId });
+  const input = () => ({ requestId: requestId(), recordIds: [project.entityId] });
   const deletion = () => ({
     requestId: requestId(),
     recordType: "project",
@@ -392,16 +664,15 @@ test("a project is archived, restored, archived again and deleted on approval", 
   const deleting = await rejection(pending("delete_records", deletion()));
   expect(deleting).toBeInstanceOf(ValidationError);
   expect(deleting.message).toBe("Archive the project first.");
-  expect(await call("archive_record", { ...input(), archived: true })).toEqual({
-    recordId: project.entityId,
-    type: "project",
+  expect(await call("archive_records", { ...input(), archived: true })).toEqual({
+    recordIds: [project.entityId],
     archived: true,
   });
-  expect(await call("archive_record", { ...input(), archived: false })).toMatchObject({
+  expect(await call("archive_records", { ...input(), archived: false })).toMatchObject({
     archived: false,
   });
   expect((await call("get_record", { recordId: project.entityId })).archived).toBe(false);
-  await call("archive_record", { ...input(), archived: true });
+  await call("archive_records", { ...input(), archived: true });
   const proposalId = await pending("delete_records", deletion());
   expect((await call("get_record", { recordId: project.entityId })).archived).toBe(true);
   expect(await approve(proposalId)).toMatchObject({
@@ -458,8 +729,16 @@ test("owner actions need owner access, not edit access", async () => {
     level: "edit",
   });
   const recordId = project.entityId;
+  expect(
+    await rejection(
+      call("archive_records", {
+        requestId: requestId(),
+        recordIds: [recordId],
+        archived: true,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
   for (const [tool, extra] of [
-    ["archive_record", { archived: true }],
     ["share_record", { actorId: f.bob, level: "view" }],
     ["share_record", { actorId: f.bob, level: null }],
   ] as const)
@@ -470,16 +749,17 @@ test("owner actions need owner access, not edit access", async () => {
 
 test("list_tasks combines project, status and assignee filters before paging", async () => {
   const { call } = await tools();
-  const project = await call("create_project", { requestId: requestId(), name: "Selected" });
-  const other = await call("create_project", { requestId: requestId(), name: "Other" });
+  const projects = await call("create_projects", {
+    requestId: requestId(),
+    records: [{ name: "Selected" }, { name: "Other" }],
+  });
+  const project = projects.records[0]!.detail;
+  const other = projects.records[1]!.detail;
   const task = (projectId: string, title: string, status: string, assigned = true) =>
-    call("create_task", {
+    call("create_tasks", {
       requestId: requestId(),
-      projectId,
-      title,
-      status,
-      assigneeActorId: assigned ? "owner" : null,
-    });
+      records: [{ projectId, title, status, assigneeActorId: assigned ? "owner" : null }],
+    }).then((result) => result.records[0]!.detail);
   const selected = await task(project.id, "Selected task", "in_progress");
   await task(project.id, "Wrong status", "completed");
   await task(project.id, "Unassigned", "in_progress", false);
@@ -501,9 +781,17 @@ test("list_tasks combines project, status and assignee filters before paging", a
 
 test("list_tasks filters by priority, a due-date range and the last change", async () => {
   const { call } = await tools();
-  const project = await call("create_project", { requestId: requestId(), name: "Launch" });
+  const project = (
+    await call("create_projects", {
+      requestId: requestId(),
+      records: [{ name: "Launch" }],
+    })
+  ).records[0]!.detail;
   const task = (title: string, fields: Record<string, string> = {}) =>
-    call("create_task", { requestId: requestId(), projectId: project.id, title, ...fields });
+    call("create_tasks", {
+      requestId: requestId(),
+      records: [{ projectId: project.id, title, ...fields }],
+    }).then((result) => result.records[0]!.detail);
   await task("Fix outage", { priority: "urgent", dueDate: "2026-12-08" });
   const docs = await task("Tidy docs", { priority: "low", dueDate: "2026-12-10" });
   await task("Plan Q1", { priority: "high", dueDate: "2026-12-20" });
@@ -522,10 +810,9 @@ test("list_tasks filters by priority, a due-date range and the last change", asy
     .update(entities)
     .set({ updatedAt: new Date("2026-01-01T00:00:00Z") })
     .where(eq(entities.entityType, "task"));
-  await call("update_task", {
+  await call("update_tasks", {
     requestId: requestId(),
-    taskId: docs.id,
-    changes: { status: "completed" },
+    updates: [{ recordId: docs.id, changes: { status: "completed" } }],
   });
   const since = "2026-06-01T00:00:00Z";
   expect(await titles({ updatedSince: since })).toEqual(["Tidy docs"]);
