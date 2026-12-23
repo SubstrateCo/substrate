@@ -1,4 +1,10 @@
-import { contactRecordCapabilities, projectCapabilities, taskCapabilities } from "./capabilities";
+import {
+  contactRecordCapabilities,
+  containerCapabilities,
+  fileRecordCapabilities,
+  projectCapabilities,
+  taskCapabilities,
+} from "./capabilities";
 import { expect, test } from "bun:test";
 
 test.each([
@@ -81,3 +87,46 @@ test("an archived contact record takes no edits or sharing; editors may restore 
   });
   expect(contactRecordCapabilities({ level: "view", archived: true }).canArchive).toBe(false);
 });
+
+test.each([
+  [undefined, false, false],
+  [null, false, false],
+  ["view", false, false],
+  ["comment", false, false],
+  ["edit", true, false],
+  ["owner", true, true],
+] as const)(
+  "tables and interfaces separate editing from owner-only sharing and deletion for %s",
+  (level, canEdit, owner) => {
+    expect(containerCapabilities({ level })).toEqual({
+      canEdit,
+      canManageAccess: owner,
+      canDelete: owner,
+    });
+  },
+);
+
+test.each([
+  [undefined, false, false],
+  [null, false, false],
+  ["view", false, false],
+  ["comment", false, false],
+  ["edit", true, false],
+  ["owner", true, true],
+] as const)(
+  "files and folders preserve inherited move and delete access for %s without direct sharing",
+  (level, canEdit, owner) => {
+    expect(fileRecordCapabilities({ level, entityId: "item", accessEntityId: "item" })).toEqual({
+      canEdit,
+      canManageAccess: owner,
+      canDelete: owner,
+      canMove: owner,
+    });
+    expect(fileRecordCapabilities({ level, entityId: "item", accessEntityId: "root" })).toEqual({
+      canEdit,
+      canManageAccess: false,
+      canDelete: owner,
+      canMove: owner,
+    });
+  },
+);

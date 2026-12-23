@@ -1,4 +1,4 @@
-import { entityCapabilities } from "@substrate/contracts/access/capabilities";
+import { containerCapabilities } from "@substrate/contracts/access/capabilities";
 import { permissionVerbs } from "@substrate/contracts/access/levels";
 import { viewFormSchema } from "@substrate/contracts/tables/forms";
 import {
@@ -77,10 +77,11 @@ export function TablePane({
 }) {
   const { table, actors } = detail;
   const askAgent = useAgentAction();
-  const { canEdit: editable, canManageAccess } = entityCapabilities({
-    level: table.level,
-    archived: false,
-  });
+  const {
+    canEdit: editable,
+    canManageAccess,
+    canDelete: canDeleteTable,
+  } = containerCapabilities({ level: table.level });
   const pages = useCursorPages<string>();
   const [ownViewId, setOwnViewId] = useState(viewId);
   const selectedViewId = onViewChange ? viewId : ownViewId;
@@ -143,7 +144,7 @@ export function TablePane({
   const cellWrite =
     mutation.variables?.action === "mutateRows" &&
     mutation.variables.mutations.every((m) => m.action === "update");
-  const canDelete = canManageAccess && Boolean(onDeleted);
+  const canDelete = canDeleteTable && Boolean(onDeleted);
   const renamable = editable ? view : undefined;
   const openDialog = (next: PaneDialog) => {
     const show = () => {
