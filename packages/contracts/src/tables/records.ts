@@ -9,6 +9,7 @@ export const tableRecordTypes = {
     context: true,
     search: true,
     managed: true,
+    sidebarGroups: true,
     interfaceLink: true,
     archive: false,
     discuss: false,

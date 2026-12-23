@@ -10,6 +10,7 @@ export const taskRecordTypes = {
     context: true,
     search: true,
     managed: true,
+    sidebarGroups: true,
     interfaceLink: true,
     archive: true,
     discuss: false,

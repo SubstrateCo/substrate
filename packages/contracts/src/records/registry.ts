@@ -53,6 +53,8 @@ export type RecordType = {
   search: boolean;
   /** Admins archive, restore or delete these roots in the organization's resource settings. */
   managed: boolean;
+  /** People can organize these records into personal sidebar groups. */
+  sidebarGroups?: true;
   /** Interfaces can show a link that opens a record of this type. */
   interfaceLink: boolean;
   /** People archive and restore these records. An archived record takes no edits or new links. */
@@ -133,6 +135,7 @@ type RecordFlag =
   | "context"
   | "search"
   | "managed"
+  | "sidebarGroups"
   | "interfaceLink"
   | "archive"
   | "discuss"
