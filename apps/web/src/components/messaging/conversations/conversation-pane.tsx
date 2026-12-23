@@ -56,12 +56,17 @@ import {
   type Conversation,
 } from "@/lib/messaging/conversations";
 import { messageThreadId } from "@/lib/messaging/message-navigation";
-import { messageLink, type MessageSource } from "@/lib/navigation/record-links";
+import {
+  agentLink,
+  assistantLink,
+  messageLink,
+  type MessageSource,
+} from "@/lib/navigation/record-links";
 import { useConversationManagement } from "@/queries/messaging/conversations/management";
 import { useOpeningUnread } from "@/queries/messaging/unread/read-state";
 import type { useConversationTarget } from "@/queries/messaging/use-conversation-target";
 import { cn } from "cn";
-import { Globe, Hash, Link2, UserPlus, Users } from "lucide-react";
+import { Globe, Hash, Link2, Settings, UserPlus, Users } from "lucide-react";
 
 type ConversationPaneProps = {
   conversation: Conversation;
@@ -181,7 +186,13 @@ function ConversationView({
   };
   const canAddMembers = conversation.canManage || canManageOwnAgents(conversation);
   const direct = conversation.kind === "dm" || conversation.kind === "agent_dm";
-  // Below md the conversation header keeps only the call and the More menu, so the name has room.
+  const agent =
+    conversation.kind === "agent_dm"
+      ? conversation.members.find(
+          (member) => member.type === "agent" && member.ownerUserId === userId,
+        )
+      : undefined;
+  // Below md, secondary people controls move into the More menu so the name has room.
   const compact = !wide && !subject;
   const count = channel?.count ?? conversation.members.length;
   const closePanel = (open: boolean) => !open && setPanel(undefined);
@@ -222,6 +233,21 @@ function ConversationView({
         open={panel === "links"}
         onOpenChange={closePanel}
       />
+      {!subject && agent?.agentId && (
+        <IconAction
+          label="Agent settings"
+          touchTarget="coarse-square"
+          onClick={() =>
+            void navigate(
+              (agent.provider ? assistantLink : agentLink)(organizationId, agent.agentId!, {
+                settings: "overview",
+              }),
+            )
+          }
+        >
+          <Settings />
+        </IconAction>
+      )}
       {!subject && (
         <ConversationActions
           conversation={conversation}
