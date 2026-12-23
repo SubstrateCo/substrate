@@ -16,6 +16,19 @@ function normalizeIp(value: string | null | undefined): string | null {
       low = parseInt(mapped[2]!, 16);
     return [high >> 8, high & 255, low >> 8, low & 255].join(".");
   }
+  return ip;
+}
+
+export function sourceIp(headers: Headers, source: IpSource, peer?: string): string | null {
+  // Railway documents X-Real-IP as the remote client IP; Caddy preserves it on the private hop.
+  // This mode trusts callers inside the environment. Never fall back to a supplied XFF chain.
+  return normalizeIp(source === "railway" ? headers.get("x-real-ip") : peer);
+}
+
+export function clientIp(headers: Headers, source: IpSource, peer?: string): string | null {
+  const ip = sourceIp(headers, source, peer);
+  if (!ip || isIP(ip) !== 6) return ip;
+  // Group IPv6 hosts for admission only; incident logs must retain the exact source address.
   const [left = "", right = ""] = ip.split("::");
   const start = left ? left.split(":") : [];
   const end = right ? right.split(":") : [];
@@ -26,12 +39,6 @@ function normalizeIp(value: string | null | undefined): string | null {
     .slice(0, 4)
     .map((part) => parseInt(part, 16).toString(16))
     .join(":")}::`;
-}
-
-export function clientIp(headers: Headers, source: IpSource, peer?: string): string | null {
-  // Railway mode trusts the environment's internal callers, not merely private IP ranges.
-  // Public edge overwrites X-Real-IP. Do not fall back to an attacker-controlled XFF chain.
-  return normalizeIp(source === "railway" ? headers.get("x-real-ip") : peer);
 }
 
 export function authRequest(request: Request, ip: string | null) {

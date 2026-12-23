@@ -5,6 +5,7 @@ import type { AuthSessionAPI } from "../../auth/session-api";
 import { respond } from "../http";
 import { userLimit } from "../rate-limit/http";
 import type { RateLimiter } from "../rate-limit/types";
+import { setSecurityIdentity } from "../security/events";
 import { ServiceError, serviceResult } from "../service-result";
 import type {
   AuthSession,
@@ -38,6 +39,15 @@ type ScopeInput = { organizationId?: string; installationId?: string; expectedUs
 type ValidatedScopeInput = { out: Record<keyof ValidationTargets, ScopeInput> };
 
 export function createScopes(deps: ScopeDependencies) {
+  function securitySession(session: AuthSession | null) {
+    if (session)
+      setSecurityIdentity({
+        userId: session.user.id,
+        sessionId: session.session.id,
+        organizationId: session.session.activeOrganizationId ?? null,
+      });
+    return session;
+  }
   async function admitUser<S, I extends Input>(
     c: Context<ScopeEnv<S>, string, I>,
     session: AuthSession | null,
@@ -47,6 +57,7 @@ export function createScopes(deps: ScopeDependencies) {
     c.set("rateLimitChecked", true);
   }
   function identity(headers: Headers, result: AuthSession | null): IdentityScope {
+    securitySession(result);
     const session = requireVerified(result);
     const installationId = z.uuid().safeParse(headers.get(desktopInstallationHeader)).data;
     const userId = session.user.id;
@@ -95,6 +106,11 @@ export function createScopes(deps: ScopeDependencies) {
       { userId: scope.userId, organizationId },
       { allowLocked },
     );
+    setSecurityIdentity({
+      userId: scope.userId,
+      sessionId: scope.session.session.id,
+      organizationId,
+    });
     return { ...scope, organizationId, repositories };
   }
   function readSession(headers: Headers) {
@@ -113,7 +129,7 @@ export function createScopes(deps: ScopeDependencies) {
     return createMiddleware<ScopeEnv<S>, string, ValidatedScopeInput>(async (c, next) => {
       const input = target ? c.req.valid(target) : {};
       const result = await serviceResult(async () => {
-        const session = c.get("session") ?? (await readSession(c.req.raw.headers));
+        const session = securitySession(c.get("session") ?? (await readSession(c.req.raw.headers)));
         await admitUser(c, session);
         if (input.expectedUserId && session && input.expectedUserId !== session.user.id)
           throw new ServiceError("FORBIDDEN", "The signed-in account changed.");
@@ -149,7 +165,7 @@ export function createScopes(deps: ScopeDependencies) {
     authenticated: () =>
       createMiddleware<ScopeEnv<unknown>>(async (c, next) => {
         const result = await serviceResult(async () => {
-          const session = requireVerified(await readSession(c.req.raw.headers));
+          const session = requireVerified(securitySession(await readSession(c.req.raw.headers)));
           await admitUser(c, session);
           return session;
         });
@@ -209,6 +225,11 @@ export function createScopes(deps: ScopeDependencies) {
           userId: scope.userId,
           organizationId,
           installationId,
+        });
+        setSecurityIdentity({
+          userId: scope.userId,
+          sessionId: scope.session.session.id,
+          organizationId,
         });
         return { ...scope, organizationId, installationId, device };
       }, target),

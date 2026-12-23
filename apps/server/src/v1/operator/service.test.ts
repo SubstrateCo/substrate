@@ -3,6 +3,7 @@ import { readOrganizationBilling } from "@substrate/database/trusted";
 import { session, user } from "../../../../../packages/database/src/core/authentication/schema";
 import { readOperatorBillingAudit } from "../../../../../packages/database/src/core/billing/operator";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
+import { withSecurityContext } from "../../shared/security/events";
 import { scopeFixture } from "../../test-support";
 import { createOperatorService } from "./service";
 import { expect, test } from "bun:test";
@@ -170,3 +171,60 @@ test.each(["comp", "uncomp"] as const)(
     expect(await readOperatorBillingAudit(f.db, f.orgA)).toEqual([]);
   },
 );
+
+test("security evidence records a committed operator change even if publication fails afterward", async () => {
+  const scope = await operator();
+  const lines: string[] = [];
+  const api = createOperatorService({
+    db: f.db,
+    publish: async () => {
+      throw new Error("publication-secret");
+    },
+  });
+  const result = await withSecurityContext(
+    { requestId: "operator-request" },
+    () =>
+      api.change(scope, f.orgA, {
+        expectedUserId: scope.userId,
+        action: "comp",
+        note: "private billing note",
+        until: null,
+      }),
+    (line) => lines.push(line),
+  );
+  expect(result).toMatchObject({ success: false, error: { code: "INTERNAL_ERROR" } });
+  expect(await readOrganizationBilling(f.db, f.orgA)).toMatchObject({ complimentary: true });
+  expect(lines.map((line) => JSON.parse(line))).toContainEqual(
+    expect.objectContaining({
+      event: "operator.action",
+      outcome: "success",
+      operation: "billing.comp",
+      requestId: "operator-request",
+      userId: "alice",
+      organizationId: f.orgA,
+    }),
+  );
+  const output = lines.join("\n");
+  expect(output).not.toContain("private billing note");
+  expect(output).not.toContain("publication-secret");
+});
+
+test("rejected operator confirmations emit denial evidence, not successful mutations", async () => {
+  const scope = await operator();
+  const lines: string[] = [];
+  await withSecurityContext(
+    { requestId: "stale-request" },
+    () =>
+      service().change(scope, f.orgA, {
+        expectedUserId: "previous-operator",
+        action: "comp",
+        note: "not stored",
+        until: null,
+      }),
+    (line) => lines.push(line),
+  );
+  const events = lines.map((line) => JSON.parse(line));
+  expect(events).toContainEqual(expect.objectContaining({ event: "access.denied" }));
+  expect(events.some((event) => event.event === "operator.action")).toBe(false);
+  expect(await readOperatorBillingAudit(f.db, f.orgA)).toEqual([]);
+});

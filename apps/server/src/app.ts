@@ -16,6 +16,8 @@ import { ingressLimit, rateFailure, type RateLimitEnv } from "./shared/rate-limi
 import { authRequest, type IpSource } from "./shared/rate-limit/identity";
 import type { RateLimiter } from "./shared/rate-limit/types";
 import type { Scopes } from "./shared/scope/scope";
+import type { SecurityLog } from "./shared/security/events";
+import { securityRequests } from "./shared/security/request";
 import { ServiceError } from "./shared/service-result";
 import { createSignalRoutes } from "./signals/route";
 import { createStripeWebhookRoutes } from "./v1/billing/webhook-routes";
@@ -42,6 +44,7 @@ export interface AppDependencies {
   disableCompression?: boolean;
   rateLimiter: RateLimiter;
   clientIpSource?: IpSource;
+  securityLog?: SecurityLog;
 }
 
 export function createApp({
@@ -55,8 +58,10 @@ export function createApp({
   disableCompression = false,
   rateLimiter,
   clientIpSource = "direct",
+  securityLog,
 }: AppDependencies) {
   const app = new Hono<RateLimitEnv>();
+  app.use("*", securityRequests(clientIpSource, securityLog));
   if (e2eSeed) {
     app.route("/api/e2e", e2eSeed);
   }
@@ -68,7 +73,7 @@ export function createApp({
         origin: (origin) => (trustedOrigins.includes(origin) ? origin : undefined),
         credentials: true,
         allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        exposeHeaders: ["Retry-After", "X-Retry-After", "ETag"],
+        exposeHeaders: ["Retry-After", "X-Retry-After", "ETag", "X-Request-Id"],
       }),
     ),
   );

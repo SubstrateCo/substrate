@@ -17,6 +17,7 @@ import {
 
 import type { CommittedPublisher } from "../../shared/committed";
 import type { IdentityScope } from "../../shared/scope/types";
+import { securityEvent } from "../../shared/security/events";
 import { ServiceError, serviceResult } from "../../shared/service-result";
 import { createFlagAdmin } from "./feature-flags";
 
@@ -107,16 +108,22 @@ export function createOperatorService(deps: { db: Database; publish: CommittedPu
         const organization = await findOrganization(deps.db, organizationId);
         if (!organization || organization.id !== organizationId)
           throw new ServiceError("NOT_FOUND", "Workspace not found.");
-        await deps.publish(
-          await changeOperatorBilling(deps.db, {
-            organizationId,
-            operatorUserId: operator.user.id,
-            operatorEmail: operator.user.email,
-            action: input.action,
-            reason: input.note,
-            until,
-          }),
-        );
+        const committed = await changeOperatorBilling(deps.db, {
+          organizationId,
+          operatorUserId: operator.user.id,
+          operatorEmail: operator.user.email,
+          action: input.action,
+          reason: input.note,
+          until,
+        });
+        securityEvent({
+          event: "operator.action",
+          outcome: "success",
+          operation: `billing.${input.action}`,
+          userId: operator.user.id,
+          organizationId,
+        });
+        await deps.publish(committed);
         return detail(organizationId);
       }),
   };

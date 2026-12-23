@@ -5,6 +5,7 @@ import { AccessDeniedError, BillingRequiredError } from "@substrate/database";
 import { sessionFixture } from "../../auth/test-support";
 import { createTestScopes, scopeFixture } from "../../test-support";
 import { respond, v } from "../http";
+import { securityRequests } from "../security/request";
 import type { ScopeDependencies, ScopeEnv } from "./scope";
 import type { SettingsScope, UserScope } from "./types";
 import { expect, mock, test } from "bun:test";
@@ -155,6 +156,7 @@ test("device scope binds the validated installation to a registered device of th
 });
 
 test("member scope serves a named organization that is not the active one", async () => {
+  const lines: string[] = [];
   const forSession = mock(async () => scopeFixture().repositories);
   const scopes = createTestScopes({
     api: {
@@ -163,13 +165,20 @@ test("member scope serves a named organization that is not the active one", asyn
     },
     repositories: { forSession, forVerifiedOwner: () => scopeFixture().owner },
   });
-  const app = new Hono<ScopeEnv>().get(
-    "/",
-    v("query", z.object({ organizationId: z.string().optional() })),
-    scopes.member("query"),
-    (c) => c.json({ organizationId: c.var.scope.organizationId }),
-  );
+  const app = new Hono<ScopeEnv>()
+    .use(securityRequests("direct", (line) => lines.push(line)))
+    .get(
+      "/",
+      v("query", z.object({ organizationId: z.string().optional() })),
+      scopes.member("query"),
+      (c) => c.json({ organizationId: c.var.scope.organizationId }),
+    );
   expect(await (await app.request("/?organizationId=other")).json()).toEqual({
+    organizationId: "other",
+  });
+  expect(JSON.parse(lines[0]!)).toMatchObject({
+    event: "http.request",
+    userId: "user-1",
     organizationId: "other",
   });
   // Agent calls are refused while the workspace is locked for billing.

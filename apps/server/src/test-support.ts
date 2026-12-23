@@ -123,6 +123,7 @@ export function createTestServices() {
 export function appFixture(): AppDependencies {
   return {
     auth: { handler: async () => new Response(null, { status: 404 }) },
+    securityLog: () => {},
     rateLimiter: allowRateLimiter,
     services: createTestServices(),
     scopes: createTestScopes(),

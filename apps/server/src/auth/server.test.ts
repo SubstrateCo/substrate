@@ -5,6 +5,7 @@ import { environment } from "../environment";
 import { MailDeliveryError } from "../mail/errors";
 import type { MailService } from "../mail/service";
 import type { RateLimiter } from "../shared/rate-limit/types";
+import { withSecurityContext } from "../shared/security/events";
 import { ServiceError } from "../shared/service-result";
 import { createAuthPublisher } from "./realtime/publisher";
 import { createAuth } from "./server";
@@ -322,6 +323,50 @@ test("account row updates still notify their owner and empty results do not publ
   await after(0);
   await after(null);
   expect(hints).toEqual([]);
+});
+
+test("completed session and account hooks log safe facts and preserve realtime hints", async () => {
+  const { options, hints } = await fixture();
+  const lines: string[] = [];
+  await withSecurityContext(
+    { requestId: "auth-hooks" },
+    async () => {
+      const now = new Date();
+      const session = {
+        id: "session-a",
+        userId: "alice",
+        token: "private-session-token",
+        createdAt: now,
+        updatedAt: now,
+        expiresAt: now,
+      };
+      const account = {
+        id: "account-a",
+        userId: "alice",
+        providerId: "google",
+        accountId: "provider-account",
+        createdAt: now,
+        updatedAt: now,
+        accessToken: "private-access-token",
+      };
+      await options.databaseHooks.session.create.after(session);
+      await options.databaseHooks.session.delete.after(session);
+      await options.databaseHooks.account.create.after(account);
+      await options.databaseHooks.account.delete.after(account);
+    },
+    (line) => lines.push(line),
+  );
+  const events = lines.map((line) => JSON.parse(line));
+  expect(events.map(({ event }) => event)).toEqual([
+    "auth.session_created",
+    "auth.session_revoked",
+    "auth.account_linked",
+    "auth.account_unlinked",
+  ]);
+  expect(hints).toEqual(
+    Array.from({ length: 4 }, () => ({ audience: ["user", "alice"], domain: "session" })),
+  );
+  expect(lines.join("\n")).not.toContain("private-");
 });
 
 test("a failed trial setup is logged and never fails creating the organization", async () => {

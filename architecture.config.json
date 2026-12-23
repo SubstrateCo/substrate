@@ -54,6 +54,7 @@
         "apps/server/src/shared/{service-result,committed,content-disposition}.ts",
         "apps/server/src/shared/scope/{workspace,types}.ts",
         "apps/server/src/shared/origin/check.ts",
+        "apps/server/src/shared/security/events.ts",
         "apps/server/src/shared/export/types.ts"
       ]
     },
@@ -75,6 +76,7 @@
       "files": [
         "apps/server/src/shared/scope/scope.ts",
         "apps/server/src/shared/origin/origin.ts",
+        "apps/server/src/shared/security/request.ts",
         "apps/server/src/shared/rate-limit/http.ts"
       ]
     },

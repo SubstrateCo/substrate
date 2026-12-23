@@ -1,6 +1,7 @@
 import { mcpTools, type ServerToolName } from "@substrate/contracts/agent-tools/tools";
 import type { JsonObject } from "@substrate/contracts/harness-runtime";
 
+import { securityEvent } from "../security/events";
 import { ServiceError } from "../service-result";
 import { ratePolicies } from "./policies";
 import type { RateLimiter, RatePolicy } from "./types";
@@ -12,13 +13,20 @@ export async function admit(
   cost = 1,
 ) {
   const decision = await limiter.consume(policy, subject, cost);
-  if (!decision.allowed)
+  if (!decision.allowed) {
+    securityEvent({
+      event: "rate_limit.denied",
+      outcome: "denied",
+      reason: "quota_exceeded",
+      policy: policy.name,
+    });
     throw new ServiceError(
       "RATE_LIMITED",
       "Too many requests. Try again shortly.",
       undefined,
       Math.max(1, decision.retryAfterSeconds),
     );
+  }
 }
 
 export async function admitTool(

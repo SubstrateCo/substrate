@@ -1,6 +1,7 @@
 import { publicFailure } from "@substrate/contracts/result";
 
 import { respond } from "../http";
+import { securityEvent } from "../security/events";
 import { ServiceError } from "../service-result";
 import { isTrustedOrigin } from "./check";
 import { createMiddleware } from "hono/factory";
@@ -16,6 +17,7 @@ export function trustedOrigin(trustedOrigins: readonly string[]) {
       try {
         requireOrigin(c.req.raw.headers, trustedOrigins);
       } catch {
+        securityEvent({ event: "access.denied", outcome: "denied", reason: "invalid_origin" });
         return respond(c, publicFailure("FORBIDDEN", "Invalid request origin."));
       }
     }
