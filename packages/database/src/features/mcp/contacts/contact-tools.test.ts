@@ -58,10 +58,10 @@ test("contacts, companies and interactions share workspace records", async () =>
 
   const ada = await contact("Ada Park");
   await contact("Ben Ode");
-  const found = await call("list_contacts", { search: "ada" });
+  const found = await call("list_contacts", { query: "ada" });
   expect(found.items.map((row) => row.contact)).toMatchObject([{ entityId: ada }]);
   const intro = await interaction(ada);
-  expect((await call("list_interactions", { entityId: ada })).items).toMatchObject([
+  expect((await call("list_interactions", { recordId: ada })).items).toMatchObject([
     { entityId: intro, summary: "Intro call" },
   ]);
   expect(detail("contact", await call("get_record", { recordId: ada })).record).toMatchObject({
@@ -77,7 +77,7 @@ test("contacts, companies and interactions share workspace records", async () =>
     affiliations: [{ affiliation: { companyEntityId: northwind, title: "Buyer" } }],
   });
   const cyIntro = await interaction(withCompany.records[0]!.recordId);
-  expect((await call("list_interactions", { entityId: northwind })).items).toMatchObject([
+  expect((await call("list_interactions", { recordId: northwind })).items).toMatchObject([
     { entityId: cyIntro },
   ]);
   expect(
@@ -117,7 +117,7 @@ test("a contact created from a message keeps its source and details", async () =
   expect(references.map((row) => row.purpose).sort()).toEqual(["association", "source"]);
   expect(references.every((row) => row.entityId === created.records[0]!.recordId)).toBe(true);
   expect(await call("create_contacts", input)).toEqual(created);
-  expect((await call("list_contacts", { search: "Ada" })).items).toHaveLength(1);
+  expect((await call("list_contacts", { query: "Ada" })).items).toHaveLength(1);
 });
 
 test("an archived contact takes no new interaction until it is restored", async () => {
@@ -129,7 +129,7 @@ test("an archived contact takes no new interaction until it is restored", async 
     detail("contact", await call("get_record", { recordId: ada })).record.archivedAt;
   expect(await archive(true)).toEqual({ recordIds: [ada], archived: true });
   expect(await archivedAt()).not.toBeNull();
-  expect((await call("list_contacts", { search: "Ada" })).items).toEqual([]);
+  expect((await call("list_contacts", { query: "Ada" })).items).toEqual([]);
   expect(await rejection(interaction(ada))).toBeInstanceOf(ValidationError);
   expect(await archive(false)).toEqual({ recordIds: [ada], archived: false });
   expect(await archivedAt()).toBeNull();

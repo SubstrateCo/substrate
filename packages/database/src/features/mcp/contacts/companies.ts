@@ -48,14 +48,27 @@ export function mcpCompanyTools(context: RepositoryContext, identity: SessionIde
     },
   );
   return {
-    async list({ cursor, ...input }: McpInput<"list_companies">) {
+    async list({ cursor, query, ...input }: McpInput<"list_companies">) {
       const limit = input.limit ?? 25;
-      const position = afterEntityCursor(context, "list_companies", { ...input, cursor });
+      const position = afterEntityCursor(context, "list_companies", { ...input, query, cursor });
       const page = await pageAfterEntity(
         limit,
-        (take) => companies.listCompanies({ ...input, afterEntityId: position.value, limit: take }),
+        (take) =>
+          companies.listCompanies({
+            ...input,
+            search: query,
+            afterEntityId: position.value,
+            limit: take,
+          }),
         async (last) =>
-          (await companies.listCompanies({ ...input, afterEntityId: last, limit: 1 })).length > 0,
+          (
+            await companies.listCompanies({
+              ...input,
+              search: query,
+              afterEntityId: last,
+              limit: 1,
+            })
+          ).length > 0,
         (row) => row.entityId,
       );
       return { items: page.items, nextCursor: position.next(page.next) };

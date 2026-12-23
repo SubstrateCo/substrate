@@ -9,7 +9,17 @@ import {
   viewDefinition,
 } from "../../tables/input.ts";
 import { recordLinks } from "./links.ts";
-import { actorType, byAction, id, level, members, type ToolDefinition } from "./shared.ts";
+import { recordBatch } from "./record-batch.ts";
+import {
+  actorType,
+  byAction,
+  id,
+  level,
+  members,
+  page,
+  queryInput,
+  type ToolDefinition,
+} from "./shared.ts";
 import { z } from "zod";
 
 const row = z.object({
@@ -43,12 +53,9 @@ const result = z.object({
 });
 const mutation = byAction(rowMutation.options);
 const edits = mutateRows.extend({
-  mutations: z
-    .array(z.discriminatedUnion("action", [mutation.create, mutation.update]))
-    .min(1)
-    .max(100),
+  mutations: recordBatch(z.discriminatedUnion("action", [mutation.create, mutation.update])),
 });
-const deletes = mutateRows.extend({ mutations: z.array(mutation.delete).min(1).max(100) });
+const deletes = mutateRows.extend({ mutations: recordBatch(mutation.delete, "rowId") });
 
 export const tableTools = {
   list_tables: {
@@ -57,23 +64,19 @@ export const tableTools = {
       "Find readable tables. Returns IDs, row counts and schema versions. Set query to part of the name. Change access with share_record and read change history with list_activity. When at most 5 tables match, each carries its columns with their IDs, formats and options, so you can query and write rows without another read. get_record adds the saved views, members and available actors in detail.",
     readOnly: true,
     input: z.strictObject({
-      query: z
-        .string()
-        .trim()
+      query: queryInput.query
+        .unwrap()
         .min(1)
-        .max(200)
         .optional()
         .describe("Return only tables whose name contains this text, ignoring case."),
     }),
-    output: z.object({
-      tables: z.array(
-        table.pick({ entityId: true, name: true, schemaVersion: true, rowCount: true }).extend({
-          columns: columnsSchema
-            .optional()
-            .describe("Present when at most 5 tables match. Narrow with query to get them."),
-        }),
-      ),
-    }),
+    output: page(
+      table.pick({ entityId: true, name: true, schemaVersion: true, rowCount: true }).extend({
+        columns: columnsSchema
+          .optional()
+          .describe("Present when at most 5 tables match. Narrow with query to get them."),
+      }),
+    ),
   },
   query_table_rows: {
     title: "Query table rows",
@@ -81,9 +84,7 @@ export const tableTools = {
       "Filter, sort and page a table on the server. Filters are ANDed, one per column. Select/actor IDs come from get_record detail for the table. Use any_of/none_of for actor and multi-select fields. Actor and single-select fields sort by visible names. Empty values sort last. Keep query inputs unchanged when using nextCursor. Numbers are raw values; 0.25 means 25 percent. Record cells read as [{ entityType, entityId, title }], with a null title for a record you cannot open; filter them with any_of/none_of and record IDs, or is_empty. Record columns do not sort.",
     readOnly: true,
     input: queryRows,
-    output: z.object({
-      rows: z.array(row),
-      nextCursor: z.string().nullable(),
+    output: page(row).extend({
       schemaVersion: z.number().int(),
     }),
   },

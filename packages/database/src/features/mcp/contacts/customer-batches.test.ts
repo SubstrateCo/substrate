@@ -283,7 +283,7 @@ test("interaction batches keep all participants and source publication replay, a
   ]);
   expect(await call("create_interactions", input)).toEqual(created);
   for (const recordId of participants) {
-    expect((await call("list_interactions", { entityId: recordId })).items).toHaveLength(2);
+    expect((await call("list_interactions", { recordId })).items).toHaveLength(2);
   }
   const republished = await call("create_interactions", {
     requestId: crypto.randomUUID(),

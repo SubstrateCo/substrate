@@ -42,12 +42,70 @@ test("listing a few tables reads all their columns in one statement", async () =
   const one = await measureDatabaseWork(() => fixture.call("list_tables", {}, turn));
   const rest = await columns(2);
   const three = await measureDatabaseWork(() => fixture.call("list_tables", {}, turn));
-  expect(three.result.tables.map((table) => table.columns?.map((column) => column.id))).toEqual(
+  expect(three.result.items.map((table) => table.columns?.map((column) => column.id))).toEqual(
     [...first, ...rest].map((id) => [id]),
   );
   // BEGIN, identity, apps, budget, the list, the columns of every listed table, COMMIT.
   expect(one.statements).toBeLessThanOrEqual(7);
   expect(three.statements).toBeLessThanOrEqual(one.statements);
+  await columns(3);
+  const six = await fixture.call("list_tables", {}, turn);
+  expect(six.items).toHaveLength(6);
+  expect(six.items.every((table) => table.columns === undefined)).toBe(true);
+  expect(six.nextCursor).toBeNull();
+});
+
+test("row query pages keep filters, sort, selected cells and schema metadata", async () => {
+  const fixture = await mcpFixture(f);
+  const turn = dmTurn(fixture.dm.id);
+  const amount = crypto.randomUUID();
+  const name = crypto.randomUUID();
+  const table = await fixture.call(
+    "create_table",
+    {
+      requestId: crypto.randomUUID(),
+      name: "Amounts",
+      columns: [
+        { id: name, name: "Name", type: "text" },
+        { id: amount, name: "Amount", type: "number" },
+      ],
+    },
+    turn,
+  );
+  await fixture.call(
+    "mutate_table_rows",
+    {
+      requestId: crypto.randomUUID(),
+      tableId: table.entityId,
+      expectedSchemaVersion: table.schemaVersion,
+      mutations: [1, 2, 3].map((value) => ({
+        action: "create",
+        values: { [name]: `Amount ${value}`, [amount]: value },
+      })),
+    },
+    turn,
+  );
+  const input = {
+    tableId: table.entityId,
+    filters: [{ fieldId: amount, operator: "gt" as const, value: 1 }],
+    sort: { fieldId: amount, direction: "desc" as const },
+    columnIds: [amount],
+    limit: 1,
+  };
+  const first = await fixture.call("query_table_rows", input, turn);
+  expect(Object.keys(first).sort()).toEqual(["items", "nextCursor", "schemaVersion"]);
+  expect(first.items).toMatchObject([{ title: "Amount 3", values: { [amount]: 3 } }]);
+  expect(first.items[0]!.values).toEqual({ [amount]: 3 });
+  expect(first.schemaVersion).toBe(table.schemaVersion);
+  expect(first.nextCursor).toEqual(expect.any(String));
+  const last = await fixture.call(
+    "query_table_rows",
+    { ...input, cursor: first.nextCursor! },
+    turn,
+  );
+  expect(last.items).toMatchObject([{ title: "Amount 2", values: { [amount]: 2 } }]);
+  expect(last.nextCursor).toBeNull();
+  expect(last.schemaVersion).toBe(table.schemaVersion);
 });
 
 test("table tools discover formats, write blank rows, patch only supplied cells and replay writes", async () => {
@@ -86,10 +144,15 @@ test("table tools discover formats, write blank rows, patch only supplied cells 
     ]),
   );
   const listed = await fixture.call("list_tables", { query: "budg" }, turn);
-  expect(listed.tables.map((entry) => entry.columns?.map((column) => column.id))).toEqual([
+  expect(Object.keys(listed).sort()).toEqual(["items", "nextCursor"]);
+  expect(listed.nextCursor).toBeNull();
+  expect(listed.items.map((entry) => entry.columns?.map((column) => column.id))).toEqual([
     [budget, approved, assignee],
   ]);
-  expect((await fixture.call("list_tables", { query: "nothing" }, turn)).tables).toEqual([]);
+  expect(await fixture.call("list_tables", { query: "nothing" }, turn)).toEqual({
+    items: [],
+    nextCursor: null,
+  });
   const write = {
     requestId: crypto.randomUUID(),
     tableId: table.entityId,
@@ -202,7 +265,7 @@ test("table deletion waits for owner approval and rejects an intervening edit", 
     turn,
   );
   expect(
-    (await fixture.call("query_table_rows", { tableId: table.entityId }, turn)).rows,
+    (await fixture.call("query_table_rows", { tableId: table.entityId }, turn)).items,
   ).toHaveLength(1);
   await fixture.call(
     "mutate_table_rows",
@@ -306,12 +369,14 @@ test("record cells with the same field ID stay table-scoped and redact targets a
     [tables[1]!, second, secondTarget, firstTarget],
   ] as const) {
     const page = await query(table.entityId, target.entityId);
-    expect(Object.keys(page).sort()).toEqual(["nextCursor", "rows", "schemaVersion"]);
-    expect(page.rows).toEqual([row]);
+    expect(Object.keys(page).sort()).toEqual(["items", "nextCursor", "schemaVersion"]);
+    expect(page.items).toEqual([row]);
+    expect(page.nextCursor).toBeNull();
+    expect(page.schemaVersion).toBe(table.schemaVersion);
     expect(row.values[fieldId]).toEqual([
       { entityType: "project", entityId: target.entityId, title: target.name },
     ]);
-    expect((await query(table.entityId, other.entityId)).rows).toEqual([]);
+    expect((await query(table.entityId, other.entityId)).items).toEqual([]);
   }
   expect(await rejection(write(tables[0]!.entityId, foreign.entityId))).toBeInstanceOf(
     ValidationError,
@@ -328,12 +393,12 @@ test("record cells with the same field ID stay table-scoped and redact targets a
     { entityType: "project", entityId: secondTarget.entityId, title: null },
   ]);
   const lockedPage = await fixture.call("query_table_rows", { tableId: tables[1]!.entityId }, turn);
-  expect(lockedPage.rows).toEqual([{ ...second, values: locked.values }]);
+  expect(lockedPage.items).toEqual([{ ...second, values: locked.values }]);
   expect(await rejection(write(tables[0]!.entityId, secondTarget.entityId))).toBeInstanceOf(
     ValidationError,
   );
   const remaining = await fixture.call("query_table_rows", { tableId: tables[0]!.entityId }, turn);
-  expect(remaining.rows).toEqual([first]);
+  expect(remaining.items).toEqual([first]);
 });
 
 test("table tools title rows by the primary column and read record cells as references", async () => {
@@ -380,5 +445,5 @@ test("table tools title rows by the primary column and read record cells as refe
     },
     turn,
   );
-  expect(found.rows.map((item) => item.entityId)).toEqual([row.entityId]);
+  expect(found.items.map((item) => item.entityId)).toEqual([row.entityId]);
 });

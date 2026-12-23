@@ -137,8 +137,12 @@ function customerCustomData(kind: Kind): Scenario {
       return [
         replied(record),
         check(
-          "opts in to creation metadata on the existing discovery tool",
-          calls(record, input.discovery).some((call) => call.input.includeMetadata === true),
+          "opts in to creation metadata with the standard query input",
+          calls(record, input.discovery).some(
+            (call) =>
+              call.input.includeMetadata === true &&
+              mcpTools[input.discovery].input.safeParse(call.input).success,
+          ),
         ),
         check(
           "reads current scalar values and revisions before patching",

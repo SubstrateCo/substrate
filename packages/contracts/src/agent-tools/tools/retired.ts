@@ -22,7 +22,7 @@ export const retiredTools = {
   search_names: 'search with match "name"',
   search_content: "search",
   list_linked_messages: "list_related with group messages",
-  search_interactions: "list_interactions without entityId",
+  search_interactions: "list_interactions without recordId",
   find_contacts: "list_contacts with email or phone",
   list_interfaces: 'search with type "interface"',
   move_task: "update_tasks with updates[].changes.projectId or updates[].changes.parentTaskId",

@@ -6,9 +6,9 @@ import {
 } from "../../contacts/input.ts";
 import { companyRecord, contactDetail } from "./customer-results.ts";
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
-import { creationMetadata } from "./object-metadata.ts";
+import { creationMetadata, creationMetadataInput } from "./object-metadata.ts";
 import { batchTargets, recordBatch, recordBatchResult, recordUpdates } from "./record-batch.ts";
-import { byAction, id, page, pageInput, requestId } from "./shared.ts";
+import { byAction, id, page, pageInput, queryInput, requestId } from "./shared.ts";
 import { z } from "zod";
 
 const contactResult = z.object({
@@ -25,10 +25,11 @@ export const companyTools = {
       "List or search customer companies by part of their name, ignoring case. A name or domain match is a candidate, not proof of identity. Search before you create a company. Set includeMetadata only for shared field definitions and scalar extension schema before creation, even when no records match.",
     readOnly: true,
     input: contactsList
-      .omit({ organizationId: true, afterEntityId: true })
+      .omit({ organizationId: true, afterEntityId: true, search: true })
       .extend({
         cursor: pageInput.cursor,
-        includeMetadata: z.boolean().optional(),
+        ...queryInput,
+        ...creationMetadataInput,
       })
       .strict(),
     output: page(companyRecord).extend({ metadata: creationMetadata.optional() }),
