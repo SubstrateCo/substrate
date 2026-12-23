@@ -1,4 +1,4 @@
-import { storageMeter } from "./storage-level";
+import { storageMeter, storageTone } from "./storage-level";
 import { describe, expect, test } from "bun:test";
 
 const GB = 1024 ** 3;
@@ -22,11 +22,22 @@ describe("storage meter", () => {
     expect(meter(0.505 * 30 * GB).percent).toBe(51);
   });
 
-  test("warns from 90% and is full only at the quota", () => {
+  test("warns at 90%, becomes critical at 95%, and is full only at the quota", () => {
     expect(meter(0.899 * 30 * GB).level).toBe("normal");
     expect(meter(0.9 * 30 * GB).level).toBe("warning");
-    expect(meter(30 * GB - 1).level).toBe("warning");
+    expect(meter(0.949 * 30 * GB).level).toBe("warning");
+    expect(meter(0.95 * 30 * GB).level).toBe("critical");
+    expect(meter(30 * GB - 1).level).toBe("critical");
     expect(meter(30 * GB).level).toBe("full");
+  });
+
+  test("the ring and bar share primary, warning, and destructive storage tones", () => {
+    expect(storageTone(meter(0).level)).toBe("primary");
+    expect(storageTone(meter(0.899 * 30 * GB).level)).toBe("primary");
+    expect(storageTone(meter(0.9 * 30 * GB).level)).toBe("warning");
+    expect(storageTone(meter(0.95 * 30 * GB).level)).toBe("destructive");
+    expect(storageTone(meter(30 * GB).level)).toBe("destructive");
+    expect(storageTone(meter(40 * GB).level)).toBe("destructive");
   });
 
   test("over the quota the bar stays full and the percent shows the real share", () => {

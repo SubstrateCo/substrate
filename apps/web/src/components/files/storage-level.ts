@@ -2,8 +2,9 @@ import type { StorageUsage } from "@substrate/contracts/files/input";
 
 /** From this share of the quota the meter warns. */
 const STORAGE_WARNING_PERCENT = 90;
+const STORAGE_CRITICAL_PERCENT = 95;
 
-type StorageLevel = "normal" | "warning" | "full";
+type StorageLevel = "normal" | "warning" | "critical" | "full";
 
 export interface StorageMeter {
   /** The bar's fill, 0–100. Over the quota it stays full. */
@@ -26,8 +27,14 @@ export function storageMeter({ usedBytes, quotaBytes }: StorageUsage): StorageMe
   else if (used < quotaBytes) percent = Math.min(99, Math.max(1, Math.round(exact)));
   let level: StorageLevel = "normal";
   if (used >= quotaBytes) level = "full";
+  else if (exact >= STORAGE_CRITICAL_PERCENT) level = "critical";
   else if (exact >= STORAGE_WARNING_PERCENT) level = "warning";
   return { bar: Math.min(100, exact), percent, level };
 }
 
 const empty: StorageMeter = { bar: 0, percent: 0, level: "normal" };
+
+export function storageTone(level: StorageMeter["level"]) {
+  if (level === "full" || level === "critical") return "destructive";
+  return level === "warning" ? "warning" : "primary";
+}
