@@ -183,16 +183,6 @@ function ProjectPaneContent({ projectEntityId, taskId, tab }: ProjectPaneProps) 
                     </DropdownMenuContent>
                   </DropdownMenu>
                 }
-                description={
-                  detail.project.description && (
-                    <span
-                      className="line-clamp-2 wrap-break-word whitespace-pre-wrap"
-                      title={detail.project.description}
-                    >
-                      {detail.project.description}
-                    </span>
-                  )
-                }
                 actions={
                   <div
                     role="group"
