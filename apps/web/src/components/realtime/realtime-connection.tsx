@@ -242,14 +242,14 @@ function RealtimeStatusNotice({
 }) {
   // A normal launch or quick resume should not flash a warning over the composer.
   const online = useSyncExternalStore(subscribeOnline, isOnline);
-  const phone = !useMinWidth("md");
-  const state = phone && !online && status !== "forbidden" ? "offline" : status;
+  const narrow = !useMinWidth("md");
+  const state = !online && status !== "forbidden" ? "offline" : status;
   const delayed = state === "offline" || state === "connecting";
   const visible = useDelayedLoading(delayed, 500);
   if (delayed && !visible) return null;
   if (state === "connected") return null;
   const message = statusText[state];
-  if (phone && container)
+  if (narrow && container)
     return createPortal(
       <div
         role="status"

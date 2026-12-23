@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useWorkspaceScope } from "@/components/workspace/workspace-scope-context";
+import { useClientEnvironment } from "@/hooks/browser/use-client-environment";
 import { useMinWidth } from "@/hooks/media/use-media-query";
 import { Monitor, User, Users } from "lucide-react";
 
@@ -30,7 +31,8 @@ export function McpConnectionCatalogs({
 
 export function ConnectionsManager() {
   const { userId, organizationId } = useWorkspaceScope();
-  const desktop = useMinWidth("md");
+  const wide = useMinWidth("md");
+  const { capabilities } = useClientEnvironment();
   const [mobileActions, setMobileActions] = useState<HTMLDivElement | null>(null);
   const scopes = (
     <TabsList aria-label="Connection catalog">
@@ -40,7 +42,7 @@ export function ConnectionsManager() {
       <TabsTrigger value="workspace">
         <Users aria-hidden /> Workspace
       </TabsTrigger>
-      {desktop && (
+      {capabilities.localHarness && (
         <TabsTrigger value="desktop">
           <Monitor aria-hidden /> This desktop
         </TabsTrigger>
@@ -51,7 +53,7 @@ export function ConnectionsManager() {
     <Tabs
       key={`${userId}:${organizationId}`}
       defaultValue="personal"
-      variant={desktop ? "default" : "line"}
+      variant={wide ? "default" : "line"}
       layout="fill"
       contentLayout="column"
       grow={false}
@@ -62,12 +64,12 @@ export function ConnectionsManager() {
             leading={<PageMobileBackButton label="Back to agents" />}
             title="Connections"
             actions={
-              desktop ? scopes : <div ref={setMobileActions} className="flex items-center gap-2" />
+              wide ? scopes : <div ref={setMobileActions} className="flex items-center gap-2" />
             }
-            bordered={desktop}
+            bordered={wide}
           />
         }
-        navigation={!desktop && <PageTabBar>{scopes}</PageTabBar>}
+        navigation={!wide && <PageTabBar>{scopes}</PageTabBar>}
       >
         <TabsContent value="workspace">
           <ManagedMcpConnections tier="workspace" mobileActions={mobileActions} />
@@ -75,7 +77,7 @@ export function ConnectionsManager() {
         <TabsContent value="personal">
           <ManagedMcpConnections tier="personal" mobileActions={mobileActions} />
         </TabsContent>
-        {desktop && (
+        {capabilities.localHarness && (
           <TabsContent value="desktop">
             <McpConnections />
           </TabsContent>

@@ -11,7 +11,7 @@ import { Link, type LinkProps } from "@tanstack/react-router";
 import { ErrorState } from "@/components/feedback/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Heading } from "@/components/ui/heading";
-import { useMinWidth } from "@/hooks/media/use-media-query";
+import { useClientEnvironment } from "@/hooks/browser/use-client-environment";
 import { safeRedirect } from "@/lib/auth/navigation";
 import {
   browserInstallerPlatform,
@@ -19,7 +19,6 @@ import {
   type InstallMode,
   installMode,
 } from "@/lib/browser/installer";
-import { isMobileBrowser } from "@/lib/browser/platform";
 import { desktop } from "@/lib/desktop/identity";
 import { resourceState } from "@/lib/resource-state";
 import { desktopReleaseQueryOptions } from "@/queries/desktop/release";
@@ -36,7 +35,7 @@ export function DesktopInstall({
   browserLink: LinkProps;
   heading?: boolean;
 }) {
-  const mobile = isMobileBrowser(navigator);
+  const { mobilePlatform: mobile } = useClientEnvironment();
   const release = useQuery({
     ...desktopReleaseQueryOptions(),
     enabled: !mobile,
@@ -58,8 +57,7 @@ export function DesktopInstall({
   const others = mobile ? [] : installers.others;
   const onRetry = () => void release.refetch();
   const loading = mode.kind === "loading";
-  const phone = !useMinWidth("md") || mobile;
-  const { title, description } = phone
+  const { title, description } = mobile
     ? {
         title: "Continue in your browser",
         description:
@@ -96,14 +94,12 @@ export function DesktopInstall({
       )}
       <InstallError mode={mode} onRetry={onRetry} />
       <div className="flex flex-col gap-2">
-        {phone && (
+        {mobile && (
           <Button asChild size="lg">
             <Link {...browserLink}>Continue in browser</Link>
           </Button>
         )}
-        {(!phone || mode.kind === "download") && (
-          <InstallPrimaryAction mode={mode} browserLink={browserLink} secondary={phone} />
-        )}
+        {!mobile && <InstallPrimaryAction mode={mode} browserLink={browserLink} />}
         {!mobile && (
           <Button asChild size="lg" variant="outline">
             <a
@@ -119,7 +115,7 @@ export function DesktopInstall({
           mode={mode}
           others={others}
           browserLink={browserLink}
-          hideBrowser={phone}
+          hideBrowser={mobile}
         />
       </div>
     </section>
@@ -164,15 +160,13 @@ function InstallError({ mode, onRetry }: { mode: InstallMode; onRetry: () => voi
 function InstallPrimaryAction({
   mode,
   browserLink,
-  secondary = false,
 }: {
   mode: InstallMode;
   browserLink: LinkProps;
-  secondary?: boolean;
 }) {
   if (mode.kind === "download")
     return mode.platforms.map((platform) => (
-      <Button key={platform} asChild size="lg" variant={secondary ? "outline" : "default"}>
+      <Button key={platform} asChild size="lg">
         <a href={downloadHref(platform)} rel="noreferrer">
           <Download aria-hidden="true" />
           Download for {installerPlatformNames[platform]}

@@ -16,8 +16,6 @@ import {
   SettingsToggle,
 } from "@/components/layout/settings";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { useMinWidth } from "@/hooks/media/use-media-query";
-import { attentionBridge } from "@/lib/desktop/bridges";
 import { formatDateTime, formatTimeZone, localTimeZone } from "@/lib/format/date";
 import {
   levelLabels,
@@ -160,7 +158,6 @@ export function AlertSettings({ preferences, pending, onChange }: AccountSetting
 }
 
 export function AlertAppearanceSettings({ preferences, pending, onChange }: AccountSettingsProps) {
-  const mobile = !useMinWidth("md");
   return (
     <SettingsSection title="Appearance">
       <SettingsCard divided>
@@ -180,17 +177,15 @@ export function AlertAppearanceSettings({ preferences, pending, onChange }: Acco
           disabled={pending}
           onCheckedChange={(sound) => onChange({ sound })}
         />
-        {(!mobile || attentionBridge()) && (
-          <SettingsSelect
-            label="Flash taskbar"
-            id="notification-flash"
-            description="Flash the taskbar or Dock icon when an alert arrives. When away flashes only after you stop using this computer."
-            value={preferences.flash}
-            options={flashOptions}
-            disabled={pending}
-            onChange={(flash) => onChange({ flash })}
-          />
-        )}
+        <SettingsSelect
+          label="Flash taskbar"
+          id="notification-flash"
+          description="In the desktop app, flash the taskbar or Dock icon when an alert arrives. When away flashes only after you stop using that computer."
+          value={preferences.flash}
+          options={flashOptions}
+          disabled={pending}
+          onChange={(flash) => onChange({ flash })}
+        />
       </SettingsCard>
     </SettingsSection>
   );
