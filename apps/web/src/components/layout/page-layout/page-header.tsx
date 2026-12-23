@@ -10,8 +10,9 @@ import { cva } from "class-variance-authority";
 import { ArrowLeft } from "lucide-react";
 import { Slot } from "radix-ui";
 
+// Keep the desktop content height even so borders do not center controls on half pixels.
 const headerVariants = cva(
-  "flex h-12 shrink-0 items-center justify-between gap-2 px-4 max-md:h-auto max-md:min-h-12 max-md:py-2",
+  "flex h-12 shrink-0 items-center justify-between gap-2 px-4 max-md:h-auto max-md:min-h-12 max-md:py-2 md:box-content",
   {
     variants: {
       bordered: { true: "border-b" },
@@ -84,7 +85,7 @@ export function PageHeader({
         <div className="min-w-0 flex-1">
           <Heading level={1} variant="title">
             <span className="flex min-w-0 items-center gap-2">
-              {icon}
+              {icon && <span className="flex shrink-0 items-center">{icon}</span>}
               <span className="min-w-0 truncate">{title}</span>
             </span>
           </Heading>
