@@ -9,6 +9,11 @@ const operations = new Map(
   leaseTools("main", appIds).map((name) => [name, provider.describe(name)!]),
 );
 
+test("partial operation names rank above mentions in descriptions", () => {
+  const { items } = searchOperations(operations, { query: "updat" });
+  expect(items[0]?.name).toStartWith("update_");
+});
+
 test.each([
   ["bulk update contacts", "update_contact"],
   ["create companies", "create_company"],

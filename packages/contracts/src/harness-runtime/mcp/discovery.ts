@@ -152,11 +152,12 @@ export function searchOperations(
   const ranked = [...operations]
     .flatMap(([name, tool]) => {
       const nameWords = searchWords(name);
-      const words = `${name} ${tool.title} ${tool.description}`.toLowerCase();
+      const words = `${tool.title} ${tool.description}`.toLowerCase();
       const score = terms.reduce((sum, { term, singular }) => {
         if (nameWords.includes(term)) return sum + nameMatchWeight;
         if (nameWords.some((word) => singularWord(word) === singular))
           return sum + nameMatchWeight - 1;
+        if (nameWords.some((word) => word.includes(term))) return sum + 2;
         return sum + (words.includes(term) ? 1 : 0);
       }, 0);
       return !terms.length || score > 0 ? [{ name, tool, score }] : [];
