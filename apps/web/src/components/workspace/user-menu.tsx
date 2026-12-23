@@ -72,13 +72,13 @@ export function UserMenu({
   const [open, setOpen] = useState(false);
   const desktop = useMinWidth("md");
   const installOffer = useInstallOffer();
-  const avatar = (compact = false) => (
+  const avatar = (
     <span className="relative block size-full">
       <Avatar variant="user" size="fill">
         <AvatarImage src={image ?? undefined} alt="" />
         <AvatarFallback>{initials(name)}</AvatarFallback>
       </Avatar>
-      {presence && <PresenceIndicator state={presence} compact={compact} />}
+      {presence && <PresenceIndicator state={presence} />}
     </span>
   );
   const close = () => setOpen(false);
@@ -86,7 +86,7 @@ export function UserMenu({
     <Popover open={open} onOpenChange={setOpen}>
       <span className="grid size-8 cursor-pointer">
         <PopoverTrigger asChild>
-          <Pressable aria-label={`Signed in as ${name}`}>{avatar(true)}</Pressable>
+          <Pressable aria-label={`Signed in as ${name}`}>{avatar}</Pressable>
         </PopoverTrigger>
       </span>
       <PopoverContent
@@ -98,7 +98,7 @@ export function UserMenu({
         onKeyDown={moveFocusWithArrows}
       >
         <div className="flex min-w-0 items-center gap-2.5 p-2">
-          <div className="size-8 shrink-0">{avatar()}</div>
+          <div className="size-8 shrink-0">{avatar}</div>
           <div className="min-w-0">
             <p className="truncate text-sm font-medium">{name}</p>
             {organizationName && (

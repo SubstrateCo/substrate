@@ -14,14 +14,12 @@ export function ActorAvatar({
   mood,
   className,
   presence,
-  presenceCompact,
 }: {
   actor: ActorIdentity | null | undefined;
   size?: PersonAvatarSize;
   mood?: Mood;
   className?: string;
   presence?: PresenceState | "unknown";
-  presenceCompact?: boolean;
 }) {
   if (actor?.kind === "agent")
     return <AgentAvatarView avatar={actor.avatar} size={size} mood={mood} className={className} />;
@@ -32,7 +30,6 @@ export function ActorAvatar({
       size={size}
       className={className}
       presence={presence}
-      presenceCompact={presenceCompact}
     />
   );
 }

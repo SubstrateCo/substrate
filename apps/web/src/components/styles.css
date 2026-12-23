@@ -301,6 +301,31 @@
   }
 }
 
+/* The badge and transparent cutout share a center on the avatar's lower-right arc. */
+span:has(> [data-slot="presence"]) {
+  --presence-center: round(85%, 1px);
+  --presence-radius: --spacing(1.5);
+
+  &:has(> [data-slot="avatar"]:is([data-size="xs"], [data-size="sm"])) {
+    --presence-radius: --spacing(1.25);
+  }
+
+  & > [data-slot="avatar"] {
+    mask-image: radial-gradient(
+      circle at var(--presence-center) var(--presence-center),
+      transparent var(--presence-radius),
+      black calc(var(--presence-radius) + 1px)
+    );
+  }
+
+  & > [data-slot="presence"] {
+    top: calc(var(--presence-center) - var(--presence-radius));
+    left: calc(var(--presence-center) - var(--presence-radius));
+    width: calc(2 * var(--presence-radius));
+    aspect-ratio: 1;
+  }
+}
+
 /* Keep the work canvas, navigation, and controls on distinct, quiet layers. */
 [data-slot="page-layout"]:has([data-page-outlet]) {
   --border: color-mix(in oklch, var(--foreground) 17%, var(--surface));

@@ -636,7 +636,6 @@ function ConversationSidebarIcon({
         members={conversation.members}
         viewerId={viewerId}
         presence={actorId ? (presence[actorId] ?? "unknown") : undefined}
-        presenceCompact
         size={mobile ? "lg" : "xs"}
       />
     );
