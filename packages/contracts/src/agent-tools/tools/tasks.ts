@@ -57,6 +57,13 @@ const taskChanges = z
   .partial()
   .strict()
   .refine((value) => Object.keys(value).length > 0, "Supply at least one change");
+const taskUpdate = z.strictObject({ taskId: id, changes: taskChanges });
+const taskUpdateTargets = [
+  { field: "taskId", access: "edit", type: "task" },
+  // The task can move again; a replay checks the task itself.
+  { field: "changes.projectId", access: "edit", type: "project", replay: false },
+  { field: "changes.parentTaskId", access: "edit", type: "task", replay: false },
+] as const;
 // Older servers leave it out; they had no archived tasks.
 const taskArchived = z
   .boolean()
@@ -323,33 +330,21 @@ export const taskTools = {
     output: taskWriteResult,
   },
   update_task: {
-    targets: [
-      { field: "taskId", access: "edit", type: "task" },
-      // The task can move again; a replay checks the task itself.
-      { field: "changes.projectId", access: "edit", type: "project", replay: false },
-      { field: "changes.parentTaskId", access: "edit", type: "task", replay: false },
-    ],
+    targets: taskUpdateTargets,
     title: "Update or move task",
     description:
       "Change one task; use update_tasks for several tasks. Change only the fields you supply. Null clears the assignee or due date. labelIds replaces the selection; [] clears it. Completing the last task with the same main discussion thread settles that thread automatically; reopening a task does not reopen the thread. To move the task with all its subtasks, set projectId, parentTaskId or both: parentTaskId null makes it a top-level task, and a parent must be in the destination project. Moving needs edit access on both projects, and every assignee must be able to open the destination. Changing project clears labels on the whole subtree; supplied labelIds apply to the root in the destination. Returns the updated task.",
     readOnly: false,
     idempotent: true,
     destructive: true,
-    input: z
-      .object({
-        requestId,
-        taskId: id,
-        changes: taskChanges,
-      })
-      .strict(),
+    input: z.strictObject({ requestId, ...taskUpdate.shape }),
     output: taskWriteResult,
   },
   update_tasks: {
-    targets: [
-      { field: "updates[].taskId", access: "edit", type: "task" },
-      { field: "updates[].changes.projectId", access: "edit", type: "project", replay: false },
-      { field: "updates[].changes.parentTaskId", access: "edit", type: "task", replay: false },
-    ],
+    targets: taskUpdateTargets.map((target) => ({
+      ...target,
+      field: `updates[].${target.field}` as const,
+    })),
     shows: [{ field: "tasks[].project.id", type: "project" }],
     title: "Update or move tasks",
     description:
@@ -360,7 +355,7 @@ export const taskTools = {
     input: z.strictObject({
       requestId,
       updates: z
-        .array(z.strictObject({ taskId: id, changes: taskChanges }))
+        .array(taskUpdate)
         .min(1)
         .max(100)
         .refine(
