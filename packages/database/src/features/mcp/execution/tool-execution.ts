@@ -48,7 +48,7 @@ import type { FileContentReader } from "../files";
 import { serverToolHandlers } from "../handlers";
 import { proposeToolCallEffect } from "./proposals";
 import { requireReplayTargets } from "./targets";
-import { decideToolCall } from "./tool-policy";
+import { canReportAtLimit, decideToolCall, isPlainReply } from "./tool-policy";
 import {
   requireTurnPlaces,
   resolveAgentCallEffect,
@@ -203,25 +203,18 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
     live.collaborationRootTurnId !== (live.goalTurnId ?? live.turnId)
       ? live.collaborationRootTurnId
       : undefined;
-  const finalReply =
-    !propose &&
-    !collaborationRootId &&
-    !!replyInput &&
-    live.kind === "interactive" &&
-    (live.sessionKind === "thread" || live.sessionKind === "dm") &&
-    !!live.origin &&
-    !live.handoff &&
-    !replyInput.to &&
-    !replyInput.topLevel &&
-    !replyInput.ask &&
-    !replyInput.attachments?.length &&
-    !replyInput.body.includes("@[");
-  // Reserve the last slot before publishing. Ordinary calls charge at commit to avoid contention.
+  const canReport = !collaborationRootId && canReportAtLimit(live);
+  const finalReply = canReport && !propose && !!replyInput && isPlainReply(replyInput);
+  // Fail fast before I/O. The guarded charge at commit arbitrates concurrent calls.
   if (!existing) {
-    if (!call.toolBudgetAvailable) {
-      if (!finalReply) return yield* failWork(new ValidationError(goalLimitReachedMessage));
-      yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, true);
-    }
+    if (!call.toolBudget || (call.toolBudget === "reply" && !canReport))
+      return yield* failWork(new ValidationError(goalLimitReachedMessage));
+    if (call.toolBudget === "reply" && !finalReply)
+      return yield* failWork(
+        new ValidationError(
+          `${goalLimitReachedMessage} Stop work. Send one plain reply here with saved changes and unfinished work. Omit to, topLevel, ask, mentions and attachments.`,
+        ),
+      );
     if (collaborationRootId && !call.collaborationBudgetAvailable)
       return yield* failWork(new ConflictError(collaborationLimitReachedMessage));
   }
@@ -254,8 +247,7 @@ export const executeAgentToolInTransaction = Effect.fn("executeAgentToolInTransa
   else {
     if (key)
       yield* step(() => saveRequestResult(tx, key, json.parse(JSON.parse(JSON.stringify(result)))));
-    if (call.toolBudgetAvailable)
-      yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
+    yield* chargeToolEffect(tx, live.sessionId, false, collaborationRootId, finalReply);
   }
   // SAFETY: input and output were parsed with the registry entry for the same tool.
   return { tool, input, output: result } as Extract<AgentToolExecution, { tool: K }>;

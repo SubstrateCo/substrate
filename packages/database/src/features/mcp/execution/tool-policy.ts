@@ -42,6 +42,25 @@ const reviewOnly = {
   message: "A review can only maintain subscriptions and send a private digest.",
 } as const;
 
+export function canReportAtLimit(turn: ServerTurn) {
+  return (
+    turn.kind === "interactive" &&
+    (turn.sessionKind === "thread" || turn.sessionKind === "dm") &&
+    !!turn.origin?.threadId &&
+    !turn.handoff
+  );
+}
+
+export function isPlainReply(reply: McpInput<"reply">) {
+  return (
+    !reply.to &&
+    !reply.topLevel &&
+    !reply.ask &&
+    !reply.attachments?.length &&
+    !reply.body.includes("@[")
+  );
+}
+
 export type ToolDecision =
   | { type: "execute" }
   | { type: "propose" }

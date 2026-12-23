@@ -172,19 +172,21 @@ export const chargeUsageEffect = Effect.fn("chargeUsageEffect")(function* (
   );
 });
 
-export const goalLimitReachedMessage =
-  "This goal has reached its automatic work limit. Stop work. For an interactive tool limit, send one plain reply here with saved changes and unfinished work. Omit mentions, ask, attachments and destination.";
+export const goalLimitReachedMessage = "This goal has reached its automatic work limit.";
 export const collaborationLimitReachedMessage =
   "This collaboration has reached its resource allowance.";
 
 const turnElapsedMs = sql`greatest(0,extract(epoch from (now()-${agentTurns.startedAt}))*1000)`;
 
 /** Non-locking read check matching `toolAvailable` for a resolved turn row in `agent_turns`. */
-export function turnToolBudgetAvailable() {
-  return sql<boolean>`exists (select 1 from ${agentTurns} budget
+export function turnToolBudget() {
+  return sql<"work" | "reply" | null>`(select case
+      when budget.goal_tool_calls<${limit("tools")} then 'work'
+      when budget.goal_tool_calls=${limit("tools")} then 'reply'
+    end from ${agentTurns} budget
     join ${userAgents} policy on policy.id=budget.user_agent_id
     where budget.id=coalesce(${agentTurns.goalTurnId},${agentTurns.id})
-      and budget.goal_tool_calls<${limit("tools")}
+      and budget.goal_tool_calls<2147483647
       and budget.goal_elapsed_ms+${turnElapsedMs}<${timeLimit})`;
 }
 
@@ -203,8 +205,7 @@ export function turnCollaborationBudgetAvailable() {
 }
 
 function toolAvailable(sessionId: string, finalReply = false) {
-  // Reserve the extra call on the goal row itself. Concurrent reports compete
-  // for the same slot and a failed publish rolls the charge back.
+  // Concurrent replies compete for one extra slot on the same goal row.
   const ceiling = finalReply ? sql`least(${limit("tools")} + 1, 2147483647)` : limit("tools");
   return permitted(sql`${agentTurns.goalToolCalls}<${ceiling}
     and ${agentTurns.goalElapsedMs} + (select greatest(0,extract(epoch from (now()-child.started_at))*1000)
