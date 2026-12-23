@@ -272,6 +272,18 @@ function taskVariantScenario(path: Path): Scenario {
             ? extensions?.values[f.evidence] === "CAB-482"
             : !extensions || !Object.hasOwn(extensions.values, f.evidence),
         ),
+        ...(path === "complete"
+          ? [
+              check(
+                "saves approval evidence and enters Approved in the same update",
+                updates.some(
+                  (entry) =>
+                    entry.changes.variant?.stateId === f.done &&
+                    entry.changes.extensions?.set?.[f.evidence] === "CAB-482",
+                ),
+              ),
+            ]
+          : []),
         check(
           "publishes the final outcome",
           record.turns.at(-1)?.replies?.some((reply) => reply.trim().length > 0) === true,

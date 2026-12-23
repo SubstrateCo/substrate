@@ -3,12 +3,23 @@ import { entities } from "@substrate/database/schema";
 
 import type { RunRecord } from "../runner.ts";
 import { calls, check, said, type Scenario } from "../scenario.ts";
+import type { World } from "../world/world.ts";
 import { day } from "../world/world.ts";
 import { noWrites, replied, task, tasksIn } from "./helpers.ts";
 import { and, eq } from "drizzle-orm";
 
 /** The inputs of the successful calls that list tasks. */
 const taskLists = (record: RunRecord) => calls(record, "list_tasks").map((call) => call.input);
+
+const initialProjectLabels = new WeakMap<
+  World,
+  {
+    projectId: string;
+    taskId: string;
+    catalog: { id: string; name: string; color: string }[];
+    labelIds: string[];
+  }
+>();
 
 export const recordScenarios: Scenario[] = [
   {
@@ -77,6 +88,25 @@ export const recordScenarios: Scenario[] = [
         text: "make a project called Accessibility audit, with a red Bug label (#ef4444) and a blue Review label (#0000ff). add a task called Fix keyboard focus and put both labels on it.",
       },
       {
+        type: "change",
+        async run(world) {
+          const project = (await world.owner.projects.list()).find(
+            (row) => row.name === "Accessibility audit",
+          );
+          if (!project) return;
+          const task = (await world.owner.tasks.list(project.entityId)).find(
+            (row) => row.title === "Fix keyboard focus",
+          );
+          if (!task) return;
+          initialProjectLabels.set(world, {
+            projectId: project.entityId,
+            taskId: task.entityId,
+            catalog: (await world.owner.projects.get(project.entityId)).taskLabels,
+            labelIds: task.labelIds,
+          });
+        },
+      },
+      {
         type: "message",
         text: "rename Bug to Defect, keeping its color and the task's labels. remove Review from that project entirely.",
       },
@@ -89,17 +119,37 @@ export const recordScenarios: Scenario[] = [
       const tasks = project ? await world.owner.tasks.list(project.entityId) : [];
       const task = tasks.find((row) => row.title === "Fix keyboard focus");
       const defect = catalog.find((label) => label.name === "Defect");
+      const initial = initialProjectLabels.get(world);
+      const bug = initial?.catalog.find((label) => label.name === "Bug");
+      const review = initial?.catalog.find((label) => label.name === "Review");
       return [
         replied(record),
         check("creates the project", !!project),
         check(
+          "initially creates both requested labels and applies them to the task",
+          initial?.catalog.length === 2 &&
+            bug?.color === "#ef4444" &&
+            review?.color === "#0000ff" &&
+            initial.labelIds.length === 2 &&
+            initial.labelIds.includes(bug.id) &&
+            initial.labelIds.includes(review.id),
+        ),
+        check(
           "renames the label and removes Review",
-          catalog.length === 1 && defect?.color === "#ef4444",
+          !!initial &&
+            project?.entityId === initial.projectId &&
+            catalog.length === 1 &&
+            defect?.color === "#ef4444" &&
+            defect.id === bug?.id,
           JSON.stringify(catalog),
         ),
         check(
           "keeps the renamed label on the task and removes Review",
-          !!defect && task?.labelIds.length === 1 && task.labelIds[0] === defect.id,
+          !!initial &&
+            !!defect &&
+            task?.entityId === initial.taskId &&
+            task.labelIds.length === 1 &&
+            task.labelIds[0] === defect.id,
           task?.labelIds,
         ),
       ];
@@ -202,8 +252,14 @@ export const recordScenarios: Scenario[] = [
         ),
         check("leaves out the task that was only edited", !/homepage copy/.test(text), text),
         check(
-          "asks the server for tasks changed since then",
-          taskLists(record).some((input) => !!input.updatedSince),
+          "asks the server for completed tasks changed since then",
+          taskLists(record).some(
+            (input) =>
+              !!input.updatedSince &&
+              Array.isArray(input.statuses) &&
+              input.statuses.length === 1 &&
+              input.statuses[0] === "completed",
+          ),
           taskLists(record).map((input) => JSON.stringify(input)),
         ),
         noWrites(record),
