@@ -6,6 +6,7 @@ import { Link } from "@tanstack/react-router";
 import { useState, type KeyboardEvent } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out/sign-out-button";
+import { ActionTooltip } from "@/components/feedback/actions/action-tooltip";
 import { FormMessage } from "@/components/feedback/dialogs/form-message";
 import {
   availabilityChange,
@@ -17,7 +18,6 @@ import { ThemeControl } from "@/components/theme/theme-control";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Pressable } from "@/components/ui/pressable";
 import {
   Select,
   SelectContent,
@@ -34,7 +34,7 @@ import {
   presencePreferencesOptions,
   useUpdatePresencePreferences,
 } from "@/queries/presence/preferences";
-import { Building2, Download, Settings } from "lucide-react";
+import { Building2, ChevronDown, Download, Settings } from "lucide-react";
 
 function moveFocusWithArrows(event: KeyboardEvent<HTMLElement>) {
   if (event.defaultPrevented) return;
@@ -84,11 +84,24 @@ export function UserMenu({
   const close = () => setOpen(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <span className="grid size-8 cursor-pointer">
+      <ActionTooltip
+        label={
+          <>
+            Signed in as {name}
+            <span className="block">Your account &amp; settings</span>
+          </>
+        }
+        side={desktop ? "right" : "top"}
+      >
         <PopoverTrigger asChild>
-          <Pressable aria-label={`Signed in as ${name}`}>{avatar}</Pressable>
+          <Button variant="outline" size="icon-touch" aria-label={`Signed in as ${name}`}>
+            <span className="flex items-center gap-0.5">
+              <span className="size-7">{avatar}</span>
+              <ChevronDown aria-hidden="true" className="size-2.5 text-muted-foreground" />
+            </span>
+          </Button>
         </PopoverTrigger>
-      </span>
+      </ActionTooltip>
       <PopoverContent
         aria-label="User actions"
         side={desktop ? "right" : "top"}
@@ -175,6 +188,7 @@ function PresenceControls({ organizationId }: { organizationId: string }) {
   const update = useUpdatePresencePreferences(organizationId);
   return (
     <div className="space-y-2 px-1">
+      <p className="px-2 text-xs font-medium text-muted-foreground">Your availability</p>
       {preferences.data ? (
         <Select
           value={availabilityChoice(preferences.data)}
@@ -187,7 +201,7 @@ function PresenceControls({ organizationId }: { organizationId: string }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="automatic">Automatic</SelectItem>
+            <SelectItem value="automatic">Based on activity</SelectItem>
             <SelectItem value="hour">Away for 1 hour</SelectItem>
             <SelectItem value="today">Away for today</SelectItem>
             <SelectItem value="away">Away until cleared</SelectItem>

@@ -75,10 +75,10 @@ test("availability syncs across workspaces while each workspace keeps its own vi
   firstProfile = await openProfile(first.page, firstAccount);
   secondProfile = await openProfile(second.page, otherAccount);
   await secondProfile.getByRole("combobox", { name: "Availability", exact: true }).click();
-  await second.page.getByRole("option", { name: "Automatic", exact: true }).click();
+  await second.page.getByRole("option", { name: "Based on activity", exact: true }).click();
   await expect(
     firstProfile.getByRole("combobox", { name: "Availability", exact: true }),
-  ).toHaveText("Automatic");
+  ).toHaveText("Based on activity");
 });
 
 const viewports = [
