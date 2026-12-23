@@ -34,9 +34,9 @@ import { RepositoryContext, type PermissionLevel } from "../../core/repository-c
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { recordActivities, recordActivity } from "../activity/activity";
 import { messagingConversations } from "../messaging/schema";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { objectVariantCatalogs } from "../objects/variants/schema";
 import { workHint } from "../realtime/routing";
+import { changeResourceAccess } from "../sharing/access-changes";
 import { liveProjectTasks } from "../tasks/access";
 import { taskConfigurations } from "../tasks/configuration";
 import type { TaskConfigurationMetadata } from "../tasks/contracts";

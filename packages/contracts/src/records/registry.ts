@@ -174,6 +174,9 @@ export const discussionAgentContainerTypes = ["project"] as const satisfies read
 export const attachmentTypes = recordTypesWith("attach", true);
 export type AttachmentType = (typeof attachmentTypes)[number];
 
+/** Record types whose owners can change direct grants. */
+export const shareableTypes = recordTypesWith("share", true);
+
 export const variantObjectKeys = recordTypesWith("variants", true);
 export type VariantObjectKey = (typeof variantObjectKeys)[number];
 

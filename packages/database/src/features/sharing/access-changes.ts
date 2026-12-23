@@ -7,7 +7,7 @@ import type {
   RepositoryContext,
 } from "../../core/repository-context";
 import { recordActivity } from "../activity/activity";
-import { notify } from "./effects";
+import { notify } from "../notifications/effects";
 
 /** Changes a container grant and tells only the affected person, in the same transaction. */
 export async function changeResourceAccess(

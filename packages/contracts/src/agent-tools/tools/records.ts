@@ -1,6 +1,6 @@
 import { contextEntityTypes } from "../../context/input.ts";
 import { libraryRecord } from "../../files/library.ts";
-import { recordTypesWith } from "../../records/registry.ts";
+import { recordTypesWith, shareableTypes } from "../../records/registry.ts";
 import { relationDirections } from "../../records/relations.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
@@ -81,7 +81,6 @@ const linkTargets = [
 /** Record types each generic verb accepts. The handler names the right tool for any other type. */
 export const archivableTypes = recordTypesWith("archive", true);
 export const deletableTypes = recordTypesWith("delete", true);
-export const shareableTypes = recordTypesWith("share", true);
 const recordIds = recordBatch(id).refine(
   (ids) => new Set(ids).size === ids.length,
   "Supply each record ID only once.",

@@ -19,7 +19,6 @@ import { entityRepository } from "./core/entities/repository";
 import { isInTransaction, type DatabaseExecutor } from "./core/executor";
 import { linkRepository } from "./core/links/repository";
 import { organizationRepository } from "./core/organizations/repository";
-import { permissionRepository } from "./core/permissions/repository";
 import { recordSidebarRepository } from "./core/record-sidebar/repository";
 import { RepositoryContext, type ActorScope } from "./core/repository-context";
 import { requireDevice, type DeviceIdentity } from "./core/session/device";
@@ -64,7 +63,6 @@ import {
   createSharingService,
   createSharingRepository,
 } from "./features/messaging/sharing/service";
-import { changeResourceAccess } from "./features/notifications/access-changes";
 import {
   accountNotificationRepository,
   notificationPreferencesRepository,
@@ -73,6 +71,7 @@ import { pushSubscriptionRepository } from "./features/notifications/push/push";
 import { createFeedRepository } from "./features/notifications/service";
 import { projectRepository } from "./features/projects/repository";
 import { resourceRepository } from "./features/resources/repository";
+import { sharingPermissionsRepository } from "./features/sharing/repository";
 import { tablesRepository } from "./features/tables/repository";
 import { taskRepository } from "./features/tasks/repository";
 
@@ -158,7 +157,7 @@ export class ActorRepositories {
   private _contactInteractions?: ReturnType<typeof contextContactInteractionRepository>;
   private _entities?: ReturnType<typeof entityRepository>;
   private _links?: ReturnType<typeof linkRepository>;
-  private _permissions?: ReturnType<typeof permissionRepository>;
+  private _permissions?: ReturnType<typeof sharingPermissionsRepository>;
   private _projects?: ReturnType<typeof projectRepository>;
   private _tasks?: ReturnType<typeof taskRepository>;
   private _contactRecords?: ReturnType<typeof contactRecordsRepository>;
@@ -195,10 +194,7 @@ export class ActorRepositories {
     return (this._links ??= linkRepository(this.repositoryContext));
   }
   get permissions() {
-    return (this._permissions ??= permissionRepository(
-      this.repositoryContext,
-      changeResourceAccess,
-    ));
+    return (this._permissions ??= sharingPermissionsRepository(this.repositoryContext));
   }
   get projects() {
     return (this._projects ??= projectRepository(this.repositoryContext));

@@ -1,7 +1,6 @@
-import { atLeast } from "@substrate/contracts/access/levels";
-import { shareableTypes } from "@substrate/contracts/agent-tools/tools";
 import type { AccessDecision } from "@substrate/contracts/attention";
 import { attentionHint, realtimeKeys } from "@substrate/contracts/realtime";
+import { shareableTypes } from "@substrate/contracts/records";
 
 import { activeActorCondition, permissionActorEntityId } from "../../core/actors/access";
 import { actors } from "../../core/actors/schema";
@@ -12,9 +11,9 @@ import { entityGrants } from "../../core/permissions/schema";
 import { readableJoinedEntity } from "../../core/permissions/visibility";
 import type { PermissionLevel, RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { notify } from "../notifications/effects";
 import { notifications } from "../notifications/schema";
+import { approveResourceAccess } from "../sharing/approve";
 import { accessRequests } from "./schema";
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -223,22 +222,10 @@ export function accessRequestRepository(context: RepositoryContext) {
         if (!changed) throw new ConflictError("This access request was already decided.");
         let notified = false;
         if (decision === "approve") {
-          // Never downgrade a grant given while the request was waiting.
-          const [existing] = await ctx.db
-            .select({ level: entityGrants.level })
-            .from(entityGrants)
-            .where(
-              and(
-                eq(entityGrants.organizationId, ctx.scope.organizationId),
-                eq(entityGrants.entityId, request.resourceEntityId),
-                eq(entityGrants.actorEntityId, request.requesterActorEntityId),
-              ),
-            );
-          if (!atLeast(existing?.level, request.level))
-            notified = !!(await changeResourceAccess(ctx, access, {
-              actorEntityId: request.requesterActorEntityId,
-              level: request.level,
-            }));
+          notified = !!(await approveResourceAccess(ctx, access, {
+            actorEntityId: request.requesterActorEntityId,
+            level: request.level,
+          }));
         }
         if (!notified)
           await notify(

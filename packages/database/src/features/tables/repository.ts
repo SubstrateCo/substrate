@@ -41,10 +41,10 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../errors"
 import { recordActivity, recordActivities, type CheckedEntity } from "../activity/activity";
 import { entityActivity } from "../activity/schema";
 import { recordSources } from "../context/source";
-import { changeResourceAccess } from "../notifications/access-changes";
 import { prepareVariant } from "../objects/variants/records";
 import { objectVariantRecords } from "../objects/variants/schema";
 import { deleteOwnedContainer, releaseDeletedRecords } from "../resources/deleted-records";
+import { changeResourceAccess } from "../sharing/access-changes";
 import { deleteTableDefinition } from "./deletion";
 import { compileQuery, resolveDefinition } from "./query/query";
 import { validateReferenceColumnChanges } from "./reference-definitions";
