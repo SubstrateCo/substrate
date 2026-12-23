@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { AgentConnections } from "./agent-connections";
 import { ManagedMcpConnections } from "./managed-connections";
 import { McpConnections } from "./mcp-connections";
@@ -29,6 +31,7 @@ export function McpConnectionCatalogs({
 export function ConnectionsManager() {
   const { userId, organizationId } = useWorkspaceScope();
   const desktop = useMinWidth("md");
+  const [mobileActions, setMobileActions] = useState<HTMLDivElement | null>(null);
   const scopes = (
     <TabsList aria-label="Connection catalog">
       <TabsTrigger value="personal">
@@ -37,9 +40,11 @@ export function ConnectionsManager() {
       <TabsTrigger value="workspace">
         <Users aria-hidden /> Workspace
       </TabsTrigger>
-      <TabsTrigger value="desktop">
-        <Monitor aria-hidden /> This desktop
-      </TabsTrigger>
+      {desktop && (
+        <TabsTrigger value="desktop">
+          <Monitor aria-hidden /> This desktop
+        </TabsTrigger>
+      )}
     </TabsList>
   );
   return (
@@ -56,21 +61,25 @@ export function ConnectionsManager() {
           <PageHeader
             leading={<PageMobileBackButton label="Back to agents" />}
             title="Connections"
-            actions={desktop && scopes}
+            actions={
+              desktop ? scopes : <div ref={setMobileActions} className="flex items-center gap-2" />
+            }
             bordered={desktop}
           />
         }
         navigation={!desktop && <PageTabBar>{scopes}</PageTabBar>}
       >
         <TabsContent value="workspace">
-          <ManagedMcpConnections tier="workspace" />
+          <ManagedMcpConnections tier="workspace" mobileActions={mobileActions} />
         </TabsContent>
         <TabsContent value="personal">
-          <ManagedMcpConnections tier="personal" />
+          <ManagedMcpConnections tier="personal" mobileActions={mobileActions} />
         </TabsContent>
-        <TabsContent value="desktop">
-          <McpConnections />
-        </TabsContent>
+        {desktop && (
+          <TabsContent value="desktop">
+            <McpConnections />
+          </TabsContent>
+        )}
       </PageView>
     </Tabs>
   );

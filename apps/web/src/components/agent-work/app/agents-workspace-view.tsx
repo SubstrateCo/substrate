@@ -22,7 +22,6 @@ import { ContentNotice } from "@/components/feedback/content-notice";
 import { useFocusAfterRender } from "@/components/feedback/dialogs/use-focus-after-render";
 import { PaneState } from "@/components/feedback/states/pane-state";
 import { PageBody, PageContent, PageLayout } from "@/components/layout/page-layout";
-import { PageHeader } from "@/components/layout/page-layout/page-header";
 import { PageMobileBackButton } from "@/components/layout/page-layout/page-mobile-back-button";
 import { usePanelReturn } from "@/components/layout/sheet/use-panel-return";
 import { Button } from "@/components/ui/button";
@@ -126,19 +125,20 @@ export function AgentsWorkspace(
     content =
       catalogState.status === "ready" && !listed.length ? (
         <PageBody width="reading">
-          <div>
+          <div className="md:hidden">
             <PageMobileBackButton label="Back to agents" />
           </div>
-          <div className="m-auto grid w-full justify-items-start gap-5">
-            <span className="grid size-11 place-items-center rounded-lg bg-muted text-foreground">
-              <Bot aria-hidden="true" className="size-5" />
-            </span>
-            <PageHeader title="Create your first agent" />
-            <Button type="button" onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" />
-              New agent
-            </Button>
-          </div>
+          <ContentNotice
+            icon={Bot}
+            title="Create your first agent"
+            description="Get help with your work. Create an agent, then connect it to a desktop to get started."
+            action={
+              <Button type="button" onClick={() => setCreating(true)}>
+                <Plus aria-hidden="true" />
+                Create agent
+              </Button>
+            }
+          />
         </PageBody>
       ) : (
         <NeedsYou
