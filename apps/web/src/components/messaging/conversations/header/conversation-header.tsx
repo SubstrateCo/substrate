@@ -297,7 +297,7 @@ export function ConversationHeader({
               <ConversationKindIcon
                 kind={visibility.kind}
                 private={visibility.private}
-                className="size-4 shrink-0"
+                className="size-4 -translate-y-px shrink-0"
               />
             )
           )
