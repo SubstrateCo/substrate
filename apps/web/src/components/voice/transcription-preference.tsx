@@ -8,7 +8,7 @@ export function TranscriptionPreference() {
     <SettingsRow
       label="Transcription service"
       htmlFor="transcription-service"
-      description="Used when you transcribe an audio attachment. Hex runs locally in the desktop app. Recording voice notes works on every device."
+      description="Transcribe audio attachments locally in the desktop app."
       control={
         <div className="grid w-44">
           <OptionSelect

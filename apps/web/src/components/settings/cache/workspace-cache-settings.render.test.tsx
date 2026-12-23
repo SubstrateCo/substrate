@@ -100,7 +100,7 @@ test("retrying device-wide image cleanup does not clear workspace records", asyn
   );
   try {
     await act(async () => {
-      fireEvent.click(ui.getByRole("button", { name: "Clear downloaded images" }));
+      fireEvent.click(ui.getByRole("button", { name: "Clear downloads" }));
     });
     await act(async () => {
       fireEvent.click(
