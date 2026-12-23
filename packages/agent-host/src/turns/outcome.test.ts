@@ -73,7 +73,7 @@ test("a server call that waits for approval records the proposal request", () =>
   expect(turnOutcome(found)).toBe("proposed");
 });
 
-test("a created task is a record output and an updated task is none", () => {
+test("every created task is a record output and updated tasks are none", () => {
   const task = {
     id: ids.task,
     title: "Ship it",
@@ -93,11 +93,19 @@ test("a created task is a record output and an updated task is none", () => {
     createdAt,
     updatedAt: createdAt,
   };
-  expect(toolOutputs(call("create_task"), { success: true, data: task })).toEqual([
+  const otherId = "00000000-0000-4000-8000-000000000010";
+  const data = {
+    records: [
+      { recordId: ids.task, detail: task },
+      { recordId: otherId, detail: { ...task, id: otherId, title: "Follow up" } },
+    ],
+  };
+  expect(toolOutputs(call("create_tasks"), { success: true, data })).toEqual([
     { kind: "record", entityType: "task", id: ids.task },
+    { kind: "record", entityType: "task", id: otherId },
   ]);
   // The owner's turn view lists records the turn created, not the ones it changed.
-  expect(toolOutputs(call("update_task"), { success: true, data: task })).toEqual([]);
+  expect(toolOutputs(call("update_tasks"), { success: true, data })).toEqual([]);
 });
 
 test("failed calls, read tools and unknown result shapes produce nothing", () => {

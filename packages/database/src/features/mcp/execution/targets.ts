@@ -5,6 +5,7 @@ import {
   type ToolDefinition,
   type ToolTarget,
 } from "@substrate/contracts/agent-tools/tools";
+import { contextEntityTypes } from "@substrate/contracts/context/input";
 import type { JsonValue } from "@substrate/contracts/json";
 import type { EntityType } from "@substrate/contracts/records";
 
@@ -54,6 +55,40 @@ const requireTarget = Effect.fn("requireTarget")(function* (
   else yield* requireRecords(ctx, ids, level ?? target.access, target.type);
 });
 
+const linkedReplayTargets: readonly ToolTarget[] = [
+  { field: "linked.messages[].id", access: "message" },
+  { field: "linked.messages[].threadId", access: "message" },
+  { field: "linked.records[].id", access: "view", type: contextEntityTypes },
+];
+const taskReplayTargets: readonly ToolTarget[] = [
+  ...linkedReplayTargets,
+  // Source attachments use this message's access; task attachments use the task's access.
+  { field: "source.id", access: "message" },
+  { field: "source.threadId", access: "message" },
+  { field: "parent.id", access: "view", type: "task" },
+  { field: "links[].task.id", access: "view", type: "task" },
+  { field: "links[].task.project.id", access: "view", type: "project" },
+  { field: "discussionConversationId", access: "conversation" },
+  { field: "discussion.conversationId", access: "conversation" },
+  { field: "discussion.threadId", access: "message" },
+];
+const participantReplayTargets: readonly ToolTarget[] = [
+  { field: "record.participants[].contactEntityId", access: "view", type: "contact" },
+];
+
+/** These write results contain references filtered by the original reader's access. */
+const batchReplayTargets: Partial<Record<ServerToolName, readonly ToolTarget[]>> = {
+  create_tasks: taskReplayTargets,
+  update_tasks: taskReplayTargets,
+  create_projects: linkedReplayTargets,
+  update_projects: linkedReplayTargets,
+  create_contacts: [
+    { field: "record.affiliations[].company.entityId", access: "view", type: "company" },
+  ],
+  create_interactions: participantReplayTargets,
+  update_interactions: participantReplayTargets,
+};
+
 /**
  * Checks the access that a tool's declared targets need before its call waits for the owner.
  * Rules that the metadata cannot state stay with the proposal.
@@ -71,7 +106,8 @@ export const requireProposalTargets = Effect.fn("requireProposalTargets")(functi
 /**
  * Checks that the agent can still read what a stored call named before the call returns its
  * stored output again: the input's targets, the record the call created, and the records the
- * output shows. Channel rename targets also require current ownership.
+ * output shows, including nested details filtered for the original reader. Channel rename targets
+ * also require current ownership.
  */
 export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* (
   ctx: RepositoryContext,
@@ -87,4 +123,11 @@ export const requireReplayTargets = Effect.fn("requireReplayTargets")(function* 
   if (creates) yield* requireRecords(ctx, fieldValues(output, creates.field), "view", creates.type);
   for (const shown of definition.shows ?? [])
     yield* requireRecords(ctx, fieldValues(output, shown.field), "view", shown.type);
+  for (const target of batchReplayTargets[tool] ?? [])
+    yield* requireTarget(
+      ctx,
+      identity,
+      { ...target, field: `records[].detail.${target.field}` },
+      output,
+    );
 });

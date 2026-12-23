@@ -14,10 +14,12 @@ test("Company follow-up tools use existing project tasks and expose permission-f
   const { call, project } = await fixture();
   await f.db.update(member).set({ role: "member" }).where(eq(member.id, "alice-a"));
   const alice = f.forActor(f.alice);
-  const account = await call("create_company", {
-    requestId: crypto.randomUUID(),
-    name: "Customer",
-  });
+  const account = (
+    await call("create_companies", {
+      requestId: crypto.randomUUID(),
+      records: [{ name: "Customer" }],
+    })
+  ).records[0]!.detail;
   const hidden = await f.forActor(f.bob).projects.create({ name: "Hidden" });
   await f
     .forActor(f.bob)
@@ -26,15 +28,19 @@ test("Company follow-up tools use existing project tasks and expose permission-f
   await f.forActor(f.bob).permissions.revoke({ entityId: hidden.entityId, actorEntityId: f.alice });
   const input = {
     requestId: crypto.randomUUID(),
-    projectId: project.entityId,
-    title: "Call buyer",
-    dueDate: "2026-11-20",
-    sourceRecordId: account.record.entityId,
+    records: [
+      {
+        projectId: project.entityId,
+        title: "Call buyer",
+        dueDate: "2026-11-20",
+        sourceRecordId: account.record.entityId,
+      },
+    ],
   };
-  const task = await call("create_task", input);
+  const task = (await call("create_tasks", input)).records[0]!.detail;
   expect(task.project.id).toBe(project.entityId);
   expect(task.dueDate).toBe("2026-11-20");
-  expect(await call("create_task", input)).toEqual(task);
+  expect((await call("create_tasks", input)).records[0]!.detail).toEqual(task);
   const { linked } = detail(
     "company",
     await call("get_record", { recordId: account.record.entityId }),
@@ -73,32 +79,48 @@ test("company knowledge executes through the existing tool and replay rechecks e
   await repo.links.create({ entityId: company.entityId, otherEntityId: interaction.entityId });
   const input = {
     requestId: crypto.randomUUID(),
-    entityId: company.entityId,
-    knowledge: {
-      expectedSummary: company.summary,
-      sources: [{ interactionId: interaction.entityId, expectedSummary: interaction.summary }],
-      findings: [
-        {
-          text: "Pilot date remains open.",
-          status: "open" as const,
-          sourceInteractionIds: [interaction.entityId],
+    updates: [
+      {
+        recordId: company.entityId,
+        changes: {
+          knowledge: {
+            expectedSummary: company.summary,
+            sources: [
+              { interactionId: interaction.entityId, expectedSummary: interaction.summary },
+            ],
+            findings: [
+              {
+                text: "Pilot date remains open.",
+                status: "open" as const,
+                sourceInteractionIds: [interaction.entityId],
+              },
+            ],
+          },
         },
-      ],
-    },
+      },
+    ],
   };
   expect(
     await rejection(
-      call("update_company", {
+      call("update_companies", {
         ...input,
         requestId: crypto.randomUUID(),
-        extensions: { expectedSchemaVersion: 1, expectedVersion: 0 },
+        updates: [
+          {
+            ...input.updates[0],
+            changes: {
+              ...input.updates[0]!.changes,
+              extensions: { expectedSchemaVersion: 1, expectedVersion: 0 },
+            },
+          },
+        ],
       }),
     ),
   ).toBeInstanceOf(ValidationError);
   expect((await repo.companies.getCompany(company.entityId)).company.summary).toBe(company.summary);
-  const result = await call("update_company", input);
+  const result = (await call("update_companies", input)).records[0]!.detail;
   expect(result.record.summary).toContain("[open] Pilot date remains open.");
-  expect(await call("update_company", input)).toEqual(result);
+  expect((await call("update_companies", input)).records[0]!.detail).toEqual(result);
   expect((await repo.companies.getCompany(company.entityId)).company.summary).toStartWith(
     "Keep owner text.",
   );
@@ -106,5 +128,5 @@ test("company knowledge executes through the existing tool and replay rechecks e
     .update(entities)
     .set({ deletedAt: new Date() })
     .where(eq(entities.entityId, interaction.entityId));
-  expect(await rejection(call("update_company", input))).toBeInstanceOf(AccessDeniedError);
+  expect(await rejection(call("update_companies", input))).toBeInstanceOf(AccessDeniedError);
 });

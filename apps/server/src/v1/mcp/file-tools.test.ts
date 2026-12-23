@@ -46,7 +46,9 @@ async function tools() {
     return file!;
   }
   async function project() {
-    return call("create_project", { requestId: crypto.randomUUID(), name: "Bugs" });
+    return (
+      await call("create_projects", { requestId: crypto.randomUUID(), records: [{ name: "Bugs" }] })
+    ).records[0]!.detail;
   }
   return { ...fixture, turn, call, stored, project };
 }
@@ -86,12 +88,18 @@ test("a bug filed from a message with a screenshot keeps the image visible to th
   expect(preview).toMatchObject({ format: "webp", width: 64, height: 32 });
 
   const { id: projectId } = await project();
-  const task = await call("create_task", {
-    requestId: crypto.randomUUID(),
-    projectId,
-    title: "Fix human and agent icons",
-    sourceMessageId: report.id,
-  });
+  const task = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [
+        {
+          projectId,
+          title: "Fix human and agent icons",
+          sourceMessageId: report.id,
+        },
+      ],
+    })
+  ).records[0]!.detail;
   expect(task.attachments).toEqual([]);
   expect(task.sourceAttachments.map((item) => item.file)).toEqual([file]);
   expect(detail("task", await call("get_record", { recordId: task.id })).sourceAttachments).toEqual(
@@ -167,7 +175,12 @@ test("files of messages and records the owner cannot open stay closed and unlist
   ).toBeInstanceOf(AccessDeniedError);
 
   const { id: projectId } = await project();
-  const task = await call("create_task", { requestId: crypto.randomUUID(), projectId, title: "T" });
+  const task = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId, title: "T" }],
+    })
+  ).records[0]!.detail;
   const listed = await call("list_files", {});
   expect(listed.items.map((item) => item.filename)).toEqual(["visible-notes.txt"]);
   expect(
@@ -203,7 +216,12 @@ test("files of messages and records the owner cannot open stay closed and unlist
 test("attach_file shares a readable message file in either work mode without duplicating it", async () => {
   const { alice, bob, call, stored, project } = await tools();
   const { id: projectId } = await project();
-  const task = await call("create_task", { requestId: crypto.randomUUID(), projectId, title: "T" });
+  const task = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId, title: "T" }],
+    })
+  ).records[0]!.detail;
   const channel = await alice.createConversation({ kind: "channel", name: "bugs" });
   const image = await stored("bug.png", "image/png", await png());
   const message = await alice.sendMessage(channel.id, "Bug", undefined, undefined, [image.id]);
@@ -288,16 +306,18 @@ test("record attachments can be reused on records and replies without copying by
   const text = await stored("report.txt", "text/plain", new TextEncoder().encode("report"));
   const message = await alice.sendMessage(channel.id, "Report", undefined, undefined, [text.id]);
   const { id: projectId } = await project();
-  const first = await call("create_task", {
-    requestId: crypto.randomUUID(),
-    projectId,
-    title: "First",
-  });
-  const second = await call("create_task", {
-    requestId: crypto.randomUUID(),
-    projectId,
-    title: "Second",
-  });
+  const first = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId, title: "First" }],
+    })
+  ).records[0]!.detail;
+  const second = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId, title: "Second" }],
+    })
+  ).records[0]!.detail;
   const original = {
     type: "message_attachment",
     messageId: message.id,
@@ -363,11 +383,12 @@ test("reply refuses private sources and files outside an accessible source recor
     ),
   ).toBeInstanceOf(AccessDeniedError);
   const { id: projectId } = await project();
-  const task = await call("create_task", {
-    requestId: crypto.randomUUID(),
-    projectId,
-    title: "Empty",
-  });
+  const task = (
+    await call("create_tasks", {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId, title: "Empty" }],
+    })
+  ).records[0]!.detail;
   expect(
     await rejection(
       call("reply", {

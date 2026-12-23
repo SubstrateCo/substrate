@@ -185,10 +185,9 @@ for (const writer of ["agent", "human"] as const) {
         ...extra,
       };
       if (writer === "human") return x.human.tasks.update(x.task.entityId, changes);
-      return x.call("update_task", {
+      return x.call("update_tasks", {
         requestId: crypto.randomUUID(),
-        taskId: x.task.entityId,
-        changes,
+        updates: [{ recordId: x.task.entityId, changes }],
       });
     };
 
@@ -201,13 +200,17 @@ for (const writer of ["agent", "human"] as const) {
 
     const request = {
       requestId: crypto.randomUUID(),
-      taskId: x.task.entityId,
-      changes: { variant: x.stateWrite(await x.metadata(), x.triaged) },
+      updates: [
+        {
+          recordId: x.task.entityId,
+          changes: { variant: x.stateWrite(await x.metadata(), x.triaged) },
+        },
+      ],
     };
     const result =
       writer === "agent"
-        ? await x.call("update_task", request)
-        : await x.human.tasks.update(x.task.entityId, request.changes);
+        ? (await x.call("update_tasks", request)).records[0]!.detail
+        : await x.human.tasks.update(x.task.entityId, request.updates[0]!.changes);
     expect(result.status).toBe("not_started");
     expect((await x.metadata()).selection?.stateId).toBe(x.triaged);
     let items = (await x.watcher.items()).filter((item) => item.source === "subscription_event");
@@ -233,9 +236,7 @@ for (const writer of ["agent", "human"] as const) {
     if (writer === "agent") {
       expect(workflowItem.goalTurnId).toBe(x.turn.turnId);
       const committed = await x.snapshot();
-      expect(await x.call("update_task", request)).toEqual(
-        mcpTools.update_task.output.parse(result),
-      );
+      expect(result).toEqual((await x.call("update_tasks", request)).records[0]!.detail);
       expect(await x.snapshot()).toEqual(committed);
     }
 

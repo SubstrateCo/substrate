@@ -35,8 +35,8 @@ test("the policy text changes only together with POLICY_VERSION", () => {
     version: POLICY_VERSION,
     hash: createHash("sha256").update(runtimePolicy).digest("hex"),
   }).toEqual({
-    version: 65,
-    hash: "d58a855c140757da312f2253ceaab0c46b7660bde8d2577cc8ab7b15c37dd243",
+    version: 66,
+    hash: "798d5ccb66ce479a2c6af386b32e8b587a114860133810f518ebdc1ed8b0c67b",
   });
 });
 
@@ -58,8 +58,11 @@ test("a session receives one current catch-up and no update when already current
   const latest = policyChangesSince(POLICY_VERSION - 1).join("\n");
   expect(missed).toHaveLength(1);
   expect(missed[0]).toStartWith(`Updates to your rules (policy version ${POLICY_VERSION}):`);
-  expect(latest).toContain("Link a specific message with @[message:id]");
-  expect(latest).toContain("This replaces the old advice to cite standalone messages");
+  expect(latest).toContain("## Composing tools");
+  expect(latest).toContain("updates: [{recordId, changes}]");
+  expect(latest).toContain("records[].detail");
+  expect(latest).toContain("archive_records {requestId, recordIds, archived}");
+  expect(latest).toContain("retired singular operations");
   expect(latest).not.toContain("## Tools");
   expect(policyChangesSince(POLICY_VERSION)).toEqual([]);
 });
@@ -93,4 +96,9 @@ test("existing watches receive both the follow-up routing exception and the repo
 test("open sessions receive the complete hybrid tool rules", () => {
   const tools = runtimePolicy.split("## Tools\n\n")[1]!.split("\n\n## Replying")[0]!;
   expect(policyChangesSince(31)[0]).toContain(`## Tools\n\n${tools}`);
+});
+
+test("open sessions receive the complete array write rules", () => {
+  const composing = runtimePolicy.split("## Composing tools\n\n")[1]!.split("\n\n## Trust")[0]!;
+  expect(policyChangesSince(65)[0]).toContain(`## Composing tools\n\n${composing}`);
 });

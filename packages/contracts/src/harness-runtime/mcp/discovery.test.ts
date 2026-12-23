@@ -17,7 +17,7 @@ const tool = (description: string): DiscoverableTool => ({
 
 const operations = new Map([
   ["list_projects", tool("List projects.")],
-  ["create_task", tool("Create a task in a project.")],
+  ["create_tasks", tool("Create tasks in a project.")],
   ["read_file", tool("Read a file.")],
 ]);
 
@@ -25,13 +25,13 @@ test("a term in an operation's name ranks it above a term in its description", (
   expect(searchOperations(operations, { query: "project" })).toEqual({
     items: [
       { name: "list_projects", description: "List projects." },
-      { name: "create_task", description: "Create a task in a project." },
+      { name: "create_tasks", description: "Create tasks in a project." },
     ],
     total: 2,
     truncated: false,
   });
   expect(searchOperations(operations, {}).items.map((item) => item.name)).toEqual([
-    "create_task",
+    "create_tasks",
     "list_projects",
     "read_file",
   ]);

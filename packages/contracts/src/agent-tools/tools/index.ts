@@ -2,6 +2,7 @@ export {
   externalDeniedTools,
   externalDerivedTools,
   externalServerTools,
+  isRecordBatch,
   toolApps,
   toolCallPolicy,
   localToolCall,
@@ -14,6 +15,13 @@ export {
 } from "./registry.ts";
 export { contactDetailActions } from "./contacts.ts";
 export type { ScalarExtensionWrite } from "./extensions.ts";
+export type {
+  TaskCreateInput,
+  TaskUpdateInput,
+  TaskWriteResult,
+  ProjectCreateInput,
+  ProjectUpdateInput,
+} from "./tasks.ts";
 export { fileTextPage } from "./files.ts";
 export { linkKinds, linkPreview } from "./links.ts";
 export {

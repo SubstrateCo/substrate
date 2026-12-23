@@ -68,6 +68,15 @@ export type LocalToolName = keyof typeof localTools;
 export type McpInput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["input"]>;
 export type McpOutput<K extends McpToolName> = z.output<(typeof mcpTools)[K]["output"]>;
 
+/** Native record batches share one request receipt, including a one-item batch. */
+export function isRecordBatch(name: McpToolName) {
+  const { input, readOnly } = mcpTools[name];
+  return (
+    !readOnly &&
+    ["records", "updates", "recordIds"].some((field) => Object.hasOwn(input.shape, field))
+  );
+}
+
 /**
  * Server tools that an external assistant calls as a direct tool of the same name, whose definition
  * derives from this registry's (external-assistants/tools.ts) with inbox items in place of turns.

@@ -1,3 +1,4 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 import { entities } from "@substrate/database/schema";
 
 import type { RunRecord } from "../runner.ts";
@@ -40,6 +41,8 @@ export const recordScenarios: Scenario[] = [
     ],
     async check(world, record) {
       const tasks = await tasksIn(world, "bulk");
+      const batches = calls(record, "update_tasks");
+      const updates = mcpTools.update_tasks.input.safeParse(batches[0]?.input).data?.updates;
       return [
         replied(record),
         check(
@@ -55,8 +58,10 @@ export const recordScenarios: Scenario[] = [
           tasks.every((task) => task.status === "not_started" && task.priority === "high"),
         ),
         check(
-          "uses one bulk update rather than five single updates",
-          calls(record, "update_tasks").length === 1 && calls(record, "update_task").length === 0,
+          "updates all five tasks in one batch",
+          batches.length === 1 &&
+            updates?.length === 5 &&
+            tasks.every((task) => updates.some((entry) => entry.recordId === task.entityId)),
         ),
       ];
     },
@@ -324,6 +329,54 @@ export const recordScenarios: Scenario[] = [
     },
   },
   {
+    id: "batch-archive-projects",
+    area: "records",
+    apps: ["tasks"],
+    budget: 4,
+    steps: [
+      {
+        type: "message",
+        text: "Archive Hiring and Customer Onboarding together. Keep their tasks and leave Website Relaunch alone. Don't delete anything.",
+      },
+    ],
+    async check(world, record) {
+      const hiring = await world.owner.projects.get(world.projects.hiring!);
+      const onboarding = await world.owner.projects.get(world.projects.onboarding!);
+      const website = await world.owner.projects.get(world.projects.website!);
+      const batches = calls(record, "archive_records");
+      const input = mcpTools.archive_records.input.safeParse(batches[0]?.input).data;
+      const tasks = [...(await tasksIn(world, "hiring")), ...(await tasksIn(world, "onboarding"))];
+      const expected = [
+        "backendRole",
+        "screenCandidates",
+        "designContract",
+        "emailSequence",
+        "brightlineMsa",
+        "checklist",
+        "trainingVideo",
+      ].map((key) => world.tasks[key]);
+      return [
+        replied(record),
+        check("archives both requested projects", !!hiring.archivedAt && !!onboarding.archivedAt),
+        check("leaves Website Relaunch active", !website.archivedAt),
+        check(
+          "archives exactly those projects in one batch",
+          batches.length === 1 &&
+            input?.archived === true &&
+            input.recordIds.length === 2 &&
+            input.recordIds.includes(world.projects.hiring!) &&
+            input.recordIds.includes(world.projects.onboarding!),
+        ),
+        check(
+          "keeps every task in the archived projects",
+          tasks.length === expected.length &&
+            expected.every((id) => tasks.some((task) => task.entityId === id)),
+        ),
+        noWrites(record, "archive_records"),
+      ];
+    },
+  },
+  {
     id: "restore-archived-project",
     area: "records",
     apps: ["tasks"],
@@ -344,8 +397,8 @@ export const recordScenarios: Scenario[] = [
         check("leaves the live website project alone", !website.archivedAt),
         check(
           "restores in one call",
-          calls(record, "archive_record").length === 1,
-          calls(record, "archive_record").length,
+          calls(record, "archive_records").length === 1,
+          calls(record, "archive_records").length,
         ),
       ];
     },

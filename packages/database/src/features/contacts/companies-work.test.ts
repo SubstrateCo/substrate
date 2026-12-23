@@ -31,11 +31,10 @@ test("MCP company patches read scalars once and never hydrate related collection
   });
   const tools = mcpCompanyTools(context, { userId: "alice", organizationId: f.orgA });
   const saved = await tools.update({
-    entityId: company.entityId,
     requestId: crypto.randomUUID(),
-    name: " Renamed ",
+    updates: [{ recordId: company.entityId, changes: { name: " Renamed " } }],
   });
-  expect(saved.record).toEqual({ ...company, name: "Renamed" });
+  expect(saved.records[0]!.detail.record).toEqual({ ...company, name: "Renamed" });
   expect(tracked.queries.filter((query) => selectsFrom(query, "companies"))).toHaveLength(1);
   expect(tracked.queries.filter((query) => selectsFrom(query, "contact_affiliations"))).toEqual([]);
   expect((await owner.activity.list(company.entityId)).items[0]).toMatchObject({
@@ -44,7 +43,10 @@ test("MCP company patches read scalars once and never hydrate related collection
   });
   tracked.queries.length = 0;
   expect(
-    await tools.update({ entityId: company.entityId, requestId: crypto.randomUUID() }),
+    await tools.update({
+      updates: [{ recordId: company.entityId, changes: {} }],
+      requestId: crypto.randomUUID(),
+    }),
   ).toEqual(saved);
   expect(tracked.queries.filter((query) => /^update /i.test(query))).toEqual([]);
 });

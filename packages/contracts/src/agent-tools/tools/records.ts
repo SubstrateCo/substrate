@@ -10,6 +10,7 @@ import { interfaceRecordDetail } from "./interfaces.ts";
 import { linkedRecordDetail } from "./links.ts";
 import { channelRecordDetail } from "./messaging.ts";
 import { recordMetadata } from "./object-metadata.ts";
+import { recordBatch } from "./record-batch.ts";
 import { actorType, id, jsonRecord, level, page, requestId, timestamp } from "./shared.ts";
 import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
@@ -81,6 +82,10 @@ const linkTargets = [
 export const archivableTypes = recordTypesWith("archive", true);
 export const deletableTypes = recordTypesWith("delete", true);
 export const shareableTypes = recordTypesWith("share", true);
+const recordIds = recordBatch(id).refine(
+  (ids) => new Set(ids).size === ids.length,
+  "Supply each record ID only once.",
+);
 
 export const recordTools = {
   request_access: {
@@ -178,19 +183,19 @@ export const recordTools = {
     input: linkInput,
     output: z.object({ linked: z.boolean() }),
   },
-  archive_record: {
-    targets: [{ field: "recordId", access: "edit", type: archivableTypes }],
-    title: "Archive or restore a record",
-    description: `Archive a record, or restore it with archived false. Works for ${archivableTypes.join(", ")}. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects and channels need owner access; the others need edit access.`,
+  archive_records: {
+    targets: [{ field: "recordIds[]", access: "edit", type: archivableTypes }],
+    title: "Archive or restore records",
+    description: `Archive one or more records, or restore them with archived false. Works for ${archivableTypes.join(", ")}; types may be mixed. The whole batch succeeds or nothing changes. An archived record keeps its history but takes no new links. An archived task, and an archived project with all its tasks, are read-only. Archived channels block new messages, calls and agent turns; existing calls and agent turns can finish. Projects and channels need owner access; the others need edit access.`,
     readOnly: false,
     idempotent: true,
     destructive: true,
     input: z.strictObject({
       requestId,
-      recordId: id,
+      recordIds,
       archived: z.boolean().describe("true archives the record; false restores it."),
     }),
-    output: z.object({ recordId: id, type: z.enum(archivableTypes), archived: z.boolean() }),
+    output: z.object({ recordIds: z.array(id), archived: z.boolean() }),
   },
   delete_records: {
     targets: [{ field: "recordIds[]", access: "view", type: deletableTypes }],
@@ -202,11 +207,7 @@ export const recordTools = {
     input: z.strictObject({
       requestId,
       recordType: z.enum(deletableTypes),
-      recordIds: z
-        .array(id)
-        .min(1)
-        .max(100)
-        .refine((ids) => new Set(ids).size === ids.length, "Supply each record ID only once."),
+      recordIds,
     }),
     output: z.object({
       deleted: z.literal(true),

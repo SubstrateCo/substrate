@@ -41,8 +41,11 @@ for (const change of ["pause", "expire", "revise", "delete", "stop", "disable"] 
     });
     const spec = routineTurn({ conversationId: x.dm.id, threadId: null });
     const proposal = await x.propose(
-      "update_task",
-      { requestId: crypto.randomUUID(), taskId: task.entityId, changes: { status: "completed" } },
+      "update_tasks",
+      {
+        requestId: crypto.randomUUID(),
+        updates: [{ recordId: task.entityId, changes: { status: "completed" } }],
+      },
       spec,
     );
     const changes = {
@@ -94,8 +97,11 @@ test("equivalent proposals reuse a pending decision and respect a decline until 
   const turn = dmTurn(dm.id, "unattended");
   const ask = () =>
     propose(
-      "update_task",
-      { requestId: crypto.randomUUID(), taskId: task.entityId, changes: { status: "completed" } },
+      "update_tasks",
+      {
+        requestId: crypto.randomUUID(),
+        updates: [{ recordId: task.entityId, changes: { status: "completed" } }],
+      },
       turn,
     );
   const first = await ask();
@@ -336,10 +342,7 @@ test("an expired blocking request cannot be answered", async () => {
 
 test("a stopping or expired-lease turn cannot open a new blocking request", async () => {
   const { device, input } = await blocking();
-  await f.db
-    .update(agentTurns)
-    .set({ status: "stopping" })
-    .where(eq(agentTurns.id, input.turnId));
+  await f.db.update(agentTurns).set({ status: "stopping" }).where(eq(agentTurns.id, input.turnId));
   expect(
     await rejection(device.openRequest({ ...input, nativeRequestId: "stopping-req" })),
   ).toBeInstanceOf(ConflictError);
@@ -491,18 +494,21 @@ test("a proposal stores the call without its requestId, under the tool's title",
   const { dm, propose } = await agentWorkFixture(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const proposalId = await propose(
-    "create_task",
-    { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Checklist" },
+    "create_tasks",
+    {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId: project.entityId, title: "Checklist" }],
+    },
     dmTurn(dm.id, "unattended"),
   );
   const [row] = await f.db.select().from(agentRequests).where(eq(agentRequests.id, proposalId));
   expect(row).toMatchObject({
     kind: "proposal",
     mode: "async",
-    payload: { type: "proposal", summary: "Create task" },
+    payload: { type: "proposal", summary: "Create tasks" },
     proposedAction: {
-      tool: "create_task",
-      input: { projectId: project.entityId, title: "Checklist" },
+      tool: "create_tasks",
+      input: { records: [{ projectId: project.entityId, title: "Checklist" }] },
     },
     targetBasis: { entities: { [project.entityId]: expect.any(String) }, conversations: {} },
   });
@@ -541,8 +547,11 @@ test("a task proposal's receipt names the task's project", async () => {
   const { dm, owner, propose } = await agentWorkFixture(f);
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const proposalId = await propose(
-    "create_task",
-    { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Checklist" },
+    "create_tasks",
+    {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId: project.entityId, title: "Checklist" }],
+    },
     dmTurn(dm.id, "unattended"),
   );
   const { outcome } = (await (await ownerAgentWork(f.db, owner)).approveProposal(proposalId))
@@ -571,8 +580,11 @@ test("a proposal cannot name a record the agent cannot read", async () => {
   expect(
     await rejection(
       propose(
-        "create_task",
-        { requestId: crypto.randomUUID(), projectId: hidden.entityId, title: "Peek" },
+        "create_tasks",
+        {
+          requestId: crypto.randomUUID(),
+          records: [{ projectId: hidden.entityId, title: "Peek" }],
+        },
         turn,
       ),
     ),
@@ -629,8 +641,11 @@ test("approval checks access again and records a failure; decline runs nothing",
 
   const project = await f.forActor(f.alice).projects.create({ name: "Work" });
   const create = await propose(
-    "create_task",
-    { requestId: crypto.randomUUID(), projectId: project.entityId, title: "Write checklist" },
+    "create_tasks",
+    {
+      requestId: crypto.randomUUID(),
+      records: [{ projectId: project.entityId, title: "Write checklist" }],
+    },
     turn,
   );
   expect((await work.declineProposal(create)).result).toEqual({
@@ -746,8 +761,11 @@ test("an approval runs only while the target is as it was proposed", async () =>
   const turn = dmTurn(dm.id, "unattended");
   const complete = () =>
     propose(
-      "update_task",
-      { requestId: crypto.randomUUID(), taskId: task.entityId, changes: { status: "completed" } },
+      "update_tasks",
+      {
+        requestId: crypto.randomUUID(),
+        updates: [{ recordId: task.entityId, changes: { status: "completed" } }],
+      },
       turn,
     );
   const update = await complete();
@@ -788,8 +806,11 @@ test("an approval fails when the target changes after its last check, before its
     title: "Draft",
   });
   const update = await propose(
-    "update_task",
-    { requestId: crypto.randomUUID(), taskId: task.entityId, changes: { title: "Done" } },
+    "update_tasks",
+    {
+      requestId: crypto.randomUUID(),
+      updates: [{ recordId: task.entityId, changes: { title: "Done" } }],
+    },
     dmTurn(dm.id, "unattended"),
   );
   // SAFETY: the descriptor holds the real method, which the spy below replaces.

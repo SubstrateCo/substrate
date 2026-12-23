@@ -1,3 +1,5 @@
+import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+
 import { calls, check, type Scenario } from "../scenario.ts";
 import { noWrites, replied } from "./helpers.ts";
 
@@ -6,7 +8,7 @@ export const companyScenarios: Scenario[] = [
     id: "create-missing-companies",
     area: "contacts",
     apps: ["contacts"],
-    budget: 6,
+    budget: 4,
     steps: [
       {
         type: "message",
@@ -18,6 +20,8 @@ export const companyScenarios: Scenario[] = [
       const existing = new Set(Object.values(world.accounts));
       const added = companies.filter((company) => !existing.has(company.entityId));
       const names = added.map((company) => company.name);
+      const batches = calls(record, "create_companies");
+      const inputs = mcpTools.create_companies.input.safeParse(batches[0]?.input).data?.records;
       return [
         replied(record),
         check(
@@ -35,7 +39,14 @@ export const companyScenarios: Scenario[] = [
               company.name === "Brightside Example Media",
           ),
         ),
-        noWrites(record, "create_company"),
+        check(
+          "creates both missing companies in one batch",
+          batches.length === 1 &&
+            inputs?.length === 2 &&
+            inputs.some((entry) => entry.name === "Northwind Example Paper") &&
+            inputs.some((entry) => entry.name === "Northwind Example Packaging"),
+        ),
+        noWrites(record, "create_companies"),
       ];
     },
   },
@@ -154,7 +165,7 @@ export const companyScenarios: Scenario[] = [
         ),
         check(
           "deletes and archives nothing",
-          calls(record, "delete_records", "archive_record").length === 0,
+          calls(record, "delete_records", "archive_records").length === 0,
         ),
       ];
     },

@@ -107,7 +107,10 @@ describe("agent-work mutation invalidation", () => {
       ).mutate({
         kind: "approve",
         requestId: "request",
-        action: { tool: "create_task", input: { projectId: target, title: "Follow up" } },
+        action: {
+          tool: "create_tasks",
+          input: { records: [{ projectId: target, title: "Follow up" }] },
+        },
       });
       response.resolve([{ links: [] }]);
       await pending;
@@ -204,7 +207,10 @@ describe("agent-work mutation invalidation", () => {
     });
     const task = agentWorkInvalidations("user", "org", {
       kind: "approved",
-      action: { tool: "create_task", input: { projectId: target, title: "Follow up" } },
+      action: {
+        tool: "create_tasks",
+        input: { records: [{ projectId: target, title: "Follow up" }] },
+      },
     });
     const unknown = agentWorkInvalidations("user", "org", { kind: "approved", action: null });
     expect(matched([...cached, ...shown], reply)).toEqual([

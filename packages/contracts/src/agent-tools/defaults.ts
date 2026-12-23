@@ -56,8 +56,8 @@ Input reminders for core operations (not full schemas):
 
 - reply { requestId, body, ask?: { question, options?: [{ label }] }, topLevel?, to?: { conversationId?, recordId?, threadId? } }
 - get_record { recordId } and list_related { recordId, group? }
-- archive_record { requestId, recordId, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }
-- list_contacts { search?, email?, phone? } and create_interaction { requestId, participants, kind, occurredAt, summary, sourceMessageId? }
+- archive_records { requestId, recordIds, archived }, delete_records { requestId, recordType, recordIds } and share_record { requestId, recordId, actorId, level }
+- list_contacts { search?, email?, phone? } and create_interactions { requestId, records: [{ participants, kind, occurredAt, summary, sourceMessageId? }] }
 ${appSection(enabledApps)}
 Always create skills in the local project folder, never in a global or user-level skills folder.
 

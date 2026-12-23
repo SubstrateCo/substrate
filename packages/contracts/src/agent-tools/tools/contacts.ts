@@ -12,6 +12,7 @@ import {
 } from "./customer-results.ts";
 import { scalarExtensionResult, scalarExtensionWrite } from "./extensions.ts";
 import { creationMetadata } from "./object-metadata.ts";
+import { batchTargets, recordBatch, recordBatchResult, recordUpdates } from "./record-batch.ts";
 import {
   byAction,
   id,
@@ -83,45 +84,59 @@ export const contactTools = {
       .strict(),
     output: page(contactListItem).extend({ metadata: creationMetadata.optional() }),
   },
-  create_contact: {
-    targets: [
+  create_contacts: {
+    targets: batchTargets("records", [
       { field: "companyEntityId", access: "edit", type: "company", replay: false },
       { field: "sourceMessageId", access: "message" },
-    ],
-    creates: { field: "record.entityId", type: "contact" },
-    title: "Create contact",
+    ]),
+    creates: { field: "records[].recordId", type: "contact" },
+    title: "Create contacts",
     description:
-      "Create a customer contact, not a user or messaging actor. The same call takes a stated email and phone, and a company with a job title. When the person comes from a message, set sourceMessageId to keep that message as the contact's source; everyone in the workspace can read contacts, and your owner's request in this turn to add this person is the approval. Search with list_contacts first; never invent contact details or merge on a name match. Returns the new ID in record.entityId.",
+      "Create 1–100 customer contacts in one atomic call, not users or messaging actors. Each record takes a stated email and phone, and a company with a job title. When a person comes from a message, set sourceMessageId to keep that message as the contact's source; everyone in the workspace can read contacts, and your owner's request in this turn to add the person is the approval. Search with list_contacts first; never invent contact details or merge on a name match. Results follow input order, with each full result in detail.",
     readOnly: false,
     idempotent: true,
-    input: mutations.createContact
-      .omit({ organizationId: true, action: true })
-      .extend({
+    input: z
+      .object({
         requestId,
-        ...contactCreateExtras,
-        extensions: scalarExtensionWrite.optional(),
-        sourceMessageId: id.optional().describe("The message the contact comes from."),
-        associate: z
-          .boolean()
-          .default(false)
-          .describe("With sourceMessageId: also link the message's discussion to the contact."),
+        records: recordBatch(
+          mutations.createContact
+            .omit({ organizationId: true, action: true })
+            .extend({
+              ...contactCreateExtras,
+              extensions: scalarExtensionWrite.optional(),
+              sourceMessageId: id.optional().describe("The message the contact comes from."),
+              associate: z
+                .boolean()
+                .default(false)
+                .describe(
+                  "With sourceMessageId: also link the message's discussion to the contact.",
+                ),
+            })
+            .strict(),
+        ),
       })
       .strict(),
-    output: z.object({ record: createdContact, extensions: scalarExtensionResult.optional() }),
+    output: recordBatchResult(
+      z.object({ record: createdContact, extensions: scalarExtensionResult.optional() }),
+    ),
   },
-  update_contact: {
-    targets: [{ field: "entityId", access: "edit", type: "contact" }],
-    title: "Update contact",
+  update_contacts: {
+    targets: batchTargets("updates", [{ field: "recordId", access: "edit", type: "contact" }]),
+    title: "Update contacts",
     description:
-      "Change only the contact fields you supply. notes replace the existing notes, so read them first.",
+      "Update 1–100 distinct contacts in one atomic call. Each update takes recordId and changes; only supplied fields change. notes replace the existing notes, so read them first. Results follow input order.",
     readOnly: false,
     idempotent: true,
     destructive: true,
-    input: mutations.updateContact
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId, extensions: scalarExtensionWrite.optional() })
-      .strict(),
-    output: z.object({ record: contactProfile, extensions: scalarExtensionResult.optional() }),
+    input: recordUpdates(
+      mutations.updateContact
+        .omit({ organizationId: true, action: true, entityId: true })
+        .extend({ extensions: scalarExtensionWrite.optional() })
+        .strict(),
+    ),
+    output: recordBatchResult(
+      z.object({ record: contactProfile, extensions: scalarExtensionResult.optional() }),
+    ),
   },
   change_contact_detail: {
     targets: [{ field: "contactEntityId", access: "edit", type: "contact" }],
@@ -208,38 +223,53 @@ export const contactTools = {
       ),
     output: interactionItems,
   },
-  create_interaction: {
-    targets: [
-      { field: "participants", access: "edit", type: "contact" },
+  create_interactions: {
+    targets: batchTargets("records", [
+      { field: "participants[]", access: "edit", type: "contact" },
       { field: "sourceMessageId", access: "message" },
-    ],
-    creates: { field: "record.entityId", type: "contact_interaction" },
-    title: "Record interaction",
+    ]),
+    creates: { field: "records[].recordId", type: "contact_interaction" },
+    title: "Record interactions",
     description:
-      "Record a customer interaction and when it occurred. Use it when your owner tells you about a call, meeting, email or note; their request is the approval, so record it without asking again. Put every contact who took part in participants: one meeting with three people is one interaction, not three. To record a workspace message as an interaction, set sourceMessageId: the summary keeps the message as provenance, everyone in the workspace can read it even after source access changes, and one message makes one interaction, so a repeat returns the existing one. Do not copy a private message into a summary without sourceMessageId.",
+      "Record 1–100 customer interactions in one atomic call, with when each occurred. Use it when your owner tells you about calls, meetings, emails or notes; their request is the approval, so record them without asking again. Put every contact who took part in participants: one meeting with three people is one interaction, not three. To record a workspace message as an interaction, set sourceMessageId: the summary keeps the message as provenance, everyone in the workspace can read it even after source access changes, and one message makes one interaction, so a repeat returns the existing one. Name each sourceMessageId at most once per batch. Do not copy a private message into a summary without sourceMessageId. Results follow input order.",
     readOnly: false,
     idempotent: true,
-    input: mutations.createInteraction
-      .omit({ organizationId: true, action: true })
-      .extend({
+    input: z
+      .object({
         requestId,
-        sourceMessageId: id.optional().describe("The message this interaction records."),
+        records: recordBatch(
+          mutations.createInteraction
+            .omit({ organizationId: true, action: true })
+            .extend({
+              sourceMessageId: id.optional().describe("The message this interaction records."),
+            })
+            .strict(),
+        ).refine((records) => {
+          const sources = records.flatMap((record) =>
+            record.sourceMessageId ? [record.sourceMessageId] : [],
+          );
+          return new Set(sources).size === sources.length;
+        }, "Supply each sourceMessageId only once; one message makes one interaction."),
       })
       .strict(),
-    output: recordResult,
+    output: recordBatchResult(recordResult),
   },
-  update_interaction: {
-    targets: [{ field: "entityId", access: "edit", type: "contact_interaction" }],
-    title: "Update interaction",
+  update_interactions: {
+    targets: batchTargets("updates", [
+      { field: "recordId", access: "edit", type: "contact_interaction" },
+      { field: "changes.participants[]", access: "edit", type: "contact" },
+    ]),
+    title: "Update interactions",
     description:
-      "Change only the fields you supply. participants replaces the whole list. Participants, kind and times change only on a manual interaction; a meeting or a published message keeps them, and only its summary can change.",
+      "Update 1–100 distinct interactions in one atomic call. Each update takes recordId and changes; only supplied fields change. participants replaces the whole list. Participants, kind and times change only on a manual interaction; a meeting or a published message keeps them, and only its summary can change. Results follow input order.",
     readOnly: false,
     idempotent: true,
     destructive: true,
-    input: mutations.updateInteraction
-      .omit({ organizationId: true, action: true })
-      .extend({ requestId })
-      .strict(),
-    output: recordResult,
+    input: recordUpdates(
+      mutations.updateInteraction
+        .omit({ organizationId: true, action: true, entityId: true })
+        .strict(),
+    ),
+    output: recordBatchResult(recordResult),
   },
 } as const;

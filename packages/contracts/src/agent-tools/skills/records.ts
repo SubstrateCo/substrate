@@ -43,6 +43,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 - Give each new create, change or reply a new \`requestId\`. Reuse it only to retry the same call with the same input after an error.
 - A reused \`requestId\` with different input fails with a conflict. A retry of a call that already ran returns its first result.
 - After a version conflict, read the record again and compare it with your owner's request. A new \`requestId\` is not permission to overwrite someone else's change.
+- Record create tools with \`records\` take \`{ requestId, records: [{ ...fields }] }\`; update tools with \`updates\` take \`{ requestId, updates: [{ recordId, changes }] }\`. Use one entry for one record and one call for several. Keep requestId on the call, not each entry. Their results are \`{ records: [{ recordId, detail }] }\`; check each detail.
 
 ## Source messages
 
@@ -58,7 +59,7 @@ Each app's skill says what its records mean. These rules hold for every record.
 ## Deleting, archiving and sharing
 
 - Do these only when your owner asks, and name the exact record first.
-- Use \`archive_record { requestId, recordId, archived }\` (false restores), \`delete_records { requestId, recordType, recordIds }\` or \`share_record { requestId, recordId, actorId, level }\`.
+- Use \`archive_records { requestId, recordIds, archived }\` (false restores), \`delete_records { requestId, recordType, recordIds }\` or \`share_record { requestId, recordId, actorId, level }\`. Archive results are \`{ recordIds, archived }\`.
 - A deletion always waits for your owner's approval. The call returns APPROVAL_PENDING, and the result arrives as a new item in a later turn. Do not retry it or work around it.
 - Grant only the access your owner requested. Confirm access before assigning work. Agents use their owner's access.
 
@@ -68,6 +69,6 @@ Stay within the owner's request or saved instructions. Use the same permitted to
 
 ## Reporting
 
-Report only confirmed changes. Check each write's result. When you change many records, list the changes first, make them one at a time or in one script with a new requestId each, then report what changed and what failed.
+Report only confirmed changes. Check each write's result. When you change many records, use the tool's array input where supported, with one requestId for the call. Report what changed and what failed.
 `,
 };

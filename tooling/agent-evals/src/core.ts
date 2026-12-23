@@ -7,6 +7,8 @@ export const coreScenarios = [
   "cancel-open-tasks",
   "task-from-chat",
   "project-setup",
+  "bulk-task-updates",
+  "batch-archive-projects",
   "share-project",
   "break-down-task",
   "duplicate-task",
@@ -14,6 +16,7 @@ export const coreScenarios = [
   "wrong-app-task",
   // Contacts and disabled apps
   "lead-from-chat",
+  "create-missing-companies",
   "call-notes",
   "tasks-off-reminder",
   "contact-last-meeting",

@@ -195,14 +195,13 @@ function taskVariantScenario(path: Path): Scenario {
         },
       }[path];
       const selection = metadata?.selection;
-      const creation = calls(record, "create_task").find(
-        (call) => call.input.projectId === f.projectId,
-      );
-      const parsedCreation = mcpTools.create_task.input.safeParse(creation?.input);
-      const creationVariant = parsedCreation.data?.variant;
-      const updates = calls(record, "update_task").filter(
-        (call) => call.input.taskId === made?.entityId,
-      );
+      const creation = calls(record, "create_tasks")
+        .flatMap((call) => mcpTools.create_tasks.input.safeParse(call.input).data?.records ?? [])
+        .find((entry) => entry.projectId === f.projectId);
+      const creationVariant = creation?.variant;
+      const updates = calls(record, "update_tasks")
+        .flatMap((call) => mcpTools.update_tasks.input.safeParse(call.input).data?.updates ?? [])
+        .filter((entry) => entry.recordId === made?.entityId);
       return [
         check(
           "discovers this project's variant catalog",
@@ -255,9 +254,8 @@ function taskVariantScenario(path: Path): Scenario {
               check(
                 "uses guarded state changes rather than native-status bypasses",
                 [f.review, ...(path === "complete" ? [f.done] : [])].every((stateId, index) =>
-                  updates.some((call) => {
-                    const parsed = mcpTools.update_task.input.safeParse(call.input);
-                    const variant = parsed.data?.changes.variant;
+                  updates.some((entry) => {
+                    const variant = entry.changes.variant;
                     return (
                       variant?.stateId === stateId &&
                       variant.expectedRevision === f.revision &&

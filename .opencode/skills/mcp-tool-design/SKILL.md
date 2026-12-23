@@ -52,8 +52,8 @@ A replace-all update can lose data. For example, an agent changing a task's titl
 Count the calls for the most common request. Each extra call costs time and is a chance to fail.
 
 - A filter instead of a loop: `list_tasks` without `projectId` reads all projects.
-- Create with its parts: `create_contact` takes email, phone, company and title.
-- A default instead of a lookup: `update_task` moves a task to the top level of a new project when `parentTaskId` is left out.
+- Create with its parts: `create_contacts` takes `{ requestId, records: [...] }`, with email, phone, company and title on each record.
+- A default instead of a lookup: `update_tasks` takes `{ requestId, updates: [{ recordId, changes }] }` and moves a task to the top level of a new project when `changes.parentTaskId` is left out.
 - An alias instead of an ID: an assignee is `"owner"`, `"me"` or an actor ID.
 
 ### 4. A result carries what the next step needs
@@ -119,8 +119,8 @@ The agent knows only the turn input. The envelope carries the owner's local time
 
 Some harnesses run code that calls our tools (code mode), and interface scripts call them as `substrate.<tool>`. Code composes general tools; it cannot compose a tool that does not exist for its type. Every tool also costs context in every session.
 
-- One verb for every record type: `archive_record`, `delete_record` and `share_record` take a `recordId` and dispatch on its type. The handler refuses an unsupported type with a `ValidationError` that names the supported ones. Do not add `archive_<type>`.
-- A variant is a field, not a tool: a source message is `sourceMessageId` on the create tool, a follow-up is `sourceRecordId` on `create_task`, and a move is `projectId` in `update_task` changes.
+- One verb for every record type: `archive_records` takes `{ requestId, recordIds, archived }`; `delete_record` and `share_record` take a `recordId`. These tools dispatch on record type. The handler refuses an unsupported type with a `ValidationError` that names the supported ones. Do not add `archive_<type>`.
+- A variant is a field, not a tool: a source message is `records[].sourceMessageId` on the create tool, a follow-up is `records[].sourceRecordId` on `create_tasks`, and a move is `updates[].changes.projectId` in `update_tasks`.
 - A filter, not a second list tool: `list_contacts` takes `email` and `phone`; `list_interactions` without `entityId` searches the workspace.
 - One paging shape: input `cursor`, output `nextCursor` (an opaque string, `null` on the last page). Use `jsonCursor` or `afterEntityCursor` in `pagination.ts`.
 - A typed object output: the runtime publishes `output` as the MCP output schema when it is a `z.object`, so code can read fields without guessing. A top-level union (as in `get_record`) is not published; avoid one for a new tool. Prefer a typed schema to `z.record(z.string(), z.json())`.

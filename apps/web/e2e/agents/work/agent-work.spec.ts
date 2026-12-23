@@ -94,11 +94,17 @@ test("agent answers, messages and task activity keep their state, attribution an
       .getByRole("article")
       .filter({ hasText: "Agent progress report" });
     await expect(article.getByText(agent.name, { exact: true })).toBeVisible();
-    const task = await callTool(owner, turn, "create_task", {
-      projectId: created.entityId,
-      title: "Agent follow-up",
-      sourceMessageId: reply.messageId,
-    });
+    const task = (
+      await callTool(owner, turn, "create_tasks", {
+        records: [
+          {
+            projectId: created.entityId,
+            title: "Agent follow-up",
+            sourceMessageId: reply.messageId,
+          },
+        ],
+      })
+    ).records[0]!.detail;
     await visit(user, undefined, "/tasks", { projectId: created.entityId, taskId: task.id });
     const activity = user.page.getByRole("region", { name: "Task activity", exact: true });
     // Activity starts folded in record panels.
@@ -211,15 +217,17 @@ test("an agent's deletion batch leaves both tasks intact until the owner approve
     const root = await ownerMessage(owner, channel.id, "Clean up the launch project");
     const turn = await startTurn(owner, agent, channel.id, root);
     const title = `Old checklist ${crypto.randomUUID()}`;
-    const task = await callTool(owner, turn, "create_task", {
-      projectId: created.entityId,
-      title,
-    });
+    const task = (
+      await callTool(owner, turn, "create_tasks", {
+        records: [{ projectId: created.entityId, title }],
+      })
+    ).records[0]!.detail;
     const secondTitle = `Old draft ${crypto.randomUUID()}`;
-    const second = await callTool(owner, turn, "create_task", {
-      projectId: created.entityId,
-      title: secondTitle,
-    });
+    const second = (
+      await callTool(owner, turn, "create_tasks", {
+        records: [{ projectId: created.entityId, title: secondTitle }],
+      })
+    ).records[0]!.detail;
     await proposeTool(owner, turn, "delete_records", {
       recordType: "task",
       recordIds: [task.id, second.id],

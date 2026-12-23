@@ -132,7 +132,7 @@ export const messagingTools = {
   list_conversations: {
     title: "List conversations",
     description:
-      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_record, archived false.",
+      "List accessible conversations by latest activity. Find DMs/groups by participant, discussions by record. Use activeSince for new messages and thread replies. Archived channels require state archived or all; restore with archive_records, archived false.",
     readOnly: true,
     input: z
       .object({

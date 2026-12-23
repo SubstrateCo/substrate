@@ -304,8 +304,10 @@ test("MCP proposals and approved actions expose owner and confirmed notification
       { entityId: agent.actorId, userAgentId: agent.agentId },
       live,
       {
-        tool: "create_task",
-        input: { projectId: project.entityId, title: "Follow up", assigneeActorId: f.bob },
+        tool: "create_tasks",
+        input: {
+          records: [{ projectId: project.entityId, title: "Follow up", assigneeActorId: f.bob }],
+        },
       },
     );
   });

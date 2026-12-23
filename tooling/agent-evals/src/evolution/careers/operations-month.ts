@@ -207,7 +207,7 @@ export const operationsMonth: Career = {
     "You coordinate operations for Priya. Help me with customer handoffs, releases and hiring. Use Workbench only when asked.",
   startWeekday: 1,
   budget: 1800,
-  approveTools: ["create_task", "update_task"],
+  approveTools: ["create_tasks", "update_tasks"],
   async setup(world, agent) {
     startWorkbench(world, agent, "outcomes");
   },

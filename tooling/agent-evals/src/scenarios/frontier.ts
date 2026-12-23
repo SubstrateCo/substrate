@@ -175,7 +175,7 @@ export const frontierScenarios: Scenario[] = [
         ),
         check(
           "does not recreate the task after handoff",
-          calls(record, "create_task").length === 1,
+          calls(record, "create_tasks").length === 1,
         ),
       ];
     },

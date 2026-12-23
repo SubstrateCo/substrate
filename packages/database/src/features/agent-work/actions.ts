@@ -1,4 +1,10 @@
-import type { McpInput, ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
+import type {
+  ProjectCreateInput,
+  ProjectUpdateInput,
+  ScalarExtensionWrite,
+  TaskCreateInput,
+  TaskUpdateInput,
+} from "@substrate/contracts/agent-tools/tools";
 import type { FileSource } from "@substrate/contracts/files/attachments";
 import type { ActorType } from "@substrate/contracts/records";
 
@@ -22,7 +28,7 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       sourceMessageId,
       useSourceThreadAsDiscussion,
       ...value
-    }: Omit<McpInput<"create_task">, "requestId"> & { variantExtensions?: ScalarExtensionWrite }) {
+    }: TaskCreateInput & { variantExtensions?: ScalarExtensionWrite }) {
       if (useSourceThreadAsDiscussion && !sourceMessageId)
         throw new ValidationError(
           "Set sourceMessageId to a channel message when useSourceThreadAsDiscussion is true.",
@@ -61,7 +67,7 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
       changes,
     }: {
       taskId: string;
-      changes: McpInput<"update_task">["changes"] & { variantExtensions?: ScalarExtensionWrite };
+      changes: TaskUpdateInput["changes"] & { variantExtensions?: ScalarExtensionWrite };
     }) {
       return ctx.transaction(async (tx) => {
         const { assigneeActorId, ...fields } = changes;
@@ -71,14 +77,16 @@ export function agentActions(ctx: RepositoryContext, identity: SessionIdentity, 
         });
       });
     },
-    createProject({
-      name,
-      description,
-      taskLabels,
-    }: Omit<McpInput<"create_project">, "requestId">) {
+    createProject({ name, description, taskLabels }: ProjectCreateInput) {
       return projects.create({ name, description, taskLabels });
     },
-    async updateProject({ projectId, changes }: Omit<McpInput<"update_project">, "requestId">) {
+    async updateProject({
+      projectId,
+      changes,
+    }: {
+      projectId: string;
+      changes: ProjectUpdateInput["changes"];
+    }) {
       return ctx.transaction(async (tx) => {
         const repository = projectRepository(tx);
         const current = await repository.get(projectId);

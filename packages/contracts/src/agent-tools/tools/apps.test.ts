@@ -12,11 +12,11 @@ test("main leases omit disabled optional apps", () => {
     "list_contacts",
     "get_record",
     "list_related",
-    "create_interaction",
-    "update_interaction",
-    "create_contact",
+    "create_interactions",
+    "update_interactions",
+    "create_contacts",
     "list_activity",
-    "archive_record",
+    "archive_records",
     "delete_records",
     "share_record",
     "list_file_records",
@@ -31,7 +31,7 @@ test("core tools need no app; app tools need only their own", () => {
   expect(toolApps("search")).toEqual([]);
   expect(toolApps("share_record")).toEqual([]);
   expect(toolApps("save_file")).toEqual([]);
-  expect(toolApps("create_task")).toEqual(["tasks"]);
+  expect(toolApps("create_tasks")).toEqual(["tasks"]);
 });
 
 for (const [catalog, toolsFor] of [
@@ -53,7 +53,7 @@ for (const [catalog, toolsFor] of [
       const tools = toolsFor(apps);
       expect(tools).toContain("read_object_configuration");
       expect(tools).toContain("publish_object_configuration");
-      expect(tools.includes("create_task")).toBe(apps.some((app) => app === "tasks"));
+      expect(tools.includes("create_tasks")).toBe(apps.some((app) => app === "tasks"));
       expect(tools.includes("create_table")).toBe(apps.some((app) => app === "tables"));
     });
   }
