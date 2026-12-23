@@ -1,4 +1,5 @@
-import { leaseTools, toolApps } from "./registry.ts";
+import type { AppId } from "../../apps/index.ts";
+import { externalServerTools, leaseTools, toolApps } from "./registry.ts";
 import { expect, test } from "bun:test";
 
 test("main leases omit disabled optional apps", () => {
@@ -32,3 +33,28 @@ test("core tools need no app; app tools need only their own", () => {
   expect(toolApps("save_file")).toEqual([]);
   expect(toolApps("create_task")).toEqual(["tasks"]);
 });
+
+for (const [catalog, toolsFor] of [
+  ["native", (apps: readonly AppId[]) => leaseTools("main", apps)],
+  ["external", externalServerTools],
+] as const) {
+  for (const apps of [[], ["calendar", "interfaces"]] as const) {
+    test(`${catalog} catalogs omit configuration tools without a variant app (${apps.join(",")})`, () => {
+      const tools = toolsFor(apps);
+      expect(tools).not.toContain("read_object_configuration");
+      expect(tools).not.toContain("publish_object_configuration");
+      expect(tools).toContain("search");
+      expect(tools).toContain("get_record");
+    });
+  }
+
+  for (const apps of [["tasks"], ["tables"], ["tasks", "tables"]] as const) {
+    test(`${catalog} catalogs retain configuration tools with ${apps.join(",")}`, () => {
+      const tools = toolsFor(apps);
+      expect(tools).toContain("read_object_configuration");
+      expect(tools).toContain("publish_object_configuration");
+      expect(tools.includes("create_task")).toBe(apps.some((app) => app === "tasks"));
+      expect(tools.includes("create_table")).toBe(apps.some((app) => app === "tables"));
+    });
+  }
+}
