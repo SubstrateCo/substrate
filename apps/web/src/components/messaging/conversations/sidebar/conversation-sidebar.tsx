@@ -310,7 +310,7 @@ export function ConversationSidebar({
                 aria-pressed={filter === name}
                 onClick={() => setView(name)}
               >
-                {name}
+                <span className="text-xs">{name}</span>
               </Button>
             ))}
           </div>
