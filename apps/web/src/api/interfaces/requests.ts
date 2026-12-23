@@ -5,7 +5,12 @@ import { api, get, jsonRequest } from "../client";
 import { z } from "zod";
 
 /** The detail is parsed here: its definition is recursive JSON that the typed client cannot infer. */
-const interfaceResponse = z.object({ interface: mcpTools.create_interface.output });
+const detail = mcpTools.create_interface.output;
+const interfaceResponse = z.object({
+  interface: detail.extend({
+    members: z.array(detail.shape.members.element.extend({ isLastActiveOwner: z.boolean() })),
+  }),
+});
 type InterfaceResponse = z.output<typeof interfaceResponse>;
 export type InterfaceDetail = InterfaceResponse["interface"];
 

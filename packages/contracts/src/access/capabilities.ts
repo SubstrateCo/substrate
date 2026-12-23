@@ -3,6 +3,13 @@ import { atLeast } from "./levels";
 
 type RecordAccess = { level: PermissionLevel | null | undefined; archived: boolean };
 
+/** Sharing controls use server-resolved active ownership, not the number of grants. */
+export type AccessGrant = {
+  actorEntityId: string;
+  level: PermissionLevel;
+  isLastActiveOwner: boolean;
+};
+
 /** What the reader may do in a record. An archived record is read-only until it is restored. */
 export function entityCapabilities({ level, archived }: RecordAccess) {
   return {
@@ -13,7 +20,11 @@ export function entityCapabilities({ level, archived }: RecordAccess) {
 
 /** Only project owners archive, restore, or delete a project. */
 export function projectCapabilities(access: RecordAccess) {
-  return { ...entityCapabilities(access), canArchive: atLeast(access.level, "owner") };
+  return {
+    ...entityCapabilities(access),
+    canArchive: atLeast(access.level, "owner"),
+    canAddDiscussionAgent: !access.archived && atLeast(access.level, "comment"),
+  };
 }
 
 /** Editors may restore or delete an archived task, but an archived project blocks all changes. */

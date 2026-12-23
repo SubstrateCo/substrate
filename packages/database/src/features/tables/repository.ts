@@ -30,7 +30,7 @@ import {
   validateColumnChanges,
   validateValues,
 } from "../../core/objects/dynamic/values";
-import { containerGrants } from "../../core/permissions/repository";
+import { containerAccessGrants, containerGrants } from "../../core/permissions/repository";
 import {
   RepositoryContext,
   type AuthorizedAccess,
@@ -137,7 +137,7 @@ function tableOperations(ctx: RepositoryContext) {
   ) {
     const [{ columns, referenceTargets }, members] = await Promise.all([
       catalog ?? catalogOf(table.entityId),
-      containerGrants(db, scope.organizationId, table.entityId),
+      containerAccessGrants(db, scope.organizationId, table.entityId),
     ]);
     resolveDefinition(
       columns,

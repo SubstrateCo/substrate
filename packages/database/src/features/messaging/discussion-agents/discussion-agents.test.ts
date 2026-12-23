@@ -2,7 +2,7 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { commit } from "../../../core/effects";
 import { RepositoryContext } from "../../../core/repository-context";
-import { AccessDeniedError } from "../../../errors";
+import { AccessDeniedError, ValidationError } from "../../../errors";
 import { ActorRepositories } from "../../../repositories";
 import { entityGrants, messagingParticipants } from "../../../schema";
 import { ownedAgent } from "../../../testing/agent-work/agents";
@@ -149,6 +149,37 @@ test("removing a project agent keeps the discussions it joined and stops later j
   );
   expect(await chat.listDiscussionAgents(project.entityId)).toEqual([]);
 });
+
+test.each(["view", "revoked", "archived"] as const)(
+  "an owner can stop their discussion agent after project access becomes %s",
+  async (state) => {
+    const { alice, project } = await projectWithTask();
+    await alice.permissions.grant({
+      entityId: project.entityId,
+      actorEntityId: f.bob,
+      level: "comment",
+    });
+    const agent = await ownedAgent(f, "bob");
+    const bob = f.messaging("bob");
+    await bob.addDiscussionAgent(project.entityId, agent.agentId);
+    if (state === "archived") await alice.projects.archive(project.entityId);
+    else if (state === "revoked")
+      await alice.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
+    else
+      await alice.permissions.grant({
+        entityId: project.entityId,
+        actorEntityId: f.bob,
+        level: "view",
+      });
+    expect(await rejection(bob.addDiscussionAgent(project.entityId, agent.agentId))).toBeInstanceOf(
+      state === "archived" ? ValidationError : AccessDeniedError,
+    );
+    expect(await bob.removeDiscussionAgent(project.entityId, agent.actorId)).toEqual({
+      removed: true,
+    });
+    expect(await f.messaging("alice").listDiscussionAgents(project.entityId)).toEqual([]);
+  },
+);
 
 test("only containers that pass agents to their discussions take one", async () => {
   const { task } = await projectWithTask();

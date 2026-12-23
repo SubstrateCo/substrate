@@ -178,6 +178,7 @@ test("project detail preserves protected output in one SELECT statement", async 
       provider: null,
       type: "human",
       level: "owner",
+      isLastActiveOwner: true,
     },
   ]);
 });

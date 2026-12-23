@@ -16,7 +16,7 @@ import { actors } from "../../core/actors/schema";
 import { requireAppsEnabled } from "../../core/apps/access";
 import { headerOn } from "../../core/entities/header";
 import { objectChanges } from "../../core/objects/events";
-import { containerGrants } from "../../core/permissions/repository";
+import { containerAccessGrants } from "../../core/permissions/repository";
 import type { RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../errors";
@@ -79,7 +79,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
     const access = await ctx.requireAccess(interfaceId, "view", { type: "interface" });
     const [row, members] = await Promise.all([
       interfaceProfile(ctx, interfaceId),
-      containerGrants(db, scope.organizationId, interfaceId),
+      containerAccessGrants(db, scope.organizationId, interfaceId),
     ]);
     return { ...row, name: access.entity.title, level: access.level, members };
   }
@@ -242,7 +242,7 @@ export function interfacesRepository(ctx: RepositoryContext) {
       );
       await recordRequest(tx, "update_interface", input.requestId, input.interfaceId);
       changed(tx, input.interfaceId);
-      const members = await containerGrants(tx.db, scope.organizationId, input.interfaceId);
+      const members = await containerAccessGrants(tx.db, scope.organizationId, input.interfaceId);
       return {
         entityId: input.interfaceId,
         name,

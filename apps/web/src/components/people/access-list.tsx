@@ -1,3 +1,4 @@
+import type { AccessGrant } from "@substrate/contracts/access/capabilities";
 import {
   permissionLabels,
   permissionLevels,
@@ -29,7 +30,7 @@ export function AccessList({
   fill,
 }: {
   people: readonly AccessPerson[];
-  members: readonly { actorEntityId: string; level: PermissionLevel }[];
+  members: readonly AccessGrant[];
   pending: boolean;
   labels?: Record<PermissionLevel, string>;
   ownerNoun?: string;
@@ -37,7 +38,6 @@ export function AccessList({
   onRemove?: (person: AccessPerson) => void;
   fill?: boolean;
 }) {
-  const owners = members.filter((member) => member.level === "owner").length;
   if (!members.length)
     return <FieldDescription>No one has a direct access grant.</FieldDescription>;
   const rows = members.map((member) => ({
@@ -56,7 +56,7 @@ export function AccessList({
       itemKey={(row) => row.member.actorEntityId}
       searchable={(row) => row.person ?? { name: "" }}
       renderItem={({ member, person }) => {
-        const onlyOwner = member.level === "owner" && owners === 1;
+        const onlyOwner = member.isLastActiveOwner;
         const editable = !!person && !onlyOwner;
         return (
           <PersonRow

@@ -2,11 +2,12 @@ import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import { AccessDeniedError, ValidationError, type PermissionLevel } from "../../index";
 import { ActorRepositories } from "../../repositories";
-import { actors, entityGrants, member } from "../../schema";
+import { actors, entities, entityGrants, member } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { recordQueries } from "../../testing/queries";
 import { rejection } from "../../testing/rejection";
 import { createActor } from "../actors/provisioning/provisioning";
+import { containerAccessGrants } from "./repository";
 import { describe, expect, test } from "bun:test";
 import { and, eq, sql } from "drizzle-orm";
 
@@ -99,6 +100,61 @@ describe("access controls", () => {
     expect(queries.length).toBeLessThanOrEqual(6);
     expect(await f.accessLevel(f.bob, project.entityId)).toBe("owner");
   });
+
+  test.each(["disabled", "deleted", "departed"] as const)(
+    "sharing facts protect the last active owner when the other owner is %s",
+    async (state) => {
+      const repo = f.forActor(f.alice);
+      const project = await repo.projects.create({ name: "Active owners" });
+      const grants = () => containerAccessGrants(f.db, f.orgA, project.entityId);
+      expect(await grants()).toEqual([
+        { actorEntityId: f.alice, level: "owner", isLastActiveOwner: true },
+      ]);
+      await repo.permissions.grant({
+        entityId: project.entityId,
+        actorEntityId: f.bob,
+        level: "owner",
+      });
+      expect(await grants()).toEqual(
+        expect.arrayContaining([
+          { actorEntityId: f.alice, level: "owner", isLastActiveOwner: false },
+          { actorEntityId: f.bob, level: "owner", isLastActiveOwner: false },
+        ]),
+      );
+      if (state === "disabled")
+        await f.db.update(actors).set({ disabledAt: new Date() }).where(eq(actors.entityId, f.bob));
+      else if (state === "deleted")
+        await f.db
+          .update(entities)
+          .set({ deletedAt: new Date() })
+          .where(eq(entities.entityId, f.bob));
+      else
+        await f.db
+          .delete(member)
+          .where(and(eq(member.organizationId, f.orgA), eq(member.userId, "bob")));
+      expect(await grants()).toEqual(
+        expect.arrayContaining([
+          { actorEntityId: f.alice, level: "owner", isLastActiveOwner: true },
+          { actorEntityId: f.bob, level: "owner", isLastActiveOwner: false },
+        ]),
+      );
+      expect((await repo.projects.getWithTaskCounts(project.entityId)).members).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ actorEntityId: f.alice, isLastActiveOwner: true }),
+          expect.objectContaining({ actorEntityId: f.bob, isLastActiveOwner: false }),
+        ]),
+      );
+      expect(
+        await rejection(
+          repo.permissions.revoke({ entityId: project.entityId, actorEntityId: f.alice }),
+        ),
+      ).toBeInstanceOf(ValidationError);
+      await repo.permissions.revoke({ entityId: project.entityId, actorEntityId: f.bob });
+      expect(await grants()).toEqual([
+        { actorEntityId: f.alice, level: "owner", isLastActiveOwner: true },
+      ]);
+    },
+  );
 
   test("a grant change hints the person and the record's readers, not the whole workspace", async () => {
     const repos = new ActorRepositories(f.db, { organizationId: f.orgA, actorEntityId: f.alice });

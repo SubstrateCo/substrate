@@ -61,13 +61,15 @@ test("an interface update hydrates sharing members only for its final response",
   });
   expect(measured.result.members).toEqual(
     expect.arrayContaining([
-      { actorEntityId: f.alice, level: "owner" },
-      { actorEntityId: f.bob, level: "view" },
+      { actorEntityId: f.alice, level: "owner", isLastActiveOwner: true },
+      { actorEntityId: f.bob, level: "view", isLastActiveOwner: false },
     ]),
   );
   // Count executed sharing-list SELECTs, not the distinct permission checks inside the write.
-  const memberReads = recorded.queries.filter((query) =>
-    query.startsWith('select "actor_entity_id", "level" from "entity_grants"'),
+  const memberReads = recorded.queries.filter(
+    (query) =>
+      query.startsWith('select "actor_entity_id", "level",') &&
+      query.includes('from "entity_grants"'),
   ).length;
   console.log(
     JSON.stringify({ interfaceUpdate: { memberReads, statements: measured.statements } }),
