@@ -31,5 +31,5 @@ export {
   readObjectConfiguration,
 } from "./object-configuration.ts";
 export { retiredToolHint } from "./retired.ts";
-export { archivableTypes, deletableTypes, type RecordDetail } from "./records.ts";
+export type { RecordDetail } from "./records.ts";
 export { fieldValues, type ToolDefinition, type ToolTarget } from "./shared.ts";

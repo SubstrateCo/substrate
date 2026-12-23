@@ -180,6 +180,12 @@ export type AttachmentType = (typeof attachmentTypes)[number];
 /** Record types whose owners can change direct grants. */
 export const shareableTypes = recordTypesWith("share", true);
 
+/** Record types that support archive and restore operations. */
+export const archivableTypes = recordTypesWith("archive", true);
+
+/** Record types that support permanent deletion. */
+export const deletableTypes = recordTypesWith("delete", true);
+
 export const variantObjectKeys = recordTypesWith("variants", true);
 export type VariantObjectKey = (typeof variantObjectKeys)[number];
 

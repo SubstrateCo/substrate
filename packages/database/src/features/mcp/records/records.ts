@@ -1,7 +1,13 @@
 import { activityCursor } from "@substrate/contracts/activity";
-import { archivableTypes, type McpInput } from "@substrate/contracts/agent-tools/tools";
+import type { McpInput } from "@substrate/contracts/agent-tools/tools";
 import { contextEntityTypes } from "@substrate/contracts/context/input";
-import { attachmentTypes, shareableTypes, type EntityType } from "@substrate/contracts/records";
+import {
+  archivableTypes,
+  attachmentTypes,
+  deletableTypes,
+  shareableTypes,
+  type EntityType,
+} from "@substrate/contracts/records";
 import { taskLinkRelation } from "@substrate/contracts/tasks/links";
 
 import { displayTitleOf } from "../../../core/entities/header";
@@ -82,6 +88,9 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
       // One authorized entity probe selects exactly one domain reader.
       const { entity, container } = await ctx.requireAccess(recordId, "view");
       const loaders = {
+        actor: async (): Promise<never> => {
+          throw new AccessDeniedError();
+        },
         channel: async () => {
           const channel = await loadConversation(ctx.db, identity, recordId);
           return {
@@ -105,16 +114,13 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         file: () => libraryRepository(ctx).get(recordId),
         file_folder: () => libraryRepository(ctx).get(recordId),
         calendar_event: () => mcpCalendarTools(ctx).event({ eventId: recordId }),
-        calendar: () =>
-          calendarRepository(ctx)
-            .list()
-            .then((rows) => {
-              const row = rows.find((item) => item.entityId === recordId);
-              if (!row) throw new AccessDeniedError();
-              return row;
-            }),
-      };
-      if (entity.entityType === "actor") throw new AccessDeniedError();
+        calendar: async () => {
+          const rows = await calendarRepository(ctx).list();
+          const row = rows.find((item) => item.entityId === recordId);
+          if (!row) throw new AccessDeniedError();
+          return row;
+        },
+      } satisfies Record<EntityType, () => Promise<object>>;
       const detail = await loaders[entity.entityType]();
       const location = entity.accessEntityId === recordId ? null : entity.accessEntityId;
       let attachments: Awaited<ReturnType<typeof recordFiles>> = [];
@@ -183,21 +189,26 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
     },
     async archive({ recordIds, archived }: McpInput<"archive_records">) {
       return ctx.transaction(async (tx) => {
-        for (const recordId of recordIds) {
-          const type = await typeOf(tx, recordId, archivableTypes, "archive_records");
-          if (type === "project") {
-            const projects = projectRepository(tx);
-            await (archived ? projects.archive(recordId) : projects.restore(recordId));
-          }
-          if (type === "task") await taskRepository(tx).setArchived(recordId, archived);
-          if (type === "contact")
-            await contactApplicationRepository(tx).archive(recordId, archived);
-          if (type === "company") await companiesRepository(tx).archiveCompany(recordId, archived);
-          if (type === "channel") {
+        const projects = projectRepository(tx);
+        const operations = {
+          project: (recordId: string) =>
+            archived ? projects.archive(recordId) : projects.restore(recordId),
+          task: (recordId: string) => taskRepository(tx).setArchived(recordId, archived),
+          contact: (recordId: string) =>
+            contactApplicationRepository(tx).archive(recordId, archived),
+          company: (recordId: string) => companiesRepository(tx).archiveCompany(recordId, archived),
+          channel: async (recordId: string) => {
             await requireChannelRename(tx, identity, recordId);
             await tx.requireStructuralAccess(recordId, "owner");
             await archiveChannel(tx, recordId, archived);
-          }
+          },
+        } satisfies Record<
+          (typeof archivableTypes)[number],
+          (id: string) => Promise<void | object>
+        >;
+        for (const recordId of recordIds) {
+          const type = await typeOf(tx, recordId, archivableTypes, "archive_records");
+          await operations[type](recordId);
         }
         return { recordIds, archived };
       });
@@ -210,6 +221,19 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             throw new ValidationError(`Every record ID must be a ${recordType}.`);
         }
         const tasks = taskRepository(tx);
+        const operations = {
+          task: async (recordId: string) => {
+            const task = await tasks.get(recordId);
+            await tasks.delete(recordId, task.projectEntityId);
+          },
+          project: (recordId: string) => projectRepository(tx).delete(recordId),
+          file: (recordId: string) => libraryRepository(tx).delete(recordId),
+          file_folder: (recordId: string) => libraryRepository(tx).delete(recordId),
+          contact_interaction: (recordId: string) =>
+            contextContactInteractionRepository(tx).deleteInteraction(recordId),
+          table: (recordId: string) => tablesRepository(tx).delete(recordId),
+          interface: (recordId: string) => interfacesRepository(tx).delete(recordId),
+        } satisfies Record<(typeof deletableTypes)[number], (id: string) => Promise<void | object>>;
         const selected = new Set(recordIds);
         const roots: string[] = [];
         for (const recordId of recordIds) {
@@ -219,19 +243,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
             parent = (await tasks.get(parent)).parentTaskEntityId;
           if (!parent) roots.push(recordId);
         }
-        for (const recordId of roots) {
-          if (recordType === "task") {
-            const task = await tasks.get(recordId);
-            await tasks.delete(recordId, task.projectEntityId);
-          }
-          if (recordType === "project") await projectRepository(tx).delete(recordId);
-          if (recordType === "file" || recordType === "file_folder")
-            await libraryRepository(tx).delete(recordId);
-          if (recordType === "contact_interaction")
-            await contextContactInteractionRepository(tx).deleteInteraction(recordId);
-          if (recordType === "table") await tablesRepository(tx).delete(recordId);
-          if (recordType === "interface") await interfacesRepository(tx).delete(recordId);
-        }
+        for (const recordId of roots) await operations[recordType](recordId);
         return { deleted: true as const, recordType, recordIds };
       });
     },
@@ -253,10 +265,7 @@ export function mcpRecordTools(ctx: RepositoryContext, identity: SessionIdentity
         interface: () => interfacesRepository(ctx).share({ ...change, interfaceId: recordId }),
         file: shareFile,
         file_folder: shareFile,
-      } satisfies Record<
-        (typeof shareableTypes)[number],
-        () => Promise<void | { tableId: string } | { interfaceId: string }>
-      >;
+      } satisfies Record<(typeof shareableTypes)[number], () => Promise<void | object>>;
       await shares[type]();
       return { recordId, actorId, level };
     },

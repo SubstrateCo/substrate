@@ -1,4 +1,10 @@
-import { recordTypesWith } from "@substrate/contracts/records";
+import {
+  archivableTypes,
+  deletableTypes,
+  entityTypes,
+  recordTypesWith,
+  shareableTypes,
+} from "@substrate/contracts/records";
 import type { RecordArchiveState } from "@substrate/contracts/workspace";
 
 import { organizationApps } from "../../../core/apps/schema";
@@ -102,6 +108,36 @@ test.each(["file", "file_folder"] as const)(
   },
 );
 
+test.each(shareableTypes)(
+  "generic %s sharing changes and removes the recipient's access",
+  async (recordType) => {
+    const ctx = ownerContext();
+    const made = await recordFixtures[recordType](ctx);
+    const tools = mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA });
+    const bob = new RepositoryContext(f.db, {
+      organizationId: f.orgA,
+      actorEntityId: f.bob,
+      userId: "bob",
+    });
+    expect(await rejection(bob.requireAccess(made.entityId, "view"))).toBeInstanceOf(
+      AccessDeniedError,
+    );
+    for (const level of ["view", "edit", null] as const) {
+      await tools.share({
+        requestId: crypto.randomUUID(),
+        recordId: made.entityId,
+        actorId: f.bob,
+        level,
+      });
+      if (level) expect((await bob.requireAccess(made.entityId, level)).level).toBe(level);
+      else
+        expect(await rejection(bob.requireAccess(made.entityId, "view"))).toBeInstanceOf(
+          AccessDeniedError,
+        );
+    }
+  },
+);
+
 test("generic record reads and archive actions use a channel's shared identity", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
@@ -200,7 +236,24 @@ test("get_record reuses authorized container archive state without extra archive
   }
 });
 
-test.each(["file", "file_folder", "table", "interface"] as const)(
+test("a table deletion proposal checks each target without repeating its type lookup", async () => {
+  const tracked = recordQueries();
+  const fixture = await mcpFixture({ ...f, db: tracked.db });
+  const { entityId } = await recordFixtures.table(ownerContext());
+  const proposalId = await fixture.pending(
+    "delete_records",
+    { requestId: crypto.randomUUID(), recordType: "table", recordIds: [entityId] },
+    dmTurn(fixture.dm.id),
+  );
+  expect(proposalId).toBeTruthy();
+  expect((await f.forActor(f.alice).tables.get(entityId)).name).toBe("Tracker");
+  const probes = tracked.queries.filter(
+    (query, i) => tracked.parameters[i]!.includes(entityId) && selectsFrom(query, "entities"),
+  );
+  expect(probes.length).toBeLessThanOrEqual(5);
+});
+
+test.each(deletableTypes)(
   "a %s batch waits for approval and deletes every selected record",
   async (recordType) => {
     const fixture = await mcpFixture(f);
@@ -208,6 +261,12 @@ test.each(["file", "file_folder", "table", "interface"] as const)(
     const first = await recordFixtures[recordType](ownerContext());
     const second = await recordFixtures[recordType](ownerContext());
     const recordIds = [first.entityId, second.entityId];
+    if (recordType === "project")
+      await fixture.call(
+        "archive_records",
+        { requestId: crypto.randomUUID(), recordIds, archived: true },
+        turn,
+      );
     const proposalId = await fixture.pending(
       "delete_records",
       {
@@ -263,6 +322,60 @@ test.each(["table", "interface"] as const)(
   },
 );
 
+test("generic deletion rolls back earlier deletes when a later record needs owner access", async () => {
+  const ctx = ownerContext();
+  const first = await recordFixtures.table(ctx);
+  const bob = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.bob,
+    userId: "bob",
+  });
+  const second = await recordFixtures.table(bob);
+  await f.forActor(f.bob).permissions.grant({
+    entityId: second.entityId,
+    actorEntityId: f.alice,
+    level: "edit",
+  });
+  const tools = mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA });
+  expect(
+    await rejection(
+      tools.delete({
+        requestId: crypto.randomUUID(),
+        recordType: "table",
+        recordIds: [first.entityId, second.entityId],
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  for (const recordId of [first.entityId, second.entityId])
+    expect((await tools.get({ recordId })).recordId).toBe(recordId);
+});
+
+test("generic task deletion prunes a selected descendant through an unselected parent", async () => {
+  const repos = f.forActor(f.alice);
+  const project = await repos.projects.create({ name: "Nested" });
+  const root = await repos.tasks.create({ projectEntityId: project.entityId, title: "Root" });
+  const parent = await repos.tasks.create({
+    projectEntityId: project.entityId,
+    parentTaskEntityId: root.entityId,
+    title: "Parent",
+  });
+  const leaf = await repos.tasks.create({
+    projectEntityId: project.entityId,
+    parentTaskEntityId: parent.entityId,
+    title: "Leaf",
+  });
+  const kept = await repos.tasks.create({ projectEntityId: project.entityId, title: "Keep" });
+  const tools = mcpRecordTools(ownerContext(), { userId: "alice", organizationId: f.orgA });
+  await tools.delete({
+    requestId: crypto.randomUUID(),
+    recordType: "task",
+    recordIds: [leaf.entityId, root.entityId],
+  });
+  for (const recordId of [root.entityId, parent.entityId, leaf.entityId])
+    expect(await rejection(tools.get({ recordId }))).toBeInstanceOf(AccessDeniedError);
+  expect((await tools.get({ recordId: kept.entityId })).recordId).toBe(kept.entityId);
+});
+
 test("a folder deletion refuses non-empty folders before proposing", async () => {
   const fixture = await mcpFixture(f);
   const turn = dmTurn(fixture.dm.id);
@@ -298,7 +411,7 @@ test("a folder deletion refuses non-empty folders before proposing", async () =>
   );
 });
 
-for (const type of recordTypesWith("context", true)) {
+for (const type of entityTypes.filter((type) => type !== "actor")) {
   test(`get_record resolves ${type} and preserves its typed detail`, async () => {
     const fixture = await mcpFixture(f);
     const made = await recordFixtures[type](ownerContext());
@@ -492,8 +605,7 @@ test("archive_records archives and restores mixed supported types and replays wi
   const turn = dmTurn(fixture.dm.id);
   const ctx = ownerContext();
   const recordIds: string[] = [];
-  for (const type of ["company", "contact", "task", "project", "channel"] as const)
-    recordIds.push((await recordFixtures[type](ctx)).entityId);
+  for (const type of archivableTypes) recordIds.push((await recordFixtures[type](ctx)).entityId);
   for (const archived of [true, false]) {
     const input = { requestId: crypto.randomUUID(), recordIds, archived };
     expect(await fixture.call("archive_records", input, turn)).toEqual({ recordIds, archived });
@@ -588,6 +700,47 @@ test("archive_records replay checks access to every selected record", async () =
   expect((await fixture.call("get_record", { recordId: first.entityId }, turn)).archived).toBe(
     true,
   );
+});
+
+test("generic channel archive requires its creator even with a structural owner grant", async () => {
+  await f.verifyEmails();
+  const ctx = ownerContext();
+  const channel = await recordFixtures.channel(ctx);
+  await f.messaging("bob").joinConversation(channel.entityId);
+  await f.db
+    .insert(entityGrants)
+    .values({
+      organizationId: f.orgA,
+      entityId: channel.entityId,
+      actorEntityId: f.bob,
+      level: "owner",
+    })
+    .onConflictDoUpdate({
+      target: [entityGrants.organizationId, entityGrants.entityId, entityGrants.actorEntityId],
+      set: { level: "owner" },
+    });
+  const bob = new RepositoryContext(f.db, {
+    organizationId: f.orgA,
+    actorEntityId: f.bob,
+    userId: "bob",
+  });
+  expect((await bob.requireAccess(channel.entityId, "owner")).level).toBe("owner");
+  expect(
+    await rejection(
+      mcpRecordTools(bob, { userId: "bob", organizationId: f.orgA }).archive({
+        requestId: crypto.randomUUID(),
+        recordIds: [channel.entityId],
+        archived: true,
+      }),
+    ),
+  ).toBeInstanceOf(AccessDeniedError);
+  expect(
+    (
+      await mcpRecordTools(ctx, { userId: "alice", organizationId: f.orgA }).get({
+        recordId: channel.entityId,
+      })
+    ).archived,
+  ).toBe(false);
 });
 
 test("blocks links two tasks only", async () => {
