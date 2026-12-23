@@ -1,6 +1,11 @@
 import { contextEntityTypes } from "../../context/input.ts";
 import { libraryRecord } from "../../files/library.ts";
-import { recordTypesWith, shareableTypes } from "../../records/registry.ts";
+import {
+  archivableTypes,
+  deletableTypes,
+  shareableTypes,
+  type EntityType,
+} from "../../records/registry.ts";
 import { relationDirections } from "../../records/relations.ts";
 import { taskLinkRelations } from "../../tasks/links.ts";
 import { calendarTools, calendarEventDetail } from "./calendar.ts";
@@ -16,24 +21,6 @@ import { tableRecordDetail, tableRowDetail } from "./tables.ts";
 import { taskResult, projectResult } from "./tasks.ts";
 import { z } from "zod";
 
-/** Domain detail schemas also describe the results of writes in their apps. */
-const recordDetails = {
-  channel: channelRecordDetail,
-  task: taskResult,
-  project: projectResult,
-  contact: linkedRecordDetail.extend({ record: contactDetail }),
-  company: linkedRecordDetail.extend({ record: companyDetail }),
-  contact_interaction: jsonRecord,
-  table: tableRecordDetail,
-  table_row: tableRowDetail,
-  interface: interfaceRecordDetail,
-  calendar_event: calendarEventDetail,
-  file: libraryRecord,
-  file_folder: libraryRecord,
-};
-export type RecordDetail<Type extends keyof typeof recordDetails> = z.output<
-  (typeof recordDetails)[Type]
->;
 const header = {
   metadata: recordMetadata.optional(),
   attachments: fileRefsOmittedByOlderServers,
@@ -47,6 +34,27 @@ const header = {
 };
 const record = <Type extends string, Detail extends z.ZodType>(type: Type, detail: Detail) =>
   z.object({ ...header, type: z.literal(type), detail });
+
+/** Domain detail schemas also describe the results of writes in their apps. */
+const records = {
+  channel: record("channel", channelRecordDetail),
+  task: record("task", taskResult),
+  project: record("project", projectResult),
+  contact: record("contact", linkedRecordDetail.extend({ record: contactDetail })),
+  company: record("company", linkedRecordDetail.extend({ record: companyDetail })),
+  contact_interaction: record("contact_interaction", jsonRecord),
+  table: record("table", tableRecordDetail),
+  table_row: record("table_row", tableRowDetail),
+  interface: record("interface", interfaceRecordDetail),
+  calendar_event: record("calendar_event", calendarEventDetail),
+  calendar: record("calendar", calendarTools.list_calendars.output.shape.items.element),
+  file: record("file", libraryRecord),
+  file_folder: record("file_folder", libraryRecord),
+} satisfies { [K in Exclude<EntityType, "actor">]: z.ZodType<{ type: K }> };
+const { channel, ...otherRecords } = records;
+export type RecordDetail<Type extends keyof typeof records> = z.output<
+  (typeof records)[Type]["shape"]["detail"]
+>;
 
 const relatedRecord = z.object({
   entityType: z.enum(contextEntityTypes),
@@ -78,9 +86,6 @@ const linkTargets = [
   { field: "otherRecordId", access: "view", type: contextEntityTypes },
   { field: "messageId", access: "message" },
 ] as const;
-/** Record types each generic verb accepts. The handler names the right tool for any other type. */
-export const archivableTypes = recordTypesWith("archive", true);
-export const deletableTypes = recordTypesWith("delete", true);
 const recordIds = recordBatch(id).refine(
   (ids) => new Set(ids).size === ids.length,
   "Supply each record ID only once.",
@@ -113,21 +118,7 @@ export const recordTools = {
       "Open a record by its ID. Returns a common header and the type's full payload in detail. Links in the detail are previews; page the rest with list_related. Set includeMetadata only when you need shared field definitions and schema revisions. Metadata describes schema capabilities, not access grants or extra write-tool inputs; use only fields accepted by the chosen write tool.",
     readOnly: true,
     input: z.strictObject({ recordId: id, includeMetadata: z.boolean().optional() }),
-    output: z.discriminatedUnion("type", [
-      record("channel", channelRecordDetail),
-      record("task", recordDetails.task),
-      record("project", recordDetails.project),
-      record("contact", recordDetails.contact),
-      record("company", recordDetails.company),
-      record("contact_interaction", recordDetails.contact_interaction),
-      record("table", recordDetails.table),
-      record("table_row", recordDetails.table_row),
-      record("interface", recordDetails.interface),
-      record("calendar_event", recordDetails.calendar_event),
-      record("calendar", calendarTools.list_calendars.output.shape.items.element),
-      record("file", libraryRecord),
-      record("file_folder", libraryRecord),
-    ]),
+    output: z.discriminatedUnion("type", [channel, ...Object.values(otherRecords)]),
   },
   list_related: {
     title: "Read related context",

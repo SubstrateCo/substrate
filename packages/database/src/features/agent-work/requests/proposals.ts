@@ -1,5 +1,4 @@
 import {
-  deletableTypes,
   fieldValues,
   mcpCall,
   mcpTools,
@@ -172,39 +171,49 @@ const namedTargets = Effect.fn("namedTargets")(function* (
   return basis;
 });
 
+type DeletableType = McpInput<"delete_records">["recordType"];
+const deletionChecks = {
+  task: "edit",
+  project: "archived-owner",
+  contact_interaction: "author-or-admin",
+  file: "structural-owner",
+  file_folder: "structural-owner",
+  table: "structural-owner",
+  interface: "structural-owner",
+} as const satisfies Record<
+  DeletableType,
+  "edit" | "archived-owner" | "author-or-admin" | "structural-owner"
+>;
+
 /** The access each record type needs before its deletion can wait for the owner. */
 const requireDeletable = Effect.fn("requireDeletable")(function* (
   ctx: RepositoryContext,
   recordId: string,
+  type: DeletableType,
 ) {
   const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
-  if (entity.entityType === "task")
-    yield* step(() => ctx.requireAccess(recordId, "edit", { type: "task" }));
-  else if (entity.entityType === "project") {
+  if (entity.entityType !== type)
+    return yield* failWork(new ValidationError(`Every record ID must be a ${type}.`));
+  const check = deletionChecks[type];
+  if (check === "edit") yield* step(() => ctx.requireAccess(recordId, "edit", { type: "task" }));
+  else if (check === "archived-owner") {
     const project = yield* step(() => projectRepository(ctx).get(recordId));
     yield* step(() => ctx.requireAccess(recordId, "owner", { type: "project" }));
     if (!project.archivedAt)
       return yield* failWork(new ValidationError("Archive the project first."));
-  } else if (entity.entityType === "contact_interaction") {
+  } else if (check === "author-or-admin") {
     const { interaction } = yield* step(() => requireInteraction(ctx, recordId));
     const author = interaction.createdByActorEntityId;
     if (!(yield* step(() => deletableAuthors(ctx, [author]))).has(author))
       return yield* failWork(new AccessDeniedError());
-  } else if (entity.entityType === "file" || entity.entityType === "file_folder") {
-    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
+  } else {
+    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type }));
     if (
       entity.entityType === "file_folder" &&
       (yield* step(() => folderSubtreeIds(ctx, recordId))).length > 1
     )
       return yield* failWork(new ValidationError("Move or delete this folder's contents first."));
-  } else if (entity.entityType === "table" || entity.entityType === "interface") {
-    yield* step(() => ctx.requireStructuralAccess(recordId, "owner", { type: entity.entityType }));
-  } else
-    return yield* failWork(
-      new ValidationError(
-        `delete_records does not work for a ${entity.entityType}. It works for ${deletableTypes.join(", ")}.`,
-      ),
-    );
+  }
 });
 
 const precheck = Effect.fn("precheck")(function* (
@@ -237,14 +246,8 @@ const precheck = Effect.fn("precheck")(function* (
   }
   if (tool === "delete_records") {
     const batch = mcpTools.delete_records.input.parse({ ...input, requestId });
-    for (const recordId of batch.recordIds) {
-      const { entity } = yield* step(() => ctx.requireAccess(recordId, "view"));
-      if (entity.entityType !== batch.recordType)
-        return yield* failWork(
-          new ValidationError(`Every record ID must be a ${batch.recordType}.`),
-        );
-      yield* requireDeletable(ctx, recordId);
-    }
+    for (const recordId of batch.recordIds)
+      yield* requireDeletable(ctx, recordId, batch.recordType);
   }
   const definition: ToolDefinition = mcpTools[tool];
   if (definition.approval === "owner" || privateProposals.has(tool))

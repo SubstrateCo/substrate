@@ -1,4 +1,4 @@
-import { recordTypesWith } from "../records/registry.ts";
+import { recordTypes, recordTypesWith } from "../records/registry.ts";
 import { workspaceInput } from "../workspace.ts";
 import { z } from "zod";
 
@@ -29,13 +29,7 @@ export const resourceActionLabels: Record<ResourceAction, string> = {
 export function managedResourceActions(
   resource: Pick<ManagedResource, "type" | "archived">,
 ): ResourceAction[] {
-  switch (resource.type) {
-    case "channel":
-      return [resource.archived ? "restore" : "archive", "delete"];
-    case "project":
-      return resource.archived ? ["restore", "delete"] : ["archive"];
-    case "table":
-    case "interface":
-      return ["delete"];
-  }
+  if (!recordTypes[resource.type].archive) return ["delete"];
+  if (resource.type === "project" && !resource.archived) return ["archive"];
+  return [resource.archived ? "restore" : "archive", "delete"];
 }

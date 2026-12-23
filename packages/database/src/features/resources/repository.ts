@@ -2,8 +2,10 @@ import {
   manageResource,
   managedResourceTypes,
   type ManagedResource,
+  type ManagedResourceType,
 } from "@substrate/contracts/organizations/resources";
 import { realtimeKeys, type RealtimeAudience } from "@substrate/contracts/realtime";
+import type { archivableTypes } from "@substrate/contracts/records";
 
 import { entities } from "../../core/entities/schema";
 import { humanAdminActors } from "../../core/organizations/roles";
@@ -16,6 +18,24 @@ import { deleteTableDefinition } from "../tables/deletion";
 import { deleteContainerRecords } from "./deleted-records";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
+
+type ArchivableType = (typeof archivableTypes)[number];
+const archive = {
+  channel: archiveChannel,
+  project: setProjectArchived,
+  table: null,
+  interface: null,
+} satisfies { [K in ManagedResourceType]: K extends ArchivableType ? typeof archiveChannel : null };
+
+const remove = {
+  channel: deleteChannel,
+  project: deleteArchivedProject,
+  interface: deleteContainerRecords,
+  async table(ctx, id) {
+    await deleteContainerRecords(ctx, id);
+    await deleteTableDefinition(ctx.db, ctx.scope.organizationId, id);
+  },
+} satisfies Record<ManagedResourceType, typeof deleteChannel>;
 
 export function resourceRepository(context: RepositoryContext) {
   return {
@@ -59,25 +79,10 @@ export function resourceRepository(context: RepositoryContext) {
             access(realtimeKeys.actor(organizationId, admin.actorId)),
           ),
         ]);
-        switch (input.type) {
-          case "channel":
-            if (input.action === "delete") await deleteChannel(ctx, input.entityId);
-            else await archiveChannel(ctx, input.entityId, input.action === "archive");
-            break;
-          case "project":
-            if (input.action === "delete") await deleteArchivedProject(ctx, input.entityId);
-            else await setProjectArchived(ctx, input.entityId, input.action === "archive");
-            break;
-          case "table":
-          case "interface": {
-            if (input.action !== "delete")
-              throw new ValidationError("This resource does not support archiving.");
-            await deleteContainerRecords(ctx, input.entityId);
-            if (input.type === "table")
-              await deleteTableDefinition(ctx.db, organizationId, input.entityId);
-            break;
-          }
-        }
+        if (input.action === "delete") return remove[input.type](ctx, input.entityId);
+        const handler = archive[input.type];
+        if (!handler) throw new ValidationError("This resource does not support archiving.");
+        await handler(ctx, input.entityId, input.action === "archive");
       });
     },
   };
