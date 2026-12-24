@@ -25,12 +25,8 @@ import { recordHint } from "@substrate/contracts/realtime";
 import { requireAppEnabled } from "../../core/apps/access";
 import { account } from "../../core/authentication/schema";
 import { matchPeopleByEmail, normalizeEmail } from "../../core/contacts/email";
-import {
-  contactInteractions,
-  interactionParticipants,
-} from "../../core/contacts/interactions/interactions.schema";
 import { contactHeader } from "../../core/contacts/record";
-import { contactIdentifiers } from "../../core/contacts/schema";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import { headerOn } from "../../core/entities/header";
 import { entities } from "../../core/entities/schema";
 import { createdFromLink } from "../../core/links/repository";
@@ -125,6 +121,7 @@ function selfResponseStatus() {
 export function calendarRepository(context: RepositoryContext) {
   const { db, scope } = context;
   const org = scope.organizationId;
+  const { contactIdentifiers, contactInteractions, interactionParticipants } = workspaceContacts(org);
   const calendarSelection = {
     ...calendarRecord,
     ...objectProjection(calendarObject(org), [

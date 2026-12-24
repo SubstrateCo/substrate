@@ -1,6 +1,7 @@
 import { taskStatusValues } from "@substrate/contracts/tasks";
 
 import { enabledApps } from "../core/apps/access";
+import { workspaceContacts } from "../core/contacts/workspace";
 import { RepositoryContext } from "../core/repository-context";
 import { AccessDeniedError } from "../errors";
 import { createMessagingService } from "../features/messaging/service";
@@ -108,15 +109,11 @@ describe("development seed", () => {
           (source) => source.purpose === "source" && source.entityId === requests[0]!.entityId,
         ),
       ).toBe(true);
-      const contacts = await fixture.db
-        .select()
-        .from(schema.contacts)
-        .where(eq(schema.contacts.organizationId, organizationId));
+      const tables = workspaceContacts(organizationId);
+      const contacts = await fixture.db.select().from(tables.contacts);
       expect(contacts).toHaveLength(2);
-      const identifiers = await fixture.db
-        .select()
-        .from(schema.contactIdentifiers)
-        .where(eq(schema.contactIdentifiers.organizationId, organizationId));
+      expect(contacts.every((contact) => contact.organizationId === organizationId)).toBe(true);
+      const identifiers = await fixture.db.select().from(tables.contactIdentifiers);
       expect(new Set(identifiers.map((identifier) => identifier.contactEntityId))).toEqual(
         new Set(contacts.map((contact) => contact.entityId)),
       );
@@ -139,12 +136,13 @@ describe("development seed", () => {
   });
 
   test("seeds contact history every member reads without grants, and structured discussion and task context", async () => {
-    const contactGrants = await fixture.db
-      .select()
-      .from(schema.entityGrants)
-      .innerJoin(schema.contacts, eq(schema.contacts.entityId, schema.entityGrants.entityId));
-    expect(contactGrants).toEqual([]);
     for (const organizationId of ["dev-northstar", "dev-orbit"]) {
+      const { contacts } = workspaceContacts(organizationId);
+      const contactGrants = await fixture.db
+        .select()
+        .from(schema.entityGrants)
+        .innerJoin(contacts, eq(contacts.entityId, schema.entityGrants.entityId));
+      expect(contactGrants).toEqual([]);
       const actors = await fixture.db
         .select()
         .from(schema.actors)
@@ -203,8 +201,7 @@ describe("development seed", () => {
     }
     const [foreignInteraction] = await fixture.db
       .select()
-      .from(schema.contactInteractions)
-      .where(eq(schema.contactInteractions.organizationId, "dev-orbit"));
+      .from(workspaceContacts("dev-orbit").contactInteractions);
     const [alice] = await fixture.db
       .select()
       .from(schema.actors)
@@ -308,12 +305,18 @@ describe("development seed", () => {
       .where(eq(schema.entities.entityId, task!.entityId));
     const before = await fixture.db.select().from(schema.messagingMessages);
     const workBefore = await fixture.db.select().from(schema.entityLinks);
-    const [interaction] = await fixture.db.select().from(schema.contactInteractions);
+    const { contactInteractions } = workspaceContacts("dev-northstar");
+    const [interaction] = await fixture.db.select().from(contactInteractions);
     await fixture.db
-      .update(schema.contactInteractions)
+      .update(contactInteractions)
       .set({ summary: "My edited call summary" })
-      .where(eq(schema.contactInteractions.entityId, interaction!.entityId));
-    const interactionsBefore = await fixture.db.select().from(schema.contactInteractions);
+      .where(eq(contactInteractions.entityId, interaction!.entityId));
+    const readInteractions = () =>
+      fixture.db
+        .select()
+        .from(contactInteractions)
+        .unionAll(fixture.db.select().from(workspaceContacts("dev-orbit").contactInteractions));
+    const interactionsBefore = await readInteractions();
     await fixture.db
       .update(schema.organizationApps)
       .set({ enabled: false })
@@ -323,7 +326,7 @@ describe("development seed", () => {
     expect(await fixture.db.select().from(schema.organizationApps)).toEqual(appsBefore);
     expect(await fixture.db.select().from(schema.messagingMessages)).toEqual(before);
     expect(await fixture.db.select().from(schema.entityLinks)).toEqual(workBefore);
-    expect(await fixture.db.select().from(schema.contactInteractions)).toEqual(interactionsBefore);
+    expect(await readInteractions()).toEqual(interactionsBefore);
     expect(
       (
         await fixture.db

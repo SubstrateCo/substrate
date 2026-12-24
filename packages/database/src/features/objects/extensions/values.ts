@@ -1,15 +1,35 @@
 import type { RowValues } from "@substrate/contracts/objects/fields";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import { entities } from "../../../core/entities/schema";
 import type { ExtensionSchema } from "../../../core/objects/extensions/definition";
 import { objectExtensionValues } from "../../../core/objects/extensions/schema";
 import { workspaceAssignments, workspaceValues } from "../../../core/objects/storage/fields";
+import {
+  isWorkspaceObject,
+  type WorkspaceObject,
+} from "../../../core/objects/storage/migrations/plan";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { ConflictError } from "../../../errors";
 import { workspaceProjects } from "../../projects/schema";
 import { workspaceTasks } from "../../tasks/tasks.schema";
-import { and, eq, getTableName, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+
+function workspaceTable(organizationId: string, key: WorkspaceObject) {
+  switch (key) {
+    case "task":
+      return workspaceTasks(organizationId);
+    case "project":
+      return workspaceProjects(organizationId);
+    case "contact":
+      return workspaceContacts(organizationId).contacts;
+    case "company":
+      return workspaceContacts(organizationId).companies;
+    case "contact_interaction":
+      return workspaceContacts(organizationId).contactInteractions;
+  }
+}
 
 function scalarFields(schema: ExtensionSchema, ids?: readonly string[]) {
   return schema.fields
@@ -23,12 +43,11 @@ function scalarFields(schema: ExtensionSchema, ids?: readonly string[]) {
 export function extensionSource(schema: ExtensionSchema, ids?: readonly string[]) {
   const { organizationId, objectKey } = schema;
   const fields = scalarFields(schema, ids);
-  if (objectKey === "task" || objectKey === "project") {
-    const table =
-      objectKey === "task" ? workspaceTasks(organizationId) : workspaceProjects(organizationId);
+  if (isWorkspaceObject(objectKey)) {
+    const table = workspaceTable(organizationId, objectKey);
     return {
       table,
-      version: sql<number>`${sql.identifier(getTableName(table))}.extension_version`,
+      version: sql<number>`${table}.extension_version`,
       values: workspaceValues(organizationId, objectKey, fields),
       on: and(
         eq(table.organizationId, entities.organizationId),
@@ -95,9 +114,8 @@ export async function saveExtensionValues(
   const expected = current?.version ?? 0;
   if (!changedFields.length) return expected;
   const version = expected + 1;
-  if (objectKey === "task" || objectKey === "project") {
-    const table =
-      objectKey === "task" ? workspaceTasks(organizationId) : workspaceProjects(organizationId);
+  if (isWorkspaceObject(objectKey)) {
+    const table = workspaceTable(organizationId, objectKey);
     // Leave retained columns from earlier project memberships untouched.
     const fields = scalarFields(schema, changedFields);
     const assignments = fields.length ? sql`${workspaceAssignments(fields, values)}, ` : sql``;

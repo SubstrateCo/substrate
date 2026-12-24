@@ -1,6 +1,7 @@
-import { contacts, entities, entityGrants, entityLinks } from "../../schema";
+import { entities, entityGrants, entityLinks } from "../../schema";
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
+import { workspaceContacts } from "../contacts/workspace";
 import { relatedPair } from "../links/repository";
 import { rootEntityValues } from "./identity";
 import { describe, expect, test } from "bun:test";
@@ -39,6 +40,7 @@ describe("database integrity", () => {
     expect(await rejection(insert())).toMatchObject({ cause: { code: "23502" } });
   });
   test("typed records cannot point at the wrong entity type or organization", async () => {
+    const { contacts } = workspaceContacts(f.orgA);
     expect(
       await rejection(
         f.db.insert(contacts).values({ entityId: f.alice, organizationId: f.orgA }).execute(),
@@ -51,7 +53,7 @@ describe("database integrity", () => {
     expect(
       await rejection(
         f.db
-          .insert(contacts)
+          .insert(workspaceContacts(f.orgB).contacts)
           .values({ entityId: entity!.entityId, organizationId: f.orgB })
           .execute(),
       ),

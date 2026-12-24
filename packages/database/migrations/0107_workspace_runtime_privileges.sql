@@ -144,7 +144,8 @@ END
 $$;
 --> statement-breakpoint
 CREATE TRIGGER guard_workspace_field BEFORE UPDATE ON public.object_extension_fields
-  FOR EACH ROW WHEN (OLD.object_key IN ('task','project') OR NEW.object_key IN ('task','project'))
+  FOR EACH ROW WHEN (OLD.object_key IN ('task','project','contact','company','contact_interaction')
+    OR NEW.object_key IN ('task','project','contact','company','contact_interaction'))
   EXECUTE FUNCTION public.guard_workspace_field();
 --> statement-breakpoint
 -- Transition rows exclude the UPDATE arm of the catalog upsert, including renames.
@@ -169,7 +170,7 @@ BEGIN
           WHEN 'checkbox' THEN 'boolean' WHEN 'date' THEN 'date' WHEN 'datetime' THEN 'timestamptz'
           WHEN 'select' THEN 'text' WHEN 'multi_select' THEN 'text[]'
         END AS storage_type
-      FROM added_fields WHERE object_key IN ('task','project')
+      FROM added_fields WHERE object_key IN ('task','project','contact','company','contact_interaction')
         AND definition->>'type' IS DISTINCT FROM 'record'
     ) f GROUP BY organization_id, object_key ORDER BY organization_id, object_key
   LOOP
@@ -179,7 +180,12 @@ BEGIN
       RAISE EXCEPTION 'Invalid workspace field batch' USING ERRCODE = '23514';
     END IF;
     ns := public.workspace_key_schema(batch.organization_id);
-    target := CASE batch.object_key WHEN 'task' THEN 'tasks' WHEN 'project' THEN 'projects' END;
+    target := CASE batch.object_key WHEN 'task' THEN 'tasks' WHEN 'project' THEN 'projects'
+      WHEN 'contact' THEN 'contacts' WHEN 'company' THEN 'companies'
+      WHEN 'contact_interaction' THEN 'contact_interactions' END;
+    IF target = ANY(public.workspace_contact_tables())
+      AND NOT public.workspace_contacts_present(batch.organization_id, ns)
+    THEN RAISE EXCEPTION 'Missing workspace contacts'; END IF;
     IF NOT EXISTS (
       SELECT FROM pg_class WHERE relnamespace = ns::regnamespace AND relname = target
         AND relkind = 'r' AND relpersistence = 'p' AND relowner = current_user::regrole

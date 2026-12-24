@@ -1,6 +1,6 @@
-import { companies } from "../../core/contacts/companies.schema";
 import { companyObject } from "../../core/contacts/objects";
 import { companyHeader, companyHeaderOn } from "../../core/contacts/record";
+import { workspaceContacts } from "../../core/contacts/workspace";
 import {
   objectField,
   objectProjection,
@@ -8,12 +8,11 @@ import {
   type ObjectPredicate,
 } from "../../core/objects";
 import { mergeObjectExtensions } from "../../core/objects/extensions/definition";
-import { objectExtensionValues } from "../../core/objects/extensions/schema";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
 import { readExtensionSchema } from "../objects/extensions/catalog";
 import { companyPageWhere } from "./company-queries";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { asc, sql } from "drizzle-orm";
 
 /** Internal scalar read composition. Native commands and the extension writer still own mutations. */
 export async function queryCompanyObjects(
@@ -41,22 +40,15 @@ export async function queryCompanyObjects(
     Object.entries(projection).map(([id, expression]) => [id, sql`${expression}`]),
   );
   const limit = pageSize(input.limit);
+  const { companies } = workspaceContacts(ctx.scope.organizationId);
   const rows = await ctx.db
     .select({
       entityId: companies.entityId,
-      extensionVersion: sql<number>`coalesce(${objectExtensionValues.version}, 0)`,
+      extensionVersion: sql<number>`${companies}.extension_version`,
       values: selection,
     })
     .from(companies)
-    .innerJoin(companyHeader, companyHeaderOn)
-    .leftJoin(
-      objectExtensionValues,
-      and(
-        eq(objectExtensionValues.organizationId, companies.organizationId),
-        eq(objectExtensionValues.entityId, companies.entityId),
-        eq(objectExtensionValues.objectKey, "company"),
-      ),
-    )
+    .innerJoin(companyHeader, companyHeaderOn(companies))
     .where(
       companyPageWhere(
         ctx,

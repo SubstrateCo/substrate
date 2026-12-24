@@ -18,6 +18,7 @@ import {
 } from "../../../core/objects/extensions/schema";
 import type { ExtensionColumn } from "../../../core/objects/extensions/types";
 import { withWorkspaceDdlTimeouts } from "../../../core/objects/storage/migrations/apply";
+import { isWorkspaceObject } from "../../../core/objects/storage/migrations/plan";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { AccessDeniedError, ConflictError, ValidationError } from "../../../errors";
 import type { VariantScope } from "../variants/catalog";
@@ -245,7 +246,7 @@ function provisionFields(
     }
     const savedIds = new Set(schema.fields.map((field) => field.definition.id));
     const addsColumns =
-      (input.objectKey === "task" || input.objectKey === "project") &&
+      isWorkspaceObject(input.objectKey) &&
       fields.some((field) => field.type !== "record" && !savedIds.has(field.id));
     for (const field of fields) savedIds.add(field.id);
     if (savedIds.size > 50)

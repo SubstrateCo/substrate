@@ -3,6 +3,7 @@ import { ActorRepositories } from "../../../repositories";
 import { setupDatabase } from "../../../testing/database/database";
 import { recordQueries } from "../../../testing/queries";
 import { rejection } from "../../../testing/rejection";
+import { workspaceSchemaName } from "../../objects/storage/names";
 import { describe, expect, test } from "bun:test";
 
 const f = setupDatabase();
@@ -250,10 +251,11 @@ describe("contact details", () => {
       organizationId: f.orgA,
       actorEntityId: f.alice,
     }).contacts;
+    const schema = workspaceSchemaName({ organizationId: f.orgA });
     const updates = (table: string) => {
       const found = tracked.queries
         .map((query, index) => ({ query, parameters: tracked.parameters[index]! }))
-        .filter(({ query }) => query.startsWith(`update "${table}"`));
+        .filter(({ query }) => query.startsWith(`update "${schema}"."${table}"`));
       tracked.queries.length = 0;
       tracked.parameters.length = 0;
       return found;

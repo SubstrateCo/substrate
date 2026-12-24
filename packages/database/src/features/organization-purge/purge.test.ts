@@ -198,6 +198,10 @@ test("purging an organization removes every row that names it and keeps the othe
   // The fixture fills every table that holds organization data, so a new table must join it.
   const reached = select(before, (_, row) => names(row));
   expect((await organizationTables()).filter((table) => !(table in reached))).toEqual([]);
+  for (const table of ["projects", "tasks"]) {
+    expect(reached[`${a}.${table}`]?.length).toBeGreaterThan(0);
+    expect(before.get(`${b}.${table}`)?.length).toBeGreaterThan(0);
+  }
 
   const { result, statements } = await measureDatabaseWork(() => purgeOrganization(f.db, f.orgA));
   // The 53 statements that end three live calls, then one statement per batch: every batch here

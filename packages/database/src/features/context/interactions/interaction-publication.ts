@@ -2,7 +2,7 @@ import { interactionFields } from "@substrate/contracts/context/interactions";
 
 import { parseInput } from "../../../core/contacts/inputs";
 import { contactInteractionRepository } from "../../../core/contacts/interactions/interactions.repository";
-import { contactInteractions } from "../../../core/contacts/interactions/interactions.schema";
+import { workspaceContacts } from "../../../core/contacts/workspace";
 import type { RepositoryContext } from "../../../core/repository-context";
 import { recordRequest, requestFingerprint } from "../../../core/requests/once";
 import { idempotentRequests } from "../../../core/requests/schema";
@@ -29,6 +29,7 @@ export async function publishInteraction(
 ) {
   const value = parseInput(publicationInput, input);
   const { scope } = context;
+  const { contactInteractions } = workspaceContacts(scope.organizationId);
   if (!scope.userId) throw new AccessDeniedError();
   const identity = { userId: scope.userId, organizationId: scope.organizationId };
   return context.transaction(async (ctx) => {
