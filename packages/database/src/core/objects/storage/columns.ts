@@ -1,8 +1,8 @@
 import {
   validateCellValue,
   type CellValue,
-  type TableColumn,
-} from "@substrate/contracts/tables/input";
+  type ObjectFieldDefinition,
+} from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../errors";
 import { fieldColumnName } from "./names";
@@ -22,7 +22,7 @@ const scalarTypes = {
 };
 
 /** Use the same type for a physical column and the operands written to it. Null clears a cell. */
-export function scalarColumn(field: TableColumn) {
+export function scalarColumn(field: ObjectFieldDefinition) {
   if (field.type === "actor" || field.type === "record")
     throw new ValidationError("References require relationship storage.");
   const type = scalarTypes[field.type];

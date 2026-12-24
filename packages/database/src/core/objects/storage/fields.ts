@@ -1,4 +1,4 @@
-import type { RowValues } from "@substrate/contracts/tables/input";
+import type { RowValues } from "@substrate/contracts/objects/fields";
 
 import type { ExtensionColumn } from "../extensions/types";
 import { scalarColumn } from "./columns";

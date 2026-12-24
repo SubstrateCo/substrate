@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../errors";
 import { compileObjectQuery } from "../query";

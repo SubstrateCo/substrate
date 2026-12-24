@@ -1,4 +1,4 @@
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 
 import { actors } from "../../core/actors/schema";
 import { organizationApps } from "../../core/apps/schema";

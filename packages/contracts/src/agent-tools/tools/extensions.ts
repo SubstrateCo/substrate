@@ -1,4 +1,4 @@
-import { rowValues } from "../../tables/input.ts";
+import { rowValues } from "../../objects/fields.ts";
 import { id } from "./shared.ts";
 import { z } from "zod";
 

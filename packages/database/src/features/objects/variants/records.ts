@@ -1,10 +1,10 @@
 import type { ScalarExtensionWrite } from "@substrate/contracts/agent-tools/tools";
+import type { RowValues } from "@substrate/contracts/objects/fields";
 import type {
   VariantMetadata,
   VariantSelection,
   VariantWrite,
 } from "@substrate/contracts/objects/variants";
-import type { RowValues } from "@substrate/contracts/tables/input";
 
 import type { VariantChange } from "../../../core/objects/events";
 import { extensionDefinition, extensionPatch } from "../../../core/objects/extensions/definition";

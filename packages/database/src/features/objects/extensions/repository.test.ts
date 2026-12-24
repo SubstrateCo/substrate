@@ -1,4 +1,4 @@
-import { columnDefinition, type TableColumn } from "@substrate/contracts/tables/input";
+import { columnDefinition, type ObjectFieldDefinition } from "@substrate/contracts/objects/fields";
 
 import { organizationApps } from "../../../core/apps/schema";
 import { entities } from "../../../core/entities/schema";
@@ -39,7 +39,11 @@ const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId, userId: "alice" });
 const field = (type = "text", extra = {}) =>
   columnDefinition.parse({ id: crypto.randomUUID(), name: type, type, ...extra });
-const provision = (key: ExtensionObjectKey, fields: TableColumn[], expectedSchemaVersion = 0) =>
+const provision = (
+  key: ExtensionObjectKey,
+  fields: ObjectFieldDefinition[],
+  expectedSchemaVersion = 0,
+) =>
   provisionExtensionFields(ctx(), {
     objectKey: key,
     owner: "workspace",

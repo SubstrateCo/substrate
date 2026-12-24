@@ -1,6 +1,6 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import { variantCatalog } from "@substrate/contracts/objects/variants";
-import { columnDefinition } from "@substrate/contracts/tables/input";
 import { standardTaskConfiguration } from "@substrate/contracts/tasks/configuration";
 import { objectExtensionValues } from "@substrate/database/schema";
 
