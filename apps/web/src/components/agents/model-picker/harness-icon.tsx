@@ -1,12 +1,13 @@
 import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
+import antigravity from "./icons/antigravity.svg";
 import claude from "./icons/claude.svg";
 import codex from "./icons/codex.svg";
 import opencodeDark from "./icons/opencode-dark.svg";
 import opencodeLight from "./icons/opencode-light.svg";
 import { Image } from "@/components/ui/image";
 
-const icons = { claude, codex };
+const icons = { antigravity, claude, codex };
 
 export function HarnessIcon({
   harness,

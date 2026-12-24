@@ -5,6 +5,7 @@ import type {
 } from "@substrate/contracts/harness-runtime";
 
 import type { AcpLaunch, OpenAcpPeer } from "./acp/api.ts";
+import { isAntigravityTerminalLogin } from "./acp/auth/auth.ts";
 import { startTerminalLogin, type TerminalLogin } from "./acp/auth/terminal-login.ts";
 import {
   diagnosticError,
@@ -20,6 +21,9 @@ import { randomUUID } from "node:crypto";
 
 const { outputMaxCharacters, agentTimeoutMs, signOutTimeoutMs, verificationMessageMaxCharacters } =
   runtimeLimits.auth;
+
+const antigravitySignInHint =
+  "Run `agy acp --login` in a terminal on this desktop, then refresh Antigravity.";
 
 interface Login {
   id: string;
@@ -146,6 +150,7 @@ export function createSignIns(options: SignInOptions) {
     const abort = new AbortController();
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(agentTimeoutMs)]);
     const launch = yield* options.requireAgent(input.harness);
+    const antigravity = input.harness === "antigravity";
     let login: Login | undefined;
     const peer = yield* options.openPeer(launch, {
       cwd: options.cwd,
@@ -181,10 +186,15 @@ export function createSignIns(options: SignInOptions) {
     });
     const close = peer.close();
     const method = peer.authMethods.find((entry) => entry.id === input.methodId);
-    if (!method) {
+    if (!method || (antigravity && !isAntigravityTerminalLogin(method))) {
       yield* close;
       return yield* Effect.fail(
-        new HarnessError("unsupported-capability", "The agent does not offer that sign-in."),
+        new HarnessError(
+          "unsupported-capability",
+          antigravity
+            ? `This Antigravity CLI does not offer that sign-in here. ${antigravitySignInHint}`
+            : "The agent does not offer that sign-in.",
+        ),
       );
     }
     login = {
@@ -247,6 +257,8 @@ export function createSignIns(options: SignInOptions) {
               operation: "terminalSignIn",
               status,
             });
+            if (antigravity && !succeeded && !cancelled)
+              append(active, `\nAntigravity could not finish sign-in. ${antigravitySignInHint}\n`);
             finish(active, succeeded ? "succeeded" : "failed");
           }),
         ),

@@ -44,4 +44,11 @@ export const acpManifest = {
     prefixChannel: "instructions",
     locate: { kind: "native", cli: "opencode", args: ["acp"] },
   },
+  antigravity: {
+    registryId: "antigravity-acp",
+    // 1.5.26 stopped storing client-provided MCP credentials in saved conversations.
+    minVersion: "1.5.26",
+    prefixChannel: "systemPrompt",
+    locate: { kind: "native", cli: "agy", args: ["acp"] },
+  },
 } as const satisfies Record<HarnessKind, AcpManifestEntry>;

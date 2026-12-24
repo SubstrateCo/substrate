@@ -96,6 +96,39 @@ describe("terminal output", () => {
 });
 
 describe("terminal login process", () => {
+  test("Antigravity terminal sign-in runs agy acp --login with no display and keeps the peer profile", async () => {
+    const child = processWithPipes();
+    const spawn = spyOn(nativeProcess, "launch").mockImplementation(() => {
+      // SAFETY: the fake supplies the streams and events terminal login uses.
+      return child as nativeProcess.NativeProcess;
+    });
+    try {
+      const login = startTerminalLogin(
+        {
+          harness: "antigravity",
+          command: "agy",
+          args: ["acp"],
+          env: { DISPLAY: ":0", WAYLAND_DISPLAY: "wayland-0", GEMINI_HOME: "peer-profile" },
+          version: "1.6.0",
+        },
+        { ...method(["--login"], { GEMINI_HOME: "other-profile" }), id: "terminal-login" },
+        { cwd: ".", onOutput: () => {} },
+      );
+      expect(spawn).toHaveBeenCalledWith("agy", ["acp", "--login"], ".", {
+        DISPLAY: undefined,
+        WAYLAND_DISPLAY: undefined,
+        GEMINI_HOME: "peer-profile",
+      });
+      child.emit("close", 0, null);
+      expect(await Effect.runPromise(login.done)).toBe(true);
+    } finally {
+      spawn.mockRestore();
+      child.stdin.destroy();
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
+  });
+
   test("a stdin pipe error after exit does not change the completed login", async () => {
     const child = processWithPipes();
     const spawn = spyOn(nativeProcess, "launch").mockImplementation(() => {

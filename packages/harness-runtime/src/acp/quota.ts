@@ -1,4 +1,8 @@
-import { quotaFailureSchema, quotaSnapshotSchema } from "@substrate/contracts/harness-runtime";
+import {
+  quotaFailureSchema,
+  quotaSnapshotSchema,
+  type HarnessKind,
+} from "@substrate/contracts/harness-runtime";
 
 import { HarnessError } from "../errors.ts";
 import { z } from "zod";
@@ -17,9 +21,26 @@ const wireSnapshot = z.object({
       .transform(optionalFields),
   ),
 });
-const exceeded = z.object({
-  code: z.literal(-32003),
+const nativeError = z.object({
+  code: z.number().optional(),
+  message: z.string().optional(),
   data: z.record(z.string(), z.unknown()).nullish().catch(undefined),
+});
+
+const isoResetTime = z.iso.datetime({ offset: true });
+export function quotaResetTime(value: string | undefined) {
+  const iso = isoResetTime.safeParse(value).data;
+  if (!iso) return undefined;
+  const timestamp = Date.parse(iso);
+  return timestamp > 0 ? new Date(timestamp).toISOString() : undefined;
+}
+
+const antigravityLimit = /\b(?:QUOTA_EXHAUSTED|RESOURCE_EXHAUSTED)\b|\b[A-Z_]+ \(code 429\):/;
+const antigravityReset = /\bquotaResetTimeStamp"?\s*:\s*"?([^\s\]",}]+)/;
+const antigravityData = z.object({
+  status: z.string().optional(),
+  reason: z.string().optional(),
+  quotaResetTimeStamp: z.string().optional(),
 });
 
 // oxlint-disable-next-line deslop/no-unknown-parameters -- Parses ACP wire quota snapshots.
@@ -28,8 +49,21 @@ export function quotaSnapshot(value: unknown) {
 }
 
 // oxlint-disable-next-line deslop/no-unknown-parameters -- Classifies caught native request errors.
-export function quotaFailure(error: unknown) {
-  const parsed = exceeded.safeParse(error instanceof HarnessError ? error.cause : error);
-  if (!parsed.success) return undefined;
-  return quotaFailureSchema.safeParse(optionalFields(parsed.data.data ?? {})).data ?? {};
+export function quotaFailure(error: unknown, harness?: HarnessKind) {
+  const native = nativeError.safeParse(error instanceof HarnessError ? error.cause : error).data;
+  const details = quotaFailureSchema.safeParse(optionalFields(native?.data ?? {})).data ?? {};
+  if (native?.code === -32003) return details;
+  if (harness !== "antigravity") return undefined;
+
+  const message = native?.message ?? "";
+  const data = antigravityData.safeParse(native?.data).data;
+  const providerLimit = [message, data?.status, data?.reason].some((value) =>
+    antigravityLimit.test(value ?? ""),
+  );
+  if (native?.code !== 429 && !providerLimit) return undefined;
+
+  const resetsAt =
+    details.resetsAt ??
+    quotaResetTime(data?.quotaResetTimeStamp ?? antigravityReset.exec(message)?.[1]);
+  return { ...details, ...(resetsAt && { resetsAt }) };
 }

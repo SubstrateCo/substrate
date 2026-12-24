@@ -5,6 +5,7 @@ import {
   type AgentOptionalAppId,
 } from "@substrate/contracts/agents";
 import type { ExternalProvider } from "@substrate/contracts/external-assistants";
+import type { HarnessKind } from "@substrate/contracts/harness-runtime";
 
 import { user } from "../authentication/schema";
 import { desktopDevices } from "../devices/schema";
@@ -46,7 +47,7 @@ export const userAgents = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     instructions: text("instructions").notNull(),
-    harness: text("harness", { enum: ["opencode", "claude", "codex"] }),
+    harness: text("harness").$type<HarnessKind>(),
     model: text("model"),
     memoryModel: text("memory_model"),
     maxConcurrentTurns: integer("max_concurrent_turns").default(3),

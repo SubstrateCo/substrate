@@ -59,14 +59,19 @@ test("only a ready harness lets the owner continue on the desktop; elsewhere the
 });
 
 test("a new agent starts on the first ready harness and waits while none is ready yet", () => {
-  expect(defaultHarness({ opencode: "install", claude: "checking", codex: "ready" })).toBe("codex");
-  expect(defaultHarness({ opencode: "install", claude: "checking", codex: "sign-in" })).toBe(
-    undefined,
+  const unavailable = {
+    opencode: "install",
+    claude: "missing",
+    codex: "install",
+    antigravity: "install",
+  } as const;
+  expect(defaultHarness({ ...unavailable, codex: "ready", antigravity: "ready" })).toBe("codex");
+  expect(defaultHarness({ ...unavailable, claude: "checking", antigravity: "ready" })).toBe(
+    "antigravity",
   );
-  expect(defaultHarness({ opencode: "install", claude: "missing", codex: "sign-in" })).toBe(
-    "codex",
-  );
-  expect(defaultHarness({ opencode: "install", claude: "missing", codex: "install" })).toBe(
-    "opencode",
-  );
+  expect(
+    defaultHarness({ ...unavailable, antigravity: "checking", codex: "sign-in" }),
+  ).toBeUndefined();
+  expect(defaultHarness({ ...unavailable, codex: "sign-in" })).toBe("codex");
+  expect(defaultHarness(unavailable)).toBe("opencode");
 });

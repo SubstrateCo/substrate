@@ -17,6 +17,24 @@ test("quota errors retain reset information through the native error wrapper", (
   expect(quotaFailure({ code: 429, message: "Too many requests" })).toBeUndefined();
 });
 
+test("Antigravity classifies provider quota failures without an ACP quota capability", () => {
+  expect(
+    quotaFailure(
+      new HarnessError("native-request", "Provider error", {
+        cause: {
+          code: -32603,
+          message: "RESOURCE_EXHAUSTED (code 429): quotaResetTimeStamp:2026-12-18T09:00:00Z}",
+        },
+      }),
+      "antigravity",
+    ),
+  ).toEqual({ resetsAt: "2026-12-18T09:00:00.000Z" });
+  expect(quotaFailure({ code: 429 }, "antigravity")).toEqual({});
+  expect(
+    quotaFailure({ code: 500, message: "Missing credentials" }, "antigravity"),
+  ).toBeUndefined();
+});
+
 test("quota normalization removes metadata and nulls without filling missing measurements", () => {
   expect(
     quotaSnapshot({
