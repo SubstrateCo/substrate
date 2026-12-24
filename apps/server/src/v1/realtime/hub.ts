@@ -22,6 +22,7 @@ import type { PresenceRealtime } from "../presence/realtime";
 import { Clock, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
 
 export interface Change extends Partial<RecordDetail> {
+  availabilityObject?: Extract<RealtimeEvent, { type: "change" }>["availabilityObject"];
   id: string;
   audience: Readonly<RealtimeAudience>;
   domain: RealtimeDomain;
@@ -154,6 +155,7 @@ function changeEvent(identity: RealtimeReceiver, change: Change): ChangeEvent {
   if (change.actorId) event.actorId = change.actorId;
   if (change.emoji) event.emoji = change.emoji;
   if (change.projectId) event.projectId = change.projectId;
+  if (change.availabilityObject) event.availabilityObject = change.availabilityObject;
   if (change.taskIds) event.taskIds = change.taskIds;
   if (change.taskAspects) event.taskAspects = change.taskAspects;
   if (change.entityType) event.entityType = change.entityType;

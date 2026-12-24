@@ -4,6 +4,7 @@ import { commit } from "./core/effects";
 import { RepositoryContext } from "./core/repository-context";
 import { projectRepository } from "./features/projects/repository";
 import { taskRepository } from "./features/tasks/repository";
+import { copyWorkspaceTables } from "./features/workspace-schema/copy";
 import { testDatabaseURL } from "./testing/database/environment";
 import { withMigrationUpgrade } from "./testing/database/migration-upgrade";
 import { expect, test } from "bun:test";
@@ -426,52 +427,53 @@ test("0088 subscriptions and records survive the combined migration and ordinary
   await withMigrationUpgrade(async (sql, upgrade) => {
     let before: Record<string, postgres.JSONValue[]> = {};
     const owners: { organizationId: string; actorEntityId: string; userId: string }[] = [];
-    await upgrade({
-      after: "0088_external_assistants",
-      run: async () => {
-        for (const org of ["subscription-upgrade-a", "subscription-upgrade-b"]) {
-          await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
-          await sql`INSERT INTO "user" (id, name, email)
+    await upgrade(
+      {
+        after: "0088_external_assistants",
+        run: async () => {
+          for (const org of ["subscription-upgrade-a", "subscription-upgrade-b"]) {
+            await sql`INSERT INTO organization (id, name, slug) VALUES (${org}, ${org}, ${org})`;
+            await sql`INSERT INTO "user" (id, name, email)
             VALUES (${org}, 'Existing owner', ${`${org}@example.com`})`;
-          await sql`INSERT INTO member (id, user_id, organization_id, role)
+            await sql`INSERT INTO member (id, user_id, organization_id, role)
             VALUES (${org}, ${org}, ${org}, 'owner')`;
-          await sql`INSERT INTO organization_apps (organization_id, app_id, enabled)
+            await sql`INSERT INTO organization_apps (organization_id, app_id, enabled)
             VALUES (${org}, 'tasks', true), (${org}, 'tables', true)`;
-          const owner = crypto.randomUUID();
-          const actor = crypto.randomUUID();
-          const contact = crypto.randomUUID();
-          const agent = crypto.randomUUID();
-          const destination = crypto.randomUUID();
-          for (const [id, type, title] of [
-            [owner, "actor", "Owner"],
-            [actor, "actor", "Existing agent"],
-            [contact, "contact", "Existing contact"],
-          ] as const)
-            await sql`INSERT INTO entities
+            const owner = crypto.randomUUID();
+            const actor = crypto.randomUUID();
+            const contact = crypto.randomUUID();
+            const agent = crypto.randomUUID();
+            const destination = crypto.randomUUID();
+            for (const [id, type, title] of [
+              [owner, "actor", "Owner"],
+              [actor, "actor", "Existing agent"],
+              [contact, "contact", "Existing contact"],
+            ] as const)
+              await sql`INSERT INTO entities
               (entity_id, organization_id, entity_type, access_entity_id, title, created_at, updated_at)
               VALUES (${id}, ${org}, ${type}, ${id}, ${title},
                 '2026-11-01T09:00:00Z', '2026-11-02T10:00:00Z')`;
-          await sql`INSERT INTO user_agents
+            await sql`INSERT INTO user_agents
             (id, user_id, organization_id, name, instructions, harness, avatar_code)
             VALUES (${agent}, ${org}, ${org}, 'Existing agent', 'Keep agent instructions', 'claude', '100000')`;
-          await sql`INSERT INTO actors (entity_id, organization_id, type, user_id, user_agent_id)
+            await sql`INSERT INTO actors (entity_id, organization_id, type, user_id, user_agent_id)
             VALUES (${owner}, ${org}, 'human', ${org}, NULL),
               (${actor}, ${org}, 'agent', NULL, ${agent})`;
-          await sql`INSERT INTO contacts (entity_id, organization_id, notes)
+            await sql`INSERT INTO contacts (entity_id, organization_id, notes)
             VALUES (${contact}, ${org}, 'Keep existing record data')`;
-          await sql`INSERT INTO entity_grants (organization_id, entity_id, actor_entity_id, level)
+            await sql`INSERT INTO entity_grants (organization_id, entity_id, actor_entity_id, level)
             VALUES (${org}, ${contact}, ${owner}, 'owner')`;
-          await sql`INSERT INTO messaging_conversations (id, organization_id, kind, name, created_by)
+            await sql`INSERT INTO messaging_conversations (id, organization_id, kind, name, created_by)
             VALUES (${destination}, ${org}, 'group', 'Existing reports', ${org})`;
-          await sql`INSERT INTO messaging_participants
+            await sql`INSERT INTO messaging_participants
             (conversation_id, organization_id, actor_entity_id, actor_type, consented_at)
             VALUES (${destination}, ${org}, ${owner}, 'human', '2026-11-01T09:00:00Z'),
               (${destination}, ${org}, ${actor}, 'agent', '2026-11-01T09:00:00Z')`;
-          for (const [scope, status] of [
-            ["record", "active"],
-            ["type", "paused"],
-          ] as const)
-            await sql`INSERT INTO agent_subscriptions
+            for (const [scope, status] of [
+              ["record", "active"],
+              ["type", "paused"],
+            ] as const)
+              await sql`INSERT INTO agent_subscriptions
               (organization_id, user_agent_id, agent_actor_entity_id, owner_user_id,
                 scope, scope_entity_id, entity_types, groups, changed_fields, status,
                 pause_reason, paused_at, created_by, instructions, destination_conversation_id,
@@ -483,39 +485,44 @@ test("0088 subscriptions and records survive the combined migration and ordinary
                 ${status === "paused" ? "2026-11-03T09:00:00Z" : null},
                 'owner', 'Keep standing instructions', ${destination},
                 7, true, 12, 3, '2026-11-01T09:00:00Z', '2026-11-02T10:00:00Z')`;
-          owners.push({ organizationId: org, actorEntityId: owner, userId: org });
-        }
-        before = await legacyData(sql);
+            owners.push({ organizationId: org, actorEntityId: owner, userId: org });
+          }
+          before = await legacyData(sql);
+        },
       },
-    });
-    const after = await legacyData(sql);
-    for (const [table, rows] of Object.entries(before))
-      for (const row of rows) expect(after[table]).toContainEqual(row);
-    const originalNames = [
-      "agent_object_bindings_organization_id_subscription_id_agent_subscriptions_organization_id_id_fk",
-      "agent_object_bindings_definition_organization_id_definition_entity_id_data_tables_organization_id_entity_id_fk",
-    ];
-    const constraints = await sql<{ conname: string; confdeltype: string; definition: string }[]>`
+      { after: "0099_remove_interfaces", run: checkHistoricalBindings },
+    );
+    async function checkHistoricalBindings() {
+      const after = await legacyData(sql);
+      for (const [table, rows] of Object.entries(before))
+        for (const row of rows) expect(after[table]).toContainEqual(row);
+      const originalNames = [
+        "agent_object_bindings_organization_id_subscription_id_agent_subscriptions_organization_id_id_fk",
+        "agent_object_bindings_definition_organization_id_definition_entity_id_data_tables_organization_id_entity_id_fk",
+      ];
+      const constraints = await sql<{ conname: string; confdeltype: string; definition: string }[]>`
       SELECT conname, confdeltype, pg_get_constraintdef(oid) AS definition FROM pg_constraint
       WHERE conrelid = 'agent_object_bindings'::regclass AND contype = 'f' ORDER BY conname`;
-    expect(constraints.map(({ conname }) => conname)).toEqual(
-      originalNames
-        .map((name) => name.slice(0, 63))
-        .sort((left, right) => left.localeCompare(right)),
-    );
-    expect(new Set(constraints.map(({ conname }) => conname)).size).toBe(2);
-    expect(constraints.find(({ confdeltype }) => confdeltype === "c")?.definition).toContain(
-      "REFERENCES agent_subscriptions(organization_id, id) ON DELETE CASCADE",
-    );
-    expect(constraints.find(({ confdeltype }) => confdeltype === "n")?.definition).toContain(
-      "REFERENCES data_tables(organization_id, entity_id) ON DELETE SET NULL",
-    );
+      expect(constraints.map(({ conname }) => conname)).toEqual(
+        originalNames
+          .map((name) => name.slice(0, 63))
+          .sort((left, right) => left.localeCompare(right)),
+      );
+      expect(new Set(constraints.map(({ conname }) => conname)).size).toBe(2);
+      expect(constraints.find(({ confdeltype }) => confdeltype === "c")?.definition).toContain(
+        "REFERENCES agent_subscriptions(organization_id, id) ON DELETE CASCADE",
+      );
+      expect(constraints.find(({ confdeltype }) => confdeltype === "n")?.definition).toContain(
+        "REFERENCES data_tables(organization_id, entity_id) ON DELETE SET NULL",
+      );
+    }
     const [database] = await sql`SELECT current_database() AS name`;
     const url = testDatabaseURL();
     url.pathname = `/${database!.name}`;
     const connection = createDatabase({ connectionString: url.href, maxConnections: 1 });
     try {
       for (const owner of owners) {
+        await copyWorkspaceTables(connection.db, owner.organizationId);
         const written = await commit(connection.db, async (tx) => {
           const context = new RepositoryContext(tx, owner);
           const project = await projectRepository(context).create({ name: "Ordinary project" });
@@ -538,5 +545,5 @@ test("0088 subscriptions and records survive the combined migration and ordinary
     const subscriptions = (await legacyData(sql)).agent_subscriptions!;
     for (const subscription of before.agent_subscriptions!)
       expect(subscriptions).toContainEqual(subscription);
-  }, "0099_remove_interfaces");
+  });
 }, 60_000);

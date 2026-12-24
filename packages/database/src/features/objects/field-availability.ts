@@ -4,6 +4,7 @@ import {
   fieldDeletionPolicy,
   type ChangeObjectFieldAvailability,
 } from "@substrate/contracts/objects/fields";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { ObjectDefinition } from "../../core/objects";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
@@ -11,6 +12,8 @@ import type { RepositoryContext } from "../../core/repository-context";
 import { ConflictError, ValidationError } from "../../errors";
 import { agentObjectBindings } from "../agent-work/subscriptions/object-bindings.schema";
 import { agentSubscriptions } from "../agent-work/subscriptions/subscriptions.schema";
+import { workspaceProjects } from "../projects/schema";
+import { hasNativeLayoutItem } from "../projects/task-layout-availability";
 import { claimExtensionSchema, readExtensionSchema } from "./extensions/catalog";
 import { nativeObjectDefinition } from "./native";
 import { authorizeVariantScope } from "./variants/catalog";
@@ -72,6 +75,36 @@ async function requireUnusedField(
   if (workflow) throw new ConflictError("A task workflow requires this field.");
 }
 
+async function invalidateTaskConfiguration(
+  ctx: RepositoryContext,
+  fieldId: string,
+  extension: boolean,
+  retired: boolean,
+) {
+  const { organizationId } = ctx.scope;
+  if (extension) {
+    // The project editor revision includes its catalog revision, even for shared fields.
+    await ctx.db
+      .update(objectVariantCatalogs)
+      .set({ revision: sql`${objectVariantCatalogs.revision} + 1` })
+      .where(
+        and(
+          eq(objectVariantCatalogs.organizationId, organizationId),
+          eq(objectVariantCatalogs.objectKey, "task"),
+          sql`${objectVariantCatalogs.catalog} @> ${JSON.stringify({ variants: [{ fields: [{ fieldId }] }] })}::jsonb`,
+        ),
+      );
+  } else if (!retired && hasNativeLayoutItem(fieldId)) {
+    // Each hidden native item contributes one to the editor revision, even on new projects.
+    // Restoring removes that contribution, so persist two to advance the revision by one.
+    const projects = workspaceProjects(organizationId);
+    await ctx.db
+      .update(projects)
+      .set({ taskConfigurationRevision: sql`${projects.taskConfigurationRevision} + 2` })
+      .where(eq(projects.organizationId, organizationId));
+  }
+}
+
 /** Internal catalog command. Retain native bindings, extension definitions and all stored cells. */
 export function changeObjectFieldAvailability(
   ctx: RepositoryContext,
@@ -130,6 +163,25 @@ export function changeObjectFieldAvailability(
         );
     }
     if (retired) await requireUnusedField(tx, parsed.data, !!extension);
-    return { objectKey, fieldId, retired, schemaVersion: schema.revision + 1 };
+    if (objectKey === "task") await invalidateTaskConfiguration(tx, fieldId, !!extension, retired);
+    const schemaVersion = schema.revision + 1;
+    tx.effects.hint({
+      domain: "records",
+      availabilityObject: objectKey,
+      ...(projectEntityId
+        ? {
+            audience: realtimeKeys.entity(organizationId, projectEntityId),
+            projectId: projectEntityId,
+          }
+        : { audience: realtimeKeys.organization(organizationId) }),
+    });
+    tx.effects.auditSchema({
+      organizationId,
+      actorEntityId: tx.scope.actorEntityId,
+      objectKey,
+      action,
+      revision: schemaVersion,
+    });
+    return { objectKey, fieldId, retired, schemaVersion };
   });
 }
