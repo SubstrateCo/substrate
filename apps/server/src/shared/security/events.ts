@@ -18,10 +18,14 @@ export type SecurityEvent = {
     | "access.denied"
     | "rate_limit.denied"
     | "operator.action"
+    | "schema.field_availability"
     | "security.logging_failed";
   outcome: "success" | "failure" | "denied" | "accepted" | "error";
   reason?: string;
   operation?: string;
+  actorEntityId?: string;
+  objectKey?: string;
+  revision?: number;
   userId?: string;
   organizationId?: string | null;
   sessionId?: string;
@@ -125,6 +129,9 @@ export function securityEvent(input: SecurityEvent): void {
       targetUserId: text(input.targetUserId),
       reason: text(input.reason),
       operation: text(input.operation),
+      actorEntityId: text(input.actorEntityId),
+      objectKey: text(input.objectKey),
+      revision: finite(input.revision),
       status: finite(input.status),
       durationMs: finite(input.durationMs),
       route: text(input.route, 512),

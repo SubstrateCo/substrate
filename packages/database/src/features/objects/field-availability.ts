@@ -4,6 +4,7 @@ import {
   fieldDeletionPolicy,
   type ChangeObjectFieldAvailability,
 } from "@substrate/contracts/objects/fields";
+import { realtimeKeys } from "@substrate/contracts/realtime";
 
 import type { ObjectDefinition } from "../../core/objects";
 import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
@@ -163,6 +164,24 @@ export function changeObjectFieldAvailability(
     }
     if (retired) await requireUnusedField(tx, parsed.data, !!extension);
     if (objectKey === "task") await invalidateTaskConfiguration(tx, fieldId, !!extension, retired);
-    return { objectKey, fieldId, retired, schemaVersion: schema.revision + 1 };
+    const schemaVersion = schema.revision + 1;
+    tx.effects.hint({
+      domain: "records",
+      availabilityObject: objectKey,
+      ...(projectEntityId
+        ? {
+            audience: realtimeKeys.entity(organizationId, projectEntityId),
+            projectId: projectEntityId,
+          }
+        : { audience: realtimeKeys.organization(organizationId) }),
+    });
+    tx.effects.auditSchema({
+      organizationId,
+      actorEntityId: tx.scope.actorEntityId,
+      objectKey,
+      action,
+      revision: schemaVersion,
+    });
+    return { objectKey, fieldId, retired, schemaVersion };
   });
 }
