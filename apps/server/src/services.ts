@@ -61,6 +61,7 @@ import { createSharingService } from "./v1/messaging/sharing/service";
 import { createSidebarService } from "./v1/messaging/sidebar-service";
 import { createPushService } from "./v1/notifications/push-service";
 import { createNotificationPreferencesService } from "./v1/notifications/service";
+import { createObjectsService } from "./v1/objects/service";
 import { createOperatorService } from "./v1/operator/service";
 import { createOrganizationPurgeService } from "./v1/organizations/purge-service";
 import { createOrganizationService } from "./v1/organizations/service";
@@ -154,6 +155,7 @@ export function createServices(deps: {
     messagingSidebar: createSidebarService(deps.publish),
     sharing: createSharingService(deps),
     tasks: createTasksService(deps),
+    objects: createObjectsService(deps),
     context: createContextService(deps),
     agents: createAgentService({
       publish: deps.publish,

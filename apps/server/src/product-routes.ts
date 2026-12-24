@@ -52,7 +52,7 @@ export function createProductRoutes(services: Services, scopes: Scopes) {
     .route("/files", createFilesRoutes(services.files, scopes))
     .route("/file-library", createLibraryRoutes(services.library, scopes))
     .route("/tasks", createTasksRoutes(services.tasks, scopes))
-    .route("/objects", createObjectRoutes(scopes))
+    .route("/objects", createObjectRoutes(services.objects, scopes))
     .route("/record-sidebar", createRecordSidebarRoutes(services.recordSidebar, scopes))
     .route("/links", createLinkMetadataRoutes(services.linkMetadata, scopes))
     .route("/contacts", createContactsExportRoutes(services.contacts, scopes))
