@@ -211,6 +211,7 @@ const variables = z
   .transform((env) => {
     const { scheme: desktopScheme } = desktopIdentity(env.NODE_ENV === "production");
     return {
+      production: env.NODE_ENV === "production",
       desktopScheme,
       apiURL: env.SUBSTRATE_API_URL,
       port: env.SERVER_PORT,
