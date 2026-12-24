@@ -1,5 +1,13 @@
 import type { DatabaseExecutor } from "../core/executor";
 import { workspaceSchemaName } from "../core/objects/storage/names";
+import {
+  contactTables,
+  identityValid,
+  inspectRuntime,
+  workspaceAcl,
+  type Runtime,
+  type RuntimeAcl,
+} from "../features/workspace-schema/runtime-readiness";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -34,16 +42,34 @@ export function maintenanceOptions(connectionString: string, args: string[]) {
   return { target, database, apply: args.length > 0 };
 }
 
-const contactTables = [
-  "contacts",
-  "contact_identifiers",
-  "contact_addresses",
-  "contact_urls",
-  "companies",
-  "contact_affiliations",
-  "contact_interactions",
-  "interaction_participants",
-] as const;
+async function runtimeConfiguration(db: DatabaseExecutor): Promise<Runtime> {
+  // A damaged installation must not silently select the pre-0107 path.
+  const [version] = await db.execute(sql`
+    SELECT max(created_at) IN (1798141544232, 1798141792985)
+      AND to_regprocedure('public.workspace_runtime_role()') IS NULL
+      AND to_regprocedure('public.grant_workspace_runtime(text)') IS NULL
+      AND to_regprocedure('public.add_workspace_fields()') IS NULL AS legacy,
+      bool_or(created_at = 1798142150672) AS installed
+    FROM drizzle.__drizzle_migrations
+  `);
+  if (version?.legacy === true) return { status: "pre-0107" };
+  if (version?.installed !== true) return { status: "unsafe" };
+  return inspectRuntime(db, "owner");
+}
+
+function requireRuntime(runtime: Runtime, expected: Runtime = runtime) {
+  if (runtime.status === "pre-0107" && expected.status === "pre-0107") return;
+  if (runtime.status !== "configured")
+    throw new MaintenanceError(
+      `Workspace runtime is ${runtime.status}. Review owner configuration.`,
+    );
+  if (
+    expected.status !== "configured" ||
+    expected.oid !== runtime.oid ||
+    expected.role !== runtime.role
+  )
+    throw new MaintenanceError("Workspace runtime role changed. Keep writers stopped.");
+}
 
 type ContactTable = (typeof contactTables)[number];
 type Status = "absent" | "bound" | "incomplete" | "untrusted";
@@ -58,11 +84,12 @@ function contactCounts() {
   return sql`jsonb_build_object(${sql.join(counts, sql`, `)})`;
 }
 
-async function inventory(db: DatabaseExecutor, organizationId?: string) {
+async function inventory(db: DatabaseExecutor, runtime: Runtime, organizationId?: string) {
   const organizations = await db.execute<{
     id: string;
     schema: string;
     binding: Status;
+    acl: RuntimeAcl;
     contacts_provisioned: boolean | null;
     relations: Partial<Record<ContactTable | "tasks" | "projects" | "entity_keys", boolean>>;
     identity_valid: boolean;
@@ -73,6 +100,7 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
     payloads: string;
   }>(sql`
     SELECT o.id, o.expected AS schema, w.contacts_provisioned,
+      ${workspaceAcl(runtime)} AS acl,
       CASE
         WHEN w.schema_name <> o.expected OR claimed.organization_id <> o.id THEN 'untrusted'
         WHEN w.schema_name IS NULL AND n.oid IS NULL THEN 'absent'
@@ -88,18 +116,7 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
          ))), '{}')
        FROM pg_catalog.pg_class c WHERE c.relnamespace = n.oid
          AND c.relname = ANY(${sql.param(["projects", "tasks", "entity_keys", ...contactTables])}::text[])) AS relations,
-      EXISTS (
-        SELECT FROM pg_catalog.pg_trigger t
-        WHERE t.tgrelid = keys.oid AND t.tgenabled = 'O'
-          AND t.tgfoid = to_regprocedure('public.guard_workspace_keys()')
-      ) AND 2 = (
-        SELECT count(*) FROM pg_catalog.pg_constraint fk
-        JOIN pg_catalog.pg_class child ON child.oid = fk.conrelid
-        WHERE fk.confrelid = keys.oid AND fk.contype = 'f' AND fk.convalidated
-          AND child.relnamespace = n.oid AND (child.relname, fk.conname) IN (
-            ('projects', 'workspace_project_identity'), ('tasks', 'workspace_task_identity')
-          )
-      ) AS identity_valid,
+      ${identityValid} AS identity_valid,
       ${contactCounts()} AS contact_counts,
       (SELECT count(*) FROM public.object_extension_values
        WHERE organization_id = o.id AND object_key IN ('contact', 'company', 'contact_interaction')
@@ -109,7 +126,11 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
       (SELECT count(*) FROM public.object_extension_values
        WHERE organization_id = o.id AND object_key IN ('project', 'task') AND values <> '{}'::jsonb) AS payloads
     FROM (
-      SELECT id, public.workspace_schema_name(id) AS expected FROM public.organization
+      SELECT id, ${
+        runtime.status === "unsafe"
+          ? sql`'ws_' || left(encode(sha256(convert_to(id, 'UTF8')), 'hex'), 60)`
+          : sql`public.workspace_schema_name(id)`
+      } AS expected FROM public.organization
       ${organizationId === undefined ? sql`` : sql`WHERE id = ${organizationId}`}
     ) o
     LEFT JOIN public.workspace_schemas w ON w.organization_id = o.id
@@ -138,13 +159,21 @@ async function inventory(db: DatabaseExecutor, organizationId?: string) {
       if (row.relations.entity_keys) return row.identity_valid ? "bound" : "incomplete";
       return contactStatus === "absent" ? "upgrade-required" : "incomplete";
     }
+    const status = groupStatus(["projects", "tasks"], true);
+    const identity = identityStatus();
+    const runtimeAcl =
+      row.acl === "safe" &&
+      (status !== "bound" || contactStatus !== "bound" || identity !== "bound")
+        ? ("incomplete" as const)
+        : row.acl;
     return {
       organizationId: id,
+      runtimeAcl,
       schema,
       legacy: { projects: Number(projects), tasks: Number(tasks), payloads: Number(payloads) },
       destination: { projects: !!row.relations.projects, tasks: !!row.relations.tasks },
-      status: groupStatus(["projects", "tasks"], true),
-      identityStatus: identityStatus(),
+      status,
+      identityStatus: identity,
       contactLegacy: { ...row.contact_counts, payloads: Number(row.contact_payloads) },
       contactDestination: contactTables.filter((table) => row.relations[table]),
       contactStatus,
@@ -182,14 +211,10 @@ export function verifyFinalInventory(before: Inventory, after: Inventory) {
     throw new MaintenanceError(
       "Organizations changed. Keep writers stopped, inspect inventory and retry.",
     );
-  for (const {
-    organizationId,
-    legacy,
-    status,
-    identityStatus,
-    contactLegacy,
-    contactStatus,
-  } of after) {
+  for (const [
+    index,
+    { organizationId, legacy, status, identityStatus, contactLegacy, contactStatus, runtimeAcl },
+  ] of after.entries()) {
     const hasLegacyData = legacy.projects || legacy.tasks || legacy.payloads;
     if (hasLegacyData || status !== "bound" || identityStatus !== "bound")
       throw new MaintenanceError(
@@ -199,6 +224,9 @@ export function verifyFinalInventory(before: Inventory, after: Inventory) {
       throw new MaintenanceError(
         `Incomplete contact cutover for organization ${JSON.stringify(organizationId)}. Keep writers stopped, inspect inventory and retry.`,
       );
+    const expected = before[index]?.runtimeAcl === "pre-0107" ? "pre-0107" : "safe";
+    if (runtimeAcl !== expected)
+      throw new MaintenanceError(`Workspace runtime ACL is ${runtimeAcl}. Keep writers stopped.`);
   }
 }
 
@@ -230,14 +258,24 @@ export async function runMaintenance(connectionString: string, args: string[]) {
         async (tx) => {
           await checkTarget(tx, database);
           if (apply) await requireShutdown(tx);
-          const rows = await inventory(tx);
+          const runtime = await runtimeConfiguration(tx);
+          const organizations = await inventory(tx, runtime);
           if (apply) await requireShutdown(tx);
-          return rows;
+          return { runtime, organizations };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
-    const organizations = await inspect();
-    if (!apply) return { target, applied: false, organizations };
+    const { runtime, organizations } = await inspect();
+    if (!apply) return { target, applied: false, runtime, organizations };
+    requireRuntime(runtime);
+    // Rotation may leave access on only one workspace. Do not start granting
+    // the replacement role elsewhere while any unexpected ACL is still present.
+    const unsafe = organizations.find((org) => org.runtimeAcl === "unsafe");
+    if (unsafe)
+      throw new MaintenanceError(
+        `Workspace runtime ACL is unsafe for organization ${JSON.stringify(unsafe.organizationId)}. ` +
+          `Destination is ${unsafe.status}. Contact destination is ${unsafe.contactStatus}. Workspace identity is ${unsafe.identityStatus}.`,
+      );
 
     const { copyWorkspaceTables } = await import("../features/workspace-schema/copy");
     for (const { organizationId, legacy, contactLegacy, contactStatus } of organizations) {
@@ -247,7 +285,8 @@ export async function runMaintenance(connectionString: string, args: string[]) {
           async (tx) => {
             await checkTarget(tx, database);
             await requireShutdown(tx);
-            const [current] = await inventory(tx, organizationId);
+            requireRuntime(await runtimeConfiguration(tx), runtime);
+            const [current] = await inventory(tx, runtime, organizationId);
             if (current?.status !== "absent" && current?.status !== "bound")
               throw new MaintenanceError(`Destination is ${current?.status ?? "missing"}.`);
             if (current.contactStatus !== "absent" && current.contactStatus !== "bound")
@@ -256,6 +295,8 @@ export async function runMaintenance(connectionString: string, args: string[]) {
               throw new MaintenanceError("Contact binding changed since the initial inventory.");
             if (current.identityStatus === "untrusted" || current.identityStatus === "incomplete")
               throw new MaintenanceError(`Workspace identity is ${current.identityStatus}.`);
+            if (current.runtimeAcl === "unsafe")
+              throw new MaintenanceError("Workspace runtime ACL is unsafe.");
             if (
               current.contactLegacy.payloads !== contactLegacy.payloads ||
               contactTables.some((table) => current.contactLegacy[table] !== contactLegacy[table])
@@ -272,7 +313,12 @@ export async function runMaintenance(connectionString: string, args: string[]) {
               throw new MaintenanceError(
                 "Copied contact counts differ from the initial inventory.",
               );
-            verifyFinalInventory([current], await inventory(tx, organizationId));
+            if (runtime.status === "configured" && current.runtimeAcl === "missing") {
+              requireRuntime(await runtimeConfiguration(tx), runtime);
+              await tx.execute(sql`SELECT public.grant_workspace_runtime(${organizationId})`);
+            }
+            requireRuntime(await runtimeConfiguration(tx), runtime);
+            verifyFinalInventory([current], await inventory(tx, runtime, organizationId));
             await requireShutdown(tx);
           },
           { isolationLevel: "repeatable read" },
@@ -287,8 +333,9 @@ export async function runMaintenance(connectionString: string, args: string[]) {
       }
     }
     const final = await inspect();
-    verifyFinalInventory(organizations, final);
-    return { target, applied: true, organizations: final };
+    requireRuntime(final.runtime, runtime);
+    verifyFinalInventory(organizations, final.organizations);
+    return { target, applied: true, ...final };
   } finally {
     await client.end();
   }

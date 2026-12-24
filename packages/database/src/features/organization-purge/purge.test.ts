@@ -67,17 +67,18 @@ test("purging scoped variant catalogs removes their records and keeps another wo
 
 /** Every row of every table, as JSON text, so a table added later is covered without a change. */
 async function allRows() {
-  const tables = await f.db.execute<{ namespace: string; name: string }>(
-    sql`SELECT schemaname AS namespace, tablename AS name FROM pg_tables
-      WHERE schemaname IN ('public', ${a}, ${b}) ORDER BY schemaname, tablename`,
+  const tables = await f.db.execute<{ schema: string; name: string }>(
+    sql`SELECT schemaname AS schema, tablename AS name FROM pg_tables
+      WHERE schemaname = 'public' OR schemaname IN (SELECT schema_name FROM workspace_schemas)
+      ORDER BY schemaname, tablename`,
   );
   const rows = new Map<string, string[]>();
-  for (const { namespace, name } of tables)
+  for (const { schema, name } of tables)
     rows.set(
-      namespace === "public" ? name : `${namespace}.${name}`,
+      schema === "public" ? name : `${schema}.${name}`,
       (
         await f.db.execute<{ row: string }>(
-          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(namespace)}.${sql.identifier(name)} t`,
+          sql`SELECT row_to_json(t)::text AS row FROM ${sql.identifier(schema)}.${sql.identifier(name)} t`,
         )
       ).map((row) => row.row),
     );
@@ -91,9 +92,10 @@ async function uuidKeys() {
       ELSE n.nspname || '.' || c.relname END AS table, a.attname AS key
     FROM pg_index i
     JOIN pg_class c ON c.oid = i.indrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname IN ('public', ${a}, ${b})
+    JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = i.indkey[0]
-    WHERE i.indisprimary AND i.indnatts = 1 AND a.atttypid = 'uuid'::regtype`);
+    WHERE i.indisprimary AND i.indnatts = 1 AND a.atttypid = 'uuid'::regtype
+      AND (n.nspname = 'public' OR n.nspname IN (SELECT schema_name FROM workspace_schemas))`);
   return new Map(keys.map((row) => [row.table, row.key]));
 }
 

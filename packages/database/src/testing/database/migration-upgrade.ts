@@ -19,6 +19,7 @@ export async function withMigrationUpgrade(
     upgrade: (...pauses: UpgradePause[]) => Promise<void>,
   ) => Promise<void>,
   through?: string,
+  afterDisconnect?: (connectionString: string) => Promise<void>,
 ) {
   const base = testDatabaseURL();
   const admin = postgres(base.href, { max: 1 });
@@ -71,6 +72,13 @@ export async function withMigrationUpgrade(
       }
       await migrate(db, { migrationsFolder: targetFolder });
     });
+    if (afterDisconnect) {
+      await connection.end();
+      connection = undefined;
+      await migrationConnection.end();
+      migrationConnection = undefined;
+      await afterDisconnect(url.href);
+    }
   } finally {
     try {
       await connection?.end();

@@ -5,6 +5,8 @@ import { RepositoryContext } from "../../../core/repository-context";
 import { measureDatabaseWork } from "../../../measurement";
 import { setupDatabase } from "../../../testing/database/database";
 import { rejection } from "../../../testing/rejection";
+import { grantRepository } from "../../../testing/workspace-runtime";
+import { verifyWorkspaceRuntime } from "../../workspace-schema/runtime-readiness";
 import { loadExtensionSchemas, provisionExtensionFields, readExtensionSchema } from "./catalog";
 import { expect, test } from "bun:test";
 import { sql } from "drizzle-orm";
@@ -20,15 +22,11 @@ test("restricted catalog creates and refreshes typed columns for all workspace r
   const result = await rejection(
     f.db.transaction(async (tx) => {
       await tx.execute(sql`CREATE ROLE ${role} NOLOGIN`);
-      await tx.execute(sql`GRANT SELECT ON public.actors, public.entities, public.member,
-      public.user_agents, public.organization_apps, public.workspace_schemas TO ${role}`);
-      await tx.execute(sql`GRANT SELECT, INSERT, UPDATE (revision, write_revision)
-      ON public.object_extension_schemas TO ${role}`);
-      await tx.execute(sql`GRANT SELECT, INSERT, UPDATE (definition)
-      ON public.object_extension_fields TO ${role}`);
+      await grantRepository(tx, role);
       await tx.execute(sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`);
       await tx.execute(sql`SELECT public.grant_workspace_runtime(${f.orgA})`);
       await tx.execute(sql`SET LOCAL ROLE ${role}`);
+      expect((await verifyWorkspaceRuntime(tx, f.orgA)).status).toBe("safe");
       const admin = new RepositoryContext(tx, ctx().scope);
       for (const [objectKey, table] of [
         ["project", "projects"],
