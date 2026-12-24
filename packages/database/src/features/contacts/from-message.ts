@@ -3,6 +3,7 @@ import {
   type ContactFromMessageInput,
   type ContactFromMessageResult,
 } from "@substrate/contracts/contacts/from-message";
+import { companyFields } from "@substrate/contracts/contacts/input";
 
 import { parseInput } from "../../core/contacts/inputs";
 import { commit } from "../../core/effects";
@@ -43,7 +44,7 @@ export async function createContactFromMessageInContext(
     const fingerprint = requestFingerprint({
       messageId: value.messageId,
       kind: value.kind,
-      fields: value.fields,
+      fields: value.kind === "company" ? companyFields.parse(value.fields) : value.fields,
       consentToRecordAudience: value.consentToRecordAudience,
       associate: value.associate,
     });

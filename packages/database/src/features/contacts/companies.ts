@@ -15,10 +15,12 @@ import {
 import { contacts } from "../../core/contacts/schema";
 import { archiveFilter, requireUnarchived, setArchived } from "../../core/entities/archive";
 import { normalizeObjectPatch, prepareObjectPatch, readObjectValues } from "../../core/objects";
+import { fieldActive, requireActiveFields } from "../../core/objects/availability";
 import { objectChanges } from "../../core/objects/events";
 import { pageSize, type RepositoryContext } from "../../core/repository-context";
 import { previousRequest, recordRequest, requestFingerprint } from "../../core/requests/once";
 import { containsText } from "../../core/search/matching";
+import { ConflictError } from "../../errors";
 import { recordActivity } from "../activity/activity";
 import { companyPageWhere, readAuthorizedCompany } from "./company-queries";
 import { and, asc, eq } from "drizzle-orm";
@@ -77,6 +79,11 @@ export function companiesRepository(context: RepositoryContext) {
       const value = { ...parsed, ...normalizeObjectPatch(definition, parsed) };
       if (input.requestId !== undefined) parseInput(z.uuid(), input.requestId);
       return context.transaction(async (ctx) => {
+        await requireActiveFields(ctx, "company", {
+          website: input.website,
+          domain: input.domain,
+          summary: input.summary,
+        });
         const fingerprint = requestFingerprint(value);
         const previous = input.requestId
           ? await previousRequest(ctx, "company", input.requestId, fingerprint)
@@ -121,6 +128,7 @@ export function companiesRepository(context: RepositoryContext) {
       return context.transaction(async (ctx) => {
         const access = await ctx.requireAccess(id, "edit", { type: "company" });
         requireUnarchived(access.entity, "Restore the company first.");
+        await requireActiveFields(ctx, "company", value);
         const previous = await readAuthorizedCompany(ctx, access);
         const before = readObjectValues(definition, previous);
         const plan = prepareObjectPatch(definition, before, value);
@@ -135,10 +143,16 @@ export function companiesRepository(context: RepositoryContext) {
         else await ctx.touch(id);
         if (fields) {
           // SAFETY: Only normalized, code-bound company columns enter the domain partition.
-          await ctx.db
+          const patch = fields as Partial<typeof companies.$inferInsert>;
+          const [updated] = await ctx.db
             .update(companies)
-            .set(fields as Partial<typeof companies.$inferInsert>)
-            .where(target(id));
+            .set(patch)
+            .where(
+              and(target(id), ...Object.keys(fields).map((id) => fieldActive(org, "company", id))),
+            )
+            .returning({ entityId: companies.entityId });
+          if (!updated)
+            throw new ConflictError("Company fields changed. Reload the record and try again.");
         }
         changed(ctx, id);
         await recordActivity(

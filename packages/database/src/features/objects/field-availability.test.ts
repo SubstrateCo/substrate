@@ -31,23 +31,36 @@ const ctx = (actorEntityId = f.alice, organizationId = f.orgA) =>
   new RepositoryContext(f.db, { organizationId, actorEntityId });
 const retire = { action: "retire", expectedSchemaVersion: 0 } as const;
 
-test("primary IDs are protected while optional fields leave discovery until restored", async () => {
+test("only primary fields define identity; workflow, structural and unsupported fields stay bound", async () => {
   for (const [objectKey, fieldId] of [
     ["task", "title"],
     ["project", "name"],
     ["company", "name"],
     ["contact", "displayName"],
+    ["task", "status"],
+    ["task", "assigneeActorEntityId"],
+    ["task", "projectEntityId"],
+    ["task", "parentTaskEntityId"],
+    ["project", "archivedByActorEntityId"],
+    ["contact_interaction", "occurredAt"],
+    ["contact_interaction", "summary"],
   ] as const) {
+    const definition = await objectsRepository(ctx()).get({ kind: "builtin", key: objectKey });
+    expect(definition.fields.find((field) => field.id === fieldId)?.requiredForIdentity).toBe(
+      definition.primaryFieldId === fieldId,
+    );
     expect(
       await rejection(changeObjectFieldAvailability(ctx(), { ...retire, objectKey, fieldId })),
     ).toBeInstanceOf(ValidationError);
   }
+});
+
+test("supported optional fields leave discovery until restored", async () => {
   for (const [objectKey, fieldId] of [
-    ["task", "status"],
+    ["task", "priority"],
     ["project", "description"],
     ["contact", "notes"],
     ["company", "website"],
-    ["contact_interaction", "occurredAt"],
   ] as const) {
     const input = { ...retire, objectKey, fieldId };
     const fields = async () =>

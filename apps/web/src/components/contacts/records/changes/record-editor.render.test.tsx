@@ -46,7 +46,7 @@ test("creating from a message returns a draft without saving or closing before c
   }
 });
 
-test("a contact edit saves the contact fields and closes only after success", async () => {
+test("a rename omits unchanged notes and closes only after success", async () => {
   writeContact.mockClear();
   const response = Promise.withResolvers<{ entityId: string }>();
   writeContact.mockImplementationOnce(() => response.promise);
@@ -80,9 +80,9 @@ test("a contact edit saves the contact fields and closes only after success", as
         entityId: "contact",
         organizationId: "org",
         displayName: "Ada Lovelace",
-        notes: "Morning calls",
       },
     });
+    expect(writeContact.mock.calls[0]?.[0]).not.toHaveProperty("data.notes");
   } finally {
     view.unmount();
   }
