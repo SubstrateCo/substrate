@@ -3,4 +3,3 @@ export { objectsRepository } from "./discovery";
 export { publishVariantCatalog, readVariantCatalog } from "./variants/catalog";
 export type { VariantScope } from "./variants/catalog";
 export { queryVariantRecordIds } from "./variants/query";
-export { readVariantMetadata } from "./variants/records";

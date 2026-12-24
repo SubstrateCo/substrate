@@ -102,8 +102,6 @@ export function fieldValues(value: JsonValue, field: string): string[] {
 export const id = z.uuid();
 export const timestamp = utcTimestamp;
 export const level = z.enum(permissionLevels);
-/** People with direct access to a table or interface. */
-export const members = z.array(z.object({ actorEntityId: id, level }));
 /** A customer record as the contact and company handlers return it. */
 export const jsonRecord = z.record(z.string(), z.json());
 export const recordResult = z.object({ record: z.object({ entityId: id }).catchall(z.json()) });

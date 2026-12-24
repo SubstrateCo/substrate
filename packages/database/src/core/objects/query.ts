@@ -62,7 +62,7 @@ export function scalarFieldBinding<Value, Selection extends AnyColumn | SQL>(
 }
 
 /** Callers validate field/operator compatibility and supply typed, parsed SQL operands. */
-export function scalarPredicate(
+function scalarPredicate(
   expression: SQL,
   operator: Extract<FieldOperator, "eq" | "neq" | "contains" | "gt" | "gte" | "lt" | "lte">,
   value: SQL,
