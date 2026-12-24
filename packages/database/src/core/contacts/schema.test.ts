@@ -1,9 +1,10 @@
 import { setupDatabase } from "../../testing/database/database";
 import { rejection } from "../../testing/rejection";
-import { contactIdentifiers } from "./schema";
+import { workspaceContacts } from "./workspace";
 import { describe, expect, test } from "bun:test";
 
 const f = setupDatabase();
+const { contactIdentifiers } = workspaceContacts(f.orgA);
 
 describe("contact identifiers", () => {
   test("identifiers reference a contact in the same organization", async () => {
@@ -22,6 +23,14 @@ describe("contact identifiers", () => {
       await rejection(
         f.db
           .insert(contactIdentifiers)
+          .values({ ...identifier, organizationId: f.orgB })
+          .execute(),
+      ),
+    ).toMatchObject({ cause: { code: "23514" } });
+    expect(
+      await rejection(
+        f.db
+          .insert(workspaceContacts(f.orgB).contactIdentifiers)
           .values({ ...identifier, organizationId: f.orgB })
           .execute(),
       ),
