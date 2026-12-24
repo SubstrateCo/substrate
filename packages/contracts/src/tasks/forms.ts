@@ -1,13 +1,12 @@
-import { tasksWrite, taskFields as taskFieldSchema } from "./input.ts";
+import { projectFields, taskFields as taskFieldSchema } from "./input.ts";
 import { taskLinkRelations } from "./links.ts";
 import { z } from "zod";
 
 const taskFields = taskFieldSchema.shape;
-const projectFields = tasksWrite.options[1].shape;
 
 export const projectFormSchema = z.object({
-  name: z.string().trim().min(1, "Enter a project name.").max(projectFields.name.maxLength!),
-  description: projectFields.description,
+  name: z.string().trim().min(1, "Enter a project name.").max(projectFields.shape.name.maxLength!),
+  description: projectFields.shape.description,
 });
 
 export function taskFormSchema(assigneeIds: string[]) {
