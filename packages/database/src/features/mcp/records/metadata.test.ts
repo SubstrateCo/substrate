@@ -89,11 +89,22 @@ test("metadata is optional and project reads include task definitions and projec
   });
   const task = read.metadata?.objects.find((object) => object.identity.key === "task");
   expect(task).toMatchObject({ revision: 1, extensionRevision: 1 });
-  expect(task?.fields.find((field) => field.id === "title")?.operations).toContain("write");
+  expect(task?.fields.find((field) => field.id === "title")).toMatchObject({
+    operations: ["read", "write"],
+    requiredForIdentity: true,
+    canDelete: false,
+  });
   expect(task?.fields.find((field) => field.id === "status")).toMatchObject({
     protected: true,
     operations: ["read"],
+    requiredForIdentity: false,
+    canDelete: false,
   });
+  for (const id of ["priority", "dueDate", "description", field.id])
+    expect(task?.fields.find((item) => item.id === id)).toMatchObject({
+      requiredForIdentity: false,
+      canDelete: false,
+    });
   expect(JSON.stringify(read.metadata)).not.toContain('"binding"');
 });
 

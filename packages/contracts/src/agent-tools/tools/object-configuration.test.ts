@@ -106,6 +106,15 @@ test("publication rejects caller-controlled risk, approvals and read-only revisi
   expect(publishObjectConfiguration.safeParse({ ...input, requestId: undefined }).success).toBe(
     false,
   );
+  const field = { id: requestId, type: "text", name: "Country" };
+  for (const override of [{ requiredForIdentity: false }, { canDelete: true }]) {
+    expect(
+      publishObjectConfiguration.safeParse({
+        ...input,
+        configuration: { ...nativeConfiguration, fields: [{ ...field, ...override }] },
+      }).success,
+    ).toBe(false);
+  }
 });
 
 test("read and publish results carry the configuration needed for the next edit", () => {
