@@ -1,4 +1,5 @@
 import { fieldColumnName, workspaceSchemaName } from "../../core/objects/storage/names";
+import { RepositoryContext } from "../../core/repository-context";
 import { testDatabase } from "../../testing/database/connection";
 import { withMigrationUpgrade } from "../../testing/database/migration-upgrade";
 import { rejection } from "../../testing/rejection";
@@ -13,6 +14,8 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
   try {
     await withMigrationUpgrade(async (client, upgrade) => {
       const db = drizzle(client);
+      const org = "lookup";
+      const agentId = crypto.randomUUID();
       await upgrade({
         after: "0107_workspace_runtime_privileges",
         async run() {
@@ -22,14 +25,20 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
           await db.execute(
             sql`GRANT EXECUTE ON FUNCTION public.workspace_runtime_role() TO ${role}`,
           );
+          await db.execute(
+            sql`INSERT INTO public.organization (id,name,slug) VALUES (${org},'Lookup','lookup')`,
+          );
+          await db.execute(sql`INSERT INTO public."user" (id,name,email)
+            VALUES ('alice','Alice','alice@example.com')`);
+          await db.execute(sql`INSERT INTO public.member (id,organization_id,user_id)
+            VALUES ('alice-member',${org},'alice')`);
+          await db.execute(sql`INSERT INTO public.user_agents
+            (id,organization_id,user_id,name,instructions,harness,avatar_code)
+            VALUES (${agentId},${org},'alice','Research','','claude','100000')`);
         },
       });
       await db.execute(sql`SET ROLE ${role}`);
-      const org = "lookup";
       const ns = workspaceSchemaName({ organizationId: org });
-      await db.execute(
-        sql`INSERT INTO public.organization (id,name,slug) VALUES (${org},'Lookup','lookup')`,
-      );
       await db.execute(sql`INSERT INTO public.object_extension_schemas (organization_id,object_key)
         VALUES (${org},'task'),(${org},'contact')`);
       const ref = (type: string, multiple: boolean) => ({
@@ -41,7 +50,13 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
       });
       const one = ref("project", false);
       const many = ref("contact", true);
-      const people = ref("actor", true);
+      const people = {
+        ...ref("actor", true),
+        reference: {
+          target: { type: "entities", types: ["actor"] },
+          inverse: "referenced_by_extension",
+        },
+      };
       const lookup = {
         id: crypto.randomUUID(),
         name: "Title",
@@ -67,23 +82,48 @@ test("0108 keeps lookup and record fields virtual under the designated 0107 role
       const project = crypto.randomUUID();
       const contact = crypto.randomUUID();
       const other = crypto.randomUUID();
-      const actor = crypto.randomUUID();
+      const human = crypto.randomUUID();
+      const agent = crypto.randomUUID();
       await db.execute(sql`INSERT INTO public.entities (organization_id,entity_id,entity_type,access_entity_id)
         VALUES (${org},${project},'project',${project}),(${org},${task},'task',${project}),
           (${org},${contact},'contact',${contact}),(${org},${other},'contact',${other}),
-          (${org},${actor},'actor',${actor})`);
-      await db.execute(
-        sql`INSERT INTO public.actors (organization_id,entity_id,type) VALUES (${org},${actor},'agent')`,
-      );
+          (${org},${human},'actor',${human}),(${org},${agent},'actor',${agent})`);
+      await db.execute(sql`INSERT INTO public.actors (organization_id,entity_id,type,user_id,user_agent_id)
+        VALUES (${org},${human},'human','alice',NULL),(${org},${agent},'agent',NULL,${agentId})`);
+      const ctx = RepositoryContext.forRead(db, { organizationId: org, actorEntityId: human });
+      expect((await ctx.requireActiveActor(human)).type).toBe("human");
+      expect((await ctx.requireActiveActor(agent)).type).toBe("agent");
       await db.execute(sql`INSERT INTO public.object_extension_values (organization_id,object_key,entity_id)
         VALUES (${org},'task',${task})`);
-      const links = await db.execute(sql`INSERT INTO public.object_extension_references
+      await db.execute(sql`INSERT INTO public.object_extension_references
         (organization_id,object_key,entity_id,field_id,referenced_entity_id,position) VALUES
         (${org},'task',${task},${one.id},${project},0),
         (${org},'task',${task},${many.id},${contact},0),
         (${org},'task',${task},${many.id},${other},1),
-        (${org},'task',${task},${people.id},${actor},0) RETURNING kind`);
-      expect(links.map((row) => row.kind)).toEqual(["record", "record", "record", "record"]);
+        (${org},'task',${task},${people.id},${human},0),
+        (${org},'task',${task},${people.id},${agent},1)`);
+      const links =
+        await db.execute(sql`SELECT f.field_id, f.kind AS field_kind, r.kind AS reference_kind,
+        r.referenced_entity_type, r.referenced_table_entity_id,
+        array_agg(r.referenced_entity_id ORDER BY r.position) AS targets
+        FROM public.object_extension_references r JOIN public.object_extension_fields f
+          USING (organization_id, object_key, field_id)
+        WHERE r.organization_id = ${org} AND r.entity_id = ${task}
+        GROUP BY f.field_id, f.kind, r.kind, r.referenced_entity_type, r.referenced_table_entity_id`);
+      expect(links).toHaveLength(3);
+      for (const [field, targets] of [
+        [people, [human, agent]],
+        [one, [project]],
+        [many, [contact, other]],
+      ] as const)
+        expect(links.find((row) => row.field_id === field.id)).toEqual({
+          field_id: field.id,
+          field_kind: "record",
+          reference_kind: "record",
+          referenced_entity_type: null,
+          referenced_table_entity_id: null,
+          targets,
+        });
       expect(
         await rejection(
           db.execute(sql`INSERT INTO public.object_extension_references
