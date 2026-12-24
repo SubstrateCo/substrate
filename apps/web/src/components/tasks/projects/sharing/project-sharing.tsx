@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
 import { ProjectDiscussionAgents } from "../editor/project-discussion-agents";
+import { ProjectRevocation } from "./project-revocation";
 import { ResponsiveAction } from "@/components/feedback/actions/responsive-action";
 import { useFocusReturn } from "@/components/feedback/dialogs/use-focus-return";
 import type { AccessPerson } from "@/components/people/access-list";
@@ -34,6 +35,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
   const button = useRef<HTMLButtonElement>(null);
   const focus = useFocusReturn(button);
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState<AccessPerson | null>(null);
   const agents = useQuery({
     ...discussionAgentsQueryOptions(organizationId, projectEntityId),
     enabled: open,
@@ -91,12 +93,13 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
           people={people}
           members={detail.members}
           pending={share.isPending || undo.isPending}
+          onReviewRemoval={(person) => {
+            share.reset();
+            setRemoving(person);
+          }}
           onSave={async (actorEntityId, next) => {
             const member = detail.members.find((item) => item.actorEntityId === actorEntityId);
-            if (next === null) {
-              await share.mutateAsync({ action: "revoke", ...scope, actorEntityId });
-              return;
-            }
+            if (next === null) return;
             await share.mutateAsync({ action: "share", ...scope, actorEntityId, level: next });
             const previous = member?.level;
             if (!member || !previous || previous === next) return;
@@ -106,6 +109,7 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
           }}
           onClose={() => {
             share.reset();
+            setRemoving(null);
             setOpen(false);
           }}
           onRestoreFocus={focus.restore}
@@ -123,6 +127,27 @@ export function ProjectSharing({ projectEntityId }: { projectEntityId: string })
               content: <ProjectDiscussionAgents projectEntityId={projectEntityId} />,
             },
           ]}
+        />
+      )}
+      {open && canManage && removing && (
+        <ProjectRevocation
+          {...scope}
+          project={project}
+          person={removing}
+          pending={share.isPending}
+          error={share.error}
+          onClose={() => setRemoving(null)}
+          onConfirm={(options) =>
+            share.mutate(
+              { action: "revoke", ...scope, actorEntityId: removing.entityId, ...options },
+              {
+                onSuccess: () => {
+                  setRemoving(null);
+                  toast.success("Direct access removed.");
+                },
+              },
+            )
+          }
         />
       )}
     </>

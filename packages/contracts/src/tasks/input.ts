@@ -11,6 +11,7 @@ import { z } from "zod";
 
 export const projectList = workspaceInput.extend({ archived: recordListFields.archived });
 export const projectRequest = workspaceInput.extend({ projectEntityId: z.uuid() });
+export const projectRevocationRequest = projectRequest.extend({ actorEntityId: z.uuid() });
 const taskRequest = projectRequest.extend({ taskEntityId: z.uuid() });
 /** Named tasks of a project, comma-separated: as many as one realtime hint names. */
 export const projectTasksRequest = projectRequest.extend({
@@ -94,7 +95,16 @@ export const tasksWrite = z.discriminatedUnion("action", [
     actorEntityId: z.uuid(),
     level: z.enum(permissionLevels),
   }),
-  projectRequest.extend({ action: z.literal("revoke"), actorEntityId: z.uuid() }),
+  projectRevocationRequest
+    .extend({
+      action: z.literal("revoke"),
+      expectedAccessVersion: z.int().nonnegative().optional(),
+      unassignTasks: z.literal(true).optional(),
+    })
+    .refine(
+      (input) => !input.unassignTasks || input.expectedAccessVersion !== undefined,
+      "Review assignments before removing access.",
+    ),
   projectRequest.extend({ action: z.literal("setProjectPicture"), image: projectIcon }),
   projectRequest.extend({ action: z.literal("archiveProject") }),
   projectRequest.extend({ action: z.literal("restoreProject") }),

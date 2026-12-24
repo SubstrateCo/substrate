@@ -435,6 +435,9 @@ function tasksWriteTargets(client: QueryClient, input: TasksWrite, id: string): 
       ];
       return [
         ...work(input.projectEntityId),
+        ...(input.action === "revoke" && input.unassignTasks
+          ? followUpsIn(input.projectEntityId)
+          : []),
         { queryKey: queryKeys.messagePages(organizationId), linksTo: entityIds },
         ...entityIds.flatMap((entityId) => [
           { queryKey: queryKeys.related(organizationId, entityId) },

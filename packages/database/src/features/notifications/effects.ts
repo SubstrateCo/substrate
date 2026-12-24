@@ -35,7 +35,7 @@ type Target =
  */
 export async function readAssignmentAlerts(
   ctx: RepositoryContext,
-  entityId: string,
+  entityId: string | string[],
   recipientActorEntityId?: string,
 ) {
   const read = await ctx.db
@@ -44,7 +44,9 @@ export async function readAssignmentAlerts(
     .where(
       and(
         eq(notifications.organizationId, ctx.scope.organizationId),
-        eq(notifications.entityId, entityId),
+        Array.isArray(entityId)
+          ? inArray(notifications.entityId, entityId)
+          : eq(notifications.entityId, entityId),
         eq(notifications.kind, "assignment"),
         isNull(notifications.readAt),
         recipientActorEntityId
