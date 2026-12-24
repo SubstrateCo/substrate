@@ -1,8 +1,9 @@
 import { headerAlias, headerOn } from "../../core/entities/header";
-import { tasks } from "./tasks.schema";
+import type { tasks, workspaceTasks } from "./tasks.schema";
 
 export const taskHeader = headerAlias("task_header");
-export const taskHeaderOn = headerOn(taskHeader, tasks);
+export const taskHeaderOn = (tasks: ReturnType<typeof workspaceTasks>) =>
+  headerOn(taskHeader, tasks);
 
 export type TaskRow = typeof tasks.$inferSelect & {
   title: string;

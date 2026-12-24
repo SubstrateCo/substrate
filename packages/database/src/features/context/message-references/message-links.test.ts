@@ -5,7 +5,7 @@ import { AccessDeniedError, ConflictError, ValidationError } from "../../../erro
 import {
   entityGrants,
   idempotentRequests,
-  tasks,
+  workspaceTasks,
   entityActivity,
   notifications,
 } from "../../../schema";
@@ -207,7 +207,7 @@ test("source creation rejects task viewers and foreign or unsupported references
   const person = f.alice;
   expect(await rejection(context().attach(reply.id, person))).toBeInstanceOf(AccessDeniedError);
   const contact = await repos.contacts.create({ displayName: "Customer" });
-  expect(await f.db.select().from(tasks)).toEqual([]);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toEqual([]);
   expect(
     await f.db.select().from(entityActivity).where(eq(entityActivity.entityType, "task")),
   ).toEqual([]);

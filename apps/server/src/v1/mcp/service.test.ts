@@ -1,6 +1,6 @@
 import { mcpTools } from "@substrate/contracts/agent-tools/tools";
 
-import { idempotentRequests, tasks } from "../../../../../packages/database/src/schema";
+import { idempotentRequests, workspaceTasks } from "../../../../../packages/database/src/schema";
 import { mcpFixture } from "../../../../../packages/database/src/testing/agent-work/mcp";
 import { dmTurn } from "../../../../../packages/database/src/testing/agent-work/turns";
 import { setupDatabase } from "../../../../../packages/database/src/testing/database/database";
@@ -125,6 +125,6 @@ test("invalid fresh tool output rolls back its write and never reaches the publi
     output.mockRestore();
   }
   expect(published).toBe(false);
-  expect(await f.db.select().from(tasks)).toEqual([]);
+  expect(await f.db.select().from(workspaceTasks(f.orgA))).toEqual([]);
   expect(await f.db.select().from(idempotentRequests)).toEqual([]);
 });

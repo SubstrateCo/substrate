@@ -12,7 +12,7 @@ import { ValidationError } from "../../errors";
 import { applicationEvents } from "../events";
 import { taskHeader, taskHeaderOn } from "../tasks/record";
 import { taskRepository } from "../tasks/repository";
-import { tasks } from "../tasks/tasks.schema";
+import { workspaceTasks } from "../tasks/tasks.schema";
 import { and, asc, eq, notInArray } from "drizzle-orm";
 
 export async function createFollowUp(
@@ -63,6 +63,7 @@ export async function createFollowUp(
 export async function followUps(context: RepositoryContext, entityId: string) {
   await requireAppEnabled(context, "tasks");
   await context.requireAccess(entityId, "view");
+  const tasks = workspaceTasks(context.scope.organizationId);
   const rows = await context.db
     .select({
       entityId: tasks.entityId,
@@ -80,7 +81,7 @@ export async function followUps(context: RepositoryContext, entityId: string) {
         createdFromLink(tasks.entityId, entityId),
       ),
     )
-    .innerJoin(taskHeader, taskHeaderOn)
+    .innerJoin(taskHeader, taskHeaderOn(tasks))
     .where(
       and(
         eq(entityLinks.organizationId, context.scope.organizationId),
