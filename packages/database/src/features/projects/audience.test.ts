@@ -1,7 +1,7 @@
 import { organizationApps } from "../../core/apps/schema";
 import { entities } from "../../core/entities/schema";
 import { member } from "../../core/organizations/schema";
-import { entityReaders } from "../../core/permissions/visibility";
+import { entityAccessLevel, entityReaders } from "../../core/permissions/visibility";
 import { RepositoryContext } from "../../core/repository-context";
 import { wordPrefixQuery } from "../../core/search/matching";
 import { AccessDeniedError } from "../../errors";
@@ -11,9 +11,39 @@ import { connectOrganizations } from "../../testing/messaging";
 import { rejection } from "../../testing/rejection";
 import { searchRecords } from "../context/records/search";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
+
+test("revocation previews match live access after removal and preserve workspace assignments", async () => {
+  const alice = f.forActor(f.alice);
+  const bob = f.forActor(f.bob);
+  const scope = { organizationId: f.orgA, actorEntityId: f.bob };
+  for (const [audience, expected] of [
+    ["private", null],
+    ["workspace_view", "view"],
+    ["workspace_edit", "edit"],
+  ] as const) {
+    const project = await alice.projects.create({ name: audience, audience });
+    await alice.projects.share(project.entityId, f.bob, "owner");
+    const task = await alice.tasks.create({
+      projectEntityId: project.entityId,
+      title: "Assigned",
+      assigneeActorEntityId: expected ? f.bob : null,
+    });
+    const [preview] = await f.db.execute(sql`SELECT
+      ${entityAccessLevel(scope, project.entityId, { withoutGrant: true })} AS remaining,
+      ${entityAccessLevel(scope, project.entityId)} AS current_level`);
+    expect(preview).toMatchObject({ remaining: expected, current_level: "owner" });
+    await alice.projects.revoke(project.entityId, f.bob);
+    if (expected) {
+      expect(await f.accessLevel(f.bob, task.entityId)).toBe(expected);
+      expect((await bob.tasks.get(task.entityId)).assigneeActorEntityId).toBe(f.bob);
+    } else {
+      expect(await rejection(bob.tasks.get(task.entityId))).toBeInstanceOf(AccessDeniedError);
+    }
+  }
+});
 
 test("project audiences reach search, tasks and discussion readers without adding grants", async () => {
   await f.verifyEmails();

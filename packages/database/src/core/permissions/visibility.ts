@@ -286,7 +286,7 @@ export function entityReaders(organizationId: string | SQLWrapper, entityId: SQL
 export function entityAccessLevel(
   scope: ScopeExpression,
   entityId: SQLWrapper | string,
-  { apps = true }: { apps?: boolean } = {},
+  { apps = true, withoutGrant = false }: { apps?: boolean; withoutGrant?: boolean } = {},
 ) {
   return sql`(SELECT ${inlineContainerAccessLevel(scope, { entityType: sql`c.entity_type`, workspaceLevel: sql`c.workspace_level` }, sql`g.level`)}
     FROM ${entities} e
@@ -294,6 +294,7 @@ export function entityAccessLevel(
       AND c.deleted_at IS NULL
     LEFT JOIN ${entityGrants} g ON g.organization_id = c.organization_id AND g.entity_id = c.entity_id
       AND g.actor_entity_id = ${permissionActorEntityId(scope)}
+      ${withoutGrant ? sql`AND false` : sql``}
     WHERE e.organization_id = ${scope.organizationId} AND e.entity_id = ${entityId}
       AND e.deleted_at IS NULL AND ${activeScopeActorCondition(scope)}
       ${apps ? sql`AND ${entityAppsEnabled(scope.organizationId, sql`e.entity_type`)}` : sql``})`;
