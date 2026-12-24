@@ -1,22 +1,93 @@
 import { columnDefinition } from "@substrate/contracts/objects/fields";
 
+import { actors } from "../../core/actors/schema";
 import { organizationApps } from "../../core/apps/schema";
+import { entities } from "../../core/entities/schema";
+import { objectExtensionSchemas } from "../../core/objects/extensions/schema";
 import { member } from "../../core/organizations/schema";
 import { RepositoryContext } from "../../core/repository-context";
 import { AccessDeniedError, AppDisabledError, ValidationError } from "../../errors";
 import { ownedAgent } from "../../testing/agent-work/agents";
 import { setupDatabase } from "../../testing/database/database";
+import { backendOf, untilBlockedBy } from "../../testing/locks";
 import { rejection } from "../../testing/rejection";
 import { provisionExtensionFields } from "./extensions/catalog";
 import { changeObjectFieldAvailability } from "./field-availability";
 import { readFieldManagement } from "./field-management";
 import { expect, test } from "bun:test";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 const f = setupDatabase();
 const context = (actorEntityId = f.alice) =>
   new RepositoryContext(f.db, { organizationId: f.orgA, actorEntityId });
 const task = { objectKey: "task" } as const;
+
+for (const action of ["retire", "restore"] as const) {
+  for (const wait of ["project", "project schema", "workspace schema"] as const) {
+    const disable = wait === "project schema";
+    test(`${action} rejects lost ${disable ? "actor access" : "admin role"} during ${wait} claim`, async () => {
+      const alice = f.forActor(f.alice);
+      const project =
+        wait === "workspace schema" ? undefined : await alice.projects.create({ name: "Shared" });
+      if (project) await alice.projects.share(project.entityId, f.bob, "owner");
+      await f.db.update(member).set({ role: "admin" }).where(eq(member.id, "bob-a"));
+      const fieldId = crypto.randomUUID();
+      const scope = { ...task, projectEntityId: project?.entityId };
+      await provisionExtensionFields(context(), {
+        ...task,
+        owner: project ? `project-task:${project.entityId}` : "workspace",
+        expectedSchemaVersion: 0,
+        fields: [columnDefinition.parse({ id: fieldId, name: "Estimate", type: "number" })],
+      });
+      if (action === "restore")
+        await changeObjectFieldAvailability(context(), {
+          ...scope,
+          fieldId,
+          action: "retire",
+          expectedSchemaVersion: 1,
+        });
+      const before = await readFieldManagement(context(f.bob), scope);
+      const { pending } = await context().transaction(async (tx) => {
+        // Hold the claim row without changing its compare-and-set version.
+        if (wait === "project" && project)
+          await tx.db
+            .update(entities)
+            .set({ accessVersion: sql`${entities.accessVersion}` })
+            .where(eq(entities.entityId, project.entityId));
+        else
+          await tx.db
+            .update(objectExtensionSchemas)
+            .set({ writeRevision: sql`${objectExtensionSchemas.writeRevision}` })
+            .where(
+              and(
+                eq(objectExtensionSchemas.organizationId, f.orgA),
+                eq(objectExtensionSchemas.objectKey, "task"),
+              ),
+            );
+        const holder = await backendOf(tx.db);
+        const pending = rejection(
+          changeObjectFieldAvailability(context(f.bob), {
+            ...scope,
+            fieldId,
+            action,
+            expectedSchemaVersion: before.schemaVersion,
+          }),
+        );
+        await untilBlockedBy(holder, pending);
+        if (!disable)
+          await tx.db.update(member).set({ role: "member" }).where(eq(member.id, "bob-a"));
+        else
+          await tx.db
+            .update(actors)
+            .set({ disabledAt: new Date() })
+            .where(eq(actors.entityId, f.bob));
+        return { pending };
+      });
+      expect(await pending).toBeInstanceOf(AccessDeniedError);
+      expect(await readFieldManagement(context(), scope)).toEqual(before);
+    });
+  }
+}
 
 test("management lists only reversible native bindings for each object", async () => {
   for (const [objectKey, ids] of [
