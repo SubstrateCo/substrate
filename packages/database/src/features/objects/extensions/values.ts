@@ -1,4 +1,4 @@
-import type { RowValues } from "@substrate/contracts/tables/input";
+import type { RowValues } from "@substrate/contracts/objects/fields";
 import type { TaskStatus } from "@substrate/contracts/tasks";
 
 import { entities } from "../../../core/entities/schema";

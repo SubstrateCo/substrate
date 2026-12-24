@@ -1,5 +1,5 @@
 import { requiredAppsForEntityType } from "@substrate/contracts/apps";
-import { columnDefinition } from "@substrate/contracts/tables/input";
+import { columnDefinition } from "@substrate/contracts/objects/fields";
 import {
   publishProjectTaskConfiguration as configurationInput,
   standardTaskConfiguration,
@@ -193,6 +193,8 @@ async function provisionFields(
       throw new ValidationError("This field belongs to another project.");
   }
   const allowed = new Set(input.fields.map((field) => field.id));
+  if (scopedFields(schema, previous).some((field) => !allowed.has(field.id)))
+    throw new ValidationError("Removing saved task fields is not supported.");
   const scoped = new Set(
     previous.variants.flatMap((variant) => variant.fields.map((field) => field.fieldId)),
   );

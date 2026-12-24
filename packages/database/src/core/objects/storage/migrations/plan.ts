@@ -1,4 +1,4 @@
-import { columnTypes } from "@substrate/contracts/tables/input";
+import { columnTypes } from "@substrate/contracts/objects/fields";
 
 import { ValidationError } from "../../../../errors";
 import type { ExtensionColumn } from "../../extensions/types";
