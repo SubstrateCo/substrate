@@ -23,7 +23,7 @@ import {
   ValidationError,
 } from "../../../errors";
 import { agentSessions } from "../../agent-work/queue/sessions.schema";
-import { conversationSubscribed } from "../../agent-work/subscriptions/events/match";
+import { conversationSubscribed } from "../../agent-work/subscriptions/events/writer-columns";
 import { agentTurns } from "../../agent-work/turns/turns.schema";
 import { recordSources } from "../../context/source";
 import { applicationEvents } from "../../events";

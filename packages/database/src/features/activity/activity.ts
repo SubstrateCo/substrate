@@ -28,7 +28,7 @@ import { entityCursor, type RepositoryContext } from "../../core/repository-cont
 import { AccessDeniedError, ValidationError } from "../../errors";
 import { responsibleColumns } from "../agent-work/admission/record-events";
 import { hasTaskWork } from "../agent-work/admission/task-scope";
-import { subscriptionColumns } from "../agent-work/subscriptions/events/activity-match";
+import { subscriptionColumns } from "../agent-work/subscriptions/events/writer-columns";
 import { revalidateObjectDefinitions } from "../agent-work/subscriptions/object-bindings";
 import { applicationEvents } from "../events";
 import { visibleConversations } from "../messaging/access";

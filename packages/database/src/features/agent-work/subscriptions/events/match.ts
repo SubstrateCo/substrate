@@ -33,7 +33,7 @@ import { agentSubscriptions } from "../subscriptions.schema";
 import { claimSubscriptionEvents, subscriptionReceipt } from "./event-receipts";
 import { matchVisibility } from "./match-visibility";
 import { resolveOverlaps } from "./overlap";
-import { and, eq, getTableName, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, isNull, or, sql } from "drizzle-orm";
 import { DateTime, Effect } from "effect";
 
 /** Who made the change. */
@@ -81,21 +81,6 @@ export function groupMatches(
       changedFields.some((field) => field !== "labelIds" && field !== "folder")
     );
   return changedFields.some((field) => subscription.changedFields.includes(field));
-}
-
-/**
- * A column for the read of a message's conversation: whether an active subscription hears its
- * messages. It is read with the conversation, so a message that no subscription hears costs no
- * query.
- */
-export function conversationSubscribed() {
-  // Drizzle leaves column references unqualified in a one-table select; see subscriptionColumns.
-  const id = sql.raw(`"${getTableName(messagingConversations)}"."id"`);
-  return sql<boolean>`EXISTS (
-    SELECT 1 FROM ${agentSubscriptions} sub
-    WHERE sub.scope_conversation_id = ${id} AND sub.status = 'active'
-      AND (sub.expires_at IS NULL OR sub.expires_at > now())
-  )`;
 }
 
 function subscriptionsWithActivity(db: DatabaseExecutor) {
