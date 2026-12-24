@@ -50,7 +50,7 @@ import { requireUnarchived } from "./archive";
 import { changeTaskLabels, initialTaskLabels } from "./labels";
 import { deleteArchivedProject, setProjectArchived } from "./lifecycle";
 import { projectObject, projectProjection } from "./object";
-import { queryProjects } from "./queries";
+import { queryProjects, taskDestinations } from "./queries";
 import { projectHeader, projectHeaderOn } from "./record";
 import { type projects, workspaceProjects } from "./schema";
 import {
@@ -659,6 +659,9 @@ export function projectRepository(context: RepositoryContext) {
       });
     },
     /** Active projects unless `archived` asks for archived ones or all. */
+    async taskDestinations() {
+      return taskDestinations(context);
+    },
     async list(archived: RecordArchiveState = "active") {
       return queryProjects(context, {}, archived);
     },

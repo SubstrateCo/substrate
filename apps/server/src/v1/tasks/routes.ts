@@ -44,6 +44,9 @@ export function createTasksRoutes(services: TasksService, scopes: Scopes) {
       scopes.workspace("query"),
       async (c) => respond(c, await services.getTaskInspector(c.var.scope, c.req.valid("query"))),
     )
+    .get("/task-destinations", v("query", workspaceInput), scopes.workspace("query"), async (c) =>
+      respond(c, await services.taskDestinations(c.var.scope)),
+    )
     .get("/projects", v("query", projectList), scopes.workspace("query"), async (c) =>
       respond(c, await services.listProjects(c.var.scope, c.req.valid("query"))),
     )

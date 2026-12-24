@@ -33,6 +33,7 @@ test("field availability refreshes mounted project fields and layout, then works
   });
   const unsubscribe = observer.subscribe(() => {});
   const affected = [
+    queryKeys.attentionFocus("user", "org"),
     queryKeys.taskConfiguration("org", "a"),
     queryKeys.project("org", "a"),
     queryKeys.taskInspector("org", "a"),
@@ -48,6 +49,7 @@ test("field availability refreshes mounted project fields and layout, then works
     key({ ...project, userId: "other" }),
     key({ ...scope, objectKey: "project" }),
     queryKeys.attention("user"),
+    queryKeys.attentionFocus("user", "other"),
   ];
   for (const queryKey of [...affected, ...workspace, ...untouched])
     client.setQueryData(queryKey, {});

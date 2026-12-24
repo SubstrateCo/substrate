@@ -466,6 +466,7 @@ function standalone(
       "getDetail",
       "getTasks",
       "getTaskInspector",
+      "taskDestinations",
       "taskConfiguration",
       "archivedTasks",
       "list",

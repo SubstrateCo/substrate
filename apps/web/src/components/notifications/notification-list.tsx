@@ -333,10 +333,14 @@ export function NotificationList() {
           <FocusDetail
             key={focusItemId(focused)}
             item={focused}
-            onCompleted={() => {
-              back();
-              void refreshFocus();
-            }}
+            onCompleted={
+              focus.isSuccess && focus.fetchStatus === "idle"
+                ? () => {
+                    back();
+                    void refreshFocus();
+                  }
+                : undefined
+            }
             onBack={back}
             decidingAccess={accessDecision.isPending}
             onAccessDecision={(accessRequestId, decision) =>

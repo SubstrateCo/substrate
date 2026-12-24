@@ -31,7 +31,7 @@ import { resourceState } from "@/lib/resource-state";
 import { useContactRecordMutation } from "@/queries/contact-records/mutations";
 import { followUpsOptions } from "@/queries/contact-records/options";
 import { useFieldAvailability } from "@/queries/objects/availability";
-import { projectsQueryOptions } from "@/queries/tasks/options";
+import { taskDestinationsOptions } from "@/queries/tasks/options";
 import { ListTodo } from "lucide-react";
 
 export function FollowUps({
@@ -149,7 +149,10 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
   const [draftError, setDraftError] = useState<Error>();
   const project = fields.status === "ready" && fields.supports("projectEntityId");
   const canCreate = project && writable("title");
-  const projects = useQuery({ ...projectsQueryOptions(organizationId), enabled: project });
+  const projects = useQuery({ ...taskDestinationsOptions(organizationId), enabled: project });
+  const ready = project && projects.isSuccess && projects.fetchStatus === "idle";
+  const destinations = ready ? projects.data : [];
+  const allowed = (id: string) => destinations.some((p) => p.entityId === id);
   const mutation = useContactRecordMutation(organizationId);
   const [requestId] = useState(() => crypto.randomUUID());
   const form = useForm({
@@ -157,7 +160,7 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: followUpFormSchema },
     onSubmit: ({ value }) => {
-      if (!canCreate) return;
+      if (!canCreate || !allowed(value.projectId)) return;
       const input = followUpFields(value, writable);
       if (!input) {
         setDraftError(new Error("A field you edited is unavailable. Your draft has been kept."));
@@ -177,13 +180,15 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
     },
   });
   return (
-    <form.Subscribe selector={(state) => !state.values.projectId || !state.values.consent}>
-      {(incomplete) => (
+    <form.Subscribe
+      selector={({ values }) => ({ projectId: values.projectId, consent: values.consent })}
+    >
+      {({ projectId, consent }) => (
         <FormDialog
           title="New follow-up"
           description="Create a task in an existing project. It links back to this customer record. No email or calendar invitation is sent."
           saveLabel="Create follow-up"
-          disabled={incomplete || !canCreate}
+          disabled={!consent || !canCreate || !allowed(projectId)}
           pending={mutation.isPending}
           error={draftError ?? projects.error ?? mutation.error}
           errorDescription={
@@ -212,12 +217,16 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
               {(field) => (
                 <SelectField
                   label="Project"
-                  value={field.state.value}
-                  onChange={field.handleChange}
+                  disabled={!destinations.length}
+                  value={allowed(field.state.value) ? field.state.value : ""}
+                  onChange={(id) => {
+                    form.setFieldValue("consent", false);
+                    field.handleChange(id);
+                  }}
                   onBlur={field.handleBlur}
                   options={[
                     { value: "", label: "None" },
-                    ...(resourceState(projects).data ?? []).map((p) => ({
+                    ...destinations.map((p) => ({
                       value: p.entityId,
                       label: p.name,
                     })),
@@ -225,6 +234,12 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
                 />
               )}
             </form.Field>
+          )}
+          {ready && !destinations.length && (
+            <p role="status">You need edit access to an active project to create a follow-up.</p>
+          )}
+          {ready && projectId && !allowed(projectId) && destinations.length > 0 && (
+            <p role="alert">The selected project is unavailable. Choose another project.</p>
           )}
           {due && (
             <form.Field name="dueDate">
@@ -259,6 +274,7 @@ function FollowUpEditor({ entityId, onClose }: { entityId: string; onClose: () =
                 <Field orientation="horizontal">
                   <Checkbox
                     id="followup-consent"
+                    disabled={!allowed(projectId)}
                     checked={field.state.value}
                     onCheckedChange={(checked) => {
                       field.handleChange(checked === true);

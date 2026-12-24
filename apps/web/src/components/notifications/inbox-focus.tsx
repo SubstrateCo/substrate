@@ -5,7 +5,6 @@ import { Link } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
 
-import { focusCompletion } from "./focus-completion";
 import {
   focusItemId,
   navigateInboxRows,
@@ -37,7 +36,6 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { attentionAgent, type AttentionEntry } from "@/lib/agent-work/attention/inbox";
 import { agentLink, messageLink, recordLink } from "@/lib/navigation/record-links";
 import { useTaskUpdate } from "@/queries/tasks/mutations";
-import { useTaskInspector } from "@/queries/tasks/use-task-inspector";
 import { cn } from "cn";
 import {
   ArrowLeft,
@@ -254,13 +252,11 @@ export function InboxFocus({
 
 function FocusCompletion({ work, onCompleted }: { work: FocusWork; onCompleted: () => void }) {
   const { organizationId } = useWorkspaceScope();
-  const inspector = useTaskInspector(organizationId, work.location, work.entityId);
   const complete = useTaskUpdate(organizationId, work.location, {
     errorMessage: "Couldn’t complete the task.",
   });
-  if (!inspector.isSuccess || inspector.isFetching) return null;
-  const patch = focusCompletion(work, inspector.data);
-  if (!patch) return null;
+  if (!work.completion) return null;
+  const patch = { taskEntityId: work.entityId, ...work.completion };
   return (
     <PendingButton
       size="sm"
@@ -275,7 +271,7 @@ function FocusCompletion({ work, onCompleted }: { work: FocusWork; onCompleted: 
 
 type FocusDetailProps = {
   item: FocusItem;
-  onCompleted: () => void;
+  onCompleted?: () => void;
   onBack: () => void;
   decidingAccess?: boolean;
   onAccessDecision?: (id: string, decision: AccessDecision) => void;
@@ -340,7 +336,9 @@ export function FocusDetail({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {display.status && <FocusCompletion work={work} onCompleted={onCompleted} />}
+            {display.status && onCompleted && (
+              <FocusCompletion work={work} onCompleted={onCompleted} />
+            )}
             <InboxLinkButton
               link={recordLink(organizationId, {
                 entityType: work.entityType,

@@ -20,6 +20,7 @@ export function fieldAvailabilityTargets(
   switch (objectKey) {
     case "task":
       targets.push(
+        { queryKey: queryKeys.attentionFocus(scope.userId, organizationId) },
         { queryKey: queryKeys.taskConfiguration(organizationId, projectEntityId) },
         { queryKey: [...queryKeys.contactRecords(organizationId), "follow-ups"] },
       );

@@ -19,6 +19,9 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
   function getAssigned(scope: WorkspaceScope) {
     return serviceResult(() => scope.repositories.tasks.assigned());
   }
+  function taskDestinations(scope: WorkspaceScope) {
+    return serviceResult(() => scope.repositories.projects.taskDestinations());
+  }
   function listProjects(scope: WorkspaceScope, input: z.output<typeof projectList>) {
     return serviceResult(async () => {
       const { repositories } = scope;
@@ -184,6 +187,7 @@ export function createTasksService(deps: { publish: ReturnType<typeof createComm
     export: exportProject,
     getAssigned,
     listProjects,
+    taskDestinations,
     getProject,
     getTaskConfiguration,
     publishTaskConfiguration,

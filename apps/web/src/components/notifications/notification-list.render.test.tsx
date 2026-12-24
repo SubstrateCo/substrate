@@ -162,8 +162,18 @@ await mock.module("./inbox-focus", () => ({
       ))}
     </>
   ),
-  FocusDetail: ({ item, onAccessDecision }: ComponentProps<FocusModule["FocusDetail"]>) => {
-    if (item.kind === "work") return <p>Detail: {item.work.title}</p>;
+  FocusDetail: ({
+    item,
+    onAccessDecision,
+    onCompleted,
+  }: ComponentProps<FocusModule["FocusDetail"]>) => {
+    if (item.kind === "work")
+      return (
+        <>
+          <p>Detail: {item.work.title}</p>
+          {onCompleted && <Button onClick={onCompleted}>Complete</Button>}
+        </>
+      );
     if (item.kind === "access")
       return (
         <>
@@ -244,6 +254,8 @@ for (const realtime of [false, true])
 test("failed refreshes retain loaded Focus rows, but missing data reports the failure", async () => {
   const { client, view } = setup();
   try {
+    fireEvent.click(view.getByRole("button", { name: "Select Private assigned work" }));
+    expect(view.getByRole("button", { name: "Complete" })).toBeDefined();
     act(() => {
       client
         .getQueryCache()
@@ -253,6 +265,7 @@ test("failed refreshes retain loaded Focus rows, but missing data reports the fa
           error: new Error("Refresh failed"),
         });
     });
+    await waitFor(() => expect(view.queryByRole("button", { name: "Complete" })).toBeNull());
     expect(view.getByText("Focus rows retained")).toBeTruthy();
     expect(view.getByRole("button", { name: "Select Private assigned work" })).toBeTruthy();
     act(() => {
