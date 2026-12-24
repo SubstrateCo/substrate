@@ -16,8 +16,9 @@ const scalarTypes = {
   checkbox: sql`boolean`,
   date: sql`date`,
   datetime: sql`timestamptz`,
-  select: sql`uuid`,
-  multi_select: sql`uuid[]`,
+  // Option IDs are case-sensitive. PostgreSQL's uuid type folds them to lowercase.
+  select: sql`text`,
+  multi_select: sql`text[]`,
 };
 
 /** Use the same type for a physical column and the operands written to it. Null clears a cell. */
