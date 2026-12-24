@@ -19,6 +19,7 @@ const definitionFor = (columns: ObjectFieldDefinition[]) =>
       objectKey: "company",
       revision: 8,
       writeRevision: 0,
+      retiredFieldIds: [],
       organizationId: "org",
       fields: columns.map((definition) => ({ owner: "workspace", definition })),
     }),

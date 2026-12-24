@@ -9,6 +9,23 @@ const updateTask = {
   action: "updateTask",
 };
 
+test("project edits accept only supplied fields, including label-only changes", () => {
+  const update = { action: "updateProject", organizationId: "org", projectEntityId: id } as const;
+  for (const patch of [
+    { name: "Launch" },
+    { description: "" },
+    { taskLabelChanges: { remove: [id] } },
+  ])
+    expect(tasksWrite.parse({ ...update, ...patch })).toEqual({ ...update, ...patch });
+  for (const patch of [
+    {},
+    { name: " " },
+    { description: null },
+    { name: "Launch", taskLabels: [] },
+  ])
+    expect(tasksWrite.safeParse({ ...update, ...patch }).success).toBe(false);
+});
+
 test("a task update changes at least one task field", () => {
   expect(tasksWrite.safeParse({ ...updateTask, status: "completed" }).success).toBe(true);
   expect(tasksWrite.safeParse(updateTask).success).toBe(false);
