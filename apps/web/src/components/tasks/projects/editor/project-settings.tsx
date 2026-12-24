@@ -1,11 +1,13 @@
 import { projectFormSchema } from "@substrate/contracts/tasks/forms";
+import type { ProjectAudience } from "@substrate/contracts/tasks/project-access";
 
 import { revalidateLogic, useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { Project } from "../../types";
+import { ProjectAudienceField } from "./project-audience";
 import { actionErrorMessage } from "@/components/feedback/action-error-message";
 import { DangerZoneCard } from "@/components/feedback/dialogs/danger-zone-card";
 import { FormDialog } from "@/components/feedback/dialogs/form-dialog";
@@ -17,6 +19,14 @@ import { useWorkspaceScope } from "@/components/workspace/workspace-scope-contex
 import { usePictureMutations } from "@/queries/files/mutations";
 import { useTasksMutation } from "@/queries/tasks/mutations";
 import { Archive } from "lucide-react";
+
+function projectChanges(project: Project, value: Pick<Project, "name" | "description">) {
+  const name = value.name.trim();
+  return {
+    ...(name !== project.name && { name }),
+    ...(value.description !== project.description && { description: value.description }),
+  };
+}
 
 export function ProjectForm({
   project,
@@ -31,31 +41,46 @@ export function ProjectForm({
 }) {
   const { organizationId } = useWorkspaceScope();
   const save = useTasksMutation(organizationId);
+  const [audience, setAudience] = useState<ProjectAudience>("private");
   const pictureMutations = usePictureMutations({
     kind: "project",
     organizationId,
     projectEntityId: project?.entityId ?? "",
   });
   const id = useId();
+  const previous = useRef(project);
   const form = useForm({
     defaultValues: { name: project?.name ?? "", description: project?.description ?? "" },
     validationLogic: revalidateLogic({ mode: "blur", modeAfterSubmission: "change" }),
     validators: { onDynamic: projectFormSchema },
     onSubmit: ({ value }) => {
       if (save.isPending) return;
+      const changes = project ? projectChanges(project, value) : value;
+      if (project && !Object.keys(changes).length) return;
       save.mutate(
         project
           ? {
               action: "updateProject",
               organizationId,
               projectEntityId: project.entityId,
-              ...value,
+              ...changes,
             }
-          : { action: "createProject", organizationId, ...value },
+          : { action: "createProject", organizationId, ...value, audience },
         { onSuccess: ({ id: savedId }) => onSaved?.(savedId) },
       );
     },
   });
+  // Refresh untouched fields without replacing a draft in the other field.
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = project;
+    if (!project || !before) return;
+    const edits = projectChanges(before, form.state.values);
+    for (const key of ["name", "description"] as const) {
+      if (project[key] !== before[key] && edits[key] === undefined)
+        form.setFieldValue(key, project[key], { dontUpdateMeta: true });
+    }
+  }, [form, project]);
   const nameField = (
     <form.Field name="name">
       {(field) => (
@@ -96,13 +121,14 @@ export function ProjectForm({
           error={save.error}
           onSubmit={submit}
           title="New project"
-          description="Share this project to give people access to its tasks. Organization owners and admins need access too."
-          saveLabel="Create project"
+          description="Choose who can access this project. You can share with individuals later, but workspace access is fixed."
+          saveLabel={audience === "private" ? "Create project" : "Create and share with workspace"}
           onClose={onClose}
           onRestoreFocus={onRestoreFocus}
         >
           {nameField}
           {descriptionField}
+          <ProjectAudienceField value={audience} onChange={setAudience} />
         </FormDialog>
       )
     );
@@ -112,7 +138,7 @@ export function ProjectForm({
       {(values) => (
         <SettingsFormCard
           label="Project details"
-          dirty={values.name !== project.name || values.description !== project.description}
+          dirty={Object.keys(projectChanges(project, values)).length > 0}
           pending={save.isPending}
           error={
             save.error && actionErrorMessage(save.error, "Couldn’t save this project. Try again.")

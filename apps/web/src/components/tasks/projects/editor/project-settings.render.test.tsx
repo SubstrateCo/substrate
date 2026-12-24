@@ -1,0 +1,114 @@
+import "@/components/test-support";
+import { appProviders } from "@/components/test-support";
+import { expect, mock, test } from "bun:test";
+
+const { fireEvent, render, waitFor } = await import("@testing-library/react");
+await mock.module("@/components/workspace/workspace-scope-context", () => ({
+  useWorkspaceScope: () => ({ organizationId: "org" }),
+}));
+await mock.module("@/components/feedback/unsaved/unsaved-changes-guard", () => ({
+  UnsavedChangesGuard: () => null,
+}));
+await mock.module("@/components/settings/profile/picture-settings", () => ({
+  PictureSettings: () => null,
+}));
+await mock.module("@/queries/files/mutations", () => ({
+  usePictureMutations: () => ({ upload: {}, remove: {} }),
+}));
+const mutate = mock();
+await mock.module("@/queries/tasks/mutations", () => ({
+  useTasksMutation: () => ({ mutate, isPending: false }),
+}));
+const { ProjectForm } = await import("./project-settings");
+const { ProjectLabelSettings } = await import("../../labels/project-label-settings");
+const Providers = await appProviders();
+const project = { entityId: "project", name: "Launch", description: "Original", taskLabels: [] };
+
+for (const [audience, label] of [
+  ["private", /Private/],
+  ["workspace_view", /Workspace can view/],
+  ["workspace_edit", /Workspace can edit/],
+] as const) {
+  test(`project creation starts private and submits the selected audience: ${audience}`, async () => {
+    mutate.mockClear();
+    const view = render(
+      <Providers>
+        <ProjectForm onClose={() => {}} />
+      </Providers>,
+    );
+    try {
+      expect(view.getByRole("radio", { name: /Private/, checked: true })).toBeDefined();
+      fireEvent.change(view.getByRole("textbox", { name: "Project name" }), {
+        target: { value: "Launch" },
+      });
+      if (audience !== "private") fireEvent.click(view.getByRole("radio", { name: label }));
+      expect(mutate).not.toHaveBeenCalled();
+      const confirm = audience === "private" ? "Create project" : "Create and share with workspace";
+      fireEvent.click(view.getByRole("button", { name: confirm }));
+      await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+      expect(mutate.mock.calls[0]?.[0]).toEqual({
+        action: "createProject",
+        organizationId: "org",
+        name: "Launch",
+        description: "",
+        audience,
+      });
+    } finally {
+      view.unmount();
+    }
+  });
+}
+
+test("clearing a project description preserves a concurrent rename", async () => {
+  mutate.mockClear();
+  const editor = (name: string) => (
+    <Providers>
+      <ProjectForm project={{ ...project, name }} />
+    </Providers>
+  );
+  const view = render(editor(project.name));
+  try {
+    expect(view.queryByRole("radiogroup", { name: "Project access" })).toBeNull();
+    fireEvent.change(view.getByRole("textbox", { name: "Project name" }), {
+      target: { value: " Launch " },
+    });
+    fireEvent.change(view.getByRole("textbox", { name: "Project description" }), {
+      target: { value: "" },
+    });
+    view.rerender(editor("Remote rename"));
+    fireEvent.submit(view.getByRole("form", { name: "Project details" }));
+    await waitFor(() => expect(mutate).toHaveBeenCalledTimes(1));
+    expect(mutate.mock.calls[0]?.[0]).toEqual({
+      action: "updateProject",
+      organizationId: "org",
+      projectEntityId: "project",
+      description: "",
+    });
+  } finally {
+    view.unmount();
+  }
+});
+
+test("adding a label does not resubmit the project's name or description", () => {
+  mutate.mockClear();
+  const view = render(
+    <Providers>
+      <ProjectLabelSettings project={project} />
+    </Providers>,
+  );
+  try {
+    fireEvent.click(view.getByRole("button", { name: "New label" }));
+    fireEvent.change(view.getByRole("textbox", { name: "Label name" }), {
+      target: { value: "Bug" },
+    });
+    fireEvent.click(view.getByRole("button", { name: "Create label" }));
+    expect(mutate.mock.calls[0]?.[0]).toEqual({
+      action: "updateProject",
+      organizationId: "org",
+      projectEntityId: "project",
+      taskLabelChanges: { add: [{ name: "Bug", color: "#6366f1" }] },
+    });
+  } finally {
+    view.unmount();
+  }
+});
