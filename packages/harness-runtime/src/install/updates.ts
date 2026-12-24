@@ -31,9 +31,11 @@ export function createUpdateChecks(
   const check = Effect.fn("harness.checkUpdate")(
     function* (harness: HarnessKind) {
       const spec: HarnessInstallSpec = installCatalog[harness];
+      const { url } = spec.latest;
+      if (!url) return undefined;
       const signals = [AbortSignal.timeout(timeoutMs), ...(options.signal ? [options.signal] : [])];
       const response = yield* nativeCall((signal) =>
-        get(spec.latest.url, {
+        get(url, {
           signal: AbortSignal.any([...signals, signal]),
           redirect: "follow",
         }),

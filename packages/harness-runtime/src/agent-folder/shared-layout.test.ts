@@ -12,7 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 let root: string;
-const folders = { claude: ".claude/skills", opencode: ".opencode/skills", codex: ".agents/skills" };
+const folders = {
+  claude: ".claude/skills",
+  opencode: ".opencode/skills",
+  codex: ".agents/skills",
+  antigravity: ".agents/skills",
+};
 const agent: HarnessAgent = {
   id: "agent-a",
   harness: "opencode",
@@ -110,6 +115,12 @@ for (const from of harnessKinds) {
       await writeFile(join(source, "review/SKILL.md"), "---\nname: review\n---\n\nLocal.");
       await writeFile(join(source, "review/scripts/check.sh"), "script", { mode: 0o700 });
       await writeFile(join(source, "notes.txt"), "local notes");
+      if (source === shared) {
+        await configure(to);
+        expect(await readFile(join(shared, "review/scripts/check.sh"), "utf8")).toBe("script");
+        expect(await readFile(join(shared, "notes.txt"), "utf8")).toBe("local notes");
+        return;
+      }
       await mkdir(join(shared, "existing"), { recursive: true });
       await mkdir(join(source, "existing"), { recursive: true });
       await writeFile(join(source, "existing/file"), "native");

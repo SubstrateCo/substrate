@@ -36,7 +36,7 @@ export interface AcpPeerCapabilities {
   additionalDirectories: boolean;
   systemPrompt: { append: boolean; override: boolean };
   mcp: { http: boolean; sse: boolean; stdio: boolean; acp: boolean };
-  /** _meta.steering.supported (_session/steering) on v1, or native prompt-while-busy on v2. */
+  /** _session/steering extension or a peer that accepts session/prompt while busy. */
   steering: "extension" | "native" | "none";
   logout: boolean;
   authStatus: boolean;

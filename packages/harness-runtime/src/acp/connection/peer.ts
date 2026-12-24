@@ -1,6 +1,7 @@
 import { HarnessError, unsupported } from "../../errors.ts";
 import { type NativeLifecycleError } from "../../native.ts";
 import type { AcpLaunch, AcpPeer, OpenAcpPeer } from "../api.ts";
+import { isAntigravityTerminalLogin } from "../auth/auth.ts";
 import type { AcpDriverHandlers } from "../driver.ts";
 import { cancellableCall, cleanupCall, connectAcp, type AcpConnectDeps } from "./connection.ts";
 import { Effect } from "effect";
@@ -31,12 +32,16 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
   );
   const connection = live.connection;
   const capabilities = connection.capabilities;
+  const authMethods =
+    launch.harness === "antigravity"
+      ? connection.authMethods.filter(isAntigravityTerminalLogin)
+      : connection.authMethods;
   return {
     launch,
     protocolVersion: connection.protocolVersion,
     agentInfo: connection.agentInfo,
     capabilities,
-    authMethods: connection.authMethods,
+    authMethods,
     probeConfigOptions: (cwd, signal) => {
       if (capabilities.sessionOptions)
         return cancellableCall(signal, (request) => connection.sessionOptions(cwd, request));
@@ -53,7 +58,7 @@ export const openAcpPeerWith = Effect.fn("harness.openPeer")(function* (
       );
     },
     authenticate: Effect.fnUntraced(function* (methodId: string, signal: AbortSignal) {
-      const method = connection.authMethods.find((entry) => entry.id === methodId);
+      const method = authMethods.find((entry) => entry.id === methodId);
       if (!method)
         return yield* Effect.fail(
           new HarnessError("invalid-command", `The agent offers no sign-in method ${methodId}.`),

@@ -2,7 +2,8 @@ import type { HarnessSessionStatus } from "@substrate/contracts/harness-runtime"
 
 import { HarnessError } from "../errors.ts";
 import { runtimeLimits } from "../limits.ts";
-import type { AcpConfigOption, AcpLaunch } from "./api.ts";
+import { canReadAntigravityQuota, makeAntigravityQuotaRefresh } from "./antigravity-quota.ts";
+import type { AcpAuthStatus, AcpConfigOption, AcpLaunch } from "./api.ts";
 import {
   acquireConnection,
   cleanupCall,
@@ -19,6 +20,8 @@ import type {
   AcpSessionSetup,
   AcpUpdate,
 } from "./driver.ts";
+import { normalizePromptUsage } from "./events.ts";
+import { quotaFailure } from "./quota.ts";
 import { Effect } from "effect";
 import { z } from "zod";
 
@@ -54,8 +57,11 @@ export class AcpClient {
   private opening: string | undefined;
   private id: string | undefined;
   private live: AcpConnection | undefined;
+  private harness: AcpLaunch["harness"] | undefined;
   private disconnected = false;
   private statusSnapshot: HarnessSessionStatus | undefined;
+  private refreshQuota: Effect.Effect<void> = Effect.void;
+  private invalidateQuota: (state: AcpAuthStatus["state"]) => void = () => {};
 
   constructor(private readonly onUpdate: (update: AcpOutput) => void) {}
 
@@ -96,9 +102,28 @@ export class AcpClient {
   quotaStatus() {
     return Effect.gen({ self: this }, function* () {
       const connection = this.connection;
+      yield* this.refreshQuota;
       if (!connection.capabilities.quota || !connection.quotaStatus) return undefined;
       return yield* setupCall((signal) => connection.quotaStatus!(signal));
     });
+  }
+
+  prompt(text: string, submissionId?: string, awaitFollowUp?: boolean) {
+    return this.refreshQuota.pipe(
+      Effect.andThen(() =>
+        this.connection.prompt(this.sessionId, text, submissionId, awaitFollowUp),
+      ),
+      Effect.map((result) =>
+        this.harness && result.usage
+          ? { ...result, usage: normalizePromptUsage(result.usage, this.harness) }
+          : result,
+      ),
+    );
+  }
+
+  // oxlint-disable-next-line deslop/no-unknown-parameters -- Native failures are decoded at the ACP boundary.
+  turnQuotaFailure(error: unknown) {
+    return quotaFailure(error, this.harness);
   }
 
   owns(sessionId: string | undefined) {
@@ -116,11 +141,17 @@ export class AcpClient {
     signal: AbortSignal,
     deps: AcpConnectDeps,
   ) {
+    let authState: AcpAuthStatus["state"] | undefined;
     return acquireConnection(
       launch,
       cwd,
       {
         ...handlers,
+        authStatus: (status) => {
+          authState = status.state;
+          this.invalidateQuota(authState);
+          handlers.authStatus?.(status);
+        },
         opened: (sessionId) => {
           this.opening = sessionId;
         },
@@ -133,7 +164,22 @@ export class AcpClient {
     ).pipe(
       Effect.flatMap((live) => {
         this.live = live;
+        this.harness = launch.harness;
         return Effect.gen({ self: this }, function* () {
+          const onQuota = handlers.quotaStatus;
+          const canUseCli =
+            (!deps.spawn || deps.antigravityUsage) && canReadAntigravityQuota(launch);
+          if (onQuota && !live.connection.capabilities.quota && canUseCli) {
+            const quota = yield* makeAntigravityQuotaRefresh(
+              launch,
+              live.connection.closed,
+              onQuota,
+              deps.antigravityUsage,
+            );
+            this.refreshQuota = quota.refresh;
+            this.invalidateQuota = quota.authChanged;
+            if (authState) this.invalidateQuota(authState);
+          }
           yield* Effect.addFinalizer(() => this.closeSession());
           yield* Effect.promise(() => live.connection.closed).pipe(
             Effect.tap(() =>

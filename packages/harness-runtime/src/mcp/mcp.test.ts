@@ -226,7 +226,10 @@ test("a direct-only lease calls its preloaded operation without discovery wrappe
   try {
     const tools = (await mcp.client.listTools()).tools;
     expect(tools.map((tool) => tool.name)).toEqual(["read_private"]);
-    expect(tools[0]?._meta).toEqual({ "anthropic/alwaysLoad": true });
+    expect(tools[0]?._meta).toEqual({
+      "anthropic/alwaysLoad": true,
+      "antigravity/alwaysLoad": true,
+    });
     mcp.lease.bind(turn);
     expect(
       (await mcp.client.callTool({ name: "read_private", arguments: { id: "a" } }))
@@ -314,7 +317,10 @@ test("HTTP discovery preloads only marked tools within the lease", async () => {
   try {
     const tools = (await mcp.client.listTools()).tools;
     expect(tools.map((tool) => tool.name)).toEqual(["read_private", "list_projects"]);
-    expect(tools[0]?._meta).toEqual({ "anthropic/alwaysLoad": true });
+    expect(tools[0]?._meta).toEqual({
+      "anthropic/alwaysLoad": true,
+      "antigravity/alwaysLoad": true,
+    });
     expect(tools[1]?._meta).toBeUndefined();
     expect(
       (await mcp.client.callTool({ name: "read_private", arguments: { id: "a" } })).isError,

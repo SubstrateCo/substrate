@@ -118,11 +118,13 @@ export function createRequestBridge(
       request.timer = context.later(() => {
         if (open.get(entry) === request) return settle(request, denyResponse(payload), "expired");
       }, blockingRequestTimeoutMs);
+      const kind =
+        event.kind === "permission" && payload.type === "approval" ? "permission" : "question";
       const input: Parameters<typeof context.server.openRequest>[0] = {
         organizationId: context.organizationId,
         turnId: live.turnId,
         epoch: live.epoch,
-        kind: event.kind === "permission" ? "permission" : "question",
+        kind,
         mode: "blocking",
         nativeRequestId: event.requestId,
         payload,
@@ -162,7 +164,7 @@ export function createRequestBridge(
           kind: "request",
           data: {
             requestId: opened.id,
-            kind: event.kind === "permission" ? "permission" : "question",
+            kind,
           },
         },
       ]);
